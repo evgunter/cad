@@ -50,6 +50,6 @@ several widths, records of box and members compared whole.
 **No box reaches either today.** Of 400,000 drawn poses of a line over a cylinder at `Interval` (half-widths 1e-9 to 1e-3), 292 boxes kept a
 root with nothing open. 136 of them had one of the two readings undecided, and every member of all 292 kept the same crossing. Nearly all the
 others stop before, at `CornerOnSurface`
-(`work/boxfinish/a-moved-corner-on-a-round-wall-is-never-found-over-a-box.md`).
+(`work/boxwidth/a-moved-corner-on-a-round-wall-is-never-found-over-a-box.md`).
 
 **P2 until that one is cured**, and then to be asked again: the touch is what is left of this row.

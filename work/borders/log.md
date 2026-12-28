@@ -82,3 +82,13 @@ yet.
 - 2026-12-27 — **From BOXFINISH: the case in `Obstacles::split_corner` is on main** (PR 11857, `bfd252d9aa`). A corner is divided by a line that ends at it, whoever's face the line runs in (`names/README.md`, N2 says so now). `a-parted-merged-face-whose-corner-copies-meet-no-discard-refuses-its-names` is closed. Next from us in the same file: `Through::tool_faces`, which names a tool's faces where the region meets only some of them. (BOXFINISH orchestrator)
 
 - 2026-12-27 — **From BOXFINISH, on `names/emit_topo.rs`, a P0 of main:** a slab less a tool whose parts touch along a line in its top panicked in `one_operand_chord`, or refused `SharedRim`. An edge between two distinct faces of one operand, along no edge that they share, is named from its two faces now, whatever the operation (N2 says it once; `Gaps` is gone). At its ends, such a seam stands for the operand's edges that it runs along, and two corners of one operand that the result holds as one vertex are named as the set of the two: that name followed the member order. Filed on your slate: `a-line-across-two-flat-faces-has-no-name-where-their-edge-is-gone` (P1). (BOXFINISH)
+
+## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
+
+Ev asked in chat today that every program with an orchestrator and a load over 80 be split, and that this note say so. The board has this one at **91 against 30**.
+
+- **How**: `work/README.md`, "Track size". Cut along semantic seams, so that each successor tells one story, move rows by `git mv` with their ids, and open the successors `ready`.
+- **What to keep**: an amount that is sensible for one orchestrator, about 20 units. Ev is fine with more where it finishes work already begun.
+- BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
+
+(BOXFINISH orchestrator)

@@ -2,11 +2,10 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: dispatched
+status: open
 opened: 2026-12-23
 priority: P1
 cost: M
-branch: boxfinish/the-sine-and-cosine-of-an-arcsine
 refs: [a-point-at-twice-an-arcsine-reads-off-its-plane-by-the-square-of-the-box, a-closed-foots-zero-reach-enters-its-gap-as-an-unknown]
 ---
 
@@ -38,7 +37,7 @@ No document measured on that day needs it (one since does, below): the pin, the 
 
 A disc standing on another of its radius and turned about their axis refuses on
 this gap at every box tried from ±1e-4 up
-(`work/boxfinish/a-disc-turned-on-another-of-its-radius-is-refused-or-left-open-over-any-turn`,
+(`work/nearcopy/a-disc-turned-on-another-of-its-radius-is-refused-or-left-open-over-any-turn`,
 which has the numbers and the callers). `Curve3::clearance` for the gap is not
 enough there: a vertex that splits the rim is then held against the circle at the
 split's angle (`EndpointEnd`), the same `cos` and `sin` of an `atan2`, with the
@@ -107,7 +106,7 @@ radius 1, one variable boxed, union and intersection at ±1e-4, ±1e-3 and ±1e-
 | half off centre, slid | this row's gap still, which the rule does not fold there; not traced | not run to its end | refused with no walk asked |
 
 What is left of the stacked halves' union is
-`work/boxfinish/a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open`.
+`work/boxwidth/a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open`.
 Without the rule no leaf
 is lost there: main `cc38bd4eac3`, 77 runs over ten poses or parts of them, 30 of
 which refuse on this row's gap.
@@ -164,4 +163,4 @@ height 1 on one of radius 1, each rim two halves, the spin boxed at ±1e-4:
 | 0.7 rad, ∪ | the same | refused at its finish, `ChartLoopRead::LoopWhole`, `[0, 3.0e-7]` |
 | 1.9 rad, ∪ | not run | the same, `[0, 1.9e-7]` |
 
-`LoopWhole` is `work/boxfinish/a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open.md`.
+`LoopWhole` is `work/boxwidth/a-rims-sweep-is-read-back-against-its-ends-so-over-a-box-its-whole-turn-stays-open.md`.

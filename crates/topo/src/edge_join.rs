@@ -1889,7 +1889,7 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 ///   `Intersection` is certified transverse at a margin that is that radius
 ///   at the tip, so none there is so thin. One described `OnPair` is not
 ///   asked that (*Not yet* excluded:
-///   `work/boxfinish/an-on-pair-ellipse-as-thin-as-the-band-joins-across-its-tip.md`).
+///   `work/nearcopy/an-on-pair-ellipse-as-thin-as-the-band-joins-across-its-tip.md`).
 /// - **a spline** can pass a point twice, with a loop between. So it is
 ///   asked whether the arc between the two parameters is within the band
 ///   ([`EdgeJoinRead::OnePlace`]), metered at the greatest speed there, so

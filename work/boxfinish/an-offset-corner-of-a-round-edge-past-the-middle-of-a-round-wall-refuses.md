@@ -2,7 +2,7 @@
 id: an-offset-corner-of-a-round-edge-past-the-middle-of-a-round-wall-refuses
 kind: issue
 title: An offset corner where a circle or an ellipse edge meets a round wall refuses once it slides past the middle
-status: open
+status: dispatched
 opened: 2026-12-28
 priority: P1
 cost: M

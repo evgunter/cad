@@ -2223,7 +2223,7 @@ fn old_sense<T: Real>(
 /// once, by its copy nearest the seed. A corner that moved farther than its
 /// edge was long has no root here ([`CornerVerdict::NoRoot`]), a true corner
 /// included, where the edge's other end moved too
-/// (`work/boxfinish/an-offset-corner-past-its-edges-own-length-has-no-root.md`).
+/// (`work/nearcopy/an-offset-corner-past-its-edges-own-length-has-no-root.md`).
 fn own_crossing<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -4941,7 +4941,7 @@ mod own_crossing_rows {
     /// where its members keep one crossing or the other; a box of one sense
     /// has that one. The reading is asked by itself, since the Newton settles
     /// no root over a box for [`kept_root`] to ask it of
-    /// (`work/boxfinish/a-moved-corner-on-a-round-wall-is-never-found-over-a-box.md`).
+    /// (`work/boxwidth/a-moved-corner-on-a-round-wall-is-never-found-over-a-box.md`).
     /// In the band at a point the Newton's crossing is the answer, with nothing
     /// left open.
     #[test]
