@@ -846,7 +846,9 @@ fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
 /// degrees and heights 1 and 2 turned 1.1. The turned cone's wrap seam leaves
 /// the other's face at the apex, and the other cone goes on under it where that
 /// face does not. Each is embedded, or refused at an edge of its
-/// section for the certificate there, and never on that seam's rest. Red where no cell within the band
+/// section for the certificate there (`Uncertified` at `Departure`), and never on
+/// that seam's rest. Today all three are refused so, at `ε` 1e-9, 1e-6 and
+/// 1.37e-12 alike. Red where no cell within the band
 /// of a cone's apex is placed off its face.
 #[test]
 fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
