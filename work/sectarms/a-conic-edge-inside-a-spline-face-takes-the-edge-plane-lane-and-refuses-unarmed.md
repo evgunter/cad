@@ -34,3 +34,9 @@ A witness row (a revolved part whose rim circle lies on a lofted wall),
 and then the same reading the plane × spline pair takes: an edge germ
 of a pair the table carries on a spline pose rides its foot's
 component, where the edge-plane lane cannot cut the holder.
+
+**2026-12-28, PR 11972.** Still so. An edge's germ now rides the pair's section on
+every pair whose section has a closed form (`rides_its_edge`), and a spline wall's
+against a curved face is marched. In a count over pairs of kinds no edge that lay on
+a lofted wall reached its germ's mint: all 96 operations refused earlier, most as
+`SplineCrossingUnsettled`.

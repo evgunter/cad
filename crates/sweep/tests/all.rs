@@ -125,6 +125,8 @@ mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 mod a_cone_on_a_torus_meridian_in_every_order;
 #[path = "a_cone_with_a_ball_or_a_cone_in_every_order.rs"]
 mod a_cone_with_a_ball_or_a_cone_in_every_order;
+#[path = "a_conic_edge_keeps_its_curve_on_a_marched_pair.rs"]
+mod a_conic_edge_keeps_its_curve_on_a_marched_pair;
 #[path = "a_conical_ended_football_revolves.rs"]
 mod a_conical_ended_football_revolves;
 #[path = "a_contact_is_placed_by_every_point_it_holds.rs"]

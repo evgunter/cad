@@ -391,6 +391,9 @@ reader stands. What may then be read again depends on what the fact is.
   made once for the pair in an operation, over everywhere that the pair's
   faces can meet, and is held. A reader that uses less of it takes its
   part and does not choose again.
+  *Not yet* where a section has no closed form: a circle or an ellipse of
+  one solid that lies on it keeps its own curve beside the marched one
+  (`work/boxfinish/a-marched-pairs-section-does-not-hold-the-edge-that-lies-on-it.md`).
 
 So whether one surface holds some faces is read over all of those faces,
 and how two surfaces meet over where their faces can meet. *Not yet*

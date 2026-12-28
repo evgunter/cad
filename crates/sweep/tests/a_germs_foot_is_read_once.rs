@@ -20,6 +20,7 @@
 use std::collections::BTreeSet;
 
 use geom_core::k_stats::Bracket;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol};
 use profile::{Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -59,6 +60,12 @@ fn rod<T: Lane>() -> AtRestBody<T> {
 
 /// The slab over `x` and `y`, its top at `z = 0`, each side out by `more`.
 fn slab<T: Lane>(x: [f64; 2], y: [f64; 2], more: T) -> AtRestBody<T> {
+    block(x, y, 0.0, more)
+}
+
+/// The block over `x` and `y`, 1 high, its top at `top`, each side out by
+/// `more`.
+fn block<T: Lane>(x: [f64; 2], y: [f64; 2], top: f64, more: T) -> AtRestBody<T> {
     let f = T::from_f64;
     let (x, y) = (
         [f(x[0]) - more, f(x[1]) + more],
@@ -66,7 +73,7 @@ fn slab<T: Lane>(x: [f64; 2], y: [f64; 2], more: T) -> AtRestBody<T> {
     );
     let corner = |i: usize, j: usize| (Point2::new(x[i], y[j]), Segment::Line);
     let rim = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
-    standing(ProfileLoop::new(rim), -1.0)
+    standing(ProfileLoop::new(rim), top - 1.0)
 }
 
 /// Whether `a` and `b` are one number: at a point the same value, over a
@@ -96,27 +103,29 @@ fn each_foot_is_its_points_own<T: Lane>(lane: &str, more: T) {
     for (what, x, y) in SLABS {
         let slab = slab::<T>(x, y, more);
         for (order, a, b) in [("rod first", &rod, &slab), ("slab first", &slab, &rod)] {
-            let feet = handed_feet(BooleanOp::Union, a, b, Tol::witness())
-                .unwrap_or_else(|e| panic!("{lane}, {what}, {order}: {e:?}"));
+            let what = format!("{lane}, {what}, {order}");
+            let feet = own_feet(&what, a, b);
             for on in [Operand::A, Operand::B] {
                 let along = |f: &&HandedFoot<T>| f.operand == on && f.along_an_edge;
                 assert!(
                     feet.iter().filter(along).count() >= 2,
-                    "{lane}, {what}, {order}: {on:?} hands on fewer than two feet along the rim"
-                );
-            }
-            for f in &feet {
-                assert_eq!(
-                    f.handed.component, f.afresh.component,
-                    "{lane}, {what}, {order}"
-                );
-                assert!(
-                    one(f.handed.t, f.afresh.t),
-                    "{lane}, {what}, {order}: {f:?}"
+                    "{what}: {on:?} hands on fewer than two feet along the rim"
                 );
             }
         }
     }
+}
+
+/// The feet that the germs of `a ∪ b` hand on, each held to the one its
+/// own point has.
+fn own_feet<T: Lane>(what: &str, a: &AtRestBody<T>, b: &AtRestBody<T>) -> Vec<HandedFoot<T>> {
+    let feet = handed_feet(BooleanOp::Union, a, b, Tol::witness())
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    for f in &feet {
+        assert_eq!(f.handed.component, f.afresh.component, "{what}: {f:?}");
+        assert!(one(f.handed.t, f.afresh.t), "{what}: {f:?}");
+    }
+    feet
 }
 
 #[test]
@@ -151,7 +160,8 @@ fn feet_read<R>(run: impl FnOnce() -> R) -> (R, usize) {
     let bracket = Bracket::open();
     let out = run();
     let read = bracket.finish().verdicts;
-    let foot = |v: &&_| format!("{v:?}").contains("SiteFootAlong");
+    let name = geom_brep::SectionSiteRead::SiteFootAlong.erased();
+    let foot = |v: &&geom_core::k_stats::Verdict| v.predicate == name;
     (out, read.iter().filter(foot).count())
 }
 
@@ -184,6 +194,80 @@ fn a_chord_takes_both_its_ends_from_its_germs() {
                 "{what}, {order}: a site was read twice"
             );
             assert_eq!(read, minted, "{what}, {order}: the join read a foot again");
+        }
+    }
+}
+
+/// **A site on two sections holds a foot on each**: a block's top edge
+/// pierces the rod's wall, and the two germs there ride the wall's circle
+/// with the block's top and its ruling with the block's side.
+///
+/// *Breaks if* a site's readings are kept by either solid's surface alone:
+/// the block's two faces are cut by one wall, so one operand order or the
+/// other hands a germ the foot of the other section.
+#[test]
+fn a_site_on_two_sections_holds_a_foot_on_each() {
+    let (rod, block) = (rod::<f64>(), block([0.5, 2.0], [-0.1, 0.1], 0.5, 0.0));
+    for (order, a, b) in [("rod first", &rod, &block), ("block first", &block, &rod)] {
+        let feet = own_feet(order, a, b);
+        let circle = |f: &&HandedFoot<f64>| f.handed.tangent.z.abs() < 0.5;
+        let (round, up) = (
+            feet.iter().filter(circle).count(),
+            feet.iter().filter(|f| !circle(f)).count(),
+        );
+        assert!(round >= 2 && up >= 2, "{order}: {round} round, {up} up");
+    }
+}
+
+/// **Two vertices of one site stand apart by less than the band, and both
+/// solids' chords end at the one foot**: a corner of the slab half a zero
+/// along the rim from the rod's vertex, on either side of it. The union
+/// builds in both orders with the volume of the two solids, which only
+/// touch.
+#[test]
+fn two_vertices_half_a_zero_apart_share_the_foot() {
+    let tol = Tol::witness();
+    let rod = rod::<f64>();
+    for by in [0.5, -0.5] {
+        let gap = by * tol.eps();
+        let at = |x: f64, y: f64| (Point2::new(x, y), Segment::Line);
+        let corner = [
+            at(1.0, gap),
+            at(3.0, gap),
+            at(3.0, 3.0),
+            at(-2.0, 3.0),
+            at(-2.0, gap + 0.9),
+        ];
+        let slab = standing(ProfileLoop::new(corner), -1.0);
+        // The rectangle over `y > 0`, less the triangle under the slant.
+        let volume = std::f64::consts::PI + 5.0 * 3.0 - 0.5 * 3.0 * 0.9;
+        for (order, a, b) in [("rod first", &rod, &slab), ("slab first", &slab, &rod)] {
+            let feet = handed_feet(BooleanOp::Union, a, b, tol).unwrap();
+            let apart = feet
+                .iter()
+                .map(|f| (f.handed.t - f.afresh.t).abs())
+                .fold(0.0, f64::max);
+            assert!(
+                (apart - 0.5 * tol.eps()).abs() < 0.1 * tol.eps(),
+                "{by}, {order}: the feet of the two vertices stand {apart:e} apart"
+            );
+            let united = topo::union(a, b, tol).unwrap_or_else(|e| panic!("{by}, {order}: {e:?}"));
+            let united = united.body().expect("the union has a body");
+            let whole = topo::mass_properties(
+                &united.body,
+                tol,
+                topo::test_support::pinned_resolution(tol),
+            )
+            .unwrap()
+            .met()
+            .unwrap()
+            .volume_bracket();
+            assert!(
+                whole.lo() - 1e-5 <= volume && volume <= whole.hi() + 1e-5,
+                "{by}, {order}: [{}, {}] against {volume}",
+                whole.lo(),
+                whole.hi()
+            );
         }
     }
 }

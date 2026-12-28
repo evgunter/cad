@@ -56,12 +56,7 @@ fn read<T: Decide>(p: T, runs: &[Run]) -> Result<Option<usize>, BooleanError> {
         let face = FaceKey::default();
         let cells = ((face, face), (Locus::InFace(face), Locus::InFace(face)));
         let cut = Cut::apart(entry, line);
-        Germ::new(
-            cut,
-            (one, other),
-            cells,
-            geom_brep::SectionPick::Only.into(),
-        )
+        Germ::new(cut, (one, other), cells, super::super::join::Ridden::Whole)
     };
     let plans: Vec<_> = runs
         .iter()

@@ -727,9 +727,18 @@ impl SolidJoin {
             partner_key: self.aux.get(&datum).copied(),
             lever: seated.lever,
             nodes: seated.nodes.clone(),
-            feet: plan.runs().map_or([None; 2], |(from, to)| {
-                [from, to].map(|he| feet.iter().find(|f| f.0 == he).and_then(|f| f.1))
-            }),
+            feet: match plan.runs() {
+                None => [None; 2],
+                Some((from, to)) => {
+                    let of = |he| match feet.iter().find(|f| f.0 == he) {
+                        Some(&(_, foot)) => Ok(foot),
+                        None => Err(BooleanError::JoinDesync {
+                            what: "a chord runs from a half that is neither of its segment's germs",
+                        }),
+                    };
+                    [of(from)?, of(to)?]
+                }
+            },
         };
         let curve = self.curve(body, plan, JoinLane::Carried(&mut ctx), leave)?;
         if let Some(k) = ctx.partner_key {
@@ -1871,17 +1880,22 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 // Each end's foot, by its germ's half, where the mint read
                 // one: both solids' chords end at the one place of their
                 // site.
-                let feet = |on: Operand| {
-                    seg.ends.map(|(r, slot)| {
-                        let germ = match on {
-                            Operand::A => &open[r].a[slot].0,
-                            Operand::B => &open[r].b[slot].0,
-                        };
-                        let foot = germ.foot.filter(|foot| foot.component == k);
-                        (germ.he, foot.map(|foot| foot.t))
-                    })
+                let foot = |on: Operand, (r, slot): (usize, usize)| {
+                    let germ = match on {
+                        Operand::A => &open[r].a[slot].0,
+                        Operand::B => &open[r].b[slot].0,
+                    };
+                    match germ.foot {
+                        Some(foot) if foot.component != k => Err(desync(
+                            "a matched germ's foot lies on another component than its chord's",
+                        )),
+                        foot => Ok((germ.he, foot.map(|foot| foot.t))),
+                    }
                 };
-                let (feet_a, feet_b) = (feet(Operand::A), feet(Operand::B));
+                let feet = |on: Operand| -> Result<_, BooleanError> {
+                    Ok([foot(on, seg.ends[0])?, foot(on, seg.ends[1])?])
+                };
+                let (feet_a, feet_b) = (feet(Operand::A)?, feet(Operand::B)?);
                 (
                     sa.carried_curve(
                         &mut red.a,
@@ -3348,22 +3362,40 @@ pub(super) fn pair_section_straight<T: Decide>(
     pair_section_straight_at(sa, sb, band)
 }
 
-/// **What a germ rides, as its mint reads it**: its loop, and the site's
-/// foot that names a component. The one question, where the site stands on
-/// its section, is asked once: the germs of one site read it there
+/// **What a germ rides, as its mint reads it.** Where the site stands on its
+/// section is asked once: the germs of one site read it there
 /// ([`GermSite`]), and each hands the foot on to the join
 /// ([`carried_foot`]).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Ridden<T: Real> {
-    pub(super) pick: SectionPick,
-    /// `None` where no foot was read: an edge's own curve, a section's one
-    /// loop, or an arc's end at a node.
-    pub(super) foot: Option<geom_brep::SiteFoot<T>>,
+pub(super) enum Ridden<T: Real> {
+    /// The component of its pair's carried section that its site's foot
+    /// lies on.
+    Section(geom_brep::SiteFoot<T>),
+    /// The arc of that section which leaves a node: the arc's end there is
+    /// the germ's place, and no foot is read.
+    NodeArc(SectionPick),
+    /// Its edge's own curve.
+    Edge,
+    /// The one loop or line of a section that is not carried.
+    Whole,
 }
 
-impl<T: Real> From<SectionPick> for Ridden<T> {
-    fn from(pick: SectionPick) -> Self {
-        Self { pick, foot: None }
+impl<T: Real> Ridden<T> {
+    /// The loop that the germ's readers take.
+    pub(super) fn pick(&self) -> SectionPick {
+        match self {
+            Self::Section(foot) => SectionPick::Component(foot.component),
+            Self::NodeArc(pick) => *pick,
+            Self::Edge | Self::Whole => SectionPick::Only,
+        }
+    }
+
+    /// The foot to hand on, where the mint read one.
+    pub(super) fn foot(self) -> Option<geom_brep::SiteFoot<T>> {
+        match self {
+            Self::Section(foot) => Some(foot),
+            Self::NodeArc(_) | Self::Edge | Self::Whole => None,
+        }
     }
 }
 
@@ -3397,7 +3429,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Ridden<T>, BooleanError> {
     match (locus_a.edge(), locus_b.edge()) {
-        (Some(_), Some(_)) => return Ok(SectionPick::Only.into()),
+        (Some(_), Some(_)) => return Ok(Ridden::Edge),
         // A germ along an edge of one solid inside the other's face lies
         // on both faces' surfaces, so on their section, and where the join
         // carries the pair it rides the component that its site's foot lies
@@ -3405,23 +3437,19 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         // Any other rides its edge's own curve, or refuses where the join
         // reads it.
         (on_a @ Some(edge), None) | (on_a @ None, Some(edge)) => {
-            let (body, on) = if on_a.is_some() {
-                (body_a, Operand::A)
-            } else {
-                (body_b, Operand::B)
-            };
+            let body = if on_a.is_some() { body_a } else { body_b };
             let (a, b) = ((body_a, face_a), (body_b, face_b));
-            if rides_its_edge(sections, a, b, (body, edge), on)?
+            if rides_its_edge(sections, a, b, (body, edge))?
                 || !rides_carried(sections, (body_a, face_a), (body_b, face_b), band)?
                 || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
             {
-                return Ok(SectionPick::Only.into());
+                return Ok(Ridden::Edge);
             }
         }
         // A plane × cone pair off the value carries no component
         // ([`held_off_the_value`]).
         (None, None) if held_off_the_value(sections, (body_a, face_a), (body_b, face_b), band) => {
-            return Ok(SectionPick::Only.into());
+            return Ok(Ridden::Whole);
         }
         (None, None) => {}
     }
@@ -3438,10 +3466,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             .on(section, (body_a, face_a), (body_b, face_b), band)
             .map_err(refused)?
         {
-            geom_brep::SiteReading::OnArc(foot) => Ok(Ridden {
-                pick: SectionPick::Component(foot.component),
-                foot: Some(foot),
-            }),
+            geom_brep::SiteReading::OnArc(foot) => Ok(Ridden::Section(foot)),
             // A germ the sweep mints at a node (an operand's edge through
             // it) names no arc there; the node pass mints the node's own.
             geom_brep::SiteReading::AtNode(_) => Err(BooleanError::NodeUnbuilt {
@@ -3451,21 +3476,24 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             }),
         };
     }
-    Ok(SectionPick::Only.into())
+    Ok(Ridden::Whole)
 }
 
 /// **Whether a germ along `edge` of one solid rides that edge's own curve
-/// on a pair the table holds**: a circle or an ellipse, on a pair whose
-/// section has no closed form ([`geom_brep::PairSection::in_closed_form`]).
-/// Such a section is marched, which a scalar of a box has no lane for, and
-/// carried as a fitted spline, where the edge states it exactly.
+/// on a pair the table holds.** A straight edge never does, and a circle or
+/// an ellipse does where the pair's section has no closed form
+/// ([`geom_brep::PairSection::in_closed_form`]). Such a section is marched,
+/// which a scalar of a box has no lane for, and carried as a fitted spline,
+/// where the edge states it exactly. Any other edge does, and the join
+/// refuses it, as no plane cuts its curve.
 ///
 /// The pair's pose chooses, and nothing that depends on the scalar or on
 /// what a march finds, so a box and its members choose alike; a pose that
-/// does not decide leaves the pair to its section, which escalates. A
-/// spline wall holding the edge has no plane lane to be cut by, nor has a
-/// plane that holds it against a spline wall, so there the germ rides the
-/// section.
+/// does not decide leaves the pair to its section, which escalates.
+///
+/// A plane and a spline wall have no plane lane on either side: a plane
+/// holding the edge lies in its plane, and no plane cuts a spline wall. So
+/// every edge of theirs rides the section.
 ///
 /// # Errors
 ///
@@ -3475,34 +3503,32 @@ fn rides_its_edge<T: crate::props::AtRestPolicy>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
     (body, edge): (&Body<T>, EdgeKey),
-    on: Operand,
 ) -> Result<bool, BooleanError> {
-    use geom::SurfaceKind::{Approx, Nurbs, Plane};
-    let conic = body
+    let curve = body
         .edge(edge)
         .and_then(crate::live::EdgeView::certified)
         .ok_or(BooleanError::JoinDesync {
             what: "an OnEdge germ's edge carries no certified curve",
-        })?
-        .carrier()
-        .conic()
-        .is_some();
-    if !conic {
+        })?;
+    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
+    if curve.carrier().as_line().is_some() || plane_spline(kind(a), kind(b)) {
         return Ok(false);
     }
-    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
-    let (own, holder) = match on {
-        Operand::A => (kind(a), kind(b)),
-        Operand::B => (kind(b), kind(a)),
-    };
-    if matches!((own, holder), (_, Nurbs | Approx) | (Nurbs | Approx, Plane)) {
-        return Ok(false);
+    if curve.carrier().conic().is_none() {
+        return Ok(true);
     }
     Ok(match sections.held(a, b) {
         None | Some(Err(geom_brep::SectionError::Escalated(_))) => false,
         Some(Err(_)) => true,
         Some(Ok(section)) => !section.in_closed_form(),
     })
+}
+
+/// Whether kinds `a` and `b` are a plane and a spline wall, either way
+/// round.
+fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{Approx, Nurbs, Plane};
+    matches!((a, b), (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane))
 }
 
 /// **Whether a pair the table carries is tangent along a ruling a plane

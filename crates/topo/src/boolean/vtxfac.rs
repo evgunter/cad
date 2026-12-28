@@ -1650,7 +1650,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // arc end).
         let (dir, branch) = if let Some(node) = apex_nodes[t] {
             let (branch, ray) = super::node::apex_arc(node, dir.dir, s.arm.projected(), band)?;
-            (Leaned::upright(ray), branch.into())
+            (Leaned::upright(ray), Ridden::NodeArc(branch))
         } else {
             let branch = germ_branch(
                 &declared.sections,
@@ -1666,7 +1666,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // site reads on are one ellipse's: the datum is that plane's
         // normal, the arc's carrier lies in it.
         #[cfg(debug_assertions)]
-        if let (Some(datum), SectionPick::Component(k)) = (on_wall[t], branch.pick) {
+        if let (Some(datum), SectionPick::Component(k)) = (on_wall[t], branch.pick()) {
             let (body_a, body_b) = match piercing {
                 Operand::A => (orbit_body, pierced_body),
                 Operand::B => (pierced_body, orbit_body),
@@ -2594,7 +2594,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 (
                     cells(faces),
                     Leaned::upright(dir.map(geom_core::Real::without_tangent)),
-                    SectionPick::Only.into(),
+                    Ridden::Whole,
                 )
             }
         };
@@ -4598,8 +4598,8 @@ fn half_germ<T: geom_core::Real>(
         a_locus: loci.0,
         b_locus: loci.1,
         dir: line.dir,
-        branch: branch.pick,
-        foot: branch.foot,
+        branch: branch.pick(),
+        foot: branch.foot(),
     }
 }
 

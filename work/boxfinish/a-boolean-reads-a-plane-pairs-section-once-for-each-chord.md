@@ -34,9 +34,7 @@ face.
 chosen once over everywhere that the pair's faces can meet, and held
 (`[one-way.region]`). The table's section is one already, and a germ inside a
 face of each solid rides it. Along an edge the other candidate is the edge's own
-curve, which its solid holds. Which of the two it is has to be settled first,
-and by one rule for the edge-plane lane (`GermLane::EdgePlane`), which cuts by
-the edge's plane. `SectionSource::OfChord` goes when its other callers do: two
+curve, which its solid holds. It is the pair's section (below, 2026-12-27). `SectionSource::OfChord` goes when its other callers do: two
 cones through one apex, a plane and a cone held off the value, and a door whose
 table is empty.
 
@@ -44,13 +42,15 @@ table is empty.
 
 ## 2026-12-27: the germs along an edge ride the held section
 
-Which of the two it is, is settled: the pair's own section, for every edge.
-`germ_branch` mints it along a conic edge as it does inside a face, both
-operands' chords take it, and `GermLane::EdgePlane` is gone. The edge's own
-curve was tried and is not the way
-(`a-later-operations-section-is-a-new-statement-of-a-curve-the-body-holds`).
+It is the pair's own section, wherever the value lists it in closed form.
+`germ_branch` mints it along a conic edge as it does inside a face, and both
+operands' chords take it. The edge's own curve was tried for those pairs and is
+not the way
+(`a-later-operations-section-is-a-new-statement-of-a-curve-the-body-holds`). A
+pair whose section is only marched keeps the edge's curve, on the edge-plane lane
+(`a-marched-pairs-section-does-not-hold-the-edge-that-lies-on-it`).
 
 What is left: the 27 circles have not been counted again, and
 `SectionSource::OfChord` stays for its other callers named above (two cones
 through one apex, a plane and a cone held off the value, and a door whose table
-is empty).
+is empty) and for the edge-plane lane.

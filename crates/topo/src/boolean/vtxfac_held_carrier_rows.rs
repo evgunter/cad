@@ -102,8 +102,8 @@ fn held_at(
         runs: vec![PlannedRun {
             edge: crate::entity::EdgeKey::default(),
             germs: (
-                (cells, line, geom_brep::SectionPick::Only.into()),
-                (cells, line.reversed(), geom_brep::SectionPick::Only.into()),
+                (cells, line, super::super::join::Ridden::Whole),
+                (cells, line.reversed(), super::super::join::Ridden::Whole),
             ),
             order: [(line, arm), (line.reversed(), arm)],
             bends: [None, None],

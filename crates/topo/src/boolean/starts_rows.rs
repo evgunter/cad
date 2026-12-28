@@ -39,7 +39,7 @@ fn plans<T: Decide>(p: T, runs: &[Run]) -> Vec<NullPlan<T>> {
             let side = ray(turns + 0.5 * f64::from(at.beside), T::zero());
             cut.beside = Some([side, Vec3::new(T::zero(), T::zero(), T::one())]);
         }
-        Germ::new(cut, codes, cells, geom_brep::SectionPick::Only.into())
+        Germ::new(cut, codes, cells, super::super::join::Ridden::Whole)
     };
     runs.iter()
         .map(|&(from, to, inside)| {

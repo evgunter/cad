@@ -168,7 +168,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
                     &GermSite::new(Point3::origin() + up * t),
                     band(),
                 )
-                .map(|ridden| ridden.pick)
+                .map(|ridden| ridden.pick())
             };
             let first =
                 read(0.6).unwrap_or_else(|e| panic!("{what}: a site up the generator, {e:?}"));
@@ -329,7 +329,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
                 &GermSite::new(p),
                 band(),
             )
-            .map(|ridden| ridden.pick)
+            .map(|ridden| ridden.pick())
         };
         let mut seen = Vec::new();
         for ray in [
@@ -419,7 +419,7 @@ fn an_open_conics_branches_are_components_and_a_tangency_refuses() {
                             &GermSite::new(at.point(site)),
                             band(),
                         )
-                        .map(|ridden| ridden.pick)
+                        .map(|ridden| ridden.pick())
                     })
                     .collect();
                 let framed = face_pair_straight(&table, (&a, fa), (&b, fb), band());

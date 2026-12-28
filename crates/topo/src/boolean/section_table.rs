@@ -177,7 +177,9 @@ pub(in crate::boolean) enum FootLane {
 }
 
 /// A germ's foot as the cache holds it: the lane that read it, and its
-/// reading.
+/// reading. Beside the foot that the germ holds from its mint
+/// (`HalfGerm::foot`), it holds the way the germ leaves along its carrier,
+/// and both for a germ whose mint read no foot.
 type HeldFoot<T> = (FootLane, Result<GermFoot<T>, FootRefusal>);
 
 /// Why a germ has no place on its section.
@@ -238,7 +240,9 @@ pub(super) fn sectionless(why: &SectionError) -> CandidateRead {
 /// **A germ site, and what it is on each section read there**: the germs
 /// minted at one site ask a section where it stands once between them. A
 /// pierce's run ends in two germs, and two faces on one surface carry one
-/// section.
+/// section. It holds what several germs share before any of them is minted,
+/// and lives as long as the mint; from then on each germ holds its own foot
+/// (`HalfGerm::foot`).
 #[derive(Debug)]
 pub(super) struct GermSite<T: Real> {
     at: Point3<T>,
@@ -256,7 +260,7 @@ impl<T: Real> GermSite<T> {
 
     /// The site on `section`, the carried section of A's face `a` against
     /// B's `b` ([`CarriedSection::site`]), read on the first ask. A refusal
-    /// is not kept: it ends the reduction that asked.
+    /// is not kept: its one caller refuses by it (`join::germ_branch`).
     ///
     /// # Errors
     ///

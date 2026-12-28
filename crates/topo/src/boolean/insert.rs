@@ -660,7 +660,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                     arm.projected(),
                     band,
                 )
-                .map(|(branch, _)| branch.into());
+                .map(|(branch, _)| super::join::Ridden::NodeArc(branch));
             }
             super::join::germ_branch(&declared.sections, pair.0, pair.1, l, &sited, band)
         })
@@ -3068,8 +3068,8 @@ fn mint_run<T: Decide>(
             a_locus,
             b_locus,
             dir: dir.map(geom_core::Real::without_tangent),
-            branch: branch.pick,
-            foot: branch.foot,
+            branch: branch.pick(),
+            foot: branch.foot(),
         }
     };
     let germs = [germ(0, start_he), germ(1, end_he)];

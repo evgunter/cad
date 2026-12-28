@@ -3823,7 +3823,8 @@ pub struct HalfGerm<T: Real> {
     /// the same branch, read at the A site.
     pub branch: geom_brep::SectionPick,
     /// The A site's foot on that component, where the branch was read from
-    /// one ([`join::Ridden`]).
+    /// one ([`join::Ridden::Section`]): the germ's own place, which it takes
+    /// from its mint to the join.
     pub(crate) foot: Option<geom_brep::SiteFoot<T>>,
 }
 

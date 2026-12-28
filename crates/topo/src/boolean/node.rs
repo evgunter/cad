@@ -474,7 +474,9 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(desync("a section listing nodes counts no components"))?;
             let arcs = node_arcs(listed.iter().map(|c| c.shape), n)?;
             if (fa, fb) == (lead.a_face, lead.b_face) {
-                return Ok(geom_brep::SectionPick::Component(arcs[ray]).into());
+                return Ok(super::join::Ridden::NodeArc(
+                    geom_brep::SectionPick::Component(arcs[ray]),
+                ));
             }
             // Faces of one wall share its carrier, so this pair's value
             // lists the same node, its rays the same four: the one along
@@ -491,7 +493,9 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                 )
             });
             match (same.next(), same.next()) {
-                (Some(j), None) => Ok(geom_brep::SectionPick::Component(arcs[j]).into()),
+                (Some(j), None) => Ok(super::join::Ridden::NodeArc(
+                    geom_brep::SectionPick::Component(arcs[j]),
+                )),
                 _ => Err(desync(
                     "two face pairs of one wall pair list a node with other rays",
                 )),
@@ -586,7 +590,11 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                     tips,
                     node,
                     (
-                        &|ray: usize, _| Ok(geom_brep::SectionPick::Component(arcs[ray]).into()),
+                        &|ray: usize, _| {
+                            Ok(super::join::Ridden::NodeArc(
+                                geom_brep::SectionPick::Component(arcs[ray]),
+                            ))
+                        },
                         &trace,
                         (line_sides, mints),
                     ),
