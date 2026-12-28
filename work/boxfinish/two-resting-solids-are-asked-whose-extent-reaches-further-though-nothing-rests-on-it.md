@@ -7,6 +7,7 @@ opened: 2026-12-28
 closed: 2026-12-28
 priority: P1
 cost: E
+pr: 12002
 ---
 
 Found by the one-variable sweep of the corpus over the deletion of the sweep-leaf switch: `kitchen_sink`'s variables 42 and 44, an x
