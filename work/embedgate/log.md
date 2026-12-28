@@ -3142,3 +3142,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:29Z **PR 12038 after its merge:** 197 of topo's 199 slow embedding rows done at 1e-9, no body wrongly embedded; one red, main's own; one tongue row past 30 minutes without a verdict (JUNCTION is timing the same row on main). The arc corner is merged with main locally: 20,000 random pairs, 5,032 crossing, none certified wrongly; its draft opens after topo's fast set.
 
 2026-12-28 21:30Z **PR 10175's hosted kernel job:** all 20,734 tests pass in each of three passes; red for the cost bar alone, five rows over 0.25 s. The lane lists or trims them and pushes once, with today's main in. Its python red is main's own (`main-red-the-python-row-of-an-unmet-resolution-finds-none-unmet`).
+
+2026-12-28 21:34Z **PR 12036 merged into main** (0501866b37ad): cells are cut to the face before the finer reading. Owed after the merge: the 1,134 solids again and the slow refusal rows at 1e-9.
