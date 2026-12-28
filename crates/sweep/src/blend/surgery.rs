@@ -1078,7 +1078,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
 
     // ---- The grown runs, carved on what the chains left: their reach
     // reads every band above as a face of the body, and every trim as an
-    // edge of its support. Each is planned before any is carved. ----
+    // edge of its support. ----
     for face in super::fitted::carve(&mut body, verdict, &sources, &mut rec, (band, tol))? {
         band_faces.push(face);
     }

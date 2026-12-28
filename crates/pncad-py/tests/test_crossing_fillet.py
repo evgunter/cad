@@ -8,15 +8,20 @@ every edge of it, and the band is one face.
 """
 
 import math
+import os
 import unittest
 
 from pncad import (
     CurveKind,
     Doc,
+    DocEdit,
     EntityKind,
+    Formula,
     GeomPred,
     NamePat,
     Node,
+    SegPat,
+    SegTag,
     Selector,
     circle,
     evaluate,
@@ -70,12 +75,48 @@ def edges(ev, node, kind):
     return ev.select_where(node, named, [GeomPred.curve_kind(kind)])
 
 
+@unittest.skipUnless(
+    os.environ.get("CAD_PY_SLOW") == "1",
+    "slow set, nightly only (CAD_PY_SLOW=1): each row evaluates, measures and meshes a fitted "
+    "band, which costs a minute or more; "
+    "crates/sweep/tests/a_fillet_along_two_crossing_cylinders_is_carved.rs holds the same bodies "
+    "at the kernel",
+)
 class TestAFilletAlongTwoCrossingCylinders(unittest.TestCase):
     def filleted(self, doc, body, selection):
         node = doc.insert(Node.fillet(body, 1 * mm, selection))
-        made = evaluate(doc).value(node).body()
+        ev = evaluate(doc)
+        made = ev.value(node).body()
         made.validate_geometric()
-        return made
+        return node, ev, made
+
+    def assert_the_pipes_seam_is_found_again(self, doc, node, ev, radius, rims):
+        """The pipe's seam runs into each of `rims` rims and out of it
+        again, so one band crosses it twice. Each crossing has a name of
+        its own, and after an edit of the ball it still names the crossing
+        on the same side."""
+        crossed = Selector.of(
+            NamePat.of_kind(EntityKind.Vertex).seg(SegPat.tag(SegTag.BandCross))
+        )
+
+        def above(ev, ball):
+            """Which side of the branch each crossing of the pipe's seam
+            is on. There both walls are cut along a line, so the ball
+            touches the pipe at `radius + ball` from the branch's axis."""
+            sides = {}
+            for name in ev.select(node, crossed):
+                x, y, z = (c.meters for c in ev.vertex_position(node, name))
+                on_the_seam = abs(y) < 1e-9 and abs(abs(x) - PIPE) < 1e-9
+                # A filleted end cuts the seam too, a ball's radius from it.
+                if on_the_seam and abs(z - PIPE_LONG / 2) < PIPE_LONG / 4:
+                    self.assertAlmostEqual(abs(z - PIPE_LONG / 2), radius + ball, delta=2e-9)
+                    sides[name] = z > PIPE_LONG / 2
+            return sides
+
+        first = above(ev, BALL)
+        self.assertEqual(sorted(first.values()), sorted([False, True] * rims))
+        doc.apply(DocEdit.set_param(node, "radius", Formula.length_in(0.8, mm)))
+        self.assertEqual(above(evaluate(doc), 0.8e-3), first)
 
     def assert_holds(self, body, volume):
         props = pinned(body)
@@ -94,14 +135,16 @@ class TestAFilletAlongTwoCrossingCylinders(unittest.TestCase):
         out = axes_at((0.0, 0.0, PIPE_LONG / 2), (0, 1, 0), (0, 0, 1))
         branch = against(doc, pipe, rod(doc, 6 * mm, 40 * mm), out)
         tee = doc.insert(Node.union([pipe, branch]))
-        ev = evaluate(doc)
-        root, ends = edges(ev, tee, CurveKind.Nurbs), edges(ev, tee, CurveKind.Circle)
+        sharp_ev = evaluate(doc)
+        root = edges(sharp_ev, tee, CurveKind.Nurbs)
+        ends = edges(sharp_ev, tee, CurveKind.Circle)
         self.assertEqual((len(root), len(ends)), (4, 6))
         sharp = math.pi * (PIPE**2 * PIPE_LONG + BRANCH**2 * BRANCH_LONG) - shared(PIPE, BRANCH)
         volume = sharp + ROOT_LEFT - 2 * rounded_off(PIPE) - rounded_off(BRANCH)
-        made = self.filleted(doc, tee, root + ends)
+        node, ev, made = self.filleted(doc, tee, root + ends)
         self.assert_holds(made, volume)
         self.assert_meshes(made, volume)
+        self.assert_the_pipes_seam_is_found_again(doc, node, ev, BRANCH, 1)
 
     def test_a_shafts_cross_hole_is_filleted_at_both_rims(self):
         doc = Doc()
@@ -112,9 +155,10 @@ class TestAFilletAlongTwoCrossingCylinders(unittest.TestCase):
         rims = edges(evaluate(doc), drilled, CurveKind.Nurbs)
         self.assertEqual(len(rims), 8)
         volume = math.pi * PIPE**2 * PIPE_LONG - 2 * shared(PIPE, HOLE) - 2 * HOLE_RIM_TAKEN
-        made = self.filleted(doc, drilled, rims)
+        node, ev, made = self.filleted(doc, drilled, rims)
         self.assert_holds(made, volume)
         self.assert_meshes(made, volume)
+        self.assert_the_pipes_seam_is_found_again(doc, node, ev, HOLE, 2)
 
 
 if __name__ == "__main__":

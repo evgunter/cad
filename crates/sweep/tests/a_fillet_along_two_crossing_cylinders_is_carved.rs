@@ -13,7 +13,7 @@ use crate::common::rolling::assert_rolled;
 use geom_core::{Arc2, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::blend::build::Blended;
-use sweep::blend::fillet_edges;
+use sweep::blend::{chamfer_edges, fillet_edges};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::{AtRestBody, ContactMark, EdgeKey, FaceKey};
 
@@ -47,14 +47,16 @@ fn rod(plane: SketchPlane<f64>, r: f64, h: f64) -> AtRestBody<f64> {
     topo::test_support::finished("rod", made, tol())
 }
 
-fn pipe() -> AtRestBody<f64> {
-    let foot = Point3::new(0.0, 0.0, -0.5 * PIPE_LONG);
-    rod(SketchPlane::xy_at(foot), PIPE, PIPE_LONG)
+/// The wide rod, `long` along z and centred on the origin.
+fn pipe(long: f64) -> AtRestBody<f64> {
+    let foot = Point3::new(0.0, 0.0, -0.5 * long);
+    rod(SketchPlane::xy_at(foot), PIPE, long)
 }
 
-fn tee() -> AtRestBody<f64> {
+/// A branch along x on a pipe `long` long.
+fn tee(long: f64) -> AtRestBody<f64> {
     let branch = rod(SketchPlane::yz(), BRANCH, BRANCH_LONG);
-    let made = topo::union(&pipe(), &branch, tol()).unwrap();
+    let made = topo::union(&pipe(long), &branch, tol()).unwrap();
     made.body().unwrap().body.clone()
 }
 
@@ -62,7 +64,7 @@ fn shaft() -> AtRestBody<f64> {
     let back = RigidMotion::translation(Vec3::new(-0.020, 0.0, 0.0)).unwrap();
     let hole = topo::transform_rigid(&*rod(SketchPlane::yz(), HOLE, 0.040), &back).unwrap();
     let hole = topo::test_support::finished("hole", hole, tol());
-    let made = topo::subtract(&pipe(), &hole, tol()).unwrap();
+    let made = topo::subtract(&pipe(PIPE_LONG), &hole, tol()).unwrap();
     made.body().unwrap().body.clone()
 }
 
@@ -203,8 +205,24 @@ fn rounded_off(r: f64) -> f64 {
     TAU * ((r - BALL) * area + BALL * BALL * BALL / 6.0)
 }
 
-fn pipe_volume() -> f64 {
-    PI * PIPE * PIPE * PIPE_LONG
+fn pipe_volume(long: f64) -> f64 {
+    PI * PIPE * PIPE * long
+}
+
+/// The sharp tee's.
+fn tee_volume(long: f64) -> f64 {
+    pipe_volume(long) + PI * BRANCH * BRANCH * BRANCH_LONG - shared(PIPE, BRANCH)
+}
+
+/// The edges of `b` that are circles of radius `on`.
+fn circles(b: &AtRestBody<f64>, on: f64) -> Vec<EdgeKey> {
+    b.edges()
+        .filter(|(_, d)| {
+            let curve = b.get_curve_geom(d.curve).unwrap().certified().unwrap();
+            matches!(curve.carrier(), geom::Curve3::Circle(c) if c.radius() == on)
+        })
+        .map(|(e, _)| e)
+        .collect()
 }
 
 fn faces(b: &AtRestBody<f64>, e: EdgeKey) -> [FaceKey; 2] {
@@ -328,35 +346,94 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Rolled], volume: f64) {
     assert!(read.volume_pad < 1e-9, "{what}: ± {}", read.volume_pad);
 }
 
+/// The ball rolled round a tee's root, whose edges are `run`.
+fn root(run: Vec<EdgeKey>) -> Rolled {
+    Rolled {
+        run,
+        x: 1.0,
+        side: 1.0,
+        small: BRANCH,
+    }
+}
+
+/// The pipe's length at which a blend of size [`BALL`] at each of its ends
+/// meets the root's band: the root's ball touches the pipe out to a
+/// branch's and a ball's radius from the branch's axis, and an end's blend
+/// starts its size in from the end.
+const ENDS_MEET_THE_ROOT: f64 = 2.0 * (BRANCH + 2.0 * BALL);
+
+/// How far the rows below stand from it, on each side: far more than ε,
+/// and a small part of the ball.
+const BESIDE: f64 = 2e-5;
+
+/// **A tee's root and its pipe's ends, filleted in one request**: the band
+/// at an end has a closed form and the root's is grown, and the one is read
+/// against the other. A pipe too short for both refuses.
+#[test]
+fn a_root_and_the_ends_beside_it_are_filleted_where_they_are_clear() {
+    let all = |b: &AtRestBody<f64>| [rim(b, 1.0), circles(b, PIPE)].concat();
+    let long = ENDS_MEET_THE_ROOT + 2.0 * BESIDE;
+    let b = tee(long);
+    let made = fillet_edges(&b, &all(&b), BALL, tol())
+        .unwrap_or_else(|e| panic!("the clear tee fillets: {}: {:?}", e, e.error));
+    let volume = tee_volume(long) + between(PIPE, 1.0, BRANCH) - 2.0 * rounded_off(PIPE);
+    assert_blended("the clear tee", &made, &[root(rim(&b, 1.0))], volume);
+
+    let b = tee(ENDS_MEET_THE_ROOT - 2.0 * BESIDE);
+    let refused = fillet_edges(&b, &all(&b), BALL, tol()).expect_err("the bands cross");
+    assert_runs_into_the_ends(&refused);
+}
+
+/// **The same with the ends chamfered first**: a cone's edge stands where
+/// the fillet's torus had its own.
+#[test]
+fn a_root_is_filleted_beside_chamfered_ends_where_it_is_clear() {
+    let chamfered = |long: f64| {
+        let b = tee(long);
+        let made = chamfer_edges(&b, &circles(&b, PIPE), BALL, tol())
+            .unwrap_or_else(|e| panic!("the ends chamfer: {}: {:?}", e, e.error));
+        made.body
+    };
+    let long = ENDS_MEET_THE_ROOT + 2.0 * BESIDE;
+    let b = chamfered(long);
+    let run = rim(&b, 1.0);
+    let made = fillet_edges(&b, &run, BALL, tol())
+        .unwrap_or_else(|e| panic!("the clear tee fillets: {}: {:?}", e, e.error));
+    // A right triangle of legs `BALL`, turned about the pipe's axis.
+    let cut = TAU * (PIPE - BALL / 3.0) * BALL * BALL / 2.0;
+    let volume = tee_volume(long) + between(PIPE, 1.0, BRANCH) - 2.0 * cut;
+    assert_blended("the clear chamfered tee", &made, &[root(run)], volume);
+
+    let b = chamfered(ENDS_MEET_THE_ROOT - 2.0 * BESIDE);
+    let refused = fillet_edges(&b, &rim(&b, 1.0), BALL, tol()).expect_err("the bands cross");
+    assert_runs_into_the_ends(&refused);
+}
+
+/// The refusal is the root's band running into an end's.
+fn assert_runs_into_the_ends(refused: &sweep::blend::BlendRefusal) {
+    let error = &refused.error;
+    assert!(
+        matches!(error, sweep::blend::BlendError::RingClearance { .. }),
+        "{refused}: {error:?}"
+    );
+}
+
 /// **A pipe tee with every edge filleted at 1 mm.** The rim's three edges
 /// bear one band.
 #[test]
 fn a_tee_is_filleted_all_over() {
-    let b = tee();
+    let b = tee(PIPE_LONG);
     let run = rim(&b, 1.0);
     assert_eq!(run.len(), 3, "the walls' seams cut the rim in three");
-    let circles = |on: f64| -> Vec<EdgeKey> {
-        b.edges()
-            .filter(|(_, d)| {
-                let curve = b.get_curve_geom(d.curve).unwrap().certified().unwrap();
-                matches!(curve.carrier(), geom::Curve3::Circle(c) if c.radius() == on)
-            })
-            .map(|(e, _)| e)
-            .collect()
-    };
-    let (pipes, branchs) = (circles(PIPE), circles(BRANCH));
+    let (pipes, branchs) = (circles(&b, PIPE), circles(&b, BRANCH));
     assert_eq!((pipes.len(), branchs.len()), (2, 1));
     let all = [&run[..], &pipes, &branchs].concat();
     let made = fillet_edges(&b, &all, BALL, tol())
         .unwrap_or_else(|e| panic!("the tee fillets: {}: {:?}", e, e.error));
-    let sharp = pipe_volume() + PI * BRANCH * BRANCH * BRANCH_LONG - shared(PIPE, BRANCH);
-    let rolled = Rolled {
-        run: run.clone(),
-        x: 1.0,
-        side: 1.0,
-        small: BRANCH,
-    };
-    let volume = sharp + between(PIPE, 1.0, BRANCH) - 2.0 * rounded_off(PIPE) - rounded_off(BRANCH);
+    let rolled = root(run);
+    let volume = tee_volume(PIPE_LONG) + between(PIPE, 1.0, BRANCH)
+        - 2.0 * rounded_off(PIPE)
+        - rounded_off(BRANCH);
     assert_blended("the tee", &made, &[rolled], volume);
     assert_meshes("the tee", &made.body);
 }
@@ -376,7 +453,8 @@ fn a_shafts_cross_hole_is_filleted_at_both_rims() {
     let all = runs.each_ref().map(|r| &r.run[..]).concat();
     let made = fillet_edges(&b, &all, BALL, tol())
         .unwrap_or_else(|e| panic!("the shaft fillets: {}: {:?}", e, e.error));
-    let volume = pipe_volume() - 2.0 * shared(PIPE, HOLE) - 2.0 * between(PIPE, -1.0, HOLE);
+    let volume =
+        pipe_volume(PIPE_LONG) - 2.0 * shared(PIPE, HOLE) - 2.0 * between(PIPE, -1.0, HOLE);
     assert_blended("the shaft", &made, &runs, volume);
     assert_meshes("the shaft", &made.body);
 }
