@@ -152,7 +152,7 @@ use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
 use crate::ring_path::{
-    Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, RingPathRead, SplineArc,
+    Carrier, CarrierPath, CertifiedArc, LoopArc, LoopSplit, PathRefusal, Quadric, RingPathRead,
 };
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
@@ -2745,7 +2745,7 @@ pub(crate) struct SectionChord<T: Real> {
     spec: EdgeCurveSpec<T>,
     ends: Option<SectionEndReading>,
     /// A carried chord's arc, with its evidence of lying on the face.
-    arc: Option<SplineArc<T>>,
+    arc: Option<CertifiedArc<T>>,
     /// The certificate of the component a carried chord is a piece of, or
     /// of the edge a chord along one copies.
     kept: Option<geom_brep::Kept<T>>,
@@ -3891,7 +3891,7 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// hold one curve, and the edge door reads the component's certificate for
 /// each ([`geom_brep::Kept::Component`]). A fitted component's chord also
 /// carries its arc with that evidence of lying on both surfaces
-/// ([`SplineArc::of_section`]), which the ring lane's closing reads.
+/// ([`CertifiedArc::of_section`]), which the ring lane's closing reads.
 ///
 /// The one exception is an exact spline, an open conic's arc
 /// (`SectionComponent::is_exact`), whose chord is cut to its span
@@ -4113,7 +4113,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     };
     let arc = match **carrier {
         geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-            Some(SplineArc::of_section(component, span).ok_or(invariant(
+            Some(CertifiedArc::of_section(component, span).ok_or(invariant(
                 "a carried chord's component holds no certificate of lying on its surfaces over \
                  the chord's span, or has no clamped view over it",
             ))?)
@@ -4191,9 +4191,9 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// section conic.
     ends: Option<SectionEndReading>,
     /// A carried chord's arc, with its evidence of lying on the face
-    /// ([`SplineArc::of_section`]): the closing a ring-lane island on the
+    /// ([`CertifiedArc::of_section`]): the closing a ring-lane island on the
     /// carried lane reads.
-    arc: Option<SplineArc<T>>,
+    arc: Option<CertifiedArc<T>>,
     /// What is held of the curve: the certificate of the carried
     /// component it is a piece of or of the edge it copies, and of a chord
     /// the partner operand already minted on it ([`Self::keep`]). The edge door reads the
@@ -4229,7 +4229,7 @@ impl<T: Real> SegmentCurve<T> {
 
     /// The carried chord's arc with its evidence of lying on the face,
     /// where the curve is one.
-    pub(crate) fn carried_arc(&self) -> Option<&SplineArc<T>> {
+    pub(crate) fn carried_arc(&self) -> Option<&CertifiedArc<T>> {
         self.arc.as_ref()
     }
 
@@ -4869,14 +4869,15 @@ impl<T: Decide> RingWall<'_, T> {
         self.shrunk.map_or(v, |wall| wall.vector(v))
     }
 
-    /// The loop arc of a spline curve of the face, by its evidence of
-    /// lying there: on an elliptic wall its image ([`SplineArc::shrunk`]).
-    fn spline_arc(&self, arc: Option<SplineArc<T>>, band: Band) -> Option<LoopArc<T>> {
+    /// The loop arc of a curve of the face held with its evidence
+    /// ([`CertifiedArc`]): on an elliptic wall its image
+    /// ([`CertifiedArc::shrunk`]).
+    fn certified_arc(&self, arc: Option<CertifiedArc<T>>, band: Band) -> Option<LoopArc<T>> {
         let arc = match self.shrunk {
             None => arc,
             Some(wall) => arc?.shrunk(&wall, band),
         };
-        arc.map(LoopArc::Spline)
+        arc.map(LoopArc::Certified)
     }
 
     /// The loop arc of a closed-form curve of the face over `params`
@@ -4914,7 +4915,7 @@ impl<T: Decide> RingWall<'_, T> {
 /// or a spiric, on a cylinder or a cone a spiric, on a torus any but a
 /// meridian, a parallel ([`Quadric::torus_circle_arc`]) or a spiric oval
 /// ([`Quadric::torus_spiric_arc`]). A spline is read with its evidence
-/// of lying on the face ([`SplineArc`], [`run_loop_arcs`]), never here.
+/// of lying on the face ([`CertifiedArc`], [`run_loop_arcs`]), never here.
 fn quadric_loop_arc<T: Decide>(
     quadric: &Quadric<T>,
     carrier: &geom::Curve3<T>,
@@ -4947,11 +4948,11 @@ fn arc_curve<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<&geom_brep::Edg
 /// The loop arcs of the half-edges `run` on the face `face` of
 /// `surface`: a null edge (a pierce point's scaffolding, no length)
 /// contributes none, and an edge on a carrier the surface's loops do
-/// not carry ([`quadric_loop_arc`]; on a spline wall, any but a spline)
-/// is a ring the lane does not read
-/// ([`JoinError::RingIslandUnread`]). A spline edge is read on every
-/// face the lane reads where it is the certified intersection of the
-/// face's surface with another ([`SplineArc::of_edge`]).
+/// not carry ([`quadric_loop_arc`]) is a ring the lane does not read
+/// ([`JoinError::RingIslandUnread`]). On a spline wall every edge, and on
+/// the rest a spline edge, is read with its evidence ([`CertifiedArc`]), by the
+/// side's record ([`CertifiedArc::of_side`]) or else a screw's column
+/// ([`CertifiedArc::of_column`]), and is unread with neither.
 fn run_loop_arcs<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -4970,15 +4971,19 @@ fn run_loop_arcs<T: Decide>(
             continue;
         };
         let arc = match curve.carrier() {
-            geom::Curve3::Nurbs(_) => {
-                let arc = SplineArc::of_edge(curve, own).or_else(|| match curve.description() {
-                    geom_brep::EdgeDescription::Chart(row) => {
-                        let wall = body.get_surface(row.surface).ok()?;
-                        SplineArc::of_column(curve, wall, surface, band)
-                    }
-                    _ => None,
+            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
+                let arc = CertifiedArc::of_side(curve, own, body.pcurve(he)).or_else(|| {
+                    let geom_brep::EdgeDescription::Chart(row) = curve.description() else {
+                        return None;
+                    };
+                    let wall = body.get_surface(row.surface).ok()?;
+                    CertifiedArc::of_column(curve, wall, surface, band)
                 });
-                wall.spline_arc(arc, band)
+                wall.certified_arc(arc, band)
+            }
+            // A spline wall, which is no elliptic one's image: only a cylinder is.
+            _ if matches!(wall.carrier, Carrier::Wall(_)) => {
+                wall.certified_arc(CertifiedArc::of_side(curve, own, body.pcurve(he)), band)
             }
             closed_form => wall
                 .closed_form_arc(closed_form, curve.params(), band)
@@ -5120,12 +5125,12 @@ impl WindingMargin {
 
 /// [`path_island_winding`] closed by `closing`, whose arc, where it is a
 /// spline, is `arc`: the carried chord's, with its evidence of lying on
-/// the face ([`SplineArc::of_section`]).
+/// the face ([`CertifiedArc::of_section`]).
 pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     run: (HalfEdgeKey, HalfEdgeKey),
-    closing: (Option<&EdgeCurveSpec<T>>, Option<&SplineArc<T>>),
+    closing: (Option<&EdgeCurveSpec<T>>, Option<&CertifiedArc<T>>),
     band: Band,
 ) -> Result<Result<Sign, WindingMargin>, JoinError> {
     let island = match IslandReading::closed_by(body, face, run, closing, band)? {
@@ -5225,7 +5230,7 @@ impl<T: Decide> IslandReading<T> {
         body: &Body<T>,
         face: FaceKey,
         (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-        (closing, arc): (Option<&EdgeCurveSpec<T>>, Option<&SplineArc<T>>),
+        (closing, arc): (Option<&EdgeCurveSpec<T>>, Option<&CertifiedArc<T>>),
         band: Band,
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face, what };
@@ -5239,7 +5244,7 @@ impl<T: Decide> IslandReading<T> {
                     // The chord's locus, read in either sense: the arc
                     // its evidence was taken on.
                     geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                        wall.spline_arc(arc.cloned(), band)
+                        wall.certified_arc(arc.cloned(), band)
                     }
                     closed_form => wall
                         .closed_form_arc(closed_form, (t0, t1), band)

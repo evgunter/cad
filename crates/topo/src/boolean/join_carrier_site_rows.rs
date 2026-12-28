@@ -152,7 +152,7 @@ fn a_germ_along_a_curved_edge_refuses_at_the_germ_frame() {
 /// the outward `+z`.
 /// The carried closing (`IslandClosing::Carried`) reads a spline run on
 /// a cylinder, sphere or torus face from its edges' certificates
-/// (`ring_path::SplineArc`): `cylinder_sphere_frame`'s turned-chart pose
+/// (`ring_path::CertifiedArc`): `cylinder_sphere_frame`'s turned-chart pose
 /// reaches it on the drum's wall and its two-loop poses on the ball,
 /// `germ_sphere_torus_placements` on the donut, and
 /// `ring_path::spline_fuzz` searches its readings.
