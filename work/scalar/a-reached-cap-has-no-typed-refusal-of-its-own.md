@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: H
-blocked_on: [work-is-counted-in-one-unit-where-it-is-done, whether-a-boxs-drive-and-a-range-search-are-one-question-each]
+blocked_on: [work-is-counted-in-one-unit-where-it-is-done]
 refs: [which-searches-does-no-question-hold]
 ---
 

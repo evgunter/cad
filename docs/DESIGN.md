@@ -2466,16 +2466,19 @@ result reports a bug even though some input triggered it.
 **Every search ends: never a hang.** A limit on work belongs where the
 length of the work cannot be told from its input. Such work is a
 **search**: it refines, or goes on trying, until something settles. A
-**question** is a search that runs inside no other, with all that it asks
-on the way, and it has one limit on its work, its **cap**. A loop that
-asks questions, and whose length the input does not fix, is itself a
-search. Work whose amount the input fixes has no limit, such as reading
-each face once, and nor has the number of questions that a model raises,
-so a model is not refused because there is much of it. (One question may
-be about a whole body, as whether it passes through itself is, and a
-large enough body can still reach that cap.) A question that ends neither
-answered nor with its reading wholly in the band says which of two things
-stopped it:
+**question** is a search that runs inside no other, with all that it
+asks on the way, and it has one limit on its work, its **cap**. A loop
+that asks questions, and whose length the input does not fix, is itself
+a search. A question stands within one operation: a loop over whole
+operations, such as a drive over a box of parameters, is a run, bounded
+by a budget that its caller can set, and each operation in it asks its
+own questions. Work whose amount the input fixes has no limit, such as
+reading each face once, and nor has the number of questions that a model
+raises, so a model is not refused because there is much of it. (One
+question may be about a whole body, as whether it passes through itself
+is, and a large enough body can still reach that cap.) A question that
+ends neither answered nor with its reading wholly in the band says which
+of two things stopped it:
 
 - **A cap was reached**: the allowed work ran out while refining still
   narrowed the question, so more work may answer it. The refusal names

@@ -2,10 +2,11 @@
 id: whether-a-boxs-drive-and-a-range-search-are-one-question-each
 kind: issue
 title: Read as written, the rule on caps makes a drive over a box, or a range search, one question, so every operation in it would share one cap
-status: open
+status: closed
 opened: 2026-12-28
 priority: P1
 cost: E
+closed: 2026-12-28
 ---
 
 
@@ -32,3 +33,8 @@ operation asks is still a question of its own. It decides what a cap covers, so 
 
 **P1:** nothing is refused by the count yet, and it has to be settled before anything is, so it holds
 up `a-reached-cap-has-no-typed-refusal-of-its-own`.
+
+## Closed
+
+`docs/DESIGN.md` `[failure]` says it: a question stands within one operation, and a loop over whole
+operations is a run, bounded by a budget that its caller can set.
