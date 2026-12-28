@@ -158,47 +158,62 @@ fn across_the_seam(body: &Body<f64>) -> FaceKey {
 /// **A place off the trim that another sheet's interior passes through is not
 /// in the face, however near the trim the chart meters it**: a ruled chart
 /// whose profile comes round and crosses its own first side, the face the
-/// profile up to short of the crossing on the way back, by half `K · ε` to a
-/// hundred and fifty of them.
+/// profile up to short of the crossing on the way back, by just over `K · ε`
+/// to four hundred of them. The profile is slow up to a knot `past` short of the
+/// crossing, and nearly two hundred times as fast from it on. Where the knot is
+/// a few `K · ε` off, the window a place is metered over holds some of the slow
+/// stretch, and the chart gives the place no side.
 ///
 /// *Breaks if* the point's `In` is taken for the place's.
 #[test]
 fn a_place_near_the_trim_is_not_in_the_face_by_another_sheet() {
     let k = band().escalate();
-    let profile = [(0.0, 0.0), (1.0, 0.0), (0.5, 0.95), (0.5, 1.0), (0.5, -9.0)];
-    let chart = ruled(&profile);
-    let (back, first) = ((0.5, 0.775), (0.5, 0.125));
-    let apart = (chart.eval(back.0, back.1) - chart.eval(first.0, first.1)).norm();
-    assert!(apart < 1e-14, "one point: {apart:e}");
     let mut metered = 0;
-    for short in [1.5, 3.0, 10.0, 50.0, 150.0, 400.0] {
-        let end = back.1 - short * k / 40.0;
-        let across = [0.05, 0.25, 0.5, 0.75, end];
-        let there = across.map(|v| (0.9, v));
-        let trim: Vec<_> = [(0.1, 0.05)]
-            .into_iter()
-            .chain(there)
-            .chain(across.into_iter().skip(1).rev().map(|v| (0.1, v)))
-            .collect();
-        let (body, face) = sheet(&chart, &trim);
-        let by_point = station_region(&body, face, back, band());
-        assert_eq!(
-            by_point,
-            Some(FaceContainment::In),
-            "{short}: by the first side"
-        );
-        let read = station_on_its_sheet(&body, face, back, band());
-        assert!(
-            matches!(read, None | Some(FaceContainment::Out)),
-            "{short}: {read:?}"
-        );
-        metered += usize::from(read.is_none());
-        let own = station_on_its_sheet(&body, face, first, band());
-        assert_eq!(
-            own,
-            Some(FaceContainment::In),
-            "{short}: the first side itself"
-        );
+    for (past, shorts) in [
+        (2.3 * k, &[1.05, 1.2][..]),
+        (4.0 * k, &[1.05, 1.5, 2.5]),
+        (0.25, &[1.5, 3.0, 50.0, 400.0]),
+    ] {
+        let profile = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (0.5, past + 0.05),
+            (0.5, past),
+            (0.5, -9.0),
+        ];
+        let chart = ruled(&profile);
+        let speed = 4.0 * (past + 9.0);
+        let (back, first) = ((0.5, 0.75 + past / speed), (0.5, 0.125));
+        let apart = (chart.eval(back.0, back.1) - chart.eval(first.0, first.1)).norm();
+        assert!(apart < 1e-14, "one point: {apart:e}");
+        for short in shorts {
+            let end = back.1 - short * k / speed;
+            let across = [0.05, 0.25, 0.5, 0.75, end];
+            let there = across.map(|v| (0.9, v));
+            let trim: Vec<_> = [(0.1, 0.05)]
+                .into_iter()
+                .chain(there)
+                .chain(across.into_iter().skip(1).rev().map(|v| (0.1, v)))
+                .collect();
+            let (body, face) = sheet(&chart, &trim);
+            let at = format!("{short} short, the knot {past:e} off");
+            assert_eq!(
+                station_region(&body, face, back, band()),
+                Some(FaceContainment::In),
+                "{at}: by the first side"
+            );
+            let read = station_on_its_sheet(&body, face, back, band());
+            assert!(
+                matches!(read, None | Some(FaceContainment::Out)),
+                "{at}: {read:?}"
+            );
+            metered += usize::from(read.is_none());
+            assert_eq!(
+                station_on_its_sheet(&body, face, first, band()),
+                Some(FaceContainment::In),
+                "{at}: the first side itself"
+            );
+        }
     }
     assert!(metered > 0, "the chart gives no side to one of them");
 }
