@@ -67,6 +67,7 @@ fn unit_box(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -464,6 +465,7 @@ fn a_loft_section_stands_at_its_station() {
                 along: editor_core::Axis3::Z,
                 by: len(1.0),
             }])],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -490,6 +492,7 @@ fn a_loft_section_stands_at_its_station() {
                     by: ang(core::f64::consts::FRAC_PI_4),
                 },
             ])],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -599,6 +602,7 @@ fn a_sketch_on_a_face_stands_on_the_face_it_names() {
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let top_z = |doc: &ProfileDoc| {
@@ -720,7 +724,7 @@ fn an_instance_stands_by_the_identity_bundle() {
 fn a_copy_mated_against_a_copy_already_placed_charts_on_the_space() {
     let doc = ProfileDoc::empty_derived("d", Tol::witness());
     let (doc, a) = unit_box(doc);
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::FRAC_PI_2,
         [5.0, 0.0, 0.0],
@@ -1131,7 +1135,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
         &before,
         p,
         slot,
-        SlotValue::Read(spun(ang(core::f64::consts::TAU / 6.0))),
+        SlotValue::from(spun(ang(core::f64::consts::TAU / 6.0))),
     );
     cases.push(("a pose definition's spin", before, after, p));
 

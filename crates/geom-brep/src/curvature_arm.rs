@@ -27,15 +27,19 @@ use geom_core::{Lever, Point3, Real, poison};
 /// `min` identity — see those docs for why not `+∞`), poison for
 /// [`Surface::Nurbs`].
 ///
-/// Per kind: sphere/cylinder — the radius; cone — the radial distance
-/// ρ of `p` from the axis; torus — the tube radius `r`. It is the scale
-/// the implicit forms are normalized by (`|∇F| − 1` is the elevation
-/// over it for all four), which is how its readers use it: to meter a
+/// Per kind: sphere/cylinder — the radius; elliptic cylinder — the rate
+/// of its chart's `u` at `p`, a radius of no curvature (`section_rate`);
+/// cone — the radial distance ρ of `p` from the axis; torus — the tube
+/// radius `r`; spheroid — the lesser principal radius at `p`
+/// ([`spheroid_radius`]). On all but the spheroid it is the scale the
+/// implicit forms are normalized by (`|∇F| − 1` is the elevation over it;
+/// on a spheroid it is not, and a reader of its elevation reads the
+/// residual), which is how its readers use it: to meter a
 /// dimensionless residual or a relative curvature as a length at the
 /// chart's own scale (`face_normal`'s on-chart certificate, the
-/// dihedral fold, the contact and SSI jet checks). Each value is a
-/// principal radius of curvature at `p` (the torus's along its
-/// meridian), so it is minted as a curvature arm
+/// dihedral fold, the contact and SSI jet checks). Each value but an
+/// elliptic cylinder's is a principal radius of curvature at `p` (the
+/// torus's along its meridian), so it is minted as a curvature arm
 /// ([`Lever::curvature_radius`]).
 ///
 /// **It is NOT a bound on the curvature on a fat torus.** On a ring
@@ -47,6 +51,31 @@ use geom_core::{Lever, Point3, Real, poison};
 /// curvature tightens a sagitta charge.
 pub fn curvature_lever_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Lever<T> {
     Lever::curvature_radius(principal_radius(s, p))
+}
+
+/// **The tighter bend of two surfaces at `p`**, as an arm: the lesser of
+/// their least radii of curvature ([`crate::min_radius_of_curvature`]).
+#[must_use]
+pub(crate) fn tighter_bend<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>) -> Lever<T> {
+    let bend = |s| crate::min_radius_of_curvature(s, p);
+    Lever::curvature_radius(bend(a).min(bend(b)))
+}
+
+/// **An elliptic section's chart arm where no point of it is at hand**: its
+/// lesser semi-axis, which the chart moves no slower than anywhere.
+#[must_use]
+pub(crate) fn section_arm<T: Real>(section: geom::SectionAxes<T>) -> Lever<T> {
+    Lever::curvature_radius(section.least())
+}
+
+/// **The lever a turn of a cylinder's rulings is read at**: the least its chart
+/// moves, a round one's radius and an elliptic one's [`section_arm`].
+#[must_use]
+pub(crate) fn cylinder_arm<T: Real>(wall: &Surface<T>) -> Lever<T> {
+    match wall {
+        Surface::EllipticCylinder { section, .. } => section_arm(*section),
+        _ => uniform_curvature_arm(wall),
+    }
 }
 
 /// **A spline chart's curvature arm at a jet of it**, within `extent`:
@@ -63,14 +92,69 @@ pub(crate) fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>, extent: Lever<T>
 }
 
 /// **The principal radius [`curvature_lever_arm`] levers at, as a
-/// length**: a cone's parallel radius at `p` ([`parallel_radius`]), any
-/// other surface's uniform radius ([`uniform_radius`]).
+/// length**: a cone's parallel radius at `p` ([`parallel_radius`]), a
+/// spheroid's lesser principal radius on the parallel through `p`
+/// ([`spheroid_radius`]), any other surface's uniform radius
+/// ([`uniform_radius`]).
 #[must_use]
 pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     match s {
-        Surface::Cone { .. } => parallel_radius(s, p),
+        Surface::Cone(_) => parallel_radius(s, p),
+        Surface::Spheroid { radii, .. } => spheroid_radius(*radii, parallel_radius(s, p)),
+        Surface::EllipticCylinder { frame, section } => section_rate(frame, *section, p),
         _ => uniform_radius(s),
     }
+}
+
+/// **A spheroid's lesser principal radius on its parallel of radius
+/// `rho`**: `√q·min(q, a²)/(a·c)` with `q = a² + (c² − a²)·ρ²/a²`, the
+/// square of a meridian's rate in the latitude there. Its two principal
+/// radii are `q^{3/2}/(a·c)` along the meridian and `a·√q/c` across it.
+/// Monotone in `ρ`: from `a²/c` at a pole to `min(a, c²/a)` at the equator.
+fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let (a2, c2) = (a.powi(2), c.powi(2));
+    let q = a2 + (c2 - a2) * (rho / a).powi(2);
+    q.sqrt() * q.min(a2) / (a * c)
+}
+
+/// **A spheroid's curvature arm that no point of it is under**: its
+/// lesser principal radius where that is least, at a pole of a long one
+/// and at the equator of a flat one.
+#[must_use]
+pub(crate) fn least_spheroid_arm<T: Real>(radii: geom::SpheroidRadii<T>) -> Lever<T> {
+    Lever::curvature_radius(radii.least_curvature_radius())
+}
+
+/// **The arm of a turn about the axis at a sphere's or a spheroid's
+/// equator**, its parallel of greatest radius.
+///
+/// # Panics
+///
+/// On any other kind.
+#[must_use]
+pub(crate) fn equatorial_arm<T: Real>(s: &Surface<T>) -> Lever<T> {
+    match s {
+        Surface::Spheroid { radii, .. } => Lever::curvature_radius(radii.equatorial_radius()),
+        Surface::Sphere { .. } => uniform_curvature_arm(s),
+        _ => unreachable!("equatorial_arm: only a sphere and a spheroid close over their poles"),
+    }
+}
+
+/// **An elliptic cylinder's length scale at `p`**: the length of the
+/// section's semi-diameter conjugate to the one through `p`,
+/// `√(a²·sin² u + b²·cos² u)` at `p`'s chart `u`, which is the rate of
+/// the chart's `u` there. It lies between the two semi-axes.
+///
+/// A turn is metered at how far the wall reaches while it lasts. The
+/// section's radius of curvature is a circle's radius too, and it is
+/// neither: at the sharp end of a `1 : b` section it is `b²`, far shorter
+/// than the wall, so a turn that swings the whole wall clear would read as
+/// none, and at the flat side `1/b`, longer than the wall is wide.
+fn section_rate<T: Real>(frame: &geom::Frame<T>, section: geom::SectionAxes<T>, p: Point3<T>) -> T {
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let (x, y) = section.unit_of(frame, p - frame.origin());
+    ((a * y).powi(2) + (b * x).powi(2)).sqrt() / (x.powi(2) + y.powi(2)).sqrt()
 }
 
 /// **A cone's curvature arm along a ruling between two of its points**:
@@ -100,9 +184,13 @@ pub(crate) fn parallel_arms<T: geom_core::Decide>(
 /// `carrier` over `span`. A uniform arm where the face's is the same at
 /// every point ([`uniform_curvature_arm`]); a cone's parallel radius, the
 /// carrier's distance from its axis
-/// ([`crate::contact::parallel_radii_along`]), on any carrier.
-/// `None` for a spline face, whose arm is [`chart_arm_over`]'s, or a cone
-/// along a carrier that is none of a line, a conic or a spline.
+/// ([`crate::contact::parallel_radii_along`]), on any carrier; a
+/// spheroid's radius ([`spheroid_radius`]) at the two ends of that
+/// distance, in which it is monotone; an elliptic cylinder's two
+/// semi-axes, which its arm lies between everywhere.
+/// `None` for a spline face, whose arm is [`chart_arm_over`]'s, or for a
+/// cone or a spheroid along a carrier that is none of a line, a conic or a
+/// spline.
 #[must_use]
 pub(crate) fn arms_along<T: geom_core::Decide>(
     s: &Surface<T>,
@@ -111,9 +199,25 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 ) -> Option<(Lever<T>, Lever<T>)> {
     match *s {
         Surface::Nurbs(_) | Surface::Approx(_) => None,
-        Surface::Cone { frame, .. } => {
+        Surface::Spheroid { frame, radii } => {
             let (lo, hi) = crate::contact::parallel_radii_along(
                 (frame.origin(), frame.axis()),
+                carrier,
+                span,
+            )?;
+            let (a, b) = (spheroid_radius(radii, lo), spheroid_radius(radii, hi));
+            Some((
+                Lever::curvature_radius(a.min(b)),
+                Lever::curvature_radius(a.max(b)),
+            ))
+        }
+        Surface::EllipticCylinder { section, .. } => Some((
+            Lever::curvature_radius(section.least()),
+            Lever::curvature_radius(section.greatest()),
+        )),
+        Surface::Cone(cone) => {
+            let (lo, hi) = crate::contact::parallel_radii_along(
+                (cone.held_point(), cone.axis()),
                 carrier,
                 span,
             )?;
@@ -126,37 +230,54 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
+/// An arm over an edge, as one cut of a spline chart's cells bounds it
+/// ([`chart_arm_over`]). `A` is what the arm is: the chart's own is an
+/// `f64` bound, and one folded with readings a [`geom_core::Held`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EdgeArm<A> {
+    /// The bound from below, `None` where the read refuses.
+    pub(crate) arm: Option<Lever<A>>,
+    /// The cut that bounds the chart more tightly, where there is one
+    /// ([`crate::ChartArmCells::beside_edge`]).
+    pub(crate) finer: Option<crate::CellResolution>,
+}
+
 /// **A spline chart's curvature arm bounded from below over an edge**:
-/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, at the
-/// middle of `carrier` over `span`, every cell counted at its distance
-/// from there less the carrier's length from the middle to its farther
-/// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
-/// of the edge than that, so the arm bounds the chart's at every point of
-/// the edge from below. A middle or a reach known to a bracket is read
-/// outward ([`crate::ChartArmCells::arm_outward`]). `None` where the read
-/// refuses.
+/// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, off the
+/// chart's cells at `cut`, at the middle of `carrier` over `span`, every
+/// cell counted at its distance from there less the carrier's length from
+/// the middle to its farther end ([`crate::ChartArmCells::arm_within`]): no
+/// cell is nearer any point of the edge than that, so the arm bounds the
+/// chart's at every point of the edge from below. A middle or a reach known
+/// to a bracket is read outward ([`crate::ChartArmCells::arm_outward`]).
+/// The arm is an `f64` bound, and enters no `T`.
 #[must_use]
 pub(crate) fn chart_arm_over<T: geom_core::Decide>(
-    read: crate::ArmReader<T>,
+    (read, cut): (crate::ArmReader<T>, crate::CellResolution),
     chart: &NurbsSurface<T>,
     carrier: &Curve3<T>,
     (a, b): (T, T),
     reach: Lever<T>,
-) -> Option<Lever<T>> {
-    let (cells, ends) = read(chart).ok()?;
-    let m = geom::mid_param(a, b);
-    let far = geom::carrier_speed::length_hi(carrier, a, m)
-        .max(geom::carrier_speed::length_hi(carrier, m, b));
-    let arm = cells
-        .arm_outward(
-            crate::certify::point_ends(carrier.eval(m), ends)?,
-            ends(far)?.hi(),
-            ends(reach.length())?,
-        )
-        .ok()?;
-    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
-    //   the lane's f64 arm entering T
-    Some(Lever::curvature_radius(T::from_computed(arm)))
+) -> EdgeArm<f64> {
+    let Ok((cells, ends)) = read(chart, cut) else {
+        return EdgeArm {
+            arm: None,
+            finer: None,
+        };
+    };
+    let within = || {
+        let m = geom::mid_param(a, b);
+        let far = geom::carrier_speed::length_hi(carrier, a, m)
+            .max(geom::carrier_speed::length_hi(carrier, m, b));
+        let middle = crate::certify::point_ends(carrier.eval(m), ends)?;
+        cells
+            .arm_outward(middle, ends(far)?.hi(), ends(reach.length())?)
+            .ok()
+    };
+    EdgeArm {
+        arm: within().map(Lever::curvature_radius),
+        finer: cells.finer(),
+    }
 }
 
 /// **A circle's curvature arm**: its radius, the arm of a turn of its
@@ -179,10 +300,20 @@ pub fn within_carrier_bend<T: SpanLocate>(arm: Lever<T>, carrier: &Curve3<T>, t:
 /// ([`curvature_lever_arm`] with no point to read at): a sphere's or a
 /// cylinder's radius, a torus's or a spindle's tube radius, `f64::MAX`
 /// for a plane. Poison for a cone, whose arm is its parallel's radius
-/// through the point read, and for a spline.
+/// through the point read, for an elliptic cylinder, whose arm varies
+/// round its section, for a spheroid, whose curvature varies along
+/// its meridian, and for a spline.
 #[must_use]
 pub fn uniform_curvature_arm<T: Real>(s: &Surface<T>) -> Lever<T> {
     Lever::curvature_radius(uniform_radius(s))
+}
+
+/// **The arm of the sphere that a spheroid is a stretch of**, of its
+/// equatorial radius: what a reading taken on that sphere levers at. It is
+/// no arm of the spheroid, whose curvature is not uniform
+/// ([`uniform_curvature_arm`] has none for it).
+pub(crate) fn stretched_sphere_arm<T: Real>(radii: geom::SpheroidRadii<T>) -> Lever<T> {
+    Lever::curvature_radius(radii.equatorial_radius())
 }
 
 /// **The radius [`uniform_curvature_arm`] levers at, as a length.**
@@ -197,7 +328,11 @@ fn uniform_radius<T: Real>(s: &Surface<T>) -> T {
         }
         // A spline has no implicit form, and its stand-in no closed arm
         // to lend.
-        Surface::Cone { .. } | Surface::Nurbs(_) | Surface::Approx(_) => poison(),
+        Surface::Cone(_)
+        | Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => poison(),
     }
 }
 
@@ -222,21 +357,30 @@ pub(crate) fn parallel_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 
 /// **A spline chart's curvature arm at `p` over `reach`, from below**:
 /// the certified lower bound `lane` reads on the chart's length scale
-/// there ([`crate::NurbsLaneOf::chart_arm`]). Poison where the scalar has
-/// no lane (`None`) or the lane reads no bound, which a reading levered
-/// at it escalates.
+/// there ([`crate::NurbsLaneOf::chart_arm`]), an `f64` that enters no `T`.
+/// `None` where the scalar has no lane (`None`) or the lane reads no bound.
 #[must_use]
 pub fn chart_curvature_arm<T: Real>(
     lane: Option<impl crate::NurbsLaneOf<T>>,
     chart: &NurbsSurface<T>,
     p: Point3<T>,
     reach: Lever<T>,
-) -> Lever<T> {
-    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_curvature_arm:
-    //   the lane's f64 arm entering Lever<T>
-    Lever::curvature_radius(
-        lane.and_then(|lane| lane.chart_arm(chart, p, reach.length()).ok())
-            .map_or_else(poison, T::from_computed),
+) -> Option<Lever<f64>> {
+    let arm = lane?.chart_arm(chart, p, reach.length()).ok()?;
+    Some(Lever::curvature_radius(arm))
+}
+
+/// [`chart_curvature_arm`] to fold with arms that are read: poison where
+/// no bound is, so a decision levered at the fold escalates.
+pub(crate) fn chart_arm_or_poison<T: Real>(
+    lane: Option<impl crate::NurbsLaneOf<T>>,
+    chart: &NurbsSurface<T>,
+    p: Point3<T>,
+    reach: Lever<T>,
+) -> Lever<geom_core::Held<T>> {
+    chart_curvature_arm(lane, chart, p, reach).map_or_else(
+        || Lever::curvature_radius(poison()).held_read(),
+        Lever::held_bound,
     )
 }
 
@@ -249,11 +393,68 @@ mod tests {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Lever, Point3, Real, Vec3};
 
+    /// **A spheroid's arms over a run hold its arm at every point of it**:
+    /// along the chords of a flat and of a long one, which its arm rises
+    /// along on one and falls on the other.
+    ///
+    /// Mutants: both arms the greater end's, or both the lesser's.
+    #[test]
+    fn a_spheroids_arms_over_a_run_hold_each_of_its_points() {
+        let tol = geom_core::Tol::witness();
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (1.0, 10.0), (10.0, 1.0)] {
+            let surface = geom::Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, tol),
+            };
+            let edge = Curve3::line(
+                Point3::new(0.2 * a, 0.0, 0.0),
+                geom::stated_direction(Vec3::unit_x()),
+            );
+            let span = (0.0, 0.7 * a);
+            let (lo, hi) = super::arms_along(&surface, &edge, span).unwrap();
+            for i in 0..=20 {
+                let at = edge.eval(span.1 * f64::from(i) / 20.0);
+                let arm = super::curvature_lever_arm(&surface, at).length();
+                assert!(
+                    lo.length() <= arm * (1.0 + 1e-12) && arm <= hi.length() * (1.0 + 1e-12),
+                    "({a}, {c}) at {i}: {arm} out of {}..{}",
+                    lo.length(),
+                    hi.length()
+                );
+            }
+        }
+    }
+
+    /// **A spheroid's least arm is its arm where that is least**: no point's
+    /// is under it, and some point's is it.
+    ///
+    /// Mutant: the arm at the other of the pole and the equator.
+    #[test]
+    fn a_spheroids_least_arm_is_the_least_of_its_points() {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (a, c) in [(1.0, 1.5), (1.5, 1.0), (0.01, 1.0), (1.0, 0.01)] {
+            let radii = geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness());
+            let surface = geom::Surface::Spheroid { frame, radii };
+            let least = (0..=20)
+                .map(|i| surface.eval(0.3, core::f64::consts::FRAC_PI_2 * f64::from(i) / 20.0))
+                .map(|p| super::curvature_lever_arm(&surface, p).length())
+                .fold(f64::INFINITY, f64::min);
+            let arm = super::least_spheroid_arm(radii).length();
+            assert!(
+                (arm / least - 1.0).abs() < 1e-12,
+                "({a}, {c}): {arm}, {least}"
+            );
+        }
+    }
+
+    const FINEST: crate::CellResolution = crate::CellResolution::Sixteenths;
+
     fn read(
         chart: &geom::NurbsSurface<f64>,
+        cut: crate::CellResolution,
     ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
         Ok((
-            crate::ChartArmCells::spans(&chart.included())?,
+            crate::ChartArmCells::beside_edge(&chart.included(), cut)?,
             geom_core::Bounds::ends,
         ))
     }
@@ -291,10 +492,11 @@ mod tests {
             geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
         );
         let reach = Lever::curvature_radius(100.0);
-        let over = super::chart_arm_over(read, &chart, &edge, (0.0, 10.0), reach)
+        let over = super::chart_arm_over((read, FINEST), &chart, &edge, (0.0, 10.0), reach)
+            .arm
             .expect("the bump's cells bound an arm")
             .length();
-        let cells = crate::ChartArmCells::spans(&chart.included()).unwrap();
+        let cells = crate::ChartArmCells::at_own_count(&chart.included()).unwrap();
         for k in 0..=10 {
             let t = f64::from(k);
             let at = cells.arm(edge.eval(t), reach.length()).unwrap();
@@ -334,7 +536,7 @@ mod tests {
         chart: &geom::NurbsSurface<T>,
         a: [f64; 3],
         b: [f64; 3],
-    ) -> Option<Lever<T>> {
+    ) -> Option<Lever<f64>> {
         let whole = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         let along = whole.normalize();
         let edge = Curve3::line(
@@ -342,12 +544,13 @@ mod tests {
             geom::stated_direction(along).fixture_at(T::from_f64),
         );
         super::chart_arm_over(
-            lane.arm_reader(),
+            (lane.arm_reader(), FINEST),
             chart,
             &edge,
             (T::zero(), T::from_f64(whole.norm())),
             Lever::curvature_radius(T::one()),
         )
+        .arm
     }
 
     /// **A flat wall collapsed to a point bends nowhere, that point
@@ -398,6 +601,79 @@ mod tests {
         .length();
         // The arc `(4, s − ½, s(1 − s))` bends at `2` at its crown.
         assert!(arm > 0.01 && arm <= 0.5, "{arm}");
+    }
+
+    /// The first wall of a square lofted through a trapezoid to the square
+    /// turned a quarter by its corners' order, ruled in `u` and quadratic
+    /// in `v`, its middle section interpolated at `v = m`.
+    fn quarter_turned<T: geom_core::Decide>(
+        m: f64,
+        at: impl Fn(f64) -> T,
+    ) -> geom::NurbsSurface<T> {
+        let low = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0]];
+        let middle = [[-1.375, -1.0, 1.0], [1.375, -1.0, 1.0]];
+        let top = [[1.0, -1.0, 2.0], [1.0, 1.0, 2.0]];
+        let mut net = Vec::new();
+        for c in 0..2 {
+            let through = |k: usize| {
+                (middle[c][k] - (1.0 - m).powi(2) * low[c][k] - m * m * top[c][k])
+                    / (2.0 * m * (1.0 - m))
+            };
+            net.extend([low[c], [0, 1, 2].map(through), top[c]]);
+        }
+        wall::<T>(3, &net, at)
+    }
+
+    /// **A wall that bends hard at its rim reads an arm there.** The top
+    /// rim's arm on [`quarter_turned`] is no longer than the wall's least
+    /// radius of curvature along the rim, and no shorter than a tenth of
+    /// it. At `m = 0.3078`, near the skin's chord-length station, the rows'
+    /// `v` partials reverse across the wall and nearly lie in its rim, so
+    /// it bends to a radius near a millimetre there, its normal nowhere
+    /// zero. At `m = 0.7` it bends so at its other rim, and the top's arm
+    /// is not that rim's. Held in boxes of rounding's width, as an
+    /// `Interval` loft holds it, it reads the same arm. Red where a normal's
+    /// floor is read along its mean direction alone, which reads none over
+    /// a piece it turns across; where a second form's entry is not held to
+    /// its own vector's length; and where a span cell whose own bound lets
+    /// the normal turn a whole turn is not cut.
+    #[test]
+    fn a_wall_that_bends_hard_at_its_rim_reads_an_arm_there() {
+        for m in [0.3078, 0.7] {
+            let chart = quarter_turned::<f64>(m, |x| x);
+            let arm = over(
+                crate::NurbsLane::certified(),
+                &chart,
+                [1.0, -1.0, 2.0],
+                [1.0, 1.0, 2.0],
+            )
+            .expect("the wall's normal vanishes nowhere")
+            .length();
+            let least = (0..=1000)
+                .map(|k| {
+                    let jet = chart.ders(f64::from(k) / 1000.0, 1.0);
+                    1.0 / crate::shape_operator::max_principal_curvature(&jet)
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                arm <= least && arm >= 0.1 * least,
+                "m = {m}: {arm} against the wall's least radius {least}"
+            );
+            let round = |x| Interval::from_bounds(x - 1e-15, x + 1e-15);
+            let boxed = over(
+                crate::NurbsLane::certified(),
+                &quarter_turned(m, round),
+                [1.0, -1.0, 2.0],
+                [1.0, 1.0, 2.0],
+            )
+            .expect("the boxed wall's arm")
+            .length()
+            .lo();
+            assert!(
+                boxed <= arm * (1.0 + 1e-6) && boxed >= 0.9 * arm,
+                "m = {m}: {boxed} in boxes of rounding's width, {arm} in points"
+            );
+        }
     }
 
     /// **At an enclosure the arm bounds every member's from below.** A bent
@@ -512,7 +788,7 @@ mod tests {
     /// middle with no slack, misses the bend its near end reaches.
     #[test]
     fn an_arm_read_from_brackets_is_no_longer_than_any_members() {
-        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        let cells = crate::ChartArmCells::at_own_count(&dented().included()).unwrap();
         let point = |x: f64| hull((x, x));
         for (x, reach) in [((0.0, 0.2), (0.5, 2.0)), ((8.0, 9.6), (3.0, 3.0))] {
             let arm = cells
@@ -540,7 +816,7 @@ mod tests {
     /// bit, so a point scalar's arm does not know of brackets.
     #[test]
     fn an_arm_read_from_points_is_the_arm_at_them() {
-        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        let cells = crate::ChartArmCells::at_own_count(&dented().included()).unwrap();
         for (x, slack, reach) in [(0.1, 0.0, 0.7), (9.3, 0.1, 3.0), (9.7, 0.0, 0.2)] {
             assert_eq!(
                 cells.arm_outward(
@@ -561,7 +837,7 @@ mod tests {
     /// reach, or the point, is read only as one number: no arm at all.
     #[test]
     fn a_reach_one_rounding_wide_reads_the_arm_f64_reads() {
-        fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T>) -> [T; 2] {
+        fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T>) -> [f64; 2] {
             let c = T::from_f64;
             let chart = dented().fixture_at(c);
             let edge = Curve3::line(
@@ -572,10 +848,19 @@ mod tests {
             let reach = Lever::curvature_radius(c(2.0).sqrt());
             let third = c(1.0) / c(3.0);
             [
-                super::chart_arm_over(lane.arm_reader(), &chart, &edge, (c(0.0), third), reach)
-                    .expect("an edge's arm")
+                super::chart_arm_over(
+                    (lane.arm_reader(), FINEST),
+                    &chart,
+                    &edge,
+                    (c(0.0), third),
+                    reach,
+                )
+                .arm
+                .expect("an edge's arm")
+                .length(),
+                super::chart_curvature_arm(Some(lane), &chart, edge.eval(third), reach)
+                    .expect("a point's arm")
                     .length(),
-                super::chart_curvature_arm(Some(lane), &chart, edge.eval(third), reach).length(),
             ]
         }
         let wide = Interval::from_f64(2.0).sqrt();
@@ -587,7 +872,7 @@ mod tests {
             ("the point", at_f64[1], boxed[1]),
         ] {
             assert!(
-                boxed.hi() <= at_f64 && boxed.lo() >= at_f64 * (1.0 - 1e-12),
+                boxed <= at_f64 && boxed >= at_f64 * (1.0 - 1e-12),
                 "{what}: {boxed:?} against f64's {at_f64}"
             );
         }
@@ -600,7 +885,7 @@ mod tests {
     /// half-diagonal is read as its longest half-side.
     #[test]
     fn a_wide_box_keeps_its_slack_and_its_diagonal() {
-        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        let cells = crate::ChartArmCells::at_own_count(&dented().included()).unwrap();
         let point = (0.0, 0.0);
         for (what, p, slack) in [
             ("the slack handed in", [(8.0, 9.6), point, point], 0.2),
@@ -627,21 +912,29 @@ mod tests {
         );
         let i = |x: f64| Interval::from_bounds(x, x);
         let boxed = super::chart_arm_over(
-            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()),
+            (
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()),
+                FINEST,
+            ),
             &dented().fixture_at(i),
             &edge.fixture_at(geom_core::lift::Embed),
             (i(0.0), Interval::from_bounds(0.1, 0.7)),
             Lever::curvature_radius(i(3.0)),
         )
+        .arm
         .expect("an arm")
         .length();
         let member = super::chart_arm_over(
-            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()),
+            (
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()),
+                FINEST,
+            ),
             &dented(),
             &edge,
             (0.0, 0.7),
             Lever::curvature_radius(3.0),
         )
+        .arm
         .expect("a member's arm")
         .length();
         assert!(
@@ -673,7 +966,7 @@ mod tests {
         for (x, reach) in [(f64::NAN, 1.0), (f64::INFINITY, 1.0), (0.0, f64::NAN)] {
             assert_eq!(at(x, reach), Err(Poisoned), "x = {x}, reach {reach}");
         }
-        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        let cells = crate::ChartArmCells::at_own_count(&dented().included()).unwrap();
         let zero = hull((0.0, 0.0));
         for x in [zero, hull((0.0, 0.2))] {
             let got = cells.arm_outward([x, zero, zero], -0.1, hull((1.0, 1.0)));
@@ -713,7 +1006,7 @@ mod tests {
     #[test]
     fn a_crease_on_the_reachs_upper_end_or_under_infinity_refuses() {
         use crate::ChartArmRefusal::CreaseWithinReach;
-        let cells = crate::ChartArmCells::spans(&creased().included()).unwrap();
+        let cells = crate::ChartArmCells::at_own_count(&creased().included()).unwrap();
         let p = [-1.0, 0.5, 0.0];
         let at = |reach: f64| cells.arm_within(Point3::new(p[0], p[1], p[2]), 0.0, reach);
         let (mut read, mut refused) = (0.5_f64, 4.0_f64);
@@ -740,10 +1033,46 @@ mod tests {
     /// whatever its sign.
     #[test]
     fn a_reach_that_may_be_no_length_reads_no_arm() {
-        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        let cells = crate::ChartArmCells::at_own_count(&dented().included()).unwrap();
         for lo in [0.0, -1.0] {
             let got = cells.arm_outward([hull((0.0, 0.0)); 3], 0.0, hull((lo, 1.0)));
             assert_eq!(got, Err(crate::ChartArmRefusal::Unbounded), "from {lo}");
+        }
+    }
+
+    /// **An elliptic wall's arm at a point is its chart's rate there**, and
+    /// over a stretch the two semi-axes hold it from either side, each
+    /// attained: at the flat side the longer and at the sharp end the
+    /// shorter.
+    ///
+    /// Mutants: the point's distance from the axis for the rate; either
+    /// bound the other semi-axis.
+    #[test]
+    fn an_elliptic_walls_arm_is_its_charts_rate_between_the_semi_axes() {
+        for (a, b) in [(10.0, 1.0), (0.3, 3.0)] {
+            let wall = super::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.3, -0.2, 0.1),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+            };
+            let ruling = Curve3::line(wall.eval(0.4, 0.0), geom_core::UnitVec3::exact_z());
+            let (lo, hi) = super::arms_along(&wall, &ruling, (0.0, 1.0)).expect("two arms");
+            let arms: Vec<f64> = (0..64)
+                .map(|i| {
+                    let u = f64::from(i) * core::f64::consts::TAU / 64.0;
+                    let arm = super::curvature_lever_arm(&wall, wall.eval(u, 0.7)).length();
+                    let rate = wall.deriv_u(u, 0.7).norm();
+                    assert!((arm - rate).abs() < 1e-12 * rate, "{arm} against {rate}");
+                    arm
+                })
+                .collect();
+            let least = arms.iter().copied().fold(f64::INFINITY, f64::min);
+            let most = arms.iter().copied().fold(0.0, f64::max);
+            assert!((lo.length() - least).abs() < 1e-12, "{lo:?}, {least}");
+            assert!((hi.length() - most).abs() < 1e-12, "{hi:?}, {most}");
         }
     }
 }

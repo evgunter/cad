@@ -121,9 +121,15 @@ fn probe_loft_wall_digits_and_sampled_soundness() {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    let body = sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body;
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body;
     let wall = nurbs_wall(&body);
     let sref = body.face_surface(wall).unwrap();
     probe("iso-line-wall", sref);
@@ -139,9 +145,15 @@ fn probe_loft_wall_digits_and_sampled_soundness() {
         ])]
     };
     let sections = vec![bulged(), bulged()];
-    let body = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0]), 1, Tol::witness())
-        .expect("the bulged prism builds")
-        .body;
+    let body = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the bulged prism builds")
+    .body;
     for (fk, _) in body.faces() {
         if let Ok(s @ Surface::Nurbs(_)) = body.face_surface(fk) {
             let inf = geom_brep::chart_stretch_inf(s);

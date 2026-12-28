@@ -2,10 +2,12 @@
 id: lever-arms-read-as-f64-bounds-still-enter-lever-t
 kind: issue
 title: Lever arms read as f64 bounds still enter Lever<T>, where a door's other callers lever at a T arm
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 10934
 ---
 
 Found building `a-bound-to-decide-against-never-becomes-a-t` (DL5.2, `crates/geom-core/README.md`: "a lever arm ... never becomes a `T`").
@@ -66,3 +68,53 @@ and a factor, so a door that carried a bound through more than one
 operation would answer it as well as this row.
 [projected-hull-bounds-are-operands-of-t-arithmetic](projected-hull-bounds-are-operands-of-t-arithmetic.md)
 has the terms, and the other way out: the envelope itself an `f64` bound.
+
+## Weighed, 2026-12-24
+
+What is computed from a bound is a bound: decided, or kept as an `f64`. Where
+one meets several readings at the scalar it is held in a type of its own,
+`Held<T>`, that leaves only as a margin or as an `f64` end. `least_turn`'s arm
+is a `Lever<f64>`: no production caller passes one read at `T`, and the sphere's
+radius named above is no caller any more. The rounding reach is a constant with
+a typed door, not a bound. `swept_along`'s power of two is `levered_at`, or a
+constant that the code chose if its proof at `Sym` needs a literal.
+
+In work on `scalar/held-is-arithmetic-over-a-bound`.
+
+## Each site, 2026-12-24
+
+From `scalar/held-is-arithmetic-over-a-bound`. A bound that meets one
+reading is an allowance of its margin; one that meets several is in
+`geom_core::Held<T>`, arithmetic over `T::Value` that remembers a bound
+went in and leaves only as a margin or an `f64` end.
+
+| Site | The bound | Now |
+|---|---|---|
+| `RigidMotion::least_turn`, `least_turn_selected`, `turned_onto` | the turn's arm, against the pole chord and against the conditioning | `Lever<f64>`: `Margin::levered_at`, and `Margin::sign_of(..).less(..)` |
+| `mate/value.rs` `Chart::read` | the bundle's arm | hands its `f64` arm on |
+| `coincide/replay.rs` `swept_along` | a pair's reach | `Margin::levered_at`; the rounding to a power of two is gone with the lift, and no proof with it ([measured](a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling.md)) |
+| `profile/src/sugar.rs` `arc_fillet_trims`, `least_turn_minted` | none: the run's rounding reach is a constant | `RoundingReach::at` |
+| `curvature_arm.rs` `chart_arm_over`, `chart_curvature_arm` | a spline chart's arm | `Option<Lever<f64>>` |
+| `dihedral.rs` `classify_seam`'s arm gate, `contact.rs` `LazyArm` | that arm, folded with readings and multiplied by a sine | `Held` |
+| `edge_wedge.rs` `face_turn`, `WedgeWalk::carry` | a chart's normal turn, summed with a reading, less a reading, times an arm | `Held` |
+| `within_band.rs` `ScalarLanes::chart_arm` at `Sym` | the pierce's arm | `f64` at every scalar |
+| `bound_side.rs` `sagitta_charge`, `sectors.rs` `cut_ray` | that arm, a divisor, a factor and under a `min` | `Held`, from a `ChargeLever` that says whether its lever was read |
+
+Where the text above is older than the code:
+
+- `geom_brep::extent` has no ball made from an `f64` box: nothing there
+  enters a `T` from an `f64` it read.
+- The seam's lift was in `curvature_arm.rs`, and the pierce's in
+  `ScalarLanes::chart_arm`.
+- `scripts/gates/from-f64-sites.tsv` is gone; a site's marker is beside it.
+
+Not covered here: check 4's envelope
+([projected-hull-bounds-are-operands-of-t-arithmetic](projected-hull-bounds-are-operands-of-t-arithmetic.md))
+and the volume's bracket ends
+([volume-bracket-ends-are-t-fields-built-from-f64-bounds](volume-bracket-ends-are-t-fields-built-from-f64-bounds.md)).
+
+## Closed by PR 10934 (2026-12-25)
+
+As the table above says, site by site. The two that it left to other rows are
+on main as well: the volume's bracket ends (PR 10920) and check 4's envelope
+(PR 10923). No marker in the code names this row.

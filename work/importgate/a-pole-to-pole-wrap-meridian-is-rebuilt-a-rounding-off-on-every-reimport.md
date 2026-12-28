@@ -4,6 +4,8 @@ kind: issue
 title: A pole-to-pole wrap meridian is rebuilt from its printed middle on every import and walks by an ulp: a tilted ball is no byte fixed point
 status: open
 opened: 2026-11-25
+priority: P3
+cost: M
 ---
 
 

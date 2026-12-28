@@ -35,6 +35,14 @@ the step, and at the two finer ε on its own bits, and `holds_until_parting`'s d
 paired are one pin for every ε row, is not true of this row. Which merge moved
 it is not bisected: the count was 2544 at every ε on `509263778ac`.
 
+**Moved again on 2026-12-24**, by what main merged between `bece6ee156` and
+`23fc279328`, not bisected: (3014, 2613) at 1e-6, (3014, 2211) at 1e-9 and
+(3014, 2381) at 1.37e-12. In the same range
+`revalue_plate_param_apart_to_its_parting` went from 6545 checks to 5433, at
+all three ε, with its decisions unmoved at 4471; it is pinned at the new count.
+So that pin holds across ε and still moves with merges that touch neither
+document, which the choice below has to answer too.
+
 **What to decide.** Re-pinning is not enough: the pin's promise has to change
 (a count for each ε row, or a floor) or the checks have to pair past a tie of
 rounding.

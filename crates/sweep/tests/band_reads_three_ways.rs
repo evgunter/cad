@@ -275,7 +275,7 @@ fn the_three_way_reading_replays_at_interval() {
                 meets: sweep::blend::Meet::edges(vec![the_edge(&f)]),
                 size: geom_core::Size::fixture(R),
             },
-            band(),
+            (band(), tol()),
         );
         let at_interval = band_reach(
             &BlendRequest {
@@ -284,7 +284,7 @@ fn the_three_way_reading_replays_at_interval() {
                 meets: sweep::blend::Meet::edges(vec![the_edge(&i)]),
                 size: geom_core::Size::fixture(iv(R)),
             },
-            band(),
+            (band(), tol()),
         );
         (at_f64, at_interval)
     };
@@ -308,15 +308,16 @@ fn the_three_way_reading_replays_at_interval() {
     }
 }
 
-/// **A concave band's fill wholly holding an island refuses
-/// `WhollyInside` on the concave chain**, under either verb: a sealed
+/// **A concave band's fill wholly holding an island that is a solid of its
+/// own builds, and says the overlap**, under either verb: a sealed
 /// cavity `[1, 3]³` in the block `[0, 4]³`, its floor edge `y = z = 1`
 /// requested alone (cut off at the end walls), and an island
 /// `[1.9, 2.1] × [1.01, 1.04]²` standing `0.01` off the floor and the
 /// wall, inside the fill of radius or setback `0.25` (`0.297` from the
-/// ball's axis, `0.17` short of the chord).
+/// ball's axis, `0.17` short of the chord). No face of either crosses the
+/// other's.
 #[test]
-fn an_island_wholly_inside_a_concave_bands_fill_refuses_wholly_inside_under_both_verbs() {
+fn an_island_wholly_inside_a_concave_bands_fill_is_an_overlap_under_both_verbs() {
     let p = Point3::new;
     let block = brick(p(0.0, 0.0, 0.0), p(4.0, 4.0, 4.0));
     let cavity = brick(p(1.0, 1.0, 1.0), p(3.0, 3.0, 3.0));
@@ -337,26 +338,25 @@ fn an_island_wholly_inside_a_concave_bands_fill_refuses_wholly_inside_under_both
         (q.y - 1.0).abs() < 1e-12 && (q.z - 1.0).abs() < 1e-12 && (0.5..3.5).contains(&q.x)
     });
     assert_eq!(edges.len(), 1, "the floor edge");
-    for verb in [Verb::Fillet, Verb::Chamfer] {
-        let what = format!("{verb:?}");
-        let (at, chain, margin) = wholly_inside(&what, verb.run(&body, &edges, 0.25));
-        assert_eq!(chain, Convexity::Concave, "{what}: the concave band fills");
-        assert_eq!(margin.sign, Sign::Negative, "{what}: {margin}");
-        let EntityId::Face(f) = at else {
-            panic!("{what}: names a face, got {at:?}")
-        };
-        let d = plane_offset(&body, f);
+    let built = |what: &str, made: Result<topo::MadeRead, BlendError>| {
+        let made = made.unwrap_or_else(|e| panic!("{what}: another solid refuses nothing: {e:?}"));
         assert!(
-            [1.9, 2.1, 1.01, 1.04].iter().any(|w| (d - w).abs() < 1e-9),
-            "{what}: the face named is the island's (offset {d})"
+            !made.overlaps.is_empty(),
+            "{what}: the fill holds it: {made:?}"
         );
-        let text = BlendError::WhollyInside { at, chain, margin }
-            .render(geom_brep::recourse::Reading::Build);
-        assert!(
-            text.contains("the material its band adds"),
-            "{what}: {text}"
-        );
-    }
+    };
+    built(
+        "fillet",
+        fillet_edges(&body, &edges, 0.25, tol())
+            .map(|f| f.made)
+            .map_err(|e| e.error),
+    );
+    built(
+        "chamfer",
+        chamfer_edges(&body, &edges, 0.25, tol())
+            .map(|c| c.made)
+            .map_err(|e| e.error),
+    );
 }
 
 /// Whether a refusal reads as a crossing: a measured `FaceClearance` or

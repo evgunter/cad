@@ -2,8 +2,9 @@
 id: an-entry-director-offers-far-end-to-the-path-then-refuses
 kind: issue
 title: TipState::Angle is one state for an entry director and a fillet's arrival director, so after an entry Toward the lattice offers FarEndTo, which the path then refuses FarEndAnchorWithoutFillet
-status: open
+status: closed
 opened: 2026-11-06
+closed: 2026-12-26
 priority: P3
 cost: M
 ---
@@ -25,3 +26,10 @@ or the path's refusal moves into the lattice; which is the unit's to
 decide.
 
 Moved from ROUND to PROFILE on 2026-11-20, by `git mv`, when ROUND merged into PROFILE: ROUND held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## Closed
+
+No director is written at the entry any more: a chain starts with
+`start(p)`, so `TipState::Angle` is only a fillet's arrival, and
+`FarEndTo` there is always taken. `FarEndAnchorWithoutFillet` is deleted
+(`work/repeat/the-entry-is-one-value-start-p.md`).

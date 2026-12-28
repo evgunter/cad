@@ -291,6 +291,9 @@ CENSUS_REGISTER=(
   # multiplies two distinct quantities, ρ and cos v — there is no x·x
   # here for `powi` to tighten.
   "two-statement|crates/geom/src/curves.rs|let rho = major + minor * c|1|not a square: rho = R + r·cos v is affine in c, and rho * c (deriv2's f″ term) is a product of two distinct quantities, ρ and cos v"
+  # A cone's parallel through a point, in the importer: `slant * s` does
+  # hold `rho * s²`, at `f64` alone, where no enclosure is widened.
+  "two-statement|crates/step-import/src/build.rs|let slant = along * c + rho * s|1|a square of s, read at f64 only: the importer builds from Surface<f64>, so no interval is dependent on itself here"
 )
 
 # Set by `--register FILE`, which replaces the array above. It exists so
@@ -354,7 +357,7 @@ two_statement_candidates() {
   '
 }
 
-# census STATEMENT_VIEW — the candidates of all four shapes, checked
+# census VIEW_FILE — the candidates of all four shapes, checked
 # against the register. The summary the gate's OK line carries comes
 # back in `CENSUS_SUMMARY` and NOT on stdout, because this function also
 # PRINTS its findings: captured in a command substitution the offending
@@ -381,10 +384,10 @@ census() {
   # at. `sed` cannot fail to match; `gate_grep` reports a matcher that
   # could not run, and its marker crosses this substitution.
   if ! cands=$(
-    printf '%s\n' "$view" | gate_grep -P "$CENSUS_PAREN_FIRST_RE" | sed 's/^/paren-first-factor|/'
-    printf '%s\n' "$view" | gate_grep -P "$CENSUS_NESTED_PAREN_RE" | sed 's/^/nested-paren|/'
-    printf '%s\n' "$view" | gate_grep -P "$CENSUS_THREE_FACTOR_RE" | sed 's/^/three-factor|/'
-    printf '%s\n' "$view" | two_statement_candidates | sed 's/^/two-statement|/'
+    gate_grep -P "$CENSUS_PAREN_FIRST_RE" < "$view" | sed 's/^/paren-first-factor|/'
+    gate_grep -P "$CENSUS_NESTED_PAREN_RE" < "$view" | sed 's/^/nested-paren|/'
+    gate_grep -P "$CENSUS_THREE_FACTOR_RE" < "$view" | sed 's/^/three-factor|/'
+    two_statement_candidates < "$view" | sed 's/^/two-statement|/'
   ); then
     gate_error "$(gate_name): a census matcher could not run over the statement view, so the shapes this gate cannot see were not counted — that is not a pass"
     exit 1
@@ -477,7 +480,7 @@ census() {
 
 gate() {
   gate_require_crate_sources
-  local hits view
+  local hits view=$GATE_VIEW_FILE.view
   # WHERE A TEST-ONLY MODULE LIVES is `lib.sh`'s, resolved rustc's way,
   # and so are the two refusals it can end in: a declaration nothing can
   # place, and a tree whose every source is test-only.
@@ -488,19 +491,17 @@ gate() {
   # ONE READ, TWO MATCHERS. The census below asks a different question
   # of the SAME view, and re-reading the tree for it would let the two
   # answers be about different trees — as well as costing a second pass
-  # over crates/*/src. A reader that died is caught here rather than
-  # inherited: captured in a substitution its status would otherwise be
-  # thrown away, which is the defect `lib.sh` exists to close.
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${GATE_PRODUCTION_FILES[@]}"); then
+  # over crates/*/src. It goes through a file: a shell variable of this
+  # size is copied into every matcher.
+  if ! (gate_rust_code --skip-cfg-test --statements "${GATE_PRODUCTION_FILES[@]}") > "$view"; then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
-  if [ -z "$view" ]; then
+  if [ ! -s "$view" ]; then
     gate_error "$(gate_name): the shared Rust reader returned NOTHING over $GATE_SCAN_FILES production source file(s) — the scan decided nothing, which is not a pass"
     exit 1
   fi
-  hits=$(printf '%s\n' "$view" \
-    | gate_grep -P "$SQUARE_RE" \
+  hits=$(gate_grep -P "$SQUARE_RE" < "$view" \
     | gate_grep -vE "$(gate_record_anchor_any "${ALLOWLISTED_HOMES[@]}")")
   if [ -n "$hits" ]; then
     printf '%s\n' "$hits"

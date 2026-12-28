@@ -316,9 +316,9 @@ fn a_half_turn_arc_sweeps_its_exact_tangents() {
             .unwrap_or_else(|e| panic!("{stations} stations: the half turn carries: {e}"));
         let (start, end) = (plane.frame(), places[stations - 1].frame());
         for (axis, want, got) in [
-            ("u", turned(start.u().get()), end.u().get()),
-            ("v", turned(start.v().get()), end.v().get()),
-            ("w", turned(start.w().get()), end.w().get()),
+            ("u", turned(start.linear().c0), end.linear().c0),
+            ("v", turned(start.linear().c1), end.linear().c1),
+            ("w", turned(start.linear().c2), end.linear().c2),
         ] {
             let off = (got - want).norm();
             assert!(
@@ -543,10 +543,23 @@ fn review_open_chains_are_unrepresentable_and_close_by_construction() {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
     let sections = [was_open.clone(), was_open];
-    let params = sweep::loft_parameters(&sections, &places, 1, Tol::witness())
-        .expect("the closed-by-construction pair parameterizes");
-    let g = sweep::skin::loft_geometry(&sections, &places, 1, &params, Tol::witness())
-        .expect("the closed-by-construction pair skins to a tube");
+    let params = sweep::loft_parameters(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the closed-by-construction pair parameterizes");
+    let g = sweep::skin::loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        &params,
+        Tol::witness(),
+    )
+    .expect("the closed-by-construction pair skins to a tube");
     assert_eq!(g.walls[0].len(), 4, "four vertices, four walls — closed");
 }
 
@@ -569,7 +582,14 @@ fn the_loft_door_refuses_a_bad_caller_parameterization() {
     ];
     let sections = [quad.clone(), quad.clone(), quad];
     for params in [vec![0.0, 0.7, 0.3], vec![0.1, 0.5, 1.0], vec![0.0, 1.0]] {
-        let refused = sweep::skin::loft_geometry(&sections, &places, 1, &params, Tol::witness());
+        let refused = sweep::skin::loft_geometry(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            &params,
+            Tol::witness(),
+        );
         let Err(e @ SkinError::ParametersInvalid { .. }) = refused else {
             panic!(
                 "{params:?}: refused as the caller's parameterization: {:?}",
@@ -631,10 +651,23 @@ fn a_sub_tolerance_arc_lofts_as_a_line() {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
     let sections = [section(), section()];
-    let params = sweep::loft_parameters(&sections, &places, 1, Tol::witness())
-        .expect("the square parameterizes");
-    let geometry = sweep::skin::loft_geometry(&sections, &places, 1, &params, Tol::witness())
-        .expect("the square lofts");
+    let params = sweep::loft_parameters(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the square parameterizes");
+    let geometry = sweep::skin::loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        &params,
+        Tol::witness(),
+    )
+    .expect("the square lofts");
     for (i, place) in places.iter().enumerate() {
         let curve = &geometry.sections[0][0][i];
         assert_eq!(curve.degree(), 1, "section {i}: {curve:?}");
@@ -826,7 +859,8 @@ fn the_sweep_does_not_depend_on_where_the_sketch_origin_sits() {
     let plane = start_plane(&path);
     let f = plane.frame();
     let (a, b) = (0.37, -0.21);
-    let moved = SketchPlane::from_frame(f.translated(f.u().get() * a + f.v().get() * b).unwrap());
+    let moved =
+        SketchPlane::from_frame(f.translated(f.linear().c0 * a + f.linear().c1 * b).unwrap());
     let n = 40;
     let tol = Tol::witness();
     let here = sweep::sweep_places(plane, &path, n, tol).unwrap();
@@ -896,8 +930,8 @@ fn a_helix_rolls_by_its_torsion() {
     let normal = |th: f64| Vec3::new(-th.cos(), -th.sin(), 0.0);
     let angle = |a: Vec3<f64>, b: Vec3<f64>, t: Vec3<f64>| a.cross(b).dot(t).atan2(a.dot(b));
     let end = core::f64::consts::TAU * turns;
-    let from_frenet_at_start = angle(normal(0.0), plane.frame().u().get(), tangent(0.0));
-    let from_frenet_at_end = angle(normal(end), places[n - 1].frame().u().get(), tangent(end));
+    let from_frenet_at_start = angle(normal(0.0), plane.frame().linear().c0, tangent(0.0));
+    let from_frenet_at_end = angle(normal(end), places[n - 1].frame().linear().c0, tangent(end));
     let torsion = c / (r * r + c * c);
     let arc = end * (r * r + c * c).sqrt();
     let roll = (from_frenet_at_end - from_frenet_at_start + torsion * arc)

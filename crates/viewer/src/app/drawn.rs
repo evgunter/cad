@@ -9,21 +9,28 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, Module boundaries).
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Unbounded};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use pncad::document::RecipeNodeId;
+
+use crate::evalseam::Retired;
 use crate::frame::{self, Badge, CheckRow};
-use crate::generation::Generation;
+use crate::generation::{Generation, Landed};
 use crate::nodes::NodeRow;
-use crate::pickindex::{PickIndex, PictureKey};
+use crate::pickindex::{LastDrawn, PickIndex, PictureKey, Waited};
 use crate::recourse::Offer;
 use crate::session::{Current, DocSession, LandedRun};
 
 /// **How long work runs before the window says that it does**, in seconds:
-/// quicker than that, a mark of it would only blink.
-pub(super) const MARK_AFTER: f64 = 0.25;
+/// before the picture marks a body as one from before the document as it
+/// stands, and before a badge says pending. Quicker than that, a mark would
+/// only blink.
+pub(super) const GLANCE: f64 = 0.2;
 
-/// A wait, for a mark to say once it is long ([`MARK_AFTER`]).
+/// A wait, for a mark to say once it is long ([`GLANCE`]).
 #[derive(Clone, Copy, Debug, Default)]
 struct Wait {
     since: Option<f64>,
@@ -35,13 +42,13 @@ impl Wait {
     /// starts again at every step are one wait.
     fn is_long(&mut self, waits: bool, now: f64) -> bool {
         self.since = waits.then(|| self.since.unwrap_or(now));
-        self.since.is_some_and(|since| now - since >= MARK_AFTER)
+        self.since.is_some_and(|since| now - since >= GLANCE)
     }
 
     /// How long until the mark is due, where one is.
     fn due(&self, now: f64) -> Option<f64> {
         self.since
-            .map(|since| since + MARK_AFTER - now)
+            .map(|since| since + GLANCE - now)
             .filter(|left| *left > 0.0)
     }
 }
@@ -52,7 +59,7 @@ impl Wait {
 pub(super) struct ChecksSaid {
     /// What it was read of: the run in its state, and whether its acts
     /// were read with it.
-    of: Option<((Generation, u32), bool)>,
+    of: Option<((Landed, u32), bool)>,
     /// The product's badge.
     pub(super) product: Option<Badge>,
     /// What a product that does not gather offers.
@@ -69,6 +76,8 @@ pub(super) struct ChecksSaid {
     pub(super) reported: bool,
     /// The Checks window's rows.
     pub(super) rows: Vec<CheckRow>,
+    /// Why nothing checks the run, where nothing does.
+    pub(super) unchecked: Option<&'static str>,
     /// Its line for the checks of the report that still run.
     pub(super) pending: Option<String>,
     /// Its line for the checks turned off.
@@ -105,9 +114,39 @@ pub(super) struct Drawn {
     behind: Wait,
     /// Whether the rows' line says they are of an earlier document.
     pub(super) says_behind: bool,
+    /// The last body drawn of each node of the picture, drawn or stood in
+    /// for: what stands in the place of one that is being worked out again.
+    /// It holds the picture's nodes and no others.
+    last: LastDrawn,
+    /// Since when what is drawn of each node that is being worked out has
+    /// been out of date.
+    awaited: BTreeMap<RecipeNodeId, f64>,
+    /// The nodes marked, each until it is no longer among `awaited`: where
+    /// one new body after another is out of date a little less and a little
+    /// more than a [`GLANCE`], the mark does not blink.
+    marked: BTreeSet<RecipeNodeId>,
+    /// When each document was first shown, by the generation asked for it,
+    /// from the one after the oldest body drawn on.
+    shown: BTreeMap<Generation, f64>,
+    /// The time of this frame.
+    now: f64,
+    /// Where the indexes and the runs that were replaced go.
+    retired: Retired,
 }
 
 impl Drawn {
+    /// Nothing is drawn and nothing said, as before the first document.
+    pub(super) fn starts_over(&mut self) {
+        self.shows_index(None);
+        self.shows_run(None);
+        // What frees is kept: to let it go is to wait for it.
+        let retired = core::mem::take(&mut self.retired);
+        *self = Self {
+            retired,
+            ..Self::default()
+        };
+    }
+
     /// The index the picture is made of.
     pub(super) fn index(&self) -> Option<&Arc<PickIndex>> {
         self.index.as_ref()
@@ -140,7 +179,7 @@ impl Drawn {
     pub(super) fn current<'s>(&self, session: &'s DocSession) -> Option<Current<'s>> {
         let drawn = self.run()?.generation();
         session
-            .current()
+            .whole_run()
             .filter(|_| session.landed_generation() == Some(drawn))
     }
 
@@ -148,7 +187,7 @@ impl Drawn {
     /// whether an act beside it can be pressed. The words outlive their run:
     /// they stand while the checks of the one drawn since are out.
     pub(super) fn live(&self, session: &DocSession) -> bool {
-        let of = self.said.of.map(|((run, _), _)| run);
+        let of = self.said.of.map(|((landed, _), _)| landed.run);
         self.current(session).is_some() && of.is_some() && of == session.landed_generation()
     }
 
@@ -156,7 +195,27 @@ impl Drawn {
     /// run drawn, with what settled into it since, or nothing is.
     pub(super) fn follow(&mut self, landed: Option<&Arc<LandedRun>>) {
         if self.index.is_none() || self.generation() == landed.map(|run| run.generation()) {
-            self.run = landed.cloned();
+            self.shows_run(landed.cloned());
+        }
+    }
+
+    /// `run` is the one drawn.
+    fn shows_run(&mut self, run: Option<Arc<LandedRun>>) {
+        let before = core::mem::replace(&mut self.run, run);
+        if let Some(before) = before
+            && !(self.run.iter()).any(|run| Arc::ptr_eq(run, &before))
+        {
+            self.retired.let_go(before);
+        }
+    }
+
+    /// `index` is the one drawn.
+    fn shows_index(&mut self, index: Option<Arc<PickIndex>>) {
+        let before = core::mem::replace(&mut self.index, index);
+        if let Some(before) = before
+            && !(self.index.iter()).any(|index| Arc::ptr_eq(index, &before))
+        {
+            self.retired.let_go(before);
         }
     }
 
@@ -166,7 +225,7 @@ impl Drawn {
     /// a drag has the next run.
     pub(super) fn replaced(&mut self, session: &DocSession, run: Arc<LandedRun>) {
         if self.generation() == Some(run.generation()) {
-            self.run = Some(Arc::clone(&run));
+            self.shows_run(Some(Arc::clone(&run)));
             let requirements = session.requirement_rows_of(&run);
             if !self.read(&run, &requirements, None, false) {
                 self.checking = Wait::default();
@@ -191,16 +250,108 @@ impl Drawn {
                 .cloned()
         });
         match run {
-            None => (self.index, self.run) = (None, landed.cloned()),
-            Some(Some(run)) => (self.index, self.run) = (index, Some(run)),
+            None => self.nothing(landed),
+            Some(Some(run)) => {
+                if self.index.as_ref().map(|index| index.key())
+                    != index.as_ref().map(|index| index.key())
+                {
+                    self.remember(index.as_deref());
+                }
+                self.shows_index(index);
+                self.shows_run(Some(run));
+            }
             Some(None) => {}
         }
-        self.coming.retain(|run| builds(run.generation()));
+        let gone: Vec<_> = (self.coming)
+            .extract_if(.., |run| !builds(run.generation()))
+            .collect();
+        if !gone.is_empty() {
+            self.retired.let_go(gone);
+        }
     }
 
     /// Nothing is drawn: what is said is of the landed run.
     pub(super) fn nothing(&mut self, landed: Option<&Arc<LandedRun>>) {
-        (self.index, self.run) = (None, landed.cloned());
+        self.shows_index(None);
+        self.shows_run(landed.cloned());
+    }
+
+    /// The bodies of `index` are the last drawn.
+    fn remember(&mut self, index: Option<&PickIndex>) {
+        let Some(index) = index else {
+            return;
+        };
+        let before = core::mem::replace(&mut self.last, LastDrawn::by(index));
+        self.retired.let_go(before);
+    }
+
+    /// The last body drawn of each node of the picture.
+    pub(super) fn last(&self) -> &LastDrawn {
+        &self.last
+    }
+
+    /// A frame begins at `now`.
+    pub(super) fn begins(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    /// **Take which nodes are behind the document**, which is `document`'s:
+    /// those that `landed` has no result for yet, while it goes on, those
+    /// whose last body, or what they read, stands in the place of one it has, and, where a later
+    /// run replaced it, those that were.
+    pub(super) fn await_nodes(&mut self, landed: Option<&Arc<LandedRun>>, document: Generation) {
+        self.shown.entry(document).or_insert(self.now);
+        let mut behind: BTreeSet<RecipeNodeId> = BTreeSet::new();
+        if let Some(run) = landed {
+            if run.goes_on() {
+                behind.extend(run.owes());
+            }
+            if run.overtaken() {
+                behind.extend(self.awaited.keys().copied());
+            }
+            let held = (self.index.iter()).flat_map(|index| index.held());
+            behind.extend(
+                held.map(pncad::select::NodePick::node)
+                    .filter(|&node| self.last.run_of(node) != Some(run.generation())),
+            );
+            behind.extend(self.index.iter().flat_map(|index| index.awaits()));
+        }
+        self.awaited.retain(|node, _| behind.contains(node));
+        for node in behind {
+            // A body is out of date from when the document was changed after
+            // it, however late it came in.
+            let changed = self.last.run_of(node).and_then(|of| {
+                let mut later = (self.shown).range((Excluded(of), Unbounded));
+                later.next().map(|(_, at)| *at)
+            });
+            match changed {
+                Some(at) => drop(self.awaited.insert(node, at)),
+                None => drop(self.awaited.entry(node).or_insert(self.now)),
+            }
+        }
+        self.marked.retain(|node| self.awaited.contains_key(node));
+        self.marked.extend(
+            (self.awaited.iter())
+                .filter(|(_, since)| self.now - **since >= GLANCE)
+                .map(|(&node, _)| node),
+        );
+        let oldest = self.last.oldest().unwrap_or(document);
+        self.shown.retain(|of, _| *of > oldest || *of == document);
+    }
+
+    /// **The nodes marked as being worked out**: those behind the document
+    /// for a [`GLANCE`].
+    pub(super) fn marked(&self) -> &BTreeSet<RecipeNodeId> {
+        &self.marked
+    }
+
+    /// **The bodies the picture draws faded, and what each waits for**:
+    /// those drawn for a marked node.
+    pub(super) fn waiting(&self) -> BTreeMap<(RecipeNodeId, u32), Waited> {
+        let overtaken = self.run().is_some_and(LandedRun::overtaken);
+        (self.index.as_ref()).map_or_else(BTreeMap::new, |index| {
+            index.waiting(&self.marked, overtaken)
+        })
     }
 
     /// Let the index go until the next frame, for a row to plant a fault in
@@ -226,7 +377,7 @@ impl Drawn {
     /// the rows are on screen.
     pub(super) fn read_checks(&mut self, session: &DocSession, listed: bool, now: f64) {
         let Some(run) = self.run.clone() else {
-            *self = Self::default();
+            self.starts_over();
             return;
         };
         self.requirements = Rc::new(session.requirement_rows_of(&run));
@@ -239,7 +390,7 @@ impl Drawn {
                 self.said.at_rest = None;
             }
         }
-        let of = self.said.of.map(|((run, _), _)| run);
+        let of = self.said.of.map(|((landed, _), _)| landed.run);
         let behind = of.is_some_and(|run| run != session.generation());
         self.says_behind = self.behind.is_long(behind, now);
     }
@@ -290,6 +441,7 @@ impl Drawn {
         self.said.of = of;
         self.said.refused = refusal_of(run);
         self.said.reported = run.checks().is_some();
+        self.said.unchecked = run.unchecked();
         self.said.rows = run.checks().map_or_else(Vec::new, |report| {
             frame::check_rows_after(report, (doc, evaluation), current, &self.said.rows)
         });
@@ -324,9 +476,13 @@ impl Drawn {
 
     /// How long until a mark of work under way is due.
     pub(super) fn mark_due(&self, now: f64) -> Option<f64> {
-        [self.checking.due(now), self.behind.due(now)]
-            .into_iter()
+        let marks = (self.awaited.iter())
+            .filter(|(node, _)| !self.marked.contains(node))
+            .map(|(_, since)| since + GLANCE - now)
+            .filter(|left| *left > 0.0);
+        ([self.checking.due(now), self.behind.due(now)].into_iter())
             .flatten()
+            .chain(marks)
             .reduce(f64::min)
     }
 }

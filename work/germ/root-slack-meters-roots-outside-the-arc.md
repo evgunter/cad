@@ -52,3 +52,6 @@ refuses nothing, through `cross` and the sweep's wrappers alike. Rows:
 (the measured case, `[1, 2]` answered at ε 1e-6, 1e-9, 1e-12, `[−0.5, 0.5]`
 still refusing) and
 `a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc`.
+
+2026-12-26 (ONEROUND): the second row is gone with the first harmonic's slack,
+which no arm meters now. A touch off the arc is still held by the first.

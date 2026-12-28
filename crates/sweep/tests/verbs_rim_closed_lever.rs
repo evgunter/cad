@@ -7,10 +7,8 @@
 //! The rows pin the change from both sides:
 //! - the #554 pair: the same cone×cylinder corner, full and partial
 //!   revolve, DECIDES its dihedral on both (the closed rim no longer
-//!   misreports a zero wedge on a transverse corner) — and past
-//!   that decision the closed rim's band is BUILT while the open arc
-//!   ends at the revolve's cut faces, where an open chain's curved link
-//!   has no built end (`UnsupportedChain`);
+//!   misreports a zero wedge on a transverse corner), and both bands
+//!   build (`blend_partial_revolve_rims` reads them against each other);
 //! - the differential: a co-surface seam meridian — dihedral sine
 //!   exactly zero — still reads Zero at a margin of exactly 0.0, a
 //!   smooth seam the blend leaves as it is, at a lever that is now
@@ -27,7 +25,7 @@ use geom::SurfaceKind;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, BlendRequest, Convexity, run_battery};
+use sweep::blend::{BlendRequest, Convexity, run_battery};
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::{
     CircleAt, RevolvedBody, Within, assert_circle_census, keyed, revolved_about_y,
@@ -80,12 +78,6 @@ fn neck_flare(rev: Revolution<f64>) -> RevolvedBody<f64> {
 /// revolve) or open (partial). Before the lever fix the closed form
 /// falsely refused `KnifeEdge` at a ~0 margin: its lever was the
 /// endpoint chord, structurally zero on a closed rim.
-///
-/// Past that decision the two forms part company, and where they part
-/// is the state of the verb: the closed rim is a one-edge band the
-/// cylinder×cone arm BUILDS, and the open arc ends at the revolve's cut
-/// faces, where an open chain's curved link has no built end
-/// (`UnsupportedChain`, in the open-chain door's words).
 #[test]
 fn full_and_partial_revolve_decide_the_same_honest_dihedral() {
     let full = neck_flare(Revolution::Full);
@@ -134,9 +126,8 @@ fn full_and_partial_revolve_decide_the_same_honest_dihedral() {
         "open rim: a transverse 30° corner is not a tangency, got {open:?}"
     );
     assert!(
-        matches!(open, Err(BlendError::UnsupportedChain { edge, .. }) if edge == arc),
-        "open rim: the arc ends at the revolve's cut faces, where an open chain's curved \
-         link has no built end, got {open:?}"
+        open.is_ok(),
+        "open rim: the band is cut off in the revolve's cut faces, got {open:?}"
     );
 }
 
