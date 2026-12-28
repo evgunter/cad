@@ -112,8 +112,8 @@ impl super::refusal_routes::CoincidenceQuestion for FanNappeRead {
 /// axis. Positive outside the nappe's cone, negative inside; exact for
 /// every point of a line through the apex, so a ruling-shaped bound's
 /// far point reads it at its reach.
-pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Point3<T>) -> T {
-    let a = apex.nappe_axis(like);
+pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, q: Point3<T>) -> T {
+    let a = apex.nappe_axis();
     let (z, rho) = geom::Line {
         origin: apex.apex(),
         dir: a,
@@ -153,7 +153,7 @@ pub(super) fn face_side_code<T: Decide>(
         StarFace::Apex(apex) => apex,
     };
     let q = reach.point(apex.apex(), dir);
-    let offset = nappe_offset(apex, other.start, q);
+    let offset = nappe_offset(apex, q);
     let sign = decide(FanRead::Side, Margin::of(offset), band)?;
     let inside = sign == Sign::Negative;
     Ok(match sign {
@@ -185,14 +185,14 @@ pub(super) fn fan_within_signs<T: Decide>(
     // A direction on the cone leaves the apex `cos α` along its nappe's
     // axis, well clear of zero: the nappe it lies on is read at the
     // sector's arm.
-    let along = dir.normalize().dot(apex.nappe_axis(s.start).get());
+    let along = dir.normalize().dot(apex.nappe_axis().get());
     if decide(FanNappeRead::Nappe, Margin::levered(along, s.arm), band)
         .map_err(|undecided| BooleanError::with_read(undecided, Some(read)))?
         != Sign::Positive
     {
         return Ok((Sign::Negative, Sign::Negative));
     }
-    let ruling = apex.onto_nappe_of(dir, s.start);
+    let ruling = apex.onto_nappe(dir);
     let c1 = Margin::levered(apex.turn(s.start, ruling), lever(s.start_reach));
     let c2 = Margin::levered(apex.turn(ruling, s.end), lever(s.end_reach));
     Ok((
@@ -381,7 +381,7 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
         Fan::First(apex, normal) => plane_fan(((a_op, a_site, a), apex), normal, band),
         Fan::Second(normal, apex) => plane_fan(((b_op, b_site, b), apex), normal, band),
         Fan::Both(pa, pb) => {
-            let (axa, axb) = (pa.nappe_axis(a.start), pb.nappe_axis(b.start));
+            let (axa, axb) = (pa.nappe_axis(), pb.nappe_axis());
             let tangency = || BooleanError::CurvedBooleanUnsupported {
                 operand: a_op,
                 face: a.face,
@@ -526,7 +526,7 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
         let geom::Curve3::Line(geom::Line { dir, .. }) = line else {
             unreachable!("a cone's section ruling through its apex is a line")
         };
-        rays.push(apex.onto_nappe_of(dir.get(), fan.start));
+        rays.push(apex.onto_nappe(dir.get()));
     }
     Ok(Meeting::Rays(rays))
 }
@@ -632,7 +632,7 @@ pub(super) fn nappe_classes<T: Decide>(
             return Err(unbuilt(first.face));
         };
         let arm = first.arm.min(s.arm);
-        let axes = (apex.nappe_axis(first.start), other.nappe_axis(s.start));
+        let axes = (apex.nappe_axis(), other.nappe_axis());
         let one = matches!(
             one_cone((apex, axes.0.get()), (other, axes.1.get()), arm, band)?,
             Coaxial::OneCone
@@ -644,7 +644,7 @@ pub(super) fn nappe_classes<T: Decide>(
     bounds
         .iter()
         .map(|&(he, q)| {
-            let offset = nappe_offset(apex, first.start, q);
+            let offset = nappe_offset(apex, q);
             let class = match decide(FanRead::Side, Margin::of(offset), band)? {
                 Sign::Zero => SideCode::On,
                 Sign::Negative if apex.material_inside() => SideCode::In,

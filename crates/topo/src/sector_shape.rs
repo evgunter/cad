@@ -332,7 +332,7 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     }
     let [toward, away] = geom_brep::plane_cone_apex_extrema(&apex.surface(), across)
         .unwrap_or_else(|| unreachable!("an apex reading's surface is a cone"))
-        .map(|g| apex.onto_nappe_of(g, from));
+        .map(|g| apex.onto_nappe(g));
     let (psi_toward, psi_away) = (
         apex.azimuth_from(from, toward),
         apex.azimuth_from(from, away),

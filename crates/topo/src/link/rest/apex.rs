@@ -337,7 +337,7 @@ fn rulings_against<T: Decide>(
 /// bounded by the other's two edges, their rulings decidedly apart; and
 /// the cone's rulings at the arm (all the lobes' least reach) decidedly
 /// ahead of the plane through `p` square to the nappe's axis, the cone's
-/// turned to the half its face lies on ([`super::super::ApexLobe`]). An
+/// turned to the half its face lies on ([`crate::sector_face::ConeApex::nappe`]). An
 /// edge known to leave along a ruling must leave along that nappe's. A
 /// spline is not asked which way it leaves, so two corners of which one
 /// is bounded by a spline are not told apart and make no nappe. The
@@ -371,7 +371,7 @@ fn whole_nappes<T: Decide>(
                     && !b.spur
                     && a.carrier == b.carrier
                     && a.cone.sense == b.cone.sense
-                    && a.nappe == b.nappe
+                    && a.cone.nappe == b.cone.nappe
                     && a.ends[0].1 == b.ends[1].1
                     && a.ends[1].1 == b.ends[0].1
             });
@@ -398,7 +398,7 @@ fn whole_nappes<T: Decide>(
                 None => return Err(apex_in_band()),
             }
         }
-        let axis = a.axis();
+        let axis = a.cone.nappe_axis();
         let ahead = |d: Vec3<T>| {
             let plain = Reading::plain(rd.band);
             rise_sign(LinkRead::Plane, l, (d, axis.get()), plain)

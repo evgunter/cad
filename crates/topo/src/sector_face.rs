@@ -46,7 +46,7 @@
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
 use geom::SurfaceKind;
-use geom_brep::OutwardNormal;
+use geom_brep::{Nappe, OutwardNormal};
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Point3, Vec3};
 
@@ -144,6 +144,10 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     pub slope: geom::ConeSlope<T>,
     /// The face's `sense` bit.
     pub sense: geom_brep::FaceSense,
+    /// The half of the double cone the face lies on, read where its
+    /// corners stand ([`crate::offset_nappe::face_nappe_reading`]) and
+    /// never off the way an edge leaves the apex.
+    pub nappe: Nappe,
 }
 
 impl<T: geom_core::Real> ConeApex<T> {
@@ -173,6 +177,15 @@ impl<T: geom_core::Real> ConeApex<T> {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
             slope: geom::ConeSlope::fixture_half_angle(half_angle),
             sense,
+            nappe: Nappe::Opening,
+        }
+    }
+
+    /// The fixture's face on the cone's other half, the one below its apex.
+    pub(crate) fn mirrored(self) -> Self {
+        Self {
+            nappe: Nappe::Mirror,
+            ..self
         }
     }
 }
@@ -183,64 +196,74 @@ impl<T: Decide> ConeApex<T> {
         geom::Surface::Cone(geom::Cone::at_apex(self.frame, self.slope))
     }
 
-    /// The outward normal along the ruling `d` leaves the apex by: the
-    /// chart normal at the ruling's point a unit from the apex, the
-    /// face's sense folded once. A cone's normal is constant along a
-    /// ruling, so this is the normal at every point of it, and the limit
-    /// of the face's normal at points approaching the apex along it.
+    /// The outward normal along the ruling at `d`'s azimuth
+    /// ([`ConeApex::ruling_at`]): the chart normal at that ruling's point a
+    /// unit from the apex, the face's sense folded once. A cone's normal is
+    /// constant along a ruling, so this is the normal at every point of it,
+    /// and the limit of the face's normal at points approaching the apex
+    /// along it.
     pub(crate) fn normal_along(&self, d: Vec3<T>) -> OutwardNormal<T> {
-        let chart = geom_brep::implicit_gradient(&self.surface(), self.apex() + d.normalize());
+        let ruling = self.ruling_at(d);
+        let chart = geom_brep::implicit_gradient(&self.surface(), self.apex() + ruling);
         OutwardNormal::from_chart(chart.normalize(), self.sense)
     }
 
-    /// The cone's unit axis turned toward the nappe `like` (a ruling the
-    /// face leaves the apex along) lies on.
-    pub(crate) fn nappe_axis(&self, like: Vec3<T>) -> UnitVec3<T> {
-        // The unit axis, its sign chosen: exact.
-        self.axis().turned_toward(like)
+    /// The cone's unit axis turned to the half the face lies on
+    /// ([`ConeApex::nappe`]): exact.
+    pub(crate) fn nappe_axis(&self) -> UnitVec3<T> {
+        match self.nappe {
+            Nappe::Opening => self.axis(),
+            Nappe::Mirror => self.axis().reversed(),
+        }
     }
 
-    /// The unit ruling along the line through the apex along `d`, on the
-    /// nappe `like` (a ruling the face leaves the apex along) lies on: the
-    /// line holds one ruling of each nappe, opposite in azimuth. Turned
-    /// toward `like`'s axial part, `a(a·like)`, rather than toward
-    /// [`ConeApex::nappe_axis`], so the turn reads one sign: in real
-    /// arithmetic `d̂` agrees with the one where it agrees with the
-    /// other, and over an enclosure both hull where `a·like` holds a
-    /// zero.
-    pub(crate) fn onto_nappe_of(&self, d: Vec3<T>, like: Vec3<T>) -> Vec3<T> {
-        d.normalize()
-            .turned_toward(self.axis().get() * like.dot(self.axis().get()))
+    /// The unit ruling of the face's nappe on the line through the apex
+    /// along `d`: the line holds one ruling of each nappe, opposite in
+    /// azimuth.
+    pub(crate) fn onto_nappe(&self, d: Vec3<T>) -> Vec3<T> {
+        d.normalize().turned_toward(self.nappe_axis().get())
     }
 
-    /// Which way round the axis the face's interior leaves the ruling
-    /// along `d` (`n × d̂`, `n` the outward normal along it: the orbit's
-    /// interior-left convention), as `±1` against `axis × d̂`. Constant
-    /// over the face's rulings.
-    pub(crate) fn sweep(&self, d: Vec3<T>) -> T {
-        let d = d.normalize();
-        self.normal_along(d)
-            .vec()
-            .cross(d)
-            .dot(self.axis().get().cross(d))
-            // copysign-mint: asked — the cone apex sweep sense, ±1 against axis × d̂
-            .unit_sign()
+    /// The unit ruling of the face's nappe at `d`'s azimuth about the axis,
+    /// `d` the way an edge of the face leaves the apex. An edge on a line
+    /// leaves along it. A spline's slope is certified by nothing, and may
+    /// lean off its ruling as far as the other nappe: this is its ruling
+    /// but for the part of that error that turns it about the axis.
+    pub(crate) fn ruling_at(&self, d: Vec3<T>) -> Vec3<T> {
+        let axis = self.axis().get();
+        let across = (d - axis * d.dot(axis)).normalize();
+        let (sin, cos) = self.slope.sin_cos();
+        self.nappe_axis().get() * cos + across * sin
     }
 
-    /// How far the face's sweep turns from the ruling along `from` to the
-    /// one along `to`, as the chord between their points a unit out from
-    /// the apex, signed by [`ConeApex::sweep`]: positive where `to` lies
-    /// less than a half-turn into the sweep.
+    /// Which way round the axis the face's interior leaves each of its
+    /// rulings `r` (`n × r`, `n` the outward normal along it: the orbit's
+    /// interior-left convention), as `±1` against `axis × r`.
+    ///
+    /// With `A` the axis turned to the nappe and `ê` the ruling's unit
+    /// across it, `r = A cos α + ê sin α` and the cone's own outward normal
+    /// is `ê cos α − A sin α`, so `n × r = −A × ê` and `A × r = sin α·(A × ê)`:
+    /// `−1` against `A`, turned over once by each of the mirror nappe and a
+    /// face against its chart.
+    pub(crate) fn sweep(&self) -> T {
+        self.sense.signed(self.nappe.turn(-T::one()))
+    }
+
+    /// How far the face's sweep turns from the ruling at `from`'s azimuth
+    /// to the one at `to`'s ([`ConeApex::ruling_at`]), as the chord between
+    /// their points a unit out from the apex, signed by
+    /// [`ConeApex::sweep`]: positive where `to` lies less than a half-turn
+    /// into the sweep.
     pub(crate) fn turn(&self, from: Vec3<T>, to: Vec3<T>) -> T {
-        let (f, t) = (from.normalize(), to.normalize());
+        let (f, t) = (self.ruling_at(from), self.ruling_at(to));
         (t - f)
             .norm()
             // copysign-mint: asked — the signed turn chord between two rulings
-            .copysign(f.cross(t).dot(self.axis().get()) * self.sweep(f))
+            .copysign(f.cross(t).dot(self.axis().get()) * self.sweep())
     }
 
-    /// The azimuth the face's sweep turns through from the ruling along
-    /// `from` to the one along `d`, in `(0, 2π]`: zero along `from`,
+    /// The azimuth the face's sweep turns through from the ruling at
+    /// `from`'s to the one at `d`'s, in `(0, 2π]`: zero along `from`,
     /// increasing the way the face's interior leaves it
     /// ([`ConeApex::sweep`]).
     pub(crate) fn azimuth_from(&self, from: Vec3<T>, d: Vec3<T>) -> T {
@@ -250,24 +273,24 @@ impl<T: Decide> ConeApex<T> {
         a.select_le_zero(a + T::tau(), a)
     }
 
-    /// The unit ruling the face's sweep reaches from the one along `from`
-    /// after turning through `azimuth` ([`ConeApex::azimuth_from`]), on
-    /// `from`'s nappe.
+    /// The unit ruling the face's sweep reaches from the one at `from`'s
+    /// azimuth after turning through `azimuth`
+    /// ([`ConeApex::azimuth_from`]).
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
         // A cone's slope is positive and bounded, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
         let (sin, cos) = self.slope.sin_cos();
-        let along = self.nappe_axis(from).get() * cos;
+        let along = self.nappe_axis().get() * cos;
         along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * sin
     }
 
-    /// The sweep's frame square to the axis at the ruling along `from`:
-    /// `e1` along its azimuth, `e2` the way the face's interior leaves it.
+    /// The sweep's frame square to the axis at `from`'s azimuth: `e1`
+    /// along it, `e2` the way the face's interior leaves it.
     fn sweep_frame(&self, from: Vec3<T>) -> (Vec3<T>, Vec3<T>) {
         let from = from.normalize();
         let e1 = (from - self.axis().get() * from.dot(self.axis().get())).normalize();
-        (e1, self.axis().get().cross(e1) * self.sweep(from))
+        (e1, self.axis().get().cross(e1) * self.sweep())
     }
 
     /// Whether the face's material lies inside its cone: the outward
@@ -289,7 +312,8 @@ pub(crate) enum SectorFaceError {
         /// The pending face.
         face: FaceKey,
     },
-    /// The face's surface has no wired sector arm.
+    /// The face's surface has no wired sector arm, or is a cone at its apex
+    /// whose face stands on both halves of it.
     Unsupported {
         /// The face whose carrier has no arm.
         face: FaceKey,
@@ -321,7 +345,10 @@ pub(crate) enum SectorFaceError {
         /// Its kind, `Nurbs` or `Approx`.
         kind: SurfaceKind,
     },
-    /// A cone face's vertex lies in the band of the cone's axis
+    /// A corner of a cone face at its apex is in band of the plane through
+    /// the apex square to the axis, so the half the face lies on is not
+    /// decided ([`ConeApex::nappe`]); or the face's vertex lies in the band
+    /// of the cone's axis
     /// ([`crate::face_normal::cone_point`] escalated): neither a
     /// tangent plane nor the apex is decided.
     ApexUndecided {
@@ -339,6 +366,25 @@ pub(crate) enum SectorFaceError {
 pub(crate) fn face_of<T: Decide>(body: &Body<T>, vertex: VertexKey, he: HalfEdgeKey) -> FaceKey {
     let mate = body.proven_mate(he, crate::live::link(EntityId::Vertex(vertex), "orbit"));
     body.face_of_linked(mate.mate)
+}
+
+/// **Which half of its cone the face `face` lies on**, for a corner of it at
+/// the apex: where its corners stand
+/// ([`crate::offset_nappe::face_nappe_reading`]).
+fn apex_nappe<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Nappe, SectorFaceError> {
+    use crate::offset_nappe::NappeRefusal;
+    crate::offset_nappe::face_nappe_reading(body, face, band).map_err(|why| match why {
+        NappeRefusal::Stale => unreachable!("{face:?} was read off this body's own orbit"),
+        NappeRefusal::Escalated(diag) => SectorFaceError::ApexUndecided { face, diag },
+        NappeRefusal::Straddles { .. } => SectorFaceError::Unsupported {
+            face,
+            kind: SurfaceKind::Cone,
+        },
+    })
 }
 
 /// Resolves the sector CW-after `he` (`face(loop(mate(he)))`) to its
@@ -469,6 +515,7 @@ pub(crate) fn resolve<T: Decide>(
                         frame: cone.apex_frame(),
                         slope: cone.slope(),
                         sense,
+                        nappe: apex_nappe(body, face, band)?,
                     }),
                     carrier: SectorCarrier::Cone,
                 }),

@@ -3461,7 +3461,7 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
         let Some(geom::Line { dir, .. }) = line.as_line() else {
             unreachable!("{face:?}: a cone's section ruling through its apex is a line")
         };
-        let z = apex.onto_nappe_of(dir.get(), to);
+        let z = apex.onto_nappe(dir.get());
         let into = apex.turn(from, z).min(apex.turn(z, to));
         // question-mark: not-a-search — both rulings are read: exactly one may lie inside.
         match decide(ChordJoinRead::GermApex, Margin::levered(into, arm), band)

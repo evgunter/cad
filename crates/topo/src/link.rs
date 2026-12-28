@@ -3573,10 +3573,6 @@ pub(crate) struct ApexLobe<T: Real> {
     pub(crate) carrier: crate::SurfaceKey,
     /// The corner's vertex.
     pub(crate) vertex: Point3<T>,
-    /// The half of the double cone the face lies on, read where its corners
-    /// stand ([`crate::offset_nappe::face_nappe_reading`]) and never off
-    /// the way an edge leaves the apex.
-    pub(crate) nappe: crate::offset_nappe::Nappe,
     /// The departure out of the vertex and the one back into it, each at its
     /// edge's reach, with its edge.
     pub(crate) ends: [(Dir<T>, EdgeKey); 2],
@@ -3587,16 +3583,6 @@ pub(crate) struct ApexLobe<T: Real> {
     /// The loop leaves back along the half-edge it came in by: the
     /// corner is the whole turn.
     pub(crate) spur: bool,
-}
-
-impl<T: Decide> ApexLobe<T> {
-    /// The cone's unit axis turned to the half the face lies on.
-    pub(crate) fn axis(&self) -> geom_core::UnitVec3<T> {
-        match self.nappe {
-            crate::offset_nappe::Nappe::Opening => self.cone.axis(),
-            crate::offset_nappe::Nappe::Mirror => self.cone.axis().reversed(),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -3611,16 +3597,15 @@ impl<T: Decide> ApexLobe<T> {
         spur: bool,
     ) -> Self {
         let along = ends[0].0.unit().get().dot(cone.axis().get());
-        let nappe = if geom_core::structure_ascends(T::zero(), along) {
-            crate::offset_nappe::Nappe::Opening
+        let cone = if geom_core::structure_ascends(T::zero(), along) {
+            cone
         } else {
-            crate::offset_nappe::Nappe::Mirror
+            cone.mirrored()
         };
         Self {
             cone,
             carrier,
             vertex,
-            nappe,
             ends,
             along: [true; 2],
             spur,
