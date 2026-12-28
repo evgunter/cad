@@ -1,0 +1,139 @@
+diff --git a/crates/topo/src/corner_pass.rs b/crates/topo/src/corner_pass.rs
+index 49748121e7..9b8cdc18aa 100644
+--- a/crates/topo/src/corner_pass.rs
++++ b/crates/topo/src/corner_pass.rs
+@@ -30,9 +30,10 @@ impl EdgeSide {
+     /// The side its tangent is on.
+     fn first_order(self) -> Sign {
+         match (self.along, self.class) {
+-            (true, _) | (_, PlaneSide::On) => Sign::Zero,
+-            (false, PlaneSide::Above) => Sign::Positive,
+-            (false, PlaneSide::Below) => Sign::Negative,
++            (true, _) if !crate::mutant(1) => Sign::Zero,
++            (_, PlaneSide::On) => Sign::Zero,
++            (_, PlaneSide::Above) => Sign::Positive,
++            (_, PlaneSide::Below) => Sign::Negative,
+         }
+     }
+ }
+@@ -89,7 +90,7 @@ pub(crate) fn sides_passed<E>(
+             };
+             // A horn between two edges along one ray holds no direction to
+             // first order.
+-            if turns > 0 || !on.contains(&On::Ends) {
++            if turns > 0 || crate::mutant(2) || !on.contains(&On::Ends) {
+                 inside.push(side);
+             }
+             for _ in 0..turns {
+@@ -117,6 +118,7 @@ pub(crate) fn corner_width<E>(
+ ) -> Result<Width, E> {
+     Ok(match turn {
+         CornerTurn::Convex => Width::Under,
++        CornerTurn::Whole if crate::mutant(11) => Width::Under,
+         CornerTurn::Reflex | CornerTurn::Whole => Width::Over,
+         CornerTurn::Straight => match (sweep()?, side) {
+             (Way::Falls, PlaneSide::Below) | (Way::Rises, PlaneSide::Above) => Width::Under,
+@@ -140,7 +142,7 @@ pub(crate) fn left_between(
+             last = side;
+         }
+     }
+-    if kept.last() == Some(&next) {
++    if kept.last() == Some(&next) && !crate::mutant(3) {
+         kept.pop();
+     }
+     kept
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index ba1c328f49..3d4adc8627 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -204,6 +204,8 @@ mod contain_loop;
+ pub mod containment;
+ pub mod copy_out;
+ pub(crate) mod corner_pass;
++#[allow(clippy::all, dead_code)]
++pub(crate) fn mutant(n: u32) -> bool { std::env::var("REVIEW_MUTANT").ok().and_then(|v| v.parse::<u32>().ok()) == Some(n) }
+ mod edge_pieces;
+ #[cfg(test)]
+ mod ladder_site_rows;
+diff --git a/crates/topo/src/link/forms.rs b/crates/topo/src/link/forms.rs
+index e2614c33f5..30715b4951 100644
+--- a/crates/topo/src/link/forms.rs
++++ b/crates/topo/src/link/forms.rs
+@@ -155,7 +155,7 @@ pub(crate) fn parting<T: Decide>(
+         let past = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
+         let bound = product * reach.length().powi(2) / past;
+         let nearer = product / farther;
+-        (stands(second, nearer, bound), nearer)
++        (stands(second, nearer, if crate::mutant(4) { nearer } else { bound }), nearer)
+     };
+     let (near, nearer) = near;
+     let (high, low) = if up { (far, near) } else { (near, far) };
+@@ -192,7 +192,7 @@ pub(crate) fn parting<T: Decide>(
+         },
+         (Sign::Positive, Sign::Negative) => {
+             let (over, under) = (axis(true), axis(false));
+-            let (p, q) = (over.get() * (-least).sqrt(), under.get() * most.sqrt());
++            let (p, q) = if crate::mutant(5) { (over.get() * most.sqrt(), under.get() * (-least).sqrt()) } else { (over.get() * (-least).sqrt(), under.get() * most.sqrt()) };
+             Parting::Cross {
+                 lines: [p + q, p - q].map(UnitVec3::along),
+                 over,
+diff --git a/crates/topo/src/splitting/join.rs b/crates/topo/src/splitting/join.rs
+index dba0b555c5..9ae0dea5f1 100644
+--- a/crates/topo/src/splitting/join.rs
++++ b/crates/topo/src/splitting/join.rs
+@@ -665,6 +665,7 @@ fn line_pairs<T: geom_brep::ScalarLanes>(
+     })?;
+     match face_alignment(&reach, red.plane.normal, band) {
+         Ok(FaceAlignment::Oblique(_)) => {}
++        Ok(FaceAlignment::Parallel(_)) if crate::mutant(8) => return Ok(Vec::new()),
+         Ok(FaceAlignment::Parallel(_)) => {
+             return Err(JoinError::SectionInvariant {
+                 face,
+diff --git a/crates/topo/src/splitting/neighborhood.rs b/crates/topo/src/splitting/neighborhood.rs
+index 198914a40b..63c1898210 100644
+--- a/crates/topo/src/splitting/neighborhood.rs
++++ b/crates/topo/src/splitting/neighborhood.rs
+@@ -310,7 +310,7 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
+                 rulings[k]
+                     .iter()
+                     .map(|&(_, side)| side)
+-                    .filter(|&side| side != PlaneSide::On),
++                    .filter(|&side| side != PlaneSide::On || crate::mutant(10)),
+             ),
+         };
+         for side in inside {
+@@ -410,7 +410,7 @@ fn corner_passes<T: Decide>(
+         };
+         let on = normal.vec().cross(edge.get()).dot(plane.normal.get());
+         let lever = match reading {
+-            WallReading::Clear { reach, .. } => *reach,
++            WallReading::Clear { reach, .. } if !crate::mutant(6) => *reach,
+             _ => sector.seam,
+         };
+         geom_core::k_stats::decide_nonzero(
+diff --git a/crates/topo/src/splitting/rules.rs b/crates/topo/src/splitting/rules.rs
+index e608759d8e..6edca6ceb0 100644
+--- a/crates/topo/src/splitting/rules.rs
++++ b/crates/topo/src/splitting/rules.rs
+@@ -250,7 +250,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
+                 // Only a ruling that the plane holds can be the one it grazes.
+                 let inside = inside
+                     .iter()
+-                    .filter(|&&(_, side)| side == PlaneSide::On)
++                    .filter(|&&(_, side)| side == PlaneSide::On && !crate::mutant(9))
+                     .map(|&(ruling, _)| (ruling, sector.seam));
+                 let along = edges.into_iter().chain(inside);
+                 let reading = apex_reading(plane, &apex, along, extent, band).map_err(sliver)?;
+diff --git a/crates/topo/src/vertex_section.rs b/crates/topo/src/vertex_section.rs
+index 3384a4166c..1b20603021 100644
+--- a/crates/topo/src/vertex_section.rs
++++ b/crates/topo/src/vertex_section.rs
+@@ -589,7 +589,7 @@ impl<T: Decide> CornerAt<'_, T> {
+                             // plane is tangent to the face, and the entered
+                             // face's sine refuses the vertex as that.
+                             let on = place_in(p, outward.vec(), arc, at(ray), band);
+-                            crossed |= !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends));
++                            crossed |= if crate::mutant(7) { matches!(on, Ok(On::Inside)) } else { !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends)) };
+                         }
+                         PlaneSide::On
+                     }

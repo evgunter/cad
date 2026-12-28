@@ -423,3 +423,39 @@ fn a_rods_ruling_stays_a_line_of_contact_over_a_box() {
         }
     }
 }
+/// Two rods of one radius through a point, their axes a small turn apart,
+/// cross along two lines whatever the radius.
+#[test]
+fn review_two_rods_of_one_radius_a_small_turn_apart_cross() {
+    let mut next = draws();
+    let mut table = Vec::new();
+    for r in [1.0, 10.0, 100.0, 1000.0] {
+        for by in [1e-3, 1e-5, 1e-6, 1e-7, 3e-8, 1e-8, 3e-9] {
+            // How far the two stand apart at the arm.
+            if 0.5 * r * by < 3e-8 {
+                continue;
+            }
+            let (mut said, reach) = ([0_u32; 5], geom_core::test_support::fixture_lever(r));
+            for _ in 0..300 {
+                let (p, plane) = place(&mut next);
+                let angle = PI * next();
+                let n = UnitVec3::along(plane[2]);
+                let bend = |s: Shape| FaceBend::at(&s.surface(p, plane), FaceSense::ALONG, p);
+                let faces = [bend(Shape::Rod(angle, r)), bend(Shape::Rod(angle + by, r))];
+                said[match parting(n, faces, reach, band()) {
+                    Ok(Some(Parting::Same)) => 0,
+                    Ok(Some(Parting::Clear(_))) => 1,
+                    Ok(Some(Parting::Touch { .. })) => 2,
+                    Ok(Some(Parting::Cross { .. })) => 3,
+                    _ => 4,
+                }] += 1;
+            }
+            eprintln!(
+                "r {r} turn {by:e}: stands {:.1e} m apart at the arm; same, clear, touch, cross, refused: {said:?}",
+                0.5 * r * by
+            );
+            table.push(said);
+        }
+    }
+    assert!(table.iter().all(|t| t[3] == 300), "{table:?}");
+}

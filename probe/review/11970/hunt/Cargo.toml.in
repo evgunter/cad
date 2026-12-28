@@ -1,0 +1,20 @@
+[package]
+name = "hunt"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[[bin]]
+name = "hunt"
+path = "../hunt/src/main.rs"
+[dependencies]
+geom-core = { path = "../wc-head/crates/geom-core", features = ["test-support"] }
+geom = { path = "../wc-head/crates/geom", features = ["test-support"] }
+geom-brep = { path = "../wc-head/crates/geom-brep" }
+topo = { path = "../wc-head/crates/topo", features = ["test-support","sweep-testing"] }
+profile = { path = "../wc-head/crates/profile", features = ["test-support"] }
+sweep = { path = "../wc-head/crates/sweep", features = ["test-support"] }
+slotmap = "1"
+[profile.dev]
+opt-level = 1
+debug = false
+incremental = false
