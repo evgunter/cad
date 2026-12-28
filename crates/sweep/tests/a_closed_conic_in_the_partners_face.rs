@@ -735,6 +735,20 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
                     "A ∩ B" | "B ∩ A" => Reads::Empty,
                     _ => Reads::Sound(1),
                 };
+                if std::env::var_os("ASKB").is_some() {
+                    if !op.contains('∩') {
+                        let t = match &r {
+                            Ok(BooleanResult::Body(b)) => format!("BUILT{}", zz_ask(&b.body)),
+                            Ok(_) => "none".into(),
+                            Err(e) => format!(
+                                "REFUSED {}",
+                                format!("{e:?}").chars().take(420).collect::<String>()
+                            ),
+                        };
+                        println!("ZB {what}: {op}: {t}");
+                    }
+                    continue;
+                }
                 reads_as(&format!("{what}: {op}"), r, want, reads);
             }
         }
@@ -2520,5 +2534,32 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
             };
             reads_as(&format!("{op}, one segment {one}"), r, want, reads);
         }
+    }
+}
+
+fn zz_ask(b: &topo::AtRestBody<f64>) -> String {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let g = b.geometric();
+    let mut out = String::new();
+    for (s, _) in b.solids() {
+        let faces: Vec<_> = b.faces_of_solid(s).unwrap().into_iter().collect();
+        let v = topo::clearance::embedded(&g, faces, band, topo::clearance::GATE_BUDGETS);
+        out += &format!(
+            " [{} splits {}]",
+            format!("{:?}", v.verdict)
+                .chars()
+                .take(230)
+                .collect::<String>(),
+            v.receipt.splits
+        );
+    }
+    out
+}
+
+#[test]
+fn zz_bosses() {
+    for pose in poses().into_iter().filter(|p| p.0.contains("tangent")) {
+        by_pose(pose, None);
+        by_pose(pose, Some(&torax_pose()));
     }
 }
