@@ -1111,8 +1111,9 @@ certified, or refuse. *Not yet*, and refused by name:
   equal, on knots that round when moved a lap;
 - one beside a seam that is one point;
 - one across a corner its wall turns at the seam, past about a right angle,
-  which spends the question's whole budget first
-  (`work/embedwalk/a-trimmed-spline-face-across-a-sharp-corner-of-its-wall-reads-crosses-at-two-neighbouring-points.md`).
+  which is split to the floor first
+  (`work/embedwalk/a-trimmed-spline-face-across-a-sharp-corner-of-its-wall-reads-crosses-at-two-neighbouring-points.md`,
+  `work/embedwalk/a-spline-face-across-a-sharp-corner-of-its-wall-is-split-to-the-floor-before-it-refuses.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.

@@ -48,10 +48,9 @@ and so is every corner past about 83° on this wall, which bulges besides
 `a_face_across_a_corner_at_the_seam_is_no_crossing`
 (`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`).
 
-What is left is the refusal and its price. No cell that holds the corner is one
-to one, so the walk halves to its floor and spends its pairs: about ten times
-the time that the wrong `Crosses` took at 2,048 pairs, and it grows with the
-budget.
+What is left is the refusal. No cell that holds the corner is one to one, so
+the walk splits to its floor first; that price has a row,
+`a-spline-face-across-a-sharp-corner-of-its-wall-is-split-to-the-floor-before-it-refuses`.
 
 **Public doors make such a face**: a STEP file and one `subtract`. Whether a
 face may lie across such a corner is

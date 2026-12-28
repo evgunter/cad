@@ -1,7 +1,7 @@
 ---
-id: a-spline-face-across-a-sharp-corner-of-its-wall-spends-the-whole-budget-before-it-refuses
+id: a-spline-face-across-a-sharp-corner-of-its-wall-is-split-to-the-floor-before-it-refuses
 kind: issue
-title: A spline face across a sharp corner of its wall spends the embedding question's whole budget before it refuses
+title: A spline face across a sharp corner of its wall is split to the floor before the embedding question refuses it
 status: open
 opened: 2026-12-28
 priority: P2
@@ -12,14 +12,17 @@ cost: M
 
 `topo::clearance::embedded` refuses a face that lies across a corner its closed
 spline wall turns at the closing line, past about a right angle. It gets there
-by splitting until its pairs are gone: `Budget { stop: Depth }` with every pair
-spent. On `topo::test_support::barrel_solid_closed_in` over `barrel_moved(1.0,
-[(1, (0.4, 0.35)), (16, (0.4, -0.35))])`, cut at 0.3 and 0.7, the face across
-the 117° corner takes 2,047 splits at a budget of 2,048. Where 82° is
-`Embedded` it takes 104. The shipped budget is 65,536 pairs
-(`CAVITY_MAX_CELL_PAIRS`, `crates/topo/src/shell.rs`), and a user of a door that
-asks the question waits for all of it.
-@@TIME@@
+by splitting to its floor, `Budget { stop: Depth }`. On
+`topo::test_support::barrel_solid_closed_in` over `barrel_moved(1.0,
+[(1, (0.4, 0.35)), (16, (0.4, -0.35))])`, cut at 0.3 and 0.7, at the shipped
+budget of 65,536 pairs (`CAVITY_MAX_CELL_PAIRS`, `crates/topo/src/shell.rs`),
+optimised, `f64`, ε 1e-9:
+
+| asked | the wall with no corner | with the 117° corner |
+|---|---|---|
+| the face across the line | `Embedded`, 42 splits, 0.3 s | refused, 18,900 splits, 14.8 s |
+| the whole solid | `Embedded`, 789 splits, 3.6 s | refused, 19,576 splits, 20.2 s |
+
 Before PR 10576 the walk stopped after 176 splits, at a false `Crosses`.
 
 ## Why no split helps
@@ -46,5 +49,5 @@ Not needed if no face may lie across such a corner
 
 ## Done when
 
-The body above refuses within a few dozen splits, naming the corner, and the
+The face above refuses within a few dozen splits, naming the corner, and the
 walls at 44° and 82° are still `Embedded`.
