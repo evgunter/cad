@@ -64,7 +64,8 @@ fn arcs(body: &AtRestBody<f64>, what: &str) -> Vec<(f64, f64)> {
     spans
 }
 
-/// Whether `body` has the volume of `joint` under `top`.
+/// Whether `body` has the volume of `joint` under `top`, and a closed mesh
+/// that holds it.
 fn holds_its_volume(body: &AtRestBody<f64>, joint: RodJoint, top: f64, what: &str, tol: Tol) {
     let got = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
         .expect("the body measures")
@@ -76,6 +77,11 @@ fn holds_its_volume(body: &AtRestBody<f64>, joint: RodJoint, top: f64, what: &st
         "{what}: volume {} for {want}, slack {slack:e}",
         got.volume
     );
+    let fine = 1e-2;
+    let mesh = mesh::tessellate(body, fine, tol).unwrap_or_else(|e| panic!("{what}: {e}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    mesh::validate::check_volume(&mesh, want, got.surface_area, fine)
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
 }
 
 fn moves_and_comes_back(joint: RodJoint, top: f64, moves: &[f64], tol: Tol) {
