@@ -19,6 +19,10 @@ struct Joint {
     flat: f64,
 }
 
+/// How many moves of a kind ended in an outcome, and the most that a volume
+/// among them was off.
+type Counts = BTreeMap<(&'static str, String), (usize, f64)>;
+
 /// Each arc between two round walls: its span, and whether it is a loop's.
 fn arcs(body: &AtRestBody<f64>) -> Vec<((f64, f64), bool)> {
     let mut out: Vec<_> = body
@@ -121,7 +125,7 @@ fn main() {
         }
     }
     let next = Mutex::new(joints.clone().into_iter());
-    let counts: Mutex<BTreeMap<(&str, String), (usize, f64)>> = Mutex::default();
+    let counts: Mutex<Counts> = Mutex::default();
     let note = |what: &'static str, j: Joint, d: f64, (s, off): (String, f64)| {
         if rows {
             println!("{what} {j:?} d {d}: {s} {off:e}");
