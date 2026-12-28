@@ -437,6 +437,8 @@ mod a_split_operand_does_not_finish;
 mod a_split_reads_which_piece_of_a_ring_holds_the_outer_loop;
 #[path = "a_split_through_a_wrap_edges_vertex.rs"]
 mod a_split_through_a_wrap_edges_vertex;
+#[path = "a_square_cornered_loft_is_read_at_its_corners.rs"]
+mod a_square_cornered_loft_is_read_at_its_corners;
 #[path = "a_swaying_loft_corner_meters.rs"]
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
@@ -535,6 +537,8 @@ mod an_arc_rim_picks_the_row_it_lies_on;
 mod an_arc_tangent_at_a_boolean_vertex;
 #[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
 mod an_arcs_sweep_structure_is_certified_for_every_member;
+#[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
+mod an_edge_into_a_corner_is_kept_as_a_fact;
 #[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
 mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 #[path = "an_edge_on_a_ruling_lying_in_its_own_face.rs"]
