@@ -103,6 +103,8 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_rod_joint_read_back_moves_its_flat.rs"]
+mod a_rod_joint_read_back_moves_its_flat;
 #[path = "a_round_section_is_read_by_how_the_file_writes_it.rs"]
 mod a_round_section_is_read_by_how_the_file_writes_it;
 #[path = "a_rounded_rim_is_told_how_far_it_is_off.rs"]

@@ -1959,6 +1959,9 @@ pub mod lens;
 /// The upright twin of a leaned extrusion and of the planes that cut it:
 /// the oracle of a cut's volume, for the suites that cut a leaned body.
 pub mod shear;
+/// A joint of two rods cut flat, the moves of its flat and its volume, for
+/// the offset's rows here and on a body read back from STEP.
+pub mod rod_joint;
 /// A rod drilled at a slant and its insets' volume, for the shell's rows
 /// here and on a body read back from STEP.
 pub mod slanted_hole;

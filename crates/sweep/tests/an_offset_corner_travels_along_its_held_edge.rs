@@ -365,12 +365,10 @@ fn an_end_face_moves_up_its_own_side_of_a_valley() {
 
 /// **An edge on a closed section holds its own arc of it.** A rod bored
 /// through a lofted barrel meets each wall in one loop, and a cut across the
-/// bore leaves an arc of each, stored over no more than itself. Moved in, the
-/// cut's corners go along the arcs; past the bore the arc comes back and they
-/// have nowhere to go; and moved out, they run off the arc's end, though the
-/// loop goes on.
+/// bore leaves an arc of each, stored on its whole loop. Moved in or out, the
+/// cut's corners go along the loops; past the bore they have nowhere to go.
 #[test]
-fn a_cut_across_a_bore_moves_in_along_its_loops_arcs() {
+fn a_cut_across_a_bore_moves_along_its_loops() {
     let tol = Tol::witness();
     let whole = loft(&[(-1.0, 1.0), (0.0, 1.2), (1.0, 1.0)], square, 2, tol);
     // The rod along `y` about `(0.05, 0.02)` in `x` and `z`, its two seams
@@ -408,7 +406,7 @@ fn a_cut_across_a_bore_moves_in_along_its_loops_arcs() {
         topo::replace_faces_offset(&mut b, &ends, d, tol, geom_core::WorkAllowance::ONE)
             .map(|_| finished("the moved body", b, tol))
     };
-    for d in [-0.05, -0.2, -0.3] {
+    for d in [-0.05, -0.2, -0.3, 0.02, 0.1] {
         is_the_cut_or_in_band(
             moved(d),
             ending_at(0.12 + d),
@@ -418,16 +416,16 @@ fn a_cut_across_a_bore_moves_in_along_its_loops_arcs() {
     }
     let past = moved(-0.5);
     assert!(
-        matches!(past, Err(ReplaceFaceError::ReanchorCollapse { .. })),
+        matches!(
+            past,
+            Err(ReplaceFaceError::ReanchorCollapse { .. }
+                | ReplaceFaceError::CornerSection {
+                    verdict: topo::CornerVerdict::NoRoot,
+                    ..
+                })
+        ),
         "past the bore: {past:?}"
     );
-    for d in [0.02, 0.1] {
-        let out = moved(d);
-        assert!(
-            matches!(out, Err(ReplaceFaceError::ReanchorPastCarrierEnd { .. })),
-            "d {d}: {out:?}"
-        );
-    }
 }
 
 /// **Two planes move at one corner**, the wall between them held: the end
