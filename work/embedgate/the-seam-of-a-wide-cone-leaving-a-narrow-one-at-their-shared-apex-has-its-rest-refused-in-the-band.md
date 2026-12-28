@@ -227,6 +227,16 @@ are read here too, but their faces' stations are placed at the band
 - **By A and C, not yet asked with PR 10264:** the 0.6 union.
 - **Not freed:** the 1.1 difference, EMBED's.
 
+## A is built (2026-12-28)
+
+`embedgate/apex-by-the-cells-ball`: a cell that the band holds back is read
+`Outside`, and not `Inside`, where its own ball does not hold a cone's apex
+(`cell_region::off_the_apex`). The unions of 20° and 50° and the 1.1 union refuse
+at `Departure` along a section edge at all three ε
+(`two_cones_united_at_one_apex_are_not_refused_beside_it`). What is left here is
+C's, `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss`, and
+the ellipse's.
+
 ## Close when
 
 None of the four unions, nor a split of the wedge or of the slit cone, is refused
