@@ -24,4 +24,10 @@ Every member builds. The line across the cone is read alike over the box and at 
 (`a_box_about_a_parallel_line_reads_as_its_members`), so what stops is the pair of cones: their apertures are one at
 the middle member and apart at the others.
 
-**Done when** the box certifies, or splits into leaves that do.
+**Two facing cones of one aperture on parallel axes**
+(`two_facing_cones_on_parallel_axes_build_every_op_in_either_order`) build at every member and refuse over a box
+too, one's size, its height or its distance across moving: at ±1e-6 on the section (`geom::CarrierRead::Gap`, an
+enclosure from 0 to 1e-4 or less), and at ±1e-3 on which nappe a point of the seam is on
+(`topo::ConeNappeRead::Own`, ±1.2e-6).
+
+**Done when** each box certifies, or splits into leaves that do.
