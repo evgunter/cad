@@ -5,7 +5,7 @@ title: "The departure arm levers a pair's parting by the pair's run (`parts` at 
 status: parked
 blocked_on: [8408]
 opened: 2026-12-16
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -56,3 +56,13 @@ The prediction was that the sliver certifies once the lever is gone. It does not
 `embed/no-run-gate` reaches `embedgate/gate`, and the sliver's pair `(0, 2)` certifies, pinned by `a_rigid_turn_keeps_a_slivers_volume` turning its slivers. Until then, the question's decision wall (`CellBudget::Decisions`, PR 9539) bounds the sliver, and `the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver` accepts that refusal meanwhile.
 
 Blocked on `embed/no-run-gate` (`72682e4ba2`), which waits on PR 8408.
+
+## Narrowed (2026-12-24)
+
+The sliver's pair is certified, by another reading than the one this row waits
+for: `injective::bows_off` reads the wall across its whole width between its
+two shared edges and levers by nothing. All eight poses' splits finish at the
+default ε, both sides, pinned by `a_rigid_turn_keeps_a_slivers_volume`.
+
+What is left is the lever itself (`parts` and `curves_off` at `extent_of`),
+which `embed/no-run-gate` removes. No body named here waits on it any more.

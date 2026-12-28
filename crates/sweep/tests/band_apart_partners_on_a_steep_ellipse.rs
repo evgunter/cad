@@ -34,8 +34,11 @@
 //! at the same speed (`topo::CensusSpeedRead::Floor`), and two arcs of
 //! the ellipse either side of a notch, `12ε` apart at `k = 60`, are read
 //! apart by their ends (`geom_brep::curve_pair`), never by a point halfway
-//! across the notch, `6ε` from both: at both `k` every result is `SOUND` at
-//! the default ε. The row pins what stops `k = 60` at the other two.
+//! across the notch, `6ε` from both: at both `k` every result that finishes is
+//! `SOUND` at the default ε. The row pins what stops `k = 60` at the other two.
+//! Three of the six at `k = 60` do not finish: the at-rest gate refuses them
+//! beside the finger's `12ε` arc
+//! (`work/embedgate/a-finger-under-sixteen-bands-wide-is-refused-at-rest-at-any-depth.md`).
 //!
 //! The volume each op must have is the block's share of the cylinder,
 //! `∫∫_Q max(0, h(y) − x cot θ) dx dy` with `h = √(1 − y²)/sin θ`: the
@@ -175,7 +178,9 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// **Every op on two partners `2g` apart along a steep ellipse's flank
 /// builds at the closed form**, in both operand orders, at both `k`: past
 /// the foot order, the merge's pcurve span check and tier 3's reading of
-/// each face's boundary against itself, and is `SOUND` at the default ε.
+/// each face's boundary against itself, and is `SOUND` at the default ε. At
+/// `k = 60` three are refused at rest
+/// ([`a_twelve_band_finger_is_refused_at_rest_beside_its_short_arc`]).
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
     // Pinned red at ε 1e-6, where the `k = 60` union stops on its pad
@@ -198,6 +203,66 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
     );
 }
 
+/// The operations at `k = 60` the at-rest gate refuses.
+const REFUSED_AT_REST: [&str; 3] = ["A ∩ B", "B ∩ A", "A ∖ B"];
+
+/// **A finger `12ε` wide is refused at rest, by the embedding question, at
+/// every ε**: the cylinder's wall and the block's top share the finger's arc
+/// of the ellipse, `12ε` long between edges of half a metre, and no cell pair
+/// there is certified (`Departure`). The finger's body is valid, and its other
+/// two results build. No depth of split frees it: the reading needs about
+/// `16ε` at best
+/// (`work/embedgate/a-finger-under-sixteen-bands-wide-is-refused-at-rest-at-any-depth.md`).
+#[test]
+fn a_twelve_band_finger_is_refused_at_rest_beside_its_short_arc() {
+    use geom::{CurveKind, SurfaceKind};
+    use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
+    let tol = Tol::witness();
+    let k = 60.0;
+    let (a, b) = (cylinder(k), block(k, gap_bands(k) * tol.eps()));
+    for op in REFUSED_AT_REST {
+        let built = || match op {
+            "A ∩ B" => topo::intersect(&a, &b, tol),
+            "B ∩ A" => topo::intersect(&b, &a, tol),
+            _ => topo::subtract(&a, &b, tol),
+        };
+        let r = built();
+        let Err(topo::BooleanError::ResultInvalid { findings }) = &r else {
+            panic!("{op}: refused at the finish: {:?}", r.map(|_| ()));
+        };
+        let said = format!("{findings:?}");
+        let [topo::ValidationError::EmbeddingUncertified { refusal, .. }] = findings.as_slice()
+        else {
+            panic!("{op}: by the embedding question alone: {said}");
+        };
+        let &EngineRefusal::Uncertified {
+            a: f,
+            b: g,
+            shared: SharedCell::Edge(e),
+            arm: CertificateArm::Departure,
+        } = refusal
+        else {
+            panic!("{op}: uncertified on an edge the two share: {said}");
+        };
+        // The refusal names keys alone: the same operation, its finish not
+        // asking the question, is the body they are of.
+        let body: Result<_, topo::BooleanError> =
+            topo::test_support::built_unasked(|| Ok(built()?.body().expect("a body").body.clone()));
+        let body = body.unwrap();
+        let kinds = [f, g].map(|f| body.face_surface(f).unwrap().kind());
+        assert!(
+            matches!(
+                kinds,
+                [SurfaceKind::Cylinder, SurfaceKind::Plane]
+                    | [SurfaceKind::Plane, SurfaceKind::Cylinder]
+            ),
+            "{op}: a wall and a flat face: {kinds:?}"
+        );
+        let edge = body.edge(e).and_then(|e| e.certified()).unwrap();
+        assert_eq!(edge.carrier().kind(), CurveKind::Ellipse, "{op}: {said}");
+    }
+}
+
 fn build_at_the_closed_form() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
@@ -206,6 +271,12 @@ fn build_at_the_closed_form() {
         let va = PI * 2.0 * half_length(k);
         let vb = (4.0 * (k + 2.0) - (g + 1.0) * (NOTCH_TOP - FLOOR)) * -FLOOR;
         for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, shared(k, g)), tol) {
+            // Refused at rest beside the finger's 12 ε arc, and held by
+            // [`a_twelve_band_finger_is_refused_at_rest_beside_its_short_arc`].
+            if k == 60.0 && REFUSED_AT_REST.contains(&op) {
+                assert!(r.is_err(), "k = {k}, {op}: refused at rest");
+                continue;
+            }
             let Ok(BooleanResult::Body(bb)) = &r else {
                 panic!("k = {k}, {op}: builds a body: {:?}", r.map(|_| ()));
             };

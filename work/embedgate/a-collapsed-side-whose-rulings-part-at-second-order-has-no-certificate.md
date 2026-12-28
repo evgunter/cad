@@ -61,6 +61,8 @@ The readings:
 
 **Why it certifies.** Off the side, `f > −d_X` over one cell and `f < d_Y` over the other, so the two meet only at `x` or within their depths of the plane. Each cell's depth is decided on its own and never summed with the other's. That is this row's argument, not a DESIGN sentence: each cell is held to its own side, and its depth is how far it may stand past that side. So the two may interpenetrate by up to both depths, at most 2ε, in the slab between them.
 
+2026-12-24: that paragraph no longer holds. PR 10599 adds the two depths and decides the sum within ε once (`within_one_depth`), so the two overlap by at most ε.
+
 **What is conceded is the depth, and only the depth.** The crossing's reach along the plane, about `√(8d/m)·|S_t|`, is **not** within ε. DESIGN concedes depth, not lateral extent, so this is licensed. But it means reading 1 can certify, at a shallow cell, a real transversal crossing no deeper than ε and wide. On this row's wall the depth is ~1e-34 m. The depth is invariant under any reparametrisation of `t`, and scales with the body as a length.
 
 ### 2. One cell, or the hull of a pair: one-to-one one order down (`monotone_blown_two`)

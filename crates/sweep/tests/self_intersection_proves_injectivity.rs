@@ -9063,26 +9063,17 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze, and a hundred-thousandth past
-/// one, is embedded in every pose**: [`cut_past_a_graze`]'s sliver side
-/// on the unit 45° cone and the one off the grid, at f64, in every
+/// **A cone cut a millionth past a graze, and one a hundred-thousandth
+/// past, are embedded in every pose**: [`cut_past_a_graze`]'s sliver side on
+/// the unit 45° cone and the one off the grid, at f64, in every
 /// [`SLIVER_POSES`] pose. The sliver is about `0.003` wide in azimuth at
 /// `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's cells hold both of the
 /// plane's rulings as opposite sides, which no presentation reads
-/// (`topo::injective`'s `zero_of`); the reading names the axis between
-/// them, and the walk halves that axis (`topo::clearance`'s `split_by`).
-/// The body is valid: it is a solid cone met with a half-space, two
-/// convex sets, so it is convex and meets itself nowhere; at `10⁻⁶` its
-/// thinnest, at the middle of the plane's chord, is `10⁻⁶` deep, a
-/// hundred bands at the default ε. What certifies it is the walk's cell
-/// certificate (at `10⁻⁶`, 272 to 387 splits, 70 to 120 cells certified
-/// and 3 pairs by kind, by pose), once no run gates a cell's certificate;
-/// where a run gated it, the pair beside the apex that no halving signs
-/// spent the whole pair budget (65,530 splits) and refused
-/// `Budget(Pairs)` between the cone and the plane
-/// (`work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`).
-/// Measured at the default ε. At `Interval` the split refuses
-/// ([`the_apex_window`]). Red if an exit moves: re-pin it.
+/// (`topo::injective`'s `zero_of`). The cone is signed across the sliver's
+/// whole width instead, from ruling to ruling and down to the apex they meet
+/// at (`topo::injective`'s `bows_off`). Without that the pair is halved until
+/// the pair budget stops it at `10⁻⁶`. At `Interval` the split refuses
+/// ([`the_apex_window`]).
 #[test]
 fn a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded() {
     use topo::clearance::Embedding;
