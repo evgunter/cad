@@ -35,3 +35,48 @@ Carrying limb 2's measured miss in place of the locus zero is sound for a line e
 **Raised to P2 (2026-12-20)** by the rest-head design (`a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim`): fillet junction edges are tangent intersections, whose stops cleared only at the band then. They read ε now, as every edge read within ε of its analytic face does (`a-trim-whose-edge-has-no-locus-certificate-is-read-at-the-whole-band`); a head's feet within ε of them stay undecided.
 
 **What a finer bound would take from placement's band (2026-12-23).** `placement_band` hands the point door the trim's error as its band, and the door reads more than the trim at it. A cone's door reads which nappe a station is on by the sign of its height over the apex, which is true only past the reading's rounding. Today the band's bottom is half the locus band's zero, so the rounding is far under it. An exact edge's measured miss is itself rounding, so a band built from it would let that sign be decided inside its own error. The finer bound needs a floor there.
+
+## EMBEDGATE's since 2026-12-28, and what it would add to PR 10438
+
+A cone wedge and a slit cone, split through their apexes, wait on this in main's
+merge into the gate
+(`the-seam-of-a-wide-cone-leaving-a-narrow-one-at-their-shared-apex-has-its-rest-refused-in-the-band`,
+"The merge into the gate"). A rest starts 0.94 ε past the band. No cell within a
+trim's error, here ε, is placed off the face, so that strip reaches back inside
+the band.
+
+**By reading `crates/geom-brep/src/off_by.rs` and `within_band.rs` at PR 10438's
+`9dd9ff839e`.** Nothing has been built.
+
+- **The way for the number is there.** `BandReading::Within` gains `off: OffBy`, a
+  certified bound over the whole span or a `Pass` with no number. Placement asks
+  that same reading again at `Interval` for each trim edge
+  (`cell_region::lies_within`), and today keeps only that it was `Within`. It would
+  take a `Bound`'s metres, and `distance_within` for a `Pass`. No field is added
+  and none is read off the certificate.
+- **The trims that matter are rulings, and their number is too wide.** A line on a
+  cone has no closed form there. It is read by limb 2's enclosure, which stops at
+  the first round that clears the band: 0.53 to 0.998 ε, on a ruling that two cones
+  share (`an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact`,
+  on that PR's branch).
+- **So the work is a bound for a line against a cone.** Its signed distance to one
+  nappe's cone, `ρ cos α − h sin α`, is convex along a line. The greater of its two
+  ends bounds it above and its tangent at the middle below, each read at `Interval`.
+  On an exact ruling both should come out at rounding, which is to be measured. A
+  cylinder's ruling is the same with `ρ − r`.
+- **Not needed for these bodies:** the conics' constants, which are a `Pass` there. The
+  wedge's rim arcs are far from the apex.
+
+**No certificate promises more by it.** `OffBy::Bound` already says "at most this,
+everywhere on the span", and a `Pass` that becomes a `Bound` says the same of the
+same edge. But it has a second reader: tier 3 keeps an edge's image on its other face's
+surface where two bounds sum to within ε, so more edges may keep that fact.
+
+**Two things beside the number**, both from above: a line's two end residuals are
+still added (`EdgeErrors::at`), and the placement band needs a floor, since a cone's
+nappe is read by a sign at half of it and an exact ruling's miss is rounding. The band's
+top is read again as how far an edge may lie from the carrier
+(`region::past_twice_the_band`), so the floor has to be no less than the worst stop's
+error as well.
+
+Built once PR 10438 is on main.

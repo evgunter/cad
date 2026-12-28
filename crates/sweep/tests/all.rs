@@ -203,6 +203,8 @@ mod a_flipped_shallow_dimple;
 mod a_form_names_the_zero_it_was_chosen_on;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
+#[path = "a_grown_bands_reach.rs"]
+mod a_grown_bands_reach;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
@@ -343,6 +345,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_ray_past_an_arc_leaves_no_belly_open.rs"]
 mod a_ray_past_an_arc_leaves_no_belly_open;
+#[path = "a_reach_holds_every_point_its_blend_changes.rs"]
+mod a_reach_holds_every_point_its_blend_changes;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
@@ -397,6 +401,8 @@ mod a_seam_region_carrying_both_poles;
 mod a_seam_region_covering_the_sphere_twice;
 #[path = "a_section_a_few_eps_wide_is_cut.rs"]
 mod a_section_a_few_eps_wide_is_cut;
+#[path = "a_section_of_few_spans_measures_as_finely.rs"]
+mod a_section_of_few_spans_measures_as_finely;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
@@ -453,6 +459,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_curved_wedge_meets_what_stands_in_its_band.rs"]
+mod a_thin_curved_wedge_meets_what_stands_in_its_band;
 #[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_thin_plug_in_a_pipes_wall_is_read.rs"]
@@ -625,6 +633,8 @@ mod carved_sphere_operand;
 mod cell_region_bodies;
 #[path = "clearance_reads_an_iso_bounded_wall.rs"]
 mod clearance_reads_an_iso_bounded_wall;
+#[path = "coaxial_blends.rs"]
+mod coaxial_blends;
 #[path = "coaxial_cylinders_end_to_end_off_axis.rs"]
 mod coaxial_cylinders_end_to_end_off_axis;
 #[path = "cone_join_lane.rs"]
@@ -1892,8 +1902,8 @@ mod a_moved_body_keeps_its_verdict;
 mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
-#[path = "a_notched_plate_over_a_family_ends_at_its_pairs.rs"]
-mod a_notched_plate_over_a_family_ends_at_its_pairs;
+#[path = "a_notched_plate_over_a_wide_family_is_embedded.rs"]
+mod a_notched_plate_over_a_wide_family_is_embedded;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]

@@ -702,3 +702,37 @@ fn no_certified_point_leaves_either_surface() {
         fuzz::replay()
     );
 }
+
+/// **A cylinder grazing a torus is accounted for over the widest tube
+/// there is**: a pose near a tangency, whose section on few long spans has
+/// a tube half as wide as on many short ones, and spends the accounting's
+/// cells outside it. The widest tube limb 3 proves of each
+/// branch leaves the walk cells to spare. At a named ε, the pose's.
+///
+/// Red against the accounting's refusal standing over the certificates'
+/// own tubes (`CellBudget`).
+#[test]
+fn a_grazing_cylinder_is_accounted_for_over_the_widest_tube() {
+    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-6).unwrap();
+    let cylinder = cylinder(
+        Point3::new(-0.173_778_042_6, 1.049_965_602_6, -0.115_574_768_2),
+        Vec3::new(0.933_446_032_3, -0.335_364_564_0, 0.127_315_018_7).normalize(),
+        0.172_136_413_3,
+    );
+    let torus = torus(
+        Point3::origin(),
+        Vec3::unit_z(),
+        1.094_422_514_7,
+        0.293_193_556_0,
+    );
+    let domain = SsiDomain {
+        center: Point3::origin(),
+        half_extent: 1.6,
+        extent: 1.6,
+        floor_scale: 1.0,
+    };
+    let out = ssi::cylinder_torus_ssi(&cylinder, &torus, domain, band)
+        .unwrap_or_else(|e| panic!("the section is accounted for: {e:?}"));
+    assert_eq!(out.branches.len(), 3);
+    assert!(out.branches.iter().all(|b| b.end == ssi::BranchEnd::Closed));
+}
