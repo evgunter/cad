@@ -66,7 +66,7 @@ use super::sectors::{BoolSector, PairRecord};
 use super::{BooleanError, Operand, Proven};
 use crate::CurvedUnread;
 use crate::body::Body;
-use crate::bound_side::BoundSupport;
+use crate::bound_side::{BoundCarriers, BoundSupport};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::link::arc::{self, Arc, ArcsUnread, Cell, On, Tie};
 use crate::link::{Dir, TouchUnread};
@@ -806,13 +806,20 @@ impl<T: Decide> Pinches<T> {
                 }
             }
             let ends = ends.unwrap_or(0);
-            // Its last bound is another corner's edge, which this one carries
-            // nothing of.
+            let last = &corner[ends];
+            // The face and the bound that the piece starts at are what they
+            // were. Its last bound is another corner's edge, whose curve this
+            // one does not carry.
+            let carried = last.carried.as_deref().map(|carried| BoundCarriers {
+                end: None,
+                clear: [carried.clear[0], false],
+                ..carried.clone()
+            });
             out.push(BoolSector {
                 end: back.0,
                 end_reach: back.1,
-                carried: None,
-                ..corner[ends].clone()
+                carried: carried.map(std::sync::Arc::new),
+                ..last.clone()
             });
             out.extend(corner[ends + 1..].iter().cloned());
         }
