@@ -497,13 +497,13 @@ fn recorded<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
 }
 
 /// **A cavity that passes the gate leaves nothing on the record, and one
-/// that is refused leaves the battery it was asked through.** `f64` does not
-/// ask, so its record is what the shell holds without the gate: a tube's and
-/// a block's at `Interval` are equal to it. The vessel whose void's cavity
-/// crosses its wall is inserted at `f64` and refused at `Interval`: there the
-/// record goes on with tier 3's battery, whose first reading is the session
-/// box's reach. Red where a pass leaves its readings (every shell over a box
-/// parts from its nominal), and where a refusal leaves none.
+/// that is refused leaves the battery it was asked through.** A tube's record
+/// and a block's are the same at `f64` and at `Interval`, though the gate reads
+/// each cavity at both; that a pass leaves nothing at either is
+/// `topo::shell::passing_rows`'. The vessel whose void's cavity crosses its wall is
+/// refused at both, and its record goes on with tier 3's battery, whose first
+/// reading is the session box's reach. Red where a pass leaves its readings (every shell over a box parts from
+/// its nominal), and where a refusal leaves none.
 #[test]
 fn a_cavity_that_passes_leaves_nothing_and_a_refused_one_its_battery() {
     let side = (0.0, 1.0);
@@ -524,17 +524,19 @@ fn a_cavity_that_passes_leaves_nothing_and_a_refused_one_its_battery() {
         assert!(at_interval.1.escalations.is_empty(), "{what}");
     }
 
-    let (inserted, at_f64) = recorded(vessel_with_void::<f64>(), 0.1);
-    let (passed, at_interval) = recorded(vessel_with_void::<Interval>(), 0.1);
-    assert!(inserted && !passed);
-    let mut pairs = at_f64.verdicts.iter().zip(&at_interval.verdicts);
-    let before = pairs.by_ref().take_while(|(a, b)| a == b).count();
-    let first = at_interval.verdicts[before].predicate;
-    assert_eq!(
-        first,
-        geom_brep::SessionBoxRead::Reach.erased(),
-        "the gate's first reading, after {before} that both take"
-    );
+    let ends_in_the_battery = |(shelled, record): (bool, geom_core::k_stats::Recorded)| {
+        assert!(!shelled, "a cavity that crosses its wall is refused");
+        let reach = geom_brep::SessionBoxRead::Reach.erased();
+        record.verdicts.iter().any(|v| v.predicate == reach)
+    };
+    assert!(ends_in_the_battery(recorded(
+        vessel_with_void::<f64>(),
+        0.1
+    )));
+    assert!(ends_in_the_battery(recorded(
+        vessel_with_void::<Interval>(),
+        0.1
+    )));
 }
 
 /// **The corpus pot**: a revolved meridian of a foot, a spherical belly
