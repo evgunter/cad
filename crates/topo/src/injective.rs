@@ -1765,9 +1765,6 @@ pub(crate) struct Tie {
     /// own fact, which tier 3 does not keep: it goes when that fact is
     /// built (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`).
     arm: Option<Lever<Interval>>,
-    /// Whether the two edges leave two vertices, which a contact record makes
-    /// one ([`crate::rest_facts::RecordTies::across`]).
-    across: bool,
 }
 
 impl Tie {
@@ -1786,7 +1783,6 @@ impl Tie {
             parting: kept.parting().map(Interval::from_certified),
             parting_dir: kept.parting_dir().map(Interval::from_certified),
             arm: arm.length().is_certified().then_some(arm),
-            across: false,
         }
     }
 }
@@ -1973,12 +1969,9 @@ impl Facts {
                     let ties = own(v)
                         .into_iter()
                         .flat_map(ties)
-                        .map(|(t, across)| {
+                        .map(|t| {
                             let ([a, b], [x, y]) = (t.edges(), t.from_start());
-                            Tie {
-                                across,
-                                ..Tie::crossed(t, [end((a, x)), end((b, y))])
-                            }
+                            Tie::crossed(t, [end((a, x)), end((b, y))])
                         })
                         .collect();
                     (v, ties)
@@ -2300,7 +2293,6 @@ impl Boundary {
                 parting: unit(0.0, 1.0),
                 parting_dir: unit(0.0, 1.0),
                 arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-                across: false,
             });
         self
     }
@@ -2322,7 +2314,6 @@ impl Boundary {
             parting,
             parting_dir: parting * (at(1.0) / parting.norm()),
             arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-            across: false,
         }
         .at(&self.edges, vertex);
         self.facts
@@ -28706,19 +28697,6 @@ enum Fact<'a> {
     Side(&'a KeptAlong),
 }
 
-impl Fact<'_> {
-    /// **Whether this reading may take the fact.** A tie a record brings
-    /// across two vertices is none for it: tier 3 reads an edge against a
-    /// face inside its corner at one vertex, and across two nothing says that
-    /// the edge does not lie in the face, which a tie's sign cannot tell
-    /// (`work/embedgate/does-tier-3-prime-refuse-a-ties-edge-lying-in-a-face-across-two-vertices.md`).
-    /// So an end that has one is owed a fact still, and is refused as one
-    /// ([`unread_tangency`]).
-    fn is_read(&self) -> bool {
-        !matches!(self, Self::Tie(tie, _) if tie.across)
-    }
-}
-
 /// **Every fact held at `v` of the end `(e, end)` of an edge of `of`
 /// against `sep`**: its ties with `sep`'s edges ([`ties_of_end`]), then its
 /// sides off `sep`'s face ([`along_of_end`]). The one spelling of whether an
@@ -28838,8 +28816,7 @@ fn tangent_side<'a>(
 ///   the edge crossing it by no more than ε ([`tie_parts`]); or a side off
 ///   `sep`'s own face that is `side`;
 /// - **it does not agree**: a tie that parts them the other way, or whose side
-///   or depth is not decided so, or one across two vertices
-///   ([`Fact::is_read`]); or a side that is the other one;
+///   or depth is not decided so; or a side that is the other one;
 /// - **it is not read**: a side off a cone ([`OnCarrier::outside`]).
 ///
 /// An edge is held where some fact agrees and none disagrees. A fact not
@@ -28887,6 +28864,12 @@ fn tangent_side<'a>(
 /// and the depth it carries the edge across, its square over twice the bend,
 /// is decided within ε. A tie barely past the band at an angle barely under it
 /// is refused there (`the_angle_a_kept_tie_admits_is_read_as_depth`).
+///
+/// **The vertex may be two**, up to ε apart. `of`'s edge then starts up to
+/// that far on the wrong side of the surface, and rises across it. The depth of
+/// that is at most the distance, which is the shared point's own error and is
+/// held within ε beside the depth above, not summed with it (DESIGN
+/// `[topology.tiers]`; `crates/topo/README.md`, "The embedding question").
 ///
 /// **An edge along a part of the surface the face does not fill is asked
 /// too**, with a fact or without, of the piece on its way: there the two
@@ -28966,8 +28949,14 @@ fn held_on<'a>(
 ///   ([`crate::order_two::depth`]): a direction has no size, so the edge says
 ///   how far.
 ///
-/// `order` is whether the tie is stored `of`'s edge first. A tie across two
-/// vertices parts nothing here ([`Fact::is_read`]).
+/// `order` is whether the tie is stored `of`'s edge first.
+///
+/// **An edge that lies in `sep`'s face says nothing by its tie's sign**, which
+/// is then a rounding's. At one vertex tier 3 reads the edge against the face
+/// (`crate::edge_in_corner`). Where a record or a point key makes two
+/// vertices one, or a record rests one inside an edge, tier 3′ refuses it at the
+/// point's sides (`crate::census::self_ties`; `tied_vertex::across_rows`'
+/// `an_edge_in_a_face_at_…` rows).
 fn tie_parts(
     of: &Piece<'_>,
     (tie, order): (&Tie, Sign),
@@ -28975,9 +28964,6 @@ fn tie_parts(
     side: Sign,
     (conceded, band): (Interval, Band),
 ) -> bool {
-    if tie.across {
-        return false;
-    }
     let toward = at(if side == Sign::Negative { -1.0 } else { 1.0 });
     let own = usize::from(order != Sign::Positive);
     // The parting runs from the tie's first edge to its second.
@@ -29242,7 +29228,7 @@ fn unread_tangency(
         tangent_edges(of, &psi, (v, q), band)
             .into_iter()
             .find(|&(e, end, ray)| {
-                !facts_of_end(of, sep, v, (e, end)).any(|fact| fact.is_read())
+                facts_of_end(of, sep, v, (e, end)).next().is_none()
                     && inside_corner(sep.boundary, v, vmid(n), vmid(ray))
             })
             .map(|(e, ..)| (e, which))
@@ -47273,7 +47259,6 @@ mod presentation_rows {
             parting: v3(0.0, 0.0, up),
             parting_dir: v3(0.0, 0.0, up.signum()),
             arm: Some(geom_core::test_support::fixture_lever(iv0(1.0))),
-            across: false,
         }
     }
 
@@ -47843,7 +47828,6 @@ mod presentation_rows {
                         parting: x(apart),
                         parting_dir: x(apart.signum()),
                         arm: Some(geom_core::test_support::fixture_lever(iv0(1.0))),
-                        across: false,
                     }
                 })
                 .collect()
@@ -48322,8 +48306,7 @@ mod presentation_rows {
     ///
     /// Held: straight along it, and 0.9 ε under. Refused: 1.1 ε under, the
     /// tie's sign right; a tie with no one sign off the plane; an edge that
-    /// bends within the plane, whatever its tie says; a tie across two
-    /// vertices; and 0.6 ε under beside an axis 0.6 ε off, each of which alone
+    /// bends within the plane, whatever its tie says; and 0.6 ε under beside an axis 0.6 ε off, each of which alone
     /// is held.
     ///
     /// **How far the tie stands off is not asked**: an edge that rises a
@@ -48381,7 +48364,6 @@ mod presentation_rows {
                 parting_dir: (v3(s) + v3(n) * off) * iv0(-1.0),
                 ..up
             };
-            let across = Tie { across: true, ..up };
             let either = slant(Interval::from_bounds(-0.5, 0.5));
             for (what, edge_3, tie, offset, held) in [
                 ("on the plane", (0.0, 0.0, 1.0), up, 0.0, true),
@@ -48389,7 +48371,6 @@ mod presentation_rows {
                 ("1.1 ε under", (depth(1.1), 0.0, 1.0), up, 0.0, false),
                 ("either sign", (0.0, 1.0, 1.0), either, 0.0, false),
                 ("in the plane", (0.0, 1.0, 0.0), up, 0.0, false),
-                ("across two vertices", (0.0, 0.0, 1.0), across, 0.0, false),
                 ("0.6 ε under", (depth(0.6), 0.0, 1.0), up, 0.0, true),
                 ("an axis 0.6 ε off", (0.0, 0.0, 1.0), up, 0.6, true),
                 ("both", (depth(0.6), 0.0, 1.0), up, 0.6, false),
@@ -64868,7 +64849,6 @@ mod presentation_rows {
                         parting: v3(0.0, 0.0, 1.0),
                         parting_dir: v3(0.0, 0.0, 1.0),
                         arm: Some(geom_core::test_support::fixture_lever(iv0(0.5))),
-                        across: false,
                     }],
                 );
             }
@@ -64988,7 +64968,6 @@ mod presentation_rows {
                     parting: parting * iv0(0.5),
                     parting_dir: parting,
                     arm: Some(geom_core::test_support::fixture_lever(iv0(0.5))),
-                    across: false,
                 }],
             );
         }
@@ -91024,7 +91003,6 @@ mod tied_rows {
             parting: v3(0.0, 1.0, 0.0),
             parting_dir: v3(0.0, 1.0, 0.0),
             arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-            across: false,
         }
     }
 
@@ -93244,7 +93222,6 @@ mod lens_reading_rows {
             parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
             arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-            across: false,
         }
     }
 
@@ -93533,7 +93510,6 @@ mod lens_reading_rows {
             parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
             arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-            across: false,
         };
         let ties = [
             (key(11), vec![tie([1, 2], 1.0, 1.0).at(&edges, key(11))]),
@@ -93928,7 +93904,6 @@ mod lens_reading_rows {
             parting: v3(0.0, 0.0, 1.0),
             parting_dir: v3(0.0, 0.0, 1.0),
             arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-            across: false,
         };
         let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
             sense: geom_brep::FaceSense::ALONG,
@@ -94599,7 +94574,6 @@ mod lens_reading_rows {
                     parting: v3(parting * left.0, parting * left.1, 0.0),
                     parting_dir: v3(parting * left.0, parting * left.1, 0.0),
                     arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-                    across: false,
                 },
             )]
         };
@@ -96161,7 +96135,6 @@ mod crease_rows {
             parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
             arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-            across: false,
         }
     }
 
@@ -99746,7 +99719,6 @@ mod framed_rows {
                 parting: vec(turned, [0.0, 1.0, 0.0]),
                 parting_dir: vec(turned, [0.0, 1.0, 0.0]),
                 arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
-                across: false,
             };
             let p = chart(
                 &leaning,

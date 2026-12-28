@@ -1289,8 +1289,8 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
     /// **Every tie the question reads at `vertex`**: those between its own
     /// sides ([`Tier3Facts::ties`]), and those across two vertices
     /// ([`RecordTies::across`]) that part this face from another, `own`
-    /// telling the face's edges, each with whether it is one of these. None
-    /// for a vertex the face was not made over.
+    /// telling the face's edges. None for a vertex the face was not made
+    /// over.
     ///
     /// A tie across two vertices between two edges of this one face is left out:
     /// it would reach only the readers of a face's lens or horn, and no row
@@ -1300,16 +1300,12 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
         &self,
         vertex: VertexKey,
         own: impl Fn(EdgeKey) -> bool,
-    ) -> impl Iterator<Item = (&'a TiedVertex<T>, bool)> {
+    ) -> impl Iterator<Item = &'a TiedVertex<T>> {
         let at = |ties: &BTreeMap<VertexKey, &'a [TiedVertex<T>]>| {
             ties.get(&vertex).copied().unwrap_or_default()
         };
         let across = at(&self.across).iter();
-        at(&self.ties).iter().map(|t| (t, false)).chain(
-            across
-                .filter(move |t| !t.edges().into_iter().all(&own))
-                .map(|t| (t, true)),
-        )
+        (at(&self.ties).iter()).chain(across.filter(move |t| !t.edges().into_iter().all(&own)))
     }
 
     /// [`Tier3Facts::edges_along`]; none for a vertex the face was not made

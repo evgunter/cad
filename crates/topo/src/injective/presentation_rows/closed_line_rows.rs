@@ -120,7 +120,6 @@ fn tied(arms: &[Arm], at: u64, stored: Stored, ties: Ties) -> Boundary {
                 parting: v3(0.0, 0.0, side),
                 parting_dir: v3(0.0, 0.0, side.signum()),
                 arm: Some(geom_core::test_support::fixture_lever(iv0(1.0))),
-                across: false,
             })
         })
         .collect();
