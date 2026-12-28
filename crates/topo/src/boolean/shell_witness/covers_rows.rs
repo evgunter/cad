@@ -83,7 +83,7 @@ fn a_pair_covers_by_the_area_it_shares() {
 
 /// *Not yet*: **two walls stored as splines side by side in one plane** meet
 /// along a line, and count as covering, since the reader reads no spline face
-/// (`work/boxfinish/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
+/// (`work/nearcopy/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
 #[test]
 fn a_pair_of_spline_faces_counts_unread() {
     let band = Band::linear(tol()).unwrap();

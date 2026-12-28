@@ -85,4 +85,4 @@ arcs did not read at first and the corners stood for it: 27 operations on
 or as above. The two edges are now ordered by their bends, and the row is
 `a_boolean_where_a_face_touches_itself::a_union_beside_a_horn_keeps_its_names`.
 What is left is where the other solid's edge leaves by the horn's own ray
-([its row](some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md)).
+([its row](../pointlink/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md)).
