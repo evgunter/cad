@@ -2,11 +2,13 @@
 id: a-plane-or-pair-lane-on-a-spline-wall-ends-an-off-carrier-as-its-limbs-bound
 kind: issue
 title: A plane or pair lane on a spline wall ends an off carrier as its limbs' bound or an unsettled foot
-status: dispatched
+status: closed
+closed: 2026-12-26
 opened: 2026-11-04
 priority: P1
 cost: M
 branch: curve/off-carrier-ends-off
+pr: 11579
 ---
 
 
@@ -53,7 +55,7 @@ refusal into their own vocabulary rather than ending it as the read:
   the read bounds from below), so the refusal reads as the exact image's check
   rather than the fitted bound, but still as a limb, not `CarrierOffChart`
   (`geom-brep/tests/onpair_plane_nurbs.rs`
-  `an_arc_rim_off_its_wall_refuses_with_both_causes`);
+  `the_lane_refuses_an_arc_rim_off_its_wall_with_both_causes`);
 - `certify.rs` `Resolved::SharedRow` folds it through `row_image_refusal` into
   `RowRefusal::Image(Some(ChartIncidence))` / `ImageEscalated`, ending the same way.
 
@@ -73,3 +75,10 @@ mapping `ChartIncidence` to `SsiLimb::HullValueChart` (review fix GG5):
 `ArcRimRefusal` now carries the exact image's refusal margin (`read`),
 which `decision` keeps (`SignCertain(read)`) rather than dropping it.
 
+## What closed it
+
+PR 11579. The names above are of the day they were written: `Resolved::PlaneNurbs` is `Resolved::ResidualNurbs` now, `CarrierOffChart` is `CertifyError::Incidence`, and `row_image_refusal` is `Judged::of_image`.
+
+A refused edge is judged by both surfaces of its pair, analytic or spline (`certify.rs`, `Judged`), and ends on the strongest thing that any of them shows, whichever is read first: the carrier off a surface, read or measured; another definite refusal, in the lane's words; the carrier in band of a surface, in the lever that moves the geometry; and last the lane's own refusal that proves nothing. A spline lane reads each surface by `read_edge_incidence` where it has refused (`spline_lane_refusal`), and a shared row takes each wall's certificate (`row_certificate`). The rows are `crates/geom-brep/tests/an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs`.
+
+Left open: which wall refused is not named (`work/curve/a-shared-rows-incidence-refusal-does-not-name-its-wall.md`).

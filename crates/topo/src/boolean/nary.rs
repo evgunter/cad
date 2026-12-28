@@ -44,9 +44,11 @@ use std::sync::Arc;
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Real, Tol};
 
+use super::descent::FaceDescent;
+use super::discard::lost_parts;
 use super::holdings::{Held, HeldRefusal, Holdings};
 use super::ops::boolean_op_given;
-use super::overlap::{CarrierRegion, RegionCell, RegionMeets, region_meeting};
+use super::overlap::{CarrierRegion, RegionCell, RegionMeets};
 use super::solid_pairs::{PairStands, SolidPairs};
 use super::{
     BooleanBody, BooleanError, BooleanInputs, BooleanNaming, BooleanOp, BooleanResult,
@@ -185,7 +187,9 @@ pub type MemberFace = (usize, FaceKey);
 /// a verdict decides a carrier pair, so handing it to a face that wears
 /// the carrier of a member face it lists but holds no area of decides
 /// the same pair. It grows along the fold. What a face holds
-/// is its [`Holdings`].
+/// is its [`Holdings`]. A piece of a merged face that was parted lists the
+/// whole group, held or not: a list that missed one that it holds would
+/// keep that member's verdict from the step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MemberLineage {
     faces: BTreeMap<FaceKey, BTreeSet<MemberFace>>,
@@ -222,7 +226,7 @@ impl MemberLineage {
     /// this accumulation descends from**: an accumulation face's lineage
     /// for operand A, the member's own face for operand B. `f` is a face
     /// of that operand as the step was given it
-    /// ([`FaceSource::root`]).
+    /// ([`super::FaceSource::root`]).
     ///
     /// # Panics
     ///
@@ -239,88 +243,18 @@ impl MemberLineage {
     /// this accumulation with the naming `naming`.
     fn step<T: Real>(&self, member: usize, naming: &BooleanNaming, result: &Body<T>) -> Self {
         let descent = FaceDescent::of(naming);
-        let merged = descent.merged();
         let faces = result
             .faces()
             .map(|(f, _)| {
-                let mut set = BTreeSet::new();
-                for &g in merged.get(&f).map_or(&[f][..], Vec::as_slice) {
-                    let source = descent.source(g);
-                    set.extend(self.operand_faces(member, source.operand, source.root));
-                }
+                let set = descent
+                    .among(f)
+                    .into_iter()
+                    .flat_map(|s| self.operand_faces(member, s.operand, s.root))
+                    .collect();
                 (f, set)
             })
             .collect();
         Self { faces }
-    }
-}
-
-/// **Where a face of a boolean result comes from**: its operand and the
-/// operand face it is a piece of.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FaceSource {
-    /// The operand.
-    pub operand: Operand,
-    /// The operand face the result face is a piece of, in the op's
-    /// input keys.
-    pub root: FaceKey,
-}
-
-/// **Which operand face each face of a boolean result descends from**,
-/// by entity: the operand and the root face in that operand's space,
-/// read through the graft rows and the fragment rows.
-pub struct FaceDescent<'n> {
-    naming: &'n BooleanNaming,
-    inv_faces: BTreeMap<FaceKey, FaceKey>,
-}
-
-impl<'n> FaceDescent<'n> {
-    /// The descent `naming` records.
-    pub fn of(naming: &'n BooleanNaming) -> Self {
-        Self {
-            naming,
-            inv_faces: naming.graft_faces.iter().map(|&(s, d)| (d, s)).collect(),
-        }
-    }
-
-    /// **Where result face `f` comes from** ([`FaceSource`]). A merged
-    /// face descends from each face it absorbed as well: see
-    /// [`FaceDescent::merged`].
-    ///
-    /// # Panics
-    ///
-    /// As [`BooleanNaming::operand_of`].
-    #[track_caller]
-    pub fn source(&self, f: FaceKey) -> FaceSource {
-        let (operand, k, _) = self.naming.operand_of(&self.inv_faces, f);
-        self.clone_source(operand, k)
-    }
-
-    /// Where a face in `operand`'s CLONE keys comes from (a discarded
-    /// face's key is one). A source's own `root` reads back to itself.
-    pub(crate) fn clone_source(&self, operand: Operand, f: FaceKey) -> FaceSource {
-        let root = match operand {
-            Operand::A => self.naming.face_fragments_a.root(f),
-            Operand::B => self.naming.face_fragments_b.root(f),
-        };
-        FaceSource { operand, root }
-    }
-
-    /// Merged result face → every face it holds, itself first, in
-    /// result keys before the merge.
-    pub fn merged(&self) -> BTreeMap<FaceKey, Vec<FaceKey>> {
-        self.naming
-            .merge_groups
-            .iter()
-            .map(|(kept, absorbed)| {
-                (
-                    *kept,
-                    core::iter::once(*kept)
-                        .chain(absorbed.iter().copied())
-                        .collect(),
-                )
-            })
-            .collect()
     }
 }
 
@@ -597,7 +531,7 @@ impl core::error::Error for NaryRefusal {}
 /// each, `a`'s then `b`'s, the decision, and the judgement row that
 /// recorded it, none for a face–face record's meaning
 /// ([`tool_parts`]) and for a pair shown apart ([`super::PartedPair`]).
-struct PairVerdict<T: Real> {
+struct GivenPair<T: Real> {
     a: usize,
     b: usize,
     faces: (FaceKey, FaceKey),
@@ -815,7 +749,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     op: NaryOp,
     members: &[NaryMember<'_, T>],
     apart: &Apart,
-    given: Option<&[PairVerdict<T>]>,
+    given: Option<&[GivenPair<T>]>,
     sweep: SweepStrategy,
     tol: Tol,
     run: &mut NaryRun<T>,
@@ -904,7 +838,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             };
             body.lost = super::LostRegions::none();
             let place = judgements.len();
-            judged.extend(body.verdicts.iter().map(|verdict| PairVerdict {
+            judged.extend(body.verdicts.iter().map(|verdict| GivenPair {
                 a,
                 b,
                 faces: (verdict.a(), verdict.b()),
@@ -921,7 +855,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     // Each step is given the verdicts on the member it joins, read
     // through the lineage the fold advances; two members judged by their
     // one step decide its own.
-    let verdicts: Option<&[PairVerdict<T>]> = given.or(pairwise.then_some(judged.as_slice()));
+    let verdicts: Option<&[GivenPair<T>]> = given.or(pairwise.then_some(judged.as_slice()));
     // Each glued class across the members is decided once, before any
     // step, and its faces wear the kept description for every reading
     // the fold makes.
@@ -940,7 +874,9 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let members = members.as_slice();
     let mut lineage = MemberLineage::of_member(0, members[0].body);
     let mut holdings = Holdings::of_member(0, members[0].body);
-    let mut held_in = HeldIn::new();
+    // The members, by place, that some region's part stands in, for each step
+    // to share.
+    let mut held_in: BTreeMap<usize, Arc<Body<T>>> = BTreeMap::new();
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
         let handed = match verdicts {
@@ -984,7 +920,14 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             )
         });
         holdings = lift(op, &holdings, member, &body, members, band);
-        let parts = lost_parts(op, &body, &holdings, (members, &mut held_in), band);
+        let as_held = |(m, f): MemberFace| {
+            let body = held_in
+                .entry(m)
+                .or_insert_with(|| Arc::new(Body::clone(members[m].body)));
+            super::LostRegion::standing(Arc::clone(body), RegionCell::Face(f), op.holds_turned(m))
+        };
+        let rows = &body.naming.discards;
+        let parts = lost_parts(&body.lost, rows, &holdings, as_held, band);
         steps.push(NaryStep {
             member,
             body,
@@ -1020,7 +963,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
 /// chart relations between the records of one class.
 fn one_description_per_class<T: Decide + AtRestPolicy>(
     members: &[NaryMember<'_, T>],
-    verdicts: &[PairVerdict<T>],
+    verdicts: &[GivenPair<T>],
     tol: Tol,
 ) -> Result<Vec<Option<T::Finished>>, NaryRefusal> {
     type Node = (usize, crate::SurfaceKey);
@@ -1175,9 +1118,9 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// through `prev`, the accumulation's. A face of the joining member holds
 /// that face; an accumulation face holds what `prev` says it does where
 /// that is one member face, and otherwise those of them the region in
-/// question meets in area ([`region_meeting`]): the finished face's own, or a
+/// question meets in area ([`super::descent::met_by`]): the finished face's own, or a
 /// discarded face's ([`super::LostRegion`]). A line a face was parted
-/// along holds no area, and is held by every one of them it touches.
+/// along holds no area, and is held by every one of them it runs in or along.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
 /// face read through it.
 ///
@@ -1222,29 +1165,22 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     // What `region` holds of `maybe`, besides `exact`.
     let read = |(mut exact, maybe): (BTreeSet<MemberFace>, BTreeSet<MemberFace>),
                 (region, how): (CarrierRegion<'_, T>, RegionMeets)| {
-        for m in maybe {
-            if exact.contains(&m) {
-                continue;
+        let member = |m: MemberFace| {
+            let turned = op.holds_turned(m.0);
+            CarrierRegion::new(members[m.0].body, RegionCell::Face(m.1), turned)
+        };
+        // On the members as given: a fold step's pair boolean moves no face.
+        let open: Vec<MemberFace> = maybe.difference(&exact).copied().collect();
+        match super::descent::met_by(region, how, open, member, band) {
+            Ok(met) => {
+                exact.extend(met);
+                Held::Faces(exact)
             }
-            let member_face = CarrierRegion::new(
-                members[m.0].body,
-                RegionCell::Face(m.1),
-                op.holds_turned(m.0),
-            );
-            match region_meeting(region, member_face, band).and_then(|met| met.at_least(how)) {
-                Ok(true) => {
-                    exact.insert(m);
-                }
-                Ok(false) => {}
-                Err(refusal) => {
-                    return Held::Refused(HeldRefusal::Overlap {
-                        member_face: m,
-                        refusal,
-                    });
-                }
-            }
+            Err((member_face, refusal)) => Held::Refused(HeldRefusal::Overlap {
+                member_face,
+                refusal,
+            }),
         }
-        Held::Faces(exact)
     };
     // A refusal of the step's own, against operand face `(place, f)`.
     let restate = |r: &HeldRefusal| match r {
@@ -1326,7 +1262,7 @@ fn lift<T: Decide + crate::AtRestPolicy>(
                 Ok(c) => {
                     let how = match row.region {
                         RegionCell::Face(_) => RegionMeets::Area,
-                        RegionCell::Line(_) => RegionMeets::Points,
+                        RegionCell::Line(_) => RegionMeets::Edges,
                     };
                     read(c, (step.lost.of(row).region(), how))
                 }
@@ -1352,39 +1288,6 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     Holdings::from_parts(faces, lost, uncut)
 }
 
-/// The members, by place, that some region's part stands in ([`lost_parts`]).
-type HeldIn<T> = BTreeMap<usize, Arc<Body<T>>>;
-
-/// The parts of each region that `step` lost, in the order of its discard rows
-/// ([`NaryStep::parts`]), whose member faces `holdings` gives. `held_in` has
-/// each member that an earlier step's part stands in, for this one's to share.
-fn lost_parts<T: Decide + crate::AtRestPolicy>(
-    op: NaryOp,
-    step: &BooleanBody<T>,
-    holdings: &Holdings,
-    (members, held_in): (&[NaryMember<'_, T>], &mut HeldIn<T>),
-    band: Band,
-) -> Vec<LostParts<T>> {
-    let parts = |(row, held): (&super::DiscardRow, &Held)| {
-        let several = held.faces().filter(|faces| faces.len() > 1);
-        let Some(faces) = several else {
-            return BTreeMap::new();
-        };
-        let region = step.lost.of(row);
-        let part = |&m: &MemberFace| {
-            let body = held_in
-                .entry(m.0)
-                .or_insert_with(|| Arc::new(Body::clone(members[m.0].body)));
-            let cell = RegionCell::Face(m.1);
-            let face = super::LostRegion::standing(Arc::clone(body), cell, op.holds_turned(m.0));
-            (m, super::HeldPart::of(&region, &face, band))
-        };
-        faces.iter().map(part).collect()
-    };
-    let rows = step.naming.discards.iter();
-    rows.zip(holdings.lost_rows()).map(parts).collect()
-}
-
 /// [`judged_pairs`]' search.
 const JUDGED_PAIRS: SearchSite = SearchSite::new(
     "nary_judged_pairs",
@@ -1399,7 +1302,14 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
 /// the other is no such pair. It is the judgement that
 /// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
 /// is the same without it.
-fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
+///
+/// `Clear` rests on two things: that the run ended without a refusal, which is
+/// the caller's to see, and that it recorded no meeting, which is read here. A
+/// Boolean answers for every meeting of its operands by one or the other.
+pub(super) fn judged_read<T: AtRestPolicy>(
+    op: BooleanOp,
+    body: &super::BooleanBody<T>,
+) -> CandidateRead {
     use super::BooleanResultKind as Kind;
     // Whole, so that a field to come is weighed here. The body and its
     // holdings say where the two lie, which is what `kind` sums up.
@@ -1484,8 +1394,8 @@ fn verdict_row<T: Real>(
 fn parted_verdicts<T: AtRestPolicy>(
     body: &BooleanBody<T>,
     (a, b): (usize, usize),
-) -> impl Iterator<Item = PairVerdict<T>> + '_ {
-    body.parted.iter().map(move |pair| PairVerdict {
+) -> impl Iterator<Item = GivenPair<T>> + '_ {
+    body.parted.iter().map(move |pair| GivenPair {
         a,
         b,
         faces: (pair.a(), pair.b()),
@@ -1497,7 +1407,7 @@ fn parted_verdicts<T: AtRestPolicy>(
 /// The face of `v` on `member`'s side and the other member's face, or
 /// `None` where `v` is not on `member`: which side of the verdict the
 /// accumulation holds, the other member's face, and `member`'s face.
-fn sides<T: Real>(v: &PairVerdict<T>, member: usize) -> Option<(MemberFace, FaceKey)> {
+fn sides<T: Real>(v: &GivenPair<T>, member: usize) -> Option<(MemberFace, FaceKey)> {
     if v.b == member {
         Some(((v.a, v.faces.0), v.faces.1))
     } else if v.a == member {
@@ -1531,7 +1441,7 @@ type Handed<T> = (GluedPair<T>, Vec<JudgedRow>);
 /// given through a face the accumulation holds turned.
 fn given_pairs<T: geom_brep::ScalarLanes>(
     op: NaryOp,
-    verdicts: &[PairVerdict<T>],
+    verdicts: &[GivenPair<T>],
     member: usize,
     lineage: &MemberLineage,
     acc: &Body<T>,
@@ -1718,7 +1628,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
     // of two planar faces of one solid is a solid touching itself over an
     // area, which no finished body is.
     let mut between: BTreeMap<[usize; 2], Vec<super::CarriedRecord>> = BTreeMap::new();
-    let mut seats: BTreeMap<[usize; 2], Vec<PairVerdict<T>>> = BTreeMap::new();
+    let mut seats: BTreeMap<[usize; 2], Vec<GivenPair<T>>> = BTreeMap::new();
     for carried in records.rows() {
         let cells = carried.contact.cells();
         let (Some(i), Some(j)) = (place(cells[0]), place(cells[1])) else {
@@ -1736,7 +1646,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                     faces: [x, y],
                 });
             }
-            Some(faces) => seats.entry(of_pair(i, j)).or_default().push(PairVerdict {
+            Some(faces) => seats.entry(of_pair(i, j)).or_default().push(GivenPair {
                 a: i,
                 b: j,
                 faces,
@@ -1874,7 +1784,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                 });
             }
             if let Some(seat) = seat {
-                verdicts.extend(seat.iter().map(|v| PairVerdict {
+                verdicts.extend(seat.iter().map(|v| GivenPair {
                     a: local(v.a),
                     b: local(v.b),
                     ..*v
@@ -1886,7 +1796,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
             }
             let step = pair_union::<T>(&[member(i)?.clone(), member(j)?.clone()], sweep, tol)?;
             let united = &step.body;
-            verdicts.extend(united.verdicts.iter().map(|verdict| PairVerdict {
+            verdicts.extend(united.verdicts.iter().map(|verdict| GivenPair {
                 a: local(i),
                 b: local(j),
                 faces: (verdict.a(), verdict.b()),
@@ -1943,7 +1853,7 @@ struct ToolParts<T: AtRestPolicy> {
 /// group is a pair its judgement has united.
 struct GroupParts<T: AtRestPolicy> {
     members: Vec<T::Finished>,
-    verdicts: Vec<PairVerdict<T>>,
+    verdicts: Vec<GivenPair<T>>,
     folded: Option<NaryStep<T>>,
 }
 
@@ -2137,7 +2047,7 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
-    through.restate(&mut out, b)?;
+    through.restate(&mut out, [a, b], Band::linear(tol)?)?;
     Ok(Some(BooleanResult::Body(out)))
 }
 
@@ -2204,7 +2114,7 @@ mod tests {
     #[test]
     fn a_merged_face_meets_what_any_face_in_it_meets() {
         use super::super::GivenDecision;
-        use super::{MemberLineage, NaryRefusal, PairVerdict, given_pairs};
+        use super::{GivenPair, MemberLineage, NaryRefusal, given_pairs};
         let tol = Tol::witness();
         let pose = poses().into_iter().next().expect("a pose");
         let acc = posed_boxes("a box", &[[(0.0, 1.0); 3]], &pose, tol);
@@ -2223,14 +2133,14 @@ mod tests {
         let meets = GivenDecision::<f64>::Continuation {
             margin: Some(margin(2.0)),
         };
-        let from = |member, at, decision| PairVerdict {
+        let from = |member, at, decision| GivenPair {
             a: member,
             b: 2,
             faces: (at, joining),
             decision,
             row: None,
         };
-        let given = |verdicts: &[PairVerdict<f64>]| {
+        let given = |verdicts: &[GivenPair<f64>]| {
             given_pairs(NaryOp::Union, verdicts, 2, &lineage, &acc).map(|given| {
                 given
                     .iter()

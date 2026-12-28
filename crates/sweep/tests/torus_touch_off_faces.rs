@@ -750,7 +750,7 @@ fn the_off_face_touches_build_at_every_scale() {
         "the off-face touches at every scale",
         &[
             "Union refused: Escalated(AskedReading { decision: Coincidence(TangentLocus, Moot)",
-            "predicate: Some(\"geom_brep::TorusPairRead::SphereGap\")",
+            "predicate: \"geom_brep::TorusPairRead::SphereGap\"",
         ],
         the_off_face_touches_build_at_every_scale_row,
     );

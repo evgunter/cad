@@ -105,10 +105,10 @@ fn poses() -> Vec<Pose> {
     }
     // A cone, apex at the origin, half-angle 0.5, about z.
     for &alpha in &[0.3, 0.5, 1.1] {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), z, frame(z)),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let v = 1.7;
         let (s, c) = (alpha.sin(), alpha.cos());
         let p = Point3::new(v * s * 0.28, v * s * 0.96, v * c);

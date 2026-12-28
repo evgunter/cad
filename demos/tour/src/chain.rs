@@ -107,7 +107,7 @@ use pncad::document::{
 };
 use pncad::geom::Surface;
 use pncad::geom_core::Tol;
-use pncad::prelude::{ArrivesTangent, AuthoredNode, Open, StableName, p2};
+use pncad::prelude::{ArrivesTangent, AuthoredNode, StableName, p2, start};
 use pncad::profile::End;
 use pncad::select::{
     EntityKind, GeomPred, NamePat, RoleSeg, Selector, SurfaceKindSet, select_where,
@@ -789,7 +789,7 @@ pub fn fit_narration(tol: Tol) {
 /// centres, and the straights between them.
 fn link_outline(tol: Tol) -> pncad::profile::ClosedLoop<f64> {
     let r = LINK_HEIGHT / 2.0;
-    Open.at(p2(0.0, -r))
+    start(p2(0.0, -r))
         .line_to(p2(LINK_LENGTH, -r), tol)
         .expect("the lower straight")
         .tangent()

@@ -26,3 +26,5 @@ and "gate ok" with it: PRs 11268 and 11234 on 2026-12-26.
 
 **Done** when the four are faster than the bar or in the slow set of
 `.config/nextest.toml`.
+
+2026-12-26: PR 11617 moved the `clear_run_rows` one to the slow set, having edited its file. The three census rows are left.

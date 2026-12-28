@@ -363,12 +363,13 @@ impl PcurveMintError {
             ),
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
-                 its face's chart{}",
+                "the pcurve of half-edge {half_edge} does not meet its predecessor's on \
+                 its face's surface, as where a closed surface's two sides part along its \
+                 seam{}",
                 builders(
                     "Recourse: drop the face's rows if it was edited after they were stored, \
                      for the finish to derive them again; if that derivation refuses too, repair \
-                     the face's boundary"
+                     the face's boundary, or its surface where that is torn along its seam"
                 )
             ),
             Self::FitGap { half_edge } => write!(
@@ -499,14 +500,14 @@ impl<'a, T: Real> DescribedChart<'a, T> {
 /// matched — adding a kind is a compiler-guided edit (D3).
 fn chart_mints<T: Real>(chart: DescribedChart<'_, T>) -> bool {
     match chart.surface() {
-        Surface::Cylinder { .. } => true,
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => true,
         // Planar faces keep M2's derive-on-demand status (C4 verbatim).
         Surface::Plane { .. } => false,
         // The analytic-chart completion (M6-3, walk row 4): cone,
         // sphere and torus charts certify their closed-form classes
         // (rim/ruling; polar/meridian; parallel/meridian) and mint
         // stored caches wherever the pass runs.
-        Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
+        Surface::Cone(_) | Surface::Sphere { .. } | Surface::Torus { .. } => true,
         // A spheroid's and a spindle sheet's charts take the pass, whose
         // mint refuses each typed until its classes are written.
         Surface::Spheroid { .. } | Surface::Spindle { .. } => true,
@@ -666,9 +667,6 @@ impl<'s, T: Real> SeamSide<'s, T> {
 pub(crate) enum SeamUnread {
     /// The arm gate or the wedge's own reading escalated.
     Lever(geom_brep::LeverEscalation),
-    /// An analytic face of a kind whose curvature is not read
-    /// ([`geom_brep::SeamEscalation::Kind`]).
-    Kind(geom::SurfaceKind, geom_core::Indeterminate),
     /// A spline face's chart has no one normal at the point.
     Crease(geom_brep::CreaseReading),
     /// A smooth reading at a point a fit placed
@@ -697,7 +695,6 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
     )
     .map_err(|refusal| match refusal {
         geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
-        geom_brep::SeamEscalation::Kind(kind, diag) => SeamUnread::Kind(kind, diag),
         geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
         geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
         geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
@@ -972,7 +969,10 @@ pub(crate) fn half_edge_curve<T: Real>(
 /// it**, over `[t0, t1]`, as the pick shows it: a circle's arc rim over
 /// the whole side or part of it ([`geom_brep::pick_arc_rim`]), any other
 /// carrier's boundary row or column traversing the chart's whole domain
-/// along its moving axis, in either direction ([`probe_pick`]), kept
+/// along its moving axis, in either direction, or a line's over the part of
+/// it that the line's ends name ([`line_side_measured`]), one that the probe
+/// holds ([`probe_pick`]; whole or part, it is one row, so their order
+/// decides nothing), kept
 /// where it is a row on a domain side ([`geom_brep::is_side_row`]).
 /// `None` where the pick shows none, an undecided pick included: an
 /// undecided probe is no row shown (`pick_arc_rim`'s lane choice), and
@@ -1008,13 +1008,61 @@ pub(crate) fn side_image_of<T: Decide>(
             (t0, span),
             wall,
             band,
-            rows.chain(columns),
+            rows.chain(columns)
+                .chain(line_side_measured(carrier, chart, (t0, t1))),
         )
     };
     picked
         .ok()
         .flatten()
         .filter(|image| geom_brep::is_side_row(wall, image))
+}
+
+/// **The side images whose run a line's own ends name**: for each side of
+/// `chart`, the row or column from where the line's start stands along the
+/// side's chord to where its end does. A side that runs straight at an even
+/// speed is its chord, and there the two ends fix the image whatever part
+/// of the side the line covers; the counterpart for a line of
+/// [`geom_brep::arc_rim_measured`].
+///
+/// An end past the side's own is put at the side's: a chart evaluates on
+/// past its domain, where a straight side runs on straight, so an image
+/// that left the domain would pass the probe as a row. Held inside, it
+/// misses the line by what the line overhangs, and the probe decides that.
+///
+/// A SELECTION, checked, as there: a side that bends, or runs unevenly, is
+/// the probe's or the certificate's to refuse. Empty for a carrier that is
+/// not a line.
+fn line_side_measured<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    chart: &geom::NurbsSurface<T>,
+    (t0, t1): (T, T),
+) -> Vec<Pcurve<T>> {
+    if carrier.as_line().is_none() {
+        return Vec::new();
+    }
+    let ((u0, u1), (v0, v1)) = (
+        chart.knot_values_u().domain(),
+        chart.knot_values_v().domain(),
+    );
+    // The chart values along a side, `from` to `to`, at the line's ends.
+    let run = |(from, to): (T, T), side: [geom_core::Point3<T>; 2]| {
+        let chord = side[1] - side[0];
+        let at = |t: T| {
+            let along = (carrier.eval(t) - side[0]).dot(chord) / chord.dot(chord);
+            from + (to - from) * along.max(T::zero()).min(T::one())
+        };
+        (at(t0), at(t1))
+    };
+    let rows = [v0, v1].map(|v| {
+        let side = [u0, u1].map(|u| chart.eval(u, v));
+        Pcurve::iso_row(v, run((u0, u1), side), (t0, t1))
+    });
+    let columns = [u0, u1].map(|u| {
+        let side = [v0, v1].map(|v| chart.eval(u, v));
+        Pcurve::iso_column(u, run((v0, v1), side), (t0, t1))
+    });
+    rows.into_iter().chain(columns).collect()
 }
 
 /// The certified carrier and parameter interval of `half_edge`'s edge.
@@ -2113,7 +2161,8 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
         // rate actually is.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
     }
@@ -2131,7 +2180,8 @@ pub(super) fn polar_arm_inf<T: Real>(surface: &Surface<T>) -> Option<T> {
         | Surface::Spindle { .. }
         | Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_)
         | Surface::Nurbs(_)
         | Surface::Approx(_) => polar_arm(surface),
     }

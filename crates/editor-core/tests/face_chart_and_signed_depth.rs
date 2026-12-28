@@ -192,9 +192,9 @@ fn xyz(v: geom_core::Vec3<f64>) -> [f64; 3] {
 fn bits(f: &RigidMotion<f64>) -> Vec<u64> {
     let o = f.origin();
     [
-        xyz(f.u().get()),
-        xyz(f.v().get()),
-        xyz(f.w().get()),
+        xyz(f.linear().c0),
+        xyz(f.linear().c1),
+        xyz(f.linear().c2),
         [o.x, o.y, o.z],
     ]
     .concat()
@@ -261,9 +261,9 @@ fn a_bottom_caps_chart_is_the_identity_least_turn_and_a_boss_stands_outward() {
         other => panic!("a face's chart, not {other:?}"),
     }
     let f = chart(&doc, profile).expect("the bottom cap charts");
-    assert_eq!(xyz(f.u().get()), [1.0, 0.0, 0.0], "x is the space's x");
-    assert_eq!(xyz(f.v().get()), [0.0, -1.0, 0.0], "y is the space's −y");
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, -1.0], "z is the outward −z");
+    assert_eq!(xyz(f.linear().c0), [1.0, 0.0, 0.0], "x is the space's x");
+    assert_eq!(xyz(f.linear().c1), [0.0, -1.0, 0.0], "y is the space's −y");
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, -1.0], "z is the outward −z");
     let o = f.origin();
     assert_eq!([o.x, o.y, o.z], [0.0, 0.0, 0.0], "at the space's origin");
 
@@ -306,9 +306,9 @@ fn a_top_caps_chart_is_the_space_at_the_cap_and_a_boss_stands_above() {
         other => panic!("a face's chart, not {other:?}"),
     }
     let f = chart(&doc, profile).expect("the top cap charts");
-    assert_eq!(xyz(f.u().get()), [1.0, 0.0, 0.0]);
-    assert_eq!(xyz(f.v().get()), [0.0, 1.0, 0.0]);
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, 1.0]);
+    assert_eq!(xyz(f.linear().c0), [1.0, 0.0, 0.0]);
+    assert_eq!(xyz(f.linear().c1), [0.0, 1.0, 0.0]);
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, 1.0]);
     let o = f.origin();
     assert_eq!(
         [o.x, o.y, o.z],
@@ -360,7 +360,7 @@ fn a_tilted_faces_chart_stands_on_the_face_along_its_outward_normal() {
     let f = chart(&doc, profile).expect("the tilted cap charts");
     let (doc, split) = split_at(doc, copy, top);
     let (n, offset) = tool_plane(&doc, &eval(&doc), split);
-    for (k, (a, b)) in xyz(f.w().get()).into_iter().zip(n).enumerate() {
+    for (k, (a, b)) in xyz(f.linear().c2).into_iter().zip(n).enumerate() {
         assert!((a - b).abs() < 1e-12, "z[{k}] = {a} is the normal's {b}");
     }
     let o = f.origin();
@@ -412,7 +412,7 @@ fn the_pole_refuses_naming_the_orientation_to_write() {
         on(Some(write), 0.0, [0.0, 0.0]),
     );
     let f = chart(&doc, mended).expect("the recourse charts");
-    assert_eq!(xyz(f.w().get()), [0.0, 0.0, -1.0]);
+    assert_eq!(xyz(f.linear().c2), [0.0, 0.0, -1.0]);
 }
 
 /// **A re-dimension that keeps the face's plane leaves the chart bit for
@@ -521,7 +521,10 @@ fn placed_twin(
     if let Some(fault) = poses.fault(placement) {
         return Err(fault.clone());
     }
-    Ok(poses.relative_map(placement).expect("the twin's motion"))
+    Ok(poses
+        .relative(placement)
+        .expect("the twin's motion")
+        .to_affine())
 }
 
 /// Every bit of an affine map: its linear part's columns, then its
@@ -878,7 +881,7 @@ fn lens(chord: f64, bulge: f64) -> (LoopProgram<Formula>, f64) {
     let radius = (chord * chord / 4.0 + sagitta * sagitta) / (2.0 * sagitta);
     let centre = ((chord / 2.0).powi(2) + (radius - sagitta).powi(2)).sqrt();
     let program = LoopProgram::Chain(vec![
-        ProgramStep::At(fixture::len2([0.0, 0.0])),
+        ProgramStep::Start(fixture::len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([chord, 0.0]))),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -934,7 +937,7 @@ fn agrees_with_twin(
 /// that bulge where it is one.
 fn outline(corners: &[([f64; 2], Option<f64>)]) -> LoopProgram<Formula> {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
-    let mut steps = vec![ProgramStep::At(fixture::len2(corners[0].0))];
+    let mut steps = vec![ProgramStep::Start(fixture::len2(corners[0].0))];
     for (i, (_, bulge)) in corners.iter().enumerate() {
         let target = corners.get(i + 1).map_or(ProgramTarget::Start, |(p, _)| {
             ProgramTarget::Point(fixture::len2(*p))
@@ -1223,7 +1226,7 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
             vec![side],
         )];
         let steps = LoopProgram::Chain(vec![
-            ProgramStep::At(fixture::len2([0.0, y0])),
+            ProgramStep::Start(fixture::len2([0.0, y0])),
             ProgramStep::Toward {
                 dx: fixture::scl(1.0),
                 dy: fixture::scl(0.0),
@@ -1654,7 +1657,7 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
     let (doc, copy) = editor_core::test_support::in_world(
         doc,
         body,
-        &editor_core::Frame::translation([0.0, 0.0, 700.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 700.0]),
         Tol::witness(),
     );
     let (doc, profile) = drawn(&doc, copy, cap(body, CapEnd::Start), OnFace::nearest());

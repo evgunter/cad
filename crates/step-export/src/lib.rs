@@ -66,8 +66,10 @@
 //! |---|---|---|
 //! | `Plane` | `PLANE` | yes, identity |
 //! | `Cylinder` | `CYLINDRICAL_SURFACE` | yes, identity |
+//! | `EllipticCylinder` | `SURFACE_OF_LINEAR_EXTRUSION` of its section `ELLIPSE` along its unit axis | yes, identity |
 //! | `Cone` | `CONICAL_SURFACE` (apex placement, `radius = 0`) | yes as a LOCUS; `v` differs by the fixed factor cos α (STEP's `v` is axial, the kernel's is slant arc length) — invisible without pcurves |
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
+//! | `Spheroid` | `SURFACE_OF_REVOLUTION` of its half meridian, a rational cubic `B_SPLINE_CURVE_WITH_KNOTS` | yes as a LOCUS, to the rounding of the control points and weights; `u` is the kernel's and `v` is the spline's parameter on `[0, 1]`, not the latitude — invisible without pcurves |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
 //! | `Nurbs` (described) | `B_SPLINE_SURFACE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_SURFACE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //! | `Approx`, a screw's wall | `B_SPLINE_SURFACE_WITH_KNOTS`, its fit | **no — an approximation**: no AP214 entity sweeps by a screw, so the header states the certified bound of the fit; past the file's uncertainty it refuses typed |
@@ -86,7 +88,8 @@
 //! u_ref)` is ISO 10303-42's `axis2_placement_3d` field for field, and
 //! each variant's evaluation formula is the schema's formula for the
 //! matching entity, so the two parameterizations agree — not merely the
-//! point sets. Nothing is renormalized, reordered, or offset.
+//! point sets — except where a row says otherwise. Nothing is
+//! renormalized, reordered, or offset.
 //!
 //! **Conics do not take the rational-quadratic road.** The NURBS Book
 //! §7.3–7.4 form (shape factor `k = w₀w₂/w₁²`, arcs ≥ 180° needing
@@ -96,15 +99,22 @@
 //! exact, strictly worse encoding: it discards the axes and centre
 //! every reader consumes, reparameterizes the curve for nothing, and
 //! trades a five-float record for a control/weight/knot triple. The
-//! native entity wins wherever it exists, which for the kernel's conic
-//! rungs is everywhere.
+//! native entity wins wherever it exists, which for a conic that an edge
+//! runs on is everywhere.
+//!
+//! **A spheroid's meridian does take it.** Swept whole, an `ELLIPSE` crosses
+//! the axis and covers the surface twice, and Open CASCADE then reads some
+//! faces with a pole on them as valid solids of the wrong volume. AP214
+//! takes no trimmed curve there, so the half that covers the surface once is
+//! an exact rational B-spline (`writer.rs`, `half_meridian`). Open CASCADE's
+//! volume of a body read from it is out by up to 5.5e-7, relative, which is
+//! its integral's error and not the surface's.
 //!
 //! **What still refuses**, typed and named, never silently degraded,
-//! through [`StepExportError::UnsupportedSurface`]: a spindle torus, a
-//! spheroid, and an offset (`Surface::Approx` on an offset's
-//! description), which refuses rather than printing its fit in the place
-//! of a surface that the format has an entity for (`OFFSET_SURFACE` is
-//! its own conversation).
+//! through [`StepExportError::UnsupportedSurface`]: a spindle torus, and
+//! an offset (`Surface::Approx` on an offset's description), which refuses
+//! rather than printing its fit in the place of a surface that the format
+//! has an entity for (`OFFSET_SURFACE` is its own conversation).
 //! A DESCRIBED NURBS surface exports natively as
 //! `B_SPLINE_SURFACE_WITH_KNOTS` since M6-3 (the loft walls; the
 //! rational complex instance for weighted nets), and a NURBS carrier
@@ -265,8 +275,8 @@ pub enum StepExportError {
     /// ELEMENTARY_SURFACE prints (plane, cylinder, cone, sphere,
     /// torus) and since M6-3 described NURBS surfaces print as
     /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live cases are the spindle
-    /// torus, whose AP214 entity has no printer here, a spheroid, an
-    /// offset, which refuses rather than print its fit in the place of the
+    /// torus, whose AP214 entity has no printer here, an offset,
+    /// which refuses rather than print its fit in the place of the
     /// format's own entity, and a screw's wall whose fit is further from
     /// it than the uncertainty that the file states. Typed refusal, never
     /// a B-spline approximation of an analytic surface.
@@ -328,8 +338,8 @@ impl StepExportError {
                 write!(
                     f,
                     "step export: face {face}'s surface ({kind}) has no STEP printer: \
-                     planes, cylinders, cones, spheres, ring tori and exact NURBS \
-                     surfaces print, and no other is written as though it were one \
+                     planes, cylinders, cones, spheres, spheroids, ring tori and exact \
+                     NURBS surfaces print, and no other is written as though it were one \
                      of them"
                 )?;
                 if at.is_some() {

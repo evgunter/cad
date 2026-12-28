@@ -55,7 +55,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),
@@ -93,39 +93,49 @@ fn declare_in_eps(r: &mut Recorder, name: &'static str, (nominal, half): (f64, f
     declare(r, name, nominal * scale, half * eps());
 }
 
-/// A loft of two unit circles one unit apart: its arc sections refuse
-/// at `Interval` whatever the box
+/// A loft of four unit squares a unit apart, at v-degree 2: its interior
+/// knot is an average of thirds, no single number at `Interval`, so the
+/// wall refuses there whatever the box
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`),
 /// and it reads no variable.
-fn arc_loft(r: &mut Recorder) -> RecipeNodeId {
-    arc_loft_slid(r, len(1.0))
+fn knotted_loft(r: &mut Recorder) -> RecipeNodeId {
+    knotted_loft_slid(r, len(1.0))
 }
 
-/// [`arc_loft`] with its second section slid `by`.
-fn arc_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
-    let mut sections = Vec::new();
-    for _ in 0..2 {
-        sections.push(r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(1.0),
-            }.into()],
+/// [`knotted_loft`] with its second section slid `by`.
+fn knotted_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
+    let at = |x: f64, y: f64| {
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), len(y)]))
+    };
+    let square = LoopProgram::Chain(vec![
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+        at(1.0, 0.0),
+        at(1.0, 1.0),
+        at(0.0, 1.0),
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+    ]);
+    let sections = [(); 4].map(|()| {
+        r.insert(Node::Profile(ProfileProgram {
+            loops: vec![square.clone().into()],
             ids: Vec::new(),
             on: None,
-        })));
-    }
+        }))
+    });
+    let then = sections[1..].iter().zip([by, len(2.0), len(3.0)]);
     r.insert(Node::Loft {
         first: sections[0].into(),
-        then: vec![editor_core::LoftSection {
-            id: None,
-            profile: sections[1].into(),
-            station: vec![editor_core::StationMove::Slide {
-                along: editor_core::Axis3::Z,
-                by,
-            }],
-        }],
+        then: then
+            .map(|(&profile, by)| editor_core::LoftSection {
+                id: None,
+                profile: profile.into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by,
+                }],
+            })
+            .collect(),
         matching: editor_core::LoftMatch::InOrder,
-        v_degree: Formula::count(1),
+        v_degree: Formula::count(2),
         first_id: None,
     })
 }
@@ -318,8 +328,8 @@ fn assert_spoken_under_its_class(
 }
 
 /// **A budget refusal names a node that failed, at the depth bound and
-/// at the `f64` grid.** The arc loft with its second section slid by a
-/// toleranced `w`: its sections refuse at `Interval` whatever the box,
+/// at the `f64` grid.** A loft with its second section slid by a
+/// toleranced `w`: its wall refuses at `Interval` whatever the box,
 /// so the loft fails in every leaf, and it reads `w`, so the drive
 /// splits `w` until a bound stops it. At a depth budget of zero the
 /// root refuses at the depth bound; over a box two subnormals wide the
@@ -353,7 +363,7 @@ fn a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
     ] {
         let mut r = Recorder::new();
         declare(&mut r, "w", 1.0, half);
-        let loft = arc_loft_slid(&mut r, read("w"));
+        let loft = knotted_loft_slid(&mut r, read("w"));
         let v = run(&r.doc, config);
         assert!(v.receipt().holds(), "{spelled}: {:?}", v.receipt());
         assert!(
@@ -397,12 +407,12 @@ fn a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
 }
 
 /// **A deciding node that reads no variable of the box refuses the
-/// leaf, naming the node**: at the root, and at a child. The arc loft
+/// leaf, naming the node**: at the root, and at a child. The loft
 /// is undecided at every box and reads nothing.
 ///
 /// Alone under a box elsewhere it is the root's deciding node: one
 /// leaf, refused `ReadsNoVariable` as a node that failed (the carrier's
-/// refusal of an arc's weight, a `Skin` failure), priced under its own
+/// refusal of an averaged knot, a `Skin` failure), priced under its own
 /// class and written in both forms, the spoken line under its class. Behind a slab whose depth straddles zero the
 /// slab's extrude speaks first at the root, which splits `depth`; a
 /// child clear of zero decides the slab, the loft speaks, and that
@@ -415,7 +425,7 @@ fn a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid() {
 fn a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child() {
     let mut r = Recorder::new();
     declare_in_eps(&mut r, "w", DECIDED);
-    let loft = arc_loft(&mut r);
+    let loft = knotted_loft(&mut r);
     slab(&mut r, read("w"), len(1.0));
     let v = run(&r.doc, leaves(256));
     assert_eq!(
@@ -463,7 +473,7 @@ fn a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_chi
     let mut r = Recorder::new();
     declare_in_eps(&mut r, "depth", UNDECIDED);
     slab(&mut r, len(1.0), read("depth"));
-    let loft = arc_loft(&mut r);
+    let loft = knotted_loft(&mut r);
     let v = run(&r.doc, leaves(8));
     let depth = var(&r.doc, "depth");
     assert!(

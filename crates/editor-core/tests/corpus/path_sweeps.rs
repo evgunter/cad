@@ -46,7 +46,7 @@ fn square(r: &mut Recorder, y: f64) -> RecipeNodeId {
 /// A path from the origin along `x`, its legs `steps`.
 fn path(r: &mut Recorder, steps: Vec<ProgramStep<Formula>>) -> RecipeNodeId {
     let mut chain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);
@@ -80,9 +80,11 @@ pub fn document() -> CorpusDoc {
             .collect(),
     );
     let l = r.insert(Node::Sweep {
-        profile: l_square.into(),
-        path: l_path.into(),
-        heading: ang(0.0),
+        section: l_square.into(),
+        motion: editor_core::SweepMotion::Path {
+            path: l_path.into(),
+            heading: ang(0.0),
+        },
     });
     let s_square = square(&mut r, 5.0);
     let s_path = path(
@@ -95,9 +97,11 @@ pub fn document() -> CorpusDoc {
             .collect(),
     );
     let s = r.insert(Node::Sweep {
-        profile: s_square.into(),
-        path: s_path.into(),
-        heading: ang(0.0),
+        section: s_square.into(),
+        motion: editor_core::SweepMotion::Path {
+            path: s_path.into(),
+            heading: ang(0.0),
+        },
     });
     r.place_part(l);
     r.place_part(s);
