@@ -3034,3 +3034,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 18:52Z **PR 10175 pushed (6701ebca88a), delta read and accepted;** merges on its hosted kernel job, the comparison of rods with a seam on their nodes, and a compile with main. **Merge 6 is at a456795d4d6**: verdict 3025 cured, drum on drum embedded at the touching pairs (whole finish still to ask), 11 rows wait for elliptic cylinders. **Elliptic cylinders in the embedding question:** main refuses the kind too, so it is a unit into main, H, with the shared-edge stops lane, ahead of the strip pencil; LATHE's log says the implicit form is begun there, to be looked at first.
 
 2026-12-28 18:54Z **PR 10175 merges cleanly with main but doesn't compile there:** main's new arm for a flat wall names `TurnContradicted`'s field `edge`, which the PR made `shared`. The lane merges main, mends and pushes once more.
+
+2026-12-28 18:56Z **PR 12034's fix push read and accepted** (a327caf596d; `one_epsilon` is the one home of what place and depth concede; no new red at three ε against the change off). Its row's models filled; compiling with the gate's tip, then merges.
