@@ -40,14 +40,22 @@ vertex along its conic, where the ruling leaves onto the arc's face side
 ## What it does not reach
 
 - A corner of two curves, or one that runs round its ruling.
-- The crossing rims (`sheets_part_on_slanted_rims`), but where the lower rod is
-  cut flat: its rim is then straight in the wall's chart, and `A ∪ B` is
-  embedded at the three such tilts of nine. At the others the wall's corner is of
+- The crossing rims (`sheets_part_on_slanted_rims`), but at three of the row's
+  nine tilts, (0, 0.3), (0, 1) and (0, −0.5), where the lower rod is cut flat:
+  its rim is then straight in the wall's chart, and `A ∪ B` is embedded. At the
+  others the wall's corner is of
   two curves. `B ∖ A` is refused at all nine, since PR 11495 by its arm
   (`injective::into_corner_apart`). A verdict names one pair, and the
   walls are not the only one: traced on main `534aedfdb4` at 1e-9, `A ∪ B` at
   (0.45, 0.5) and `B ∖ A` at (0.2, 0.5) and (0.45, 0.5) are refused at a flat cap
   against a wall, where tier 3 keeps no tie between the two faces. No reading of
   the tied arc reaches those.
+- `A ∪ B` with the lower rod cut flat at other tilts of the upper cut. At
+  (0, 0.004), (0, 0.05) and (0, 1.3) it is refused at the flat cap 1v5 against
+  the outer wall 8v7, with this reading or without (the reviews of PR 12038).
+  It is the blocker of (0.45, 0.5) and (0.5, 0.45) too, where the cap and the
+  wall are 0.05 rad apart and a corner's quadrant leans 1/16 past its edges. The
+  reflex-corner lane's `embedgate/leaner-corner` reads those two with a quadrant
+  that leans less. It has not been asked at the three tilts here.
 - The same corner on a plane is read too, but the kiss, which lists this cause,
   has others as well and is not tried yet.

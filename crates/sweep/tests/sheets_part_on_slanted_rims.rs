@@ -249,7 +249,7 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// each other out to about `√(4·K·ε)`, where they are apart. Beside what
 /// two faces share distance does not decide, so a pair of cells there is
 /// the certificate's. `A ∖ B` and `A ∩ B` are `Embedded`, and so is `A ∪ B`
-/// where `A` is cut flat. Every other such body is refused at that
+/// at the three tilts here with `A` cut flat. Every other such body is refused at that
 /// vertex: `A ∪ B` as `Uncertified`, `Departure`, and `B ∖ A` as a
 /// `TangentContact` read against the side tier 3 kept.
 ///
@@ -261,7 +261,10 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// `B`'s cut and of its own rim.
 /// A rim cut flat is straight in the wall's chart, and the corner is read
 /// from the section, an ellipse (`topo::injective`'s `tied_rims`); where both
-/// are ellipses no reading takes it.
+/// are ellipses no reading takes it. A flat cut is not enough at every tilt of
+/// `B`'s: at (0, 0.004), (0, 0.05) and (0, 1.3) `A ∪ B` is refused at `A`'s flat
+/// cap against `B`'s wall
+/// (`work/embedgate/a-corner-of-a-rims-arc-and-a-ruling-at-a-tied-vertex-is-read-by-its-ruling-alone.md`).
 ///
 /// Red where distance reads a pair of cells beside the vertex: the
 /// verifier finds two stations within the band about `3e-5` from it and

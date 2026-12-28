@@ -5,8 +5,9 @@
 //! `(0.3, 0, 0)`. The boss's wall stands above the plane and the hole's
 //! hangs below it, so the walls meet at the touch alone. Each rim runs on
 //! through the touch, so each wall is presented by its rim read past the
-//! vertex, whether the rim is one segment there or two arcs, and tier 3's tie between the two rims is what parts them
-//! (`injective::tied_apart`).
+//! vertex, whether the rim is one segment there or two arcs, and tier 3's
+//! tie between the two rims is what parts them (`injective::tied_apart`, and
+//! `injective::tied_rims` where a wall has a corner at the touch).
 //!
 //! Two bosses, or two holes, tangent at a vertex put both walls on one side
 //! of the plate, where the arm asks more: that the walls lean apart, and not
