@@ -10,7 +10,7 @@ pub(in crate::census) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-fn floor() -> Over<f64> {
+pub(super) fn floor() -> Over<f64> {
     Over {
         origin: Point3::new(0.0, 0.0, 0.0),
         up: Vec3::new(0.0, 0.0, 1.0),

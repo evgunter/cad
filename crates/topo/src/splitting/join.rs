@@ -1941,6 +1941,7 @@ mod torn_hop_rows {
                     plane,
                     sides: SecondaryMap::new(),
                     on_vertices: Vec::new(),
+                    whole: None,
                     null_edges: null_edges.clone(),
                     section_germs: SecondaryMap::new(),
                     wall_runs: Default::default(),

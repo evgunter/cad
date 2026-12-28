@@ -116,6 +116,7 @@ use crate::PlaneSide;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
+use crate::census::stands_on::one_side::ruled;
 use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
@@ -2125,8 +2126,16 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // reaches a reduce row here: one needs two runs of a side about
         // an ON vertex, which crosses the plane and mints a section
         // (`work/onecopy/an-uncut-split-at-a-shared-non-manifold-vertex-is-unbuilt.md`).
-        let sides = whole_body_side(reassembled, &red.sides, &red.plane, tol)?;
-        held_in_half_spaces(&sides, &red.sides, &red.plane, tol)?;
+        let sides = match red.whole {
+            // The reduce showed every face and edge on that side.
+            Some(PlaneSide::Above) => (RawPart::Body(reassembled), RawPart::Empty),
+            Some(_) => (RawPart::Empty, RawPart::Body(reassembled)),
+            None => {
+                let sides = whole_body_side(reassembled, &red.sides, &red.plane, tol)?;
+                held_in_half_spaces(&sides, &red.sides, &red.plane, tol)?;
+                sides
+            }
+        };
         return Ok(RawSplit::from_reduction(
             rows,
             sides,
@@ -3236,23 +3245,6 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         }
     }
     Ok(())
-}
-
-/// **Whether a face of `kind` is ruled**, so its edges bound its offset
-/// from a plane ([`held_in_half_spaces`]).
-const fn ruled(kind: geom::SurfaceKind) -> bool {
-    match kind {
-        geom::SurfaceKind::Plane
-        | geom::SurfaceKind::Cylinder
-        | geom::SurfaceKind::EllipticCylinder
-        | geom::SurfaceKind::Cone => true,
-        geom::SurfaceKind::Sphere
-        | geom::SurfaceKind::Spheroid
-        | geom::SurfaceKind::Torus
-        | geom::SurfaceKind::Spindle
-        | geom::SurfaceKind::Nurbs
-        | geom::SurfaceKind::Approx => false,
-    }
 }
 
 /// Whether a vertex of `face`, or one of its edges by its middle

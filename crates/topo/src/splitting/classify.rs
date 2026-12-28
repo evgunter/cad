@@ -232,6 +232,37 @@ fn reach_gaps<T: Decide>((lo, hi): (T, T), width: BandWidth) -> (T, T) {
     (lo - width, T::zero() - hi - width)
 }
 
+/// **The side of the plane the whole body is on**, nowhere past it by more
+/// than the band's zero ([`crate::census::stands_on::one_side`]). The split
+/// then answers the whole of it there and nothing on the other side, whatever
+/// it touches the plane at. `None` where that is not shown, and the split
+/// reads on what the plane cuts.
+///
+/// # Errors
+///
+/// [`SplitReduceError::SideSpent`]: a bound ran out, which says nothing of
+/// which it is.
+pub(super) fn on_one_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    band: Band,
+) -> Result<Option<PlaneSide>, SplitReduceError> {
+    use crate::census::stands_on::one_side::{Reading, read};
+    for side in [PlaneSide::Above, PlaneSide::Below] {
+        if sides.values().any(|&s| s == side.opposite()) {
+            continue;
+        }
+        let clear = |face| reach_clears_on(body, face, plane, side, band);
+        let reading = read(body, (plane.origin, plane.normal), side, clear, band)
+            .map_err(|(at, out)| SplitReduceError::SideSpent { at, out })?;
+        if matches!(reading, Reading::Held(_)) {
+            return Ok(Some(side));
+        }
+    }
+    Ok(None)
+}
+
 /// F6: classify every vertex against the plane through the
 /// `SplitClassifyRead::VertexSide` trilean (margin = signed distance in meters,
 /// linear band), then each vertex that reads ON against the sections
@@ -380,6 +411,17 @@ pub(super) struct CrossingSplits {
     pub(super) lies: BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
 }
 
+impl CrossingSplits {
+    /// No edge split, and none in the plane.
+    pub(super) fn none() -> Self {
+        let tag = crate::lineage::LineageRows::EdgeDivisions(None);
+        Self {
+            pieces: crate::lineage::EdgeSplits::new(tag),
+            lies: BTreeMap::new(),
+        }
+    }
+}
+
 /// **Crossing insertion**: every edge's carrier read against the plane
 /// by the curve × face crossing reading ([`cross()`]), independent of the
 /// vertex sides:
@@ -430,9 +472,10 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     ),
     tol: Tol,
 ) -> Result<CrossingSplits, SplitReduceError> {
-    let mut lies = BTreeMap::new();
-    let mut pieces =
-        crate::lineage::EdgeSplits::new(crate::lineage::LineageRows::EdgeDivisions(None));
+    let CrossingSplits {
+        mut pieces,
+        mut lies,
+    } = CrossingSplits::none();
     let band = geom_core::Band::linear(tol)?;
     let surface = plane.surface();
     // Snapshot: splitting adds edges; only operand edges can cross (a

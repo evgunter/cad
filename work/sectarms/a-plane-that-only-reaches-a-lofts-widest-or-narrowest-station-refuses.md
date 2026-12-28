@@ -2,8 +2,9 @@
 id: a-plane-that-only-reaches-a-lofts-widest-or-narrowest-station-refuses
 kind: issue
 title: A plane that only reaches a loft's widest or narrowest station refuses, by five names
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: H
 ---
@@ -39,3 +40,18 @@ Neighbours: the degree-2 touches are
 the `SliverSector` pair holds a flat wall in the plane, as in
 `sectarms/a-plane-that-holds-a-spline-edge-is-not-read-as-holding-it`; the
 `Posed` pair is PR 10531's subject, not yet run there at 1.4.
+
+**The widest station is built.** A body nowhere past the plane by more than the
+band's zero is all on one side of it, and the split answers that before it
+reads any touch (`census/stands_on/one_side.rs`): every line of the table at
+1.4 whose loft does not run past it, at a corner edge, a ring edge, a line of a
+wall, a point of one or a whole face, at the three eps, both ways the plane may
+face, on a seam and off it. The degree-2 lofts with two stations beside each
+other at 1.4, and the five-station ones, do run past 1.4 between the stations,
+so they are cut.
+
+**What is left has rows of its own.** The waists:
+`sectarms/a-plane-on-a-lofts-narrowest-ring-cannot-order-its-germs-by-bend` and
+`sectarms/a-plane-at-a-smooth-lofts-waist-refuses-by-three-names`. A real cut
+whose section is one loop inside a wall:
+`sectarms/a-section-loop-inside-a-spline-wall-is-not-cut`.

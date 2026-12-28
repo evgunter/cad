@@ -30,6 +30,11 @@
 //!    the book conscripts near vertices into ON; we refuse — the
 //!    operand is ill-conditioned at this ε). Verdicts are cached per
 //!    vertex (one predicate site, one evaluation per vertex).
+//!
+//!    **A body all on one side ends here** (`classify::on_one_side`): one
+//!    nowhere past the plane by more than the band's zero goes whole to
+//!    its side, with nothing on the other, whatever it touches the plane
+//!    at. Steps 3 to 6 read a plane that is not shown to miss.
 //! 3. **Crossing insertion**: edges whose cached endpoint verdicts are
 //!    strictly opposite are split by [`crate::Body::split_edge`](crate::construction::Construct::split_edge) at the
 //!    interpolated carrier parameter — the crossing goes through the
@@ -336,6 +341,9 @@ pub struct SplitReduction<T: Real> {
     /// arena order. Null-edge copies are deliberately NOT members (they
     /// are the products of classification, not its inputs).
     pub on_vertices: Vec<VertexKey>,
+    /// The side the whole operand is shown to be on, where it is: nothing
+    /// was read of what the plane cuts, since it cuts nothing.
+    pub(in crate::splitting) whole: Option<PlaneSide>,
     /// Every null edge minted, in insertion order.
     pub null_edges: Vec<NullEdgeRecord>,
     /// Each null-edge half whose face is a cone at its apex there or a
@@ -517,6 +525,15 @@ pub enum SplitReduceError {
         face: FaceKey,
         /// What was not read.
         why: WallSectionFault,
+    },
+    /// Whether the whole body is on one side of the plane is not decided: the
+    /// reading of a spline wall or edge ran out of its bound
+    /// ([`census::stands_on::one_side`](crate::census)).
+    SideSpent {
+        /// The wall or the edge.
+        at: EntityId,
+        /// The bound.
+        out: geom_core::work::RanOut,
     },
     /// The crossing reading of an edge against the plane left a window
     /// ([`geom_brep::curve_face::cross()`]): a pose rung or a root's
@@ -935,6 +952,12 @@ impl SplitReduceError {
                 }
             }
             Self::WallSection { why, .. } => why.write(f, at),
+            Self::SideSpent { at: spline, out } => write!(
+                f,
+                "whether the body is all on one side of the split plane is not decided at \
+                 {spline}: {out}. {}",
+                geom_core::KERNEL_LIMIT_RECOURSE
+            ),
             Self::TangencyUnsupported { .. } => write!(
                 f,
                 "the split plane is tangent to a curved face at a vertex, and a tangent \
@@ -1175,21 +1198,27 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let tips = crate::sector_shape::SlitTips::of(&body);
     let (mut sides, mut on_vertices, on_margins, on_plane) =
         classify::classify_vertices_margined(&body, plane, &tips, band)?;
+    let whole = classify::on_one_side(&body, plane, &sides, band)?;
     let classify::CrossingSplits {
         pieces: edge_pieces,
         lies,
-    } = classify::insert_crossings(
-        &mut body,
-        plane,
-        (&mut sides, &mut on_vertices, &on_plane),
-        tol,
-    )?;
+    } = if whole.is_some() {
+        classify::CrossingSplits::none()
+    } else {
+        let read = (&mut sides, &mut on_vertices, &on_plane);
+        classify::insert_crossings(&mut body, plane, read, tol)?
+    };
 
     let mut null_edges = Vec::new();
     let mut section_germs = SecondaryMap::new();
     let mut coincidences = Vec::new();
     let mut one_run = Vec::new();
     for &v in &on_vertices {
+        if whole.is_some() {
+            // All the material round it is on the one side, in one run.
+            one_run.extend(on_margins.get(v).map(|&margin| (v, margin)));
+            continue;
+        }
         let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
         let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
         let runs = crate::star::runs(&members);
@@ -1223,7 +1252,11 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         )?;
     }
 
-    let wall_runs = wall_runs::read(&body, plane, &null_edges, &section_germs, band)?;
+    let wall_runs = if whole.is_some() {
+        wall_runs::WallRuns::default()
+    } else {
+        wall_runs::read(&body, plane, &null_edges, &section_germs, band)?
+    };
 
     body.sweep_and_close();
     Ok(SplitReduction {
@@ -1231,6 +1264,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         plane: *plane,
         sides,
         on_vertices,
+        whole,
         null_edges,
         section_germs,
         wall_runs,
