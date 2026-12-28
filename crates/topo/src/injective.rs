@@ -19331,28 +19331,31 @@ fn leaves_curve(
 }
 
 /// **The part of a piece `t` that a rectangle `r` can hold**: `t` less its far
-/// end from the edge's `end` at the vertex, halved off while what is dropped is
-/// shown to miss `r`, [`NARROW`] times at most. So every point of the piece in
-/// `r` is in what is left. A piece is a fixed share of its edge, however small
-/// `r` is, and over all of it a bowed edge runs far past the columns it has in
-/// `r`. `k` are the whole turns `h` is read on.
+/// end from the edge's `end` at the vertex, as far back as that is shown to miss
+/// `r`, bisected [`NARROW`] times at most. Nothing is dropped but what misses, so
+/// every point of the piece in `r` is in what is left. A piece is a fixed share of
+/// its edge, however small `r` is, and over all of it a bowed edge runs far past
+/// the columns it has in `r`. `k` are the whole turns `h` is read on.
 fn short_of_leaving(h: &ChartCurve, t: Interval, end: End, k: [f64; 2], r: ChartRect) -> Interval {
-    let (mut a, mut z) = (certified_lo(t), certified_hi(t));
+    let (start, stop) = end.pick((
+        (certified_lo(t), certified_hi(t)),
+        (certified_hi(t), certified_lo(t)),
+    ));
+    let over = |a: f64, b: f64| Interval::from_bounds(a.min(b), a.max(b));
+    // Past `far` the piece misses `r`; from `near` on it is not shown to.
+    let (mut near, mut far) = (start, stop);
     for _ in 0..NARROW {
-        let m = geom::mid_param(a, z);
-        if !(a < m && m < z) {
+        let m = geom::mid_param(near, far);
+        if m == near || m == far {
             break;
         }
-        let far = end.pick(((m, z), (a, m)));
-        if meets_rect(shifted(h.at(iv(far)), k), r) {
-            break;
-        }
-        match end {
-            End::Start => z = m,
-            End::Finish => a = m,
+        if meets_rect(shifted(h.at(over(m, far)), k), r) {
+            near = m;
+        } else {
+            far = m;
         }
     }
-    Interval::from_bounds(a, z)
+    over(start, far)
 }
 
 /// **How [`leaves_curve_as`] reads a next edge along the columns.**
@@ -59587,6 +59590,7 @@ mod presentation_rows {
             local: &local,
             ball: Ball::holding(origin(), origin()),
             toward: Some(0),
+            folded: false,
         };
         let got = present_chart(&piece, &[0], &[], band());
         let curve = matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Curve(..)));
@@ -59651,6 +59655,7 @@ mod presentation_rows {
             local: &local,
             ball: Ball::holding(origin(), origin()),
             toward: Some(0),
+            folded: false,
         };
         let got = present_plane(&piece, &[0], &[], band());
         assert!(
@@ -59682,6 +59687,7 @@ mod presentation_rows {
             local: &local,
             ball: Ball::holding(origin(), origin()),
             toward: Some(1),
+            folded: false,
         };
         assert_eq!(
             read(present_chart(&piece, &[1], &[], band())),
@@ -72608,6 +72614,8 @@ mod presentation_rows {
     #[cfg(test)]
     mod cylinder_notch_rows;
     #[cfg(test)]
+    mod folded_where_unsigned_rows;
+    #[cfg(test)]
     mod presented_face_rows;
     #[cfg(test)]
     mod seam_rows;
@@ -73574,6 +73582,7 @@ mod posed_rows {
             let (cell, (local, ball)) = (cells[at], &reached[at]);
             let piece = Piece {
                 toward,
+                folded: false,
                 face: face(1),
                 surface: &s,
                 whole: false,
