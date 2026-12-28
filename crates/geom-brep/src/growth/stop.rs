@@ -13,20 +13,25 @@ use super::{Ceiling, GrowthEnd, Run, V3, Work, greatest, least, lift, middle, po
 use crate::krawczyk;
 
 /// How many pieces a path is first cut in, and how often one is halved.
+// work-bound: unspendable — every piece is read, and where the later cuts fall turns on how many
 const PIECES: usize = 8;
+// work-bound: cap — the critical point is not shown to be joined to the growth, so no stop is told by it
 const HALVINGS: u32 = 10;
 /// How far across the segment a piece of the path is first looked for, as a
 /// share of the piece's own length and of the whole segment's, and how often
 /// that is doubled.
 const ACROSS: (f64, f64) = (0.02, 1e-9);
+// work-bound: construction — the piece of the path is halved and looked for again, up to `HALVINGS`
 const DOUBLINGS: u32 = 14;
 /// The first cube about a proposed critical point tried for an enclosure of
 /// it, as a share of the size; each next one is [`LARGER`] times it.
 const FIRST_CUBE: f64 = 1.0 / (1u64 << 46) as f64;
 const LARGER: f64 = 4.0;
+// work-bound: cap — the critical point is not enclosed, so no stop is told by it
 const CUBES: u32 = 24;
 /// How many of Newton's steps a proposal takes, and the step, as a share of
 /// the size, at which it has settled.
+// work-bound: construction — the point reached is the one tried for an enclosure
 const PROPOSING: u32 = 30;
 const SETTLED: f64 = 1e-14;
 /// How far over its critical point's size a path is let rise, as a share of

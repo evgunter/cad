@@ -113,8 +113,10 @@ type V3 = Vec3<Interval>;
 
 /// How many cells a ball's growth may try, its readings among them. A plain
 /// edge takes a few hundred.
+// work-bound: cap — the growth is told undecided, or its stop as a ceiling and not the first
 const BALL_WORK: u32 = 60_000;
 /// How many brackets a flat's feet may take, its readings among them.
+// work-bound: cap — as `BALL_WORK`
 const FLAT_WORK: u32 = 200_000;
 /// The first layer is this share of the size asked for.
 const FIRST_LAYER: f64 = 1.0 / 8.0;

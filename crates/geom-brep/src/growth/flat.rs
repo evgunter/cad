@@ -21,11 +21,12 @@
 //! carried to the nearest stop found and halved where it is not, so what is
 //! left says how near to that stop every station comes.
 
+use core::f64::consts::{FRAC_PI_2, PI};
 use std::collections::BinaryHeap;
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
-use geom_core::{Interval, bracket_mid};
+use geom_core::{Bounds, Interval, bracket_mid};
 
 use super::read::{Stations, bends_along, larger, least_over};
 use super::support::{Support, length};
@@ -34,10 +35,13 @@ use super::{
     AGREE, Ceiling, Growth, GrowthEnd, GrowthRefusal, Run, Section, V3, Work, boxed, greatest,
     least, middle, point_at, step_end, within,
 };
+use crate::props::quad::trig_at_limit;
 
 /// How often a flat's decided margin is halved again.
+// work-bound: cap — the margin is told as wide as it then stands, on the side of the band it is shown to be
 const NARROWING: u32 = 1_000;
 /// How often a station range is halved.
+// work-bound: cap — the growth is told undecided at the range, or its stop as a ceiling and not the first
 const HALVINGS: u32 = 24;
 /// The farthest a foot is followed from its face's own direction at the
 /// edge, in radians: short of a right angle past it either way, and past
@@ -57,10 +61,12 @@ const LEAST_STEP_ALONE: f64 = 1e-5;
 const ROOMIER: f64 = 1.5;
 const BRACKET: f64 = 1e-9;
 const WIDER: f64 = 2.0;
+// work-bound: construction — the step is tried again shorter, and the growth is undecided where none is left
 const WIDENINGS: u32 = 10;
 /// A search for where a foot runs out follows the least of `|h|` by at most
 /// this many steps, none longer than this, and takes the slope's own slope
 /// over this difference, in radians.
+// work-bound: construction — the walls are set about the angle reached, which is only a proposal
 const FOLLOWING: u32 = 40;
 const LONGEST_TURN: f64 = 0.2;
 /// A turn shorter than this has come to the least, in radians.
@@ -78,11 +84,16 @@ const OFF: f64 = 4.0;
 const WALL: (f64, f64) = (0.02, 0.5);
 const FARTHER: [f64; 3] = [1.0, 2.0, 4.0];
 /// How often the span between the walls is halved.
+// work-bound: construction — walls farther off or a longer gap are tried, and the foot is not told to run out where none serves
 const SPAN_HALVINGS: u32 = 16;
 /// How often a foot's angle is narrowed at most, once it is bracketed.
+// work-bound: construction — the foot goes on in the bracket reached, which holds it as a narrower one would
 const SETTLINGS: u32 = 12;
 /// A narrowing that leaves more than this share of a width is the last.
 const NO_NARROWER: f64 = 0.7;
+/// How often a square's directions are narrowed by how they change.
+// work-bound: unspendable — every narrowing is made unless the edge is not shown to go forward, and how narrow the directions come turns on how many
+const DIRECTIONS: u32 = 3;
 
 /// **The plane square to the edge over a range of stations**: the edge's
 /// points, the supports' slopes there, and the way along the edge.
@@ -131,7 +142,7 @@ impl Square {
         let mid = Interval::point(middle_of(s));
         let from = jets(&run.pair, cell.over(&run.pair, mid, Interval::zero())).map(|j| j.m);
         let set_out = way(&from);
-        for _ in 0..3 {
+        for _ in 0..DIRECTIONS {
             let pace = cell.pace(now.along);
             if least(pace) <= 0.0 {
                 break;
@@ -315,9 +326,37 @@ impl Sheet {
     }
 }
 
-/// The sine and cosine over an enclosure of angles.
+/// The sine and cosine over an enclosure of angles: the hull of what they
+/// are at its two ends and of the turning points between them. A range that
+/// goes past a half turn either way reads as the whole circle.
 fn sin_cos(psi: Interval) -> (Interval, Interval) {
-    geom_core::Real::sin_cos(psi)
+    let Some((lo, hi)) = psi.ends().map(|e| (e.lo(), e.hi())) else {
+        let refused = <Interval as Certification>::refused();
+        return (refused, refused);
+    };
+    let at = |x: f64| trig_at_limit(Interval::point(x));
+    let (cos, sin) = at(lo);
+    if lo >= hi {
+        return (sin, cos);
+    }
+    if !(lo >= -PI && hi <= PI) {
+        let circle = Interval::from_bounds(-1.0, 1.0);
+        return (circle, circle);
+    }
+    let (cos_hi, sin_hi) = at(hi);
+    let (mut sin, mut cos) = (Interval::hull(sin, sin_hi), Interval::hull(cos, cos_hi));
+    if lo <= 0.0 && hi >= 0.0 {
+        cos = Interval::hull(cos, Interval::one());
+    }
+    // A quarter turn lies between this number and the next one up.
+    let quarter = (FRAC_PI_2, FRAC_PI_2.next_up());
+    if lo <= quarter.1 && hi >= quarter.0 {
+        sin = Interval::hull(sin, Interval::one());
+    }
+    if lo <= -quarter.0 && hi >= -quarter.1 {
+        sin = Interval::hull(sin, -Interval::one());
+    }
+    (sin, cos)
 }
 
 /// **Both feet over the setbacks up to `goal`**, for the stations of
@@ -748,6 +787,42 @@ mod rows {
     use super::*;
     use crate::SurfaceSide::Inner;
     use geom::Surface;
+
+    /// The sine and cosine over a range hold what they are at each angle in
+    /// it, and are no wider than that by more than a rounding.
+    #[test]
+    fn the_sine_and_cosine_of_a_range_are_the_hull_of_their_values() {
+        let ends: Vec<f64> = (-20..=20)
+            .map(|k| f64::from(k) * 0.15)
+            .chain([-PI, -FRAC_PI_2, 0.0, 1e-9, FRAC_PI_2, PI])
+            .collect();
+        for (&a, &b) in ends.iter().flat_map(|a| ends.iter().map(move |b| (a, b))) {
+            if a > b {
+                continue;
+            }
+            let read = sin_cos(Interval::from_bounds(a, b));
+            let mut angles: Vec<f64> = (0..=100)
+                .map(|i| a + (b - a) * f64::from(i) / 100.0)
+                .collect();
+            angles.extend(
+                [-FRAC_PI_2, 0.0, FRAC_PI_2]
+                    .into_iter()
+                    .filter(|x| a <= *x && *x <= b),
+            );
+            for (range, of) in [(read.0, f64::sin as fn(f64) -> f64), (read.1, f64::cos)] {
+                let (low, high) = angles
+                    .iter()
+                    .map(|x| of(*x))
+                    .fold((1.0f64, -1.0f64), |(l, h), y| (l.min(y), h.max(y)));
+                let (lo, hi) = (least(range), greatest(range));
+                assert!(
+                    lo <= low + 1e-15 && hi >= high - 1e-15,
+                    "{a}..{b}: {range:?}"
+                );
+                assert!(low - lo < 1e-14 && hi - high < 1e-14, "{a}..{b}: {range:?}");
+            }
+        }
+    }
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **A foot that turns fast is not told to have run out.** A plane cuts a

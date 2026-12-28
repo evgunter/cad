@@ -35,6 +35,21 @@ const WIDER: f64 = 1.001;
 /// A layer that is not carried is tried again with its longest cell this
 /// much shorter, so that its cells break elsewhere.
 const SHORTER: [f64; 3] = [1.0, 0.7, 0.45];
+/// How many of Newton's steps the search for a centre takes.
+// work-bound: construction — the point reached is the centre proposed, and is proved afterwards
+const CENTRING: u32 = 12;
+/// How often a cell's reach across its path is tried again.
+// work-bound: construction — a shorter cell is tried, and the layer is not carried where none is left
+const REACHES: u32 = 4;
+/// How often the place of a path over part of a cell is narrowed.
+// work-bound: construction — the place is read as narrow as it then stands, which holds the path as a narrower one would
+const PLACINGS: u32 = 4;
+/// How often the room that a carried station moves in is tried again.
+// work-bound: construction — a shorter cell or a thinner layer is tried, and the growth is undecided where none is left
+const ROOMS: u32 = 4;
+/// How often a cell that carries an edge's end is halved.
+// work-bound: construction — a shorter step in size is tried, and the end is not shown to be carried where none is left
+const CARRYINGS: u32 = 4;
 
 /// The two supports of one edge.
 pub(super) type Pair = [Support; 2];
@@ -102,7 +117,7 @@ pub(super) fn inverse_of(a: Vec3<f64>, b: Vec3<f64>, c: Vec3<f64>) -> [V3; 3] {
 /// found from `x` by Newton's step in the plane of the two slopes: a
 /// proposal.
 pub(super) fn settled(pair: &Pair, mut x: Vec3<f64>, rho: f64) -> Option<Vec3<f64>> {
-    for _ in 0..12 {
+    for _ in 0..CENTRING {
         let at = lift(x);
         let m = [0, 1].map(|i| middle(pair[i].jet(at).m));
         let miss = [0, 1].map(|i| rho - middle_of(pair[i].value(at)));
@@ -162,7 +177,7 @@ impl Cell {
             y: [Interval::zero(); 2],
         };
         let whole = (both(h), both(q_half));
-        for _ in 0..4 {
+        for _ in 0..REACHES {
             let y = cell.image(pair, whole, [both(cell.reach); 2])?;
             let need = Certification::mag(y[0]).max(Certification::mag(y[1]));
             if need < cell.reach {
@@ -258,7 +273,7 @@ impl Cell {
     /// it: the cell's own `y`, met with its images there.
     fn narrowed(&self, pair: &Pair, s: Interval, q: Interval) -> [Interval; 2] {
         let mut y = self.y;
-        for _ in 0..4 {
+        for _ in 0..PLACINGS {
             let Some(k) = self.image(pair, (s, q), y) else {
                 break;
             };
@@ -398,7 +413,7 @@ impl Cell {
         let rise = high - low;
         let half = Interval::point(0.5);
         let mut room = both(1e-3 * self.h);
-        for _ in 0..4 {
+        for _ in 0..ROOMS {
             let all = s + room;
             if !within(all, self.h) {
                 return None;
@@ -704,7 +719,7 @@ pub(super) fn carry(
         if let Some(c) = settled(pair, middle(x.place()), rho) {
             let v = middle(rate(&jets(pair, lift(c))));
             let mut h = 4.0 * (q_half * v.norm() + x.s.width());
-            for _ in 0..4 {
+            for _ in 0..CARRYINGS {
                 if !work.spend() {
                     return None;
                 }

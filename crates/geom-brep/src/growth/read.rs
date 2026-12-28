@@ -19,6 +19,7 @@ pub(super) type Stations<K> = (usize, (f64, f64), K);
 const NARROW: f64 = 1.0 / 64.0;
 /// How often a ball's decided margin is halved again: its readings are a
 /// few products each.
+// work-bound: cap — the margin is told as wide as it then stands, on the side of the band it is shown to be
 const NARROWING: u32 = 4_000;
 
 /// A part of the edge still in the running for the least: ordered so that
