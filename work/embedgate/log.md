@@ -3164,3 +3164,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:57Z **PR 12071: two reviewers dispatched side by side**, one on the host session, one here.
 
 2026-12-28 21:58Z **The gate's P1 (place and depth within ε each) has a mend**, measured by the line-and-arc lane: one number per face, decided within one ε, for every tangent reading; nothing newly red in topo or sweep at the three ε. M, one reviewer; opens after its gates. The boxed conic's head is now expected at about 00:15Z.
+
+2026-12-28 22:03Z **Why curved bodies are slow, settled by the cost lane:** the time goes into restricting a section's spline to a stretch, the same stretch over and over for neighbouring cells; PR 11224's quintic spans more than doubled it on main (rod by the pole 64 to 68 s before, 148 to 184 s after). A memo in the held row, keyed by the exact range: rod 145 to 24 s, donut 77 to 33 s, no answer changed. Ruled: PR into main, M, one reviewer, first in its queue. The other third of the donut, placing cells in their faces, goes to the torus-line lane (10686's), profile first.
