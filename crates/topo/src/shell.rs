@@ -2170,7 +2170,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             ),
         };
         let moved = outcome.map_err(|error| {
-            if let Some((face, wall, why)) = no_flat_end(body, &scope, open_faces, &error, band) {
+            if let Some((face, wall, why)) =
+                no_flat_end(body, &scope, (open_faces, thickness), &error, band)
+            {
                 return ShellError::NoFlatEnd {
                     face,
                     wall,
@@ -4855,19 +4857,19 @@ fn offset_door<T: geom_brep::ScalarLanes>(
 /// face, the kept one, and which way. Read edge by edge along the opening
 /// in the scoped solid, in arena order.
 ///
-/// An edge whose two faces run smoothly together is such a place whatever
-/// the door refused on. Beside a corner it is one only where the door found
-/// that the moved face does not meet the opened one at that edge or at an
-/// end of it. An edge that is not read is none, and `error` then stands as
-/// it is, as it does where it is a cap that more work may pass.
+/// Where the two faces run smoothly together, or the kept one's surface,
+/// moved in, does not meet the opened one's, the wall has no flat end
+/// whatever the door refused on first. An edge that is not read is no such
+/// place, and `error` then stands as it is, as it does where it is a cap
+/// that more work may pass. A spline wall is not moved here, so one that
+/// stops short is refused in the door's own words.
 fn no_flat_end<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     scope: &crate::offset_together::Scope,
-    open: &[FaceKey],
+    (open, thickness): (&[FaceKey], T),
     error: &ReplaceFaceError<T>,
     band: Band,
 ) -> Option<(FaceKey, FaceKey, NoFlatEnd)> {
-    use crate::offset_derive::{CornerVerdict, SectionVerdict};
     if open.is_empty() || error.capped().is_some() {
         return None;
     }
@@ -4883,6 +4885,7 @@ fn no_flat_end<T: geom_brep::ScalarLanes>(
             scope.holds_face(face).then_some((edge, face, wall))
         })
         .collect();
+    let surface = |f| body.proven_face(f).expect_described();
     let smooth = |&(edge, face, wall): &(EdgeKey, FaceKey, FaceKey)| {
         let (Some(reach), Some(curve)) = (
             crate::edge_wedge_reach(body, edge, band),
@@ -4891,7 +4894,6 @@ fn no_flat_end<T: geom_brep::ScalarLanes>(
         ) else {
             return false;
         };
-        let surface = |f| body.proven_face(f).expect_described();
         matches!(
             geom_brep::classify_dihedral(
                 surface(face),
@@ -4906,24 +4908,38 @@ fn no_flat_end<T: geom_brep::ScalarLanes>(
     if let Some(&(_, face, wall)) = rims.iter().find(|rim| smooth(rim)) {
         return Some((face, wall, NoFlatEnd::Smooth));
     }
-    let misses = |verdict: &SectionVerdict| {
-        matches!(verdict, SectionVerdict::NoBranch | SectionVerdict::Tangent)
+    // The kept face's surface moved in as the cavity moved it has no section
+    // with the opened one, as the kernel's own section of two surfaces reads.
+    let short = |&(edge, face, wall): &(EdgeKey, FaceKey, FaceKey)| {
+        let Some(curve) = body
+            .linked_edge(edge, EntityId::Edge(edge), "edge")
+            .certified()
+        else {
+            return false;
+        };
+        let (old, span) = (curve.carrier(), curve.params());
+        let (Ok(moved), Ok(region)) = (
+            geom_brep::offset_surface(surface(wall), inward(body, wall, thickness), band),
+            geom_brep::Reach::of_span(old, span),
+        ) else {
+            return false;
+        };
+        let extent = geom_brep::edge_extent_inf(old, span.0, span.1);
+        matches!(
+            crate::offset_derive::section_near(
+                None::<geom_core::NoLane>,
+                (&moved, surface(face)),
+                (old, span),
+                &region,
+                extent,
+                band,
+            ),
+            Ok(Err(crate::offset_derive::SectionVerdict::NoBranch))
+        )
     };
-    let short = match error {
-        ReplaceFaceError::EdgeSection { edge, verdict, .. } if misses(verdict) => {
-            rims.iter().find(|(rim, ..)| rim == edge)
-        }
-        ReplaceFaceError::CornerSection {
-            vertex,
-            verdict: CornerVerdict::NoRoot,
-            ..
-        } => rims.iter().find(|&&(rim, ..)| {
-            body.edge_vertices(rim)
-                .is_some_and(|(a, b)| a == *vertex || b == *vertex)
-        }),
-        _ => None,
-    };
-    short.map(|&(_, face, wall)| (face, wall, NoFlatEnd::Short))
+    rims.iter()
+        .find(|rim| short(rim))
+        .map(|&(_, face, wall)| (face, wall, NoFlatEnd::Short))
 }
 
 /// The face a simultaneous-door refusal is about, where it names one

@@ -323,8 +323,15 @@ fn an_empty_selection_is_refused_at_the_insert_door() {
             other => panic!("an empty selection must refuse typed, got {other:?}"),
         }
     }
-    // A shell's empty set is the sealed hollow: the bound is the kind's.
-    assert!(Select::fault(VarKind::Faces, &[]).is_none());
+    // A set of faces is held to the same count: a closed shell reads its
+    // body and no set.
+    assert_eq!(
+        Select::fault(VarKind::Faces, &[]),
+        Some(SelectionFault::Count {
+            kind: VarKind::Faces,
+            count: 0
+        })
+    );
 }
 
 /// **A selection read by id is held to the same count**: an empty edge
