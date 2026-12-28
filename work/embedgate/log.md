@@ -2727,3 +2727,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 10:30Z **PR 10475 isn't covered by EMBEDCORNER's PR 11539**: on today's main with 11539 the four lengthwise spline pairs still refuse at three ε, and with 10475 they hold. Two of 11539's rows then need another expectation; the lane checks those two readings against the faces' points before it pushes.
 
 2026-12-28 10:33Z **PR 10402 merged into the gate**: topo's 1,313 embedding and clearance rows pass on the merge with the tip at 1e-9; topo, sweep and editor-core compile. Tip f6b33d0cd44.
+
+2026-12-28 10:36Z **PR 10699 (a vertex tied inside an edge keeps its ties) delta read and accepted** at 1ef35c52724, all 10 points taken. New since the reviews and read by me: the question names each edge's end as it reads it (`EndNames`), so a tie at a cut rim's own vertex is found; that closes `a-cut-rims-minted-key-…`. No red of its own at three ε. The conflict with the tip (rows on both sides) is resolved here; it merges once the merged tree's rows are green.
