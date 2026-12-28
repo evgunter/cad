@@ -291,3 +291,48 @@ fn every_pair_an_inflection_rulings_fact_names_is_embedded() {
     }
     assert_eq!(asked, 12, "the pairs the facts name, at rest and turned");
 }
+
+/// **A tool whose top falls along an arc over the wall is refused, and is
+/// valid.** The box of [`pocket`] with its top `y = 1` running on, past the ruling
+/// toward `−x`, into a quarter arc of radius `0.4` about `(0.8, 0.6)`: `A ∖ C`'s
+/// pocket touches the hollow wall along the ruling alone, as the box's does. Its
+/// floor's corner at each end of the ruling is a straight angle of two arcs, and
+/// the wall lies along the one of radius `0.4`, whose half is read off no carrier
+/// (`work/embedgate/a-cut-corners-curved-half-is-not-read-off-the-other-faces-carrier.md`).
+/// Pinned as the refusal it is: red when that half is read, and then this row
+/// asks for the body.
+#[test]
+fn a_tool_whose_top_falls_along_an_arc_is_refused_at_the_arcs_half() {
+    let at_rest = Affine3::translation(Vec3::zero());
+    let a = inflected(&at_rest);
+    let rho = 0.4;
+    let chain = vec![
+        (Point2::new(1.0 - R - rho, 0.3), 0.0),
+        (Point2::new(1.5, 0.3), 0.0),
+        (Point2::new(1.5, 1.0), 0.0),
+        (Point2::new(1.0 - R, 1.0), FRAC_PI_8.tan()),
+        (Point2::new(1.0 - R - rho, 1.0 - rho), 0.0),
+    ];
+    let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
+        .validate(tol())
+        .unwrap();
+    let depth = Extrusion::Distance {
+        depth: 0.5,
+        side: ExtrudeSide::Along,
+    };
+    let tool = extrude(&profile, depth, tol()).unwrap().body.into_body();
+    let up = Affine3::translation(Vec3::new(0.0, 0.0, 0.25));
+    let tool = posed("the tool", tool, &up);
+    let refused = match topo::subtract(&a, &tool, tol()) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => findings,
+        other => panic!("A ∖ C: the refusal pinned, got {:?}", other.map(|_| ())),
+    };
+    let said = format!("{refused:?}");
+    println!("A ∖ C: {said}");
+    for finding in refused.iter() {
+        assert!(
+            matches!(finding, topo::ValidationError::EmbeddingUncertified { .. }),
+            "{said}"
+        );
+    }
+}

@@ -728,7 +728,8 @@ of both faces:
   tie of it, as at one vertex. Two recorded vertices stand up to ε apart, so
   one edge may start that far on the wrong side of the other and cross it.
   That distance is the shared point's own error: it is decided within ε, and
-  held separately from the depth an order-two reading concedes.
+  held separately from the depth an order-two reading concedes, but where a
+  corner is cut in two (below).
 - **A vertex inside an edge** is one vertex with the point that it rests
   on. The edge's rim is cut there for the question alone, and the body
   keeps the edge whole. The edge has to be one that the question can cut:
@@ -908,7 +909,10 @@ it.
   spline faces, and between two cells at a face's collapsed side, it is
   read so, and elsewhere by its size, which is no less.
 - The error of the shared vertex or edge itself is held within ε
-  separately.
+  separately. Two readings hold it, or a rim's, together with the depth in
+  one ε: a corner cut in two at the vertex, and a face against the cylinder
+  that the other's rim sweeps (`one_epsilon` in `src/injective.rs`, which
+  says of each reading what it concedes).
 - Orders one and two are read. *Not yet*: a contact of order three
   (`work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`).
 

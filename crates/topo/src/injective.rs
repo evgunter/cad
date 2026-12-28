@@ -328,7 +328,8 @@
 //! (`a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle`).
 //! A corner cut in two ([`present_cut_corner`]) is conceded this at each
 //! piece's own corner, under that piece pair's separator, the lesser sine
-//! being that of the leaned axis or the cut ray. The one exception is the
+//! being that of the leaned axis or the cut ray; a piece read off the other
+//! face's carrier instead concedes less ([`one_epsilon`]). The one exception is the
 //! sliver past a plane face's unspelled rim, below, which lies deeper
 //! near the vertex. The vertex must still be listed, or held to the band:
 //! that is what puts the corner's zero on a cell the pair shares, so that
@@ -471,7 +472,8 @@
 //!   or the edge's side off the face (never a cone's,
 //!   [`OnCarrier::outside`]), which the reading is held to
 //!   ([`held_to_facts`]); over the rest of the cell the bend's one sign
-//!   keeps the side rising;
+//!   keeps the side rising. Of a corner cut in two, how far the piece's own
+//!   corner stands off that surface counts with it ([`one_epsilon`]);
 //! - **under the cylinder a circular rim sweeps** ([`rim_cylinder_read`]),
 //!   that depth and how far the rim itself lies off the cylinder, the two
 //!   added;
@@ -26868,23 +26870,40 @@ enum Part {
     /// A piece of the face's own presentation.
     Whole,
     /// The whole curve of a rim read for one half of the face alone, whose edge
-    /// leaves the vertex this way ([`halves_part`]).
+    /// leaves the vertex this way ([`halves_part`]): the bend and the sine are the
+    /// whole piece's, and the facts asked are that edge's ([`Tangent::toward`]).
     Half(Vec3<Interval>),
-    /// One of the two quadrants a corner is cut into ([`cut_corner`]).
+    /// One of the two quadrants a corner is cut into ([`cut_corner`]), whose place
+    /// and depth are one ε ([`one_epsilon`]).
     Cut,
 }
 
-/// **Whether a cut piece's corner off `psi` and the depth it is read past it are
-/// one ε together.** The corner is where the piece's own edge starts, or the
-/// place [`cut_corner`] moves it back to so that the two pieces hold the strip
-/// between the two edges' ends: how far it stands off the surface is the ends'
-/// error and the cut's, and the depth is had from there ([`tangent_at`]).
-fn one_depth(psi: &Psi, p: &Presented<'_>, t: &Tangent, band: Band) -> bool {
-    let Zero::Point(s, w, _) = p.zero else {
-        return false;
+/// **Whether how far a piece starts off a surface and how deep it dips past it are
+/// one ε together.** The one home of what each reading of a tangency concedes in
+/// place and in depth ([`tangent_at`]):
+///
+/// - **a piece of a corner cut in two** ([`Part::Cut`]): its own corner's distance
+///   off the other face's carrier, with the depth, which is had from that corner.
+///   The corner is where its edge starts, or the place [`cut_corner`] moves it back
+///   to so that the two pieces hold the strip between the edges' ends, so the cut's
+///   error is in it;
+/// - **a face against the cylinder of the other's rim** ([`rim_cylinder_read`]):
+///   the rim's distance off that cylinder, with the depth;
+/// - **a corner not cut, and a rim run on through the vertex** hold the two within
+///   ε each: the vertex's error is the shared point's and stands apart. So a corner
+///   a hair under a straight angle is allowed more than one at it
+///   (`work/embedgate/a-whole-corner-and-a-run-on-rim-hold-place-and-depth-within-epsilon-each.md`).
+fn one_epsilon(off: Interval, depth: Interval, band: Band) -> bool {
+    zero_at(InjectiveRead::TangentDepth, off.abs() + depth, band)
+}
+
+/// How far the corner that `p`'s zero is stands off `psi`; `None` where its zero
+/// is no point.
+fn corner_off(psi: &Psi, p: &Presented<'_>) -> Option<Interval> {
+    let Zero::Point(s, t, _) = p.zero else {
+        return None;
     };
-    let off = psi.value(p.corner(s, w)).map(|x| x / psi.gradient_norm());
-    off.is_some_and(|off| zero_at(InjectiveRead::TangentDepth, off.abs() + t.depth, band))
+    Some(psi.value(p.corner(s, t))? / psi.gradient_norm())
 }
 
 /// **The side of `sep`'s face that the piece `p` of `of` stands on, read at
@@ -26893,10 +26912,7 @@ fn one_depth(psi: &Psi, p: &Presented<'_>, t: &Tangent, band: Band) -> bool {
 /// ([`parts`]) and that is held to the facts there ([`held_to_facts`]). The
 /// one such reading: [`first_order`] asks it where the carrier has to sign
 /// every piece of a face, and where some may be set aside, and [`halves_part`]
-/// of one half of a cut face, `half` the way that half's own edge leaves `n`:
-/// the bend and the sine are then the whole piece's, and the facts asked are
-/// that edge's alone ([`Tangent::toward`]). A piece of a corner cut in two is
-/// [`Part::Cut`], for [`part_or_stand_aside`].
+/// of one half of a cut face. `part` says which ([`Part`]).
 fn tangent_side<'a>(
     of: &Piece<'a>,
     sep: &OnCarrier<'_, 'a>,
@@ -26915,7 +26931,8 @@ fn tangent_side<'a>(
             ..t
         })
         .find(|t| {
-            (!matches!(part, Part::Cut) || one_depth(&sep.psi, p, t, band))
+            (!matches!(part, Part::Cut)
+                || corner_off(&sep.psi, p).is_some_and(|off| one_epsilon(off, t.depth, band)))
                 && parts([t.sine], &sep.psi, Some(extent), band)
                 && held_to_facts(of, sep, n, t, (extent, band))
         })
@@ -26991,8 +27008,9 @@ fn tangent_side<'a>(
 /// **The vertex may be two**, up to ε apart. `of`'s edge then starts up to
 /// that far on the wrong side of the surface, and rises across it. The depth of that
 /// is at most the distance, which is the shared point's own error and is held
-/// within ε beside the depth above, not summed with it (DESIGN
-/// `[topology.tiers]`; `crates/topo/README.md`, "The embedding question").
+/// within ε beside the depth above, not summed with it but in a cut corner's piece
+/// ([`one_epsilon`]; DESIGN `[topology.tiers]`; `crates/topo/README.md`, "The
+/// embedding question").
 ///
 /// **An edge along a part of the surface the face does not fill is asked
 /// too**, with a fact or without, of the piece on its way: there the two
@@ -27264,9 +27282,8 @@ fn rim_cylinder_read(
                 return false;
             };
             tangent_at(&psi, other, n, band).into_iter().any(|t| {
-                // One ε for the rim's place and the depth: see the doc.
                 t.side == flip(side)
-                    && zero_at(InjectiveRead::TangentDepth, off.abs() + t.depth, band)
+                    && one_epsilon(off, t.depth, band)
                     && parts([sine, t.sine], &psi, Some(extent), band)
                     && held_on(of, (sep, &psi, None), n, &t, (extent, band))
             })
@@ -28020,12 +28037,12 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 1. one face's carrier with the other presented ([`implicit_of`]). At a
 ///    vertex the pair shares alone, a side of the other tangent to the
 ///    carrier is read at order two, and held to tier 3's facts there
-///    ([`tangent_side`]). It is asked twice: to sign every piece of the other,
-///    first of all, and after 2, 3 and 5 to set aside the pieces it does read
-///    so, where each pair it leaves is parted by one of those. After that it is
-///    asked half by half of a plane face whose rim runs on through the vertex,
-///    each half its own edge's facts, a half it does not read parted by 2, 3 or
-///    5 ([`halves_part`]);
+///    ([`tangent_side`]). It is asked to sign every piece of the other, first of
+///    all; to set aside the pieces it does read so, each pair it leaves parted by
+///    2, 3 or 5 ([`part_or_stand_aside`]), of a corner cut in two
+///    ([`cut_apart`]) and, after 2, 3 and 5, of the faces as presented; and last
+///    half by half of a plane face whose rim runs on through the vertex, each half
+///    its own edge's facts ([`halves_part`]);
 /// 2. the planes through the shared cell ([`planes_through`]): through
 ///    straight shared edges, a conic one's own plane, or a vertex the pair
 ///    shares alone;
@@ -28053,7 +28070,7 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    against that cylinder by value ([`beyond_a_rim`]).
 ///
 /// Four more readings bring no separator of their own. They ask those of 2
-/// to 5 of a face presented another way:
+/// to 5, and the first of them 1 as well, of a face presented another way:
 /// - a corner at a vertex shared alone in pieces, before the faces are read
 ///   as stuck there ([`cut_apart`]);
 /// - a corner's curve over its other axis ([`across_the_line`]);
@@ -28066,7 +28083,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///
 /// At a vertex the two share alone a plane's corner of a straight angle or more
 /// is also read in the two pieces a ray cuts it into, each piece pair parted by
-/// 2, 3 or 5 ([`cut_apart`]): before a pair stuck there is refused.
+/// 2, 3 or 5 or a piece of it by 1 ([`cut_apart`]): before a pair stuck there is
+/// refused.
 ///
 /// Where none parts a pair at a vertex the two share alone, and a face
 /// collapses a side of its chart to it, all of [`first_order`] is read again
@@ -29888,9 +29906,9 @@ fn halves_part<'a>(
 /// depth its own concedes.
 ///
 /// The pieces of each face hold all of it in the cell: a presentation's, or a
-/// corner's cut in two ([`present_cut_corner`]). `x` and `y` are two faces and
-/// not two parts of one: each part lies on the other's carrier, off which
-/// nothing of it can be read.
+/// corner's cut in two ([`present_cut_corner`]). Of two parts of one face
+/// neither stands aside: each lies on the other's carrier, and leaves it across no
+/// side.
 ///
 /// A piece is read off the carrier only where some pair that holds it is not
 /// parted without, and once.
@@ -29952,25 +29970,18 @@ enum Cut {
 /// **A piece off the carrier is the body's tangency at one of the corner's two
 /// edges**: a line and an arc leave the vertex along one line, one each way, and
 /// the other face lies along the one. No plane parts that half, and the edge's
-/// own fact holds it off the carrier. The other half's edge has no fact, leaving
-/// outside the other face's corner, and a plane parts it.
+/// own fact holds it off the carrier. Where the other half's edge leaves outside the
+/// other face's corner it has no fact, and a plane parts it.
 ///
-/// **Why the fact holds for a half.** Tier 3 keeps it of an edge, the end it
-/// leaves by and the other face, or of two edges, and of no corner. A half is the
-/// quadrant between its own edge and the cut, and its reading is of the whole
-/// quadrant: decided off the carrier across that edge, and bending off it along
-/// it. What it is held to is each edge that leaves tangent to the carrier the way
-/// the half runs ([`Tangent::toward`]). The other edge leaves against it, so its
-/// fact is neither asked nor lent, and a half whose own edge has none is parted
-/// by a plane or not at all.
+/// **Why the fact holds for a half.** Tier 3 keeps it of an edge and the end it
+/// leaves by, and of no corner; and a half is held to the edges that leave the way
+/// it runs ([`held_to_facts`]). The cut's other edge leaves against it, so its fact
+/// is neither asked nor lent. Where the other face lies along both edges each half
+/// needs its own, and one half off the carrier says nothing of the other.
 ///
 /// **What the two halves say together.** Each holds the ray the corner is cut
 /// along, so no point of the face is left between them, and each is parted from
-/// all of the other face in the cell. The two edges' ends stand a gap apart, and
-/// one half's corner is moved back over it ([`cut_corner`]): the error of the cut
-/// is in how far that corner stands off the carrier, which counts with the depth
-/// in one ε ([`one_depth`]). A half parted by a plane concedes its corner to that
-/// plane as any corner does, and no point rests on both.
+/// all of the other face in the cell. What each concedes is [`one_epsilon`]'s.
 ///
 /// **What it does not read.** A curved half whose own edge is the tangent one:
 /// its quadrant leans past the edge's tangent to hold the edge ([`LEANS`]), so
@@ -30020,9 +30031,7 @@ fn cut_apart(
     let parted =
         |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
     let (qxs, qys) = (qx.pieces(), qy.pieces());
-    // Not between two parts of one face, which lie on each other's carrier.
-    let at = shared_node(x, y, near).zip(extent);
-    let apart = match at.filter(|_| x.face != y.face) {
+    let apart = match shared_node(x, y, near).zip(extent) {
         Some(at) => {
             let part = |cut: bool| if cut { Part::Cut } else { Part::Whole };
             let parts = [part(cx.is_ok()), part(cy.is_ok())];
@@ -54058,7 +54067,8 @@ mod presentation_rows {
     ///
     /// Red if a cut half is not asked of the carrier, is taken as off it with no
     /// fact, or is held to the other edge's; and if a half's two errors are each
-    /// held within ε alone.
+    /// held within ε alone. That one half does not answer for the other is
+    /// [`a_half_off_the_carrier_does_not_answer_for_the_other`]'s.
     #[test]
     fn a_line_and_an_arc_through_a_vertex_are_parted_in_the_half_over_each() {
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
@@ -54192,6 +54202,57 @@ mod presentation_rows {
                 let tilt = (2.0 * depth * zero / 0.2_f64).sqrt();
                 let got = read_moved(turn, lines, &[line], (small, off * zero, tilt));
                 assert_eq!(got, [one; 2], "{turn}°: off {off} ε, {depth} ε deep");
+            }
+        }
+    }
+
+    /// **One half off the carrier does not answer for the other** ([`cut_apart`]):
+    /// the face outside the unit circle above vertex 1 and right of the line
+    /// `x = 1` below it, against a wall on a circle tangent there, standing on its
+    /// plane on both sides of the vertex, both edges' true facts kept. The wall's
+    /// cylinder leaves the line's half alone, whose fact holds it off, and on a
+    /// circle wider than the unit one it runs through the arc's half. On one
+    /// narrower it leaves both alone, and the arc's half, a quadrant that leans, is
+    /// not read. None is certified, either face first. Red if a half set aside
+    /// certifies the pair.
+    #[test]
+    fn a_half_off_the_carrier_does_not_answer_for_the_other() {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let local = both_arcs();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let down = chord_segment(at_1, at_1 + v3([0.0, -1.0, 0.0])).0;
+        let fact = |of: u64, outward: bool| KeptAlong {
+            edge: edge(of),
+            end: End::Start,
+            face: face(2),
+            outward,
+        };
+        for turn in [0.0_f64, 30.0, 90.0, 200.0] {
+            let (sin, cos) = turn.to_radians().sin_cos();
+            // Whether the unit arc bends out of the wall's cylinder.
+            for (r, arc_out) in [(3.0, false), (1.2, false), (0.33, true)] {
+                let frame = geom::Frame::new(origin(), v3([0.0, 0.0, 1.0]), v3([cos, sin, 0.0]));
+                let outer = halves(false, 11, Some((down.clone(), 1.0)));
+                let outer = outer.with_vertex_runs(&[vertex(1)]);
+                let outer = (
+                    Surface::Plane { frame },
+                    along_at_1(outer, &[fact(11, true), fact(10, arc_out)]),
+                );
+                let wall = wall_on_the_rim(r, true);
+                let about = |c: f64| (c - 0.005, c + 0.005);
+                let (x, y) = (
+                    cell_keyed(1, &outer, &local, about(cos), about(-sin)),
+                    cell_keyed(2, &wall, &local, (-0.004, 0.004), (0.0, 0.004)),
+                );
+                for (a, b) in [(&x, &y), (&y, &x)] {
+                    let got = certify_pair(a, b, &near, band());
+                    let certified = matches!(got, Outcome::Certified { .. });
+                    assert!(!certified, "{turn}°, a wall of radius {r}: {got:?}");
+                }
             }
         }
     }
