@@ -759,7 +759,7 @@ impl SolidJoin {
         plan: &JoinPlan,
         curve: &SegmentCurve<T>,
         segment: Option<EdgeKey>,
-        later: &[StillToJoin<T>],
+        later: &StillToJoin<'_, T>,
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, BooleanError> {
         let reordered;
@@ -786,27 +786,89 @@ impl SolidJoin {
     }
 }
 
-/// **Each of `segments` as ring re-homing reads it** ([`StillToJoin`]), given
-/// by its two halves and whether it is a section of two planes.
-fn still_to_join<T: Decide>(
-    body: &Body<T>,
-    segments: impl Iterator<Item = ([HalfEdgeKey; 2], bool)>,
-) -> Result<Vec<StillToJoin<T>>, BooleanError> {
-    let at = |he| {
-        body.half_edge_start_point(he)
-            .ok_or(BooleanError::JoinDesync {
-                what: "a half still to be joined has no start",
-            })
+/// The section's direction at each of `seg`'s two sites, toward the other: the
+/// germ the matched half faces, on the solid `on`, in the records `open`.
+fn germs_leave<T: Decide>(
+    open: &[OpenRecord<T>],
+    seg: &SectionSegment<T>,
+    on: Operand,
+) -> Leave<T> {
+    let at = |(r, slot): (usize, usize)| {
+        let g = match on {
+            Operand::A => open[r].a[slot].0,
+            Operand::B => open[r].b[slot].0,
+        };
+        (g.he, g.dir)
     };
-    segments
-        .map(|(halves @ [x, y], straight)| {
-            let middle = match straight {
-                true => Some(at(x)?.mid(at(y)?)),
-                false => None,
-            };
-            Ok(StillToJoin { halves, middle })
-        })
-        .collect()
+    Leave {
+        at: seg.ends.map(at),
+        datum: Datum::Germ,
+    }
+}
+
+/// **A point inside `seg`, a segment not yet joined, on the solid `on`**
+/// ([`StillToJoin::inside`]), whose body is `own` and the partner's `other`. The
+/// one door for every kind of segment:
+///
+/// - along a carried component, its arc between the two sites
+///   ([`crate::chord_join::point_inside`]);
+/// - along an edge of either solid, that edge, which it is from end to end
+///   ([`GermLocus::Edge`]);
+/// - a section of two planes, the chord.
+///
+/// `None` for a carried component that does not seat, which its own join
+/// refuses, and for a section inside a face of each solid that the join reads
+/// off the pair's kinds ([`KindArm`]): of a plane and a cone within the band of
+/// the plane through its apex ([`held_off_the_value`]), or of two cones through
+/// one apex. *Not yet* read:
+/// `work/boxfinish/a-cone-section-off-its-value-has-no-point-to-place-a-ring-by.md`.
+///
+/// # Errors
+///
+/// As the arc is read.
+fn point_to_come<T: Decide + crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    (on, own, other): (Operand, &Body<T>, &Body<T>),
+    (seg, pair, leave): (&SectionSegment<T>, &SegmentPair<T>, Leave<T>),
+    seats: &Seats<T>,
+    band: Band,
+) -> Result<Option<Point3<T>>, JoinError> {
+    use crate::chord_join::{inside_chord, inside_span, point_inside};
+    let germ = &seg.germ;
+    let (a, b) = match on {
+        Operand::A => (own, other),
+        Operand::B => (other, own),
+    };
+    let halves = leave.at.map(|(he, _)| he);
+    if let Some(k) = pair.carried {
+        let (a, b) = ((a, germ.a_face), (b, germ.b_face));
+        let seated = seats
+            .get(&(pair.a.0, pair.b.0, k))
+            .and_then(|&at| sections.seated(a, b, k, at));
+        let (Some(Ok(section)), Some(Ok(component))) = (sections.carried(a, b), seated) else {
+            return Ok(None);
+        };
+        let carried = (component, section.nodes(), section.lever());
+        return point_inside(own, band, halves, carried, leave).map(Some);
+    }
+    let along = match (germ.a_locus.edge(), germ.b_locus.edge()) {
+        (Some(edge), _) => Some((a, edge)),
+        (None, Some(edge)) => Some((b, edge)),
+        (None, None) => None,
+    };
+    if let Some((body, edge)) = along {
+        let curve = body.edge(edge).and_then(crate::live::EdgeView::certified);
+        return Ok(curve.map(|curve| curve.carrier().eval(inside_span(curve.params()))));
+    }
+    if !matches!(pair.arm, Some(KindArm::Planar)) {
+        return Ok(None);
+    }
+    let at = |he| {
+        let record = crate::Unresolved::Record(crate::EntityId::HalfEdge(he));
+        own.half_edge_start_point(he)
+            .ok_or(JoinError::Corrupt(record))
+    };
+    Ok(Some(inside_chord((at(halves[0])?, at(halves[1])?))))
 }
 
 /// Whether the two halves of each of `later` lie in one face of `body`, as
@@ -815,12 +877,12 @@ fn still_to_join<T: Decide>(
 fn sharing_a_face<T: Decide>(
     joiner: &ChordJoiner,
     body: &Body<T>,
-    later: &[StillToJoin<T>],
+    later: &StillToJoin<'_, T>,
 ) -> Result<Vec<bool>, BooleanError> {
     later
+        .halves
         .iter()
-        .map(|segment| {
-            let [x, y] = segment.halves;
+        .map(|&[x, y]| {
             Ok(he_face(body, x)? == he_face(body, y)?
                 || joiner.is_pending(body, x)?
                 || joiner.is_pending(body, y)?)
@@ -1558,11 +1620,6 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|seg| SegmentPair::read(red, seg, band))
         .collect::<Result<Vec<_>, BooleanError>>()?;
     let seats = carried_seats(red, &open_records(red)?, &segments, &pairs, band)?;
-    // Whether each segment runs straight, a section of two planes.
-    let straight: Vec<bool> = pairs
-        .iter()
-        .map(|pair| matches!(pair.arm, Some(KindArm::Planar)))
-        .collect();
     let mut sa = SolidJoin::new(red, Operand::A, band);
     let mut sb = SolidJoin::new(red, Operand::B, band);
     let mut completed: Vec<UnresolvedPair> = Vec::new();
@@ -1582,7 +1639,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         }
     }
 
-    for (at, (seg, pair)) in segments.iter().zip(pairs).enumerate() {
+    for (at, (seg, pair)) in segments.iter().zip(&pairs).enumerate() {
         let [(entry, entry_slot), (cand, cand_slot)] = seg.ends;
         let (ea, ra) = (open[entry].a[entry_slot].0.he, open[cand].a[cand_slot].0.he);
         let (eb, rb) = (open[entry].b[entry_slot].0.he, open[cand].b[cand_slot].0.he);
@@ -1611,12 +1668,12 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // edge of one solid in a curved face of the other, and the rest
         // refuse typed citing their C5 routing (per-arm, C12.1).
         let germ = seg.germ;
-        let SegmentPair {
-            a: (ka, ga),
-            b: (kb, gb),
+        let &SegmentPair {
+            a: (ka, ref ga),
+            b: (kb, ref gb),
             arm,
             carried,
-            site_loop,
+            ref site_loop,
         } = pair;
         // The germ faces' SURFACES, deliberately unoriented (S10): what
         // the curved lanes below take from a plane germ is a point and
@@ -1644,7 +1701,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // conic's point half a period on from the site's foot, its
         // antipode through the conic's centre (a circle's or an ellipse's
         // parameter is an angle, and half a turn of it is that point).
-        let antipode = if let Some(edge) = &site_loop {
+        let antipode = if let Some(edge) = site_loop {
             let p = germ_site(red, &germ)?;
             let reading = (&red.sections, &red.a, &red.b);
             // question-mark: not-a-search — the segment's own germ's foot, read once per operation.
@@ -1720,8 +1777,8 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 return Err(no_arm());
             };
             let holder = match along.on {
-                Operand::A => &gb,
-                Operand::B => &ga,
+                Operand::A => gb,
+                Operand::B => ga,
             };
             let Some(conic) = along.carrier.conic() else {
                 return Err(no_arm());
@@ -1750,11 +1807,11 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             };
             Some(match arm {
                 KindArm::Planar => GermLane::Planar,
-                KindArm::PlaneWall => GermLane::PlaneWall(plane_of(&ga)?),
-                KindArm::WallPlane => GermLane::WallPlane(plane_of(&gb)?),
+                KindArm::PlaneWall => GermLane::PlaneWall(plane_of(ga)?),
+                KindArm::WallPlane => GermLane::WallPlane(plane_of(gb)?),
                 KindArm::Apex => GermLane::Rulings(cone_apex_plane(
-                    (germ.a_face, &ga),
-                    (germ.b_face, &gb),
+                    (germ.a_face, ga),
+                    (germ.b_face, gb),
                     germ.dir,
                     germ_reach(&red.a)?,
                     band,
@@ -1799,23 +1856,10 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             band,
         )?;
         let (a_halves, b_halves) = (a_lane.curve_order((ea, ra)), b_lane.curve_order((eb, rb)));
-        // The section's direction at each site, toward the other: the
-        // germ the matched half faces, per operand.
-        let germ_at = |on_a: bool| {
-            let at = |(r, slot): (usize, usize)| {
-                let g = if on_a {
-                    open[r].a[slot].0
-                } else {
-                    open[r].b[slot].0
-                };
-                (g.he, g.dir)
-            };
-            Leave {
-                at: [at(seg.ends[0]), at(seg.ends[1])],
-                datum: Datum::Germ,
-            }
-        };
-        let (leave_a, leave_b) = (germ_at(true), germ_at(false));
+        let (leave_a, leave_b) = (
+            germs_leave(&open, seg, Operand::A),
+            germs_leave(&open, seg, Operand::B),
+        );
         // A chord's datum is looked up by the half it starts at
         // (`Leave::from`), so the two halves each curve is minted
         // between must be the matched germs' own: `choose_roles` orders
@@ -1890,7 +1934,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     sa.bool_planar_curve(
                         &mut red.a,
                         &plan_a,
-                        (gb.clone(), cone_window(&red.b, germ.b_face, &gb, band)),
+                        (gb.clone(), cone_window(&red.b, germ.b_face, gb, band)),
                         germ.b_face,
                         leave_a,
                     )?
@@ -1914,7 +1958,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 let curve_b = if along_line(Operand::A) {
                     sb.curve(&mut red.b, &plan_b, JoinLane::Planar, leave_b)?
                 } else {
-                    let window = cone_window(&red.a, germ.a_face, &ga, band);
+                    let window = cone_window(&red.a, germ.a_face, ga, band);
                     sb.bool_planar_curve(
                         &mut red.b,
                         &plan_b,
@@ -1973,22 +2017,28 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             band,
         )?;
         // Each segment still to be joined, on each solid.
-        let later = |on: Operand| {
-            let open = &open;
-            let still = segments.iter().zip(&straight).skip(at + 1);
-            still.map(move |(s, &straight)| {
-                let halves = s.ends.map(|(r, slot)| match on {
-                    Operand::A => open[r].a[slot].0.he,
-                    Operand::B => open[r].b[slot].0.he,
-                });
-                (halves, straight)
-            })
+        let (coming, their_pairs) = (&segments[at + 1..], &pairs[at + 1..]);
+        let halves_on = |on| -> Vec<_> {
+            let leave = |s| germs_leave(&open, s, on);
+            coming
+                .iter()
+                .map(|s| leave(s).at.map(|(he, _)| he))
+                .collect()
         };
-        let (later_a, later_b) = (
-            still_to_join(&red.a, later(Operand::A))?,
-            still_to_join(&red.b, later(Operand::B))?,
-        );
-        let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, &later_a, tol)?;
+        let (sections, seated_at) = (&red.sections, &seats);
+        let inside = |on, own: &Body<T>, other: &Body<T>, i: usize| {
+            let (s, pair) = (&coming[i], &their_pairs[i]);
+            let segment = (s, pair, germs_leave(&open, s, on));
+            point_to_come(sections, (on, own, other), segment, seated_at, band)
+        };
+        let minted = {
+            let other = &red.b;
+            let later = StillToJoin {
+                halves: &halves_on(Operand::A),
+                inside: &|own, i| inside(Operand::A, own, other, i),
+            };
+            sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, &later, tol)?
+        };
         // B's chords are copies of A's first on the same section: the
         // edge door reads its certificate's locus where it covers a
         // chord of B's (`Body::certify_edge_spec`).
@@ -1999,7 +2049,14 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         {
             curve_b.keep(geom_brep::Kept::of_edge(curve));
         }
-        sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, &later_b, tol)?;
+        {
+            let other = &red.a;
+            let later = StillToJoin {
+                halves: &halves_on(Operand::B),
+                inside: &|own, i| inside(Operand::B, own, other, i),
+            };
+            sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, &later, tol)?;
+        }
         for (r, slot) in seg.ends {
             open[r].a[slot].1 = true;
             open[r].b[slot].1 = true;
@@ -3477,6 +3534,17 @@ fn germ_section<'r, T: crate::props::AtRestPolicy>(
     }
 }
 
+/// The seat parameters of [`carried_seats`], by the pair's surfaces and the
+/// component.
+type Seats<T> = BTreeMap<
+    (
+        crate::geometry::SurfaceKey,
+        crate::geometry::SurfaceKey,
+        usize,
+    ),
+    T,
+>;
+
 /// **Each carried component's seat**, by the pair's surfaces and the
 /// component: the least foot parameter of any site on it, a site at a
 /// node standing at the arc's end there, every site being an end of a
@@ -3495,17 +3563,7 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
     segments: &[SectionSegment<T>],
     pairs: &[SegmentPair<T>],
     band: Band,
-) -> Result<
-    BTreeMap<
-        (
-            crate::geometry::SurfaceKey,
-            crate::geometry::SurfaceKey,
-            usize,
-        ),
-        T,
-    >,
-    BooleanError,
-> {
+) -> Result<Seats<T>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let mut seats = BTreeMap::new();
     for (seg, pair) in segments.iter().zip(pairs) {
@@ -8068,7 +8126,7 @@ mod folded_run_rows {
     };
     use super::{
         Extent, Loose, RingClosure, RoleLane, Twins, choose_roles, keeps_together, on_one_segment,
-        over, ring_order, sharing_a_face, still_to_join,
+        over, ring_order, sharing_a_face,
     };
     use crate::chord_join::{ChordJoiner, SegmentCurve};
     use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -8407,11 +8465,10 @@ mod folded_run_rows {
             .map(|(he, _)| he)
             .find(|&he| body.face_of_half_edge(he) != Some(on.face))
             .unwrap();
-        let still = |halves| crate::chord_join::StillToJoin {
-            halves,
-            middle: None,
+        let later = crate::chord_join::StillToJoin {
+            halves: &[[inside, held], [inside, elsewhere]],
+            ..crate::chord_join::StillToJoin::none()
         };
-        let later = [[inside, held], [inside, elsewhere]].map(still);
         let shared = sharing_a_face(&joiner, body, &later).unwrap();
         assert_eq!(shared, [true, false]);
         keeps_together(&shared, &shared).unwrap();
@@ -8420,23 +8477,6 @@ mod folded_run_rows {
             matches!(parted, Err(BooleanError::JoinDesync { what }) if what.contains("two faces")),
             "{parted:?}"
         );
-    }
-
-    /// **A segment still to be joined states its middle only where it is known
-    /// to be straight** ([`still_to_join`]): the middle of the chord between
-    /// two sites is no point of an arc, and may be on the other side of a run.
-    #[test]
-    fn a_segment_still_to_be_joined_states_the_middle_of_a_straight_one_alone() {
-        let (on, halves) = chain(&[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]);
-        let ends = [halves[0], halves[2]];
-        let segments = [(ends, true), (ends, false)].into_iter();
-        let later = still_to_join(&on.red.a, segments).unwrap();
-        let middles: Vec<_> = later
-            .iter()
-            .map(|segment| segment.middle.map(|p| p.to_array()))
-            .collect();
-        let middle = at(1.0, 1.0).mid(at(2.0, 2.0));
-        assert_eq!(middles, [Some(middle.to_array()), None]);
     }
 
     /// Whether `r` is the refusal of a planar run whose turn is not read
@@ -9460,7 +9500,17 @@ mod folded_run_rows {
             .unwrap();
         let spec = curve.spec().unwrap();
         let minted = spec.carrier.mid_point(spec.param_start, spec.param_end).z;
-        (turn, minted, joiner.join(body, &plan, &curve, &[], tol))
+        (
+            turn,
+            minted,
+            joiner.join(
+                body,
+                &plan,
+                &curve,
+                &crate::chord_join::StillToJoin::none(),
+                tol,
+            ),
+        )
     }
 
     /// **A wall's folded run builds along its ruling or refuses at its
@@ -9546,7 +9596,13 @@ mod folded_run_rows {
                 let mid = s.carrier.mid_point(s.param_start, s.param_end);
                 (mid.x - on.0).hypot(mid.y - on.1)
             });
-            let joined = joiner.join(body, &plan, &curve, &[], Tol::witness());
+            let joined = joiner.join(
+                body,
+                &plan,
+                &curve,
+                &crate::chord_join::StillToJoin::none(),
+                Tol::witness(),
+            );
             if builds {
                 assert!(joined.is_ok(), "{label}: {joined:?}");
                 assert!(astray <= eps, "{label}: the chord is {astray} off");

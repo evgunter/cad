@@ -47,3 +47,13 @@ lines.
 touches its outline: at the vertex where both have one, and at one put into
 the outer edge where it has none. The volumes are 41.75 and 48.25.
 
+**More of them, of plugs with curved sides.** `arcplug` 59 is the least of the generator's documents 0 to 299
+(`crates/sweep/examples/ring_hunt.rs` on `review/ring-goes-with-its-partner`) that refused `RingHomingAmbiguous` and
+refuse as here now that a segment on an arc places its ring. By operation, L the lump and P the plate:
+
+| documents | refuse as here |
+|---|---|
+| 59, 86, 128, 161, 261 | L ∪ P, either way round (they stand on it) |
+| 48, 64, 124, 132, 136, 139, 276 | P ∖ L (they are flush with its top) |
+
+And a round plug of four arcs that touches all four sides of a square hole, stood on a plate: the same.

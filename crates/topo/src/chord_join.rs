@@ -3872,6 +3872,237 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
     geom_brep::SiteRefusal,
 >;
 
+/// The arc of a carried component that a chord takes ([`carried_arc`]), by its
+/// ends' parameters on the component's carrier.
+struct CarriedArc<T> {
+    /// Whether the chord runs as the carrier does.
+    up: bool,
+    from: T,
+    to: T,
+}
+
+/// **The arc of the seated `component` from the site at `p1` to the one at
+/// `p2`**, leaving `p1` as `leave` says: what [`carried_chord_spec`] mints a
+/// chord on, and what a segment not yet joined is read on ([`point_inside`]).
+/// `nodes` are the section's, and `lever` its scale.
+fn carried_arc<T: geom::StoresFoot>(
+    face: FaceKey,
+    band: Band,
+    (component, nodes, lever): (
+        &geom_brep::CarriedComponent<T>,
+        &[geom_brep::SectionNode<T>],
+        geom_core::Lever<T>,
+    ),
+    (p1, p2): (Point3<T>, Point3<T>),
+    leave: Departure<T>,
+) -> Result<CarriedArc<T>, JoinError> {
+    let invariant = |what| JoinError::SectionInvariant { face, what };
+    let escalated = |diag| JoinError::Escalated { face, diag };
+    let carrier = component.carrier();
+    let (lo, hi) = component.span();
+    // A closed form's parameter is an angle: a foot on a closed one is
+    // read in the turn its seat starts, `[lo, hi)`, as an open arc's is
+    // read in the turn its span starts (`CarriedComponent::reads`). That
+    // no chord on a closed loop crosses the seat rests on the seat being
+    // one of the loop's sites, the least foot of any (`boolean::join`'s
+    // `carried_seats`), not on anything read here: the forward reading
+    // below refuses a chord that would cross it.
+    let turn = carrier.period().filter(|_| component.closed());
+    // Whether a site's place is the seat's: the travel between them, the
+    // shorter way round, metered by the carrier's speed at the seat. It is
+    // read between two places on the carrier, and not from the site's
+    // point, which can stand off its own foot by up to the component's pad.
+    // A point past the band from its foot is refused at the edge's
+    // description, whose certificate checks each end
+    // (`geom_brep::CertCheck::EndpointEnd`).
+    let seat_speed = carrier.deriv(lo).norm();
+    let at_seat = |place: &geom_brep::ArcPlace<T>| -> Result<bool, JoinError> {
+        match *place {
+            geom_brep::ArcPlace::At(t) if component.closed() => {
+                let travel = Margin::metered((t - lo).min(hi - t), InfSpeed::new(seat_speed));
+                Ok(decide(ChordJoinRead::CarriedAtSeat, travel, band)
+                    .map_err(|e| escalated(e.erased()))?
+                    == Sign::Zero)
+            }
+            _ => Ok(false),
+        }
+    };
+    // The section's reading of a site, asked of this component: at a
+    // node, its arc's end there, which fixes the way it leaves; off every
+    // node, its foot.
+    let place =
+        |p: Point3<T>, ray: NodeRayOf<'_, T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
+            match component.place_leaving(nodes, p, ray, band) {
+                Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
+                    Some(turn) => turn.at_or_above(t, lo),
+                    None => t,
+                })),
+                Ok(end) => Ok(end),
+                Err(refused) => Err((face, refused).into()),
+            }
+        };
+    if leave.datum != Datum::Germ {
+        return Err(invariant(
+            "a carried chord's departure is not a germ's direction",
+        ));
+    }
+    // At a node the chord leaves from the arc's end it leaves along,
+    // which an arc with both ends there names by its ray.
+    let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
+        geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => Ok(node
+            .ray_running(leave.dir, lever.projected(), band)?
+            .map(|j| geom_brep::SectionNode::<T>::RAYS[j])),
+        _ => Ok(None),
+    };
+    let left = place(p1, &leaving)?;
+    let seat1 = at_seat(&left)?;
+    let (from, at_end) = match left {
+        geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
+        geom_brep::ArcPlace::At(_) if seat1 => (lo, None),
+        geom_brep::ArcPlace::At(t) => (t, None),
+    };
+    let tangent = carrier.deriv(from);
+    let up = match at_end {
+        Some(up) => up,
+        None => {
+            let tangent = tangent.map(Real::without_tangent);
+            let along = leave.dir.dot(tangent) / tangent.norm();
+            match decide(
+                ChordJoinRead::CarriedLeave,
+                Margin::levered(along, lever.projected()),
+                band,
+            )
+            .map_err(|e| escalated(e.erased()))?
+            {
+                Sign::Positive => true,
+                Sign::Negative => false,
+                Sign::Zero => {
+                    return Err(invariant(
+                        "the section's direction of departure handed to a chord end has no \
+                         component along the section there",
+                    ));
+                }
+            }
+        }
+    };
+    let (start, stop) = if up { (lo, hi) } else { (hi, lo) };
+    let t1 = if seat1 { start } else { from };
+    // At a node the chord arrives at the arc's end it does not leave
+    // from, which an arc with both ends there names by its ray.
+    let arriving = |n: usize, _: &geom_brep::SectionNode<T>| {
+        let geom_brep::ComponentShape::Open { ends } = component.shape else {
+            return Ok(None);
+        };
+        let far = if up { ends.nodes.end } else { ends.nodes.start };
+        Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
+    };
+    let arrived = place(p2, &arriving)?;
+    let t2 = if at_seat(&arrived)? {
+        stop
+    } else {
+        match arrived {
+            geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
+        }
+    };
+    // A site that stands on an end of the line, on one of the two sides of
+    // the wall's chart that the line runs between, is that end: a foot is
+    // read to rounding, and a rim a rounding short of the wall's corner is
+    // meshed as one that stops short of it.
+    let line_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
+        if component.chart_line().is_none() {
+            return Ok(t);
+        }
+        let off = Margin::norm3(p - carrier.eval(end));
+        let on = decide(ChordJoinRead::CarriedAtSeat, off, band);
+        Ok(match on.map_err(|e| escalated(e.erased()))? {
+            Sign::Zero => end,
+            Sign::Positive | Sign::Negative => t,
+        })
+    };
+    let (t1, t2) = (line_end(p1, t1, start)?, line_end(p2, t2, stop)?);
+    // The travel in parameter, metered by the carrier's speed at the
+    // chord's start. Only its sign is consumed, and the margin's sign is
+    // the travel's own (the speed is positive): the point speed sets only
+    // where the band's edge falls in parameter, so a speed off the
+    // carrier's elsewhere can move a travel near zero across the band's
+    // edge, a refusal or a chord a band long, and never turns a chord
+    // round.
+    let forward = if up { t2 - t1 } else { t1 - t2 };
+    if decide(
+        ChordJoinRead::CarriedForward,
+        Margin::metered(forward, InfSpeed::new(tangent.norm())),
+        band,
+    )
+    .map_err(|e| escalated(e.erased()))?
+        != Sign::Positive
+    {
+        return Err(invariant(
+            "a carried chord would cross its component's seat",
+        ));
+    }
+    Ok(CarriedArc {
+        up,
+        from: t1,
+        to: t2,
+    })
+}
+
+/// **Where in a segment not yet joined its side of a run is read**, as
+/// hundredths of its span: one of [`OFF_THE_MIDDLE`]. A segment may touch the
+/// run between its ends, and says nothing where it does. A drawn fit is
+/// symmetric, so that is its middle: the half of a round plug in a square hole
+/// touches a side there.
+// work-bound: unspendable — no loop: a share of a span, and any point off a touch says one side
+const INSIDE_A_SEGMENT: u32 = OFF_THE_MIDDLE[1];
+
+/// The parameter at [`INSIDE_A_SEGMENT`] of a span.
+pub(crate) fn inside_span<T: Real>((t0, t1): (T, T)) -> T {
+    T::station(t0, t1, INSIDE_A_SEGMENT, 100_u32)
+}
+
+/// The point at [`INSIDE_A_SEGMENT`] of a chord.
+pub(crate) fn inside_chord<T: Real>((p, q): (Point3<T>, Point3<T>)) -> Point3<T> {
+    p + (q - p) * inside_span((T::zero(), T::one()))
+}
+
+/// **A point inside a segment not yet joined that rides a carried component**,
+/// at [`INSIDE_A_SEGMENT`] of its arc's parameter from the first of its
+/// `halves`' sites. `component`, `nodes` and `lever` are as [`carried_arc`] takes
+/// them.
+///
+/// The arc is read by the door that its own join reads it by ([`carried_arc`]),
+/// and read again there, since that join picks the site its curve starts at and
+/// the face it is minted in from the body as it is then. It is one arc both
+/// times: of one component's carrier, between the same two sites, and of the two
+/// arcs between them the one that the germs name. Each reading decides which way
+/// the section leaves a site by the germ's direction there, a sign clear of the
+/// band, so neither can name the other arc at any member.
+///
+/// # Errors
+///
+/// As that door refuses.
+pub(crate) fn point_inside<T: geom::StoresFoot>(
+    body: &Body<T>,
+    band: Band,
+    halves: [HalfEdgeKey; 2],
+    (component, nodes, lever): (
+        &geom_brep::CarriedComponent<T>,
+        &[geom_brep::SectionNode<T>],
+        geom_core::Lever<T>,
+    ),
+    leave: Leave<T>,
+) -> Result<Point3<T>, JoinError> {
+    let face = he_face(body, halves[0])?;
+    let site = |he| {
+        let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
+        Ok::<_, JoinError>(body.resolve_vertex_point(half.start, Proven))
+    };
+    let ends = (site(halves[0])?, site(halves[1])?);
+    let leave = leave.from(halves[0], face)?;
+    let arc = carried_arc(face, band, (component, nodes, lever), ends, leave)?;
+    Ok(component.carrier().eval(inside_span((arc.from, arc.to))))
+}
+
 /// **A carried chord** ([`JoinLane::Carried`]): the arc of the
 /// component's carrier from `u1`'s site to `u2`'s, the way the section
 /// leaves `u1` (`ChordJoinRead::CarriedLeave`, levered at the section's scale),
@@ -3930,122 +4161,27 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     leave: Departure<T>,
 ) -> Result<SectionChord<T>, JoinError> {
     let invariant = |what| JoinError::SectionInvariant { face, what };
-    let escalated = |diag| JoinError::Escalated { face, diag };
     let own = body
         .get_face(face)
         .ok_or_else(|| corrupt_face(face))?
         .surface;
     let component = &ctx.component;
     let carrier = component.carrier();
-    let (lo, hi) = component.span();
-    // A closed form's parameter is an angle: a foot on a closed one is
-    // read in the turn its seat starts, `[lo, hi)`, as an open arc's is
-    // read in the turn its span starts (`CarriedComponent::reads`). That
-    // no chord on a closed loop crosses the seat rests on the seat being
-    // one of the loop's sites, the least foot of any (`boolean::join`'s
-    // `carried_seats`), not on anything read here: the forward reading
-    // below refuses a chord that would cross it.
-    let turn = carrier.period().filter(|_| component.closed());
-    // Whether a site's place is the seat's: the travel between them, the
-    // shorter way round, metered by the carrier's speed at the seat. It is
-    // read between two places on the carrier, and not from the site's
-    // point, which can stand off its own foot by up to the component's pad.
-    // A point past the band from its foot is refused at the edge's
-    // description, whose certificate checks each end
-    // (`geom_brep::CertCheck::EndpointEnd`).
-    let seat_speed = carrier.deriv(lo).norm();
-    let at_seat = |place: &geom_brep::ArcPlace<T>| -> Result<bool, JoinError> {
-        match *place {
-            geom_brep::ArcPlace::At(t) if component.closed() => {
-                let travel = Margin::metered((t - lo).min(hi - t), InfSpeed::new(seat_speed));
-                Ok(decide(ChordJoinRead::CarriedAtSeat, travel, band)
-                    .map_err(|e| escalated(e.erased()))?
-                    == Sign::Zero)
-            }
-            _ => Ok(false),
-        }
-    };
-    // The section's reading of a site, asked of this component: at a
-    // node, its arc's end there, which fixes the way it leaves; off every
-    // node, its foot.
-    let place =
-        |p: Point3<T>, ray: NodeRayOf<'_, T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
-            match component.place_leaving(&ctx.nodes, p, ray, band) {
-                Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
-                    Some(turn) => turn.at_or_above(t, lo),
-                    None => t,
-                })),
-                Ok(end) => Ok(end),
-                Err(refused) => Err((face, refused).into()),
-            }
-        };
-    if leave.datum != Datum::Germ {
-        return Err(invariant(
-            "a carried chord's departure is not a germ's direction",
-        ));
-    }
     let (p1, p2) = (
         body.resolve_vertex_point(u1, Proven),
         body.resolve_vertex_point(u2, Proven),
     );
-    // At a node the chord leaves from the arc's end it leaves along,
-    // which an arc with both ends there names by its ray.
-    let leaving = |n: usize, node: &geom_brep::SectionNode<T>| match component.shape {
-        geom_brep::ComponentShape::Open { ends } if ends.nodes.nodes() == [Some(n); 2] => Ok(node
-            .ray_running(leave.dir, ctx.lever.projected(), band)?
-            .map(|j| geom_brep::SectionNode::<T>::RAYS[j])),
-        _ => Ok(None),
-    };
-    let left = place(p1, &leaving)?;
-    let seat1 = at_seat(&left)?;
-    let (from, at_end) = match left {
-        geom_brep::ArcPlace::AtEnd { t, end } => (t, Some(end == geom_brep::SpanEnd::Start)),
-        geom_brep::ArcPlace::At(_) if seat1 => (lo, None),
-        geom_brep::ArcPlace::At(t) => (t, None),
-    };
-    let tangent = carrier.deriv(from);
-    let up = match at_end {
-        Some(up) => up,
-        None => {
-            let tangent = tangent.map(Real::without_tangent);
-            let along = leave.dir.dot(tangent) / tangent.norm();
-            match decide(
-                ChordJoinRead::CarriedLeave,
-                Margin::levered(along, ctx.lever.projected()),
-                band,
-            )
-            .map_err(|e| escalated(e.erased()))?
-            {
-                Sign::Positive => true,
-                Sign::Negative => false,
-                Sign::Zero => {
-                    return Err(invariant(
-                        "the section's direction of departure handed to a chord end has no \
-                         component along the section there",
-                    ));
-                }
-            }
-        }
-    };
-    let (start, stop) = if up { (lo, hi) } else { (hi, lo) };
-    let t1 = if seat1 { start } else { from };
-    // At a node the chord arrives at the arc's end it does not leave
-    // from, which an arc with both ends there names by its ray.
-    let arriving = |n: usize, _: &geom_brep::SectionNode<T>| {
-        let geom_brep::ComponentShape::Open { ends } = component.shape else {
-            return Ok(None);
-        };
-        let far = if up { ends.nodes.end } else { ends.nodes.start };
-        Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
-    };
-    let arrived = place(p2, &arriving)?;
-    let t2 = if at_seat(&arrived)? {
-        stop
-    } else {
-        match arrived {
-            geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
-        }
-    };
+    let CarriedArc {
+        up,
+        from: t1,
+        to: t2,
+    } = carried_arc(
+        face,
+        band,
+        (component, &ctx.nodes, ctx.lever),
+        (p1, p2),
+        leave,
+    )?;
     let undescribed = |_| invariant("a carried chord's surface is not described");
     let mine = body.get_surface(own).map_err(undescribed)?;
     let theirs = ctx.partner.described().map_err(undescribed)?;
@@ -4064,42 +4200,6 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             Ok((on_own, fixed, T::from_f64(at)))
         })
         .transpose()?;
-    // A site that stands on an end of the line, on one of the two sides of
-    // the wall's chart that the line runs between, is that end: a foot is
-    // read to rounding, and a rim a rounding short of the wall's corner is
-    // meshed as one that stops short of it.
-    let line_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
-        if line.is_none() {
-            return Ok(t);
-        }
-        let off = Margin::norm3(p - carrier.eval(end));
-        let on = decide(ChordJoinRead::CarriedAtSeat, off, band);
-        Ok(match on.map_err(|e| escalated(e.erased()))? {
-            Sign::Zero => end,
-            Sign::Positive | Sign::Negative => t,
-        })
-    };
-    let (t1, t2) = (line_end(p1, t1, start)?, line_end(p2, t2, stop)?);
-    // The travel in parameter, metered by the carrier's speed at the
-    // chord's start. Only its sign is consumed, and the margin's sign is
-    // the travel's own (the speed is positive): the point speed sets only
-    // where the band's edge falls in parameter, so a speed off the
-    // carrier's elsewhere can move a travel near zero across the band's
-    // edge, a refusal or a chord a band long, and never turns a chord
-    // round.
-    let forward = if up { t2 - t1 } else { t1 - t2 };
-    if decide(
-        ChordJoinRead::CarriedForward,
-        Margin::metered(forward, InfSpeed::new(tangent.norm())),
-        band,
-    )
-    .map_err(|e| escalated(e.erased()))?
-        != Sign::Positive
-    {
-        return Err(invariant(
-            "a carried chord would cross its component's seat",
-        ));
-    }
     let span = if up { (t1, t2) } else { (t2, t1) };
     let (forward, span) = match &**carrier {
         geom::Curve3::Nurbs(net) if component.is_exact() => {
@@ -7008,7 +7108,7 @@ impl ChordJoiner {
         body: &mut Body<T>,
         plan: &JoinPlan,
         curve: &SegmentCurve<T>,
-        later: &[StillToJoin<T>],
+        later: &StillToJoin<'_, T>,
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, JoinError> {
         if let Some(ring) = lone_ring(body, plan.halves, plan.closed)? {
@@ -7194,7 +7294,7 @@ impl ChordJoiner {
         oldf: FaceKey,
         piece: WalledOff,
         kept: EdgeKey,
-        later: &[StillToJoin<T>],
+        later: &StillToJoin<'_, T>,
         tol: Tol,
     ) -> Result<(), JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face: oldf, what };
@@ -7281,7 +7381,7 @@ impl ChordJoiner {
         plan: &JoinPlan,
         (ring, kind): (LoopKey, LoneRing),
         curve: &SegmentCurve<T>,
-        later: &[StillToJoin<T>],
+        later: &StillToJoin<'_, T>,
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, JoinError> {
         let oldf = plan.face;
@@ -7390,12 +7490,22 @@ impl ChordJoiner {
     /// still to be joined connect is on one side of the run. One ring of it
     /// that a point places, or one end on the outline of either piece, speaks
     /// for the rest. Where nothing in it is placed, every site of its polygon
-    /// is on the run, and the middles of its segments say the side: the run
-    /// goes round one side of the whole polygon. A ring that none of this
-    /// places refuses: whatever it will be joined to has been asked. A
-    /// segment on a conic has no middle before its chord is minted, so a
-    /// polygon of those alone is so placed by nothing
-    /// (`work/boxfinish/a-polygon-of-curved-segments-with-every-site-on-a-run-is-placed-by-nothing.md`).
+    /// is on the run, and a point inside each of its segments says the side: the
+    /// run goes round one side of the whole polygon. A ring that none of this
+    /// places refuses: whatever it will be joined to has been asked.
+    ///
+    /// **One point of a segment speaks for all of it**, on an arc as on a
+    /// chord, since it crosses the run nowhere between its ends. The run's
+    /// edges are the face's own and the chords already joined. A segment that
+    /// crossed one of the face's own would have a site there. A chord already
+    /// joined and this segment lie both in the face and on the other solid's
+    /// boundary: in two faces of that, they meet on its edge, where the edge
+    /// pierces this face, a site again; and in one face of it, both are arcs of
+    /// one section, which cross at a node of it alone, a site as well.
+    /// It may touch the run, and that changes no side. A point that is the touch
+    /// says nothing, as a site on the run says nothing: the polygon's other
+    /// segments speak, and where none does, the ring refuses. So the point is
+    /// off the middle, where a drawn fit touches ([`INSIDE_A_SEGMENT`]).
     ///
     /// **On a curved face the point-in-face door is asked where the paths do
     /// not decide** ([`ring_in_run`]): where none says anything, and where one
@@ -7424,7 +7534,7 @@ impl ChordJoiner {
         body: &mut Body<T>,
         (oldf, remainder): (FaceKey, LoopKey),
         newf: FaceKey,
-        later: &[StillToJoin<T>],
+        later: &StillToJoin<'_, T>,
         tol: Tol,
     ) -> Result<(), JoinError> {
         self.settle_ties(body, (oldf, newf))?;
@@ -7474,7 +7584,7 @@ impl ChordJoiner {
             what: RING_CROSSED,
         };
         let waits = |ring| self.pending.contains_key(ring);
-        for together in Together::of(body, &rings, (oldf, newf), &homes, waits, later)? {
+        for together in Together::of(body, &rings, (oldf, newf), &homes, waits, later.halves)? {
             let ambiguous = JoinError::RingHomingAmbiguous {
                 ring: together.rings[0],
             };
@@ -7488,7 +7598,10 @@ impl ChordJoiner {
                 }
                 (false, false, None) => return Err(ambiguous),
                 (false, false, Some(plane)) => {
-                    let middles = together.middles;
+                    let inside = (together.segments.iter())
+                        .map(|&at| (later.inside)(body, at))
+                        .filter_map(Result::transpose)
+                        .collect::<Result<Vec<_>, _>>()?;
                     let margin = |e: &PointInLoopError| match e.refusal() {
                         Ok(Refusal::Margin(diag)) => Some(diag),
                         _ => None,
@@ -7496,7 +7609,7 @@ impl ChordJoiner {
                     let place = side_of_run(body, run, plane, self.band);
                     let asked = ChordJoinRead::RingSide;
                     let said = loop_side::side_of_what_is_to_come::<T, _, _>;
-                    match said(asked, middles, place, margin) {
+                    match said(asked, inside, place, margin) {
                         ToCome::Side(true) => newf,
                         ToCome::Side(false) => oldf,
                         ToCome::OnDivision => return Err(ambiguous),
@@ -7721,10 +7834,10 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
 /// ([`loop_side::side_of_a_loop_the_division_does_not_cross`]: the run
 /// is the division, and the ring is one it does not cross). It may touch
 /// the run at a vertex, a pinch where two sections meet at one point, or at
-/// every one, where its corners stand inside the run's edges; then the middles
-/// of its own edges are asked. [`RingSide::Unsaid`] only where every point is
-/// decided to be on the run: a strut has no edge with a middle, and one joined
-/// along the run's own line has its middles on it. A kept refusal refuses only
+/// every one, where its corners stand inside the run's edges; then points of its
+/// own edges are asked ([`ring_edge_points`]). [`RingSide::Unsaid`] only where
+/// every point is decided to be on the run: a strut has no edge to ask, and one
+/// joined along the run's own line has all of it there. A kept refusal refuses only
 /// where no point decides; the premise's residual is [`paths_rung`]'s.
 fn ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -7735,7 +7848,7 @@ fn ring_side<T: geom_brep::ScalarLanes>(
 ) -> Result<RingSide, JoinError> {
     let points = loop_points(body, ring)?
         .into_iter()
-        .chain(ring_middles(body, ring)?);
+        .chain(ring_edge_points(body, ring)?);
     let place = side_of_run(body, run, plane, band);
     let asked = ChordJoinRead::RingSide;
     match loop_side::side_of_a_loop_the_division_does_not_cross(asked, points, place) {
@@ -7780,6 +7893,11 @@ pub(crate) fn ring_middles<T: Decide>(
     body: &Body<T>,
     ring: LoopKey,
 ) -> Result<Vec<Point3<T>>, JoinError> {
+    edge_midpoints(body, &ring_edges(body, ring)?)
+}
+
+/// `ring`'s edges, each once; none for a lone vertex.
+fn ring_edges<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<Vec<EdgeKey>, JoinError> {
     // loop-discard: audited — the discarded variant is a lone vertex, which has no edge
     let LoopBoundary::Cycle { first } = body
         .get_loop(ring)
@@ -7795,7 +7913,25 @@ pub(crate) fn ring_middles<T: Decide>(
             edges.push(edge);
         }
     }
-    edge_midpoints(body, &edges)
+    Ok(edges)
+}
+
+/// **Points of `ring`'s edges that say its side of a division it does not
+/// cross**: the middle of each ([`ring_middles`]), then the point at
+/// [`INSIDE_A_SEGMENT`] of each, since a drawn fit touches the division at the
+/// middles.
+pub(crate) fn ring_edge_points<T: Decide>(
+    body: &Body<T>,
+    ring: LoopKey,
+) -> Result<Vec<Point3<T>>, JoinError> {
+    let edges = ring_edges(body, ring)?;
+    let mut points = edge_midpoints(body, &edges)?;
+    for edge in edges {
+        if let Some(curve) = body.proven_edge(edge).certified() {
+            points.push(curve.carrier().eval(inside_span(curve.params())));
+        }
+    }
+    Ok(points)
 }
 
 /// One ring vertex's reading against the run as [`ring_side`]'s rung
@@ -7816,21 +7952,36 @@ pub(crate) fn side_rung(
     ))
 }
 
-/// A segment still to be joined, as [`ChordJoiner::rehome_rings`] reads it.
-/// No crossing lies between its ends.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct StillToJoin<T: Real> {
-    /// Its two halves on this solid.
-    pub(crate) halves: [HalfEdgeKey; 2],
-    /// A point inside it, where one is known before its chord is minted: the
-    /// middle, of a section of two planes. Such a section is straight. One of a
-    /// plane and a wall may be straight too, and states none.
-    pub(crate) middle: Option<Point3<T>>,
+/// **The segments still to be joined**, as [`ChordJoiner::rehome_rings`] reads
+/// them. No crossing lies between a segment's ends.
+#[derive(Clone, Copy)]
+pub(crate) struct StillToJoin<'a, T: Real> {
+    /// Each one's two halves on this solid.
+    pub(crate) halves: &'a [[HalfEdgeKey; 2]],
+    /// A point inside the one of this index, on a planar face, asked only where
+    /// nothing else says a ring's side. `None` where none is known
+    /// (`boolean::join`'s `point_to_come`).
+    pub(crate) inside: &'a InsideToCome<'a, T>,
+}
+
+/// [`StillToJoin::inside`].
+pub(crate) type InsideToCome<'a, T> =
+    dyn Fn(&Body<T>, usize) -> Result<Option<Point3<T>>, JoinError> + 'a;
+
+impl<T: Real> StillToJoin<'_, T> {
+    /// No segment: the plane split's, which joins a face's chords in turn and
+    /// states none ahead.
+    pub(crate) fn none() -> Self {
+        Self {
+            halves: &[],
+            inside: &|_, _| Ok(None),
+        }
+    }
 }
 
 /// **Rings that nothing of their own places, and that segments still to be
 /// joined connect** ([`ChordJoiner::rehome_rings`]).
-struct Together<T: Real> {
+struct Together {
     /// The rings, one at least.
     rings: Vec<LoopKey>,
     /// Whether one of those segments ends in the old face, on a ring that is
@@ -7838,23 +7989,23 @@ struct Together<T: Real> {
     in_old: bool,
     /// The same in the new face.
     in_new: bool,
-    /// The middles of those segments, of each that has one.
-    middles: Vec<Point3<T>>,
+    /// Those segments, by index ([`StillToJoin`]).
+    segments: Vec<usize>,
 }
 
-impl<T: Decide> Together<T> {
+impl Together {
     /// Those of `rings` that `homes` leaves unsaid, by what connects them.
     /// An end on a third face says nothing: a match can take a germ's half
     /// from a sector on a face that the segment does not run in
     /// ([`JoinPlan::of`]). So does one on a ring that `waits`
     /// ([`Pending`]).
-    fn of(
+    fn of<T: Decide>(
         body: &Body<T>,
         rings: &[LoopKey],
         (oldf, newf): (FaceKey, FaceKey),
         homes: &SecondaryMap<LoopKey, Option<FaceKey>>,
         waits: impl Fn(LoopKey) -> bool,
-        later: &[StillToJoin<T>],
+        later: &[[HalfEdgeKey; 2]],
     ) -> Result<Vec<Self>, JoinError> {
         let unsaid = |ring| matches!(homes.get(ring), Some(None));
         let mut left: Vec<LoopKey> = rings.iter().copied().filter(|&r| unsaid(r)).collect();
@@ -7862,9 +8013,8 @@ impl<T: Decide> Together<T> {
             return Ok(Vec::new());
         }
         let mut segments = Vec::with_capacity(later.len());
-        for segment in later {
-            let [x, y] = segment.halves;
-            segments.push(([he_loop(body, x)?, he_loop(body, y)?], segment.middle));
+        for (at, &[x, y]) in later.iter().enumerate() {
+            segments.push(([he_loop(body, x)?, he_loop(body, y)?], at));
         }
         let mut all = Vec::new();
         while let Some(first) = left.pop() {
@@ -7872,7 +8022,7 @@ impl<T: Decide> Together<T> {
                 rings: vec![first],
                 in_old: false,
                 in_new: false,
-                middles: Vec::new(),
+                segments: Vec::new(),
             };
             loop {
                 let holds = |ends: &[(LoopKey, FaceKey); 2]| {
@@ -7884,8 +8034,8 @@ impl<T: Decide> Together<T> {
                 if its.is_empty() {
                     break;
                 }
-                for (ends, middle) in its {
-                    together.middles.extend(middle);
+                for (ends, at) in its {
+                    together.segments.push(at);
                     for (ring, face) in ends {
                         if let Some(at) = left.iter().position(|&r| r == ring) {
                             together.rings.push(left.swap_remove(at));
@@ -9657,7 +9807,7 @@ mod ring_on_the_run_tests {
         divide_before(j, body, face, (a, b), &later)
     }
 
-    /// [`divide`], with the middle of each segment still to be joined.
+    /// [`divide`], with a point inside each segment still to be joined.
     fn divide_before(
         j: &mut ChordJoiner,
         body: &mut Body<f64>,
@@ -9668,10 +9818,11 @@ mod ring_on_the_run_tests {
         let (he1, he2) = (outer_from(body, face, a), outer_from(body, face, b));
         let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol()).unwrap();
         let remainder = body.get_half_edge(he2).unwrap().parent_loop;
-        let later: Vec<_> = later
-            .iter()
-            .map(|&(halves, middle)| super::StillToJoin { halves, middle })
-            .collect();
+        let halves: Vec<_> = later.iter().map(|&(halves, _)| halves).collect();
+        let later = super::StillToJoin {
+            halves: &halves,
+            inside: &|_, at| Ok(later[at].1),
+        };
         j.rehome_rings(body, (face, remainder), made.face, &later, tol())?;
         Ok(made.face)
     }

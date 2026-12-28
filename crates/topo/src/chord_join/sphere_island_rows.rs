@@ -550,7 +550,13 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
             let (newf, remainder) = wall_off(&mut body, (face, key), s, &island, c);
             let mut joiner = ChordJoiner::new(band());
             asked += 1;
-            match joiner.rehome_rings(&mut body, (face, remainder), newf, &[], tol()) {
+            match joiner.rehome_rings(
+                &mut body,
+                (face, remainder),
+                newf,
+                &super::StillToJoin::none(),
+                tol(),
+            ) {
                 Err(e) => failures.push(format!("r {r:e} corner {c}: {e:?}")),
                 Ok(_) => {
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
@@ -607,10 +613,10 @@ fn a_strut_on_a_spheres_run_goes_where_its_partner_is() {
             (ring, strut.he_minus)
         });
         let (newf, remainder) = wall_off(&mut body, (face, key), s, &island, 0);
-        let later = [super::StillToJoin {
-            halves: struts.map(|(_, he)| he),
-            middle: None,
-        }];
+        let later = super::StillToJoin {
+            halves: &[struts.map(|(_, he)| he)],
+            ..super::StillToJoin::none()
+        };
         let mut joiner = ChordJoiner::new(band());
         joiner
             .rehome_rings(&mut body, (face, remainder), newf, &later, tol())
@@ -798,7 +804,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             &mut body,
             (face, remainder),
             lune,
-            &[],
+            &super::StillToJoin::none(),
             tol(),
         ) {
             Err(JoinError::Escalated { diag, .. }) => diag,
@@ -923,7 +929,13 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
         "the keys-only door refuses the move: the island's face owes a re-mint"
     );
     ChordJoiner::new(band())
-        .rehome_rings(&mut body, (face, remainder), made.face, &[], tol())
+        .rehome_rings(
+            &mut body,
+            (face, remainder),
+            made.face,
+            &super::StillToJoin::none(),
+            tol(),
+        )
         .unwrap();
     assert_eq!(
         body.get_loop(ring).unwrap().face,
