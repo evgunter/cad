@@ -22,9 +22,7 @@
 //! What none decides is not decided, with the meet's refusal.
 
 use bvh::Aabb;
-use geom_core::k_stats::{
-    CandidateRead, SearchSite, TestSite, mark_outcome, mark_search, try_candidate,
-};
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
 use geom_core::{Bounds, Decide, Tol};
 
 use super::ops::boolean_op_given;
@@ -51,7 +49,7 @@ pub(super) enum PairStands {
 
 impl PairStands {
     /// What the reading comes to as a search's candidate for an overlap.
-    fn candidate(&self) -> CandidateRead {
+    pub(super) fn candidate(&self) -> CandidateRead {
         match self {
             Self::Apart | Self::Touching => CandidateRead::Clear,
             Self::Overlapping => CandidateRead::Stands,
@@ -66,17 +64,6 @@ const OVERLAPS: SearchSite = SearchSite::new(
     "the solids of an operand that may overlap within the other's reach",
 );
 
-/// Whether two solids can hold material in common within what reaches them
-/// ([`SolidPairs::within`]).
-const WITHIN_REACH: TestSite = TestSite::new(
-    "solid_pair_within_reach",
-    "two solids' boxes share more than a sheet within a third",
-);
-
-/// Whether two solids and what reaches them have a point of their boxes in
-/// common ([`SolidPairs::meet_at`]).
-const MEET_AT: TestSite = TestSite::new("solid_pair_meets_at", "two solids' boxes meet at a third");
-
 /// **The solids of one finished body, read pair by pair** (module docs).
 pub(super) struct SolidPairs<'b, T: AtRestPolicy> {
     pub(super) body: &'b T::Finished,
@@ -89,7 +76,7 @@ pub(super) struct SolidPairs<'b, T: AtRestPolicy> {
     /// pair that rests on it leaves what it decided ([`Kept`]).
     census: Kept<Vec<([SolidKey; 2], bool)>>,
     /// How thin what padded boxes share is where what they were padded from
-    /// shares no more than a sheet ([`Self::within`]).
+    /// shares no more than a sheet ([`Self::can_overlap`]).
     sheet: f64,
     strategy: SweepStrategy,
     tol: Tol,
@@ -132,25 +119,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
     /// every axis, than the pads they were widened by and the band's zero.
     /// Where it is not, what the two share there lies in a sheet of no
     /// thickness, whatever they share elsewhere.
-    pub(super) fn within(&self, pair: [usize; 2], reach: &[Aabb]) -> bool {
-        mark_outcome(WITHIN_REACH, self.can_overlap(pair, reach))
-    }
-
-    /// [`Self::within`], for a search that hands the pair on and says nothing
-    /// of one that it passes by.
-    fn can_overlap(&self, pair: [usize; 2], reach: &[Aabb]) -> bool {
-        self.shares(pair, reach, |thick| thick <= self.sheet)
-    }
-
-    /// Whether the solids at `i` and `j` and one of the boxes `reach` can have
-    /// a point in common, be it in a sheet.
-    pub(super) fn meet_at(&self, pair: [usize; 2], reach: &[Aabb]) -> bool {
-        mark_outcome(MEET_AT, self.shares(pair, reach, |thick| thick < 0.0))
-    }
-
-    /// Whether what the boxes of the solids at `i` and `j` share with one of
-    /// `reach` is on no axis so thin that it is `nothing`.
-    fn shares(&self, [i, j]: [usize; 2], reach: &[Aabb], nothing: impl Fn(f64) -> bool) -> bool {
+    pub(super) fn can_overlap(&self, [i, j]: [usize; 2], reach: &[Aabb]) -> bool {
         let boxes = [self.hull(i), self.hull(j)];
         let thick = |on: &Aabb| {
             let all = boxes.iter().flatten().chain([on]);
@@ -161,7 +130,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
             !shared
                 .into_iter()
                 .flatten()
-                .any(|[lo, hi]| nothing(hi - lo))
+                .any(|[lo, hi]| hi - lo <= self.sheet)
         };
         reach.iter().any(thick)
     }

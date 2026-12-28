@@ -471,9 +471,10 @@ the result. So:
   ([coincidence.booleans]). A planar face record between two solids is
   taken at its word, as a `Rest`. A false one refuses where the union
   reads the glued faces, and never builds;
-- an overlap is on no record, so it is read (`[topo.one-run]`). Only the
-  solids that a seat or an overlap joins are united, and any other stands
-  as it is. A record between two solids does not say that they overlap
+- an overlap is on no record, so it is read (`[topo.one-run]`), wherever
+  the target is: what the tool is one material of does not turn on what it
+  cuts. Only the solids that a seat or an overlap joins are united, and any
+  other stands as it is. A record between two solids does not say that they overlap
   nowhere else;
 - no two orders of the tool's solids give two answers. How every two
   solids of a group stand is read before any two are united, and each union
