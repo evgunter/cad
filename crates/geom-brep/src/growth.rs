@@ -60,14 +60,31 @@
 //! and no farther. A stop within that much is handed on with its margin,
 //! which the caller classifies as it does any length. A stop past that is
 //! not reported, and the layers go on in ordinary steps, so that the size
-//! asked for is not reached for in one with what lies past it. But layers
-//! thin towards a stop, and one that is very near can leave the growth
-//! *undecided* short of the size asked for, though the blend is sound. At a
-//! fine tolerance that was seen with the stop a ten-thousandth of the size
-//! away, and not with it three ten-thousandths away. Within a hundredth the
-//! rows `a_cap_and_a_cone_stop_the_ball_at_their_closed_forms` and
-//! `crossing_cylinders_are_decided_down_to_a_shallow_angle` hold that the
-//! blend grows.
+//! asked for is not reached for in one with what lies past it.
+//!
+//! **A sound blend near its stop may be left *undecided***, since the layers
+//! thin towards a stop, and give out short of it. How near depends on the
+//! edge, as reviewers' samples had it at 1e-9:
+//!
+//! - *A ball at a rim that is square or leans gently* is decided to within
+//!   a few thousandths of its stop. At a tolerance of 1e-6 it is a
+//!   hundredth.
+//! - *A ball at a hole that leans 45 degrees or more* may be undecided from
+//!   1 % away at 45, 5 % at 50 and 11 % at 55.
+//! - *A ball in a rod that a plane cuts aslant* is undecided from 0.8 % away
+//!   at 45 degrees from square, from 12 to 14 % at 60, and from 41 to 46 %
+//!   at 70.
+//! - *A flat* may be undecided from 2 to 4 % away, at a square rim as
+//!   well.
+//! - *An arc that ends beside its rim's thin place* may be undecided well
+//!   before any stop.
+//!
+//! `work/canal/a-slanted-holes-growth-is-mostly-undecided.md` has the poses.
+//!
+//! **Past an open edge's end** the fold is read as far as the end's line is
+//! enclosed to. Near a saddle of the size that is a little past it: in one
+//! pose the least room was told 3 % of the size too small. So
+//! [`Growth::fold`] may say less there than the edge has, and never more.
 //!
 //! **A flat** fills the same strip by its setback, station by station, with
 //! its two feet for the ball's two contacts. It stops where a support
@@ -76,9 +93,6 @@
 //! drawn, is not one that the edge grows into ([`flat`]).
 
 mod ask;
-pub(super) fn zz(n: &str) -> bool {
-    std::env::var("ZZ").is_ok_and(|v| v.split(',').any(|x| x == n))
-}
 mod flat;
 mod read;
 mod stop;
@@ -518,8 +532,7 @@ impl Run {
                     let floor = match ceiling {
                         Some(known) => {
                             let left = known.limit - reached;
-                            let share = if zz("floor") { left } else { left.min(reached) };
-                            (THIN_UNDER_A_CEILING * share).max(THINNEST * size)
+                            (THIN_UNDER_A_CEILING * left.min(reached)).max(THINNEST * size)
                         }
                         None => THINNEST * size,
                     };
@@ -602,12 +615,7 @@ impl Run {
             .into_iter()
             .filter_map(|i| Some((i, greatest(self.pair[i].bore()?))))
             .min_by(|a, b| a.1.total_cmp(&b.1))?;
-        (if zz("bore") {
-            limit < least(self.size)
-        } else {
-            limit <= self.furthest()
-        })
-        .then(|| Ceiling {
+        (limit <= self.furthest()).then(|| Ceiling {
             kind: GrowthEnd::Headroom { support },
             limit,
             at: point_at(middle(at)),

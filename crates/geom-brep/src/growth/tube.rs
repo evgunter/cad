@@ -615,9 +615,7 @@ fn chain(
             // A closed edge's first cell is walked from where the last came
             // back into it.
             if let (Some(back), Some(first)) = (back, spans.first_mut()) {
-                if !super::zz("back") {
-                    first.from = back;
-                }
+                first.from = back;
             }
             return Ok(Layer {
                 cells,

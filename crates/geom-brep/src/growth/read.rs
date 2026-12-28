@@ -161,11 +161,7 @@ pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
         return ends;
     }
     // Its square is a sum of two, and so is never read as less than nothing.
-    let whole = if super::zz("fold") {
-        (ha.sqr() + hb.sqr() - Interval::point(2.0) * d * ha * hb).sqrt() / sin
-    } else {
-        ((from_a / sin).sqr() + hb.sqr()).sqrt()
-    };
+    let whole = ((from_a / sin).sqr() + hb.sqr()).sqrt();
     if least(from_a) > 0.0 && least(from_b) > 0.0 {
         whole
     } else {

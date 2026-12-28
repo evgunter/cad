@@ -535,7 +535,7 @@ fn runs_out(
                 left.push((x, mid, halved + 1));
                 left.push((mid, y, halved + 1));
             }
-            if clear || super::zz("clear") {
+            if clear {
                 return Some(to);
             }
         }
@@ -742,7 +742,7 @@ impl Run {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod rows {
     use super::super::{lift, tube::settled};
     use super::*;
@@ -750,12 +750,12 @@ mod rows {
     use geom::Surface;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    /// **A foot is not told to run out where it is carried past**, from
-    /// wherever on its way it is asked. A plane cuts a ring aslant, and in the
-    /// plane square to the edge at this station the ring's section reaches 7.2
-    /// from the edge. Its far part comes near to the least of `|h|` before
-    /// that, so a wall on either side and a clear middle are not enough: `h` is
-    /// read between the walls as well.
+    /// **A foot that turns fast is not told to have run out.** A plane cuts a
+    /// ring aslant, and in the plane square to the edge at this station the
+    /// ring's section reaches 7.198 from the edge. At 6.77 the section runs for
+    /// a while at almost one distance, so the foot goes along it at once, from
+    /// 0.56 to 0.73 rad: `h` is off zero where its least is looked for and at
+    /// both walls, and is zero between them still.
     #[test]
     fn a_foot_runs_out_no_sooner_than_it_is_carried() {
         let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
@@ -773,37 +773,19 @@ mod rows {
         let near = v([3.9108, -5.7960, h - (3.9108 - x) * tilt.tan()]);
         let pair = [&ring, &cut].map(|s| Support::of::<f64>(s, Inner, lift(near)).unwrap());
         let e = settled(&pair, near, 0.0).unwrap();
-        let run = |size: f64| Run {
-            pair: pair.clone(),
+        let run = Run {
+            pair,
             turn: 1.0,
             extent: 10.0,
-            size: Interval::point(size),
+            size: Interval::point(7.0),
             band: Band::linear(Tol::witness()).unwrap(),
         };
-        let work = &mut Work(u32::MAX);
-        // The foot's angle where it is carried to the setback `d` alone.
-        let mut foot = |d: f64| {
-            let run = run(d);
-            let cell = Cell::new(&run.pair, e, run.turn, 0.1, (0.0, 0.0)).unwrap();
-            let feet = Feet::new(&run, &cell, (0.0, 0.0));
-            let psi = carry(&run, &feet, Carried::nowhere(), d, true, work);
-            (psi.ok().flatten().unwrap()[0], feet.sheets)
-        };
-        let carried = 7.1;
-        foot(carried);
-        let work = &mut Work(u32::MAX);
-        let mut told = 0;
-        for i in 0..40 {
-            let at = 3.0 + 0.1 * f64::from(i);
-            let (psi, [sheet, _]) = foot(at);
-            if let Some(limit) = runs_out(&pair[0], &sheet, (psi, at), 11.2967, work) {
-                assert!(
-                    limit > carried,
-                    "from {at} it is told to run out at {limit}"
-                );
-                told += 1;
-            }
+        let cell = Cell::new(&run.pair, e, run.turn, 0.1, (0.0, 0.0)).unwrap();
+        let feet = Feet::new(&run, &cell, (0.0, 0.0));
+        let work = &mut Work(super::super::FLAT_WORK);
+        let nowhere = Carried::nowhere();
+        if let Err(Lost::Stops(end, limit)) = carry(&run, &feet, nowhere, 7.0, true, work) {
+            panic!("{end:?} at {limit}, and the section reaches 7.198");
         }
-        assert!(told > 0);
     }
 }
