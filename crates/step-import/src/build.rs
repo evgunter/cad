@@ -1787,6 +1787,11 @@ fn served_pair(
                 Ok(geom_brep::SiteReading::OnArc(foot)) => {
                     Some(&carried.components()[foot.component])
                 }
+                // One arc once round a closed wall is still one crossing.
+                Ok(geom_brep::SiteReading::AtJoint(joined)) => {
+                    let [(start, _), (end, _)] = joined.ends;
+                    (start == end).then(|| &carried.components()[start])
+                }
                 Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
             });
     let Some(found) = on_crossing else {
