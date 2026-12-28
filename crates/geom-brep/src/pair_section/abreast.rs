@@ -233,12 +233,12 @@ impl<'a, T: Decide> Along<'a, T> {
     /// order. `F‴ = 2(3·X′·X″ + X·X‴)`, where each derivative of `X` is at most
     /// `s`, the section's speed over the shorter semi-axis.
     fn least_bend(&self, window: (T, T)) -> T {
-        let of = T::from_f64;
-        let half = (window.1 - window.0) * of(0.5);
+        let (halved, two, three) = (T::from_f64(0.5), T::from_f64(2.0), T::from_f64(3.0));
+        let half = (window.1 - window.0) * halved;
         let [_, bend, x] = self.jet(geom::mid_param(window.0, window.1));
         let s = self.first.speed_hi() / self.least();
-        let third = of(2.0) * s * (of(3.0) * s + x + s * half);
-        (bend.abs() - third * half) * self.least() * of(0.5)
+        let third = two * s * (three * s + x + s * half);
+        (bend.abs() - third * half) * self.least() * halved
     }
 
     /// **Where `F` turns in `window`, and how far off the wall the section is

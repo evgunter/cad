@@ -241,7 +241,6 @@ impl Box3 {
 
     /// Whether `self` and `o` may share a point: not where a side of the one
     /// ends before the other's begins. A refusal may share one with anything.
-    #[cfg(debug_assertions)]
     pub(crate) fn touches(self, o: Self) -> bool {
         let apart = |a: Interval, b: Interval| {
             a.ends()

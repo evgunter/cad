@@ -3728,9 +3728,11 @@ impl OnRulings {
         );
         let mid = geom::mid_param(cell.lo, cell.hi);
         let (_, at) = self.plain(&(self.rulings)(&Cell::new(mid, mid)));
+        // from_f64: concrete — an angle of the walk's own cut, exact as it is stored
+        let lift = Interval::from_f64;
         let step = Iv {
-            lo: Interval::from_f64(cell.lo) - Interval::from_f64(mid),
-            hi: Interval::from_f64(cell.hi) - Interval::from_f64(mid),
+            lo: lift(cell.lo) - lift(mid),
+            hi: lift(cell.hi) - lift(mid),
         };
         let sloped = at.plus(slope.times(step));
         debug_assert!(
