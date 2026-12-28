@@ -9,7 +9,9 @@
 //! formulas are the circular cylinder's (`super::curved`), with `a·b` for
 //! `R²` and the eccentric anomaly for the azimuth.
 //!
-//! **Every edge is exact on the chart.** A plane section of the wall, the
+//! **Every edge read here is exact on the chart**, and a face with another
+//! kind of edge, a spline's or a spiric's, is the quadrature lane's
+//! ([`PropsError::Unimplemented`]). A plane section of the wall, the
 //! ellipses and the circles among them, runs `u` at `±1` of its own
 //! parameter, and its height is `h + P·cos u + Q·sin u`
 //! ([`crate::pcurve_cache::chart_pcurve_over`] certifies the edge and says
@@ -157,16 +159,27 @@ fn boundary<T: Decide>(
         let (mut area, mut length) = (T::zero(), T::zero());
         let mut turns = Vec::with_capacity(edges.len());
         for e in edges.iter() {
+            // A ruling or a plane section, by its kind: any other curve has a
+            // projected image too, and the quadrature reads it.
+            if e.carrier.conic().is_none() && !matches!(e.carrier, Curve3::Line(_)) {
+                return Err(PropsError::Unimplemented);
+            }
             let image = chart_pcurve_over(&e.carrier, e.t0, e.t1, surface, band)
                 .map_err(|refusal| refused(&refusal))?;
-            let Pcurve::Harmonic {
-                u: Channel::Angle { winding, .. },
-                ..
-            } = image
-            else {
-                return Err(PropsError::NotIsoRectangle {
-                    what: "an elliptic cylinder's edge with no closed image",
-                });
+            // How far the eccentric anomaly turns along the carrier. An edge
+            // too short for its class to be shown has a projected image, which
+            // is a plane section's or a ruling's like any other here.
+            let turned = match &image {
+                Pcurve::Harmonic {
+                    u: Channel::Angle { winding, .. },
+                    ..
+                } => crate::pcurve_cache::angle_rate::<T>(*winding) * (e.t1 - e.t0),
+                Pcurve::Projected(_) => image.eval(e.t1).x - image.eval(e.t0).x,
+                _ => {
+                    return Err(PropsError::NotIsoRectangle {
+                        what: "an elliptic cylinder's edge with no closed image",
+                    });
+                }
             };
             let (start, end) = e.traversal_ends();
             let arms = (wall.arm(start), wall.arm(end));
@@ -181,7 +194,7 @@ fn boundary<T: Decide>(
                 _ => require_ellipse_span(e, band, |what| PropsError::SpanUncertified { what })?,
             };
             let sense = if e.forward { T::one() } else { -T::one() };
-            let turn = crate::pcurve_cache::angle_rate::<T>(winding) * sense * (e.t1 - e.t0);
+            let turn = turned * sense;
             // The stored turn carried to the ends' own directions about
             // the axis, which the certificate above holds within ε of it.
             let read = EdgeTurn::new(turn, turn_arms(axis, arms.0, arms.1), lever);
