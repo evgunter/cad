@@ -3156,6 +3156,81 @@ pub(crate) fn normals_agree<T: Decide>(
     Some(true)
 }
 
+/// **How two analytic faces' outward normals stand to each other over
+/// `span`**: their product `n₊·n₋`, and `(n₊ × n₋)·τ̂` along the carrier's own
+/// direction, each between two bounds. They are read off the forms that
+/// [`normals_agree`] and the sine are ([`gradient_piece`]), so what does not
+/// turn along the edge is not charged a turn, however sharply its face bends
+/// across it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NormalsOver<T> {
+    /// `n₊·n₋`, from below and from above.
+    pub(crate) cosine: (T, T),
+    /// `(n₊ × n₋)·τ̂`, from below and from above.
+    pub(crate) opening: (T, T),
+}
+
+/// [`NormalsOver`] of two faces; `None` where the identity means does not
+/// reach the pair ([`conic_reaches`]), or a form is not made.
+pub(crate) fn normals_over<T: Decide>(
+    [plus, minus]: [crate::SideFace<'_, T>; 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Option<NormalsOver<T>> {
+    if !conic_reaches([plus.surface, minus.surface], carrier) {
+        return None;
+    }
+    let turn = if plus.sense == minus.sense {
+        T::one()
+    } else {
+        -T::one()
+    };
+    let [f1, f2] = [plus, minus].map(|face| field(face.surface, carrier, band).ok());
+    let (f1, f2) = (f1?, f2?);
+    // A form over a product of norms, bounded by their hulls.
+    let over = |form: &Bern<T>, squared: &[&Bern<T>]| {
+        let scaled = |end: fn((T, T)) -> T| {
+            squared
+                .iter()
+                .fold(T::one(), |of, n| of * end(n.hull()))
+                .sqrt()
+        };
+        let (least, greatest) = (scaled(|(lo, _)| lo), scaled(|(_, hi)| hi));
+        let (lo, hi) = form.hull();
+        (
+            (lo / least).min(lo / greatest),
+            (hi / least).max(hi / greatest),
+        )
+    };
+    carrier_pieces(carrier, span, band)
+        .ok()??
+        .into_iter()
+        .map(|(h, _)| {
+            let g1 = along(plus.surface, f1, &h, band).ok()??.gradient;
+            let g2 = along(minus.surface, f2, &h, band).ok()??.gradient;
+            let (n1, n2, run) = (
+                bvec_dot(&g1, &g1)?,
+                bvec_dot(&g2, &g2)?,
+                bvec_dot(&h.d, &h.d)?,
+            );
+            let product = bvec_dot(&g1, &g2)?.scaled(turn);
+            let opening = bvec_dot(&bvec_cross(&g1, &g2)?, &h.d)?.scaled(turn);
+            Some(NormalsOver {
+                cosine: over(&product, &[&n1, &n2]),
+                opening: over(&opening, &[&n1, &n2, &run]),
+            })
+        })
+        .reduce(|a, b| {
+            let hull = |a: (T, T), b: (T, T)| (a.0.min(b.0), a.1.max(b.1));
+            a.zip(b).map(|(a, b)| NormalsOver {
+                cosine: hull(a.cosine, b.cosine),
+                opening: hull(a.opening, b.opening),
+            })
+        })
+        .flatten()
+}
+
 /// **Whether the identity means reaches two analytic faces along
 /// `carrier`**: both faces have a polynomial gradient and the carrier is
 /// a line, a conic or a spline.

@@ -1689,15 +1689,21 @@ impl<T: Decide> WedgeWalk<'_, T> {
             ends,
             read: [None, None],
         };
-        for resolution in crate::CellResolution::LADDER {
-            let Some(normals) = self.span_turn(&span, (resolution, length), band) else {
-                continue;
-            };
-            let drift = Drift {
-                normals,
-                along,
-                bend,
-            };
+        // Between two analytic faces the normals are read over the span whole,
+        // and once; beside a spline face how far they turn is bounded, on the
+        // ladder of its cells.
+        let faces = [self.plus, self.minus];
+        let mut over = Vec::new();
+        if let Some(read) = crate::contact::normals_over(faces, self.carrier, (ta, tb), band) {
+            over.push(Normals::Over(read));
+        } else {
+            over.extend(crate::CellResolution::LADDER.into_iter().filter_map(|cut| {
+                let by = self.span_turn(&span, (cut, length), band)?;
+                Some(Normals::Turned { by, along })
+            }));
+        }
+        for normals in over {
+            let drift = Drift { normals, bend };
             for read in reads.iter().flatten() {
                 if let Some(part) = FoldRead::carried(read, &drift, (reach, band)) {
                     found.keep(part);
@@ -1766,12 +1772,19 @@ impl Found {
     }
 }
 
+/// How the two normals stand over a span.
+#[derive(Clone, Copy)]
+enum Normals<T: Real> {
+    /// As the faces' forms bound them over all of it.
+    Over(crate::contact::NormalsOver<T>),
+    /// As a station reads them, less what they turn over it together, and the
+    /// carrier's tangent.
+    Turned { by: Held<T>, along: T },
+}
+
 /// How far a station's reading may move over a span ([`FoldRead`]).
 struct Drift<T: Real> {
-    /// How far the two normals turn, together.
-    normals: Held<T>,
-    /// How far the carrier's tangent turns.
-    along: T,
+    normals: Normals<T>,
     /// How far the relative curvature drifts; `None` where nothing bounds it.
     bend: Option<T>,
 }
@@ -1780,8 +1793,10 @@ impl<T: Real> Drift<T> {
     /// Nothing moves.
     fn still() -> Self {
         Self {
-            normals: Held::read(T::zero()),
-            along: T::zero(),
+            normals: Normals::Turned {
+                by: Held::read(T::zero()),
+                along: T::zero(),
+            },
             bend: Some(T::zero()),
         }
     }
@@ -1863,11 +1878,28 @@ impl<T: Decide> FoldRead<T> {
 
     /// The least that `a` is over the span, toward `side`.
     fn opening(&self, side: Convexity, drift: &Drift<T>) -> Held<T> {
-        let a = match side {
-            Convexity::Convex => self.a,
-            Convexity::Concave => -self.a,
-        };
-        Held::read(kept_across(a - self.skew, self.off, drift.along)) - drift.normals
+        match (drift.normals, side) {
+            (Normals::Over(read), Convexity::Convex) => Held::read(read.opening.0),
+            (Normals::Over(read), Convexity::Concave) => Held::read(-read.opening.1),
+            (Normals::Turned { by, along }, side) => {
+                let a = match side {
+                    Convexity::Convex => self.a,
+                    Convexity::Concave => -self.a,
+                };
+                Held::read(kept_across(a - self.skew, self.off, along)) - by
+            }
+        }
+    }
+
+    /// The least that `n₊·n₋` is over the span, and the least that its
+    /// negation is.
+    fn agreement(&self, drift: &Drift<T>) -> (Held<T>, Held<T>) {
+        match drift.normals {
+            Normals::Over(read) => (Held::read(read.cosine.0), Held::read(-read.cosine.1)),
+            Normals::Turned { by, .. } => {
+                (Held::read(self.cosine) - by, Held::read(-self.cosine) - by)
+            }
+        }
     }
 
     /// **Whether what is between the sheets on `side` is thick** over the
@@ -1942,11 +1974,8 @@ impl<T: Decide> FoldRead<T> {
                 let folded = || {
                     crate::dihedral::decide_positive(
                         WedgeRead::Folded,
-                        Margin::held_levered(
-                            Held::read(-read.cosine) - drift.normals,
-                            reach.below().held_read(),
-                        )
-                        .lower_bound(),
+                        Margin::held_levered(read.agreement(drift).1, reach.below().held_read())
+                            .lower_bound(),
                         band,
                     )
                     .is_ok()
@@ -1965,9 +1994,7 @@ impl<T: Decide> FoldRead<T> {
             .or_else(|| {
                 reads
                     .iter()
-                    .all(|read| {
-                        agreed(Held::read(read.cosine) - drift.normals, reach.below(), band)
-                    })
+                    .all(|read| agreed(read.agreement(drift).0, reach.below(), band))
                     .then_some(None)
             })
     }
