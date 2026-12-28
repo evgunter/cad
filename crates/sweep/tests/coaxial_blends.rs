@@ -422,7 +422,7 @@ fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> Interva
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("mass properties");
-    assert_eq!(p.volume_pad, 0.0, "closed-form faces only");
+    assert_eq!(p.enclosure.volume_pad, 0.0, "closed-form faces only");
     p.enclosure.volume_bracket()
 }
 
