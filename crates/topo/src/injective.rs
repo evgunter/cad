@@ -609,6 +609,15 @@ geom_core::decisions! {
         /// run of the two edges ([`present_corner`]), or by
         /// nothing.
         CornerDeparts,
+        /// A curve stands clear of the line it leaves.
+        ///
+        /// How far a corner's curve gets off the corner's straight
+        /// edge on the stretch from the vertex over which it keeps
+        /// moving off it ([`stands_clear`]), metres. Only a definite
+        /// `Positive`, past the band, reads which side of the line
+        /// the curve is on: a curve that comes back before it has
+        /// left the band has no side the run can tell.
+        CornerClears,
         /// Two points read at one vertex are one.
         ///
         /// A corner's vertex: an upper bound, in metres, on how far
@@ -18310,6 +18319,11 @@ fn along_the_next_edge<'a>(
     if enclosure_sign_as(turn, InjectiveRead::CornerDeparts) != Some(Sign::Positive) {
         return Err(Declined::Always);
     }
+    // The two edges part by more than the band before either turns back.
+    let straight_next = straight(surface, o, v).is_some();
+    if !legs_part(surface, vc, (&shared, de), (&next, d), straight_next, band) {
+        return Err(Declined::Always);
+    }
     let read = |cell: &Piece<'a>, axes, straight| {
         in_columns(
             cell,
@@ -18324,7 +18338,7 @@ fn along_the_next_edge<'a>(
         )
     };
     let read_in = |cell: &Piece<'a>| {
-        if straight(surface, o, v).is_some() {
+        if straight_next {
             return read(cell, (de.map(|x| at(mid(x))), d), true);
         }
         let axes = leaned_axes(surface, vc, de, d).ok_or_else(always)?;
@@ -21287,6 +21301,13 @@ fn vertex_corner_in(
     if !quadrant_chart(surface, whole) {
         line_leans(surface, b, v, (rl, ro), &h, band)?;
     }
+    // Nor is one whose curve never gets clear of the line ([`stands_clear`]).
+    let (away, _) = straight(surface, rl, v)?;
+    let (end, _, span) = end_param(ro, v)?;
+    let on_chart = Presented::corner_rect(surface, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
+    if !stands_clear(&on_chart, away, &h, span, end, band) {
+        return None;
+    }
     Some((v, line, other, h))
 }
 
@@ -23260,11 +23281,168 @@ fn grows_off_line(
         .then_some(Sign::Positive),
     };
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, read);
+    let line = line_away.map(|way| {
+        let still = at(0.0);
+        let moving = if way == Sign::Positive {
+            at(1.0)
+        } else {
+            at(-1.0)
+        };
+        match held {
+            Axis::U => [still, moving],
+            Axis::V => [moving, still],
+        }
+    });
+    let clear = |line| stands_clear(reach, line, h, (t0, t1), end, band);
     match walked {
+        Walked::Holds if !line.is_none_or(clear) => Err(Unpresented::Structural(Stuck::at(corner))),
         Walked::Holds => Ok(()),
         Walked::Reflex => Err(Unpresented::Structural(Stuck::at(corner))),
         Walked::Unread => Err(Unpresented::Local(None)),
     }
+}
+
+/// **Whether a corner's two edges get clear of each other** ([`stands_clear`]),
+/// each given with its chart tangent away from the vertex `vc`: the first off the
+/// next where that is `straight`, or each off the line halfway between them. Two
+/// decided to leave at more than a right angle run apart and are not asked.
+fn legs_part(
+    surface: &Surface<Interval>,
+    vc: [Interval; 2],
+    (one, d1): (&Leg, [Interval; 2]),
+    (next, d2): (&Leg, [Interval; 2]),
+    straight: bool,
+    band: Band,
+) -> bool {
+    let on_chart = Presented::corner_rect(surface, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
+    let clear = |l: &Leg, line| stands_clear(&on_chart, line, &l.chart, l.span, l.end, band);
+    if straight {
+        return clear(one, d2);
+    }
+    let jet = surface.jet(vc[0], vc[1]);
+    let along = |d: [Interval; 2]| jet.du * d[0] + jet.dv * d[1];
+    let (s1, s2) = (along(d1), along(d2));
+    if enclosure_sign_as(s1.dot(s2), InjectiveRead::CornerStraight) == Some(Sign::Negative) {
+        return true;
+    }
+    let (l1, l2) = (s1.norm(), s2.norm());
+    let halfway = [0, 1].map(|i| d1[i] / l1 + d2[i] / l2);
+    clear(one, halfway) && clear(next, halfway)
+}
+
+/// How many halvings [`stands_clear`] gives a stretch it cannot yet sign, and
+/// how many steps it then takes along the curve.
+// work-bound: cap — the curve is read as not standing clear, and the corner refused
+const CLEARS: i32 = 48;
+
+/// **Whether a curve that leaves a corner beside a straight edge gets clear of
+/// it**: past the band off the line (`InjectiveRead::CornerClears`), somewhere
+/// on its first stretch, the parameters from the vertex over which its distance
+/// off the line keeps growing. `line` is the straight edge's way from the vertex
+/// and `h` the curve, both in the frame of `reach`, whose rectangle is not read.
+///
+/// **Why a side needs it.** Which side of the line the curve leaves to is read by
+/// a sign, held against no band (`InjectiveRead::CornerDeparts`). That sign is
+/// right of the loop as stored. But where the curve turns back while still within
+/// the band and crosses the line, the loop as stored crosses itself there, and the
+/// sliver before the crossing is on the other side from the face the loop bounds
+/// everywhere else: read as convex, the corner of a face that is all of the
+/// outside is presented as that sliver. A torus's spiric does it beside its
+/// meridian, short of an equator. The two edges are then one line to the band, and
+/// the run cannot tell the corner's angle from its reflex one.
+///
+/// **One answer per corner**, read off the two edges and no cell, so a corner
+/// refused here is refused at every depth. Only the first stretch counts: a curve
+/// that crosses back past the band crosses the line by more than the band, which
+/// no valid loop does.
+///
+/// **Asked only of a curve that leaves along the line's own way.** One decided to
+/// leave the other way runs apart from the edge at once, however near its height
+/// stays to the line's continuation, which bounds nothing: a corner a hair short
+/// of straight is read. One leaving square to the line is asked, and is clear as
+/// soon as it has run the band; that it may turn back *along* the line beside the
+/// vertex is no matter, since what is measured is its distance off it.
+///
+/// The distance is the height in the frame, `line × p`, over the stretch's box at
+/// the frame's own metric: between two parallels of the line, `|Φ_x × Φ_y|` over
+/// the line's own speed.
+fn stands_clear(
+    reach: &Presented<'_>,
+    line: [Interval; 2],
+    h: &ChartCurve,
+    (t0, t1): (f64, f64),
+    end: End,
+    band: Band,
+) -> bool {
+    let (start, stop) = (end.pick((t0, t1)), end.pick((t1, t0)));
+    let away = at(end.away());
+    let height = |p: [Interval; 2]| line[0] * p[1] - line[1] * p[0];
+    let rate = |t: Interval| [Axis::U, Axis::V].map(|a| h.rate(a, t) * away);
+    let from = h.at(at(start));
+    let jet = |t: Interval| {
+        // A spline's jet over a rectangle with no extent bounds nothing.
+        let [x, y] = reach_of([h.at(t), from].into_iter())
+            .map(|(lo, hi)| hair((lo, hi), (lo - 1.0, hi + 1.0)));
+        Presented::corner_rect(reach.surface, reach.map, (x, y)).jet()
+    };
+    let along = |(fx, fy, _): RectJet, d: [Interval; 2]| fx * d[0] + fy * d[1];
+    let at_v = jet(at(start));
+    let onward = along(at_v, line).dot(along(at_v, rate(at(start))));
+    if enclosure_sign_as(onward, InjectiveRead::CornerStraight) == Some(Sign::Negative) {
+        return true;
+    }
+    let Some(side) = enclosure_sign_as(height(rate(at(start))), InjectiveRead::CornerDeparts)
+    else {
+        return false;
+    };
+    let place = |s: f64| {
+        if s < 1.0 {
+            start + (stop - start) * s
+        } else {
+            stop
+        }
+    };
+    let piece = |a: f64, z: f64| {
+        let (a, z) = (place(a), place(z));
+        Interval::from_bounds(a.min(z), a.max(z))
+    };
+    let grows = |a: f64, z: f64| {
+        enclosure_sign_as(height(rate(piece(a, z))), InjectiveRead::CornerDeparts) == Some(side)
+    };
+    let clear = |s: f64| {
+        let to = h.at(at(place(s)));
+        let up = height([to[0] - from[0], to[1] - from[1]]);
+        let up = if side == Sign::Positive { up } else { -up };
+        let off = jet(piece(0.0, s));
+        let gap = up * off.0.cross(off.1).norm() / along(off, line).norm();
+        interval_sign_as(gap, InjectiveRead::CornerClears, band) == Some(Sign::Positive)
+    };
+    let mut s = 1.0;
+    let mut halvings = 0;
+    while !grows(0.0, s) {
+        if halvings == CLEARS {
+            return false;
+        }
+        (s, halvings) = (0.5 * s, halvings + 1);
+    }
+    // A stretch that runs into a collapsed row has no metric over all of it: a
+    // shorter one may.
+    if (0..4).any(|k| clear(s * 0.5_f64.powi(k))) {
+        return true;
+    }
+    let mut step = s;
+    for _ in 0..CLEARS {
+        let next = (s + step).min(1.0);
+        if s < 1.0 && grows(s, next) {
+            s = next;
+            if clear(s) {
+                return true;
+            }
+        } else {
+            step *= 0.5;
+        }
+    }
+    false
 }
 
 /// **The tie tier 3 kept at `v` between an edge `first` holds and an
@@ -65482,6 +65660,25 @@ mod presentation_rows {
         b
     }
 
+    /// Whether a row that leaves its line at `tip` rad, `0.45` rad of the chart
+    /// long, ends clear of it ([`stands_clear`]): past the band, or `false` within
+    /// it, where the corner is read on no side and is asserted `Structural` in the
+    /// cell `half` rad about the vertex `at`.
+    fn tip_is_clear(b: &Boundary, at: (f64, f64), half: f64, tip: f64) -> bool {
+        // The run is half a metre a radian up the tube and 2.5 along a parallel.
+        let ends = [0.5, 2.5].map(|speed| 0.45 * speed * tip);
+        if ends[0] > band().escalate() {
+            return true;
+        }
+        assert!(ends[1] < band().escalate(), "a tip of {tip:e} is neither");
+        let s = ring(2.0);
+        let cell = ((at.0 - half, at.0 + half), (at.1 - half, at.1 + half));
+        let got = on_wall(&s, b, &at_the_corner(), (&[0], &[vertex(1)]), cell).err();
+        let structural = Unpresented::Structural(Stuck::at(vertex(1)));
+        assert_eq!(got, Some(structural), "a tip of {tip:e} in the band");
+        false
+    }
+
     /// Whether the corner of [`row_corner`]'s face `b` in the cell `half`
     /// rad about the vertex `at` and the partner `y`'s cell are certified,
     /// sharing the line and the vertex, the same either way round.
@@ -65521,7 +65718,8 @@ mod presentation_rows {
 
     /// **A row's corner parts from a partner exactly what a corner of two
     /// coordinate lines does, however thin its tip** ([`reading_in`]'s line
-    /// arm, a slope decided however small): the row leaves the line at
+    /// arm, a slope decided however small), where the row ends past the band off
+    /// the line, and is read on no side where it does not ([`tip_is_clear`]): the row leaves the line at
     /// `tip` rad, the control's other edge square to it, and the partner is
     /// the plane of the line's own circle, its face inside it, turned about
     /// the vertex's radius by `turn`, into the tip where `0 < turn < tip`.
@@ -65556,6 +65754,9 @@ mod presentation_rows {
                     Kept::Meridian => (-0.5 * 0.45 * s * tip / 2.5, 0.45 * s),
                 };
                 let b = row_facts(row_corner(kept, at, (on, 4), geom_brep::FaceSense::ALONG));
+                if !tip_is_clear(&b, at, half, tip) {
+                    continue;
+                }
                 let mut lines = b.clone();
                 lines.edges[1] = other.clone();
                 for turn in [0.0, 0.5 * tip, -0.5 * tip] {
@@ -65651,7 +65852,8 @@ mod presentation_rows {
     /// `1e-7` or `1e-12` rad; or on the same torus, the two faces covering
     /// one region.
     /// On a tube that meets it again below the line, where neither face is,
-    /// the two are parted and certified. Red if the corner drops the
+    /// the two are parted and certified. A tip that ends within the band of the
+    /// line is not read at all ([`tip_is_clear`]). Red if the corner drops the
     /// face's part above the line.
     #[test]
     fn two_torus_faces_crossing_beside_the_shared_line_are_never_certified() {
@@ -65675,6 +65877,9 @@ mod presentation_rows {
                 (way, 4),
                 geom_brep::FaceSense::ALONG,
             ));
+            if !tip_is_clear(&b, at, 0.1, slope) {
+                continue;
+            }
             // The partner's tube centre, off `(2, 0)` along the bisector of
             // the two meetings, so its circle passes through both.
             let k = if lift == 0.0 { 0.0 } else { -0.5 };
@@ -74792,6 +74997,8 @@ mod presentation_rows {
     mod sphere_run_rows;
     #[cfg(test)]
     mod spline_quadrant_rows;
+    #[cfg(test)]
+    mod stands_clear_rows;
     #[cfg(test)]
     mod strip_near_a_curve_rows;
     #[cfg(test)]
