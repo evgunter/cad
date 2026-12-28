@@ -52,16 +52,17 @@ pub(crate) fn step_up(x: f64, k: u32) -> f64 {
     y
 }
 
-/// Lower bound of `a + b`: exact when the rounded sum is exact (decided by
-/// the always-valid TwoSum error term — the rounding error of an f64
-/// addition is itself representable, with no underflow caveat), else one
-/// step down (Lemma P1: for any correctly-rounded-to-nearest result `c` of
-/// a real `t`, `next_down(c) <= t`, because `c` nearest means no
-/// representable number lies strictly between `t` and `c`).
+/// Lower bound of `a + b`: the rounded sum `s` where it is no more than the
+/// sum, else one step down. The TwoSum error term is `a + b − s` exactly
+/// (always, with no underflow caveat), so its sign says which way `s` was
+/// rounded; one step covers it by Lemma P1. This is the sum rounded down, but
+/// where `s` is infinite, and so it is **monotone**: of two boxes, the one inside
+/// the other stays inside it when one box is added to both. A step taken at every
+/// inexact sum is not: `[0, x] + t` can then miss the low end of `x + t`.
 #[inline]
 pub(crate) fn add_lo(a: f64, b: f64) -> f64 {
     let s = a + b;
-    if two_sum_err(a, b, s) == 0.0 {
+    if two_sum_err(a, b, s) >= 0.0 {
         s
     } else {
         down1(s)
@@ -72,7 +73,7 @@ pub(crate) fn add_lo(a: f64, b: f64) -> f64 {
 #[inline]
 pub(crate) fn add_hi(a: f64, b: f64) -> f64 {
     let s = a + b;
-    if two_sum_err(a, b, s) == 0.0 {
+    if two_sum_err(a, b, s) <= 0.0 {
         s
     } else {
         up1(s)
@@ -92,11 +93,11 @@ pub(crate) fn sub_hi(a: f64, b: f64) -> f64 {
 }
 
 /// TwoSum (Knuth) rounding-error term of `s = RN(a + b)`; `0.0` iff the
-/// addition was exact. Exact for ALL finite doubles — no non-underflow
+/// addition was exact, and its sign is that of `a + b − s`. Exact for ALL finite doubles — no non-underflow
 /// proviso, unlike products — by `docs/derivations.md` §1 **Lemma P0**,
 /// which is where that theorem is stated and is the reason this witness
 /// needs no magnitude gate while [`two_prod_witness`] does. Infinite `s`
-/// (overflow) yields a NaN error term, which compares `!= 0.0` and
+/// (overflow) yields a NaN error term, which compares neither way to `0.0` and
 /// therefore correctly takes the padded path.
 #[inline]
 fn two_sum_err(a: f64, b: f64, s: f64) -> f64 {
