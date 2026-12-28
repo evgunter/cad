@@ -430,6 +430,13 @@ struct Reach {
 }
 
 impl<T: geom_core::Real> RecordTies<T> {
+    /// Each touch line's point on the image under `map`.
+    fn place_touches(&mut self, map: &geom_core::Affine3<T>) {
+        for touch in &mut self.touches {
+            touch.at = map.transform_point(touch.at);
+        }
+    }
+
     /// **What each tie reaches in `body`**: the one statement of which
     /// faces a kind of tie bears on, read by the runs tier 3′ keeps at it
     /// ([`Tier3Facts::keep_record_ties`]) and by the carry
@@ -1173,9 +1180,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             return Ok(self.turned(map));
         }
         let mut moved = self.clone();
-        for touch in &mut moved.records.touches {
-            touch.at = map.transform_point(touch.at);
-        }
+        moved.records.place_touches(map);
         for meeting in &mut moved.records.meetings {
             meeting.at = map.transform_point(meeting.at);
             for tie in meeting.ties_mut() {
@@ -1207,9 +1212,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// nothing can refuse.
     pub(crate) fn turned(&self, map: &geom_core::Affine3<T>) -> Self {
         let mut turned = self.clone();
-        for touch in &mut turned.records.touches {
-            touch.at = map.transform_point(touch.at);
-        }
+        turned.records.place_touches(map);
         for meeting in &mut turned.records.meetings {
             meeting.at = map.transform_point(meeting.at);
             for tie in meeting.ties_mut() {

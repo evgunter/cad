@@ -9711,7 +9711,7 @@ fn sweep_same_solid_tangent_lines<T: Decide + crate::props::AtRestPolicy>(
 /// A two-carrier face pair's lane refusal: an escalation is
 /// `CensusEscalated`, and a pair the lane cannot certify
 /// `CensusUnsupported`, carrying the refusal.
-fn pair_lane_refused(
+pub(crate) fn pair_lane_refused(
     a: FaceKey,
     b: FaceKey,
     refusal: crate::contact::ContactRefusal,
@@ -9764,7 +9764,7 @@ fn meet_fault(on: core::fmt::Arguments<'_>, fault: MeetFault) -> ! {
 
 /// What [`crate::boolean::rest_line_in_both_faces`] leaves unread on a
 /// two-carrier face pair, as the census reports it.
-fn line_unread(
+pub(crate) fn line_unread(
     a: FaceKey,
     b: FaceKey,
 ) -> impl Fn(usize, crate::line_runs::FaceUnread, &mut Vec<ValidationError>) {
@@ -10503,7 +10503,8 @@ mod ties;
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
 pub(crate) use ties::{
-    SelfTies, bounds_face, cut_carrier, cut_on_its_face, planar, puncturable, self_ties,
+    RecordUnread, SelfTies, bounds_face, cut_carrier, cut_on_its_face, planar, puncturable,
+    self_ties,
 };
 pub(crate) mod depth_gap;
 mod face_pair;

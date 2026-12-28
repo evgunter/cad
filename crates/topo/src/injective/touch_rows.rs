@@ -30,26 +30,20 @@ const POSES: [Pose; 2] = [Pose::Square, Pose::Turned];
 
 impl Pose {
     fn point(self, x: f64, y: f64, z: f64) -> Point3<Interval> {
-        let p = match self {
-            Self::Square => Point3::new(x, y, z),
-            Self::Turned => Point3::new(0.4, -0.7, 0.2) + Self::turned(Vec3::new(x, y, z)),
-        };
+        let p = self.map().transform_point(Point3::new(x, y, z));
         Point3::new(at(p.x), at(p.y), at(p.z))
     }
 
     fn vector(self, x: f64, y: f64, z: f64) -> Vec3<Interval> {
-        let v = match self {
-            Self::Square => Vec3::new(x, y, z),
-            Self::Turned => Self::turned(Vec3::new(x, y, z)),
-        };
+        let v = self.map().transform_vec(Vec3::new(x, y, z));
         Vec3::new(at(v.x), at(v.y), at(v.z))
     }
 
-    /// `v` turned 1.1 rad about `(0.3, −0.5, 0.8)`.
-    fn turned(v: Vec3<f64>) -> Vec3<f64> {
-        let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
-        let (sin, cos) = 1.1_f64.sin_cos();
-        v * cos + axis.cross(v) * sin + axis * (axis.dot(v) * (1.0 - cos))
+    fn map(self) -> geom_core::Affine3<f64> {
+        match self {
+            Self::Square => geom_core::Affine3::translation(Vec3::zero()),
+            Self::Turned => geom_core::test_support::askew(1.1),
+        }
     }
 }
 
@@ -274,6 +268,59 @@ fn a_move_is_kept_whole_on_a_carrier_it_changes() {
                 (certified_lo(k), certified_hi(k)) == (certified_lo(d), certified_hi(d))
             });
         assert!(same, "{carrier:?}");
+    }
+}
+
+impl Pair {
+    /// The tie's point `at` in place of the one under the axis.
+    fn naming(mut self, pose: Pose, (x, y, z): (f64, f64, f64)) -> Self {
+        for bound in &mut self.bounds {
+            for at in (bound.facts.iter_mut()).flat_map(|f| f.touches.values_mut()) {
+                *at = pose.point(x, y, z);
+            }
+        }
+        self
+    }
+}
+
+/// **The slope at the line's column counts**: a rod sunk 50 ε, the point its
+/// tie names where the rod's wall leaves the plate, so that the distance is
+/// zero there and the slope alone says that the wall dips below; and a rod
+/// lying askew on another and sunk 50 ε, read a metre along where its lowest
+/// ruling has come out of the other's wall. Neither is read apart, and with
+/// nothing sunk both are. Red where the slope is dropped from the depth.
+#[test]
+fn a_column_off_the_tangent_counts_its_slope() {
+    let eps = Tol::witness().eps();
+    let sunk = 50.0 * eps;
+    for pose in POSES {
+        // The rod's wall is at the plate where `1 − cos δ` is the sink, and
+        // ε off it, with nothing sunk, at `δ² = 2ε`.
+        let off = (1.0 - sunk).acos();
+        for (sink, off, parts) in [(sunk, off, false), (0.0, (2.0 * eps).sqrt(), true)] {
+            let at = (off.sin(), 0.0, 1.0 - sink - off.cos());
+            let named = pair(pose, sink, 0.0, ON, [PLATE, ROD]).naming(pose, at);
+            let got = named.apart((-0.1, 0.1), (0.0, 1.0));
+            assert_eq!(got, parts, "{pose:?}, named off the ruling, sunk {sink}");
+        }
+        // Turned by `yaw` in the plane, a point a metre along the lowest
+        // ruling stands `yaw²/1.4` over the lower rod, of radius 0.7.
+        for (sink, over, parts) in [(sunk, sunk, false), (0.0, 0.1 * eps, true)] {
+            let (sin, cos) = (1.4 * over).sqrt().sin_cos();
+            let mut askew = pair(pose, sink, 0.0, ON, [PLATE, ROD]).on_a_rod(pose);
+            askew.rod = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    pose.point(0.0, 0.0, 1.0 - sink),
+                    pose.vector(sin, cos, 0.0),
+                    pose.vector(0.0, 0.0, -1.0),
+                ),
+                radius: geom::Radius::fixture(at(1.0), Tol::witness()),
+            };
+            for u in ON_A_ROD {
+                let got = askew.apart_over(((-0.1, 0.1), (0.99, 1.01)), (u, (0.999, 1.0)));
+                assert_eq!(got, parts, "{pose:?}, askew, sunk {sink}, {u:?}");
+            }
+        }
     }
 }
 

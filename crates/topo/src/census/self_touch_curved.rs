@@ -362,7 +362,7 @@ fn a_corner_beside_an_edge_on_its_posts_ruling_is_read() {
         let at = geo.vmap[&corner];
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
         let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces");
-        let link = Link::tangent_of(&body, &geo, &holds, at, band()).expect("a link");
+        let link = Link::tangent_of(&body, &geo, &holds, &[], at, band()).expect("a link");
         let mut held = 0;
         for s in link.cone().sectors.iter().filter(|s| !s.closed) {
             let ends = s.wedges.first().zip(s.wedges.last());

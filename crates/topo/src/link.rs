@@ -1183,8 +1183,10 @@ pub(crate) enum Along {
     /// An edge of the face.
     Edge(EdgeKey),
     /// The line a record says the face touches another along, inside both
-    /// ([`Link::cut_at_touches`]): no edge, and both faces hold it.
-    Touch,
+    /// ([`Link::cut_at_touches`]): no edge, and both faces hold it. It is
+    /// this one of the link's touches, by its place among them, and no
+    /// other that ends at the point.
+    Touch(usize),
 }
 
 impl From<EdgeKey> for Along {
@@ -1211,10 +1213,11 @@ mod dir;
 pub(crate) use dir::Dir;
 
 impl<T: Real> Bound<T> {
-    /// A touch line's bound: a line both faces hold, so straight.
-    fn touch() -> Self {
+    /// The bound of the link's touch line `i`: a line both faces hold, so
+    /// straight.
+    fn touch(i: usize) -> Self {
         Self {
-            edge: Along::Touch,
+            edge: Along::Touch(i),
             line: true,
             circle: false,
             bend: Vec3::zero(),
@@ -3421,7 +3424,7 @@ impl<T: Decide> Link<T, Dir<T>> {
         band: Band,
     ) -> Result<Self, TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
-        for touch in touches {
+        for (n, touch) in touches.iter().enumerate() {
             if faces.len() != self.cone.sectors.len() {
                 return Err(TouchUnread::Corrupt);
             }
@@ -3450,7 +3453,7 @@ impl<T: Decide> Link<T, Dir<T>> {
             for (k, (sector, face)) in self.cone.sectors.into_iter().zip(self.faces).enumerate() {
                 let whole = FaceSector { sector, face };
                 if k == i || k == j {
-                    for half in whole.cut_at(touch.along, band)? {
+                    for half in whole.cut_at(touch.along, Bound::touch(n), band)? {
                         pieces.push(TangentPiece::Sector(half));
                         named.push(faces[k]);
                     }
@@ -3469,12 +3472,12 @@ impl<T: Decide> Link<T, Dir<T>> {
 }
 
 impl<T: Decide> FaceSector<T, Dir<T>> {
-    /// **This sector's two sides of a touch line's ray `r`**, which it holds
-    /// inside it ([`Link::cut_at_touches`]): from its first ray round to
+    /// **This sector's two sides of a touch line's ray `r`**, whose bound is
+    /// `touch` and which it holds inside it ([`Link::cut_at_touches`]): from its first ray round to
     /// `r`, and from `r` round to its last, each a corner's fan
     /// ([`corner_fan`]). A whole plane has no first ray: it is cut nowhere,
     /// and refuses.
-    fn cut_at(self, r: Dir<T>, band: Band) -> Result<[Self; 2], TouchUnread> {
+    fn cut_at(self, r: Dir<T>, touch: Bound<T>, band: Band) -> Result<[Self; 2], TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
         let Some(tangent) = self.face.tangent else {
             return Err(unread);
@@ -3482,7 +3485,6 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
         let (Some([b0, b1]), Some([d0, d1])) = (tangent.bounds, self.sector.bounds()) else {
             return Err(unread);
         };
-        let touch = Bound::touch();
         let side = |ends: (Dir<T>, Dir<T>), bounds: [Bound<T>; 2]| {
             let (m, apex) = (self.sector.outward, self.sector.apex);
             match corner_fan(apex, m, ends, bounds.map(|b| b.bend), false, band)? {
@@ -6154,13 +6156,15 @@ pub(crate) mod rest {
             // reads every sheet along that ray apart from every other: one
             // that is no face of those edges stands between them, or past
             // the gap, where the remainder, which holds the two edges at
-            // one ray, does not place it.
+            // one ray, does not place it. The touch line is neither of the
+            // two edges: a sheet bounded by one is excused by none.
             let edges = |k: usize| link.faces[k].tangent.and_then(|t| t.bounds);
             let ours: Vec<super::Along> = [i, j]
                 .into_iter()
                 .filter_map(edges)
                 .flatten()
                 .map(|b| b.edge)
+                .filter(|e| matches!(e, super::Along::Edge(_)))
                 .collect();
             let strange = w.open.iter().any(|&r| {
                 others.iter().any(|&k| {

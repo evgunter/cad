@@ -709,9 +709,11 @@ fn pair<T: Decide>(
         Held::First { rays, rest } => (rays, [Some(i0), None], Some((rest, [j0, i1]))),
         Held::Last { rays, rest } => (rays, [None, Some(i1)], Some((rest, [i0, j1]))),
     };
-    // The two faces are ones a record says touch along a line, cut there.
-    let touching = [i0, i1].iter().any(|b| b.edge == super::Along::Touch)
-        && [j0, j1].iter().any(|b| b.edge == super::Along::Touch);
+    // The two faces are ones a record says touch along a line, cut there:
+    // one line, since two that end at the point tie other pairs of faces.
+    let touching = [i0, i1].iter().any(|b| {
+        matches!(b.edge, super::Along::Touch(_)) && (b.edge == j0.edge || b.edge == j1.edge)
+    });
     // A horn's two edges leave its vertex along one ray (`corner_fan`'s
     // cusp), so its edge out is read on the ray and stands for both.
     let close = |ei: Option<Bound<T>>, ej: Bound<T>, ray: Dir<T>| match ei {

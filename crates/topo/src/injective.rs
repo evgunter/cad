@@ -27255,27 +27255,26 @@ pub(crate) fn touch_apart(x: &Piece<'_>, y: &Piece<'_>, band: Band) -> bool {
 /// `on` a cylinder and the line a ruling of it.
 ///
 /// Write `ψ` for the distance off `of`'s carrier toward its outward side,
-/// and read it along `on`'s circles from the line's column `u₀`, over `H`,
-/// the columns from the cell's to that one. Where `ψ″ ≥ b > 0` over `H`,
-/// Taylor's theorem gives `ψ(u) ≥ ψ(u₀) + ψ′(u₀)(u − u₀) + b(u − u₀)²/2`,
-/// so `ψ ≥ −d` over the cell, with `d = ψ′(u₀)²/(2b) − ψ(u₀)`. On the
-/// touch line `ψ` and `ψ′` are zero but for the ε it was confirmed within,
-/// and `d` is a length, decided zero at the band: that is all this
-/// concedes. No cell is cut at the line, so its ends, and a cell that
-/// reaches to it or over it, are read alike.
+/// read along `on`'s circles from the line's column `u₀`. Where `ψ″ ≥ b > 0`
+/// from there to the cell and over it, Taylor's theorem gives
+/// `ψ(u) ≥ ψ(u₀) + ψ′(u₀)(u − u₀) + b(u − u₀)²/2`, so `ψ ≥ −d` over the cell,
+/// with `d = ψ′(u₀)²/(2b) − ψ(u₀)`. On the line `ψ` and `ψ′` are zero but
+/// for the ε it was confirmed within, and `d` is a length, decided zero at
+/// the band: that is all this concedes. No cell is cut at the line.
 ///
-/// **All of it is read at one height of the cell**, with the move from there
-/// along the ruling to the cell's other heights cut to its part that can
-/// change `ψ` ([`Implicit::part_across`]). The ruling lies along a plane or a
-/// cylinder it touches, so the part dropped is one `ψ` is exactly unchanged
-/// by, and the part kept is how far the ruling leans off the carrier. `ψ`
-/// over the cell's heights themselves would sum that lean a coordinate at a
-/// time, and in a pose off the axes be as wide as the cell is long.
+/// **It is read at one height of the cell**, and of the move from there along
+/// the ruling to the others only the part that can change `ψ` is kept
+/// ([`Implicit::part_across`]): the ruling lies along the plane or cylinder it
+/// touches, so the part dropped changes nothing, and the part kept is how far
+/// it leans off. `ψ` over the heights themselves would sum the lean a
+/// coordinate at a time, as wide off the axes as the cell is long.
 ///
-/// **The one sign is tier 3′'s side fact**: the record was confirmed
-/// because the gap beside the line is empty on `of`'s outward side
-/// (`census::confirm_face_pair`), and a cell bending to the other side is
-/// not cleared here.
+/// **It parts the two surfaces and says nothing of their material.** A pair
+/// is asked in either order ([`touch_apart`]), and a rod inside a solid rod,
+/// or a bore's wall inside another's void, reads apart in one of them: the
+/// two walls do meet along the line alone. That the gap beside the line is
+/// empty is what tier 3′ confirmed the record by (`census::confirm_face_pair`)
+/// and what the link reads at the line's ends.
 fn touch_clears(of: &Piece<'_>, on: &Piece<'_>, line: Point3<Interval>, band: Band) -> bool {
     let Surface::Cylinder { frame, .. } = on.surface else {
         return false;

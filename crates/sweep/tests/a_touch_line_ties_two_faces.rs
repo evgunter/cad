@@ -7,7 +7,7 @@
 //! edge.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::rigid;
+use geom_core::test_support::{askew, rigid};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop};
@@ -41,13 +41,29 @@ fn union(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64
     }
 }
 
-/// The plate `[−2, 2] × [−2, 2] × [0, 1]`, the rod, and the block
-/// `[1/4, 1] × [1, 5/2] × [0, 1]` over both, one solid.
+fn boxed(what: &str, x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
+    finished(what, brick::<f64>(x, y, z, tol()), tol())
+}
+
+/// The plate `[−2, 2] × [−2, 2] × [0, 1]`.
+fn plate() -> AtRestBody<f64> {
+    boxed("the plate", (-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0))
+}
+
+/// `plate`, the rod, and the block `[1/4, 1] × [1, 5/2] × [0, 1]` over both,
+/// one solid.
+fn joined_to(plate: &AtRestBody<f64>) -> Result<BooleanResult<f64>, topo::BooleanError> {
+    let touching = union("plate ∪ rod", plate, &rod());
+    let block = boxed("the block", (0.25, 1.0), (1.0, 2.5), (0.0, 1.0));
+    topo::union(&touching, &block, tol())
+}
+
+/// [`joined_to`] the plate.
 fn joined() -> AtRestBody<f64> {
-    let plate = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol());
-    let block = brick::<f64>((0.25, 1.0), (1.0, 2.5), (0.0, 1.0), tol());
-    let touching = union("plate ∪ rod", &finished("the plate", plate, tol()), &rod());
-    union("∪ block", &touching, &finished("the block", block, tol()))
+    match joined_to(&plate()) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("∪ block: {:?}", other.map(|_| ())),
+    }
 }
 
 /// `body` finished again on the records `keep` keeps of its own, `add`
@@ -107,16 +123,17 @@ fn a_rod_joined_to_the_plate_it_touches_stands_at_rest() {
 #[test]
 fn a_joined_rod_stands_at_rest_in_any_pose() {
     let body = joined();
-    let (at, axis) = (
-        Point3::new(0.4, -0.7, 0.2),
-        Vec3::new(0.3, -0.5, 0.8).normalize(),
-    );
     let maps = [
-        Affine3::rotation_about_axis(at, axis, 1e-3),
-        Affine3::rotation_about_axis(at, axis, 1.1),
+        askew(1e-3),
+        askew(1.1),
         Affine3::translation(Vec3::new(500.0, -400.0, 300.0)),
     ];
-    let across = topo::Reflection::across(at, axis, tol()).unwrap();
+    let across = topo::Reflection::across(
+        Point3::new(0.4, -0.7, 0.2),
+        Vec3::new(0.3, -0.5, 0.8),
+        tol(),
+    )
+    .unwrap();
     let posed = maps
         .iter()
         .map(|m| body.clone().moved(&rigid(m, tol()), tol()).unwrap())
@@ -138,8 +155,7 @@ fn a_joined_rod_stands_at_rest_in_any_pose() {
 fn a_touch_line_not_all_on_record_refuses() {
     let body = joined();
     let none = ContactRecords::default;
-    // The gate reports the sides at the touch's recorded end first, which
-    // it leaves uncut where the touch is no tie.
+    // With no record of the touch its ends are left uncut.
     let undecided = |findings: &[ValidationError]| {
         matches!(
             findings,
@@ -158,7 +174,11 @@ fn a_touch_line_not_all_on_record_refuses() {
         .collect();
     for end in ends {
         let findings = again(&body, |k| k != end, none()).expect_err("an end off the record");
-        assert!(undecided(&findings), "{end:?} off the record: {findings:?}");
+        // The census finds the two edges' meeting itself, and refuses first.
+        assert!(
+            matches!(findings[..], [ValidationError::UnrecordedContact { .. }]),
+            "{end:?} off the record: {findings:?}"
+        );
     }
     let touch = body
         .records()
@@ -195,4 +215,61 @@ fn a_touch_line_not_all_on_record_refuses() {
         }
     }
     assert!(asked > 1, "a neighbour of each face");
+}
+
+/// The kinds of finding `got` refuses with.
+fn refused(got: Result<BooleanResult<f64>, topo::BooleanError>) -> Vec<ValidationError> {
+    match got {
+        Err(topo::BooleanError::ResultInvalid { findings }) => findings.as_slice().to_vec(),
+        other => panic!("not refused at the finish: {:?}", other.map(|_| ())),
+    }
+}
+
+/// **A line that ends at a corner is cut there, and the body is refused
+/// behind that**: the plate with a foot under its right half, whose corner
+/// stands on the rod's lower rim where the line ends. The body is valid. The
+/// link at the corner reads it, and the question then has no reading of the
+/// two faces tangent there
+/// (`work/embedgate/a-face-corner-on-a-tangent-rim-has-no-second-order-reading.md`).
+/// Red where the link at a tied vertex is not handed the line, which it then
+/// leaves undecided.
+#[test]
+fn a_touch_line_that_ends_at_a_corner_is_read_at_its_link() {
+    let foot = boxed("the foot", (0.0, 2.0), (-2.0, 2.0), (-1.0, 0.0));
+    let found = refused(joined_to(&union("plate ∪ foot", &plate(), &foot)));
+    assert!(
+        matches!(
+            found[..],
+            [ValidationError::EmbeddingUncertified {
+                refusal: topo::EngineRefusal::TangencyUnread { .. },
+                ..
+            }]
+        ),
+        "{found:?}"
+    );
+}
+
+/// **A line across a pocket refuses by a tie's name**: the plate with a
+/// pocket across the line, which runs through both faces below it and above.
+/// The pocket's own edges touch the rod's wall at a point each, which the gate
+/// has no tie for, and that record is the first it cannot read. Red where a
+/// link left without its tie is named in the tie's place.
+#[test]
+fn a_touch_line_across_a_pocket_refuses_by_a_ties_name() {
+    let pocket = boxed("the pocket", (-0.2, 0.2), (1.0, 3.0), (0.4, 0.6));
+    let holed = match topo::subtract(&plate(), &pocket, tol()) {
+        Ok(BooleanResult::Body(r)) => r.body,
+        other => panic!("plate ∖ pocket: {:?}", other.map(|_| ())),
+    };
+    let found = refused(joined_to(&holed));
+    assert!(
+        matches!(
+            found[..],
+            [ValidationError::SelfContactUnread {
+                kind: topo::UnreadTie::EdgeFaceOffPlanes,
+                ..
+            }]
+        ),
+        "{found:?}"
+    );
 }

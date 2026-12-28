@@ -11203,41 +11203,84 @@ fn face_unread_refusal(
 ///
 /// # Errors
 ///
-/// By what the pair reads instead: [`crate::UnreadTie::FaceFacePoint`]
-/// where they touch at a point, if anywhere;
-/// [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, or along no
-/// line derived for them; [`crate::UnreadTie::FaceFaceNotOneTouch`] where
-/// the line is not one stretch inside both, or its stretches do not read.
-pub fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
+/// [`crate::census::RecordUnread::Undecided`] with what is in band or is not read.
+/// [`crate::census::RecordUnread::Kind`] with what the pair reads instead:
+///
+/// - [`crate::UnreadTie::FaceFacePoint`] where they are two cylinders on
+///   skew axes, or a sphere on a plane, a cylinder or a sphere with no
+///   circle derived: they touch at a point, if anywhere;
+/// - [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, where the
+///   kernel derives no line for any other two, and where the two could meet
+///   again off the line ([`meet_along_one_line`]);
+/// - [`crate::UnreadTie::FaceFaceNotOneTouch`] where the line is not one
+///   stretch inside both;
+/// - [`crate::UnreadTie::FaceFaceUnread`] where they are read apart, or not
+///   tangent: the record's confirm refuses either first.
+pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [a, b]: [FaceKey; 2],
     band: Band,
-) -> Result<(geom::Curve3<T>, (T, T)), crate::UnreadTie> {
-    use crate::UnreadTie::{FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint};
-    let sphere = |f| matches!(record_face(body, f).0, geom::Surface::Sphere { .. });
-    if sphere(a) || sphere(b) {
-        return Err(FaceFacePoint);
-    }
+) -> Result<(geom::Curve3<T>, (T, T)), crate::census::RecordUnread> {
+    use crate::UnreadTie::{
+        FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint, FaceFaceUnread,
+    };
+    // A sphere touches a plane, a cylinder or another sphere at one point,
+    // but for the circle of a coaxial pair, which is derived. Against a cone
+    // or a torus it may seat along a circle that is not.
+    let at_a_point = |a, b| {
+        use geom::Surface::{Cylinder, Plane, Sphere};
+        let of = |f| record_face(body, f).0;
+        matches!(of(a), Sphere { .. })
+            && matches!(of(b), Plane { .. } | Cylinder { .. } | Sphere { .. })
+    };
+    let kind = |kind| Err(crate::census::RecordUnread::Kind(kind));
     let (carrier, overlap) = match tangent_pair_at_rest(body, a, b, band) {
         Ok(RestTangent::Locus {
             carrier, overlap, ..
-        }) if carrier.as_line().is_some() => (carrier, overlap),
-        Ok(RestTangent::NoLocus { skew: true }) => return Err(FaceFacePoint),
-        Ok(_) => return Err(FaceFaceCurvedLocus),
-        Err(_) => return Err(FaceFaceNotOneTouch),
+        }) if carrier.as_line().is_some()
+            && meet_along_one_line(&record_face(body, a).0, &record_face(body, b).0) =>
+        {
+            (carrier, overlap)
+        }
+        Ok(RestTangent::Locus { .. }) => return kind(FaceFaceCurvedLocus),
+        Ok(RestTangent::NoLocus { skew }) => {
+            return kind(if skew || at_a_point(a, b) || at_a_point(b, a) {
+                FaceFacePoint
+            } else {
+                FaceFaceCurvedLocus
+            });
+        }
+        Ok(RestTangent::Apart | RestTangent::NotTangent(_)) => return kind(FaceFaceUnread),
+        Err(refusal) => {
+            return Err(crate::census::RecordUnread::Undecided(vec![
+                crate::census::pair_lane_refused(a, b, refusal),
+            ]));
+        }
     };
     let runs = line_runs_through_faces(
         [(body, a), (body, b)],
         &carrier,
         overlap,
         (band, true),
-        |_, _, held: &mut Vec<()>| held.push(()),
+        crate::census::line_unread(a, b),
     )
-    .map_err(|_| FaceFaceNotOneTouch)?;
+    .map_err(crate::census::RecordUnread::Undecided)?;
     match runs[..] {
         [run] if run.interior => Ok((carrier, run.span)),
-        _ => Err(FaceFaceNotOneTouch),
+        _ => kind(FaceFaceNotOneTouch),
     }
+}
+
+/// **Whether two carriers tangent along a line meet nowhere else**: a plane
+/// and a cylinder, or two cylinders, whose axes that line makes parallel. A
+/// cone and a cylinder tangent along one ruling can cross further round, so
+/// no other two are read by a touch line's tie.
+pub(crate) fn meet_along_one_line<T: Real>(a: &geom::Surface<T>, b: &geom::Surface<T>) -> bool {
+    use geom::Surface::{Cylinder, Plane};
+    matches!(
+        (a, b),
+        (Cylinder { .. }, Plane { .. } | Cylinder { .. }) | (Plane { .. }, Cylinder { .. })
+    )
 }
 
 fn validate_declarations<T: geom_brep::ScalarLanes>(

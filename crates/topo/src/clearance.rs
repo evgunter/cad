@@ -2258,6 +2258,10 @@ pub enum CertificateArm {
     /// vertex: the blow-up `S − x = t·D`, a plane through the side's point
     /// parting two cells apart along it.
     CollapsedSide,
+    /// Beside the straight line a record ties two faces along
+    /// (`ContactKind::FaceFace`): one sign of the second derivative
+    /// across it.
+    TouchLine,
 }
 
 impl CertificateArm {
@@ -2269,6 +2273,7 @@ impl CertificateArm {
             Self::Departure => "departure",
             Self::SecondOrder => "second_order",
             Self::CollapsedSide => "collapsed_side",
+            Self::TouchLine => "touch_line",
         }
     }
 }
@@ -4273,9 +4278,11 @@ where
             // one reading that holds beside it, or by distance away from it,
             // and split where neither does, to a refusal at the floor. They
             // are never offered to the verifier: the line is a coincidence it
-            // would find, and the record answers for it. The two carriers are
-            // tangent along that line alone, so the pair has no other meeting
-            // to find.
+            // would find, and the record answers for it. No meeting goes
+            // unlooked for: the tie is made only of a plane and a cylinder or
+            // of two cylinders on parallel axes, whose carriers, tangent
+            // along the line, meet nowhere else
+            // (`boolean::meet_along_one_line`).
             let touching = !same
                 && !apart
                 && (x.boundary.facts.as_ref()).is_some_and(|facts| facts.touches(y.face));
@@ -4292,14 +4299,14 @@ where
                 }
                 // Faces that share nothing have had no support read yet.
                 let clear = along
-                    .unwrap_or_else(|| separated_by_support(pair, x, y, Bar::past(c), band, floor))
+                    .unwrap_or_else(|| separated_by_support(pair, x, y, ask, band, floor))
                     || {
                         let mut door = Candidate::station_door(&mut self.region, &task, (x, y));
                         distance_clears(
                             &mut self.locals,
                             &task,
                             (x, y),
-                            (c, band),
+                            (ask, band),
                             floor,
                             Interval::from_certified,
                             &mut door,
@@ -4312,22 +4319,20 @@ where
                 let split = walk.split(task, false, |floor| {
                     split_by(pair, x, y, Axes::Metric, None, None, floor).map(|(p, q)| [p, q])
                 });
-                return match split {
-                    Ok(()) => ControlFlow::Continue(()),
-                    Err(CellBudget::Depth { .. }) => {
-                        self.refuse_below(EngineRefusal::Uncertified {
-                            a: x.face,
-                            b: y.face,
-                            shared: SharedCell::Face(x.face),
-                            arm: CertificateArm::SecondOrder,
-                        })
-                    }
-                    Err(stop) => self.refuse_below(EngineRefusal::Budget {
-                        stop,
-                        a: x.face,
-                        b: y.face,
-                    }),
+                let (a, b) = (x.face, y.face);
+                let refusal = |stop| match stop {
+                    CellBudget::Depth { .. } => EngineRefusal::Uncertified {
+                        a,
+                        b,
+                        shared: SharedCell::Face(a),
+                        arm: CertificateArm::TouchLine,
+                    },
+                    stop => EngineRefusal::Budget { stop, a, b },
                 };
+                if let Some(refusal) = self.stopped(task.k, split, refusal) {
+                    return self.refuse_below(refusal, Some((walk, task.k)));
+                }
+                return ControlFlow::Continue(());
             }
             let near = if meet || sh.is_empty() || apart {
                 None
