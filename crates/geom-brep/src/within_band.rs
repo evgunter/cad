@@ -722,6 +722,22 @@ pub trait ValueLanes:
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
+    /// **Whether a blend grows from an edge to the size asked for**, on
+    /// this scalar's value channel ([`crate::growth::grow`]). Its answer is
+    /// in certification arithmetic at every scalar.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::growth::GrowthRefusal`].
+    fn grow(
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self::Value),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal>;
+
     /// **The one point a spline wall stands on a plane at, on this
     /// scalar's value channel** ([`crate::wall_touch::wall_touch`]), the
     /// wall and the plane read on their brackets, which hold every pose
@@ -919,6 +935,17 @@ macro_rules! the_reader {
             ) -> Option<WallTouch> {
                 wall_touch_on_brackets((wall, same_sense), origin, outward, band)
             }
+
+            fn grow(
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+                extent: f64,
+                ask: (crate::growth::Grown, Self),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                crate::growth::grow(supports, sides, edge, extent, ask, band)
+            }
         }
     )*};
 }
@@ -970,6 +997,17 @@ where
     ) -> Option<WallTouch> {
         wall_touch_on_brackets((wall, same_sense), origin, outward, band)
     }
+
+    fn grow(
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+        crate::growth::grow(supports, sides, edge, extent, ask, band)
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -1011,6 +1049,17 @@ macro_rules! the_base {
                 band: Band,
             ) -> Option<WallTouch> {
                 <$base as ValueLanes>::wall_touch((wall, same_sense), origin, outward, band)
+            }
+
+            fn grow(
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+                extent: f64,
+                ask: (crate::growth::Grown, $base),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                <$base as ValueLanes>::grow(supports, sides, edge, extent, ask, band)
             }
         }
     )*};

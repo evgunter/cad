@@ -1767,3 +1767,26 @@ which is also what it says of two parts that stand near each other and are sound
 **The bodies** are the last eight of `crates/sweep/examples/pierced_wall_probe.rs`:
 `cargo run -p sweep --example pierced_wall_probe -- "second solid"`. The gate has
 no copy of the file, and main's needs three small changes to compile there.
+
+## 2026-12-28: what the bodies of the notes above get on the gate
+
+Asked at the gate's tip of that day, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12, by
+the door that builds each body. **No body of one solid that crosses or touches
+itself unrecorded finishes there.** The eight of two solids in the section above do.
+
+**Sound bodies that it refuses**, by cause:
+
+| cause | bodies | row |
+|---|---|---|
+| A shared edge that runs down two near legs is searched as one piece | SECTARMS's bar at 1e-3 m, and at 100 ε for ε 1e-6 | `a-shared-edge-that-runs-down-two-near-legs-is-searched-as-one-piece-over-both` |
+| Two legs of one wall near the least ε apart | the bar at 100 ε for ε 1e-12 | `a-spline-walls-two-legs-near-the-least-eps-apart-spend-the-pairs-on-square-cells` |
+| Two faces tangent over a sector at a vertex, one arc shared | `p` and `q`, two crossed rods' halves | `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md` (PR 10175 embeds both) |
+| The same between two spline walls, no edge shared | EMBEDSMOOTH's sliver loft | `work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md` |
+| A reflex corner of a spline face | the bar with a slot | `work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md` |
+| A face across a closed spline wall's seam reads as crossing itself | the plain spline barrel | PR 10576 |
+
+The bar at 5 ε is refused too, and rightly: that is inside the band.
+
+**The cavity through its own wall** is refused at every depth from 0 to 0.1 m, at
+all three ε: on the pair budget within about 1e-6 m (1e-5 m at ε 1e-6), then as
+`BoundaryMeetsItself`, and from 2e-3 m as `NegativeVolume`.

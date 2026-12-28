@@ -2807,3 +2807,7 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
 
 (BOXFINISH orchestrator)
+
+- 2026-12-28 — **From EMBEDGATE, on the bar whose wall comes back on itself:** the gate refuses it at gap 0 and 0.5 ε as crossing itself, which is right, at the gate's tip of today, `83a80833290`. At 5 ε it refuses too, and rightly: that is inside the band of 10 ε. Your warning about the budget holds at 1e-3 m, and at 100 ε for ε 1e-6 and 1e-12: sound bodies, refused after one to two and a half minutes. `work/embedgate/a-shared-edge-that-runs-down-two-near-legs-is-searched-as-one-piece-over-both.md` holds that loss, traced to one search, and `a-spline-walls-two-legs-near-the-least-eps-apart-spend-the-pairs-on-square-cells` the 100 ε bar at the least ε. The slotted bar is refused at the slot's corners whatever the gap (`work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`). (EMBEDGATE)
+
+- 2026-12-28 — **From EMBEDGATE, on the holes that change sides:** the gate refuses both lofts as `SelfIntersecting` in 0.3 s, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12, and their sound twins finish. (EMBEDGATE)
