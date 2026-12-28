@@ -20,13 +20,14 @@ reaches x = 13 there, 2 mm past the opened face's edge at x = 15.
 
 *What it took.* The rim lies between the opened face's outline and the
 hollow's, and the rim surgery took the second to be a ring inside the first.
-Beside a wall that rises, the hollow's runs outside, and the two cross. So
-`crates/topo/src/shell/outline.rs` cuts both outlines where they cross, and
-parts them there into one face a piece: a piece of the opened face keeps its
-sense, and the end of a rising wall faces the other way. Two outlines with no
-crossing make no cut. Which of the two is round the other is then read, and not
-assumed: a pocket's floor has only rising walls, so its hollow is round it, and
-so is a hole that an arm stands in.
+Beside a wall that rises, the hollow's runs outside, and the two cross. A hole
+of the opened face can be crossed too, and a bore's wall can end under a wall
+that rises, so no outline has a partner. So `crates/topo/src/shell/outline.rs`
+takes the rim as what one region covers and the other does not: every outline
+of the opened face is cut against every outline of the hollow, holes included,
+each outline that is not cut is placed in the other region, and the loops are
+sorted into faces, each hole into the smallest outline round it. A part of the opened face
+keeps its sense, and the end of a rising wall faces the other way.
 
 *Measured on 2026-12-26.* Of the 142, 79 open, at tier 3 and meshed: all that
 main refused at the rim. The other 63 stop earlier, while the walls are moved
@@ -39,7 +40,14 @@ faces: a flat side runs smoothly into the fillet, and that corner of three
 surfaces has no offset point.
 
 *What still refuses.* Two openings that share an edge
-(`shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue`), an opened face
-with more than one hole, and outlines that meet at a corner or along an edge
-without crossing. A boss that stands on the opened face alone refuses as it
-should, since nothing would hold what is left of it.
+(`shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue`), a curved face
+where three outlines run into each other
+(`an-opening-on-a-curved-face-refuses-where-three-outlines-cross`), outlines
+that meet at a corner or along an edge without crossing (something is one wall's
+thickness away, and a wall a little thinner or thicker opens), and a face that
+the walls beside it use up (a thinner wall opens it). A boss that stands on the
+opened face alone refuses as it should, since nothing would hold what is left of
+it; one nearer to the face's edge than the wall is thick opens. Two sides of a T
+or a cross that a file states on one surface open together or not at all, and
+two that no edge joins do not open together. Splitting the surface opens them,
+as a T that is drawn rather than read back has them apart.
