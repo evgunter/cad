@@ -35,18 +35,21 @@
 //! are taken the corners that are left are the gaps between the edges, and the
 //! same pieces are left.
 //!
-//! **What is left as it stands**, for the gate to refuse where it is no body: a
-//! touch on a curved face, one of a loop whose turn has no reader or is in the band, one of
-//! several corners no two of which are read to overlap, and one of a vertex on an edge where
-//! another vertex rests at that point, until the two vertices are linked. A slit that hangs on a
-//! corner stands too: it bounds no area ([`is_a_slit`]).
+//! **What is left as it stands**, with its record: a touch on a curved face, one of a loop whose
+//! turn has no reader or is in the band, one of several corners no two of which are read to
+//! overlap, and one of a vertex on an edge where another vertex rests at that point, until the two
+//! vertices are linked. A slit that hangs on a corner stands too: it bounds no area ([`is_a_slit`]).
+//! The gate refuses two loops that meet. *Not yet*: a loop that only touches itself passes it with
+//! the record, also where the face falls apart at the touch
+//! (`work/boxfinish/a-face-that-falls-apart-where-its-loop-touches-itself-passes-the-gate.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Band, Decide, NonzeroSign, Tol};
 
 use super::slit::{
-    close_strut, corner_at, loop_leaving, on_face_loops, partners, read_on_pieces, rest_on_boundary,
+    CornerUnread, close_strut, corner_at, divide_across, loop_leaving, on_face_loops, partners,
+    read_on_pieces, rest_on_boundary,
 };
 use super::{BooleanError, Cell, Cited, Contact, ContactRecords};
 use crate::body::Body;
@@ -80,11 +83,13 @@ fn rows(records: &ContactRecords) -> impl Iterator<Item = &Cited<Contact>> {
     #[cfg(feature = "sweep-testing")]
     let from = RECORDS_FROM.with(core::cell::Cell::get);
     #[cfg(not(feature = "sweep-testing"))]
-    let from = 0;
+    let from = 0_usize;
     let rows = records.rows();
     let (before, after) = rows.split_at(from.checked_rem(rows.len()).unwrap_or(0));
     after.iter().chain(before)
 }
+
+pub(crate) fn mutant(k: &str) -> bool { ["noslit"].contains(&k) }
 
 /// What the touches of the result's loops made of it ([`divide_at_touches`]).
 #[derive(Clone, Debug)]
@@ -223,10 +228,17 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
     let mut stands: BTreeSet<Touch> = BTreeSet::new();
     // A vertex that a division put on an edge gives way to the corner on it.
     let mut minted: BTreeSet<VertexKey> = BTreeSet::new();
-    while let Some(touch) = next_touch(body, &records, &stands) {
+    while let Some(touch) = next_touch(body, &records, &stands).filter(|_| !mutant("off")) {
         let Touch { face, cells } = touch;
-        let [v, w] = match cells {
-            [Cell::Vertex(v), Cell::Vertex(w)] => [v, w],
+        let ([v, w], joint) = match cells {
+            [Cell::Vertex(v), Cell::Vertex(w)] => {
+                let comes = unless_open(comes_to(body, &records, face, [v, w], band))?;
+                let Some(Comes::Linked(joint)) = comes else {
+                    stands.insert(touch);
+                    continue;
+                };
+                ([v, w], joint)
+            }
             [Cell::Vertex(v), Cell::Edge(edge)] | [Cell::Edge(edge), Cell::Vertex(v)] => {
                 let refused = |gap| BooleanError::EdgeInFace { edge, face, gap };
                 let none = BTreeSet::new();
@@ -234,39 +246,31 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
                 // a vertex on it that nothing uses is no vertex of a body at
                 // rest.
                 let (mut tried, mut read) = (body.clone(), records.clone());
+                let ends = crate::query::edge_ends(body, edge);
+                let before: BTreeSet<VertexKey> = partners(&records, v).collect();
                 let site = (v, face);
                 let rests =
                     rest_on_boundary(&mut tried, &mut read, site, &none, refused, band, tol);
-                if unless_open(rests)?.is_none() {
-                    stands.insert(touch);
-                    continue;
-                }
-                let before: BTreeSet<VertexKey> = partners(&records, v).collect();
-                let on_edge = partners(&read, v).find(|w| !before.contains(w));
-                let comes = match on_edge {
-                    Some(w) => unless_open(comes_to(&tried, &read, face, [v, w], band))?,
-                    None => None,
-                };
-                let (Some(w), Some(Comes::Linked(_))) = (on_edge, comes) else {
+                let piece = unless_open(rests)?;
+                let at = partners(&read, v).find(|w| !before.contains(w));
+                let Some((piece, at)) = piece.zip(at) else {
                     stands.insert(touch);
                     continue;
                 };
-                // The body tried is the body with the edge divided, key for
-                // key, so the vertex found on it is this one's.
-                let ends = crate::query::edge_ends(body, edge);
-                let piece = rest_on_boundary(body, &mut records, site, &none, refused, band, tol)?;
-                all.edges.push(EdgeDivided { piece, ends, at: w });
-                minted.insert(w);
-                [v, w]
+                let comes = unless_open(comes_to(&tried, &read, face, [v, at], band))?;
+                let Some(Comes::Linked(joint)) = comes else {
+                    stands.insert(touch);
+                    continue;
+                };
+                body.adopt(tried);
+                records = read;
+                all.edges.push(EdgeDivided { piece, ends, at });
+                minted.insert(at);
+                ([v, at], joint)
             }
             _ => unreachable!("a touch is of two vertices, or of a vertex and an edge"),
         };
-        let comes = unless_open(comes_to(body, &records, face, [v, w], band))?;
-        let Some(Comes::Linked(joint)) = comes else {
-            stands.insert(touch);
-            continue;
-        };
-        let keep = match (minted.contains(&v), minted.contains(&w)) {
+        let keep = match (minted.contains(&v) ^ mutant("keep"), minted.contains(&w) ^ mutant("keep")) {
             (true, false) => w,
             (false, true) => v,
             _ => v.min(w),
@@ -289,7 +293,7 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
             all.divided.push((piece, face));
         }
         records = over_touch(body, &records, face, made, band)?;
-        stands.clear();
+        if !mutant("noclear") { stands.clear(); }
     }
     // A vertex parted is where material may come apart.
     if !all.copies.is_empty() {
@@ -349,10 +353,7 @@ fn link<T: Decide + crate::props::AtRestPolicy>(
     let divided = match joint {
         // The strut lies on the one loop, which comes apart where it goes: the
         // cycle from `he1` is the piece's, as of a chord.
-        Joint::Chord { .. } => {
-            let ring = body.kemr_minting(strut.he_plus, strut.he_minus, tol)?.ring;
-            Some(body.mfkrh_piece_minting(ring, tol)?.face)
-        }
+        Joint::Chord { .. } => Some(divide_across(body, strut, tol)?),
         Joint::Loops { .. } => {
             let outer = body.get_face(face).ok_or_else(desync)?.outer;
             close_strut(body, outer, strut, tol).map_err(|e| e.unwrap_or_else(desync))?
@@ -395,7 +396,9 @@ fn next_touch<T: Decide>(
             Cell::Vertex(v) => Some(*v),
             Cell::Edge(_) | Cell::Face(_) => None,
         })?;
-        faces_at(body, vertex).into_iter().find_map(|face| {
+        let faces: BTreeSet<FaceKey> =
+            (body.faces_of_vertex(vertex).into_iter().flatten()).collect();
+        faces.into_iter().find_map(|face| {
             let touch = Touch { face, cells };
             (!stands.contains(&touch) && planar(face) && cells.iter().all(|&c| on(c, face)))
                 .then_some(touch)
@@ -417,14 +420,6 @@ fn next_touch<T: Decide>(
             .into_iter()
             .find(|touch| !stands.contains(touch) && planar(touch.face))
     })
-}
-
-/// The faces whose loops pass `v`, in key order.
-fn faces_at<T: Decide>(body: &Body<T>, v: VertexKey) -> BTreeSet<FaceKey> {
-    body.half_edges()
-        .filter(|(_, half)| half.start == v)
-        .filter_map(|(he, _)| body.face_of_half_edge(he))
-        .collect()
 }
 
 /// **What a touch of `v` and `w` comes to**, two vertices at one point on
@@ -479,7 +474,7 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
     // back at the other turns as an outline does.
     let outline = |from: HalfEdgeKey, to: HalfEdgeKey| -> Result<Option<bool>, BooleanError> {
         let last = body.get_half_edge(to).map(|h| h.prev).ok_or_else(desync)?;
-        if is_a_slit(body, records, (from, to))? {
+        if !mutant("noslit") && is_a_slit(body, records, (from, to))? {
             return Ok(None);
         }
         let read = body.planar_run_winding((from, last), RunClosing::Straight, normal.vec(), band);
@@ -487,8 +482,8 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
         // other: a run that misses its end is a torn loop.
         match read.map_err(|RunMissesEnd| desync())? {
             LoopWinding::Wound(Ok(turn)) => Ok(Some(turn == NonzeroSign::Positive)),
-            // Left as it stands, for the gate. The turn's escalation is on the node, so a
-            // box is not certified by it.
+            // Left as it stands. The turn's escalation is on the node, so a box is not
+            // certified by it.
             LoopWinding::Wound(Err(_)) => Ok(None),
             LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => Ok(None),
         }
@@ -499,7 +494,7 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
     Ok(match (outline(he1, he2)?, outline(he2, he1)?) {
         (Some(true), Some(true)) if of_outline => Comes::Linked(joint),
         (Some(true), Some(false)) if !of_outline => Comes::Linked(joint),
-        (Some(false), Some(true)) if !of_outline => {
+        (Some(false), Some(true)) if !of_outline && !mutant("ringarm") => {
             Comes::Linked(Joint::Chord { he1: he2, he2: he1 })
         }
         _ => Comes::Stands,
@@ -541,16 +536,13 @@ fn overlap<T: Decide>(
 ) -> Result<bool, BooleanError> {
     let [a, b] = pair;
     let holds = |corner: HalfEdgeKey, other: HalfEdgeKey| {
-        let edge = body.get_half_edge(other).map(|h| h.edge);
-        let edge = edge.ok_or_else(desync)?;
-        let refused = |gap| BooleanError::EdgeInFace { edge, face, gap };
         let Some(aim) = super::fate::departure(body, other).map(|d| d.ray()) else {
             return Ok(false);
         };
-        match corner_at(body, face, corner, aim, &refused, band) {
+        match corner_at(body, face, corner, aim, band) {
             Ok(holds) => Ok(matches!(holds, Holds::In)),
-            Err(BooleanError::EdgeInFace { .. }) => Ok(false),
-            Err(why) => Err(why),
+            Err(CornerUnread::Gap(_)) => Ok(false),
+            Err(CornerUnread::Refused(why)) => Err(why),
         }
     };
     Ok(holds(a, b)? && holds(b, a)?)
@@ -574,7 +566,7 @@ fn over_touch<T: Decide + crate::props::AtRestPolicy>(
     // Each cell as it is now, and the vertices that the link left.
     let (was, left): (_, Vec<Cell>) = match made.vertex {
         Vertices::Joined { dead, kept } => (dead, vec![Cell::Vertex(kept)]),
-        Vertices::Parted { copy, of } => (of, vec![Cell::Vertex(of), Cell::Vertex(copy)]),
+        Vertices::Parted { copy, of } => (of, if mutant("onehalf") { vec![Cell::Vertex(of)] } else if mutant("otherhalf") { vec![Cell::Vertex(copy)] } else { vec![Cell::Vertex(of), Cell::Vertex(copy)] }),
     };
     let settle = |c: Cell| {
         if c == Cell::Vertex(was) {
@@ -593,7 +585,7 @@ fn over_touch<T: Decide + crate::props::AtRestPolicy>(
                     Ok(record) => record,
                     Err(ContactPairError::OneCell(_) | ContactPairError::Incident(_)) => continue,
                 };
-                if made.divided.is_some() && record.cells().contains(&Cell::Face(face)) {
+                if !mutant("noreread") && made.divided.is_some() && record.cells().contains(&Cell::Face(face)) {
                     reread.push((record.cells(), index));
                 } else {
                     kept.push(Cited::new(record, row.cites.clone()));
