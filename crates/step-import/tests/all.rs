@@ -292,7 +292,5 @@ mod whole_torus_one_face;
 mod wild;
 #[path = "wrap_tip_review_witnesses.rs"]
 mod wrap_tip_review_witnesses;
-#[path = "zz_smooth_family.rs"]
-mod zz_smooth_family;
 
 test_utils::every_suite_file_is_aggregated!();
