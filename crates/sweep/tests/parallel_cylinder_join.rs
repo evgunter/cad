@@ -1197,11 +1197,7 @@ fn review_table(mutants: &[&str], tests: &[&str]) -> String {
                 if green { "GREEN" } else { "RED" }
             ));
             if !green {
-                for line in text
-                    .lines()
-                    .filter(|l| !l.trim().is_empty())
-                    .take(40)
-                {
+                for line in text.lines().filter(|l| !l.trim().is_empty()).take(40) {
                     let cut: String = line.chars().take(600).collect();
                     report.push_str(&format!("    | {cut}\n"));
                 }
@@ -1265,7 +1261,8 @@ fn review_shared(d: impl Fn(f64) -> f64, (r1, r2): (f64, f64), (z0, z1): (f64, f
 
 /// `a ∘ b` as a finished body.
 fn review_body(what: &'static str, r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
-    let r = r.unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build)));
+    let r =
+        r.unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build)));
     let part = r.body().unwrap_or_else(|| panic!("{what}: empty"));
     part.body.clone()
 }
@@ -1314,7 +1311,15 @@ fn review_pose_list(zero: f64) -> Vec<(String, Box<dyn Fn() -> Pose>)> {
     let far = Vec3::new(300.0, -200.0, 100.0);
     let mid = Point3::new(1.6, 0.0, 0.0);
     for k in [0.5, 0.9, 1.5, 3.0] {
-        list.push(general("P2 tipped about x", k, 3.0, mid, Vec3::unit_x(), near, 0.0));
+        list.push(general(
+            "P2 tipped about x",
+            k,
+            3.0,
+            mid,
+            Vec3::unit_x(),
+            near,
+            0.0,
+        ));
     }
     for k in [0.1, 0.3, 0.5, 1.0] {
         list.push(general(
@@ -1339,7 +1344,15 @@ fn review_pose_list(zero: f64) -> Vec<(String, Box<dyn Fn() -> Pose>)> {
         ));
     }
     for k in [0.5, 0.9] {
-        list.push(general("P7 placed far, tipped about y", k, 3.0, mid, Vec3::unit_y(), far, 0.0));
+        list.push(general(
+            "P7 placed far, tipped about y",
+            k,
+            3.0,
+            mid,
+            Vec3::unit_y(),
+            far,
+            0.0,
+        ));
     }
     // P4: two faces of one carrier far apart. A long rod about the origin tipped
     // about `y` through the origin, against a dumbbell about (1.6, 0): unit drums
@@ -1416,7 +1429,10 @@ fn review_poses() {
     if std::env::var_os("REVIEW_CHILD").is_none() {
         for mutant in ["cyl-pair-ball", "cyl-pair-operation"] {
             let (_, text) = review_child(mutant, "parallel_cylinder_join::review_poses");
-            for line in text.lines().filter(|l| l.contains("REVIEWPOSE") || l.contains("panicked")) {
+            for line in text
+                .lines()
+                .filter(|l| l.contains("REVIEWPOSE") || l.contains("panicked"))
+            {
                 let cut: String = line.chars().take(420).collect();
                 println!("{cut}");
             }
