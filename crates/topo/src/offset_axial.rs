@@ -34,6 +34,7 @@
 //! bored box          8 corners  3 [plane ∩ plane ∩ plane]
 //!                    4 corners  2 [cylinder ∩ plane]
 //! chamfered hex nut  6 corners  3 [cone ∩ flat ∩ flat]
+//! whole cone's wedge 1 corner   3 [cone ∩ cap ∩ cap], at its apex
 //! ```
 //!
 //! There is no `plane ∩ curved ∩ curved` corner anywhere in it, so none
@@ -177,9 +178,7 @@
 //! (`sf2b_r1_probes`); [`ReplaceFaceError::MovedCornersPass`]
 //! (`sf2b_r1_probes::r1p2`'s sliver wedge, whose moved meridian planes
 //! cross outside the shrunk wall, and `sf2b_r2_probes`'s 1/12-turn
-//! conical wedge, whose moved caps cross outside the shrunk top disc);
-//! the apex corner of a whole cone's wedge, read as a pole beside two
-//! moved caps, as `TogetherEdgeDisagreement` (`sf2b_r2_probes`).
+//! conical wedge, whose moved caps cross outside the shrunk top disc).
 //!
 //! **A hand-made operand, or the door called directly:** the
 //! no-profile-constraint refusal (a wedge's axis edge split by
@@ -434,6 +433,8 @@ geom_core::decisions! {
         EdgeTurn,
         /// Which side of the axis a point is on.
         Side,
+        /// A corner is its cone's own apex.
+        ConeApex,
     }
 }
 
@@ -513,6 +514,9 @@ struct MovedChart<T: Real> {
     distance: T,
     /// The chart's constraint on a corner, in axial terms.
     constraint: Constraint<T>,
+    /// Which nappe of its cone the chart's faces stand on; `None` on a
+    /// chart that is no cone.
+    nappe: Option<geom_brep::Nappe>,
     /// The rigid displacement the chart underwent, when its offset IS a
     /// rigid translation — `None` when it is not.
     rigid: Option<Vec3<T>>,
@@ -703,12 +707,11 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // question the surface already settles.
         let first = *m.faces.first().ok_or(ReplaceFaceError::EmptyGroup)?;
         let first_data = body.proven_face(first);
-        let d = match first_data.surface() {
-            Ok(Surface::Cone(_)) => {
-                crate::offset_nappe::group_nappe(body, &m.faces, band)?.turn(m.distance)
-            }
-            _ => m.distance,
+        let nappe = match first_data.surface() {
+            Ok(Surface::Cone(_)) => Some(crate::offset_nappe::group_nappe(body, &m.faces, band)?),
+            _ => None,
         };
+        let d = nappe.map_or(m.distance, |nappe| nappe.turn(m.distance));
         for &face in &m.faces {
             let data = body
                 .face(face)
@@ -729,6 +732,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                     new,
                     distance: m.distance,
                     constraint,
+                    nappe,
                 },
             ));
         }
@@ -1887,6 +1891,33 @@ fn asked_to_move<T: Decide>(
     }
 }
 
+/// **The side of its apex that a cone chart's faces stand on**, up the
+/// frame's axis or down it, where the corner at `here` is that apex
+/// before the move; `None` at any other corner, and on any other chart.
+fn at_its_apex<T: Decide>(
+    c: &MovedChart<T>,
+    here: Point3<T>,
+    frame: &Frame<T>,
+    band: Band,
+) -> Result<Option<T>, ReplaceFaceError<T>> {
+    let (Some(nappe), Surface::Cone(cone)) = (c.nappe, &c.old) else {
+        return Ok(None);
+    };
+    let off = here.distance(cone.apex());
+    match decide(OffsetAxialRead::ConeApex, Margin::of(off), band) {
+        // The chart's axis is certified along the frame's, so their
+        // cosine is one or minus one.
+        Ok(Sign::Zero) => {
+            let up = cone.axis().dot(frame.axis.dir.get());
+            Ok(Some(nappe.turn(up.select_le_zero(-T::one(), T::one()))))
+        }
+        Ok(_) => Ok(None),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
+    }
+}
+
 /// The corner: the profile solve, then the azimuth (module docs).
 fn solve_corner<T: Decide>(
     vertex: VertexKey,
@@ -1967,13 +1998,21 @@ fn solve_corner<T: Decide>(
                 // so it has no one face's nappe to inherit; and the
                 // same predicate answers the sphere's equator below,
                 // where there is no nappe at all.
-                let side = side_of(
-                    h_old - h_apex,
-                    vertex,
-                    "stands at its cone's apex station, where the generator has no side to \
-                     offset toward",
-                    band,
-                )?;
+                //
+                // A corner AT the base apex stands on neither nappe, and
+                // the moved apex slides to either side of it, so its
+                // station tells nothing: it is a corner of the chart's
+                // faces, and stands where they do.
+                let side = match at_its_apex(c, here, frame, band)? {
+                    Some(side) => side,
+                    None => side_of(
+                        h_old - h_apex,
+                        vertex,
+                        "stands at its cone's moved apex station, where the generator has no \
+                         side to offset toward",
+                        band,
+                    )?,
+                };
                 profiles.push(Profile::Line {
                     n: (cos_a, -side * sin_a),
                     c: -side * h_apex * sin_a,
@@ -1993,7 +2032,7 @@ fn solve_corner<T: Decide>(
     // jointly determine the corner's radial line and the circle
     // supplies its station ([`cap_pair_corner`]; a cone's LINE profile
     // supplies it the same way, at a chamfered nut's corner between two
-    // flats); with ONE, the corner
+    // flats, or a cone wedge's at its apex); with ONE, the corner
     // keeps its own angular position on the moved circle — the carried
     // datum, the same one the sphere-seam mint below trusts — and the
     // cap fixes the azimuth through the shared meridian solve. With
@@ -4395,6 +4434,7 @@ mod tests {
             new: surface,
             distance: 0.0,
             constraint: Constraint::Station(0.0),
+            nappe: None,
             rigid: None,
         };
         let charts = [
@@ -4450,6 +4490,7 @@ mod tests {
             new: surface,
             distance: 0.0,
             constraint,
+            nappe: None,
             rigid: None,
         };
         let plane = |n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {

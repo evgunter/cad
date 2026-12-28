@@ -372,14 +372,34 @@ pub fn ball_in_box(r: f64, c: (f64, f64, f64), b: [(f64, f64); 3]) -> f64 {
 /// `πR² − (R²(γ' + asin(t/R)) + t²·cot γ' + t·√(R² − t²))`, which is the
 /// expression above in `γ` since `π − γ' = γ` and `cot γ' = −cot γ`.
 /// Stacked over `[t, h − t]`.
+///
+/// **A whole cone's wedge** (`r1 = 0`, no top disc) ends where the
+/// section does: a turn under a half at `R = a`, where the crossing line
+/// meets the moved cone. A reflex one goes on past its own `R = a'`, the
+/// disc there being cut into the two segments beyond the moved caps,
+/// `2·(R²·acos(t/R) − t·√(R² − t²))`, until they vanish at `R = t`.
 pub fn frustum_wedge_cavity(r0: f64, r1: f64, h: f64, turn: f64, t: f64) -> f64 {
     let k = (r1 - r0) / h;
     let gamma = 0.5 * turn;
+    let radius = |z: f64| r0 + k * z - t * k.hypot(1.0);
+    let height = |r: f64| (r - r0 + t * k.hypot(1.0)) / k;
     let area = |z: f64| {
-        let r = r0 + k * z - t * k.hypot(1.0);
+        let r = radius(z);
         r * r * (gamma - (t / r).asin()) + t * t / gamma.tan() - t * (r * r - t * t).sqrt()
     };
-    simpson(&area, t, h - t)
+    if r1 > 0.0 {
+        return simpson(&area, t, h - t);
+    }
+    let crossing = height(t / gamma.sin());
+    let below = simpson(&area, t, crossing);
+    if gamma <= 0.5 * PI {
+        return below;
+    }
+    let segments = |z: f64| {
+        let r = radius(z).max(t);
+        2.0 * (r * r * (t / r).acos() - t * (r * r - t * t).sqrt())
+    };
+    below + simpson(&segments, crossing, height(t))
 }
 
 /// **The boundary area of [`frustum_wedge_cavity`]'s cavity** (at `t = 0`,
