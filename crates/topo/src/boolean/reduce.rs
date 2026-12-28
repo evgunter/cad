@@ -12861,7 +12861,8 @@ mod spline_face_rows {
             .carrier()
             .clone();
         // Beside an end: its vertex to the zero, no answer in the band, and
-        // past it a split like any other, below.
+        // past it a split, below, that refuses typed where
+        // the piece it leaves there is itself in the band.
         let place = |t: f64| {
             let p = carrier.eval(t);
             crate::contain::contfp_decided(&sheet, face, Vec3::unit_z(), p, band())
@@ -12879,7 +12880,7 @@ mod spline_face_rows {
             place(past(3.0)),
             Err(crate::contain::ContainError::Escalated { .. })
         ));
-        for t in [past(30.0), 0.07, 0.2, 0.4, 0.55, 0.7, 0.93] {
+        for t in [past(30.0), past(100.0), 0.07, 0.2, 0.4, 0.55, 0.7, 0.93] {
             let (at, d) = carrier.ders1(t);
             for off in [0.0, 0.5 * z, -0.5 * z] {
                 let p = at + Vec3::unit_z().cross(d).normalize() * off;
@@ -12899,7 +12900,7 @@ mod spline_face_rows {
                     assert!((mirrored - p).norm() <= z, "held from both sides");
                 }
                 let mut y = sheet.clone();
-                let w = super::split_other_at_point(
+                let split = super::split_other_at_point(
                     &mut y,
                     Operand::B,
                     arc,
@@ -12908,8 +12909,16 @@ mod spline_face_rows {
                     band(),
                     tol,
                     &mut ContactAcc::default(),
-                )
-                .unwrap_or_else(|e| panic!("{t}, {off:e}: {e:?}"));
+                );
+                if t == past(30.0) {
+                    // The piece left before the point is read in the band.
+                    assert!(
+                        matches!(split, Err(BooleanError::CrossingInsertion { .. })),
+                        "{off:e}: {split:?}"
+                    );
+                    continue;
+                }
+                let w = split.unwrap_or_else(|e| panic!("{t}, {off:e}: {e:?}"));
                 let spans = spans_at(&y, w);
                 assert_eq!(spans.len(), 2, "{t}, {off:e}: {spans:?}");
                 for (s0, s1) in spans {
