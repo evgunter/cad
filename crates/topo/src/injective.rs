@@ -18242,10 +18242,22 @@ enum Declined {
 /// [`Declined`]: whether a smaller cell at `V` is read. That is asked, and not
 /// guessed: a corner this cell does not read is read once more in the finest
 /// cell the walk cuts about `V`, [`crate::clearance::FINE_CELL`] ε across, and
-/// where that does not read it either, none the walk comes to does. Two arcs
-/// tangent to rounding are so, whose tangents' cross product has a sign and no
-/// more, and so is a corner that opens by less over its edges' reach than such
-/// a cell can tell. The second reading only chooses between two refusals: it
+/// where that does not read it either it is refused.
+///
+/// **Why the finest cell answers for the others.** The edges, their forms, their
+/// angle and the gap at `V` are one value of the corner. All that is left is
+/// asked of `R`, and asks that nothing but the two edges, once each, is in its
+/// reach. `R` is the cell's hull in the frame, so it is smaller in a smaller
+/// cell, and what is out of its reach stays out: a corner read in one cell is
+/// read in the cells about `V` within it, but for rounding, and one that the
+/// finest does not read is read in no cell that holds it. A cell with `V` near
+/// its rim may hold less of the corner than the finest one about `V` does, and be
+/// read where that is not; its own reading comes first, and this is asked only
+/// where it declines.
+///
+/// Two arcs tangent to rounding are refused so, whose tangents' cross product
+/// has a sign and no more, and so is a corner that opens by less over its edges'
+/// reach than such a cell can tell. This only chooses between two refusals: it
 /// certifies nothing, and adds no length to what a certificate concedes.
 fn along_the_next_edge<'a>(
     piece: &Piece<'a>,
