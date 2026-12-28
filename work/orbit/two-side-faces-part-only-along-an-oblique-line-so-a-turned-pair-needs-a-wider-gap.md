@@ -60,3 +60,13 @@ A direction across the gap for a pair of faces whose own normals give none
 (another face's normal of either body is one, and is a direction the two
 bodies hold), and a row that two blocks certify at one gap however the pair
 is turned.
+
+## The census's check between two solids has it too
+
+`census.rs`, `backstop_face_proximity`, reads the world's axes first and then the
+same search. So a drum that stands over a block's top edge, across the block's
+side plane, parts from the block's side along the world's vertical where the two
+are square to the axes. Turned, the side's normal, the line between the anchors
+and the offsets square to the drum's axis are what it has, and none parts them:
+the drum's own axis is not proposed. By reading, not measured. A finding there
+refuses `validate_pseudomanifold` and a STEP import.

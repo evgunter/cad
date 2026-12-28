@@ -464,7 +464,7 @@ fn lined_brick(top: Boxed, tol: Tol) -> Body<Boxed> {
             spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::line(
                 ends[0],
                 // An axis direction of the unit brick: unit, exactly.
-                geom_core::UnitVec3::checked(dir.map(Boxed::from_f64)),
+                geom_core::UnitVec3::along(dir.map(Boxed::from_f64)),
             ));
             spec.param_end = if dir.z == 0.0 {
                 Boxed::from_f64(1.0)

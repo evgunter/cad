@@ -203,24 +203,12 @@ pub fn interior_iso_u<T: SpanLocate>(
     u: T,
 ) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
     let (nu, nv) = s.control_counts();
-    // The separability tests compare the weights as numbers, exactly
-    // (structure decisions), so a net whose weights are not numbers
-    // refuses; the factors and the row's weights are the held weights.
-    let Some(c) = s.point_weights() else {
-        let index = s
-            .held_weights()
-            .iter()
-            .position(|w| w.point_value().is_none());
-        let source = SplineError::CarrierWeightNotAPoint {
-            index: index.unwrap_or(0),
-        };
-        return Err(IsoRowError::Structure {
-            source: Built::new(source),
-        });
-    };
+    // Separability is the net's own answer, of numbers compared exactly or
+    // of a net written over one column; the factors and the row's weights
+    // are the held weights.
     let w = s.held_weights();
-    let along_u_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[j]));
-    let along_v_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[i * nv]));
+    let constant = s.weights_constant();
+    let (along_u_constant, along_v_constant) = (constant.u, constant.v);
     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the
     // row is wrapped with (module docs: the two separable cases).
     let (omega, weights): (Vec<T>, Vec<T>) = if along_u_constant {

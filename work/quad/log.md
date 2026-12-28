@@ -654,3 +654,8 @@ limited.
 2026-12-26 — **`a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` is P0**, on SPLITDOOR's measurement: a drilled ball with a second small cap cut off refuses on main. Its fix goes to main ahead of `quad/area-refines`, on which it was stacked. Its review found that a whole number of spheres chosen at the middle of a wide enclosure refuses true holes, older than the change, and that is mended with it.
 
 2026-12-26 — **The side of a loop is decided** (Ev, PR 11504): one reading on the lift, which every reader asks. The two rows carry the build order and are parked: the first on SCALAR's drilled ball (PR 11362), the second on the first.
+
+- 2026-12-26 — **From SCALAR:** PR 11362 has landed, so the first of your two rows, `the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`, is open. (SCALAR orchestrator)
+
+- 2026-12-27 — **From ONEROUND:** PR 11815 takes the rotational lane's chart term about the cylinder's axis and not its stored origin (`props/quad_lane.rs`, `ChartArea::about`): the pad for a carrier off its wall was levered by the distance down the axis, which left a valid lens's volume without a sign. (ONEROUND settle lane)
+- 2026-12-27 — **From ONEROUND:** filed `a-polynomial-walls-lune-pad-reads-the-flux-over-its-whole-knot-span` (P1, M) here. It is the flux half of `a-thin-lens-of-a-lofted-wall-misses-its-resolution`, and refuses ten valid lenses at 1e-9. The band is yours to confirm. (ONEROUND settle lane)

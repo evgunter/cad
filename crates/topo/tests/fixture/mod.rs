@@ -138,7 +138,7 @@ fn trace_branch() -> ssi::SsiBranch {
 /// attach to the first one's edge.
 fn restrict(branch: &ssi::SsiBranch, frac: (f64, f64)) -> NurbsCurve3<f64> {
     let loop_carrier = &*branch.net();
-    // `fit_branch` interpolates on chord parameters, so the traced
+    // A fit's parameter is its arc length over the whole, so the traced
     // carrier's domain is exactly [0, 1]. Checked rather than assumed.
     let (d0, d1) = loop_carrier.domain();
     assert!(

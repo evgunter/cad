@@ -122,14 +122,10 @@ pub(crate) fn arena2<T: Real>(
 /// either way along its axis from its apex, levered at `lever`. Its
 /// window holds the apex, so the arm bounds an apex outcome there.
 pub(crate) fn at_apex<T: Real>(cone: &Surface<T>, lever: T) -> geom_brep::Reach<T> {
-    let Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = *cone
-    else {
+    let Surface::Cone(cone) = *cone else {
         unreachable!("the plane×cone arm's reach is read at a cone's apex")
     };
-    let apex = carrier_frame.origin();
+    let apex = cone.apex();
     geom_brep::Reach::fixture(apex, lever)
 }
 
@@ -138,10 +134,11 @@ pub(crate) fn at_apex<T: Real>(cone: &Surface<T>, lever: T) -> geom_brep::Reach<
 /// whole turn, `ρ` and `h` the point's radius and height about the
 /// apex.
 pub(crate) fn off_cone(carrier: &geom::Curve3<f64>, cone: &Surface<f64>) -> f64 {
-    let &Surface::Cone { frame, slope, .. } = cone else {
+    let &Surface::Cone(cone) = cone else {
         unreachable!("off_cone measures against a cone chart")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let slope = cone.slope();
+    let (apex, axis) = (cone.apex(), cone.axis());
     (0..4096)
         .map(|i| {
             let w = carrier.eval(core::f64::consts::TAU * f64::from(i) / 4096.0) - apex;

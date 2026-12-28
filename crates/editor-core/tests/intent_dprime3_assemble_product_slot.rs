@@ -1117,7 +1117,11 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
         (oblong([0.0, 0.5], [0.2, 1.0]), [0.0, 1.0]),
         (ell, [1.0, 2.0]),
     ];
-    for (label, z) in [("below", [0.4, 0.6]), ("above", [1.3, 1.6])] {
+    // Below, the cut holds the joined edge, and above only a point of it.
+    for (label, z, held) in [
+        ("below", [0.4, 0.6], "runs"),
+        ("above", [1.3, 1.6], "stands"),
+    ] {
         let from = (oblong([0.3, 0.8], [0.1, 0.6]), z);
         let cut = Fused::of_prisms("dprime3-ell", parts.clone(), from);
         let mut tables = Vec::new();
@@ -1139,10 +1143,10 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
             };
             let why = refused.kind.to_string();
             assert!(
-                why.ends_with(
-                    "where parts of the cutting tool meet. Recourse: unite the tool's parts \
-                     first, and cut with the union"
-                ),
+                why.ends_with(&format!(
+                    "{held} where parts of the cutting tool meet. Recourse: unite the tool's \
+                     parts first, and cut with the union"
+                )),
                 "{label} {i}{j}{k}: {why}"
             );
         }

@@ -18,7 +18,7 @@ fn between(below: f64, above: f64) -> LeverBounds<f64> {
 }
 
 fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
-    UnitVec3::squared(Vec3::new(x, y, z))
+    UnitVec3::along(Vec3::new(x, y, z))
 }
 
 /// **A direction's extent is its sum over its spread, at each bound**:
@@ -71,7 +71,7 @@ fn a_direction_drawn_at_a_weight_about_zero_has_an_extent_in_both_lanes() {
     fn drawn<T: geom_core::Decide>(w: T, exact: bool) -> Option<LeverBounds<T>> {
         let at = |x: f64, y: f64, reach| {
             Dir::at(
-                UnitVec3::squared(Vec3::new(T::from_f64(x), T::from_f64(y), T::zero())),
+                UnitVec3::along(Vec3::new(T::from_f64(x), T::from_f64(y), T::zero())),
                 reach,
             )
         };

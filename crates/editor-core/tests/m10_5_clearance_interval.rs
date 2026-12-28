@@ -1645,7 +1645,7 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
 /// escalation band: `≤ 0.5 − escalate/4`, and `≥` a bound that varies
 /// over the run up to `0.5 + escalate/2` (a lower bound that starts at or
 /// under the upper, so the band is not empty). Each is undecided at every
-/// cell pair until a split would take a cell below `2^-6` of its window,
+/// cell pair until a split would cut a cell a seventh time,
 /// where each refuses. Asked as one
 /// band, the sweep splits as often as either bound alone, not as often
 /// as both together.

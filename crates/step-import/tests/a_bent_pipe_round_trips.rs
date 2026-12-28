@@ -265,7 +265,7 @@ fn wall(
     faces: &mut Vec<usize>,
 ) -> (f64, [End; 2]) {
     let o = Point3::origin();
-    let (mut c, mut u, mut w) = (start.origin() - o, start.u().get(), start.w().get());
+    let (mut c, mut u, mut w) = (start.origin() - o, start.linear().c0, start.linear().c2);
     let mut r = R * scale;
     let mut volume = 0.0;
     let flipped = |i: usize| off.flip && off.leg == i;
@@ -417,7 +417,7 @@ fn wall(
 pub(super) fn askew() -> RigidMotion<f64> {
     RigidMotion::rotation_about_axis(
         Point3::new(100.0, -200.0, 50.0),
-        UnitVec3::squared(Vec3::new(1.0, 2.0, 3.0)),
+        UnitVec3::along(Vec3::new(1.0, 2.0, 3.0)),
         1.1,
     )
     .unwrap()
@@ -758,12 +758,27 @@ fn a_joint_the_walls_place_stands_where_they_place_it() {
         .filter(|surface| matches!(surface, geom::Surface::Torus { .. }))
         .collect();
     let band = geom_core::Band::linear(tol()).unwrap();
-    let own = geom_brep::shared_section_circle(&bends[0], &bends[bends.len() - 1], band);
-    let Ok(Some(Curve3::Circle(own))) = own else {
+    let stated = Point3::new(1.0 - 1f64.cos(), 0.0, 1f64.sin());
+    // The one the walls place, whatever is printed beside it.
+    let beside = geom_brep::Beside {
+        center: stated,
+        line: None,
+        middle: stated,
+    };
+    let own = geom_brep::shared_curves(
+        &bends[0],
+        &bends[bends.len() - 1],
+        &beside,
+        geom_brep::ExtentBall::point(stated),
+        geom_core::test_support::fixture_lever(1.0),
+    )
+    .into_iter()
+    .find(|curve| curve.kind() == geom_brep::CurveKind::Leg && !curve.as_printed())
+    .map(|curve| curve.read(band));
+    let Some(Ok(Some((Curve3::Circle(own), geom_brep::SharedCurveTag::Touching)))) = own else {
         panic!("{own:?}");
     };
     let own = own.frame().origin();
-    let stated = Point3::new(1.0 - 1f64.cos(), 0.0, 1f64.sin());
     assert!(own.distance(stated) > 0.1 * tol().eps(), "the file's place");
     let off = joints(&body).into_iter().map(|at| at.distance(own));
     let nearest = off.fold(f64::INFINITY, f64::min);
@@ -836,6 +851,36 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
             ..
         }) => {}
         other => panic!("a straight, leaned: {:?}", other.map(|b| made_of(&b))),
+    }
+}
+
+/// **Walls joined at the file's uncertainty and apart at the run's refuse,
+/// and say so**: a hundred ε off, in a file that states an uncertainty of a
+/// thousand.
+#[test]
+fn walls_joined_in_the_file_and_apart_in_the_run_refuse() {
+    // The file is in mm.
+    let by = 100.0 * tol().eps() * 1e3;
+    let eps_in = format!("1.E{}", (tol().eps() * 1e6).log10().round());
+    for (name, legs, off) in [
+        ("two bends, along", two_bends(), Off { along: by, ..ALONG }),
+        (
+            "a straight, wider",
+            into_a_straight(),
+            Off { tube: by, ..WIDE },
+        ),
+    ] {
+        let text = written(RigidMotion::world(), &legs, off).0;
+        let stated = "LENGTH_MEASURE(1.E-6)";
+        assert!(text.contains(stated), "{name}: the file states 1.E-6 mm");
+        let text = text.replace(stated, &format!("LENGTH_MEASURE({eps_in})"));
+        match read(&text) {
+            Err(StepImportError::NotYetSupported { what, .. }) => assert!(
+                what.contains("tangent at the file's band and"),
+                "{name}: {what}"
+            ),
+            other => panic!("{name}: {:?}", other.map(|b| made_of(&b))),
+        }
     }
 }
 
@@ -1146,4 +1191,183 @@ fn a_long_fillet_almost_tangent_to_the_bend_comes_back() {
         let made = made_of(&back);
         assert_eq!(made.get("edge structural"), Some(&2), "{name}: {made:?}");
     }
+}
+
+/// A rod of radius 200 mm bent through one radian on a ring of 1 m, in a
+/// file as exact as the run: solid to half a radian, and from there on **a
+/// wall folded back on itself**, its inner side a second record of the torus
+/// `wider` mm off the outer one and facing the other way. The two sides meet
+/// along the far rim, in no thickness.
+fn a_rod_folded_back(wider: f64, eps_in: f64) -> String {
+    const RING: f64 = 1000.0;
+    const WALL: f64 = 200.0;
+    let mut t = Text::default();
+    // At turn `th`, the point `out` of the ring's axis.
+    let at = |th: f64, out: f64| [RING - out * th.cos(), 0.0, out * th.sin()];
+    let stations = [0.0, 0.5, 1.0];
+    let ends = stations.map(|th| [RING + WALL, RING - WALL].map(|out| t.vertex(at(th, out))));
+    let normal = |th: f64| [th.sin(), 0.0, th.cos()];
+    let rims = [0, 1, 2].map(|i| {
+        let th = stations[i];
+        let toward = [-th.cos(), 0.0, th.sin()];
+        let circle = t.circle(at(th, RING), normal(th), toward, WALL);
+        let [a, b] = ends[i];
+        [t.edge(a, b, circle), t.edge(b, a, circle)]
+    });
+    let centre = [RING, 0.0, 0.0];
+    let (axis, start) = ([0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
+    let longs = [0, 1].map(|side| {
+        let out = [RING + WALL, RING - WALL][side];
+        let circle = t.circle(centre, axis, start, out);
+        [0, 1].map(|from| t.edge(ends[from][side], ends[2][side], circle))
+    });
+    let mut torus = |ring: f64| {
+        let frame = t.frame(centre, axis, start);
+        t.add(format!("TOROIDAL_SURFACE('',#{frame},{ring:?},{WALL:?})"))
+    };
+    let (outer, inner) = (torus(RING), torus(RING + wider));
+    let [[a, a_far], [b, b_far]] = longs;
+    let [near, inside, far] = rims;
+    let mut plane = |th: f64, up: f64| {
+        let frame = t.frame(at(th, RING), normal(th).map(|x| up * x), [0.0, 1.0, 0.0]);
+        t.add(format!("PLANE('',#{frame})"))
+    };
+    let (cap, disc) = (plane(0.0, -1.0), plane(0.5, 1.0));
+    let faces = [
+        t.face(cap, &[(near[1], false), (near[0], false)]),
+        t.face(disc, &[(inside[0], true), (inside[1], true)]),
+        t.face(
+            outer,
+            &[(near[0], true), (b, true), (far[0], false), (a, false)],
+        ),
+        t.face(
+            outer,
+            &[(near[1], true), (a, true), (far[1], false), (b, false)],
+        ),
+        t.face_sensed(
+            inner,
+            &[
+                (inside[0], false),
+                (a_far, true),
+                (far[0], true),
+                (b_far, false),
+            ],
+            false,
+        ),
+        t.face_sensed(
+            inner,
+            &[
+                (inside[1], false),
+                (b_far, true),
+                (far[1], true),
+                (a_far, false),
+            ],
+            false,
+        ),
+    ];
+    t.solid(&faces, &format!("{:?}", eps_in * 1e3).replace('e', "E"))
+}
+
+/// **A wall folded back on itself is no wall**: the build reads the two
+/// records of its torus to touch along the far rim, as they do, and says
+/// nothing of the sides that their faces lie on. The at-rest gate refuses the
+/// body, by the two faces that lie flat against each other. Red if the edge
+/// built is ever taken for a sound one.
+#[test]
+fn a_rod_whose_wall_folds_back_on_itself_is_refused_at_rest() {
+    let eps = tol().eps();
+    for wider in [0.0, 0.3 * eps * 1e3] {
+        let refused = read(&a_rod_folded_back(wider, eps)).expect_err("no body");
+        let said = refused.render();
+        assert!(
+            said.contains("lie flat against each other from opposite sides"),
+            "{wider}: {said}"
+        );
+    }
+}
+
+/// **Two records that the file reads as one torus are said to be that**,
+/// where the run leaves whether they touch undecided: to move them until
+/// they do would make a wall of no thickness.
+#[test]
+fn a_torus_stated_twice_and_facing_both_ways_is_said_to_be_one() {
+    let eps = tol().eps();
+    let refused = read(&a_rod_folded_back(5.0 * eps * 1e3, 1e3 * eps)).expect_err("no body");
+    let said = refused.render();
+    assert!(said.contains("state twice"), "{said}");
+}
+
+/// A bar whose side is two arcs of radius 1 m and `near` more,
+/// tangent where they meet, bent round an axis, so that the side is two tori
+/// about one axis; its other sides are square to that axis or round it. It is
+/// written at an uncertainty of `near`, **which leaves undecided
+/// whether the two tori are one**, and which the run tells apart.
+fn a_bar_of_two_near_arcs(near: f64) -> String {
+    let on = |c: Vec2<f64>, r: f64, a: f64| Point2::new(c.x + r * a.cos(), c.y + r * a.sin());
+    let (origin, r) = (Vec2::new(0.0, 0.0), 1.0);
+    let joint = on(origin, r, 0.5);
+    let wider = Vec2::new(joint.x, joint.y) * -near;
+    let end = on(wider, r + near, 1.0);
+    let bulge = (0.125_f64).tan();
+    let section = bulge_loop(vec![
+        (Point2::new(r, 0.0), bulge),
+        (joint, bulge),
+        (end, 0.0),
+        (Point2::new(0.1, end.y), 0.0),
+        (Point2::new(0.1, 0.0), 0.0),
+    ]);
+    let profile = Profile::new(SketchPlane::xy(), vec![section])
+        .validate(tol())
+        .expect("the section validates");
+    let body = path_sweep(&profile, &[bend(-3.0, 0.7)], tol())
+        .expect("the bar sweeps")
+        .body;
+    let options = step_export::StepOptions {
+        uncertainty_m: Some(near),
+        ..Default::default()
+    };
+    step_export::step_string(&body, &options, tol()).expect("the bar exports")
+}
+
+/// **What the file leaves undecided, the run's band may decide of the file's
+/// own numbers and of no others.** The bar comes back as it is written, its
+/// two tori read to touch at the run's ε. With one of them printed a third of
+/// the uncertainty off the axis, the snap puts it back on the axis, and the
+/// run would read the same touch: but the file no longer says so, so the
+/// edge is the file's ambiguity.
+///
+/// Mutant: `healed` not set by the snap.
+#[test]
+fn a_wall_that_import_moved_is_read_at_the_files_band() {
+    // Far past the run's band, and no less than the sweep builds at a fine ε.
+    let near = (1e3 * tol().eps()).max(1e-4);
+    let text = a_bar_of_two_near_arcs(near);
+    let back = read(&text).unwrap_or_else(|e| panic!("{}", e.render()));
+    assert_eq!(faces_of(&back)["face torus"], 2);
+
+    // The point that the second torus's axis stands on.
+    let last = text.rfind("= TOROIDAL_SURFACE").expect("a torus");
+    let entity = |id: &str| {
+        let head = format!("\n{id} = ");
+        text.split(&head).nth(1).unwrap().lines().next().unwrap()
+    };
+    let named = |s: &str| {
+        let from = s.find('#').unwrap();
+        s[from..].split([',', ')']).next().unwrap().to_owned()
+    };
+    let point = named(entity(&named(&text[last..])));
+    let stated = entity(&point);
+    let x = stated.split(['(', ',']).nth(3).unwrap().trim();
+    let aside = x.parse::<f64>().unwrap() - 0.3 * near;
+    let moved = text.replace(
+        &format!("\n{point} = {stated}"),
+        &format!("\n{point} = {}", stated.replace(x, &format!("{aside:?}"))),
+    );
+    assert_ne!(moved, text);
+    let refused = read(&moved).expect_err("no body");
+    assert!(
+        matches!(refused, StepImportError::Interpretation { .. }),
+        "{}",
+        refused.render()
+    );
 }
