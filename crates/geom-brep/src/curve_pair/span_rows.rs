@@ -190,7 +190,7 @@ fn a_point_reads_on_at_an_end_or_none() {
 /// whole turns away reads where the point lies, and the
 /// parameter an `On` reports is the span's.
 #[test]
-fn a_closed_carrier_reads_the_parameter_on_the_spans_branch() {
+fn a_closed_carrier_reads_the_parameter_on_the_spans_turn() {
     let b = band();
     for carrier in [circle(), ellipse()] {
         let span = Span::new(&carrier, (-0.4, 0.6));
@@ -202,7 +202,7 @@ fn a_closed_carrier_reads_the_parameter_on_the_spans_branch() {
             };
             assert!((t - 0.1).abs() < 1e-12, "{turns} turns away: read at {t}");
         }
-        // The antipode of the middle is past the span, whichever branch.
+        // The antipode of the middle is past the span, on whichever turn.
         let far = carrier.eval(0.1 + PI);
         assert_eq!(read(&span, far, 0.1 + PI), "none");
         assert_eq!(read(&span, far, 0.1 - PI), "none");
@@ -806,7 +806,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.erased()))),
+            if refused.escalation().is_ok_and(|d| d.predicate == geom::CarrierRead::Gap.erased())),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }
@@ -912,7 +912,7 @@ fn a_meeting_fault_names_what_faulted() {
 }
 
 /// **A point-on-span refusal stands as its carrier refusal does**, through
-/// the meeting's fault: an escalation (either kind) ranked by its margin,
+/// the meeting's fault: an escalation (any kind) ranked by its margin,
 /// a walk past its budget unsettled, and a spline with no speed bound a
 /// limit. Each groups as unread or escalated ([`super::MeetFault::kind`]),
 /// and a boundary pass reads the same standing. Red where a walk refusal
@@ -931,6 +931,10 @@ fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
     .unwrap_err()
     .erased();
     for (refused, standing) in [
+        (
+            CarrierRefusal::Escalated(CarrierEscalation::Gap(diag)),
+            Refusal::Margin(diag),
+        ),
         (
             CarrierRefusal::Escalated(CarrierEscalation::InBand(diag)),
             Refusal::Margin(diag),
@@ -1274,11 +1278,8 @@ fn root(got: Result<super::RootPlace<f64>, super::RootUnplaced<f64>>) -> String 
             format!("Joined({})", ends.join(", "))
         }
         Ok(place) => format!("{place:?}"),
-        Err(super::RootUnplaced::Band(diag)) => {
-            format!(
-                "refused: {}",
-                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-            )
+        Err(super::RootUnplaced::Band(gap)) => {
+            format!("refused: {}", gap.diag().predicate)
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
@@ -1290,10 +1291,7 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
         Ok(Place::Inside) => "Inside".into(),
         Ok(Place::Past) => "Past".into(),
         Ok(Place::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!(
-            "refused: {}",
-            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-        ),
+        Err(diag) => format!("refused: {}", diag.predicate),
     }
 }
 
@@ -1325,10 +1323,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
     use crate::curve_face::carrier_distance::run_on_plane;
     let band = witness();
     let (z, k) = (band.zero(), band.k());
-    let c = Curve3::line(
-        Point3::origin(),
-        geom_core::UnitVec3::squared(Vec3::unit_x()),
-    );
+    let c = Curve3::line(Point3::origin(), geom_core::UnitVec3::along(Vec3::unit_x()));
     let span = Span::new(&c, (0.0, 1.0));
     const CHORD: &str = "refused: geom_brep::SpanRead::EndChord";
     // The plane through the `x` axis's point at `at`, its unit normal
@@ -1485,11 +1480,8 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Inside) => "Inside".into(),
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
-        Err(super::RootUnplaced::Band(diag)) => {
-            format!(
-                "refused: {}",
-                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-            )
+        Err(super::RootUnplaced::Band(gap)) => {
+            format!("refused: {}", gap.diag().predicate)
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
@@ -2275,6 +2267,84 @@ fn a_place_and_an_end_are_recorded_whole() {
     );
 }
 
+/// **A box that reads the stop where its member reads the start says so.**
+/// On a span `1.5ε` long, a box over `0.8ε` to `1.2ε` from the start is
+/// within the zero of the stop and undecided of the start, and its member
+/// at `0.8ε` is within the zero of both (`Span::end_rule`). Each reader
+/// leaves the start's chord undecided on the log beside the box's answer.
+/// Red where one drops it: a leaf would then certify an end its member does
+/// not read.
+#[test]
+fn a_box_at_two_near_ends_leaves_the_starts_chord_on_the_log() {
+    use geom_core::{Interval, Real};
+    fn ends<T: geom_core::Decide + geom::StoresFoot>(
+        [line, circle]: [&Curve3<T>; 2],
+        [stop, at]: [T; 2],
+    ) -> Vec<(&'static str, Option<SpanEnd>, usize)> {
+        let end = |place| match place {
+            Place::End(end) => Some(end),
+            Place::Inside | Place::Past => None,
+        };
+        let half = |x: T| x * T::from_f64(0.5);
+        let span = Span::new(line, (T::zero(), stop));
+        let q = line.eval(at);
+        let escalations = |log: Vec<String>| log.iter().filter(|l| l.starts_with("ESC")).count();
+        let (read, read_log) = lane_log(|| span.read(q, at, band()));
+        let (place, place_log) = lane_log(|| span.place(q, at, band()));
+        let (param, param_log) = lane_log(|| span.place_param(at, band()));
+        let (root, root_log) = lane_log(|| span.place_root(at, |_, _| RunReading::Off, band()));
+        // The circle's radius is 2, so half the arc is its parameter.
+        let (near, near_log) =
+            lane_log(|| nearest(circle, (T::zero(), half(stop)), circle.eval(half(at))));
+        vec![
+            (
+                "read",
+                match read {
+                    Ok(super::Reading::End(end)) => Some(end),
+                    _ => None,
+                },
+                escalations(read_log),
+            ),
+            ("place", place.ok().and_then(end), escalations(place_log)),
+            (
+                "place_param",
+                param.ok().and_then(end),
+                escalations(param_log),
+            ),
+            (
+                "place_root",
+                match root {
+                    Ok(super::RootPlace::End(end)) => Some(end),
+                    _ => None,
+                },
+                escalations(root_log),
+            ),
+            (
+                "place_nearest",
+                near.ok().and_then(end),
+                escalations(near_log),
+            ),
+        ]
+    }
+    let (line, circle) = (line(), circle());
+    for (reader, end, undecided) in ends([&line, &circle], [1.5 * ZERO, 0.8 * ZERO]) {
+        assert_eq!(
+            (end, undecided),
+            (Some(SpanEnd::Start), 0),
+            "the member's {reader}"
+        );
+    }
+    let (line, circle) = (
+        line.fixture_at::<Interval>(geom_core::lift::Embed),
+        circle.fixture_at::<Interval>(geom_core::lift::Embed),
+    );
+    let over = Interval::from_bounds(0.8 * ZERO, 1.2 * ZERO);
+    for (reader, end, undecided) in ends([&line, &circle], [Interval::from_f64(1.5 * ZERO), over]) {
+        assert_eq!(end, Some(SpanEnd::Stop), "the box's {reader}");
+        assert!(undecided > 0, "the box's {reader} leaves nothing undecided");
+    }
+}
+
 /// **A span's restarted parameter is said to be one.** Two branches 0.2
 /// apart, read from a seed on the wrong one. Red where the record drops
 /// it.
@@ -2347,7 +2417,13 @@ fn a_span_no_walk_can_read_says_so_on_the_record() {
     let span = Span::new(&c, (0.0, 1.0)).endless();
     let (got, log) = lane_log(|| span.read(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(got.is_err(), "{got:?}");
-    assert_eq!(log, [format!("{}:Zero", SpanRead::Unwalked.key())]);
+    assert_eq!(
+        log,
+        [format!(
+            "{}:Zero",
+            geom_core::k_stats::DoorRead::Unanswered.key()
+        )]
+    );
 }
 
 /// **A piece the walk only keeps puts no point inside** ([`Span::place`]):
@@ -2498,7 +2574,7 @@ fn a_root_unplaced_by_two_runs_quotes_the_one_that_binds() {
         band,
     );
     assert!(
-        matches!(got, Err(RootUnplaced::Run(Some(diag), _)) if diag == stop),
+        matches!(got, Err(RootUnplaced::Run(Some(crate::curve_pair::RootGap::Root(diag)), _)) if diag == stop),
         "the stop's 2ε quoted: {got:?}"
     );
 }
@@ -2587,7 +2663,7 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
     let off = |t: f64| Point3::new(2.001 * t.cos(), 2.001 * t.sin(), 1.0);
     for d in [1e-11, -1e-11] {
         let why = nearest(&c, (t0, t1), off(t0 + d)).unwrap_err();
-        assert_eq!(why.predicate, Some(super::SpanRead::EndStraddle.erased()));
+        assert_eq!(why.predicate, super::SpanRead::EndStraddle.erased());
         let ErrorTextReading::Enclosure { hi, .. } = why.margin.diagnostic_f64_for_error_text()
         else {
             panic!("a straddle's margin is an enclosure: {why:?}");
@@ -2597,6 +2673,51 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
             "the foot {d:+e} from the start, the point 1e-3 from it: quoted beside a chord of {hi}"
         );
     }
+}
+
+/// **A point's place on a span that changes turns a verdict.**
+#[test]
+fn a_place_that_changes_is_a_turn() {
+    use super::{Place, SpanEnd};
+    let all = [
+        Place::Past,
+        Place::Inside,
+        Place::End(SpanEnd::Start),
+        Place::End(SpanEnd::Stop),
+    ];
+    assert_eq!(geom_core::test_support::first_parting(&all), None);
+}
+
+/// **A span's question is final only where every reading it left undecided
+/// is**: refused on a sliver beside a reading that straddles, a split may
+/// still settle it.
+#[test]
+fn a_spans_question_beside_a_straddle_is_not_final() {
+    use geom_core::{Interval, Margin};
+    let b = band();
+    let sliver = (b.zero() * 2.0, b.zero() * 3.0);
+    let read = |ends: (f64, f64)| {
+        let margin = Margin::of(Interval::from_bounds(ends.0, ends.1));
+        geom_core::k_stats::decide(SpanRead::Near, margin, b).map_err(geom_core::Escalation::erased)
+    };
+    let last = |beside: Option<(f64, f64)>| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = Span::<Interval>::asked::<bool, (), _>(
+            SpanRead::On,
+            || {
+                let _ = beside.map(read);
+                read(sliver).map(|_| geom_core::k_stats::Answered::bare(true))
+            },
+            |diag| (*diag).into(),
+        );
+        assert!(got.is_err());
+        let left = bracket.finish().escalations;
+        left.iter()
+            .map(|e| e.source.terminal_sliver)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(last(None), [true]);
+    assert_eq!(last(Some((-1.0, 1.0))), [false]);
 }
 
 /// **A walk that spends its budget over a box on readings it did not decide

@@ -61,10 +61,7 @@ fn adv_mixed_convex_concave_hole() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -166,10 +163,7 @@ fn adv_eye_slot_outer_and_hole_senses() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -195,10 +189,7 @@ fn adv_eye_slot_outer_and_hole_senses() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -248,10 +239,7 @@ fn adv_asymmetric_downward_invariance() {
         &Profile::new(SketchPlane::xy(), vec![mk()])
             .validate(Tol::witness())
             .unwrap(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -451,10 +439,7 @@ fn adv_union_with_reversed_faces_answers_exactly() {
         .unwrap();
     let boxb = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 0.4,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.4, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

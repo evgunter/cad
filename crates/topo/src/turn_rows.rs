@@ -13,10 +13,10 @@
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
-use geom_core::period::Extent;
-use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Sign, Tol};
+use geom_core::period::{Extent, Period};
+use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Sign, SupSpeed, Tol};
 
-use crate::chart_region::{ChartRegionError, cyl_wrap_whole, seam_span_over};
+use crate::chart_region::{ChartRegionError, seam_span_over, whole_wall};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")
@@ -105,12 +105,14 @@ fn the_chart_region_excess_forms_agree_with_the_old_excess() {
         let pairs = [
             (
                 "wrap",
-                cyl_wrap_whole(hull(lo, hi), radius, band).map_err(chart_margin),
+                whole_wall(Period::angle(), hull(lo, hi), SupSpeed::new(radius), band)
+                    .map_err(chart_margin),
                 old_wrap(span, radius, band),
             ),
             (
                 "seam",
-                seam_span_over(hull(lo, hi), radius, band).map_err(chart_margin),
+                seam_span_over(Period::angle(), hull(lo, hi), SupSpeed::new(radius), band)
+                    .map_err(chart_margin),
                 old_seam(span, radius, band),
             ),
         ];

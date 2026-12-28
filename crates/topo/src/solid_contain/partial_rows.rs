@@ -69,7 +69,7 @@ fn a_partial_wall_refuses_only_inside_its_ball() {
         ] {
             assert!(
                 matches!(
-                    face_holds(&body, face, &geo, q, band()),
+                    face_holds(&body, face, &geo, q, None, band()),
                     Err(PointInSolidError::WallOutlineUnsupported { .. })
                 ),
                 "{what} refuses"
@@ -77,7 +77,7 @@ fn a_partial_wall_refuses_only_inside_its_ball() {
         }
         assert!(
             matches!(
-                face_holds(&body, face, &geo, on_wall::<T>(0.7, 50.0), band()),
+                face_holds(&body, face, &geo, on_wall::<T>(0.7, 50.0), None, band()),
                 Ok(false)
             ),
             "a point 50 m up is off the face"
@@ -106,7 +106,7 @@ fn a_ray_past_a_partial_walls_ball_crosses_it() {
         assert!(
             ray_crossings(
                 &body,
-                &geos,
+                &RayFaces::every(&geos),
                 (ball(50.0), ray(50.0).line().dir, f(0.0)),
                 band(),
                 SCHEDULE_ROWS
@@ -118,7 +118,7 @@ fn a_ray_past_a_partial_walls_ball_crosses_it() {
             matches!(
                 ray_crossings(
                     &body,
-                    &geos,
+                    &RayFaces::every(&geos),
                     (ball(0.5), ray(0.5).line().dir, f(0.0)),
                     band(),
                     SCHEDULE_ROWS
@@ -144,8 +144,13 @@ fn cone<T: Decide + crate::props::AtRestPolicy>() -> (Body<T>, FaceKey, FaceGeo<
         origin: Point3::origin(),
         dir: UnitVec3::exact_z(),
     };
-    let geo =
-        partial_cone(&body, face, (axis, T::from_f64(alpha)), band()).expect("the partial cone");
+    let geo = partial_cone(
+        &body,
+        face,
+        (axis, geom::ConeSlope::fixture_half_angle_at(alpha)),
+        band(),
+    )
+    .expect("the partial cone");
     (body, face, geo)
 }
 
@@ -169,7 +174,7 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
         ] {
             assert!(
                 matches!(
-                    face_holds(&body, face, &geo, q, band()),
+                    face_holds(&body, face, &geo, q, None, band()),
                     Err(PointInSolidError::PartialConeFace { .. })
                 ),
                 "{what} refuses"
@@ -177,7 +182,7 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
         }
         assert!(
             matches!(
-                face_holds(&body, face, &geo, p(0.0, 50.0, 50.0), band()),
+                face_holds(&body, face, &geo, p(0.0, 50.0, 50.0), None, band()),
                 Ok(false)
             ),
             "a point 50 m up is off the face"
@@ -188,7 +193,7 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
         assert!(
             ray_crossings(
                 &body,
-                &geos,
+                &RayFaces::every(&geos),
                 (ball(50.0), ray(50.0).line().dir, f(0.0)),
                 band(),
                 SCHEDULE_ROWS
@@ -200,7 +205,7 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
             matches!(
                 ray_crossings(
                     &body,
-                    &geos,
+                    &RayFaces::every(&geos),
                     (ball(1.0), ray(1.0).line().dir, f(0.0)),
                     band(),
                     SCHEDULE_ROWS
@@ -245,7 +250,7 @@ fn a_trimmable_cones_generator_rung_is_levered_over_its_balls_run() {
         geom::stated_direction(d),
     );
     assert!(
-        carrier_roots(&geos, &ray, 10.0, band(), SCHEDULE_ROWS).is_ok(),
+        carrier_roots(&RayFaces::every(&geos), &ray, 10.0, band(), SCHEDULE_ROWS).is_ok(),
         "the lead decides over the run, and the crossings read"
     );
 }

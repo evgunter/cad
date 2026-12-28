@@ -10,7 +10,7 @@ refs: [curved-copies-filling-one-volume-read-as-undecidable]
 ---
 
 
-Found by SEAL's lane on `work/seal/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md` (2026-11-10), from a run probe.
+Found by SEAL's lane on `work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md` (2026-11-10), from a run probe.
 
 Two solids seated along a cylinder: a shaft `cylinder_of_arcs_at(2, 0.4, (1, 1), …)` in a plate `bored_block_of_arcs(2, 2.0, 0.5, 0.4)` bored at r = 0.4. `record_at_rest` returns `CensusUndecidable` ("the kernel cannot yet tell whether curved faces of two parts touch") for every bore-wall/shaft-wall pair, and for the shaft wall against the plate's top and bottom. A planar peg in a square hole records four face–face records.
 
@@ -75,3 +75,62 @@ first assembly that most people make.
 So a sound pin joint carries more than a dozen warnings, and a real fault
 would be one line among them. The row's band, P3, was set from a probe. This
 is a reason to weigh it again; it is left as it is here.
+
+## 2026-12-25 — a bolt mated to its hole (MSOLVE `msolve/flag-pivot-structural`)
+
+A bolt of one revolve, pivot-mated by its under-head rim to a hole's mouth,
+reports at rest `UnrecordedContact` for its corners and rims on the plate's,
+and `CensusUndecidable` for the shaft's wall beside it, at one radius, two
+typed alike and a clearance alike. So the head's seat, which the mate states
+and a union of the two proves, is no row at rest.
+
+## 2026-12-26 — no assembly records a touch where one side is round, and nothing quiets it (IMPORTGATE)
+
+DESIGN `[assertions]` promises a contact, an `unproven-coincidence`, for two
+cells that touch, and `[assertions.quiet]` says what quiets it "where one is
+round" (`min offset = 0`), a rod resting on a plate its example. Measured on
+main `dff6e10e1` through the Python API at ε 1e-9, each pair put together with
+`Doc.assemble`. The rods have radius 0.5.
+
+| the two parts | findings of the `⊔` | contacts among them |
+|---|---|---|
+| a rod on a block, the touch along its seam | 8, all "could not look" | none |
+| the same, the touch inside its wall | 4, all "could not look" | none |
+| two rods side by side, one longer | 12, all "could not look" | none |
+| a pin in a hole of its radius, longer than the hole | 15, all "could not look" | none |
+| two rod ends that touch at two points | 7, all "could not look" | none |
+
+- **Nothing quiets them.** For the first four pairs, `gap = 0` was asserted
+  over every pair of faces of the two with a round one among them, both ways
+  round. 4 to 8 of those assertions hold in each scene, the touching faces'
+  among them. Every finding stayed loud.
+- **The `∪` can say what the `⊔` cannot.** The union of that rod and block
+  (seam pose) reports four `unproven-coincidence` rows, two tangent faces and
+  two vertices on a face, and nothing undecided. The union of the two rods
+  reports six, beside nine "could not look".
+- **In the seam pose the census does find the touch.** Among its 8 are a vertex
+  on a face and an edge along a face, as unrecorded contacts. `record_at_rest`
+  withholds every record of two solids that it cannot clear, and an undecided
+  pair of curved faces leaves them so.
+- **What a missing record costs.** A cut or a union across such a touch can
+  build a solid that touches itself with nothing on record
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`, 2026-12-26). A STEP
+  file of such an assembly is refused at import. dm1's bolts and nuts are 30 of
+  the kind, 24 face pairs and 6 solid pairs, with 18 found touches unrecorded
+  beside them (`work/importgate/dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded.md`).
+
+**Nobody is building this.** REACHHOLD's
+`census-cross-solid-curved-pairs-undecidable-on-shell-results` was given to the
+embedding question, asked at an operation's gate, and says that the census's
+backstop is not grown (PR 9881). A `⊔` keeps the census (`[topology.census]`),
+so that build does not reach it. Which reader answers at a `⊔` is this row's
+first question: the embedding question asked there too, or the census.
+CENSUSREAD's `a-line-touch-inside-a-wall-is-refused-and-its-record-is-never-asked-for`
+covers the rod off its seam. Its fix raises the touch, and this row's
+withholding would still keep it off the record.
+
+**The band looks too low.** It was set from a probe of one curved seat. This is
+a sentence of DESIGN that the code does not meet, on the first assembly that
+most people make, and it feeds unsound results downstream. P1 is proposed: the
+body itself is right and the reports err on the loud side, which is why not P0.
+Left to ATREST.
