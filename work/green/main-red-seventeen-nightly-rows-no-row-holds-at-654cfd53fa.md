@@ -133,7 +133,7 @@ at index 187 (`6f26857f97b`); the clipped belly and the tipped rod are red at
 
 The last step of each is running.
 
-## Closed (2026-12-28): five settled on main, twelve pinned on their owners
+## Closed (2026-12-28): five settled on main, one re-blessed, eleven pinned on their owners
 
 Every one of the seventeen is green on main, gone, or pinned at main's stop
 with a P2 row on the program that owns the fix (GREEN, lane A, round 13;
@@ -154,10 +154,11 @@ bisected locally on main's first parents, each test alone at its ε).
 | the leaning piece | red since it came, BYPIECE's PR 11151 | 1e-6 | `bypiece/two-band-rows-came-red-with-the-made-cells-blend` |
 | the hair-off wall | red since it came, BYPIECE's PR 11151 | 1e-6 | the same |
 | the clipped belly | SECTARMS' PR 10478 | least | `sectarms/two-rows-moved-when-a-corner-is-cut-clear` |
-| the tipped rod | SECTARMS' PR 10478 | 1e-6 | the same |
+| the tipped rod | SECTARMS' PR 10478, a sound build: re-blessed | — | — |
 | the near-half-turn heading | red since it came, LEVER's PR 11210 | 1e-6 | `lever/a-heading-near-half-a-turn-came-red-at-1e-6` |
 
-None was a deliberate move to re-bless: each new stop is one its PR does not
-name. The tipped rod is the one that now builds where a refusal was pinned,
-so its body is to be judged first. Not from nearpoint: no nearpoint PR is
+Of the twelve, eleven are pinned: each new stop is one its PR does not name.
+The tipped rod was pinned first and then judged: PR 10478 made its larger tip
+build where it refused, and all 12 runs are sound and hold the closed form
+inside a 1e-6 enclosure, so the row is re-blessed to admit them. Not from nearpoint: no nearpoint PR is
 among these merges.

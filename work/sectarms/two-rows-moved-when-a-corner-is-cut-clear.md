@@ -1,7 +1,7 @@
 ---
 id: two-rows-moved-when-a-corner-is-cut-clear
 kind: issue
-title: Since PR 10478 a clipped loft belly refuses uncertified at the least ε, and a tipped rod builds at 1e-6 where its row wants a refusal
+title: Since PR 10478 a clipped loft belly refuses uncertified at the least ε
 status: open
 opened: 2026-12-28
 priority: P2
@@ -32,3 +32,16 @@ row admits it, or not, and the build is fixed; then the pins come out.
 
 **Band.** P2: a refusal of another kind at the least ε, and an unjudged body
 on a probe row; the body is the part to look at first.
+
+## The tipped rod judged (2026-12-28, GREEN, lane A, round 13)
+
+Its body is sound. On main at ε 1e-6, all 12 runs of the larger tip over the
+half-length 50 (both rods, union, intersection and difference, both orders)
+build bodies that pass every check (`t2`, `t3p`, certified, a legal operand)
+and hold the closed form inside their own enclosures: half-width about
+1e-6, volumes within 1.4e-7 of the closed form (for example the r 0.2 union
+88.824895699 against 88.824895589). That is the smaller tip's showing, so
+PR 10478 turned a refusal into a sound build here. GREEN's round 13 PR
+re-blesses the row (`built_at_coarse` admits `(50, 20)` at the smaller tip's
+ceiling, 3e-6) in place of the pin, so this row holds the clipped belly
+alone.

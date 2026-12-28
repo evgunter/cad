@@ -485,12 +485,14 @@ fn tipped_poses() -> Vec<(f64, f64, Pose)> {
 /// measured there (`1.3e-6`, `2.5e-5`, `2.2e-3` at main `032c2f9f5`).
 /// These are the certified enclosures' widths at that band, of a
 /// section traced over a 100 m or 400 m wall, not a volume missed:
-/// every body holds the closed form inside its own. `None` where the
-/// pose refuses at that ε (the larger tip over the half-length 50,
-/// `Coincidence(SectorSide, Moot)`).
+/// every body holds the closed form inside its own. The larger tip over
+/// the half-length 50 refused there (`Coincidence(SectorSide, Moot)`)
+/// until PR 10478; since, its runs build with enclosures of half-width
+/// `1e-6`, each holding the closed form (GREEN, round 13), and take the
+/// smaller tip's ceiling. `None` where a pose refuses at that ε.
 fn built_at_coarse(half: f64, k: f64) -> Option<f64> {
     match (half, k) {
-        (50.0, 2.0) => Some(3e-6),
+        (50.0, 2.0 | 20.0) => Some(3e-6),
         (200.0, 2.0) => Some(5e-5),
         (200.0, 20.0) => Some(5e-3),
         _ => None,
@@ -510,8 +512,9 @@ fn built_at_coarse(half: f64, k: f64) -> Option<f64> {
 /// - at `1e-6` the skew pair's section is traced by the general march
 ///   (each section edge a `Nurbs` carrier, no ruling), and every op of
 ///   every pose past the band builds a SOUND body within the widths
-///   [`built_at_coarse`] admits, but for the larger tip over the
-///   half-length 50, which escalates;
+///   [`built_at_coarse`] admits; the larger tip over the half-length 50
+///   escalated until PR 10478 (a corner is cut clear of what it is read
+///   against), and builds sound since;
 /// - at `1e-12` every pose refuses at `CurvedPierceUnsupported`. The
 ///   half-length 200 rod finishes there, its rims read against the axis
 ///   origin as stored, 200 m off.
@@ -521,19 +524,8 @@ fn built_at_coarse(half: f64, k: f64) -> Option<f64> {
 /// the march's distinct-loop check read a branch's witness on the other
 /// branch through a foot seeded at the span's start, and 7112 reads it
 /// over the pieces the point lies in.
-/// Pinned red at ε 1e-6 since PR 10478, where the larger tip builds a body unjudged: `work/sectarms/two-rows-moved-when-a-corner-is-cut-clear.md`.
 #[test]
 fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew",
-        &["half-length 50, tipped 2e-6", "Ok(\"a body\")"],
-        a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew_row,
-    );
-}
-
-fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew_row() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let parallel = tipped(0.3, 0.6, 5.0, band.zero() / 10.0 / 10.0);
