@@ -5823,7 +5823,7 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
             }
             points
         };
-        if T::WITNESS != geom_core::Witness::Inexact {
+        if T::WITNESS != geom_core::Witness::Inexact && std::env::var_os("GAPS").is_some() {
             for (i, a) in points.iter().enumerate() {
                 for (j, b) in points.iter().enumerate().skip(i + 1) {
                     let one = corner_apart(&[*a, *b], tol, band);

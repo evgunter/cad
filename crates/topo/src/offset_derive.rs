@@ -2153,7 +2153,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     span: (T, T),
     band: Band,
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
-    if T::WITNESS != geom_core::Witness::Inexact {
+    if T::WITNESS != geom_core::Witness::Inexact && std::env::var_os("TABLE").is_some() {
         return probe_table_root(surface, carrier, (seed, was), span, band);
     }
     let from = |at| analytic_root(surface, carrier, at, (carrier, span), band);
@@ -2216,7 +2216,6 @@ fn probe_table_root<T: geom_brep::ScalarLanes>(
         let Some((t, _)) = m.place.solved() else { eprintln!("  ROOT {what}: searched"); continue };
         let (p, d) = carrier.ders1(t);
         let sense = decide(OffsetDeriveRead::CornerSense, Margin::levered(sine_between(surface, p, d), crate::cover::piece_reach_bounds(carrier, span, ends, p).below()), band);
-        eprintln!("  ROOT {what}: {:?} t {:?} sense {:?} was {:?}", matches!(m.kind, MeetingKind::Cross), t, sense.as_ref().ok(), was.as_ref().ok());
         if let (Ok(a), Ok(b)) = (&sense, &was) { if a == b { kept.push(t); } }
     }
     match kept[..] {

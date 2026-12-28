@@ -20,35 +20,18 @@ use editor_core::{ProgramStep as P, ProgramTarget as G};
 use fixture::{Recorder, len};
 use geom_core::Tol;
 
-type C = (f64, i8);
-fn var(dim: Dimension) -> Formula { Formula::named(VarName::from_static("s"), dim) }
-fn at((b, k): C) -> Formula {
-    let s = var(Dimension::Length);
-    match k {
-        0 => len(b),
-        1 => if b == 0.0 { s } else { Formula::add(len(b), s).unwrap() },
-        _ => Formula::sub(len(b), s).unwrap(),
-    }
-}
 
-/// A block `[-0.5, 0]² × [-0.5, long]` less a rod of radius `r` whose axis runs at 45° to the edge `x = y = 0`,
-/// `depth` into the face `y = 0`, shelled by `t`. The variable moves the depth or the thickness.
+fn var(dim: Dimension) -> Formula { Formula::named(VarName::from_static("s"), dim) }
+fn plus(b: f64, moves: bool) -> Formula { if moves { Formula::add(len(b), var(Dimension::Length)).unwrap() } else { len(b) } }
+/// name, what moves: 0 the wall, 1 a dimension of the body.
 #[derive(Clone, Copy)]
-struct Case { name: &'static str, r: f64, depth: C, long: f64, t: C }
+struct Case { name: &'static str, moves: u8 }
 fn cases() -> Vec<Case> {
-    let eps = Tol::witness().eps();
     let mut v = Vec::new();
-    for (name, m) in [("depth", 0), ("wall", 1)] {
-        for (r, k, long, by) in [(1.0, 20.0, 0.03, 1.2), (1.0, 20.0, 0.1, 2.0), (1.0, 200.0, 0.1, 2.0), (1.0, 5000.0, 0.5, 2.0), (0.1, 50.0, 0.1, 2.0), (1.0, 1e6, 0.5, 1.2), (1.0, 1e6, 0.5, 0.3)] {
-            let depth: f64 = k * eps;
-            let half = 2.0 * (r * depth).sqrt();
-            let k = |n| i8::from(m == n);
-            v.push(Case { name, r, depth: (depth, k(0)), long, t: (by * half, k(1)) });
-        }
-    }
+    for name in ["quarter-ring", "two-notches", "lean-notch", "notch-and-bevel", "groove-and-hole", "third-ring-thin"] { for moves in [0, 1] { v.push(Case { name, moves }); } }
     v
 }
-impl Case { fn say(&self) -> String { format!("{} r {} depth {:.1e} long {} t {:.2e}", self.name, self.r, self.depth.0, self.long, self.t.0) } }
+impl Case { fn say(&self) -> String { format!("{} moving {}", self.name, ["the wall", "the body"][self.moves as usize]) } }
 
 fn build(c: &Case, half: f64, value: f64) -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
@@ -60,33 +43,58 @@ fn build(c: &Case, half: f64, value: f64) -> (ProfileDoc, RecipeNodeId) {
             distribution: Some(Distribution::Uniform { lo: -half, hi: half }),
         }),
     });
-    let solid = |r: &mut Recorder, l: LoopProgram<Formula>, long: f64| {
+    let body = c.moves == 1;
+    let solid = |r: &mut Recorder, l: LoopProgram<Formula>, long: Formula| {
         let q = r.insert(Node::Profile(ProfileProgram { loops: vec![LoopEntry::Drawn(l)], ids: Vec::new(), on: None }));
-        r.insert(Node::Extrude { profile: q.into(), distance: len(long), slide: straight() })
+        r.insert(Node::Extrude { profile: q.into(), distance: long, slide: straight() })
     };
-    let block = solid(&mut r, LoopProgram::polygon([(-0.5, -0.5), (0., -0.5), (0., 0.), (-0.5, 0.)]).unwrap(), 0.5 + c.long);
-    let rod = solid(&mut r, LoopProgram::Circle { centre: [len(0.0), len(0.0)], radius: len(c.r) }, 6.0);
-    let a = core::f64::consts::FRAC_PI_4;
-    let mut v = fixture::turned_to([-3.0 * a.sin(), 0.0, -3.0 * a.cos()], &[(TargetAxis::Y, fixture::ang(a))]);
-    for (k, by) in &mut v { if *k == Coord::slide(TargetAxis::Y) { *by = at((c.r - c.depth.0, -c.depth.1)); } }
-    let tool = r.in_world_by(rod, v);
-    let from = r.in_world_by(block, fixture::turned_to([0., 0., -0.5], &[]));
-    let cut = r.insert(Node::Subtract { from: from.into(), tool: Bodies::spelled(vec![tool.into()]) });
-    let id = r.insert(Node::Shell { thickness: at(c.t), open: Operand::select(cut, vec![]) });
+    let rect = |cx: f64, cy: f64, w: Formula, h: Formula| LoopProgram::Rectangle { centre: [len(cx), len(cy)], width: w, height: h };
+    let ring = |r: &mut Recorder, (x, w): (f64, f64), turn: f64| {
+        let q = r.insert(Node::Profile(ProfileProgram { loops: vec![LoopEntry::Drawn(rect(x, 0.3, len(w), plus(0.6, body)))], ids: Vec::new(), on: None }));
+        r.insert(Node::Revolve {
+            profile: q.into(),
+            axis: Pose2Def::moved(SketchAxis::Y, [Formula::zero(dim), Formula::zero(dim)], Formula::zero(Dimension::Angle)).into(),
+            angle: fixture::ang(turn),
+        })
+    };
+    // A unit block about the origin, and rods of radius 0.2 through `at` along x, y or a lean of z.
+    let block = |r: &mut Recorder| { let b = solid(r, rect(0.0, 0.0, len(1.0), len(1.0)), len(1.0)); r.in_world_by(b, fixture::turned_to([0., 0., -0.5], &[])) };
+    let rod = |r: &mut Recorder, rad: Formula, from: [f64; 3], turn: &[(TargetAxis, Formula)]| {
+        let b = solid(r, LoopProgram::Circle { centre: [len(0.0), len(0.0)], radius: rad }, len(6.0));
+        r.in_world_by(b, fixture::turned_to(from, turn))
+    };
+    let q = core::f64::consts::FRAC_PI_2;
+    let made = match c.name {
+        "quarter-ring" => { let b = ring(&mut r, (0.65, 0.5), 1.5); r.in_world_by(b, fixture::turned_to([0., 0., 0.], &[])) },
+        "third-ring-thin" => { let b = ring(&mut r, (0.8, 0.3), 2.1); r.in_world_by(b, fixture::turned_to([0., 0., 0.], &[])) },
+        name => {
+            let b = block(&mut r);
+            let tools = match name {
+                "two-notches" => vec![rod(&mut r, plus(0.2, body), [-3.0, 0.5, 0.45], &[(TargetAxis::Y, fixture::ang(q))]), rod(&mut r, len(0.2), [-0.45, 3.0, -0.5], &[(TargetAxis::X, fixture::ang(q))])],
+                "lean-notch" => vec![rod(&mut r, plus(0.3, body), [-1.8, 0.5, -2.4], &[(TargetAxis::Y, fixture::ang(0.6435011087932844))])],
+                "notch-and-bevel" => {
+                    let n = rod(&mut r, plus(0.2, body), [0.1, 0.5, -3.0], &[]);
+                    let w = solid(&mut r, rect(0.0, 0.0, len(4.0), len(4.0)), len(1.0));
+                    vec![n, r.in_world_by(w, fixture::turned_to([0.0, 0.0, 0.4], &[(TargetAxis::X, fixture::ang(0.15))]))]
+                }
+                _ => vec![rod(&mut r, plus(0.2, body), [0.1, 0.55, -3.0], &[]), rod(&mut r, len(0.1), [-3.0, -0.1, 0.0], &[(TargetAxis::Y, fixture::ang(q))])],
+            };
+            let mut from = b;
+            for t in tools { from = r.insert(Node::Subtract { from: from.into(), tool: Bodies::spelled(vec![t.into()]) }); }
+            from
+        }
+    };
+    let id = r.insert(Node::Shell { thickness: plus(0.04, !body), open: Operand::select(made, vec![]) });
     (r.doc, id)
 }
-/// Where the shell's inner corners stand along the edge, member by member.
 fn members(c: &Case, half: f64) {
     for k in -2..=2 {
         let v = half * f64::from(k) / 2.0;
         let (doc, id) = build(c, half, v);
-            let ev = editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), Tol::witness());
+        let ev = editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), Tol::witness());
         if let Some(e) = ev.node_error(id) { println!("  member {v:e} REFUSES {}", cut(format!("{:?}", e.kind), 300)); continue; }
         let body = corpus::body_of(&ev, id);
-        let t = c.t.0 + f64::from(c.t.1) * v;
-        let mut z: Vec<f64> = body.vertex_points().map(|(_, p)| p).filter(|p| (p.x + t).abs() < 1e-7 && (p.y + t).abs() < 1e-7).map(|p| p.z).collect();
-        z.sort_by(f64::total_cmp);
-        println!("  member {v:e} inner edge corners at z {z:?}");
+        println!("  member {v:e} builds, {} corners", body.vertex_points().count());
     }
 }
 
@@ -127,12 +135,14 @@ fn main() {
         println!("== {} {half:e}", c.say());
         tell("f64", &doc, &ev);
         let v = doc.resolve_var(&VarName::from_static("s").into()).unwrap();
-        for (tag, lo, hi) in [("at the nominal", -half / 16.0, half / 16.0), ("off it", half * 0.9, half)] {
+        for (tag, lo, hi) in [("whole", -half, half)] {
             let axes = std::collections::BTreeMap::from([(v, editor_core::analysis::BoxAxis::Varying { lo, hi })]);
             let opts = EvalOptions { param_box: Some(std::sync::Arc::new(editor_core::analysis::ParamBox::from_axes(axes))), ..EvalOptions::default() };
+            let clock = std::time::Instant::now();
             fixture::in_session(|| {
                 let b: Evaluation<geom_core::Sym<geom_core::Interval>> = editor_core::test_support::evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
                 tell(tag, &doc, &b);
+                println!("  DONE {tag} in {:.1?}: shell {}", clock.elapsed(), if b.node_error(id).is_some() { "refused" } else { "built" });
             });
         }
         return;
