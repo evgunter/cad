@@ -2,8 +2,9 @@
 id: the-rim-glue-sets-its-face-sense-after-minting-it
 kind: issue
 title: shell's rim glue mints its face with FaceSurface::Inherit and sets the sense afterwards, where D1 (PR 3480) states the new face's sense at the mint
-status: open
+status: closed
 opened: 2026-10-11
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -17,3 +18,11 @@ It is still there. In `crates/topo/src/shell.rs`, the rim glue after `kemr` call
 Owed: mint the face with the host's sense stated (an `mfkrh` that takes the bit, or an `Inherit` that means "the host's own bit" here), and drop the `set_face_sense`. Or say why this site is an exception D1 allows. Check `mfkrh`'s other callers for the same two-step.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The rim glue in `crates/topo/src/shell.rs` no longer calls
+`set_face_sense`. It mints the promoted face on the guest's own chart,
+where the inherited bit is the right one, and `rechart_rekeyed` then
+moves the face and its ring onto the host's surface with `host_sense`
+stated in the same call. The comment at the site gives the reason.

@@ -391,11 +391,12 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// above certifies whole with it and without it); with the decision read
 /// shut (`SymRules::without_the_reads`) the same columns move by less
 /// than the takes' spread, so the read is not what it costs. What it
-/// buys is the link's twelve decisions, ten of them exactly the ten
-/// rule G costs the `geom_brep::CertifyRead::OnSurface1`/`_2` pair at one attempt per
-/// rung
-/// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`)
-/// — so the rule-G attempt pays back what the default rule G takes.
+/// bought was the link's twelve decisions, ten of them exactly the ten
+/// rule G cost the `geom_brep::CertifyRead::OnSurface1`/`_2` pair at one attempt per
+/// rung, so the rule-G attempt paid back what the default rule G took.
+/// Since the normal form went into lowest terms rule G trades nothing
+/// on that pair at the link's nominal
+/// (`editor-core/tests/decide_3_split_rows_interval.rs` pins it).
 ///
 /// **The rule-A attempt ships for its reach.** On the only document it
 /// acts on it moves six decisions out of `numeric` for about 0.4 s of
@@ -546,11 +547,13 @@ impl Default for DriveConfig {
 }
 
 /// **The CERTIFYING vector**: [`VerdictVector::of`] with the rows of
-/// nodes that only report left out.
+/// nodes that only report left out, and of outlines only unfinished.
 ///
 /// A free function and not a method on the strict form: the form is
 /// `resolve::vdiff`'s, beside the comparison it is the counterpart
-/// of, and WHICH ROWS A GATE EXCLUDES is this driver's policy. One node
+/// of, and WHICH ROWS A GATE EXCLUDES is this driver's policy. An
+/// outline that is only unfinished, which nothing reads, is left out
+/// ([`Evaluation::unfinished`]). One node
 /// kind qualifies and it is [`Node::Assertion`]: an assertion checks
 /// and never places (D10), so a leaf whose verdict differs from the
 /// witness's is not a different build. Its comparison's escalation is
@@ -562,7 +565,7 @@ impl Default for DriveConfig {
 /// No row this returns carries [`crate::resolve::RunStatus::Absent`].
 /// [`drive`] refuses [`DriveRefusal::Stopped`] for any run of its that
 /// stopped short, and [`DriveRefusal::WitnessDoesNotBuild`] unless every
-/// node of the witness's `order` is `Ok`, so no row it reads this from
+/// node it keeps of the witness's `order` is `Ok`, so no row it reads this from
 /// is of a prefix. A consumer that takes
 /// [`VerdictVector::of`] over some other evaluation can see `Absent`.
 ///
@@ -588,15 +591,36 @@ pub(crate) fn certifying_rows<T: topo::AtRestPolicy + geom_core::Decide, P>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
 ) -> VerdictVector {
+    certifying_rows_of(doc, ev, ev)
+}
+
+/// [`certifying_rows`] of a leaf `ev` whose drive's witness is
+/// `witness`, which says what is unfinished ([`certifies`]).
+fn certifying_rows_of<
+    T: topo::AtRestPolicy + geom_core::Decide,
+    W: topo::AtRestPolicy + geom_core::Decide,
+    P,
+>(
+    doc: &Doc<P>,
+    ev: &Evaluation<T>,
+    witness: &Evaluation<W>,
+) -> VerdictVector {
     let mut vector = VerdictVector::of(ev);
-    vector.rows.retain(|row| certifies(doc, row.node));
+    (vector.rows).retain(|row| certifies(doc, witness, row.node));
     vector
 }
 
 /// Whether [`certifying_vector`] keeps `node`'s row: every node but a
-/// [`Node::Assertion`].
-fn certifies<P>(doc: &Doc<P>, node: RecipeNodeId) -> bool {
-    !matches!(doc.node(node), Some(Node::Assertion(_)))
+/// [`Node::Assertion`] and an outline that is only unfinished at the
+/// witness ([`Evaluation::unfinished`]). Nothing reads that outline, so
+/// no answer of the drive is about it, whatever its steps decide over
+/// the box.
+fn certifies<W: topo::AtRestPolicy + geom_core::Decide, P>(
+    doc: &Doc<P>,
+    witness: &Evaluation<W>,
+    node: RecipeNodeId,
+) -> bool {
+    !matches!(doc.node(node), Some(Node::Assertion(_))) && !witness.unfinished(node)
 }
 
 /// **The flip evidence a [`RefusalReason::FlipCrossing`] carries**: the
@@ -702,8 +726,9 @@ pub struct StructureFlip {
 pub enum RefusalReason {
     /// A genuine semantic sliver (the ratified PR-7 semantics): the
     /// deciding enclosure sits WHOLLY inside the ambiguity band
-    /// `(ε, Kε)`, so the quantity being decided is itself in the band
-    /// and refinement cannot move it out. Refused, never refined.
+    /// `(ε, Kε)` and no smaller box could decide it, as its classifier
+    /// recorded ([`geom_core::Indeterminate::terminal_sliver`]). Refused,
+    /// never refined.
     SliverTerminal {
         /// The predicate that could not be decided.
         predicate: geom_core::Predicate,
@@ -1450,7 +1475,7 @@ pub(crate) fn witness_build(
 
 /// [`DriveRefusal::WitnessDoesNotBuild`] for a finished `f64` build
 /// with a node that is not usable, naming the first in evaluation
-/// order; `None` when every node is.
+/// order ([`first_unusable`]); `None` where there is none.
 pub(crate) fn does_not_build(
     doc: &Doc<ProfileProgram>,
     built: &Evaluation<f64>,
@@ -1462,13 +1487,17 @@ pub(crate) fn does_not_build(
 /// **The first node of a finished `f64` build that is not usable**, in
 /// evaluation order, spoken from `doc`, and why: its own error, or the
 /// standing, said from `doc` with each node it names a mention there.
-/// `None` when every node is usable. The drive's witness and the
-/// Monte-Carlo nominal refuse on it alike.
+/// `None` when every node is usable. An outline only unfinished, which
+/// nothing reads ([`Evaluation::unfinished`]), is none of them: nothing
+/// is wrong with it, and no answer reads it. The drive's witness, the
+/// Monte-Carlo nominal and a range's admission refuse on it alike.
 pub(crate) fn first_unusable(
     doc: &Doc<ProfileProgram>,
     built: &Evaluation<f64>,
 ) -> Option<(SpokenNode, crate::Sentence)> {
-    let standing = built.order.iter().find_map(|&id| built.built(id).err())?;
+    let standing = (built.order.iter())
+        .filter(|&&id| !built.unfinished(id))
+        .find_map(|&id| built.built(id).err())?;
     let node = standing.node();
     let cause = built
         .node_error(node)
@@ -2227,9 +2256,9 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     decisions: SymCounts,
 ) -> LeafVerdict {
     // (i) Definiteness. An indeterminacy anywhere is the cue to
-    // bisect — unless the enclosure that could not be classified sits
-    // wholly inside the band, in which case refinement provably cannot
-    // help and the leaf is a terminal sliver.
+    // bisect — unless no smaller box could decide the enclosure that
+    // could not be classified, as its classifier recorded, and the leaf
+    // is a terminal sliver.
     //
     // A node that refused for a reason this driver cannot PROVE
     // definite is treated as indeterminate too, and that is the
@@ -2276,8 +2305,11 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // inputs are definite over the leaf and a split of what it reads is
     // the only one that can change what it says. Deterministic (the
     // schedule's order, the same in both schedules).
+    //
+    // An outline only unfinished at the witness is not read: nothing in
+    // the document reads it, so it decides no answer ([`certifies`]).
     let mut structure_flips = Vec::new();
-    for &node in &leaf.order {
+    for &node in leaf.order.iter().filter(|&&id| !witness.unfinished(id)) {
         let (escalations, failure) = match leaf.stand(node) {
             Ok(stand) => (stand.escalations(), None),
             Err(NodeStanding::Failed { .. }) => {
@@ -2327,7 +2359,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             // at a node the certifying vector holds: a report node's
             // failure is never the reason a leaf refuses, so settling it
             // would let the leaf certify past it.
-            _ if certifies(doc, node)
+            _ if certifies(doc, witness, node)
                 && compare_at(witness, leaf, node)
                     .records
                     .as_ref()
@@ -2347,7 +2379,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // (ii) The comparison. EXACT, on the CERTIFYING verdict vector —
     // never a width, and never a report node
     // ([`certifying_vector`]).
-    let vector = certifying_rows(doc, leaf);
+    let vector = certifying_rows_of(doc, leaf, witness);
     if structure_flips.is_empty() && vector == *witness_vector {
         return LeafVerdict::Certified(CertifiedLeaf {
             box_: box_.clone(),
@@ -2453,7 +2485,7 @@ fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
 /// What one escalation makes of the node that holds it.
 #[derive(Debug, PartialEq, Eq)]
 enum Undecided {
-    /// Its enclosure sits wholly inside the band: a terminal sliver,
+    /// No smaller box could decide its enclosure: a terminal sliver,
     /// naming the predicate.
     Sliver(geom_core::Predicate),
     /// The cue to bisect.
@@ -2484,8 +2516,8 @@ fn log_read(escalations: &[geom_core::scope::Escalation]) -> Option<Undecided> {
         .map(|first| indeterminate(&first.source))
 }
 
-/// What one escalation makes of its node: a terminal sliver when its
-/// enclosure sits wholly inside the band ([`topo::clearance::sliver`]), otherwise the
+/// What one escalation makes of its node: a terminal sliver when no
+/// smaller box could decide it ([`topo::clearance::sliver`]), otherwise the
 /// cue to bisect. One spelling for the three reads of `classify_replay`.
 fn indeterminate(source: &geom_core::Indeterminate) -> Undecided {
     topo::clearance::sliver(source).map_or(Undecided::Refinable, Undecided::Sliver)

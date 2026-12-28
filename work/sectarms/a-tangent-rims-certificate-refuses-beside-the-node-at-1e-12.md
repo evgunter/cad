@@ -2,10 +2,11 @@
 id: a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12
 kind: issue
 title: At 1e-12 a rim tangent to its wall at an end refuses beside the node, where rounding over the sine is wider than ε
-status: open
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
+closed: 2026-12-23
 ---
 
 Filed by the tangent-end unit (`sectarms/nurbs-cone-arm-3`). P0 because
@@ -26,11 +27,21 @@ the quotient is wider than 1e-12. On the fixture (`rim_rows.rs`) the cone
 refuses so at 1e-12, and the cylinder does at klein's slope (2e-2) and not
 at a slope of 0.2.
 
-The refusal can take 17 to 105 s on the fixture: each rung of the ladder
-reads the same first window again.
+The refusal takes 9 s on the shallow cylinder, 13 s on the steep cone and
+33 s on the shallow one (debug build): a later rung is asked the window the
+last one refused first, and is read whole only where that window holds.
+Most of what is left is rungs whose enclosure straddles zero.
 
-## What would close it
+## What closed it
 
-A reading of the row itself: where the edge is the wall's own row, the
-section is that row, and the certificate need not place it by a quotient.
-Or a node box that reaches to where the quotient is within ε.
+The row the edge runs along, within ε of the partner, is the edge: limb 3
+no longer places the exact section by a quotient beside it
+(`ssi/boundary.rs`, `side_stretch`; C2's rule for a row, PR 9975). On the
+fixture the cylinder and the cone certify at 1e-12 at both slopes and both
+ends. The sphere still refuses at a slope of 2e-2 with its tangent end last,
+on the tube's transversality, which is
+[a-rims-tube-does-not-clear-beside-its-node-on-a-cone-or-a-drifting-row](a-rims-tube-does-not-clear-beside-its-node-on-a-cone-or-a-drifting-row.md).
+
+The witness is a test fixture since PR 10224, which sweeps the Klein scene's
+loop exactly: the fitted loop's union with the bulb
+(`demos/tour/tests/rim_tangent_loft.rs`), which gets past this edge.

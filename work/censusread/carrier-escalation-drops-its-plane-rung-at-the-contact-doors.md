@@ -1,7 +1,7 @@
 ---
 id: carrier-escalation-drops-its-plane-rung-at-the-contact-doors
 kind: issue
-title: contact: the Rest verify drops CarrierEqError::Escalated's plane rung, so an orientation refusal reads as a coincidence
+title: contact_verify: ContactRefusal drops the plane rung of an escalation, and calls a stale face key uncertifiable
 status: open
 opened: 2026-09-30
 priority: P4
@@ -63,3 +63,7 @@ close the flush half and re-state this row as the Rest half alone.
 Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author can declare a pair, the glue is what the margins decide, and the declare offer, the flush detector and the carried declarations are gone. What this row waited on has fired; re-read it against that tree.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Narrowed to its Rest-verify half (`contact_verify.rs`): the flush detector it also named went with `flush.rs`. Re-banded P3 → P4: what remains is one refusal's wording and lever.
+
+## Merged from `contact-not-certifiable-renders-a-stale-declared-face-as-uncertifiable`
+
+The same file loses a second cause. `boolean/contact_verify.rs` raises `ContactRefusal::NotCertifiable` with "the A-side face does not resolve" (and the B-side twin), and `contact.rs` renders it as a contact that cannot be certified. A stale key is the caller's input, not a configuration beyond the certifier, so it wants a refusal of its own. Both are one change to what `ContactRefusal` carries out of `contact_verify`.

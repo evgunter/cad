@@ -476,7 +476,12 @@ fn a_split_clears_or_refuses_a_finished_approx_walled_body() {
     let body = finished("the twisted Approx body", body, Tol::witness());
     let level = |z: f64| topo::SplitPlane {
         origin: Point3::new(0.0, 0.0, z),
-        normal: geom_core::UnitVec3::new(Vec3::unit_z(), "the cut's normal", band()).expect("ẑ"),
+        normal: geom_core::UnitVec3::new(
+            Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .expect("ẑ"),
     };
     let top = body
         .points()

@@ -2,11 +2,13 @@
 id: a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made
 kind: issue
 title: A flat cut across a curved edge warns of an unproven coincidence that the cut itself made
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 refs: [a-minted-pair-is-decided-per-op-with-no-cutter-field]
+closed: 2026-12-24
+pr: 10277
 ---
 
 Reported by a person who asked why their part had two warnings. Any part
@@ -69,3 +71,7 @@ A debugger shows it: on the round outline `push_vf` is reached both from
 is a wider question (an op that recorded what cut each vertex would
 decide nothing by value there). Ev put it off until the lint's false
 alarms on one-face cuts proved noisy. This fix does not need its answer.
+
+## Closed (2026-12-24)
+
+PR 10277. The row of a vertex that a split mints strictly inside a face says what minted it (`MintedBy`): a crossing, which no margin decides there, then or later, or a touch, which is a coincidence. `pend` is the one place that a row takes a margin, so no reader of an edge's pieces has to know which end a crossing made.

@@ -2,8 +2,9 @@
 id: a-split-cones-mirrored-wall-cut-refuses-uncertified-at-interval-at-1e-12
 kind: issue
 title: a_split_cone_holds_through_its_wall_and_out_through_its_cap: the wall cut on the grid, Mirrored, refuses Uncertified (Departure) at Interval at ε 1e-12 where the row says it holds
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -51,3 +52,7 @@ PR 8806 read the same on its merge base). PR 8806 removes the
 `pinned_red` wrapper: the row asserts every leg `Embedded` at every ε
 row (48489045922). Not bisected; what made the leg hold is not named
 here. Nothing this row owes is left once PR 8806 merges.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The row's own last note says nothing is owed once PR 8806 merges, and it has: `a_split_cone_holds_through_its_wall_and_out_through_its_cap` asserts every leg `Embedded` at every ε, with no pin.

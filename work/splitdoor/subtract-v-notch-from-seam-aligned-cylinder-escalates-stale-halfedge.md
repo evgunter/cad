@@ -1,9 +1,11 @@
 ---
 id: subtract-v-notch-from-seam-aligned-cylinder-escalates-stale-halfedge
 kind: issue
-title: subtract(cylinder, V-notch tool) with the prism seams under the notch's ridge fails with an internal Euler(StaleKey) instead of a result or a typed refusal
+title: subtract(cylinder, V-notch tool) with the seams under the notch's ridge now builds, but nothing checks the result or pins it
 status: open
 opened: 2026-09-26
+priority: P3
+cost: E
 ---
 
 
@@ -47,3 +49,5 @@ The result's shape was not checked; whoever closes this row checks it
 and finds which change made the Boolean succeed.
 
 Moved from `work/issues/` to `work/splitdoor/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+Banded P3, cost E (2026-12-24, tracker clean-up): `StaleKey` is deleted and the 2026-10-04 re-run answers `Ok`. What is left is to check the result's volume and tier 3′ and pin the pose.

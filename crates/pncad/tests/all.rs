@@ -412,7 +412,7 @@ fn classified_margin_is_matchable(margin: ClassifiedMargin) -> &'static str {
         band,
         sign,
     } = margin;
-    named::<&'static str>(predicate);
+    named::<pncad::geom_core::Predicate>(predicate);
     named::<MarginDiag>(reading);
     named::<Band>(band);
     match sign {
@@ -1034,7 +1034,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<&'static str>, &'static str) {
+) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
     let Indeterminate {
         margin,
         band,
@@ -9393,8 +9393,12 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
         doc,
         Node::Revolve {
             profile: ring.into(),
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: Formula::literal(std::f64::consts::TAU, Dimension::Angle).expect("a turn"),
         },
     );

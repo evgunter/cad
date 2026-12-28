@@ -104,7 +104,7 @@ fn r2_probe_the_threshold_does_not_scale_with_the_leg() {
 }
 
 /// R2 PROBE 3: escalation probed K-robustly — the GEOMETRIC midpoint
-/// sqrt(eps * K*eps) is strictly inside (eps, K*eps) for every legal
+/// sqrt(eps * K*eps) is strictly inside (eps, K*eps) for every
 /// K > 1 and needs no additive rounding, so this row runs unchanged
 /// under CAD_AMBIGUITY_K near its floor.
 #[test]

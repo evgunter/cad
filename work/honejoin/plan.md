@@ -16,7 +16,6 @@ as a kernel defect.
 
 ## Lanes
 
-- **Arms**: the wrap edge, the ellipse copy, the curved spur.
 - **Invariants by construction**: the chart singularity, the kef of a
   completed null face.
 - **Refusal class and lever**: the re-mint's kernel-defect ending, the
@@ -25,26 +24,23 @@ as a kernel defect.
 
 ## The slate
 
-**29.5 budget points** of dispatchable work against a ceiling of 30.
+**23 budget points** in this table and the next. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost | title |
 |---|---|---|---|
 | P3 | `a-join-reminting-a-carried-row-refuses-as-a-kernel-defect` | M | A row the join's re-mint carries at its old interval on a face no door owes refuses as JoinRefusal::Kernel, where the route is unbuilt |
-| P3 | `a-kef-of-a-completed-null-face-is-ruled-out-by-a-debug-assert` | M | The join's interior-null-edge kef is kept off a completed null face by an argued invariant and a debug_assert! alone |
+| P3 | `a-kef-of-a-completed-null-face-is-ruled-out-by-a-debug-assert` | M | The join's interior-null-edge kef is kept off a completed null face by an argued invariant (an unreachable! in every build), and the argument is not proved |
 | P3 | `join-adjacency-escalation-surfaces-as-a-section-invariant` | E | An in-band adjacency-skip verdict surfaces as SectionInvariant, an invariant-break refusal, instead of an escalation carrying its margin |
-| P3 | `joinable-has-no-wrap-edge-arm` | M | The curved join has no arm for a wrap edge, where one face lies on both sides of the two edges |
 | P3 | `joinable-reads-a-chart-singularity-by-distance-alone` | M | joinable keeps a pole or an apex a vertex by its metric distance from the chart's singular set alone; no structural backstop holds it |
-| P3 | `split-section-spur-guard-skips-curved-spurs` | M | The split join's spur guard decides straight tips only; a curved out-and-back spur passes |
-| P3 | `the-join-lever-names-a-pole-for-a-chart-class-reading` | — | topo edge_join: JOIN_LEVER names a pole, apex or tangency for a chart-class reading, the join's at-rest and door renders hand-spell the undecided joint, and an underived chart image is classed undecided |
-| — | `chord-join-copies-only-line-and-circle-edges-and-ends-an-ellipse-as-an-invariant` | — | chord_join's along_edge_spec and closed_edge_spec end an ellipse edge as a SectionInvariant, which a lane choice's general form reaches; chord_section_loop ends an in-band Zero the same way |
+| P3 | `the-join-lever-names-a-pole-for-a-chart-class-reading` | M | JoinRefusal ends a chart-class reading in JOIN_LEVER and hand-spells the undecided joint, and an underived chart image is still a JoinReading |
 
 ### Arrived from CLEAVE (2026-10-26)
 
-Moved by CLEAVE's priority-seam cut, ids and bodies unchanged, each with a dated `## Slate triage` note (11 points of the total above):
+Moved by CLEAVE's priority-seam cut, ids and bodies unchanged, each with a dated `## Slate triage` note (10 points of the total above):
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P1 | `the-edge-plane-lane-copies-no-ellipse-edge` | M | The edge-plane lane copies no ellipse edge: a germ along an ellipse rim inside a curved face refuses as a section invariant |
 | P2 | `a-joined-section-arc-runs-its-kept-carrier-without-re-seaming` | M | An edge join runs the kept section carrier over the removed edge's span without re-seaming, so a long joined arc can sit back near its carrier's ±π/2 |
 | P3 | `a-torus-meridian-circle-is-a-stood-in-section-read-on-its-own-plane` | M | A torus's meridian circles stand in for a plane read through the axis, but a chord on one carries the plane's own reading (OnPlane) |
 | P3 | `join-census-blind-spots` | E | The join's source censuses and its pre-surgery reads have blind spots no pin covers |
@@ -66,16 +62,14 @@ Ev approved the plan in chat on 2026-10-10). Every row here moved from
 
 ### The slate
 
-**17 points** of dispatchable work against a ceiling of 32 (2026-10-31). PR 5781's five P2 residue rows took the slate to 45, so they moved by `git mv` to **SIDETIES** (`work/sideties/`), the side reader's remaining exact ties. Before that, FLUSH measured 41.5 when PR 5368 closed its P1 and was cut along its priority seam: its eight P3 rows and one P4 row went to **FLUSHTAIL** (`work/flushtail/`), ids unchanged. Three older rows are unpriced. `work/honejoin/program.md` says why the ceiling is not 30.
+**9 budget points** in the rows below. PR 5781's five P2 residue rows took the slate to 45, so they moved by `git mv` to **SIDETIES** (`work/sideties/`), the side reader's remaining exact ties. Before that, FLUSH measured 41.5 when PR 5368 closed its P1 and was cut along its priority seam: its eight P3 rows and one P4 row went to **FLUSHTAIL** (`work/flushtail/`), ids unchanged.
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P0 | `main-red-the-lattice-discard-pin-moved-where-pred-5724-met-flush-5706` | M | closed (PR 6804): the lattice discard pin moved where PR 5724 met PR 5706 |
-| P1 | `main-red-a-needle-cavity-12eps-channel-escalates-at-bool-contact-vertex` | M | closed (PR 6812): main red (slow set): the 12ε needle channel escalates at `bool_contact_vertex` |
 | P3 | `a-fallback-cut-refuses-beside-a-ring-a-seam-or-a-pinch` | H | PR 5706's residue |
 | P3 | `a-dimensionless-reading-is-levered-by-hand-at-the-seam-germ-side` | E | the join's seam-germ side levers a cosine by hand (filed by PR 6812's fix pass) |
 
-Nothing in flight. The two main reds picked up on 2026-11-10 are closed: the lattice discard pin with PR 6804, and the 12ε needle channel with PR 6812. FLUSH is handed back `ready`, and the rest is tail for a successor.
+Nothing in flight. FLUSH is handed back `ready`, and the rest is tail for a successor.
 
 The two P0s parked on REACHHOLD's door census moved to REACHHOLD on 2026-11-14, by `git mv` with ids unchanged:
 `a-near-tangent-vertex-lands-within-the-band-of-a-face-and-ships-unrecorded` and
@@ -165,19 +159,15 @@ unchanged. Nothing dispatched.
 
 ### The slate
 
-**25.5 budget points** against a ceiling of 30 (2026-10-26). One row is unpriced
-and is charged 2.5.
+**22 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost | title |
 |---|---|---|---|
 | P3 | `a-curved-coincident-wall-ships-its-seam-where-operand-a-ends` | M | Two coincident curved walls ship their seam where operand A's copy ends, so the finished body differs by operand order |
-| P3 | `a-door-refusal-with-no-offer-hides-the-looser-tolerance-that-glues` | E | A refusal that quotes the glue door's in-band reading with no offer names only 'move the geometry', though a looser tolerance glues the pair and the o |
 | P3 | `a-split-seams-kfmrh-onto-a-curved-host-is-unexercised` | M | zip_split's kfmrh of a split seam's faces onto a curved host face is unexercised |
 | P3 | `kept-boundary-undecided-has-no-live-fixture` | E | MergeCoplanarError::KeptBoundaryUndecided has no live fixture: the merge's neighbour scan refuses an in-band planar dihedral first |
-| P3 | `revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference` | – | revalue_corpus pairs the ray caster's decisions only up to their first difference, so a laundering in a later ray goes uncounted |
-| P3 | `the-lane-free-rounding-bound-charges-a-thin-face-its-spread-squared` | M | closed (PR 9907): the bound is deleted, no scalar reads a volume's sign against it |
-| P3 | `the-volume-backstops-plus-v-posture-reads-a-sign-the-side-reader-cannot` | E | The volume backstop's vol(R) ≥ 0 posture reads tier 3's +V sign off a summed volume, which the side-at-infinity reader cannot answer |
-| P3 | `a-small-toruss-aims-land-on-its-faces-shared-seam-where-the-quartic-reads-in-band` | M | a small torus's aims land on its faces' shared seam where the quartic reads in band (PR 5422's residue) |
+| P3 | `revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference` | M | revalue_corpus pairs the ray caster's decisions only up to their first difference, so a laundering in a later ray goes uncounted |
 | P3 | `d10-says-no-word-on-what-a-wedge-is-or-how-far-a-rays-refusal-reaches` | M | design, for Ev: the wedge's definition, the ray's ~3Kε refusal reach, a winding number for containment (PR 5422's reviews) |
 | P3 | `a-ray-shallow-to-both-faces-of-a-curved-edge-reads-it-clear-at-their-crossings` | M | a met edge stands only for a crossing near the passage or held by the face, so correct halves across the met edge itself are lost (PR 5697's residue) |
 | P3 | `a-uniform-ray-about-a-curved-edge-is-still-set-aside-on-a-faces-own-boundary` | M | uniform-direction rays about a curved edge are still set aside on a face's own boundary, ~1% per ε, 0 wrong (PR 5697's residue) |
@@ -207,7 +197,7 @@ on 2026-10-31 when FLUSH reached 45 points against its 32
 |---|---|---|---|
 | P2 | `a-wall-root-bounded-by-an-oblique-section-still-walks-and-ties-at-the-nominal` | H, design | `cut_cylinder`'s 22 exact ties: two readings are stated, and designers weigh them first |
 | P2 | `cone-sphere-patch-and-torus-patch-roots-still-walk-their-regions` | H | the region walk still holds these roots and casts auxiliary paths |
-| P2 | `a-torus-face-aims-at-a-fixed-chart-point-that-a-symmetric-pose-holds` | M | a torus aims at (π, π) |
+| P2 | `a-torus-face-aims-at-a-fixed-chart-point-that-a-symmetric-pose-holds` | M | a torus aims at (π, π), which can lie on the seam its two faces share |
 | P2 | `the-census-ladder-asks-at-symmetric-points-unmeasured` | M | the census's ladder asks at edge middles and centroids |
 | P2 | `the-ruled-aims-on-axis-fallback-hulls-at-interval` | M | the ruled aim's on-axis fallback hulls at `Interval` |
 

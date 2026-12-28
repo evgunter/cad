@@ -6,7 +6,7 @@ status: open
 opened: 2026-10-08
 priority: P2
 cost: H
-refs: [plane-nurbs-limb-two-refuses-a-non-row-section, plane-nurbs-certificate-bound-does-not-refine-with-eps, ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict, shell-of-a-lofted-body-meets-the-oblique-corner-on-a-slanted-spline-seam]
+refs: [plane-nurbs-certificate-bound-does-not-refine-with-eps, ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict, shell-of-a-lofted-body-meets-the-oblique-corner-on-a-slanted-spline-seam]
 ---
 
 
@@ -54,3 +54,11 @@ an intrinsic description on a NURBS-adjacent cap rim is not met: the
 loft rests its rims as images in the cap's chart, declared by the
 placed segment, and the offset door derives them when a move tilts
 them.
+
+**Re-measure first (2026-12-24).** The table above predates PR 7537, which replaced the certificate's chart image. Some of the 44 may certify now.
+
+## Merged from a-plane-section-along-a-fits-window-edge-proves-no-one-arc
+
+The same limb 3 refusal on a plane section along a fit's window edge, seen when a fitted cap that is its whole fit was moved. The section's image lies within 1e-17 to 2e-16 of the chart's side, while the same pair one window wider certified, so the tube's one-arc walk seems to stop where it leaves the chart. Which rung and box stop it is unmeasured. The offset door now states such a section as the spline's own row (2026-12-13), so that body builds and no longer reaches the refusal.
+
+Owed there: a one-arc proof for a section on a wall's boundary row, or a refusal that names the edge. The side arm would first have to say which of its readings refused.

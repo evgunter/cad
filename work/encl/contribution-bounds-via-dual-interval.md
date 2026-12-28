@@ -2,11 +2,12 @@
 id: contribution-bounds-via-dual-interval
 kind: issue
 title: E5 contribution bounds from Dual<Interval> derivative enclosures (M10-4 deviation 3)
-status: open
+status: parked
+blocked_on: [a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters]
 opened: 2026-09-03
 refs: [1627, 1638]
 priority: P2
-cost: D
+cost: M
 ---
 
 M10's plan (deleted at that program's exit sweep and recoverable
@@ -51,3 +52,6 @@ Signed: (BOXFINISH orchestrator)
   `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`'s
   open design question.
 
+## 2026-12-24, tracker clean-up
+
+Parked. `Dual<Interval>` over a box of width no longer builds, so what this bound would be read at is the open question of the row in `blocked_on`.

@@ -4,6 +4,8 @@ kind: issue
 title: Main red at 817f348: the cut_cylinder sidecar's KERNEL_VOLUME_PAD_MM3 reads 1405.83 where it pins 1022.37
 status: open
 opened: 2026-12-15
+priority: P2
+cost: E
 ---
 
 

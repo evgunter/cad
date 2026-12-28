@@ -145,6 +145,12 @@ mod lane_seal {
     pub struct BaseRoles(
         pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
     );
+
+    /// The claim [`crate::AtRestPolicy::claim_at_base`] is asked.
+    pub struct BaseClaimed<T: geom_core::Real>(pub(crate) crate::props::settle::Claim<T>);
+
+    /// What [`crate::AtRestPolicy::claim_at_base`] answers.
+    pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -225,6 +231,7 @@ mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
 pub use edge_in_corner::AlongRefused;
+pub use loop_crossing::SelfMeetingUnread;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -253,6 +260,7 @@ pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
+pub(crate) mod loop_crossing;
 pub mod loop_points;
 pub(crate) mod loop_side;
 pub(crate) mod loop_winding;
@@ -604,6 +612,19 @@ pub mod test_support {
         crate::clearance::embedded_with_a_face_moved(of, faces, moved, band, budgets)
     }
 
+    /// **A face's chart extent as stored and as the embedding question
+    /// reads it** at `band`, `[u, v]` each: apart where a row that ends past
+    /// its neighbour's line in the loop is read up to it. `None` where the
+    /// face has no extent or does not lift.
+    #[must_use]
+    pub fn chart_extents(
+        body: &Body<f64>,
+        face: crate::FaceKey,
+        band: geom_core::Band,
+    ) -> Option<[[(f64, f64); 2]; 2]> {
+        crate::clearance::chart_extents(body, face, band)
+    }
+
     /// **An edge's reach from below, for a test that reads the length**:
     /// [`crate::edge_wedge_reach`]'s bound from below. A production reader
     /// hands the reach to `geom_brep::decide_at_reach` or a gate instead
@@ -860,7 +881,8 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+        barrel, barrel_section, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+        straight_barrel,
     };
     #[cfg(debug_assertions)]
     pub use crate::test_support_fixtures::asking;
@@ -914,7 +936,9 @@ pub mod test_support {
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
-            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            | V::PinchCornerEscalated { face, .. }
+            | V::LoopCrossesItself { face, .. }
+            | V::LoopSelfMeetingUndecided { face, .. } => Some(*face),
             _ => None,
         }
     }
@@ -1130,7 +1154,7 @@ pub mod test_support {
 
     pub use crate::boolean::levers::{
         GraftBridge, JoinedOperands, boolean_join_refusal, boolean_segment_sites,
-        boolean_through_the_join, face_describes, grafted_reverted_unrefused, maximal_faces_gate,
+        boolean_through_the_join, face_describes, grafted_unrefused, maximal_faces_gate,
         no_crossings_certificates, no_crossings_section_report, no_event_section_report,
         ops_under_test, section_report, section_verdict, take_graft_bridges,
         with_vertex_pairs_reversed,
@@ -1468,6 +1492,55 @@ pub mod test_support {
         } else {
             Err(findings)
         }
+    }
+
+    /// How `grafted_unrefused` grafts the other solid.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Grafted {
+        /// As it stands.
+        AsItStands,
+        /// Turned inside out, as a cavity is.
+        Reverted,
+    }
+
+    /// **A tied solid asked as the gate asks it, whatever tier 3 finds**:
+    /// for a row about two sheets on one curve whose body no door builds.
+    /// What confirming `records` and reading their sides refuses, and the
+    /// embedding question's verdict over every pair of `faces`, apart, so a row
+    /// can say which of the two holds it, and at which pair.
+    ///
+    /// The steps are the gate's, in its order: the records confirmed, the
+    /// ties read and kept, the question asked as it is at rest. What the gate
+    /// does that this does not:
+    /// - **tier 3**, whose findings are not made, the count of outer shells
+    ///   among them, and whose facts are not kept: the question reads
+    ///   [`crate::Geometric::fixture`]'s, every run and no edge's class;
+    /// - the coincidences tier 3 hands on, refused where no record backs
+    ///   them;
+    /// - stopping at what the confirmation or the sides refuse, which here
+    ///   is handed back beside the verdict;
+    /// - an operand's answers carried: every pair of `faces` is asked, and
+    ///   no other.
+    ///
+    /// # Errors
+    ///
+    /// The records the question has no reading for.
+    ///
+    /// # Panics
+    ///
+    /// Where `tol` has no band.
+    #[allow(clippy::expect_used)]
+    pub fn asked_on_records(
+        body: &Body<f64>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: &crate::ContactRecords,
+        faces: Vec<crate::FaceKey>,
+        tol: geom_core::Tol,
+    ) -> Result<(Vec<crate::ValidationError>, crate::clearance::Embedding), Vec<crate::UnreadTie>>
+    {
+        let band = geom_core::Band::linear(tol).expect("the tolerance has a band");
+        let fixture = crate::Geometric::fixture(body);
+        crate::AtRestBody::<f64>::asked_on_records(body, records, fixture.facts(), faces, band)
     }
 
     /// **The body `op` builds, its finish not asking the embedding
@@ -1885,12 +1958,12 @@ pub use boolean::{
     PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
     ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError,
     Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
-    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal,
-    TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence,
-    VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed,
-    boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge, nary_boolean,
-    nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
+    SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces,
+    ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment,
+    VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with,
+    boolean_placed, boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids,
+    intersect, is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
+    nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -2029,11 +2102,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
-    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, HoldsAt, MassMeasurement, MassProperties,
+    MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -2160,6 +2233,8 @@ pub use validate::{
 };
 pub use vertex_section::VertexSectionRead;
 pub use wedge_reach::WedgeReachRead;
+#[cfg(test)]
+mod loop_crossing_rows;
 #[cfg(test)]
 mod narrow_faces_rows;
 #[cfg(test)]

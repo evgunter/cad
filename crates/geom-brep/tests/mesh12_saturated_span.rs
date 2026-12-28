@@ -35,13 +35,13 @@ const TAU: f64 = core::f64::consts::TAU;
 /// The sphere under every row: R = 10 mm about +Z at the origin.
 const RS: f64 = 0.010;
 /// The winding decide the doors refuse under.
-const NAME: &str = geom_brep::MeridianRead::SpanWinding.key();
+const NAME: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanWinding;
 /// The forward decide the doors refuse under.
-const FORWARD: &str = geom_brep::MeridianRead::SpanForward.key();
+const FORWARD: geom_brep::MeridianRead = geom_brep::MeridianRead::SpanForward;
 /// The winding decide the flux lane and the material sign refuse under.
-const ARC_NAME: &str = geom_brep::SphereFaceRead::ArcSpanWinding.key();
+const ARC_NAME: geom_brep::SphereFaceRead = geom_brep::SphereFaceRead::ArcSpanWinding;
 /// The forward decide the flux lane and the material sign refuse under.
-const ARC_FORWARD: &str = geom_brep::SphereFaceRead::ArcSpanForward.key();
+const ARC_FORWARD: geom_brep::SphereFaceRead = geom_brep::SphereFaceRead::ArcSpanForward;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -103,12 +103,12 @@ fn saturated<T: Real>(delta: f64) -> Vec<LoopEdge<T>> {
     pair(PI / 2.0 - delta, TAU + 2.0 * delta)
 }
 fn is_winding_refusal<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
-    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == NAME)
-        || matches!(r, Err(PropsError::SphereLoop { what }) if *what == ARC_NAME)
+    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == NAME.key())
+        || matches!(r, Err(PropsError::SphereLoop { what }) if *what == ARC_NAME.key())
 }
 fn is_forward_refusal<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
-    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == FORWARD)
-        || matches!(r, Err(PropsError::SphereLoop { what }) if *what == ARC_FORWARD)
+    matches!(r, Err(PropsError::SpanUncertified { what }) if *what == FORWARD.key())
+        || matches!(r, Err(PropsError::SphereLoop { what }) if *what == ARC_FORWARD.key())
 }
 /// **The pair passed every span decide and was refused at its junctions**
 /// (`geom_brep::SphereFaceRead::LoopCusp`): its two arcs are one great circle run
@@ -120,14 +120,14 @@ fn is_admitted_then_one_curve<V: core::fmt::Debug>(r: &Result<V, PropsError>) ->
         || matches!(
             r,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.key())
+                if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.erased())
         )
 }
 fn is_winding_escalation<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
     matches!(
         r,
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(NAME) || cause.predicate == Some(ARC_NAME)
+            if cause.predicate == Some(NAME.erased()) || cause.predicate == Some(ARC_NAME.erased())
     )
 }
 
@@ -370,12 +370,13 @@ fn disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
         Ok(_) => Disp::Admit,
         r if is_admitted_then_one_curve(r) => Disp::Admit,
         Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(NAME) || cause.predicate == Some(ARC_NAME) =>
+            if cause.predicate == Some(NAME.erased())
+                || cause.predicate == Some(ARC_NAME.erased()) =>
         {
             Disp::Escalate
         }
-        Err(PropsError::SpanUncertified { what }) if *what == NAME => Disp::Refuse,
-        Err(PropsError::SphereLoop { what }) if *what == ARC_NAME => Disp::Refuse,
+        Err(PropsError::SpanUncertified { what }) if *what == NAME.key() => Disp::Refuse,
+        Err(PropsError::SphereLoop { what }) if *what == ARC_NAME.key() => Disp::Refuse,
         Err(e) => Disp::Other(format!("{e:?}")),
     }
 }

@@ -4,6 +4,8 @@ kind: issue
 title: Main red (slow set) at 7e8131eb: three sweep rows no open row holds (a straddle answered with no crossing, the coplanar conic's containment, the near-node poses)
 status: open
 opened: 2026-12-02
+priority: P2
+cost: M
 ---
 
 

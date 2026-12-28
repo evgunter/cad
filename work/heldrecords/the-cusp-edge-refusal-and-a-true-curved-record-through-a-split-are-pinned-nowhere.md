@@ -1,10 +1,10 @@
 ---
 id: the-cusp-edge-refusal-and-a-true-curved-record-through-a-split-are-pinned-nowhere
 kind: issue
-title: Two properties lost their rows in PR 7124: a solid missing its cusp edges refuses, and a true curved record lands on the right side of a split
+title: No row carries a true curved contact record through a split and reads which side holds it
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P3
 cost: E
 ---
 
@@ -45,3 +45,5 @@ the rest recorded, `CuspEdgesMissing` alone. A cube in the bore is no
 fixture: the census reads the bore's curved wall within its reach as
 `CensusUndecidable { MayOverlap }` (measured). Property 2, the curved
 record through a split, is still owed.
+
+Re-banded P2 → P3 (2026-12-24, tracker clean-up): only property 2 is owed, and it is a missing pin on behaviour no one has seen fail.

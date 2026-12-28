@@ -2,8 +2,9 @@
 id: a-wedge-clipped-line-touching-the-window-reads-an-invalid-margin
 kind: issue
 title: A line clipped to an arc's wedge at a touch point reads its level through a zero-length chord, and the ring meter escalates on an Invalid margin
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [an-open-tangent-chain-of-mixed-links-refuses-at-the-open-carve, 6810]
@@ -20,3 +21,7 @@ Filed by the band-openmix lane (2026-11-11), from the delta verification of PR 6
 - `piece_distance` builds the chord `pb − pa = 0` and asks `geom::Line::distance_within` (`crates/geom/src/curves.rs:788`) for a foot along a zero direction. The projection divides by `|dir|²`, which yields the poison `Invalid` that the ring meter escalates on.
 
 **Fix.** Read a degenerate window as its one point, `|pa − c|` for both extremes. This should be decided without a rounding slack, since the bare-rounding gate refuses one. Pin the witness building at Pappus, `ΔV = −A[(2−R) + (π/2)(R−d) + (L−d)]`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`piece_distance`'s line arm no longer builds a chord between the window's ends: it reads `geom::Line::distance_within` on the carrier, whose clamp gives a window of one point that point's distance. The unit row in `crates/sweep/src/blend/surgery.rs` ("a segment ending on x = 0, at its end point's level") pins the touch at `f64` and `Interval`. The `L = 0.15` plate itself was not run again.

@@ -5,6 +5,7 @@ title: Revolving a cone 50 long with its apex 100 units off the origin at Interv
 status: open
 opened: 2026-11-21
 priority: P3
+cost: M
 ---
 
 
@@ -32,3 +33,7 @@ payload: which term of `FidelityV` carries the width.
 `self_intersection_proves_injectivity::cones_far_from_the_origin_hold_across_their_apexes`
 (`crates/sweep/tests/`) builds this twin and says so, loudly, where it
 does not build.
+
+## Clean-up (2026-12-24)
+
+Priced in the tracker clean-up.

@@ -87,8 +87,9 @@ impl EdgeClass {
 
 /// **Two sides that leave a vertex along one ray, decided apart one
 /// order down**: the vertex analogue of [`EdgeClass::End`]. The two may
-/// leave two vertices that a contact record makes one, up to the band apart
-/// ([`crate::tied_vertex`], "Across a record"); [`Tier3Facts::ties`] hands
+/// leave two vertices that the body holds as one, on one point key or by a
+/// contact record, up to the band apart
+/// ([`crate::tied_vertex`], "Across two vertices"); [`Tier3Facts::ties`] hands
 /// out only those of one vertex. The second
 /// side stands past the first toward [`Self::across`] by
 /// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], that sagitta
@@ -350,14 +351,18 @@ pub struct Tier3Facts<T: geom_core::Real> {
 
 /// **The ties a solid's confirmed records make, as the injectivity
 /// question reads them** (`[topology.tiers]`, the finished body): two
-/// vertices one shared vertex, line edges tied end to end one shared
-/// edge. Derived at each finish from the records it confirmed; the
-/// records store no witness, and the one point kept here, a meeting's,
-/// is the confirm's own reading of the record's cells.
+/// vertices one shared vertex, edges tied end to end one shared edge.
+/// Derived at each finish from the records it confirmed; the records store
+/// no witness, and the one point kept here, a meeting's, is the confirm's
+/// own reading of the record's cells.
+///
+/// One field holds ties no record need have made ([`Self::across`]): of two
+/// vertices on one point key, which the question reads as one as it reads two
+/// that a record ties.
 #[derive(Clone, Debug)]
 pub(crate) struct RecordTies<T: geom_core::Real> {
     pub(crate) vertices: Vec<[VertexKey; 2]>,
-    /// **Each class of line edges tied end to end**, the least edge first,
+    /// **Each class of edges tied end to end**, the least edge first,
     /// each with whether it runs the other way from the least. Every pair
     /// of a class is a confirmed record of its own
     /// (`census::self_ties`).
@@ -669,74 +674,59 @@ pub(crate) struct SpanTie {
 /// DL5.3). Kept beside the verdict, never decided again here.
 pub type HeldResidual<T> = <T as geom_core::Real>::Carries<Option<geom_brep::Recorded<T>>>;
 
-/// **Two edges leaving a vertex along one carrier**, as tier 3 found
-/// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
-/// fact of it is kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Coincident {
-    pub(crate) vertex: VertexKey,
-    /// The two edges, in key order.
-    pub(crate) edges: [EdgeKey; 2],
+/// **A place the solid meets itself**, as tier 3 found it, in the
+/// census's words: two edges leaving a vertex along one carrier
+/// (`crate::tied_vertex::settle`), a coincidence and not a tie; an edge
+/// leaving a vertex along a face it lies on, inside the face's corner
+/// there (`crate::edge_in_corner`), a coincidence too; or a face's
+/// boundary touching itself (`crate::loop_crossing`). No fact of it is
+/// kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelfTouch {
+    pub(crate) contact: crate::CensusContact,
+    /// A point it was read at, as [`crate::census::witness`] spells it.
+    pub(crate) witness: String,
 }
 
-/// **An edge leaving a vertex along a face it lies on**, inside the face's
-/// corner there, as tier 3 found it (`crate::edge_in_corner`): a
-/// coincidence, as two edges along one carrier are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct EdgeOnFace {
-    pub(crate) vertex: VertexKey,
-    pub(crate) edge: EdgeKey,
-    pub(crate) face: FaceKey,
-}
-
-/// **The coincidences tier 3 found**, each pair of cells once, returned
-/// beside its facts and never among them. The at-rest gate reads them
-/// (`crate::census::unbacked`) and refuses each that no record backs; every
-/// other reader of tier 3, a `⊔`'s finish among them, says it leaves them
-/// ([`Self::left_to_the_gate`]).
+/// **The meetings tier 3 found and leaves to the gate**
+/// ([`SelfTouch`]), each once, returned beside its facts and never among
+/// them. The at-rest gate takes them ([`Self::into_touches`]) and refuses
+/// each that no record backs; every other reader of tier 3 says it leaves
+/// them ([`Self::left_to_the_gate`]).
 #[derive(Debug, Default)]
 #[must_use]
-pub(crate) struct Coincidences {
-    edges: Vec<Coincident>,
-    on_faces: Vec<EdgeOnFace>,
-}
+pub(crate) struct Coincidences(Vec<SelfTouch>);
 
 impl Coincidences {
-    /// Hands on `found`, once per pair of edges.
-    pub(crate) fn hand_on(&mut self, found: Coincident) {
-        if !self.holds(found.edges[0], found.edges[1]) {
-            self.edges.push(found);
+    /// Hands on `found`, once per contact.
+    pub(crate) fn hand_on(&mut self, found: SelfTouch) {
+        if !self.0.iter().any(|t| t.contact == found.contact) {
+            self.0.push(found);
         }
     }
 
-    /// Hands on `found`, once per edge and face.
-    pub(crate) fn hand_on_face(&mut self, found: EdgeOnFace) {
-        let same = |c: &EdgeOnFace| (c.edge, c.face) == (found.edge, found.face);
-        if !self.on_faces.iter().any(same) {
-            self.on_faces.push(found);
-        }
-    }
-
-    /// Whether tier 3 found `x` and `y` along one carrier.
+    /// Whether tier 3 found `x` and `y` along one carrier **from a vertex
+    /// they share**. Its one reader is [`crate::edge_in_corner`], and tier 3
+    /// (`validate::tier3_errors`) runs that after the tied vertices
+    /// ([`crate::tied_vertex`]), which hand on such a pair alone, and before
+    /// check 9's loop arm ([`crate::loop_crossing`]), which hands on two
+    /// edges of a loop that overlap anywhere along it: two arcs of one circle
+    /// that overlap on their far side are not held yet when a corner between
+    /// them is read.
     pub(crate) fn holds(&self, x: EdgeKey, y: EdgeKey) -> bool {
-        self.edges
-            .iter()
-            .any(|c| c.edges == [x, y] || c.edges == [y, x])
+        let [a, b] = crate::census::ordered(x, y);
+        let along = crate::CensusContact::EdgeEdgeOverlap { a, b };
+        self.0.iter().any(|t| t.contact == along)
     }
 
-    /// The pairs of edges along one carrier, for the gate that reads them.
-    pub(crate) fn edges(&self) -> &[Coincident] {
-        &self.edges
-    }
-
-    /// The edges lying on a face, for the gate that reads them.
-    pub(crate) fn on_faces(&self) -> &[EdgeOnFace] {
-        &self.on_faces
+    /// The meetings, for the gate that reads them.
+    pub(crate) fn into_touches(self) -> Vec<SelfTouch> {
+        self.0
     }
 
     /// **Read by no one here**: a door that runs tier 3 alone, or a
-    /// reading whose census reads every overlap itself, leaves the
-    /// coincidences to the at-rest gate and refuses none of them.
+    /// reading whose census reads every meeting itself, leaves them to
+    /// the at-rest gate and refuses none of them.
     pub(crate) fn left_to_the_gate(self) {}
 }
 
@@ -1212,7 +1202,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     /// The ties between `vertex`'s own sides: empty where no two of them
     /// leave it along one ray. A tie between one of its sides and one at
-    /// another vertex, which a contact record makes one with it, is not among
+    /// another vertex, one with it on its point key or by a contact record, is not among
     /// them: the embedding question alone reads those, with these.
     #[must_use]
     pub fn ties(&self, vertex: VertexKey) -> &[TiedVertex<T>] {
@@ -1338,9 +1328,11 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             closes,
             // Read as the names of the face's own cells
             // (`clearance::PointTies`), and no fact of the face but the
-            // sides it reads apart across two tied vertices; the carry
-            // leaves out each face that reads one
-            // ([`RecordTies::faces_read`]).
+            // sides it reads apart across two tied vertices. Those are the
+            // face's own to compare ([`Self::same_as`]): the carry leaves out
+            // a face that reads a tie a record made
+            // ([`RecordTies::faces_read`]), and one made on a point key alone
+            // is in no record and is told by them.
             records: RecordTies { across, .. },
         } = kept;
         let edges: Vec<EdgeKey> = edges.into_iter().collect();

@@ -2,8 +2,9 @@
 id: sym-header-claims-outrun-the-code
 kind: issue
 title: three more header sentences the code has outgrown: the id-determinism claim, the two-clause Zero claim, and the constructor census
-status: open
+status: closed
 opened: 2026-09-14
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -92,3 +93,7 @@ FUNCTION and lists its callers.
 `scripts/gates/register-equal-allowlist.sh: owned by guard`. The header
 half is `sym`'s. Filed here because the claim is `sym.rs`'s; whoever
 takes it needs `guard` for the gate.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sym-rs-is-one-file-with-a-347-line-header`
+
+Its sentences were checked against today's code; those that still stand are listed in the survivor, which moves the same prose. The constructor census of its third claim is moot: `register_rim_identity` is deleted.

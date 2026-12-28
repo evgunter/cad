@@ -38,11 +38,9 @@
 //! verdict is reachable on those edges exactly while the margin lies
 //! in `(K·ε/2, K·ε)` — a blend a few `K·ε` in radius — and the
 //! under-determined verdict (margin under ε) needs a headroom under
-//! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses first WHEN `K ≥ 2`:
-//! the octave is one because the band's own width is; at any run with
-//! `K < 2` the same rod reaches the under-determined verdict through
-//! the door (`CAD_AMBIGUITY_K`, any finite `K > 1` is legal). And the
-//! corner ball's arcs take the same path with a DIFFERENT arm: on a
+//! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses
+//! first at every admitted `K` ([`geom_core::tolerance::K_FLOOR`]). And
+//! the corner ball's arcs take the same path with a DIFFERENT arm: on a
 //! slim wedge the arc's extent `r·θ` is shorter than `r_band`, the
 //! margin is `≈ θ²·r/2`, and both non-determinate verdicts are reached
 //! at an ordinary radius with no scaling — measured in
@@ -625,6 +623,38 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
             );
         }
     }
+}
+
+/// **A flat a metre across is told apart from a ball `3·Kε` in radius at
+/// the vertex they share alone**: every face of the die with each edge
+/// rounded at that radius, asked whether it is `Embedded`. A cell that
+/// parts a flat from its corner's octant is a few radii wide, far under the
+/// share of the flat the walk's depth floor stops at. The pair needs about
+/// 240 splits past the floor at an ε of 1e-9 and 720 at 1e-12, the most any
+/// body measured has. Red where the question may take fewer
+/// (`topo::clearance`'s `FINE_SPLITS`).
+#[test]
+fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
+    let die = sweep::test_support::finished("die", cube::<f64>(1.0, tol()), tol());
+    let out = fillet_edges(
+        &die,
+        &query::all_edges(&die),
+        3.0 * band().escalate(),
+        tol(),
+    )
+    .expect("the die at r = 3·Kε builds");
+    let of = out.body.geometric();
+    let faces = of.body().faces().map(|(k, _)| k).collect();
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+    };
+    let verdict = topo::clearance::embedded(&of, faces, band(), budgets).verdict;
+    assert!(
+        matches!(verdict, topo::clearance::Embedding::Embedded),
+        "{verdict:?}"
+    );
 }
 
 /// **The contact recourse is followable at each site kind it names.**

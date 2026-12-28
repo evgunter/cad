@@ -60,3 +60,10 @@ labelling-invariance means choosing that corner as a function of the
 canonical order (ties to the first), then rotating cyclically, which
 keeps the normal's sign. The measurement this row asks for first is
 still owed.
+
+## From `pick-follow-ups-from-the-exact-sign-re-review`, item 4 (2026-12-24)
+
+The `nn > 0` guard is the one f64 decision left in membership. On a
+near-sliver whose f64 cross product rounds to exactly zero it can leave a
+hole about `u · D` wide, so the fix here takes the guard as well as the
+distance.

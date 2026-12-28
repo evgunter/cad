@@ -2,10 +2,12 @@
 id: a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census
 kind: issue
 title: A Level root past a span, on one stretch with a found end meeting, escalates the census where main read it apart
-status: open
+status: review
 opened: 2026-11-20
 priority: P2
 cost: M
+pr: 10287
+branch: boxfinish/a-found-meeting-accounts-for-one-root
 ---
 
 

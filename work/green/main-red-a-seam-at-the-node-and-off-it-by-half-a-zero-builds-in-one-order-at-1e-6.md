@@ -5,6 +5,7 @@ title: Main red (ε = 1e-6): bisector_nodes::a_seam_near_a_node_answers_alike_in
 status: open
 opened: 2026-12-10
 priority: P2
+cost: M
 ---
 
 

@@ -5,6 +5,7 @@ title: Span::past_by reads chord − m₋ against the band where the arc argumen
 status: open
 opened: 2026-12-15
 priority: P3
+cost: E
 ---
 
 

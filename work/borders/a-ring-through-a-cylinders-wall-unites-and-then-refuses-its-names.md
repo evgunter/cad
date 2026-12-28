@@ -2,11 +2,12 @@
 id: a-ring-through-a-cylinders-wall-unites-and-then-refuses-its-names
 kind: issue
 title: a full ring united with a cylinder it passes through builds and then refuses for a name: a seam whose two faces hold the same member faces
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: M
 design: true
+branch: borders/ring-through-a-wall
 ---
 
 Measured on main `312541cf0e` through the Python door, release build, ε 1e-9.

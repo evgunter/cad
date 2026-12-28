@@ -220,10 +220,7 @@ mod tests {
         assert_eq!(at(20.0), Ok(Sign::Positive), "definite at the diameter");
         assert_eq!(
             arm.decide_levered(
-                (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key()
-                ),
+                (ApexSectorRead::Within, ApexSectorRead::WithinStraddle),
                 t,
                 band
             ),
@@ -233,17 +230,14 @@ mod tests {
         let tight = Band::new(1e-9, 1.02e-9).unwrap();
         let straddle = arm
             .decide_levered(
-                (
-                    ApexSectorRead::Within.key(),
-                    ApexSectorRead::WithinStraddle.key(),
-                ),
+                (ApexSectorRead::Within, ApexSectorRead::WithinStraddle),
                 9.5e-11,
                 tight,
             )
             .expect_err("Zero at √101, Positive at 11");
         assert_eq!(
             straddle.predicate,
-            Some(ApexSectorRead::WithinStraddle.key()),
+            Some(ApexSectorRead::WithinStraddle.erased()),
             "{straddle:?}"
         );
     }

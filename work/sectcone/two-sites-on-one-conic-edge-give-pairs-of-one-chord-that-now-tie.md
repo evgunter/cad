@@ -19,7 +19,7 @@ round its conic after every pair whose partner did not, then the chord.
 Two sites on one conic edge, mirrored in an axis of the conic, give two
 pairs of identical chord. The half-turn parted them whenever their arcs
 differed; now they tie. In an all-mutual round the tie is free (the
-involution theorem, `work/onecopy/an-argmin-by-decided-comparison-is-spelled-three-ways.md`);
+involution theorem, `work/onecopy/an-argmin-by-decided-comparison-is-spelled-three-ways.md`, closed);
 in a round that is not all mutual it refuses `JoinPairsTied`, where the
 retired order built.
 
