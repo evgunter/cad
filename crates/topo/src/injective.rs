@@ -7000,6 +7000,9 @@ struct Clip {
     /// ([`sides_are_the_faces`]). Set once the clips are merged; such a side
     /// carries no zero read by membership ([`zero_of`]).
     open: bool,
+    /// That none of the face is in the cell behind the line. Set once the clips
+    /// are merged; without it no edge is run on to the line ([`run_on`]).
+    behind: Option<Behind>,
 }
 
 impl Clip {
@@ -7013,6 +7016,7 @@ impl Clip {
             collapsed: None,
             ends_here: Vec::new(),
             open: false,
+            behind: None,
         }
     }
 }
@@ -9644,7 +9648,7 @@ fn run_on(
             };
             // Off the end, along the line.
             let away = forward(u, iso)? * if k == 0 { 1.0 } else { -1.0 };
-            out.extend(Cover::past_corner(end, away, d.side, d.at));
+            out.extend(d.behind.and_then(|b| Cover::past_corner(end, away, b)));
         }
         Some(())
     };
@@ -10064,7 +10068,7 @@ fn present_chart<'a>(
         ));
     }
     // The rectangle: the cell, its sides moved to the lines, outward.
-    for c in &merged {
+    for c in &mut merged {
         if piece.whole {
             continue;
         }
@@ -10072,6 +10076,7 @@ fn present_chart<'a>(
             return Err(Unpresented::Local(None));
         };
         behind.clip(&mut x, &mut y);
+        c.behind = Some(behind);
     }
     // A sphere's pole, a cone's apex and a spline chart's collapsed side
     // are collapsed sides of the chart: `v = ±π/2`, bounds of the
@@ -10140,6 +10145,7 @@ fn present_chart<'a>(
                 None => merged.push(Clip {
                     collapsed: Some(v),
                     ends_here: ends_on_collapse(piece.surface, b, v, end, band),
+                    behind: Some(Behind::end_of_chart(side, line)),
                     ..Clip::line(side, line, Vec::new())
                 }),
             }
@@ -34013,7 +34019,10 @@ mod presentation_rows {
     #[test]
     fn an_edge_runs_on_past_a_corner_only_the_way_it_came() {
         let (end, line) = (Interval::from_bounds(0.4, 0.5), iv0(0.3));
-        let on = |away, side| Cover::past_corner(end, away, side, line).map(Cover::span);
+        let on = |away, side| {
+            let none = Behind::end_of_chart(side, line);
+            Cover::past_corner(end, away, none).map(Cover::span)
+        };
         assert_eq!(on(1.0, Side::XLo), Some((0.3, 0.5)));
         assert_eq!(on(-1.0, Side::XHi), Some((0.4, 0.5)));
         assert_eq!(on(-1.0, Side::XLo), None);

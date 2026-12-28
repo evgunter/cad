@@ -140,10 +140,15 @@ pub(super) struct Behind {
 }
 
 impl Behind {
-    /// The one door: `line`, with the face on `side` of it, and `facing`, every
-    /// line whose edges may reach into the cell `rect` or between it and
-    /// `line`. One that faces `line` must lie past it whatever the two values
-    /// are, or `line` must cut nothing off `rect`. `None` else.
+    /// The door for a line of the face: `line`, with the face on `side` of it,
+    /// and `facing`, every line whose edges may reach into the cell `rect` or
+    /// between it and `line`. Either no value of `line` is inside `rect`, so
+    /// none of the cell is behind it, or every line that faces it lies past it
+    /// whatever the two values are. `None` else.
+    ///
+    /// That `line`'s enclosure reaches across `rect`, and so cuts nothing off
+    /// it, is not enough: some of the cell is behind the line at the values
+    /// inside, and a part of the face past a line facing it may be there.
     pub(super) fn of(
         side: Side,
         line: Interval,
@@ -151,10 +156,10 @@ impl Behind {
         facing: &[(Side, Interval)],
     ) -> Option<Self> {
         let (lo, hi) = side.axis().of(rect);
-        let cuts = if side.low() {
-            certified_lo(line) > lo
+        let inside = if side.low() {
+            certified_hi(line) > lo
         } else {
-            certified_hi(line) < hi
+            certified_lo(line) < hi
         };
         let past = |at: Interval| {
             if side.low() {
@@ -164,7 +169,13 @@ impl Behind {
             }
         };
         let clear = facing.iter().all(|&(s, at)| s != side.far() || past(at));
-        (!cuts || clear).then_some(Self { side, line })
+        (!inside || clear).then_some(Self { side, line })
+    }
+
+    /// The door for an end of the chart, a collapsed side: `line` is where the
+    /// chart stops, the chart on `side` of it, so there is nothing behind it.
+    pub(super) fn end_of_chart(side: Side, line: Interval) -> Self {
+        Self { side, line }
     }
 
     /// A rectangle's side moved to the line, its bound outward.
@@ -326,20 +337,15 @@ impl Cover {
     }
 
     /// From an edge's end `end` on past the vertex there to the far bound of
-    /// `line`, a line on `side` through that vertex: of the side of a rectangle
-    /// that `line` cuts too. The edge leaves the vertex `away` along its line
-    /// (the sign), and only onto `line`'s face side: wherever in `end` the vertex
+    /// the line that `past` is of, through that vertex: of the side of a
+    /// rectangle that this line cuts too. The edge leaves the vertex `away` along its line
+    /// (the sign), and only onto the line's face side: wherever in `end` the vertex
     /// is, a place there is then on the edge, or past the vertex and so past
-    /// `line`, where what is cut off is `line`'s to answer for as well
-    /// ([`Behind`]). `None` for an edge that leaves the other way, which covers
+    /// the line, where `past` proves that there is none of the face. `None` for an edge that leaves the other way, which covers
     /// nothing before its own certain start. That the end and the line meet at
     /// one vertex is the key's, as in [`Self::across_vertex`].
-    pub(super) fn past_corner(
-        end: Interval,
-        away: f64,
-        side: Side,
-        line: Interval,
-    ) -> Option<Self> {
+    pub(super) fn past_corner(end: Interval, away: f64, past: Behind) -> Option<Self> {
+        let Behind { side, line } = past;
         let (lo, hi) = span_of(end);
         (if side.low() { away > 0.0 } else { away < 0.0 }).then(|| {
             if side.low() {

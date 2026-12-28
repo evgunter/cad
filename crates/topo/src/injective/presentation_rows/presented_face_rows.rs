@@ -387,6 +387,257 @@ fn a_cell_beside_a_closing_joints_gap_is_not_empty() {
     }
 }
 
+/// How a hand-built face is laid in the chart: as it is stated, or with one axis
+/// turned about, or the two axes changed over. The last two turn it over.
+#[derive(Clone, Copy, Debug)]
+enum Laid {
+    AsStated,
+    Mirrored,
+    Changed,
+}
+
+impl Laid {
+    fn at(self, (u, v): (f64, f64)) -> (f64, f64) {
+        match self {
+            Self::AsStated => (u, v),
+            Self::Mirrored => (2.0 - u, v),
+            Self::Changed => (v, u),
+        }
+    }
+
+    /// The face inside `corners`, the line `u = x` for each `(x, by)` of `wide`, and
+    /// the ends on it, enclosed `by` either way.
+    fn face(self, corners: &[(f64, f64)], wide: &[(f64, f64)]) -> Boundary {
+        let mut at: Vec<_> = corners.iter().map(|&p| self.at(p)).collect();
+        if !matches!(self, Self::AsStated) {
+            at.reverse();
+        }
+        let held = if matches!(self, Self::Changed) {
+            Axis::V
+        } else {
+            Axis::U
+        };
+        let lines: Vec<(f64, f64)> = wide
+            .iter()
+            .map(|&(x, by)| (held.of(self.at((x, 0.0))), by))
+            .collect();
+        let read = |x: Interval| {
+            let x = mid(x);
+            lines
+                .iter()
+                .find(|l| l.0 == x)
+                .map_or(iv0(x), |&(_, by)| Interval::from_bounds(x - by, x + by))
+        };
+        let mut b = staircase(&at);
+        for u in b.edges.iter_mut().flat_map(|e| &mut e.uses) {
+            let iso = u.iso.as_mut().unwrap();
+            if iso.held == held {
+                iso.at = read(iso.at);
+            }
+            for p in u.image.as_mut().unwrap() {
+                match held {
+                    Axis::U => p.x = read(p.x),
+                    Axis::V => p.y = read(p.y),
+                }
+            }
+        }
+        let reach = |axis: Axis| {
+            let x = at.iter().map(|&p| axis.of(p));
+            (
+                x.clone().fold(f64::MAX, f64::min),
+                x.fold(f64::MIN, f64::max),
+            )
+        };
+        b.extent = Some([reach(Axis::U), reach(Axis::V)]);
+        b
+    }
+
+    fn cell(self, (u, v): ChartRect) -> ChartRect {
+        let (p, q) = (self.at((u.0, v.0)), self.at((u.1, v.1)));
+        let order = |a: f64, z: f64| (a.min(z), a.max(z));
+        (order(p.0, q.0), order(p.1, q.1))
+    }
+}
+
+const LAID: [Laid; 3] = [Laid::AsStated, Laid::Mirrored, Laid::Changed];
+
+/// What `cell` of the face `b` is read as, every edge listed and `near` shared.
+fn read_whole(b: &Boundary, near: &[usize], cell: ChartRect) -> Read {
+    let every: Vec<usize> = (0..b.edges.len()).collect();
+    presented_near(&cylinder(), b, &every, (near, &[]), cell, read)
+}
+
+/// The face of two arms: one ends at `u = 1` over `v` from a half, and `gap` past it
+/// another comes all the way down beside it, `tongue` wide.
+fn two_arms(gap: f64, tongue: f64) -> [(f64, f64); 10] {
+    let (near, far) = (1.0 + gap, 1.0 + gap + tongue);
+    [
+        (0.0, 0.0),
+        (far, 0.0),
+        (far, 1.0),
+        (near, 1.0),
+        (near, 0.1),
+        (0.3, 0.1),
+        (0.3, 0.5),
+        (1.0, 0.5),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ]
+}
+
+/// **A part of the face past a line facing a clip, and inside the clip's own
+/// enclosure, is in what presents the cell, and on no one side of the clip**
+/// ([`Behind`]): of [`two_arms`], the arm's end `u = 1` enclosed `by` either way and
+/// the other arm's near line twice as widely, so that a cell lies across both. One
+/// across the arm's foot, `v = ½`, would lose the other arm below it. One above the
+/// foot, with the arm's end shared, would say that all of the face there is on the
+/// arm's side of that end. Neither is presented. The second arm is from `ε` wide to
+/// many times the cell. Red if a line that reaches across the cell is taken to have
+/// none of the face behind it.
+#[test]
+fn an_arm_inside_a_lines_enclosure_is_on_neither_side_of_it() {
+    let eps = band().zero();
+    let mut wrong = Vec::new();
+    for by in [1e3 * eps, 1e-3, 0.02] {
+        for tongue in [eps, 30.0 * eps, 0.3 * by, 0.3] {
+            let gap = 0.2 * tongue.min(0.3 * by);
+            for laid in LAID {
+                let what = format!("{laid:?}, {by:e} enclosed, {tongue:e} wide");
+                let wide = [(1.0, by), (1.0 + gap, 2.0 * by)];
+                let b = laid.face(&two_arms(gap, tongue), &wide);
+                let end = b.edges.iter().position(|e| {
+                    let at = |x: f64, y: f64| laid.at((x, y));
+                    let [p, q] = e.uses[0].image.unwrap().map(|p| (mid(p.x), mid(p.y)));
+                    [(p, q), (q, p)].contains(&(at(1.0, 0.5), at(1.0, 1.0)))
+                });
+                let end = [end.expect("the arm's end")];
+                for (cell, near) in [
+                    (((1.0 - 1.4 * by, 1.0 + 0.9 * by), (0.45, 0.6)), &[][..]),
+                    (((1.0 - 0.5 * by, 1.0 + 0.9 * by), (0.6, 0.7)), &end[..]),
+                ] {
+                    let got = read_whole(&b, near, laid.cell(cell));
+                    if got != Read::Local {
+                        wrong.push(format!("{what}, shared {near:?}: {got:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} presented: {wrong:#?}", wrong.len());
+}
+
+/// **A side still runs on past a corner to a line with none of the face behind
+/// it**: a rectangle's corner, its line on `u` enclosed as widely, and the cell
+/// inside that enclosure. Its far side is not behind the line, so the cell is
+/// presented up to the line's far bound, and cut at the other. Red if a line whose
+/// enclosure holds the cell is refused whatever faces it.
+#[test]
+fn a_side_runs_on_to_a_wide_line_with_nothing_behind_it() {
+    let corners = [(0.0, 0.5), (1.0, 0.5), (1.0, 1.0), (0.0, 1.0)];
+    for by in [1e3 * band().zero(), 1e-3, 0.1] {
+        for laid in LAID {
+            let b = laid.face(&corners, &[(1.0, by)]);
+            let u = (1.0 - 1.4 * by, 1.0 + 0.9 * by);
+            let want = laid.cell(((u.0, 1.0 + by), (0.5, 0.6)));
+            let got = read_whole(&b, &[], laid.cell((u, (0.45, 0.6))));
+            let Read::Of(x, y) = got else {
+                panic!("{laid:?}, {by:e}: {got:?}");
+            };
+            for (got, want) in [(x, want.0), (y, want.1)] {
+                let off = (got.0 - want.0).abs().max((got.1 - want.1).abs());
+                assert!(off < 1e-12, "{laid:?}, {by:e}: {got:?} for {want:?}");
+            }
+        }
+    }
+}
+
+/// **A face that shares the arm's end and cuts back through the other arm is
+/// not parted from it** ([`an_arm_inside_a_lines_enclosure_is_on_neither_side_of_it`]):
+/// the cylinder's face of two arms, in the cell above the foot, against a flat face
+/// that leaves the arm's end, a ruling, along the chord to a ruling of the other arm
+/// and goes on past it. The two cross there over all of the cell's
+/// height, at the values the lines have. Red if the arm's end is taken to have the
+/// tongue on the arm's side of it.
+#[test]
+fn a_face_through_an_arm_inside_a_lines_enclosure_is_not_parted_from_it() {
+    let by = 1e-3;
+    let (gap, tongue) = (0.06 * by, 0.3);
+    let near = 1.0 + gap;
+    let crease = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
+    let parted = |by: f64, flat_on: f64, u: (f64, f64)| {
+        // The flat face is on the floor, `x ≥ 0`, the arm's end its line `x = 0`,
+        // and the chord runs along `+x` to the ruling `flat_on` further round.
+        let half = 0.5 * flat_on;
+        let centre = Point3::new(iv0(half.sin()), iv0(0.0), iv0(-half.cos()));
+        // About `+y`, angles run from `+z` to `+x`: the arm's end is at `−half`.
+        let from = -half - 1.0;
+        let start = Vec3::new(iv0(from.sin()), iv0(0.0), iv0(from.cos()));
+        let round = Surface::Cylinder {
+            frame: geom::Frame::new(centre, Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)), start),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let mut b = Laid::AsStated.face(&two_arms(gap, tongue), &[(1.0, by), (near, 2.0 * by)]);
+        for e in &mut b.edges {
+            let iso = e.uses[0].iso.unwrap();
+            if iso.held == Axis::U {
+                let foot = round.eval(iv0(mid(iso.at)), iv0(0.0));
+                let up = geom_core::UnitVec3::exact_y();
+                let ends = e.uses[0].image.unwrap().map(|p| mid(p.y));
+                let span = (iv0(ends[0].min(ends[1])), iv0(ends[0].max(ends[1])));
+                e.arc = Some(RunEdge::new(Curve3::line(foot, up), span));
+            }
+        }
+        let x = (round, b.with_tier_3_read().with_class(edge(8), crease));
+        let flat = [(0.0, 1.0), (0.0, 0.5), (0.1, 0.5), (0.1, 1.0)];
+        let edges = (0..4)
+            .map(|i| {
+                let n = [8, 20, 21, 22][i];
+                let ends = [[9, 8], [8, 30], [30, 31], [31, 9]][i];
+                segment(n, ends, flat[i], flat[(i + 1) % 4])
+            })
+            .collect();
+        let y = (
+            floor(),
+            Boundary {
+                edges,
+                loops: [None; 2],
+                ..x.1.clone()
+            },
+        );
+        let y = (
+            y.0,
+            Boundary {
+                extent: None,
+                facts: None,
+                ..y.1
+            },
+        );
+        let y = (y.0, y.1.with_tier_3_read().with_class(edge(8), crease));
+        let local = |edges: Vec<usize>| Local {
+            edges,
+            vertices: Vec::new(),
+        };
+        let (on_x, on_y) = (local((0..10).collect()), local(vec![0]));
+        let p = cell_keyed(1, &x, &on_x, u, (0.6, 0.7));
+        let q = cell_keyed(2, &y, &on_y, (-0.5 * by, 0.9 * by), (0.6, 0.7));
+        let near = Near {
+            edges: vec![(7, 0)],
+            vertices: Vec::new(),
+        };
+        let none = FacePoses::default();
+        let got = first_order(&p, &q, &near, band(), true, (&none, &none), None);
+        println!("{by:e}, on {flat_on:e}: {got:?}");
+        matches!(got, Outcome::Certified { .. })
+    };
+    let u = (1.0 - 0.5 * by, 1.0 + 0.9 * by);
+    assert!(!parted(by, gap + 0.3 * by, u), "through the other arm");
+    // The control: over the arm alone, the same two faces are parted.
+    assert!(
+        parted(1e-12, gap + 0.3 * by, (1.0 - 0.5 * by, 1.0)),
+        "the arm alone"
+    );
+}
+
 /// A random face: a connected part of a grid of up to five places a side, with
 /// no corner of two parts meeting at a point. A third of them wind the turn.
 fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {
