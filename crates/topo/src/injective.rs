@@ -10799,11 +10799,14 @@ fn whole_space() -> Vec3<Interval> {
 ///   and the cell holds: one its ball is not decided clear of at the band.
 ///   A cell that holds the edge from further off than its own width is read
 ///   by no zero at any depth otherwise, as halving it leaves the gap.
-///   Nothing is conceded for the gap: the claim made on the widened
-///   rectangle is departure's own, that the faces meet there on the shared
-///   edge alone and part off it by what the separator reads, and the cell is
-///   inside it. No other edge of the face may stand on the way
-///   ([`way_is_clear`]).
+///   The widened rectangle holds the cell, so what a separator says of it
+///   is said of the cell: off the shared edge the faces part, by its one
+///   strict sign over the whole rectangle, the gap in it. **Nothing is
+///   conceded for the gap.** What is conceded is the edge's own, once: how
+///   far its side stands off the separator, within the band ([`sign_on`]),
+///   as at a cell the edge clips. A depth past the band there is refused
+///   however far off the cell is. No other edge of the face may stand on the
+///   way ([`way_is_clear`]).
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
 ///   whose edges reach it ([`reach_into`]) puts it on its non-face side and
@@ -10828,6 +10831,7 @@ fn present_chart<'a>(
     if !unzeroed || piece.whole {
         return read;
     }
+    // A reading that has a zero is kept, so what it certifies stays certified.
     let far = std::cell::Cell::new(false);
     match present_rectangle(piece, near_edges, near_vertices, band, Some(&far)) {
         Ok(wide)
@@ -73029,6 +73033,8 @@ mod presentation_rows {
     mod cut_corner_rows;
     #[cfg(test)]
     mod cylinder_notch_rows;
+    #[cfg(test)]
+    mod past_its_width_rows;
     #[cfg(test)]
     mod presented_face_rows;
     #[cfg(test)]
