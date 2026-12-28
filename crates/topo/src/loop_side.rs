@@ -17,7 +17,7 @@
 //!   premise, so every vertex that places reads the loop alike and a
 //!   touch switches no side. [`side_of_a_loop_the_division_does_not_cross`]
 //!   takes the first point of the loop that places, its vertices and then the
-//!   middles of its edges. A site that places its loop on
+//!   points of its edges. A site that places its loop on
 //!   a curved face reads the premise as well as the side
 //!   ([`side_every_vertex_agrees_on`]). Where the loop lies on the division
 //!   all along, what is still to be joined to it says its side
