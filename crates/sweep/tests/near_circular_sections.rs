@@ -140,10 +140,10 @@ fn off_surface(p: Point3<f64>, s: &Surface<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             (about(p, origin, axis).1 - Dd::of(radius.get())).hi().abs()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (h, rho) = about(p, apex, axis);
-            let (sin, cos) = slope.sin_cos();
+            let (sin, cos) = cone.slope().sin_cos();
             (rho * Dd::of(cos) - h * Dd::of(sin)).hi().abs()
         }
         _ => unreachable!("a cylinder or a cone"),
@@ -337,19 +337,9 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
                 radius,
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            Surface::Cone {
-                frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                slope,
-            }
+        Surface::Cone(cone) => {
+            let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
+            Surface::Cone(cone.placed(geom::Frame::new(p(held), v(axis), v(u_ref))))
         }
         _ => unreachable!("a plane, a cylinder or a cone"),
     }
@@ -538,14 +528,14 @@ fn frustum(scale: f64) -> Frustum {
     let apex = h + r1 / alpha.tan();
     Frustum {
         body,
-        cone: Surface::Cone {
-            frame: geom::Frame::new(
+        cone: Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, apex, 0.0),
                 Vec3::new(0.0, -1.0, 0.0),
                 Vec3::unit_x(),
             ),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        },
+            geom::ConeSlope::fixture(0.5_f64),
+        )),
         r0,
         r1,
         apex,

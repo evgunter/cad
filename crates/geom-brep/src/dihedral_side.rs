@@ -1052,24 +1052,18 @@ pub(crate) fn chart_station_jets<T: Decide>(
         let (c0, c1) = (runs_at[0], runs_at[last]);
         let (near0, near1) = (in_chart(c0), in_chart(c1));
         // Whether the chart closes across its two ends in `dir`: their
-        // points through the station, and their control rows (the end
-        // curves of a clamped chart), the farther apart. The rows carry
-        // the ends' own coordinates, which the points through the station
-        // only sum to, so a stack its ends are a step apart reads the step.
-        // Not [`crate::spline_net_closes`], whose fold of an undecided net
-        // into an open one would read a side here where this escalates, and
-        // which does not read the weights the station's two points do.
+        // points through the station, and how far apart its two sides stand
+        // as curves, the farther. The sides carry the ends' own coordinates,
+        // which the points through the station only sum to, so a stack its
+        // ends are a step apart reads the step. The measure is
+        // [`crate::spline_net_closes`]'s; that fold reads a net in band as
+        // open, which would read a side here where this escalates.
         let closed = || {
-            let (nu, nv) = chart.control_counts();
-            let control = chart.control();
-            let rows = match dir {
-                ChartDir::U => (0..nv)
-                    .map(|j| (control[j] - control[(nu - 1) * nv + j]).norm())
-                    .fold(T::from_f64(0.0), |m, d| m.max(d)),
-                ChartDir::V => (0..nu)
-                    .map(|i| (control[i * nv] - control[i * nv + nv - 1]).norm())
-                    .fold(T::from_f64(0.0), |m, d| m.max(d)),
-            };
+            let axis = dir.pick((crate::ChartAxis::U, crate::ChartAxis::V));
+            let rows = crate::pcurve_cache::sides_apart(chart, axis)
+                .into_iter()
+                .flatten()
+                .fold(T::zero(), |most, apart| most.max(apart));
             crate::dihedral::decide_magnitude_reported(
                 WedgeChartRead::Closed,
                 Margin::of((on_line(c0) - on_line(c1)).norm().max(rows)),

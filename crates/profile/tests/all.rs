@@ -55,8 +55,6 @@ mod common;
 
 #[path = "a_boxed_rectangle_validates.rs"]
 mod a_boxed_rectangle_validates;
-#[path = "a_far_arcs_lens_reads_its_own_width.rs"]
-mod a_far_arcs_lens_reads_its_own_width;
 #[path = "a_filleted_rectangle_along_its_axes_validates_over_a_box.rs"]
 mod a_filleted_rectangle_along_its_axes_validates_over_a_box;
 #[path = "a_fillets_run_in_reaches_its_end.rs"]
@@ -77,6 +75,8 @@ mod a_stored_line_reaches_its_end;
 mod a_thin_loop_is_read_by_its_gaps;
 #[path = "a_third_corner_is_read_from_any_start.rs"]
 mod a_third_corner_is_read_from_any_start;
+#[path = "an_arc_past_the_rounding_reach_is_refused.rs"]
+mod an_arc_past_the_rounding_reach_is_refused;
 #[path = "arc_fillet.rs"]
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
@@ -91,6 +91,8 @@ mod arc_read_back_sweep;
 mod arc_spec_census;
 #[path = "arc_to_end.rs"]
 mod arc_to_end;
+#[path = "arcs_drawn_on_one_circle_in_rounded_points_validate.rs"]
+mod arcs_drawn_on_one_circle_in_rounded_points_validate;
 #[path = "blend7_review_probes.rs"]
 mod blend7_review_probes;
 #[path = "bool11_probes.rs"]
@@ -144,6 +146,8 @@ mod cert4r1_e2e;
 mod cert4r2_e2e;
 #[path = "cusp_joints.rs"]
 mod cusp_joints;
+#[path = "ellipse_pairs.rs"]
+mod ellipse_pairs;
 #[path = "ellipse_segment.rs"]
 mod ellipse_segment;
 #[path = "ellipse_to.rs"]

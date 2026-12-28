@@ -52,7 +52,15 @@ bracket is now a theorem (`decide_3_split_rows_interval.rs`).
 
 ## Read 2026-12-26 (nothing run)
 
-- `m10_9_pins_interval`'s `measured_studies` now names a bound beside each stored end: the link by `CertifyRead::MappedSource` (4.395e2, its rim identity "inside a frozen compound"), the bracket and the pad both by `profile::Gate::ArcSpan`, in the profile's validation. These are comments and were not checked against a drive.
+- `m10_9_pins_interval`'s `measured_studies` now names a bound beside each stored end: the link by `CertifyRead::MappedSource` (4.395e2; see the next section), the bracket and the pad both by `profile::Gate::ArcSpan`, in the profile's validation. These are comments and were not checked against a drive.
 - If they hold, the bracket and the pad share one bound. That gate is decided in `profile`'s `seg.rs`, on the `ArcSpan::Chord { apex, span_chord }` arm, so a re-measure can start there for both.
 - Items 2 and 3 are still owed: the stored ends are unchanged (link 3.029e2 / 4.395e2, bracket 3.870e2 / 7.624e2, pad 3.151e3 / 3.152e3), and `m10_10_pins_interval`'s header still gives 0.2631.
 - That header also cites `m10_10_the_plates_ceiling_is_dependency_widening_not_a_flip`, while the file's test is `m10_10_the_plates_ceiling_is_the_flip`.
+
+## The link's stored end is stale (2026-12-26)
+
+The drive certifies the link's study whole at 1e6·ε, the widest tried, at ε 1e-9:
+with the shipped rules alone and with the drive's own dials, with the tangent arc's
+split read as main reads it and on its decided side (PR 11301). So
+`refuses_at: 4.395e2` is no bound, and its comment in `measured_studies` names none
+now. Item 1 asks for its ceiling past 1e6·ε, if it has one.

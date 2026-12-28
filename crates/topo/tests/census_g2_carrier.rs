@@ -498,7 +498,6 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
                 ChartRegionError::TrimOffFace { .. } => "TrimOffFace",
                 ChartRegionError::MissingCache { .. } => "MissingCache",
                 ChartRegionError::ArmUnbounded { .. } => "ArmUnbounded",
-                ChartRegionError::KindUnbuilt { .. } => "KindUnbuilt",
                 ChartRegionError::SeamBranch { .. } => "SeamBranch",
                 ChartRegionError::LoopWinds { .. } => "LoopWinds",
                 ChartRegionError::RestOfSurface { .. } => "RestOfSurface",

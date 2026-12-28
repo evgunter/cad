@@ -3367,8 +3367,7 @@ impl Node {
     /// each, a straight extrude. The depth stays the distance between
     /// the two end planes, so a slide leans the body and changes neither
     /// plane nor the volume. A lean by an angle is a formula:
-    /// `depth * tan(lean)`. A leaning extrude takes a profile of straight
-    /// segments only: one holding an arc is refused at `evaluate`.
+    /// `depth * tan(lean)`.
     ///
     /// `DocEdit.set_param(node, "distance", expr)` is what moves the
     /// depth, and what makes it a named, editable number: a literal is
@@ -3643,9 +3642,10 @@ impl Node {
     /// `selection_name_kind`), and so does an EMPTY selection
     /// (`selection_shape`, `name_count`): a set of edges holds at
     /// least one. A name that resolves to nothing (`select_resolve`)
-    /// and an edge whose supports are neither both planes nor a whole
-    /// rim of a cylinder on a plane square to its axis (`chamfer`) are
-    /// the kernel's own typed refusals at `evaluate`.
+    /// and an edge whose supports are neither both planes nor planes,
+    /// cylinders, cones, spheres or tori about one axis that the edge
+    /// runs round (`chamfer`) are the kernel's own typed refusals at
+    /// `evaluate`.
     ///
     /// The node is built through Rust's `Node::chamfer`, the one
     /// construction door, so the stored set is canonical.
@@ -5975,29 +5975,46 @@ impl SweepMotion {
     }
 
     /// Along a screw: turned about an axis as it rises along it, by
-    /// `climb` for each turn, over `turns` turns.
+    /// `climb` for each turn, over `turns` turns or until the body is
+    /// `length` long along the axis.
     ///
     /// `stance` is the axis and how the section stands to it
     /// (`ScrewStance`). `climb` is a signed length: positive turns
-    /// right-handed, negative left-handed. `turns` is a positive number,
-    /// whole or not. The flat ends are square to the axis.
+    /// right-handed, negative left-handed. Exactly one of `turns`,
+    /// a positive number, whole or not, and `length`, a positive length,
+    /// is given (`TypeError` otherwise), and it is the one the document
+    /// keeps. The flat ends are square to the axis.
     ///
     /// A section that reaches the axis, a turn that meets the next, an
     /// outline that does not close onto itself and the screw's other
     /// refusals arrive at `evaluate` as `EvaluationError` `kind`
     /// `screw_sweep`.
     #[staticmethod]
+    #[pyo3(signature = (stance, climb, turns = None, *, length = None))]
     fn screw(
         py: Python<'_>,
         stance: &ScrewStance,
         climb: super::expr::SlotArg,
-        turns: super::expr::SlotArg,
+        turns: Option<super::expr::SlotArg>,
+        length: Option<super::expr::SlotArg>,
     ) -> PyResult<Self> {
+        let extent = match (turns, length) {
+            (Some(turns), None) => d::ScrewExtent::Turns(slot_expr(py, d::SlotId::Turns, &turns)?),
+            (None, Some(length)) => {
+                d::ScrewExtent::Length(slot_expr(py, d::SlotId::ScrewLength, &length)?)
+            }
+            (Some(_), Some(_)) | (None, None) => {
+                return Err(pyo3::exceptions::PyTypeError::new_err(
+                    "SweepMotion.screw() takes one of turns and length, which says how far the \
+                     screw goes",
+                ));
+            }
+        };
         Ok(Self {
             inner: d::SweepMotion::Screw {
                 stance: stance.inner.clone(),
                 climb: slot_expr(py, d::SlotId::Climb, &climb)?,
-                turns: slot_expr(py, d::SlotId::Turns, &turns)?,
+                extent,
             },
         })
     }

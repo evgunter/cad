@@ -6,7 +6,7 @@
 //! one surface pair (the walls' tangent rulings by the row their charts
 //! share, the sides' corners by a witness), so the joined edge is that
 //! pair's locus read twice, and no row records it. What a class reading's
-//! join records is `topo`'s row (`boolean::edge_join::class_zero_rows`,
+//! join records is `topo`'s row (`edge_join::class_zero_rows`,
 //! `boolean::ops::join_row_rows`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

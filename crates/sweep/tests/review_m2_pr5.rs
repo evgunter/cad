@@ -114,8 +114,8 @@ fn azimuth_about(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             (origin, axis, u_ref)
         }
-        Surface::Cone { frame, .. } => {
-            let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+        Surface::Cone(cone) => {
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             (apex, axis, u_ref)
         }
         Surface::Sphere { frame, .. } => {
@@ -294,12 +294,12 @@ fn survives_wire_four_segment_dome_one_band_structure() {
         kind_of(t.walls()[0][1].unwrap()),
         Surface::Cylinder { .. }
     ));
-    let Surface::Cone { frame, slope, .. } = kind_of(t.walls()[0][2].unwrap()) else {
+    let Surface::Cone(cone) = kind_of(t.walls()[0][2].unwrap()) else {
         panic!("cone wall");
     };
-    let apex = frame.origin();
+    let apex = cone.apex();
     assert!(apex.distance(Point3::new(0.0, 2.0, 0.0)) < 1e-12);
-    assert!((slope.get() - 1.0).abs() < 1e-12);
+    assert!((cone.slope().get() - 1.0).abs() < 1e-12);
     assert!(matches!(
         kind_of(t.walls()[0][3].unwrap()),
         Surface::Plane { .. }
@@ -1403,7 +1403,7 @@ fn survives_wire_cosurface_pair_at_segment_zero() {
     let walls = t.walls();
     assert_eq!(walls[0][0], walls[0][1], "one wall over the run");
     let k0 = wall_key(&t.body, walls[0][0].unwrap());
-    assert!(matches!(t.body.get_surface(k0), Ok(Surface::Cone { .. })));
+    assert!(matches!(t.body.get_surface(k0), Ok(Surface::Cone(_))));
     assert!(t.rims[0][1].is_none(), "the split vertex has no rim");
     // The run's one meridian is the cone's seam, its apex end a tip.
     let seam = meridians[0][0].unwrap();

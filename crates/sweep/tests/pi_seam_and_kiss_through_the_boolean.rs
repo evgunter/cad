@@ -1231,17 +1231,17 @@ fn a_puck_and_its_rounding_ring_build_as_a_seam() {
 ///   circle where it touches, and the union builds on the seam's
 ///   records.
 /// - Elsewhere no vertex lies on the ruling, and the crossing layer
-///   reads the rims' touches off the line the glue decided. At turns 16
-///   to 29 every op answers at its closed form: the union is the two
-///   solids carrying the walls' face–face record and an edge–face record
-///   of each rim, each difference returns its operand, the common part
-///   is empty.
-/// - At turns 1 to 14 the union refuses `CurvedPierceUnsupported`: the
-///   bore's rim is split on the line in the rod's half-face read first,
-///   and the fragment's end then meets its sibling half-face's frontier
-///   (`work/tang/a-rim-split-on-a-glued-line-meets-its-sibling-half-faces-frontier-by-face-order.md`).
+///   reads the rims' touches off the line the glue decided. Every op
+///   answers at its closed form: the union is the two solids carrying the
+///   walls' face–face record and an edge–face record of each rim, each
+///   difference returns its operand, the common part is empty.
 ///
-/// Every union that builds is the tube and the rod, tier 3 clean. Its
+/// Each wall is two half-faces, and the line lies on one of each. Red at
+/// turns 1 to 14 where the glue door glues the walls' other halves for
+/// their carriers' touch: a rim split on the line then meets the frontier of
+/// the half that stands apart, and refuses.
+///
+/// Every union is the tube and the rod, in either order, tier 3 clean. Its
 /// covered ends lie on the certified side, so this row holds with or
 /// without the cover's side gate; the gate is carried by the unit row
 /// `a_cover_admits_an_off_point_only_on_its_certified_side`, which is
@@ -1281,25 +1281,39 @@ fn a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling() {
             .unwrap(),
             tol,
         );
-        let union = topo::union(&tube, &rod, tol);
-        if (1..=14).contains(&k) {
-            assert!(
-                matches!(union, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                "turn {k}: the sibling half-face's frontier, got {:?}",
-                union.map(|_| ())
+        let united = |x: &AtRestBody<f64>, y: &AtRestBody<f64>, order: &str| {
+            let union = topo::union(x, y, tol);
+            let Ok(BooleanResult::Body(r)) = union else {
+                panic!("turn {k}, {order}: a body, got {:?}", union.map(|_| ()));
+            };
+            // The census leaves pairs of the walls' halves undecided, and
+            // contradicts nothing
+            // (`work/nearcopy/the-census-leaves-a-rod-resting-in-a-bore-undecided-at-every-turn.md`).
+            let at_rest = topo::validate_pseudomanifold(&r.body, r.contacts(), tol);
+            let left = at_rest.expect_err("the walls' halves are read, so ask that it pass");
+            let undecided = |e: &topo::ValidationError| {
+                matches!(e, topo::ValidationError::CensusUndecidable { .. })
+            };
+            assert!(left.iter().all(undecided), "turn {k}, {order}: {left:?}");
+            assert_eq!(
+                left.len(),
+                if k % 15 == 0 { 6 } else { 3 },
+                "turn {k}, {order}: {left:?}"
             );
-            continue;
-        }
-        let Ok(BooleanResult::Body(r)) = union else {
-            panic!("turn {k}: a body, got {:?}", union.map(|_| ()));
+            assert_eq!(
+                topo::validate_geometric(&r.body, tol),
+                Ok(()),
+                "turn {k}, {order}: tier 3"
+            );
+            let v = volume(&r);
+            assert!(
+                (v - vtube - vrod).abs() < 1e-9,
+                "turn {k}, {order}: volume {v}"
+            );
+            r
         };
-        assert_eq!(
-            topo::validate_geometric(&r.body, tol),
-            Ok(()),
-            "turn {k}: tier 3"
-        );
-        let v = volume(&r);
-        assert!((v - vtube - vrod).abs() < 1e-9, "turn {k}: volume {v}");
+        united(&rod, &tube, "rod first");
+        let r = united(&tube, &rod, "tube first");
         if k == 0 || k == 15 {
             continue;
         }

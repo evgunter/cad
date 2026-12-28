@@ -39,10 +39,10 @@ fn mint(alpha: f64, tau: f64, gap: f64, apex: Point3<f64>) -> Option<Ellipse<f64
     let ez = Vec3::new(0.36, 0.48, 0.8);
     let ex = Vec3::new(0.8, -0.6, 0.0);
     let ey = ez.cross(ex);
-    let cone = Surface::Cone {
-        frame: Frame::new(apex, ez, ex),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(apex, ez, ex),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let n = ex * tau.sin() + ez * tau.cos();
     let plane = Surface::Plane {
         frame: Frame::new(apex + ez * gap, n, ey),
@@ -247,7 +247,7 @@ fn the_ladders_in_box_slice_reads_every_pose_rightly() {
                         // lifted off it by the shift.
                         let d = (tan * g.cos() + across * g.sin()).normalize();
                         let line =
-                            Curve3::line(t - d * 2.0 + n * lift, geom_core::UnitVec3::checked(d));
+                            Curve3::line(t - d * 2.0 + n * lift, geom_core::UnitVec3::along(d));
                         // The circle door, across the arc through `t`, moved
                         // along the pair's common normal.
                         let w = (across * 0.7_f64.cos() + n * 0.7_f64.sin()).normalize();

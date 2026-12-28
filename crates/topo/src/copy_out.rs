@@ -411,8 +411,8 @@ where
     };
     let (start, end) = (point(record.he_plus), point(record.he_minus));
     let mut spec = MapScalar::projected(curve);
-    let Ok((carrier, ())) = images.image(curve.stored_carrier(), |curve| {
-        Ok::<_, core::convert::Infallible>((MapScalar::projected(curve), ()))
+    let Ok(carrier) = images.image(curve.stored_carrier(), |curve| {
+        Ok::<_, core::convert::Infallible>(MapScalar::projected(curve))
     });
     spec.carrier = carrier;
     let stated = curve
@@ -481,8 +481,9 @@ fn payload_of<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<usize> {
         geom::Surface::Approx(a) => Some(std::sync::Arc::as_ptr(a).cast::<()>() as usize),
         geom::Surface::Plane { .. }
         | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. }
+        | geom::Surface::Cone(_)
         | geom::Surface::Sphere { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Torus { .. }
         | geom::Surface::Spindle { .. } => None,

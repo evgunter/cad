@@ -584,10 +584,10 @@ fn survives_exact_tangency_and_true_corner_classify_definitely() {
 /// (Indeterminate), never classifies definitely.
 #[test]
 fn fixed_sub_epsilon_cone_arm_escalates() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+    ));
     let tan_a = FRAC_PI_6.tan();
     // A cone point at radial distance rho from the axis (on the locus).
     let at = |rho: f64| Point3::new(rho, 0.0, rho / tan_a);

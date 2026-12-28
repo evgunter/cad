@@ -363,9 +363,11 @@ fn a_sense_is_stated_against_the_charts_own_normal_on_every_kind() {
         frame: frame(),
         sheet: geom::SpindleSheet::fixture(major, 1.0, tol),
     };
-    let cone = || Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(0.6),
+    let cone = || {
+        Surface::Cone(geom::Cone::at_apex(
+            frame(),
+            geom::ConeSlope::fixture_half_angle(0.6),
+        ))
     };
     let kinds = [
         (Surface::Plane { frame: frame() }, 0.3),

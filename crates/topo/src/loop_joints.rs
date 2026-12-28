@@ -364,6 +364,8 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
         .ok_or(NoJoint::Unread)?;
     let stored = match curve.description() {
         D::TangentIntersection { .. } => true,
+        // A branch or a row states no class. A band's row has its own from
+        // the band's description, where the fold reads it.
         D::Intersection { .. } | D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
     };
     let class =

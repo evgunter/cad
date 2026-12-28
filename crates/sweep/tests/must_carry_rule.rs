@@ -440,14 +440,14 @@ fn a_transverse_out_of_lane_pair_reads_transverse_in_both_orders() {
 /// gate is the only thing that withholds the demand.
 fn out_of_lane_triple() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let half = core::f64::consts::FRAC_PI_4;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    };
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     // The ruling in the x = z half-plane, and the plane containing it
     // and the cone's tangent plane's other direction (ŷ).
     let dir = Vec3::new(half.sin(), 0.0, half.cos());
@@ -973,19 +973,13 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
                 frame: geom::Frame::new(origin.map(Probe), normal.map(Probe), u_ref.map(Probe)),
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            Surface::Cone {
-                frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                slope: geom::ConeSlope::fixture(Probe(slope.get())),
-            }
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
+                geom::ConeSlope::fixture(Probe(slope.get())),
+            ))
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),
     }
