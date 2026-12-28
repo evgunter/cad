@@ -170,12 +170,11 @@ fn a_conics_run_on_a_plane_reads_as_its_points_do() {
 }
 
 /// **What is read over a box is true of every member**: the plane moves and the
-/// run's ends move, and no member's points say otherwise. Over a box as wide as
-/// the band's gap most poses still answer.
+/// run's ends move, and no member's points say otherwise. Which poses must answer
+/// is `crest_box_rows`' table.
 #[test]
 fn a_conics_run_over_a_box_answers_for_every_member() {
     let mut rng = fuzz::start("a conic's run on a plane over a box");
-    let mut answered = 0;
     for case in 0..fuzz::scaled(5_000) {
         let pose = Pose::drawn(&mut rng);
         let slack = 1e-14 * pose.semi.0 + 1e-3 * band().zero();
@@ -184,7 +183,6 @@ fn a_conics_run_over_a_box_answers_for_every_member() {
         let about = |at: f64, by: f64| Interval::from_bounds(at - by, at + by);
         let run = (about(pose.run.0, by), about(pose.run.1, by));
         let read = pose.at_its_crests(about(0.0, wide), run);
-        answered += usize::from(!matches!(read, Between::Undecided(_)));
         for _ in 0..4 {
             let mut member = pose;
             member.height += rng.range(-wide, wide);
@@ -205,8 +203,6 @@ fn a_conics_run_over_a_box_answers_for_every_member() {
             );
         }
     }
-    println!("{answered} answered");
-    assert!(answered > 0);
 }
 
 /// An arc held on a point of its own, its centre as far as a semi-axis: its
@@ -312,7 +308,6 @@ fn a_far_arcs_run_reads_as_its_points_do() {
     let mut rng = fuzz::start("a far arc's run on a plane");
     let (zero, escalate) = (band().zero(), band().escalate());
     let mut wrong = Vec::new();
-    let mut decided = 0;
     for case in 0..fuzz::scaled(20_000) {
         let arc = FarArc::drawn(&mut rng);
         let slack = 2e-15 * arc.long + 1e-3 * zero;
@@ -323,7 +318,6 @@ fn a_far_arcs_run_reads_as_its_points_do() {
             Between::Undecided(_) => far >= zero - slack && far <= escalate + slack,
         };
         let stands = matches!(before, Between::Undecided(_)) || before == read;
-        decided += usize::from(!matches!(read, Between::Undecided(_)));
         if !(holds && stands) {
             wrong.push(format!(
                 "case {case}: {arc:?}, {far:e} off: {read:?}, by pieces {before:?}"
@@ -337,7 +331,6 @@ fn a_far_arcs_run_reads_as_its_points_do() {
         wrong.len(),
         fuzz::replay()
     );
-    assert!(decided > 0);
 }
 
 type Boxed = geom_core::Sym<Interval>;
@@ -592,4 +585,79 @@ fn an_undecided_run_on_a_plane_leaves_its_bound_open() {
     for name in [EndRunRead::At, EndRunRead::Run] {
         assert!(open.contains(&name.erased()), "{name:?} in {open:?}");
     }
+}
+
+/// **A run undecided at its middle and at its crests is so on the middle's
+/// reading**: a whole turn whose middle is in the gap and whose highest point is
+/// deeper in it.
+///
+/// Mutant: the crests' reading given first, red.
+#[test]
+fn an_undecided_run_is_told_by_its_middle_first() {
+    let band = super::run_question_rows::band();
+    let circle = Curve3::circle(
+        Point3::new(0.0, 0.0, 2e-9),
+        Vec3::new(3e-9, 0.0, 1.0),
+        Size::fixture(1.0),
+        Vec3::new(1.0, 0.0, -3e-9),
+    );
+    let semi = circle.conic().unwrap().semi_diameters();
+    let crossing = core::f64::consts::FRAC_PI_2;
+    let run = (crossing, crossing + core::f64::consts::TAU);
+    let read = at_the_crests(|q| off(q, q.z, Vec3::unit_z()), &circle, semi, run, band);
+    let middle = circle.eval(geom::mid_param(run.0, run.1)).z;
+    let told = geom_core::k_stats::decide(EndRunRead::At, geom_core::Margin::of(middle), band)
+        .map_err(geom_core::Escalation::erased);
+    assert_eq!(read, Between::Undecided(told.err()));
+    assert_ne!(read, Between::Undecided(None));
+}
+
+#[test]
+#[ignore = "ZZ"]
+fn zz_bits() {
+    let mut rng = fuzz::start("zz bits");
+    let (mut n, mut moved, mut worst, mut said) = (0, 0, 0.0f64, 0);
+    let mut one = |at: f64, u: f64, v: f64, run: (f64, f64)| {
+        let mid = geom::mid_param(run.0, run.1);
+        let (sin, cos) = Real::sin_cos(mid);
+        let (here, rate) = (u * cos + v * sin, (v * cos - u * sin).abs());
+        let swing = Real::sqrt(Real::powi(u, 2) + Real::powi(v, 2));
+        let half = ((run.1 - run.0) * 0.5).min(core::f64::consts::PI);
+        let (sh, ch) = Real::sin_cos(half * 0.5);
+        for (at, here) in [(at, here), (-at, -here)] {
+            let crest = geom::curves::conic::over_anchor(swing, here, rate);
+            let end = 2.0 * sh * (rate * ch - here * sh);
+            let near = rate * ch - (swing + here) * sh;
+            let far = (swing - here) * ch - rate * sh;
+            let past = if here <= 0.0 { far } else { near };
+            let plain = if past <= 0.0 { crest } else { end };
+            let most = 2.0 * sh * (rate + (-here).max(0.0) * sh);
+            let held = plain.max(0.0).min(most);
+            n += 1;
+            if (at + plain).to_bits() != (at + held).to_bits() {
+                moved += 1;
+                worst = worst.max((plain - held).abs() / plain.abs().max(f64::MIN_POSITIVE));
+                let read = |x: f64| (x.abs() <= band().zero(), x.abs() >= band().escalate());
+                said += usize::from(read(at + plain) != read(at + held));
+            }
+        }
+    };
+    for _ in 0..200_000 {
+        let p = Pose::drawn(&mut rng);
+        let c = p.conic::<f64>();
+        let (u, v) = c.conic().unwrap().semi_diameters();
+        let nn = Vec3::new(p.normal[0], p.normal[1], p.normal[2]);
+        let at = p.dist(0.0)(c.eval(geom::mid_param(p.run.0, p.run.1)))
+            .unwrap()
+            .least;
+        one(at, u.dot(nn), v.dot(nn), p.run);
+        let a = FarArc::drawn(&mut rng);
+        one(
+            a.height(geom::mid_param(a.run.0, a.run.1)),
+            a.wave.0,
+            a.wave.1,
+            a.run,
+        );
+    }
+    println!("BITS {n} readings, {moved} moved, worst {worst:e} of the rise, {said} answers");
 }

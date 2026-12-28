@@ -16,7 +16,7 @@
 //! and its second derivative along any unit direction is at most
 //! `1/(ρ − |dist|)`.
 //!
-//! [`run_reading`] ([`run_within_reading`]) is the curve × face lane's
+//! [`run_reading`] ([`ends_then`]) is the curve × face lane's
 //! reading of a run against the other object, on, off or neither, which
 //! the end rule takes ([`crate::curve_pair::Span::place_root`]); [`run_on`]
 //! is its certificate alone. A line's run on a surface it has a convex
@@ -67,7 +67,7 @@ geom_core::decisions! {
         /// distance. The name says the first.
         Budget,
         /// **Either end of a run is decided off the object**
-        /// ([`run_within_reading`]): the reader door's key
+        /// ([`ends_then`]): the reader door's key
         /// ([`geom_core::k_stats::read_in_turn`]), read end first and then
         /// root, each a point's reading ([`EndRunRead::At`]); `Positive`
         /// where one is off, whichever side. It asks of two points what
@@ -78,8 +78,9 @@ geom_core::decisions! {
         /// **A point of the carrier read by its distance from the
         /// surface**: on within the band's zero, off past it, in its gap
         /// neither. The one predicate for a span's end ([`end_reading`]),
-        /// a run's end inside [`EndRunRead::Off`]'s question, and a run
-        /// piece's middle.
+        /// a run's end inside [`EndRunRead::Off`]'s question, a run piece's
+        /// middle, and the highest and lowest points of a conic's run on a
+        /// plane.
         At,
         /// A conic goes some way along the line that its run is read
         /// against, so its axis is not the line's and the two name a plane
@@ -91,7 +92,8 @@ geom_core::decisions! {
         /// run's where the walk reads it at once.
         Run,
         /// **Whether a run lies on the object throughout** ([`recorded_run`]):
-        /// one question on the record, Zero where every piece is decided on it and
+        /// one question on the record, Zero where every piece is decided on it, or
+        /// of a conic on a plane its highest and lowest points, and
         /// `Positive` where a point is decided off, whichever side. It asks of
         /// the run what [`EndRunRead::Run`] asks of one piece, and is named
         /// apart from it as [`EndRunRead::Off`] is from [`EndRunRead::At`].
@@ -1168,7 +1170,8 @@ pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
 /// `other`'s extrusion square to `P` (a plane through a line, the cylinder
 /// over a circle, whose reach is its radius). A point within `ζ/√2` of each
 /// lies within `ζ` of the curve, so each is certified ([`run_on_plane`],
-/// [`run_on`]'s reading in [`JOIN_BUDGET`] pieces) on the
+/// [`run_on`]'s reading in [`JOIN_BUDGET`] pieces, or a conic's from a plane at
+/// its crests) on the
 /// band narrowed by `√2`. `P` is a circle's own plane; for a line, the
 /// plane through it square to a conic run's (`EndRunRead::Plane`).
 /// `false` on any other curve, and where the band cannot be narrowed.
@@ -1233,9 +1236,12 @@ pub fn run_on_curve<T: Decide>(
     on_plane(line.origin, n) && on_plane(line.origin, d.cross(n).normalize())
 }
 
-/// **What `carrier` over `run` reads against a surface** ([`RunReading`]),
-/// `dist` a point's signed distance from it with the unit normal at its
-/// foot and `rho` its reach. The run's two ends
+/// **What a run reads against a surface or a plane** ([`RunReading`]): its ends,
+/// then `pieces` for what lies between them, handed the reading of an end in the
+/// band's gap where there is one. `dist` is a point's nearest of the object, and
+/// `root` `None` where the reader holds that on it.
+///
+/// The run's two ends
 /// are read first, the end asked about before the root
 /// ([`geom_core::k_stats::read_in_turn`], `EndRunRead::Off`):
 /// - an end decided off the surface makes the run [`RunReading::Off`],
@@ -1248,39 +1254,22 @@ pub fn run_on_curve<T: Decide>(
 ///   the two parameters as they are held, never their least and greatest,
 ///   which over a box are neither end where one enclosure holds the
 ///   other;
-/// - with both ends decided within the zero, the run is read three ways
-///   on its pieces, as below: an uncertified run is
+/// - with both ends decided within the zero, what lies between them is
+///   read, as below: an uncertified run is
 ///   [`RunReading::Uncertified`], and the end rule refuses on it;
-/// - with an end in the band's gap, the run is read on its pieces too:
-///   they may certify it within the zero, a closer reading than the
+/// - with an end in the band's gap, what lies between is read too: that may
+///   certify the run within the zero, a closer reading than the
 ///   end's own, and the answer is the run's, which leaves nothing of the
 ///   end's reading open ([`recorded_run`]). An uncertified run with an end
 ///   in the gap carries that end's
-///   escalation over any middle's: the run is decided off once that end
+///   escalation over any found between: the run is decided off once that end
 ///   is, so its reading is the one a tolerance must decide. Where that is
 ///   [`Run::end`], the run reads [`RunReading::EndInGap`].
 ///
-/// What lies between is read by [`along`]: its `Stays` is
-/// [`RunReading::On`], its `Leaves` [`RunReading::Off`], and its
-/// `Undecided` [`RunReading::Uncertified`] with the same diagnosis. So
+/// What lies between answers as [`between_ends`] does: `Stays` is
+/// [`RunReading::On`], `Leaves` [`RunReading::Off`], and `Undecided`
+/// [`RunReading::Uncertified`] with the same diagnosis. So
 /// [`RunReading::Off`] is a point decided off and nothing else.
-pub fn run_within_reading<T: Decide>(
-    dist: impl Fn(Point3<T>) -> Option<Nearest<T>>,
-    rho: MedialDistance<T>,
-    carrier: &geom::Curve3<T>,
-    run: Run<T>,
-    band: Band,
-) -> RunReading {
-    let ends = (run.end, Some(run.root));
-    let most = Allowed::fixed(RUN_BUDGET).limit();
-    let pieces = |_| along(&dist, rho, carrier, run.ascending(), most, band);
-    ends_then(&dist, carrier, ends, pieces, band)
-}
-
-/// **A run read at `ends`, then by `pieces` for what lies between them**
-/// ([`run_within_reading`]), handed the reading of an end in the band's
-/// gap where there is one: [`Run::end`] and the root, `None` where the
-/// reader holds that on the surface.
 fn ends_then<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<Nearest<T>>,
     carrier: &geom::Curve3<T>,
@@ -1336,24 +1325,30 @@ fn ends_then<T: Decide>(
 /// highest and lowest** ([`Between`]); `dist` a point's signed distance from
 /// the plane with its normal, `semi` the conic's conjugate semi-diameters.
 ///
-/// Along the conic the distance is one wave, `g + s·cos(θ − φ)`. At the
-/// run's middle it reads `at`; there the wave is `C` and its rate `D`, a
-/// quarter turn apart, so its swing is `s = √(C² + D²)`. Over a run that goes
-/// `h ≤ π` to either side the greatest is `s − C` over the middle, the crest's,
-/// where that is within the run, and `2·sin(h/2)·(|D|·cos(h/2) − C·sin(h/2))`,
-/// the end's nearer the crest, where not. The crest is within it where the
-/// tangent of its half angle from the middle, `|D|/(s + C)` or `(s − C)/|D|`, is
-/// no more than `tan(h/2)`. The least is the greatest of the wave turned over.
+/// Along the conic the distance is one wave about the centre's. At the run's
+/// middle it reads `at`; there the wave is `C` and its rate `D`, a quarter turn
+/// apart, so it swings by `s = √(C² + D²)`. At `u` past the middle, on the side
+/// it rises to, it stands `2·sin(u/2)·(|D|·cos(u/2) − C·sin(u/2))` over `at`.
+/// Over a run that goes `h ≤ π` to either side that is greatest at the crest,
+/// `s − C`, or at the end where the crest is past it: where the tangent of the
+/// crest's half angle, `|D|/(s + C)` or `(s − C)/|D|`, is over `tan(h/2)`. The
+/// least is the greatest of the wave turned over.
 ///
 /// **A far centre costs no digits**: `s` and `C` may be as large as the conic
 /// and their difference as small as the run, so it is read by
-/// [`over_anchor`](geom::curves::conic::over_anchor), which forms it without
-/// one, and each angle is taken at its half.
+/// [`over_anchor`](geom::curves::conic::over_anchor), and the choice by half
+/// angles. [`ArcWindow`](geom::curves::boxes::ArcWindow) and the extent of an arc
+/// held on its own point read the same wave by the cosines of whole angles, which
+/// place the crest to a rounding of the radius
+/// (`work/pcert/harmonic-range-and-harmonic-span-box-are-two-ranges-of-one-harmonic.md`).
 ///
-/// **Each is a point of the run at every member of a box.** Which of its two
-/// spellings stands is a choice of value and no verdict
-/// ([`Real::select_le_zero`]): over a box that
-/// leaves it open the distance is the hull of both.
+/// **Over a box** which of the two stands is a choice of value and no verdict
+/// ([`Real::select_le_zero`]), and where it is open the distance is the hull of
+/// both: each is a point of the run at every member that takes it. About a plane
+/// level with the conic the crest is then the whole conic's, however short the
+/// run, so the rise is held to what the run can hold: not under zero, the middle
+/// being a point of the run, nor over `2·sin(h/2)·(|D| + max(−C, 0)·sin(h/2))`,
+/// which no `u ≤ h` passes.
 ///
 /// **The run is read as one piece first** ([`Pieces::read`]), and what that
 /// says stands. A run of next to no length is held to the plane by it, where a
@@ -1371,10 +1366,11 @@ pub(super) fn at_the_crests<T: Decide>(
     band: Band,
 ) -> Between {
     let whole = Pieces::over(&dist, MedialDistance::Unbounded, carrier, run, band);
-    // A bound that does not hold the run is asked of nothing further: the
-    // crests answer without it. Where they are in the gap at every member, so
-    // is the run's farthest point, and the bound, which is no less, is within
-    // the zero at none: no smaller box would have been settled by the bound.
+    // A bound that does not hold the run is left open here, and the crests answer
+    // without it. That it stands beside no answer is the caller's to hold: every
+    // one of [`along`] is under [`recorded_run`], which keeps a definite answer
+    // alone. Nor is it owed a smaller box where the crests are in the gap at every
+    // member: so is the run's farthest point, and the bound is no less.
     let middle = match whole.read(run, &mut Wanting::default()) {
         Piece::Off => return Between::Leaves,
         Piece::Unread => return Between::Undecided(None),
@@ -1405,13 +1401,14 @@ pub(super) fn at_the_crests<T: Decide>(
     let greatest = |at: T, here: T| {
         let crest = geom::curves::conic::over_anchor(swing, here, rate);
         let end = T::from_f64(2.0) * sin_half * (rate * cos_half - here * sin_half);
-        // The crest's half angle from the middle less the end's, by their
-        // tangents: `rate/(swing + here)`, or `(swing − here)/rate` where the
-        // middle is nearer the trough, so that neither sum cancels.
+        // The crest's half angle less the end's, spelled so that neither sum
+        // cancels.
         let near = rate * cos_half - (swing + here) * sin_half;
         let far = (swing - here) * cos_half - rate * sin_half;
         let past = here.select_le_zero(far, near);
-        at + past.select_le_zero(crest, end)
+        let falling = (T::zero() - here).max(T::zero());
+        let most = T::from_f64(2.0) * sin_half * (rate + falling * sin_half);
+        at + past.select_le_zero(crest, end).max(T::zero()).min(most)
     };
     let none = T::zero();
     let highest = run_point(greatest(at, wave), band);
@@ -1430,7 +1427,9 @@ pub(super) fn at_the_crests<T: Decide>(
 
 /// **What lies between a run's ends, neither read off** ([`Between`]): a
 /// conic's against a plane at its crests ([`at_the_crests`]), any other's by its
-/// pieces ([`walk_pieces`]). A plane is told by its reach.
+/// pieces ([`walk_pieces`]), `most` of them, which a conic on a plane has no use
+/// for. A plane is told by its reach: no other surface has an unbounded one
+/// ([`reach`]).
 fn along<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<Nearest<T>>,
     rho: MedialDistance<T>,
@@ -1524,7 +1523,7 @@ impl<'a, T: Decide, D: Fn(Point3<T>) -> Option<Nearest<T>>> Pieces<'a, T, D> {
 }
 
 /// **The one walk of a run's pieces** ([`Between`]), for the end rule
-/// ([`run_within_reading`]) and for [`between`]: `run` ascending, `dist`
+/// ([`ends_then`]) and for [`between`]: `run` ascending, `dist`
 /// a point's signed distance from the surface with the unit normal at its
 /// foot, `rho` a lower bound on the surface's reach over the run.
 ///
@@ -1713,7 +1712,8 @@ pub enum Between {
     Leaves,
     /// Neither: no point found off, and the run not certified. With a
     /// diagnosis, a line's end or nearest point in the gap
-    /// ([`ConvexLine`]), or the first gap reading on the widest level of
+    /// ([`ConvexLine`]), a conic's middle, highest or lowest point over a plane
+    /// ([`at_the_crests`]), or the first gap reading on the widest level of
     /// pieces that has one, even where the budget then ran out before the
     /// run was read out: so a trim refusal on such a run reads as in the
     /// band, and over a box the gap met may be only an enclosure's width. With none, the

@@ -965,6 +965,8 @@ mod conic_elliptic_rows;
 )]
 pub mod conic_oracle;
 pub mod conic_quadric;
+#[cfg(test)]
+mod crest_box_rows;
 pub mod cross;
 #[cfg(test)]
 mod cull_rows;
