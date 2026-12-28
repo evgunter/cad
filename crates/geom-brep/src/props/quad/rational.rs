@@ -667,7 +667,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     };
     let gate = |area: Interval| {
         face_extent::<T>(area, perimeter, band)?;
-        debug_assert_area_gauge(area, perimeter, &perimeter_lo);
+        debug_assert_area_gauge(net, area, perimeter, &perimeter_lo);
         Ok(())
     };
     drive(&CellLane {
@@ -758,6 +758,48 @@ mod tests {
             }
             LaneEnd::Window => panic!("{row}: a whole-schedule call ended at a window: {run:?}"),
         }
+    }
+
+    /// **A face over a box of weights is answered by its enclosure**, also
+    /// where that is wider than the area gauge allows, which is the box's own
+    /// width and no defect. A bilinear square a unit wide, its weights `1`
+    /// over ± each per cent to 20: the area holds the square's, or the
+    /// quotient does not certify. *Breaks if* the gauge is asked over a net
+    /// of intervals.
+    #[test]
+    fn a_face_over_a_wide_box_of_weights_answers_its_enclosure() {
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let square =
+            [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, y)| [pt(x), pt(y), pt(0.5)]);
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let mut past_the_gauge = 0;
+        for percent in 1..=20 {
+            let half = f64::from(percent) / 100.0;
+            let w = Interval::from_bounds(1.0 - half, 1.0 + half);
+            let net = PatchNet::enclosed(&kv, &kv, &square, &[w; 4]).unwrap();
+            let read = crate::props::quad::nurbs_patch_face::<f64>(
+                &net,
+                (0.0, 1.0, 0.0, 1.0),
+                4.0,
+                0.0,
+                band,
+                &mut |_, _| Ok(true),
+            );
+            let area = match read {
+                Ok(face) => face.bounds.area,
+                Err(PropsError::QuadratureUnsupported { what }) => {
+                    assert!(what.contains("does not certify"), "{percent} %: {what}");
+                    continue;
+                }
+                Err(e) => panic!("{percent} %: {e:?}"),
+            };
+            assert!(
+                area.lo() <= 1.0 && 1.0 <= area.hi(),
+                "{percent} %: {area:?}"
+            );
+            past_the_gauge += usize::from(!crate::props::quad::area::area_gauge_ok(area, 4.0));
+        }
+        assert!(past_the_gauge > 0, "no box is wide enough to ask");
     }
 
     /// **The M8-3 flip** of `rational_patch_refuses_typed`: the same

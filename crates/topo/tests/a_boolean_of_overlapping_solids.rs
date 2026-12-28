@@ -1270,12 +1270,42 @@ const FLUSH_REFUSALS: [BooleanErrorKind; 11] = [
 /// - with flush faces one of [`FLUSH_REFUSALS`] beside.
 #[test]
 fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
-    let mut rng = fuzz::start("a_boolean_of_overlapping_solids");
+    drawn_bricks(&mut fuzz::start(DRAWN_BRICKS));
+}
+
+/// The label of [`a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one`]'s
+/// stream.
+const DRAWN_BRICKS: &str = "a_boolean_of_overlapping_solids";
+
+/// **A draw of [`a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one`]
+/// that refuses outside its class**, pinned red at every ε: on seed
+/// `0x5181d2773b796b45` a meet of two lattice bricks a side, the second
+/// operand's two touching at a face, refuses `HeldPierceUnbuilt` (both faces
+/// planes, the point placed), which is not among [`FLUSH_REFUSALS`]
+/// (`work/bypiece/a-meet-of-drawn-lattice-bricks-refuses-a-held-pierce-outside-the-flush-class.md`).
+/// The random row meets it only on that seed.
+#[test]
+fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one_on_a_found_seed() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a meet of lattice bricks",
+        &[
+            "Lattice Intersect of [[(1.0, 4.0), (1.0, 3.0), (0.0, 4.0)], [(1.0, 4.0), (3.0, 4.0), (0.0, 4.0)]] and [[(3.0, 4.0), (2.0, 4.0), (1.0, 2.0)], [(2.0, 4.0), (2.0, 4.0), (2.0, 4.0)]]",
+            "refused HeldPierceUnbuilt",
+        ],
+        || drawn_bricks(&mut fuzz::pinned_sweep(DRAWN_BRICKS, 0x5181_d277_3b79_6b45)),
+    );
+}
+
+/// The draws [`a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one`]
+/// reads.
+fn drawn_bricks(rng: &mut Rng) {
     for _ in 0..fuzz::scaled(1) {
         for draw in [Draw::Loose, Draw::Deep, Draw::Lattice, Draw::Sized] {
             for (m, n) in [(1, 2), (2, 1), (2, 2), (1, 3)] {
-                let a: Vec<Brick> = (0..m).map(|_| draw.brick(&mut rng)).collect();
-                let b: Vec<Brick> = (0..n).map(|_| draw.brick(&mut rng)).collect();
+                let a: Vec<Brick> = (0..m).map(|_| draw.brick(rng)).collect();
+                let b: Vec<Brick> = (0..n).map(|_| draw.brick(rng)).collect();
                 let (body_a, body_b) = (bricks(&a), bricks(&b));
                 let general = general(a.iter().chain(&b));
                 for verb in [BooleanOp::Subtract, BooleanOp::Intersect] {

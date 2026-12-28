@@ -1785,6 +1785,8 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
+        BooleanErrorKind::RunBetweenVertices => "run_between_vertices",
+        BooleanErrorKind::SelfTouchUnread => "self_touch_unread",
         BooleanErrorKind::ClassificationInvariant => "classification_invariant",
         BooleanErrorKind::CrossingInsertion => "crossing_insertion",
         BooleanErrorKind::CurvedPairUnsupported => "curved_pair_unsupported",
@@ -3581,7 +3583,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
         S::ArcOnFace => "arc_on_face",
-        S::LineOnCurvedFace => "line_on_curved_face",
+        S::LineOnFace => "line_on_face",
     }
 }
 
