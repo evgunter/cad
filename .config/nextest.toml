@@ -366,6 +366,11 @@ failure-output = "immediate-final"
 #    1.1 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_bound_that_varies_with_the_gap_claims_no_violation
 # Three-body unions whose tile shows only in a corner (this box, dev, alone):
 #    2.8 s  sweep::all a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held
+# A grooved block moved until its corners slide past the groove (this box, dev, alone):
+#    1.7 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_groove_moved_out_or_in_and_leaning_either_way_keeps_its_corners
+#    1.2 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_shallow_groove_shells_however_far_its_corners_slide
+#    0.66 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_corner_that_slides_off_its_edge_refuses
+#    0.26 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out
 #    0.35 s  topo boolean::holdings_rows::a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge
 #    0.63 s  topo boolean::overlap_touch_rows::a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid (hosted gate, alone)
 # Rows that move a loop's edges within ε and read its turn (hosted gate, alone):
@@ -6930,6 +6935,10 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room)) |
   (binary_id(sweep::all) & test(=a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes)) |
   (binary_id(sweep::all) & test(=a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_moved_out_or_in_and_leaning_either_way_keeps_its_corners)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_shallow_groove_shells_however_far_its_corners_slide)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_corner_that_slides_off_its_edge_refuses)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out)) |
   (binary_id(geom-brep) & test(=curve_face::spline_face::past_end_rows::a_crossing_at_a_slow_end_is_found_or_refused)) |
   (binary_id(geom-brep) & test(=curve_face::line_patch::rows::a_walk_along_a_touch_that_runs_out_of_cells_says_so)) |
   (binary_id(topo) & test(=ruled_region::ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation)) |
