@@ -31874,6 +31874,7 @@ fn signed(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use super::{Axis, Cover, Lines, covered};
     use geom::Surface;
