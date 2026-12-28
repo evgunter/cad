@@ -4028,3 +4028,38 @@ fn probe_three_zeros_off() {
     out += &probe_both("mid-band off, region 5", &unit_cone(), &mid, region());
     panic!("{out}\n zero {:e} escalate {:e}", b.zero(), b.escalate());
 }
+
+#[test]
+fn probe_needles() {
+    let b = band();
+    let (alpha, beta) = (0.01_f64, 0.011_f64);
+    let c = 1.6 * b.escalate() / alpha.sin();
+    let one = cone_about(Point3::origin(), Vec3::unit_z(), alpha);
+    let two = cone_about(p(0.0, 0.0, c), Vec3::unit_z(), beta);
+    let mut out = probe_both("needle pair, near radius in band", &one, &two, region());
+    let needle = cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.5 * b.zero());
+    let wide = ExtentBall::fixture(Point3::origin(), 50.0);
+    out += &probe_both(
+        "needle up the unit cone, radius a point's",
+        &unit_cone(),
+        &needle,
+        wide,
+    );
+    // Moderate apertures, the apexes a few escalation edges apart: the near
+    // circle's radius in band.
+    let close = cone_about(p(0.0, 0.0, 2.0 * b.escalate()), Vec3::unit_z(), 0.3);
+    out += &probe_both(
+        "apexes 2 escalation edges apart",
+        &unit_cone(),
+        &close,
+        region(),
+    );
+    let closer = cone_about(p(0.0, 0.0, 30.0 * b.escalate()), Vec3::unit_z(), 0.3);
+    out += &probe_both(
+        "apexes 30 escalation edges apart",
+        &unit_cone(),
+        &closer,
+        region(),
+    );
+    panic!("{out}");
+}
