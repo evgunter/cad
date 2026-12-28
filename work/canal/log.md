@@ -553,3 +553,9 @@ not hold the merge.
 15:28Z. PR 10488 is pushed at e8d1a7f3a10 (coaxial and the three
 refusals) and in its second gate, which runs its slow rows: here the test build
 of `sweep` at opt 1 was killed for memory beside another build.
+
+15:52Z. **PR 10488 (reach) merged** as 352cc1b5752. Second gate, on
+e8d1a7f3a10: 211 slow rows and 8,375 fast ones green, red on the false time bar
+alone. Main had gained 113 files since; merged, it passed the gates and compiled
+with the tests of topo, geom-brep and sweep, which were not run on that merge.
+The carve and PR 10641 are told to merge main. Left of the stack: those two.
