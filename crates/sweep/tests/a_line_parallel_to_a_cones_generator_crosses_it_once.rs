@@ -196,7 +196,8 @@ fn funnel_wider<T: topo::AtRestPolicy + Decide + Bounds>(by: T) -> Vec<Verdict> 
 /// lead of its quadratic is a zero that the box does not decide by value.
 #[test]
 fn a_funnel_of_a_boxed_radius_records_as_its_members() {
-    let half = 1e-6;
+    // Some readings are off by the width's square, which has to stay under the band.
+    let half = 1e-6 * (tol().eps() / 1e-9).sqrt().min(1.0);
     let budget = SymBudget {
         max_terms: 4096,
         max_degree: 128,
