@@ -18,6 +18,14 @@ crossing of the moved surface is found by a search, which this door does not pla
 ellipse. Every pose drawn whose search landed on the other corner refused, 41 on a cylinder and 14 on a torus where the words were counted,
 though most of the bodies cut afresh. On a straight edge the same slide builds.
 
+One of each, at ε 1e-9, on a rod of radius 1 m, with main's reading and with the PR's alike; both cut afresh in their moved places:
+
+- **A rim.** The rod is 1 m high. A round groove of radius 0.354 m is cut 9.0e-6 m deep into its end face over a point of the rim, its axis
+  level and 0.90 rad from the rim's tangent. Shelled by 0.0111 m it refuses (`ShellError::Face` over `CornerSection`). So does a groove of
+  0.394 m, 5.3e-6 m deep at 0.92 rad, where the rod's wall alone moves out by 0.0113 m.
+- **An ellipse.** The rod is cut by a plane 0.455 rad off square. A round groove of radius 0.535 m is cut 2.6e-5 m deep over a point of the
+  ellipse, at 0.85 rad from its tangent, and every face moves out by 0.0369 m.
+
 **What may cure it.** The table's searched place is a bracket that holds one crossing. The corner's Newton, started inside that bracket and
 ended inside it, is at that crossing: the bracket names which, and the Newton places it.
 
