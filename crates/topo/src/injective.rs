@@ -1873,15 +1873,18 @@ impl Facts {
         kept: &crate::rest_facts::FaceFacts<'_, T>,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
-        (named, owns, slits, sides, tied, ends): (
-            &Owns<VertexKey>,
-            &Owns<EdgeKey>,
-            &BTreeSet<EdgeKey>,
-            &Sides,
-            &BTreeSet<VertexKey>,
-            &EndNames,
-        ),
+        names: &crate::clearance::Named,
     ) -> Self {
+        let crate::clearance::Named {
+            vertices: named,
+            edges: owns,
+            slits,
+            sides,
+            tied,
+            ends,
+            // Brought after ([`Self::recording`]).
+            ties: _,
+        } = names;
         let end = |own: (EdgeKey, bool)| ends.get(&own).copied().unwrap_or(own);
         let rim = Boundary::rim(edges);
         let own_edges = |e: EdgeKey| own_edges(owns, e);
@@ -87292,14 +87295,7 @@ mod lens_reading_rows {
             ),
             &edges,
             &points,
-            (
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-            ),
+            &Default::default(),
         );
         let ends = facts
             .ties

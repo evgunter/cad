@@ -555,15 +555,8 @@ fn a_tie_across_a_record_between_a_faces_own_edges_is_not_read() {
             })
             .collect();
         let at = Point3::new(1.0, 0.0, 1.0).map(<Interval as geom_core::Real>::from_f64);
-        let names = (
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-        );
-        crate::injective::Facts::of(&of, &edges, &[(pair[0], at)].into(), names).ties_at(pair[0])
+        crate::injective::Facts::of(&of, &edges, &[(pair[0], at)].into(), &Default::default())
+            .ties_at(pair[0])
     };
     let [a, b] = rims.map(|r| r.edge);
     assert_eq!(read(&[a]), 2, "one rim");

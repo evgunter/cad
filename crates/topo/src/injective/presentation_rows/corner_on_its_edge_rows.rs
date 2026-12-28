@@ -109,14 +109,7 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
         &crate::rest_facts::FaceFacts::of(&kept, face(1), [rim.key], []),
         std::slice::from_ref(rim),
         &BTreeMap::new(),
-        (
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-        ),
+        &Default::default(),
     );
     let held = facts.on_plane.get(&rim.key);
     assert_eq!(
@@ -529,14 +522,7 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         &crate::rest_facts::FaceFacts::of(&kept, face(1), [], []),
         &[],
         &BTreeMap::new(),
-        (
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-            &Default::default(),
-        ),
+        &Default::default(),
     );
     // Each rim's end pins, stated: its ends' distances from the vertices
     // they end at, read off the fixture's points.
@@ -1123,14 +1109,7 @@ fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict(
                 &crate::rest_facts::FaceFacts::of(&kept, face(1), [], []),
                 &[],
                 &BTreeMap::new(),
-                (
-                    &Default::default(),
-                    &Default::default(),
-                    &Default::default(),
-                    &Default::default(),
-                    &Default::default(),
-                    &Default::default(),
-                ),
+                &Default::default(),
             );
             f.1.facts
                 .as_mut()

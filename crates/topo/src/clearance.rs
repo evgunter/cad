@@ -1315,14 +1315,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 &crate::rest_facts::FaceFacts::of(kept, w.face, edges, vertices),
                 &w.boundary.edges,
                 &w.boundary.vertices,
-                (
-                    &w.named.vertices,
-                    &w.named.edges,
-                    &w.named.slits,
-                    &w.named.sides,
-                    &w.named.tied,
-                    &w.named.ends,
-                ),
+                &w.named,
             );
             w.boundary.facts = Some(facts.recording(&w.named.ties));
         }
@@ -7261,25 +7254,25 @@ pub(crate) fn posed_extents_holding(
 /// and edges behind it ([`Window::named`]).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Named {
-    vertices: BTreeMap<VertexKey, BTreeSet<VertexKey>>,
-    edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+    pub(crate) vertices: BTreeMap<VertexKey, BTreeSet<VertexKey>>,
+    pub(crate) edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
     /// The face's slits by name ([`PointTies::slits`]): rims of no loop.
-    slits: BTreeSet<EdgeKey>,
+    pub(crate) slits: BTreeSet<EdgeKey>,
     /// The face's own edge behind each side of a name: the one whose loop
     /// runs it that way.
-    sides: injective::Sides,
+    pub(crate) sides: injective::Sides,
     /// The names of the face's vertices some tie reads as one with another
     /// point ([`PointTies::is_shared`]).
-    tied: BTreeSet<VertexKey>,
+    pub(crate) tied: BTreeSet<VertexKey>,
     /// The name of each edge's end at a vertex of the face that the question
     /// reads under another key than the body's: an edge tied along its whole
     /// length under its class, and one a tie cuts under its end piece. Tier 3
     /// keeps its facts of the ends by the body's edges.
-    ends: injective::EndNames,
+    pub(crate) ends: injective::EndNames,
     /// The ties the face's tangent meetings bring
     /// ([`PointTies::tangencies`]), and its vertices tied inside an edge
     /// ([`PointTies::feet`]).
-    ties: injective::RecordedTies,
+    pub(crate) ties: injective::RecordedTies,
 }
 
 impl Named {
