@@ -2,8 +2,10 @@
 id: main-red-a-large-turned-ball-splits-no-pair-at-the-least-eps
 kind: issue
 title: main red: large_turned_balls_are_read_at_their_own_radius finds no ball that splits a pair at 1.37e-12
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-28
+pr: 0
 priority: P1
 cost: E
 ---
@@ -33,3 +35,20 @@ since has made it smaller, on these three at least.
 The row has a ball that splits at the least ε, or shows by other means that the
 reading is given the ball's own radius; and it turns red when the reading is
 given the radius 1.
+
+## Closed (PR 0)
+
+The gap is stated and no longer left to rounding.
+`topo`'s `clearance::one_chart_rows::a_meridians_rows_are_conceded_at_the_spheres_own_radius`
+holds the two rows of the shared meridian 12 and 30 floats apart, on the
+sphere where 20 floats are the tolerance: 0.6 of it is read and 1.5 of it is
+not, and both are read on the unit sphere. It is red with the reading given
+the radius 1, with a cluster conceded by its angle alone, and with no width
+conceded, at 1e-6, 1e-9 and 1.37e-12. It stands in `topo` because a finished
+body's rows are its own rounding, which no caller states.
+
+The three balls stay, as `large_turned_balls_hold`, without their splits.
+
+**Which merge took the splits away is not found.** Read by diff alone, none of
+the merges between `9a2ec50549` and `fa41d1ce43` changes a number that a
+revolved, turned or cut ball is built from.
