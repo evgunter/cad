@@ -10,6 +10,7 @@ use geom_core::{Band, Point3, Sign, Size, Tol, Vec3};
 use super::super::super::{ChartSideUnread, CurvedSideWhy, chart_side};
 use super::super::side_rows::{both_faces_refuse, check_6};
 use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::validate::NoSide;
 use crate::{Body, FaceKey, ValidationError};
 
 /// Half the azimuth that a lens spans.
@@ -32,10 +33,10 @@ impl On {
         let radius = geom::Radius::fixture(1.0, Tol::witness());
         match self {
             Self::Cylinder => Surface::Cylinder { frame, radius },
-            Self::Cone => Surface::Cone {
+            Self::Cone => Surface::Cone(geom::Cone::at_apex(
                 frame,
-                slope: geom::ConeSlope::fixture_half_angle(SLOPE.atan()),
-            },
+                geom::ConeSlope::fixture_half_angle(SLOPE.atan()),
+            )),
             Self::Sphere => Surface::Sphere { frame, radius },
         }
     }
@@ -345,7 +346,10 @@ fn a_drums_wall_is_read_at_both_scalars() {
         let body = crate::test_support_fixtures::seamed_drum::<T>(1.5, 1.0, tol);
         let mut walls = 0;
         for (face, record) in body.faces() {
-            if !matches!(body.face_surface(face), Ok(Surface::Cylinder { .. })) {
+            if !matches!(
+                body.face(face).unwrap().surface(),
+                Ok(Surface::Cylinder { .. })
+            ) {
                 continue;
             }
             walls += 1;
@@ -365,14 +369,27 @@ fn a_drums_wall_is_read_at_both_scalars() {
 
 // ---- Loops that pass both poles ----
 
-/// The unit ball, a lemon's sheet, an apple's and a horn's, about `z`.
-fn with_two_poles() -> [Surface<f64>; 4] {
+/// The unit ball, a long spheroid and a flat one, a lemon's sheet, an apple's
+/// and a horn's, about `z`.
+fn with_two_poles() -> [Surface<f64>; 6] {
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let sheet = |major| Surface::Spindle {
         frame,
         sheet: geom::SpindleSheet::fixture(major, 1.0, Tol::witness()),
     };
-    [On::Sphere.surface(), sheet(-0.5), sheet(0.4), horn()]
+    let spheroid = |c| Surface::Spheroid {
+        frame,
+        radii: geom::SpheroidRadii::fixture(1.0, c, Tol::witness()),
+    };
+    let ball = On::Sphere.surface();
+    [
+        ball,
+        spheroid(2.0),
+        spheroid(0.5),
+        sheet(-0.5),
+        sheet(0.4),
+        horn(),
+    ]
 }
 
 /// The latitude of `on`'s upper pole.
@@ -407,6 +424,20 @@ fn meridian(
     let out = Vec3::new(u.cos(), u.sin(), 0.0);
     let up = if v.1 > v.0 { 1.0 } else { -1.0 };
     let normal = out.cross(Vec3::unit_z() * up);
+    if let Surface::Spheroid { radii, .. } = on {
+        let size = |r| Size::fixture(r);
+        let ellipse = geom::Ellipse::new(
+            Frame::new(Point3::origin(), normal, out),
+            size(radii.equatorial_radius()),
+            size(radii.polar_radius()),
+        );
+        return EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart(key),
+            carrier: geom_brep::StatedCurve::new(Curve3::Ellipse(ellipse)),
+            param_start: up * v.0,
+            param_end: up * v.1,
+        };
+    }
     let centre = Point3::origin() + out * major;
     let circle = Curve3::circle(centre, normal, Size::fixture(1.0), out);
     arc(circle, (up * v.0, up * v.1), key)
@@ -427,11 +458,30 @@ fn parallel(
     arc(circle, (way * u.0, way * u.1), key)
 }
 
+/// The pole that an edge ties a lune's hole to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tied {
+    Upper,
+    Lower,
+}
+
 /// `on` in three faces: the lune over the azimuths 0 to 2 with a hole in it,
 /// first, the rest of the sheet, and what fills the hole. The hole's sides
 /// are `size` metres along the parallel and along the meridian, and its loop
 /// runs against the lune's, or with it where it is `alike`.
 fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
+    lune_with_a_hole(on, size, alike, None)
+}
+
+/// [`holed_lune`], where `tied` the edge from that pole of the lune to the hole
+/// kept, the upper or the lower, so that the lune has it on both sides and one
+/// loop.
+fn lune_with_a_hole(
+    on: &Surface<f64>,
+    size: [f64; 2],
+    alike: bool,
+    tied: Option<Tied>,
+) -> Body<f64> {
     let tol = Tol::witness();
     let pole = pole_of(on);
     let mut body = Body::<f64>::new();
@@ -456,9 +506,17 @@ fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
     body.mef(ends, up, on_it(), tol).unwrap();
     // The hole's corners as its loop passes them, the face on its left.
     let round = size[0] / on.eval(0.0, 0.1).x;
-    let (u, v) = ((1.0, 1.0 + round), (0.1, 0.1 + size[1]));
+    // A radian of a spheroid's latitude is its least radius long or more.
+    let radian = match on {
+        Surface::Spheroid { radii, .. } => radii.least(),
+        _ => 1.0,
+    };
+    let (u, v) = ((1.0, 1.0 + round), (0.1, 0.1 + size[1] / radian));
     let mut corners = [(u.0, v.1), (u.1, v.1), (u.1, v.0), (u.0, v.0)];
-    if alike {
+    // A tied hole's sides are built along the hole's own loop, and the lune's
+    // runs back along them.
+    let swapped = alike != tied.is_some();
+    if swapped {
         corners.swap(1, 3);
     }
     let side = |a: (f64, f64), b: (f64, f64)| {
@@ -469,14 +527,34 @@ fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
         }
     };
     let at = |(u, v): (f64, f64)| on.eval(u, v);
-    let from = MevSite::Fan {
-        he1: down.he_plus,
-        he2: down.he_plus,
+    // Out of the upper pole the lune's loop leaves along `down`, and out of
+    // the lower one along the half that `down` hands on to.
+    let (out_of, end) = match tied {
+        Some(Tied::Lower) => {
+            let next = body.get_half_edge(down.he_plus).unwrap().next;
+            (next, -pole)
+        }
+        _ => (down.he_plus, pole),
     };
-    let bridge = meridian(on, key, 1.0, (pole, corners[0].1));
+    if end < 0.0 {
+        // The tie comes up from below, so it meets the hole's lower side.
+        corners.rotate_left(if swapped { 1 } else { 3 });
+    }
+    let from = MevSite::Fan {
+        he1: out_of,
+        he2: out_of,
+    };
+    let bridge = meridian(on, key, 1.0, (end, corners[0].1));
     let bridge = body.mev(from, at(corners[0]), bridge, tol).unwrap();
-    let ring = body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring;
-    let mut site = MevSite::Lone { r#loop: ring };
+    let mut site = match tied {
+        Some(_) => MevSite::Fan {
+            he1: bridge.he_minus,
+            he2: bridge.he_minus,
+        },
+        None => MevSite::Lone {
+            r#loop: body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring,
+        },
+    };
     let mut run = Vec::new();
     for pair in corners.windows(2) {
         let edge = side(pair[0], pair[1]);
@@ -487,11 +565,20 @@ fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
         };
         run.push(made);
     }
-    let ends = MefSite::Chords {
-        he1: run[2].he_minus,
-        he2: run[0].he_plus,
+    // The new face is the hole's, and the lune keeps its own.
+    let (he1, he2, last) = match tied {
+        Some(_) => (
+            run[0].he_plus,
+            run[2].he_minus,
+            side(corners[0], corners[3]),
+        ),
+        None => (
+            run[2].he_minus,
+            run[0].he_plus,
+            side(corners[3], corners[0]),
+        ),
     };
-    let last = side(corners[3], corners[0]);
+    let ends = MefSite::Chords { he1, he2 };
     body.mef(ends, last, on_it(), tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     body
@@ -542,6 +629,28 @@ fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
     [read(body)[0], read(&turned.unwrap())[0]]
 }
 
+/// `body` with `face` turned and its images minted again, whatever tier 2 says
+/// of an edge that ends inside a face.
+fn turned(body: &Body<f64>, face: FaceKey) -> Body<f64> {
+    let mut out = body.clone();
+    let sense = out.get_face(face).unwrap().sense;
+    out.set_face_sense(face, !sense).unwrap();
+    crate::pcurves::mint_pcurves(&mut out, Tol::witness()).unwrap();
+    out
+}
+
+/// What check 6 takes `face`'s boundary for, where it encodes no side.
+fn encodes_none(body: &Body<f64>, face: FaceKey) -> Option<NoSide> {
+    let view = body.face(face).unwrap();
+    let images: Vec<_> = view
+        .cycles()
+        .map(|(_, cycle)| crate::props::image_with_tips(body, &cycle).unwrap().0.0)
+        .collect();
+    let loops: Vec<_> = images.iter().map(Vec::as_slice).collect();
+    let band = Band::linear(Tol::witness()).unwrap();
+    NoSide::of(body, face, view.surface().unwrap(), &loops, band)
+}
+
 /// **A horn's cusp is each of its chart's two ends, told apart**: a face that
 /// reaches it from above passes one of them, so its loop encodes a side; the
 /// lune from the one end to the other passes both.
@@ -550,22 +659,10 @@ fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
 /// one place.
 #[test]
 fn a_horns_cusp_is_two_ends_of_its_chart() {
-    use crate::validate::NoSide;
     let tol = Tol::witness();
-    let band = Band::linear(tol).unwrap();
     let on = horn();
     let pole = pole_of(&on);
     let sense = FaceSense::ALONG;
-    let first_face = |body: &Body<f64>| {
-        let seen: Vec<_> = body.half_edges().map(|(key, _)| key).collect();
-        let first = body.get_face(faces(body)[0]).unwrap().outer;
-        let start = seen
-            .into_iter()
-            .find(|&he| body.get_half_edge(he).unwrap().parent_loop == first);
-        let cycle = body.loop_cycle_of(start.unwrap(), first).unwrap();
-        let image = crate::props::image_with_tips(body, &cycle).unwrap().0;
-        NoSide::of(&on, &[image.0.as_slice()], band)
-    };
     for (down_to, want) in [(1.0, None), (-pole, Some(NoSide::BothPoles))] {
         let mut body = Body::<f64>::new();
         let cusp = Point3::origin();
@@ -600,7 +697,11 @@ fn a_horns_cusp_is_two_ends_of_its_chart() {
         let up = meridian(&on, key, 2.0, (down_to, pole));
         body.mef(ends, up, shared, tol).unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-        assert_eq!(first_face(&body), want, "down to {down_to}");
+        assert_eq!(
+            encodes_none(&body, faces(&body)[0]),
+            want,
+            "down to {down_to}"
+        );
     }
 }
 
@@ -673,6 +774,68 @@ fn a_horns_band_is_read_with_its_cusp_off_it() {
     assert_eq!(named(&turned.unwrap(), band), (true, false));
 }
 
+/// The horn's cap on one end of its chart: the meridian at the azimuth 0 from
+/// the cusp to the parallel at `rim`, and that whole parallel. The second is
+/// the cap.
+fn horn_cap(rim: f64) -> (Body<f64>, FaceKey) {
+    let (tol, sense) = (Tol::witness(), FaceSense::ALONG);
+    let on = horn();
+    let end = pole_of(&on).copysign(rim);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(Point3::origin(), sense).unwrap();
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let seam = meridian(&on, key, 0.0, (end, rim));
+    let seam = body.mev(lone, on.eval(0.0, rim), seam, tol).unwrap();
+    let site = MefSite::Chords {
+        he1: seam.he_minus,
+        he2: seam.he_minus,
+    };
+    // The other way round below, so that the cap is on the left of it there too.
+    let round = parallel(&on, key, rim, (0.0, core::f64::consts::TAU.copysign(rim)));
+    let shared = FaceSurface::Shared { key, sense };
+    body.mef(site, round, shared, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let on_seam = |face: &FaceKey| {
+        let mut cycles = body.face(*face).unwrap().cycles();
+        cycles.any(|(_, cycle)| cycle.contains(&seam.he_plus))
+    };
+    let cap = faces(&body).into_iter().find(on_seam).unwrap();
+    (body, cap)
+}
+
+/// **A horn's cap is read, from above and from below, and one whose loop does
+/// not lift is refused for that**, before a corner that is not told from a
+/// pole. The stored image tells which end of the chart the cusp is, and the
+/// turned cap has none: its images do not close, so none is stored.
+///
+/// *Breaks if* a corner not told from a pole is refused before the face's loops
+/// are read: check 6 then names the turned cap beside what the pcurves say.
+#[test]
+fn a_horns_cap_turned_is_refused_for_its_loop_and_not_for_its_cusp() {
+    for rim in [1.0, -1.0] {
+        let (body, cap) = horn_cap(rim);
+        let band = Band::linear(Tol::witness()).unwrap();
+        assert_eq!(chart_side(&body, cap, band), Ok(Sign::Positive), "{rim}");
+        let found = crate::validate_geometric(&body, Tol::witness()).unwrap_err();
+        let side = |e: &ValidationError| {
+            matches!(e, ValidationError::CurvedSideUnread { face, .. }
+                | ValidationError::CurvedSenseInverted { face } if *face == cap)
+        };
+        assert!(!found.iter().any(side), "{rim}: {found:?}");
+        let turned = body.flipped_face_sense_for_tests(cap, Tol::witness());
+        let turned = turned.unwrap();
+        let refused = Err(ChartSideUnread::Refused(CurvedSideWhy::Unlifted));
+        assert_eq!(chart_side(&turned, cap, band), refused, "{rim}, turned");
+    }
+}
+
 /// The holes tried: one wide, and one 12ε square.
 fn holes() -> [[f64; 2]; 2] {
     [[0.3; 2], [12.0 * Tol::witness().get().eps; 2]]
@@ -701,6 +864,56 @@ fn loops_through_both_poles_are_read_under_one_bit() {
     }
     let said = first_both_ways(&band_between_two_caps());
     assert_eq!(said, [Ok(Sign::Positive), TWO_REGIONS], "the band");
+}
+
+/// **An edge that a face has on both sides bounds nothing**: the lune with a
+/// hole reads the same with the edge from either pole to the hole left in it,
+/// though its one loop then passes that pole twice.
+///
+/// *Breaks if* a lone loop that passes both poles is refused for that, or its
+/// turned bit passes.
+#[test]
+fn a_hole_tied_to_a_pole_is_a_hole() {
+    for on in &with_two_poles() {
+        for tied in [Tied::Upper, Tied::Lower] {
+            let body = lune_with_a_hole(on, [0.3; 2], false, Some(tied));
+            let lune = body.face(faces(&body)[0]).unwrap();
+            assert_eq!(lune.cycles().count(), 1, "one loop");
+            let said = first_both_ways(&body);
+            assert_eq!(said[0], Ok(Sign::Positive), "{on:?}, {tied:?}");
+            assert!(said[1].is_err(), "{on:?}, {tied:?}: turned");
+            let named = |body: &Body<f64>| {
+                let lune = faces(body)[0];
+                check_6(body).iter().any(|e| {
+                    matches!(e,
+                    ValidationError::CurvedSenseInverted { face }
+                    | ValidationError::CurvedSideUnread { face, .. } if *face == lune)
+                })
+            };
+            assert!(!named(&body), "{on:?}, {tied:?}: {:?}", check_6(&body));
+            let turned = body.flipped_face_sense_for_tests(faces(&body)[0], Tol::witness());
+            assert!(named(&turned.unwrap()), "{on:?}, {tied:?}: turned");
+        }
+    }
+}
+
+/// **A spheroid's poles are passed as a ball's are**, long or flat: the lune
+/// clear of the hole passes each once and encodes no side, and the lune with
+/// the hole encodes one, whether nothing ties the hole or an edge to either
+/// pole does.
+///
+/// *Breaks if* a spheroid's passes are not counted.
+#[test]
+fn a_spheroids_poles_are_passed_as_a_balls_are() {
+    let [ball, long, flat, ..] = with_two_poles();
+    for on in [ball, long, flat] {
+        for tied in [None, Some(Tied::Upper), Some(Tied::Lower)] {
+            let body = lune_with_a_hole(&on, [0.3; 2], false, tied);
+            let of = faces(&body);
+            let said = [of[0], of[1]].map(|face| encodes_none(&body, face));
+            assert_eq!(said, [None, Some(NoSide::BothPoles)], "{on:?}, {tied:?}");
+        }
+    }
 }
 
 /// **Check 6 holds the bit of a lune with a hole**, on each sheet, however
@@ -780,9 +993,9 @@ fn lune_less_a_petal(on: &Surface<f64>) -> (Body<f64>, FaceKey) {
 }
 
 /// **A lone loop that passes both poles, one of them twice, encodes a side**,
-/// and is not passed as one that encodes none. On a sheet the closed form
-/// reads it: as built nothing is said, and turned it is named. On a ball no
-/// reader does, and it is refused as unread under either bit.
+/// and is not passed as one that encodes none: as built nothing is said, and
+/// turned it is named. On a sheet the closed form reads it, and on a ball or a
+/// spheroid the point reader, by what the loop winds.
 ///
 /// *Breaks if* a loop that passes each pole at least once is taken for one
 /// that passes each just once, which passes with its bit unheld.
@@ -800,19 +1013,170 @@ fn a_loop_twice_at_a_pole_encodes_a_side() {
         };
         let turned = body.flipped_face_sense_for_tests(lune, Tol::witness());
         let (built, turned) = (said(&body), said(&turned.unwrap()));
-        if matches!(on, Surface::Sphere { .. }) {
-            let why = CurvedSideWhy::BothPoles;
-            let unread = ValidationError::CurvedSideUnread { face: lune, why };
-            assert_eq!(built, [unread]);
+        assert_eq!(built, [], "{on:?}");
+        if matches!(on, Surface::Sphere { .. } | Surface::Spheroid { .. }) {
             assert!(
                 matches!(turned[..], [ValidationError::CurvedSideUnread { .. }]),
                 "{turned:?}"
             );
         } else {
-            assert_eq!(built, [], "{on:?}");
             let named = ValidationError::CurvedSenseInverted { face: lune };
             assert_eq!(turned, [named], "{on:?}");
         }
+    }
+}
+
+/// The lune over the azimuths 0 to 2 with an edge into it from its upper pole,
+/// which is what it has on both sides.
+fn lune_with_a_slit(on: &Surface<f64>) -> Body<f64> {
+    let (tol, pole) = (Tol::witness(), pole_of(on));
+    let sense = FaceSense::ALONG;
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(on.eval(0.0, pole), sense).unwrap();
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let down = meridian(on, key, 0.0, (pole, -pole));
+    let down = body.mev(lone, on.eval(0.0, -pole), down, tol).unwrap();
+    let ends = MefSite::Chords {
+        he1: down.he_minus,
+        he2: down.he_plus,
+    };
+    let up = meridian(on, key, 2.0, (-pole, pole));
+    let shared = FaceSurface::Shared { key, sense };
+    body.mef(ends, up, shared, tol).unwrap();
+    let out_of = MevSite::Fan {
+        he1: down.he_plus,
+        he2: down.he_plus,
+    };
+    let slit = meridian(on, key, 1.0, (pole, 0.1));
+    body.mev(out_of, on.eval(1.0, 0.1), slit, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
+/// **An edge into a lune from its pole says which side the lune is**: its one
+/// cycle passes each pole once and has two corners at the one, so it is read,
+/// and turned it is refused. The lune beside it encodes no side.
+///
+/// *Breaks if* passes are counted and not corners, which passes the turned lune
+/// as a face whose bit nothing says.
+#[test]
+fn a_lune_with_an_edge_into_it_encodes_a_side() {
+    for on in &with_two_poles() {
+        let body = lune_with_a_slit(on);
+        let said = faces(&body)
+            .into_iter()
+            .map(|face| encodes_none(&body, face));
+        let said: Vec<_> = said.collect();
+        assert_eq!(said, [None, Some(NoSide::BothPoles)], "{on:?}");
+        assert_eq!(read(&body)[0], Ok(Sign::Positive), "{on:?}");
+        let turned = read(&turned(&body, faces(&body)[0]))[0];
+        let gap = super::super::super::SplineTrimGap::NoClosedLift;
+        let refused = Err(ChartSideUnread::Refused(CurvedSideWhy::Chain(gap)));
+        assert_eq!(turned, refused, "{on:?}");
+    }
+}
+
+/// **A corner that is not told from a pole leaves the side unread**, as built
+/// and turned: how many corners stand at the pole is not known, and that is
+/// what tells the bit. No public door builds one, so the pole's own vertex is
+/// moved into the band off it.
+///
+/// *Breaks if* such a corner is counted as at the pole or as off it: a lune is
+/// then read, and reads the same whatever its bit.
+#[test]
+fn a_corner_not_told_from_a_pole_leaves_the_side_unread() {
+    let unread = Err(ChartSideUnread::Refused(CurvedSideWhy::PoleUntold));
+    let sheet = On::Sphere.surface();
+    let built = lune_with_a_slit(&sheet);
+    let lune = faces(&built)[1];
+    let turned = turned(&built, lune);
+    for (what, mut body) in [("built", built), ("turned", turned)] {
+        assert_eq!(encodes_none(&body, lune), Some(NoSide::BothPoles), "{what}");
+        let top = sheet.eval(0.0, pole_of(&sheet));
+        let mut points = body.points.iter();
+        let (at, _) = points.find(|(_, p)| (**p - top).norm() < 0.5).unwrap();
+        body.points.get_mut(at).unwrap().x += 3.0 * Tol::witness().get().eps;
+        assert_eq!(encodes_none(&body, lune), None, "{what}, moved");
+        assert_eq!(read(&body)[1], unread, "{what}, moved");
+    }
+}
+
+/// The unit ball, cut along the azimuth 0 from pole to pole, less a hole of its
+/// own loop: a crescent across the equator, `width` wide in its middle. The
+/// second is the ball's face.
+fn ball_with_a_crescent_hole(width: f64) -> (Body<f64>, FaceKey) {
+    let (tol, sense) = (Tol::witness(), FaceSense::ALONG);
+    let on = &On::Sphere.surface();
+    let pole = pole_of(on);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(on.eval(0.0, pole), sense).unwrap();
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let seam = meridian(on, key, 0.0, (pole, -pole));
+    let seam = body.mev(lone, on.eval(0.0, -pole), seam, tol).unwrap();
+    let (head, foot) = (on.eval(1.0, 0.3), on.eval(1.0, -0.3));
+    let bridge = meridian(on, key, 1.0, (pole, 0.3));
+    let bridge = body.mev(fan(seam.he_plus), head, bridge, tol).unwrap();
+    let r#loop = body.kemr(bridge.he_plus, bridge.he_minus).unwrap().ring;
+    // Down the bowed side and back up the meridian, the face on the left.
+    let bowed = {
+        let middle = on.eval(1.0 + width, 0.0);
+        let normal = (middle - head).cross(foot - middle).normalize();
+        let centre = Point3::origin() + normal * normal.dot(head - Point3::origin());
+        let (from, to) = (head - centre, foot - centre);
+        let angle = normal.dot(from.cross(to)).atan2(from.dot(to));
+        let radius = Size::fixture(from.norm());
+        let circle = Curve3::circle(centre, normal, radius, from.normalize());
+        arc(circle, (0.0, angle), key)
+    };
+    let bowed = body
+        .mev(MevSite::Lone { r#loop }, foot, bowed, tol)
+        .unwrap();
+    let ends = MefSite::Chords {
+        he1: bowed.he_minus,
+        he2: bowed.he_plus,
+    };
+    let up = meridian(on, key, 1.0, (-0.3, 0.3));
+    let shared = FaceSurface::Shared { key, sense };
+    body.mef(ends, up, shared, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let two_loops = |face: &FaceKey| body.face(*face).unwrap().cycles().count() == 2;
+    let ball = faces(&body).into_iter().find(two_loops).unwrap();
+    (body, ball)
+}
+
+/// **A ball with both poles inside its face and a thin hole of its own loop is
+/// told from its turn by the count of its outlines**, where the points beside
+/// the edges no longer find one in the hole, which is all that the face leaves.
+///
+/// *Breaks if* the outlines are not counted where a pole is inside the face:
+/// the points off the hole agree on the turned bit.
+#[test]
+fn a_ball_with_a_thin_hole_is_told_from_its_turn_by_its_outlines() {
+    let width = 1e-6;
+    let (body, ball) = ball_with_a_crescent_hole(width);
+    let turned = turned(&body, ball);
+    for over in [1000.0, 10.0, 4.0, 3.0, 2.4, 2.1] {
+        let band = Band::new(width / over, 10.0 * width / over).unwrap();
+        let built = chart_side(&body, ball, band);
+        assert_eq!(built, Ok(Sign::Positive), "{over} eps wide");
+        let turned = chart_side(&turned, ball, band);
+        let refused = Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion));
+        assert_eq!(turned, refused, "{over} eps wide, turned");
     }
 }
 

@@ -217,10 +217,10 @@ fn seamless_pipe() -> Body<f64> {
 /// A seamless frustum: the cone of half-angle `π/4` between `z = 1` and
 /// `z = 2`.
 fn seamless_frustum() -> Body<f64> {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+    ));
     let caps = [level(1.0, false), level(2.0, true)];
     seamless_band(cone, rim(1.0, 1.0), rim_down(2.0, 2.0), caps, None)
 }

@@ -134,7 +134,7 @@ fn is_sphere(s: &Surface<f64>) -> bool {
     matches!(s, Surface::Sphere { .. })
 }
 fn is_cone(s: &Surface<f64>) -> bool {
-    matches!(s, Surface::Cone { .. })
+    matches!(s, Surface::Cone(_))
 }
 fn is_cylinder(s: &Surface<f64>) -> bool {
     matches!(s, Surface::Cylinder { .. })

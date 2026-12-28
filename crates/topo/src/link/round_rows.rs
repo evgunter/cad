@@ -439,7 +439,7 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across()
     let pin = Round::cylinder(
         geom::Line {
             origin: cp(o),
-            dir: geom_core::UnitVec3::checked(a).fixture_at(c),
+            dir: geom_core::UnitVec3::along(a).fixture_at(c),
         },
         Dual::variable(1.0),
         true,
@@ -472,7 +472,7 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across()
     let fixed = Round::cylinder(
         geom::Line {
             origin: cp(o),
-            dir: geom_core::UnitVec3::checked(a).fixture_at(c),
+            dir: geom_core::UnitVec3::along(a).fixture_at(c),
         },
         c(1.0),
         true,

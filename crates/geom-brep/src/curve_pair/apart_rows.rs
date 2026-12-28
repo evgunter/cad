@@ -8,7 +8,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide, Interval, Point3, Real, Size, Tol, UnitVec3, Vec3};
 
 use super::nets::{Net, Node, Run, Unclear, Way, search};
-use super::{NotApart, least_way, pieces};
+use super::{NotApart, PAIR_VISITS, least_way, pieces};
 use crate::curve_pair::{Span, SpanEnd};
 
 fn eps() -> f64 {
@@ -33,7 +33,7 @@ fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Result<
 
 /// Whether the nets show `a` and `b` apart, past the escalation.
 fn apart<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, normal: Vec3<T>) -> Result<(), NotApart> {
-    let least = least_way(a, b, normal, band())?;
+    let least = least_way(a, b, normal, PAIR_VISITS, band())?;
     assert!(least > band().escalate(), "{least}");
     Ok(())
 }
@@ -70,7 +70,7 @@ fn skin(spans: usize, out: f64) -> Curve3<f64> {
 fn line(from: [f64; 2], to: [f64; 2]) -> (Curve3<f64>, (f64, f64)) {
     let d = Vec3::new(to[0] - from[0], to[1] - from[1], 0.0);
     let len = d.norm();
-    let dir = UnitVec3::held(d * (1.0 / len));
+    let dir = UnitVec3::along(d);
     (
         Curve3::line(Point3::new(from[0], from[1], 0.0), dir),
         (0.0, len),
@@ -209,7 +209,7 @@ fn an_end_is_read_at_the_vertex_it_is_joined_to() {
     for (which, t, on) in [(SpanEnd::Start, run.0, -1.0), (SpanEnd::Stop, run.1, 1.0)] {
         // Past the end along the spiric, and square to that.
         let past = oval.deriv(t).normalize() * on;
-        let side = UnitVec3::held(normal.cross(past));
+        let side = UnitVec3::along(normal.cross(past));
         for (gap, want) in [(9.1, false), (9.5, false), (9.8, false), (11.0, true)] {
             for on_the_line in [false, true] {
                 let far = oval.eval(t) + past * ((gap + 0.98) * e);

@@ -295,6 +295,7 @@ fn held(body: &Body<f64>, face: FaceKey) -> geom::OffsetCertificate {
     *body
         .surface_slot(record)
         .and_then(topo::SurfaceSlot::certificate)
+        .and_then(geom::FitCertificate::offset)
         .expect("an approximating face's slot holds a certificate")
 }
 
@@ -346,7 +347,7 @@ fn plant(
             fit,
             window,
         },
-        cert,
+        geom::FitCertificate::Offset(cert),
         geom_brep::run_classification(Tol::witness()).unwrap(),
     )
 }

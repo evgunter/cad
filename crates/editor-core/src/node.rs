@@ -672,8 +672,11 @@ pub enum SlotId {
     /// turn (Length). Its sign is the hand, positive right-handed.
     Climb,
     /// How many turns a screw makes (Scalar): any positive number, whole
-    /// or not.
+    /// or not ([`ScrewExtent::Turns`]).
     Turns,
+    /// How long a screw's body is along its axis (Length), positive
+    /// ([`ScrewExtent::Length`]).
+    ScrewLength,
     /// Where a screw's axis crosses the plane of a section drawn across
     /// it, along the section's x ([`ScrewStance::Across`], Length).
     AcrossX,
@@ -800,6 +803,7 @@ impl SlotId {
             | Self::TubeMinorRadius
             | Self::TubeWall
             | Self::Climb
+            | Self::ScrewLength
             | Self::AcrossX
             | Self::AcrossY => Dimension::Length,
             Self::Turns => Dimension::Scalar,
@@ -902,6 +906,7 @@ impl SlotId {
             Self::Heading => "heading".to_owned(),
             Self::Climb => "climb".to_owned(),
             Self::Turns => "turns".to_owned(),
+            Self::ScrewLength => "length".to_owned(),
             Self::AcrossX => "across x".to_owned(),
             Self::AcrossY => "across y".to_owned(),
             Self::Operand(operand) => operand.label(),
@@ -1488,9 +1493,22 @@ pub enum SweepMotion<R = crate::VarId, S = crate::VarId> {
         /// The rise for each turn, whose sign is the hand
         /// ([`SlotId::Climb`]).
         climb: S,
-        /// How many turns ([`SlotId::Turns`]).
-        turns: S,
+        /// How far it goes.
+        extent: ScrewExtent<S>,
     },
+}
+
+/// **How far a screw goes** ([`sweep::ScrewExtent`]), kept in the form it
+/// was written in: neither number is worked out from the other in the
+/// document, so an edit of the climb keeps the one that was written. Which
+/// it is changes by writing the node again, as a screw's stance does.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ScrewExtent<S = crate::VarId> {
+    /// How many turns it makes ([`SlotId::Turns`]).
+    Turns(S),
+    /// How long its body is along the axis ([`SlotId::ScrewLength`]).
+    Length(S),
 }
 
 /// **How a screw's section stands to its axis**, one datum with the axis
@@ -1534,7 +1552,7 @@ macro_rules! motion_rows {
             SweepMotion::Screw {
                 stance,
                 climb,
-                turns,
+                extent,
             } => {
                 match stance {
                     ScrewStance::Beside { axis: _ } | ScrewStance::Around { axis: _ } => {}
@@ -1544,7 +1562,10 @@ macro_rules! motion_rows {
                     }
                 }
                 $out.push((SlotId::Climb, climb));
-                $out.push((SlotId::Turns, turns));
+                $out.push(match extent {
+                    ScrewExtent::Turns(turns) => (SlotId::Turns, turns),
+                    ScrewExtent::Length(length) => (SlotId::ScrewLength, length),
+                });
             }
         }
     }};
@@ -1619,7 +1640,7 @@ impl<R, S> SweepMotion<R, S> {
             Self::Screw {
                 stance,
                 climb,
-                turns,
+                extent,
             } => SweepMotion::Screw {
                 stance: match stance {
                     ScrewStance::Beside { axis } => ScrewStance::Beside {
@@ -1633,7 +1654,10 @@ impl<R, S> SweepMotion<R, S> {
                     }
                 },
                 climb: f(climb)?,
-                turns: f(turns)?,
+                extent: match extent {
+                    ScrewExtent::Turns(turns) => ScrewExtent::Turns(f(turns)?),
+                    ScrewExtent::Length(length) => ScrewExtent::Length(f(length)?),
+                },
             },
         })
     }
@@ -2127,9 +2151,8 @@ impl core::fmt::Display for ListFault {
 /// refusal.
 ///
 /// Its [`Display`](core::fmt::Display) is the refusal's one CLAUSE,
-/// which each door forwards into its own subject — the shape
-/// [`crate::placement::Frame::admission_fault`] carries for the frame
-/// rule. The sentence is written here and reaches a reader as
+/// which each door forwards into its own subject. The sentence is
+/// written here and reaches a reader as
 /// "slot radius needs …" from the edit door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SlotDimensionFault {

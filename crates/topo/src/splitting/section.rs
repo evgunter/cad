@@ -24,7 +24,8 @@ use geom_core::{Decide, Point2, Point3, Real, Vec2, Vec3};
 
 use super::join::SectionKind;
 use super::section_loops::{self, NestFault, SenseFault};
-use super::{KnifeEdge, PlaneSide, SplitError, SplitPlane, SplitReduceError, split_scratch};
+use super::{KnifeEdge, SplitError, SplitPlane, SplitReduceError, split_scratch};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{HalfEdgeKey, LoopKey};
 use crate::live::{EdgeMember, NoCycle};

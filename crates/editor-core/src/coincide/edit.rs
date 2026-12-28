@@ -460,7 +460,7 @@ impl<'a> Edits<'a> {
         if cancel.is_canceled() {
             return Err(Canceled);
         }
-        let pose = |doc, ev| crate::SolvedPoses::of(doc, ev).relative_map(edit.placement);
+        let pose = |doc, ev| crate::SolvedPoses::of(doc, ev).relative(edit.placement);
         let (Some(from), Some(to)) = (pose(&part, before), pose(&mated.doc, &after)) else {
             return Ok(None);
         };
@@ -686,18 +686,22 @@ fn only(doc: &ProfileDoc, nodes: &BTreeSet<RecipeNodeId>) -> ProfileDoc {
 
 /// Whether a copy at `a` stands at `b`: its origin within the band, and
 /// each axis turned by no more, levered over the session's box.
-fn stands(a: &geom_core::Affine3<f64>, b: &geom_core::Affine3<f64>, tol: geom_core::Tol) -> bool {
+fn stands(
+    a: &geom_core::RigidMotion<f64>,
+    b: &geom_core::RigidMotion<f64>,
+    tol: geom_core::Tol,
+) -> bool {
     let Ok(band) = geom_core::Band::linear(tol) else {
         return false;
     };
     let arm = geom_core::tolerance::SESSION_BOX_EXTENT;
-    let near = |u: geom_core::Vec3<f64>, v: geom_core::Vec3<f64>, arm: f64| {
-        (u - v).norm() * arm <= band.zero()
+    let near = |u: geom_core::UnitVec3<f64>, v: geom_core::UnitVec3<f64>| {
+        (u.get() - v.get()).norm() * arm <= band.zero()
     };
-    near(a.translation, b.translation, 1.0)
-        && near(a.linear.c0, b.linear.c0, arm)
-        && near(a.linear.c1, b.linear.c1, arm)
-        && near(a.linear.c2, b.linear.c2, arm)
+    (a.origin() - b.origin()).norm() <= band.zero()
+        && near(a.u(), b.u())
+        && near(a.v(), b.v())
+        && near(a.w(), b.w())
 }
 
 /// `doc` with `edit`'s mate written, where the edit door takes it: a copy
@@ -844,7 +848,7 @@ mod tests {
             },
         );
         let body = body_of(&doc, revolve);
-        in_world(doc, body, &crate::Frame::IDENTITY, tol)
+        in_world(doc, body, &geom_core::RigidMotion::identity(), tol)
     }
 
     fn inserted(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {

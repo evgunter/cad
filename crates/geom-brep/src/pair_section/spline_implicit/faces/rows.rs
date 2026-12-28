@@ -565,9 +565,11 @@ fn a_loop_past_an_end_of_the_partners_face_clears() {
     let half = 0.5_f64;
     let (sin, cos) = half.sin_cos();
     ends_of(
-        |frame| Surface::Cone {
-            frame,
-            slope: geom::ConeSlope::fixture_half_angle(half),
+        |frame| {
+            Surface::Cone(geom::Cone::at_apex(
+                frame,
+                geom::ConeSlope::fixture_half_angle(half),
+            ))
         },
         (
             [half.tan(), 0.0, 1.0],
@@ -816,10 +818,10 @@ fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
         &ring((-1.0, 1.0), (0.6, 2.5), 0.0),
     );
     assert!(declines(on_torus), "{on_torus:?}");
-    let cone = Surface::Cone {
+    let cone = Surface::Cone(geom::Cone::at_apex(
         frame,
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let on_cone = read(
         &cone,
         &wall([0.0, 0.0, 0.0], -1.0),
@@ -906,10 +908,10 @@ fn a_loop_near_a_flat_end_in_height_alone_declines() {
     let (sin, cos) = half.sin_cos();
     let along = 1.0;
     let on_cone = read(
-        &Surface::Cone {
+        &Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        },
+            geom::ConeSlope::fixture_half_angle(half),
+        )),
         &dip(
             [along * sin, 0.0, along * cos],
             [-cos, 0.0, sin],

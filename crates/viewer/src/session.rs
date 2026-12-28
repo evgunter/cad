@@ -60,10 +60,10 @@ use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
-    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopEntry, LoopProgram, Maintenance, Node,
-    Operand, OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded,
-    Recording, RunOf, SlotId, StepId, SweepMotion, VarId, VarName, apply, parse_formula,
+    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, Halted,
+    HeldNodes, HeldVersion, KeptResults, Label, LoopEntry, LoopProgram, Maintenance, Node, Operand,
+    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    RunOf, SlotId, StepId, SweepMotion, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -112,8 +112,8 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, PullSense, Repicked,
-    SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, ProbeFrame, PullSense,
+    Repicked, SaveAct, Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -947,7 +947,8 @@ type JudgedAt = (Generation, Option<(Generation, usize)>);
 #[derive(Debug, Clone)]
 pub struct Stood {
     /// Placement → its space and its pose in it.
-    pub copies: std::collections::BTreeMap<RecipeNodeId, (VarId, Frame)>,
+    pub copies:
+        std::collections::BTreeMap<RecipeNodeId, (VarId, pncad::geom_core::RigidMotion<f64>)>,
     /// The scratch evaluation the poses were read off.
     pub evaluation: Arc<Evaluation<f64>>,
     /// Holds on to what that used, for the press.
@@ -961,7 +962,10 @@ impl PartialEq for Stood {
             evaluation,
             _tried: _,
         } = self;
-        *copies == other.copies && Arc::ptr_eq(evaluation, &other.evaluation)
+        copies.len() == other.copies.len()
+            && (copies.iter().zip(&other.copies))
+                .all(|((a, p), (b, q))| a == b && p.0 == q.0 && p.1.bit_eq(&q.1))
+            && Arc::ptr_eq(evaluation, &other.evaluation)
     }
 }
 
@@ -4030,7 +4034,7 @@ impl DocSession {
                 &ignored,
                 self.tol,
             )
-            .unwrap_or(Frame::IDENTITY);
+            .unwrap_or(pncad::geom_core::RigidMotion::identity());
             insert.frame = Some(frame);
             self.landed_inserts.push(insert.space);
             if !frame.is_identity_bits() {
@@ -8004,7 +8008,7 @@ impl DocSession {
             if let Relation::Move { placement, .. } = relation {
                 target_change_held(doc, *placement, PlaceTarget::space(home))?;
             }
-            if drawn(space) != drawn(home)
+            if !crate::display::drawn_alike(drawn(space).as_ref(), drawn(home).as_ref())
                 && let Some((at_home, _)) = operands
                     .iter()
                     .find(|operand| doc.operand_space(&operand.read) == Some(home))
@@ -8076,7 +8080,12 @@ impl DocSession {
         drawn
             .iter()
             .enumerate()
-            .map(|(i, at)| drawn.iter().position(|other| other == at).unwrap_or(i))
+            .map(|(i, &at)| {
+                drawn
+                    .iter()
+                    .position(|&other| crate::display::drawn_alike(other, at))
+                    .unwrap_or(i)
+            })
             .collect()
     }
 
@@ -8850,9 +8859,9 @@ impl DocSession {
                     return None;
                 };
                 match self.bundle_judgement(op).ok()? {
-                    Some(stood) => Some(stood.copies.get(placement)?.1.affine()),
+                    Some(stood) => Some(stood.copies.get(placement)?.1),
                     // The document's own bundle: the copy stays put.
-                    None => pncad::document::SolvedPoses::of(doc, ev).relative_map(*placement),
+                    None => pncad::document::SolvedPoses::of(doc, ev).relative(*placement),
                 }
             })
         })
@@ -9664,7 +9673,7 @@ fn require_kind(
 struct Insert {
     space: VarId,
     node: RecipeNodeId,
-    frame: Option<Frame>,
+    frame: Option<pncad::geom_core::RigidMotion<f64>>,
 }
 
 /// **What one step did to the selection**: what was selected when it was
