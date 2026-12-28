@@ -512,8 +512,8 @@ fn bounded(edges: Vec<Rim>) -> Boundary {
 /// the spike has both arcs run back over its columns, so the stored chart is
 /// stuck there at any depth. Over the turned axis an arc that bends more over
 /// the piece at the vertex than it leaves the spike's middle by turns back
-/// within the piece, and an edge's pieces do not shrink with the cell. So the
-/// stored chart's answer stands, in a wide cell and in a small one alike. A
+/// within the piece, and [`Turned::of`] asks that piece whatever the cell. So
+/// the stored chart's answer stands, in a wide cell and in a small one alike. A
 /// wider spike is read over the turned axis in a cell small enough, and a cell
 /// too wide for it is `Local`.
 ///

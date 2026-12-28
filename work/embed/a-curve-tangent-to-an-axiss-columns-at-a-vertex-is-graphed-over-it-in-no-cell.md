@@ -18,12 +18,13 @@ fixtures below are read. Two kinds are left:
   where one of its edges is tangent to the stored chart's columns;
 - a curved face's corner, whose chart has no such turn. No fixture shows one.
 
-**The fact can be had without an ε** (2026-12-28). An edge's pieces are its own,
-and do not get finer with the cell. So where the piece at the vertex has no one
-sign of advance along an axis, no cell holding the vertex graphs the edge over it.
-`turned.rs` asks just that of the turned axis (`Turned::leaves`). The same question
-of the stored axes is what "What it would take" below looks for, and needs no
-band.
+**The fact can be had without an ε** (2026-12-28). A run is cut into pieces that
+come no finer than `RATE_SPAN` of one of the edge's own (`Pieces::cut_to`, PR
+12036). So where that finest piece at the vertex has no one sign of advance along
+an axis, no cell holding the vertex graphs the edge over it. `turned.rs` asks the
+like of the turned axis, of the edge's own piece (`Turned::leaves`). The same
+question of the stored axes is what "What it would take" below looks for, and needs
+no band.
 
 ## Finding
 

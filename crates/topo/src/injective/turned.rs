@@ -35,13 +35,14 @@
 //! **A corner may have no turn**, and then its chart's answer stands
 //! ([`Turned::of`]). The two edges are one graph over the axis only if one
 //! advances along it into the vertex and the other out of it. An edge's
-//! advance is read piece by piece, and its pieces are the edge's own
-//! ([`super::PIECES`] to a span), whatever the cell. So where the piece at the
-//! vertex turns back along the axis, or is not told, it is so in every cell that
-//! holds the vertex. Two edges that leave the vertex a hair apart are such a
-//! corner, by how much they bend over one piece, and a horn's two at any bend.
-//! That is an answer about these pieces. Were an edge's pieces cut finer with the
-//! cell, a hair apart would be enough, and this would have to ask less
+//! advance is read piece by piece, first by the edge's own pieces
+//! ([`super::PIECES`] to a span), whatever the cell, and that is what is asked
+//! here: whether the piece at the vertex advances one way along the axis. Two
+//! edges that leave the vertex a hair apart have no turn by it, for how much they
+//! bend over one piece, and a horn's two have none at any bend.
+//!
+//! So a corner may be refused that a finer piece would read: a run is cut finer
+//! in a small cell ([`super::Pieces::cut_to`]), and this does not ask those
 //! (`work/embedgate/a-planes-spike-narrower-than-its-edges-bend-over-a-piece-is-read-at-no-depth.md`).
 //!
 //! **What the turn costs is in the enclosures.** The turned axes are
@@ -144,9 +145,8 @@ impl Turned {
 
     /// **The chart turned for the corner at `v`** (the module docs), of the two
     /// of `walls` that end there: in along one of them and out along the other.
-    /// `None` where there are not two, or no cell holding `v` reads them as one
-    /// graph over that axis: their pieces at `v` do not advance along it opposite
-    /// ways ([`Self::leaves`]).
+    /// `None` where there are not two, or their pieces at `v` do not advance
+    /// along that axis opposite ways ([`Self::leaves`]).
     fn of(
         frame: &geom::Frame<Interval>,
         b: &Boundary,
