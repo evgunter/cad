@@ -92,3 +92,8 @@ slotmap = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probe of PR 11692: not for merging.
+[[test]]
+name = "rv"
+path = "tests/rv/main.rs"
