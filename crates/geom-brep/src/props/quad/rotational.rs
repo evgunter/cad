@@ -182,8 +182,10 @@
 //! ∫_p^q f  ∈  h·f(m) + F₂·h³/24,   F₂ ⊇ f'' over [p, q]
 //! ```
 //!
-//! `f(m)` is a *thin* enclosure (rotation to the midpoint), `F₂` a hull
-//! enclosure — the remainder is the enclosure width itself, so the
+//! `p` and `q` are `f64` places, the first and the last the span's limits,
+//! so the pieces tile the span; `h`, `m` and `m − a` round, and are
+//! enclosed. `f(m)` is a *thin* enclosure (rotation to the midpoint), `F₂` a
+//! hull enclosure — the remainder is the enclosure width itself, so the
 //! bracket is sound at every refinement level and only *tightens* as
 //! pieces shrink. Refinement doubles the piece count.
 //!
@@ -240,8 +242,8 @@ use crate::props::rational_rim::{
 };
 use crate::props::spiric::{SpiricEdgeQ, WallImageQ, spiric_length_bound};
 use crate::props::taylor::{
-    Integrand, Jet, ORDER, PIECE_TURN, Primitive, W_SPIRIC, composite_each, pieces_where,
-    primitive_each, rate_bound_over, trig_jets, trig_of, w_rational,
+    Integrand, Jet, ORDER, PIECE_TURN, Primitive, W_SPIRIC, composite_each, pieces_between,
+    pieces_where, primitive_each, rate_bound_over, trig_jets, trig_of, w_rational,
 };
 use crate::props::trig::{limit, rotate, spread_cos, spread_sin, trig_at, trig_over};
 
@@ -464,6 +466,13 @@ impl TrimEdgeQ {
     /// endpoint-bracket pad repays.
     fn limits(&self) -> (f64, f64) {
         (limit(self.t0), limit(self.t1))
+    }
+
+    /// How far it runs between its [`Self::limits`], a difference of two
+    /// `f64`s, which rounds, enclosed.
+    fn span(&self) -> Interval {
+        let (a, b) = self.limits();
+        pt(b) - pt(a)
     }
 }
 
@@ -1056,8 +1065,8 @@ impl HarmChan {
 /// and a ruling are read exactly (module docs).
 fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interval, f64) {
     let (a, b) = e.limits();
-    let span = b - a;
-    if !(span.is_finite() && span >= 0.0) || pieces == 0 {
+    let span = e.span();
+    if !(span.is_certified() && a <= b) || pieces == 0 {
         return (Interval::refused(), f64::INFINITY);
     }
     let p = HarmChan {
@@ -1070,13 +1079,13 @@ fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interva
     let (total, removable) = if e.u.is_flat(false) {
         (Interval::zero(), 0.0)
     } else if e.u.is_flat(true) && e.v.is_flat(false) {
-        (p.c0 * e.u.cl * pt(span), 0.0)
+        (p.c0 * e.u.cl * span, 0.0)
     } else {
         harmonic_rule(e, p, pieces)
     };
     // Endpoint-bracket pad: |f| near the ends times the t-bracket
     // widths (module docs).
-    let (c_all, s_all) = trig_over(e.trig0, 0.0, span);
+    let (c_all, s_all) = trig_over(e.trig0, 0.0, certified_hi(span));
     let t_all = Interval::from_bounds(a, b);
     let f_mag = (p.eval(c_all, s_all, t_all) * dq.eval(c_all, s_all, t_all)).mag();
     let wt = e.t0.width() + e.t1.width();
@@ -1085,10 +1094,13 @@ fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interva
     (if e.forward { total } else { -total }, removable)
 }
 
-/// The composite rule of [`harmonic_edge_integral`] for `f = p·u′`.
+/// The composite rule of [`harmonic_edge_integral`] for `f = p·u′`, over
+/// the span's [`pieces_between`] its limits. Their places are `f64`s, so
+/// that the pieces tile the span whatever the places round to; a width, a
+/// middle and a middle's offset are differences of them, which round, and
+/// each is enclosed.
 fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     let (a, b) = e.limits();
-    let span = b - a;
     let dp = p.deriv();
     let dq = e.u.deriv();
     // f = p·q'; f'' = p''·q' + 2·p'·q'' + p·q'''.
@@ -1097,36 +1109,25 @@ fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     let dddq = ddq.deriv();
     let mut total = Interval::zero();
     let mut removable = 0.0_f64;
-    #[allow(clippy::cast_precision_loss)]
-    let h = span / pieces as f64;
-    let h3_24 = pt(h) * pt(h).sqr() / pt(24.0);
-    // Per-piece midpoint rotation via `trig_at`: the base bracket
-    // passes through exactly ONE rotation per piece, so its width never
-    // compounds across pieces
-    // (a cursor march would amplify it by ~e^span).
-    // Per-piece spread: midpoint ± h/2 (the interval rotation of
-    // `trig_over`, midpoint-anchored).
-    // `h` is finite by the caller's `span`/`pieces` guard, so — as in
-    // `trig_over` — the `.max`/`.min` here operate on refusal-free ring
-    // arithmetic and are not the `clamped_to` hazard.
-    let h2 = h * 0.5;
-    let (spread_c, spread_s) = (spread_cos(h2), spread_sin(h2));
-    for i in 0..pieces {
-        #[allow(clippy::cast_precision_loss)]
-        let lo = a + span * (i as f64 / pieces as f64);
-        let m = lo + h * 0.5;
-        // Thin midpoint value.
-        let (cm, sm) = trig_at(e.trig0, m - a);
-        let fm = p.eval(cm, sm, pt(m)) * dq.eval(cm, sm, pt(m));
-        // f'' hull over the piece (midpoint spread by ± h/2).
-        let (cr, sr) = rotate(cm, sm, spread_c, spread_s);
-        let tr = Interval::from_bounds(lo, lo + h);
+    for (lo, hi) in pieces_between(a, b, pieces) {
+        let h = pt(hi) - pt(lo);
+        let m = (pt(lo) + pt(hi)) * pt(0.5);
+        // The value at the middle. Its trig is the base's by exactly ONE
+        // rotation, so the base bracket's width never compounds across
+        // pieces (a cursor march would amplify it by ~e^span).
+        let (cm, sm) = trig_at(e.trig0, m - pt(a));
+        let fm = p.eval(cm, sm, m) * dq.eval(cm, sm, m);
+        // f'' hull over the piece: the middle ± h/2, the interval rotation
+        // of `trig_over`.
+        let h2 = certified_hi(h) * 0.5;
+        let (cr, sr) = rotate(cm, sm, spread_cos(h2), spread_sin(h2));
+        let tr = Interval::from_bounds(lo, hi);
         let f2 = ddp.eval(cr, sr, tr) * dq.eval(cr, sr, tr)
             + pt(2.0) * dp.eval(cr, sr, tr) * ddq.eval(cr, sr, tr)
             + p.eval(cr, sr, tr) * dddq.eval(cr, sr, tr);
-        let remainder = f2 * h3_24;
+        let remainder = f2 * (h * h.sqr() / pt(24.0));
         removable += remainder.width();
-        total = total + pt(h) * fm + remainder;
+        total = total + h * fm + remainder;
     }
     (total, removable)
 }
@@ -1142,7 +1143,7 @@ fn chart_speed(lever: Interval, level: Interval, du: Interval, dv: Interval) -> 
 /// The harmonic channel `c`'s enclosure over the whole of `e`'s span.
 fn harmonic_over(e: &TrimEdgeQ, c: HarmChan) -> Interval {
     let (a, b) = e.limits();
-    let (c_all, s_all) = trig_over(e.trig0, 0.0, b - a);
+    let (c_all, s_all) = trig_over(e.trig0, 0.0, certified_hi(e.span()));
     c.eval(c_all, s_all, Interval::from_bounds(a, b))
 }
 
@@ -1150,14 +1151,13 @@ fn harmonic_over(e: &TrimEdgeQ, c: HarmChan) -> Interval {
 /// `sup chart_speed · span`, over the whole span at once, the azimuth
 /// lever read over the edge's levels.
 fn harmonic_metric_length(e: &TrimEdgeQ, chart: RotationalChartQ) -> f64 {
-    let (a, b) = e.limits();
     let speed = chart_speed(
         chart.azimuth_lever(harmonic_over(e, e.v)),
         chart.level_lever(),
         harmonic_over(e, e.u.deriv()),
         harmonic_over(e, e.v.deriv()),
     );
-    (speed * pt(b - a)).mag()
+    (speed * e.span()).mag()
 }
 
 /// **A harmonic sphere or torus edge's terms**, `σ·∫ −forms(v) du` and
@@ -1181,14 +1181,14 @@ fn rim_terms<const K: usize>(
     if e.u.is_flat(false) {
         return ([Interval::zero(); K], Interval::zero());
     }
-    let (a, b) = e.limits();
+    let span = e.span();
     let sign = |x: Interval| if e.forward { x } else { -x };
     let widths = e.t0.width() + e.t1.width();
     let terms = forms(e.v.c0).map(|f| {
         let pad = (f * e.u.cl).mag() * widths;
-        sign(-f * e.u.cl * pt(b - a) + Interval::from_bounds(-pad, pad))
+        sign(-f * e.u.cl * span + Interval::from_bounds(-pad, pad))
     });
-    (terms, sign(e.u.cl * pt(b - a)))
+    (terms, sign(e.u.cl * span))
 }
 
 /// Whether a harmonic image is one the sphere's and the torus's arms
@@ -2783,7 +2783,7 @@ fn chart_end(e: &EdgeTermQ, end: bool) -> (Interval, Interval) {
         EdgeTermQ::Harmonic(e) => {
             let (a, b) = e.limits();
             let (trig, t) = if end == e.forward {
-                (e.trig1.unwrap_or_else(|| trig_at(e.trig0, b - a)), b)
+                (e.trig1.unwrap_or_else(|| trig_at(e.trig0, e.span())), b)
             } else {
                 (e.trig0, a)
             };
@@ -3081,6 +3081,7 @@ mod tests {
     use crate::props::PropsCheck;
     use crate::props::quad::test_target::{self, met, to_target};
     use geom_core::Tol;
+    use test_utils::fuzz;
 
     /// The face of harmonic `loops` on the unit cylinder, its chart term
     /// zero.
@@ -3130,6 +3131,55 @@ mod tests {
             u: chan(at, 0.0, 0.0, 0.0),
             v: chan(0.0, 0.0, 0.0, 1.0),
             ..rim_q(0.0, vs, forward, env)
+        }
+    }
+
+    /// **An edge's terms hold their integral exactly**: a rim's, and a
+    /// helix's image, whose integrand is a line and whose remainder is so
+    /// zero, against the integral in whole numbers, at one piece, at three
+    /// and at a round's own counts. Nothing else covers a rounded place
+    /// there. Red where the span enters as the `f64` it rounds to, and where
+    /// a piece's width and its middle both do.
+    #[test]
+    fn a_rim_and_a_helix_hold_their_exact_integrals() {
+        let mut rng = fuzz::start("a_rim_and_a_helix_hold_their_exact_integrals");
+        // `x·2⁻⁵⁶`, `x·2⁻⁵²` and `x·2⁻¹⁰`, and an answer in units of `2⁻¹²³`.
+        let unit = |x: i64, bits: i32| x as f64 * 2f64.powi(-bits);
+        let holds = |got: Interval, twice: i128| {
+            let ends = [got.lo(), got.hi()].map(|x| x * 2f64.powi(123));
+            ends[0].floor() as i128 <= twice && twice <= ends[1].ceil() as i128
+        };
+        for i in 0..fuzz::scaled(2_000) {
+            let (a, b) = (
+                rng.below(1 << 53) as i64,
+                (rng.below(1 << 52) + (1 << 50)) as i64,
+            );
+            let level = rng.below(2049) as i64 - 1024;
+            let rise = if i % 2 == 0 {
+                0
+            } else {
+                rng.below(2049) as i64 - 1024
+            };
+            let e = TrimEdgeQ {
+                v: chan(unit(level, 10), 0.0, 0.0, unit(rise, 10)),
+                ..rim_q(0.0, (unit(a, 56), unit(b, 52)), i % 3 == 0, 0.0)
+            };
+            let way = if e.forward { -1 } else { 1 };
+            let (a, b) = (i128::from(a), 16 * i128::from(b));
+            let (level, rise) = (i128::from(level), i128::from(rise));
+            let exact = ((level * (b - a)) << 57) + rise * (b * b - a * a);
+            for pieces in [1, 3, EDGE_INIT_PIECES, 2 * EDGE_INIT_PIECES] {
+                let (got, _) = harmonic_edge_integral(&e, 0.0, pieces);
+                assert!(holds(got, way * exact), "{pieces} pieces: {got:?} of {e:?}");
+            }
+            if rise == 0 {
+                let ([got], turn) = rim_terms(&e, |v| [v]);
+                assert!(holds(got, way * exact), "a rim's term: {got:?} of {e:?}");
+                assert!(
+                    holds(turn, -way * ((b - a) << 67)),
+                    "its turn: {turn:?} of {e:?}"
+                );
+            }
         }
     }
 
