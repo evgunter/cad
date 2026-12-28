@@ -747,8 +747,8 @@ mod tests {
             let net = PatchNet::enclosed(&ku, &kv, &control, &column(w))
                 .unwrap()
                 .with_constant_weights(along_v);
-            let columns = Columns::of(&net).expect("the carrier says it");
-            columns.along(arc, sups(3.0)).0.expect("it settles")
+            let columns = Columns::of(&net).unwrap();
+            columns.along(arc, sups(3.0)).0.unwrap()
         };
         for arc in [line((0.0, 0.2), (1.0, 0.7)), line((0.0, 0.4), (1.0, 0.4))] {
             let all = read(wide, &arc);
