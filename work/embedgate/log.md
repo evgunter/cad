@@ -2785,3 +2785,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 11:28Z **PR 12017 merged** (eight bodies of two solids that finish). **PR 10612's hosted lint is red on its own account**: `reader-door-catches.sh` counts one more caught undecided reading in `cell_region.rs`; back to its lane for one push.
 
 2026-12-28 11:31Z **Draft's door can't pass the strip's crossing either** (JUNCTION lane, read in main d07c30b2d78 and not run): `plan.changed` holds both faces of every moved edge, and every changed face is asked against every curved one, so the third face at the crossing's end is asked. P1 stands; the argument and the three doors go into the row with the fix.
+
+2026-12-28 11:36Z **PR 12021 read** (three valid results with a finger 12 ε wide are refused at rest at every ε, pinned; the gate reads an edge from about 16 to 28 ε up). A known loss for the landing's list, beside the thin slabs. One change asked (no arena keys in the pin), then it goes into the gate. PR 10612's kernel and app jobs are green; its one gate red stays its own.
