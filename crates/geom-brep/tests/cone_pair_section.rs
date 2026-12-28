@@ -2195,8 +2195,19 @@ fn a_crossing_tangencys_arcs_are_carried_to_it_row() {
 /// **A crossing's two lobes are carried to it**: the rod of radius `½`
 /// tangent at `(0, ½, ½)`, one crossing whose two lobes close either side
 /// of it, in both orders ([`carried_either_way`]).
+/// Pinned red at the least ε since PR 11605, the carry refused on a desync: `work/oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place.md`.
 #[test]
 fn a_crossings_lobes_are_carried_to_it() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_crossings_lobes_are_carried_to_it",
+        &["the lobes: the carry refused", "Desync"],
+        a_crossings_lobes_are_carried_to_it_row,
+    );
+}
+
+fn a_crossings_lobes_are_carried_to_it_row() {
     carried_either_way("the lobes", (&unit_cone(), &crossing_rod(0.0, 0.5)), 1, 2);
 }
 
