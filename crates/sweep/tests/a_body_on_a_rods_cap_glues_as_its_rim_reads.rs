@@ -1154,8 +1154,19 @@ fn every_junction_on_the_rim_parts_under_subtract_and_intersect() {
 ///
 /// Red (a panic in `topo`'s `Held::check`) where an end of a covered arc is
 /// held on the partner's face as constructed there.
+/// Pinned red at every ε since PR 11156, escalated on the covered vertex: `work/boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red.md`.
 #[test]
 fn a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way",
+        &["Coincidence(VertexOnCoveredFace, Spent(Junction))"],
+        a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way_row,
+    );
+}
+
+fn a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way_row() {
     use geom_core::{Affine3, Point3, Vec3};
     let tol = Tol::witness();
     for off in [0.9 * tol.eps(), -0.9 * tol.eps()] {
