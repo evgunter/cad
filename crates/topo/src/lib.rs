@@ -904,9 +904,9 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_solid, barrel_solid_one_face,
-        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, straight_barrel,
-        weighted,
+        barrel, barrel_section, barrel_segment, barrel_solid, barrel_solid_one_face,
+        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, speared_barrel,
+        straight_barrel, weighted, where_the_spear_meets,
     };
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
