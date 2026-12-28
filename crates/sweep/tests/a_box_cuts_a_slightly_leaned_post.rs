@@ -168,6 +168,12 @@ fn poses() -> [Pose; 4] {
 /// stated by its slide or by its direction**, and hold the volumes that the
 /// two bodies and what they share leave.
 ///
+/// It is the least tolerance that asks: at the default one the poses build
+/// with the section stored less well and the volume read over the whole of
+/// it. What each mends is held at every tolerance by
+/// `a_section_stands_on_its_surfaces_to_rounding_at_any_lean` and
+/// `a_short_edge_of_a_long_section_measures` (`geom-brep`).
+///
 /// *Not yet*: at a tolerance of a micron the side of the box and the wall
 /// are undecided over the edge that crosses it
 /// (`work/lathe/a-plane-nearly-along-a-leaned-wall-refuses-where-a-round-one-builds.md`).

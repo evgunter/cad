@@ -64,12 +64,14 @@ Two, and neither was a bound:
 - **The volume certified the edge over the whole ellipse.** `props::elliptic`
   read an edge's chart image over the section's whole turn, where the enclosure
   is as wide as rounding at its far side. `ChartIncidence::EllipticCylinder` came
-  of it. It now reads the edge over its own span, as `read_edge_incidence` does.
+  of it. It now shows that the edge follows the wall's section over the edge's own
+  span, and measures that (`section_arc`, `crates/geom-brep/src/pcurve_cache.rs`).
 
 With both, the 948 box cuts of seeds 11 and 12 leave no refusal of the kernel's
 own result. Rows:
 `an_elliptic_cylinder_wall::a_section_stands_on_its_surfaces_to_rounding_at_any_lean`
-(geom-brep) and `a_box_cuts_a_slightly_leaned_post` (sweep).
+and `an_elliptic_cylinder_face::a_short_edge_of_a_long_section_measures`
+(geom-brep), and `a_box_cuts_a_slightly_leaned_post` (sweep).
 
 **The fifth pose** refused as `JoinDesync` for the first cause, and is now
 undecided: `CarrierRead::Gap`, 0 to 6e-7. Its lean of 2.7e-10 makes the section

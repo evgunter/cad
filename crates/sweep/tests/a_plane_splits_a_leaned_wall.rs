@@ -316,13 +316,9 @@ fn a_vertex_beside_a_grazing_plane_is_read_against_the_walls_section() {
 }
 
 /// **The split of a leaned disc builds at `Interval`**, each half's volume
-/// enclosing the `f64` half's. *Not yet*:
-///
-/// - at the least ε, the leaning cut, whose ellipse is enclosed too wide for
-///   its edge to certify
-///   (`work/lathe/a-leaning-cut-of-an-elliptic-wall-refuses-at-interval-near-a-round-section.md`);
-/// - a leaned profile with lines cut level, which refuses its join order
-///   (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
+/// enclosing the `f64` half's. *Not yet*: a leaned profile with lines cut
+/// level, which refuses its join order
+/// (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
 #[test]
 fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
     let [boxed, _] = both::<Interval>(&[DISC], LEAN);
@@ -335,13 +331,6 @@ fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
     ] {
         let h = HalfSpace::new(mid, n);
         let wide = split(&*boxed, &h.split_plane(tol()), tol());
-        if what == "leaning" && tol().eps() < 1e-10 {
-            assert!(
-                matches!(wide, Err(SplitError::Join(topo::JoinError::Euler(_)))),
-                "{what}: {wide:?}"
-            );
-            continue;
-        }
         let wide = wide.unwrap_or_else(|e| panic!("{what}: {e}"));
         let at = halves(what, &split(&*post, &h.split_plane(tol()), tol()).unwrap());
         for (side, (volume, pad)) in [&wide.above, &wide.below].into_iter().zip(at) {
