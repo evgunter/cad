@@ -1,0 +1,40 @@
+name: afm trial (temporary, this branch only)
+on:
+  push:
+    branches: [vigil/afm-trial]
+permissions:
+  contents: read
+env:
+  NEXTEST_VERSION: "0.9.140"
+  CARGO_INCREMENTAL: "0"
+jobs:
+  pins:
+    name: pins ${{ matrix.arm }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [as-it-was, one-build]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      - name: the check
+        env:
+          ARM: ${{ matrix.arm }}
+        run: |
+          if [ "$ARM" = as-it-was ]; then
+            git checkout -q origin/main -- scripts/any-first-mutant.sh crates/geom-core/src/ladder.rs
+          else
+            export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+          fi
+          t0=$SECONDS rc=0
+          scripts/capped-build.sh 20G 12G scripts/any-first-mutant.sh || rc=$?
+          echo "CHECK $ARM rc $rc $((SECONDS - t0)) s"
+          exit "$rc"

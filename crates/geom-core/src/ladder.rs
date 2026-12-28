@@ -833,17 +833,27 @@ fn next_rung<I, A, E>(
 }
 
 /// **Where the first-refusal mutant fires** (`scripts/any-first-mutant.sh`):
-/// everywhere, unless the mutant build was given a plan (`AFM_PLAN`, read
-/// at compile time: `<pin>=<file>:<lo>-<hi>,…;…`). Then only at a climb
-/// whose caller lies in a range the running test's own entry lists, the
-/// test named by its thread (libtest names it after the test), so a pin
-/// is run against its own site's ladders alone. A climb on another thread
-/// does not fire, which reads as a pin that does not pin: loud, not silent.
+/// at a climb whose caller lies in a range that the running test's own entry
+/// of the plan lists, the test named by its thread (libtest names it after the
+/// test), so a pin is run against its own site's ladders alone. A climb on
+/// another thread does not fire, which reads as a pin that does not pin: loud,
+/// not silent.
+///
+/// The plan (`<pin>=<file>:<lo>-<hi>,…;…`) is a file whose path is compiled in
+/// (`AFM_PLAN_FILE`) and whose text is read once a process, so one build serves
+/// both of the script's runs: with an empty plan nothing fires, and that is its
+/// control. No plan file is a panic.
 #[cfg(any_first_mutant)]
+#[allow(clippy::panic)]
 fn mutant_fires(caller: &std::panic::Location<'_>) -> bool {
-    let Some(plan) = option_env!("AFM_PLAN") else {
-        return true;
-    };
+    static PLAN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let plan = PLAN.get_or_init(|| {
+        let path = env!("AFM_PLAN_FILE");
+        match std::fs::read_to_string(path) {
+            Ok(plan) => plan,
+            Err(e) => panic!("the first-refusal mutant's plan {path}: {e}"),
+        }
+    });
     let thread = std::thread::current();
     let Some(test) = thread.name().and_then(|name| name.rsplit("::").next()) else {
         return false;
