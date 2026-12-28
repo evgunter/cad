@@ -177,6 +177,7 @@
 //! true lower bound is decided and decide nothing themselves. Stated
 //! because a reviewer should meet them here rather than find them.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::rc::Rc;
@@ -852,7 +853,9 @@ const FINE_CELL: f64 = 16.0;
 /// A question that runs out refuses as it does at the floor itself: the
 /// first pair at the floor that is not proved, by the same name
 /// ([`Bound::keep_below`]). One that the decision budget stops names that
-/// budget, past the floor as above it: more work may answer it.
+/// budget, past the floor as above it: more work may answer it. Either is
+/// told as a gap in the band where the question's policy says so
+/// ([`AtStall::WalksAndNames`]).
 /// Which cells are cut on is the walk's order, so near the bound the order
 /// of the faces may decide whether there is an answer, and never which.
 ///
@@ -2700,20 +2703,129 @@ pub struct Sweep {
 /// only its lower end in the band when its refinement stalls, its upper
 /// end past it, the question's policy decides.
 ///
-/// Two rules for one bracket, each kept from the side of the gate's merge
-/// of main it came from: main's callers refuse at the stall, and the
-/// at-rest gate and the shell's cavity question walk on, as they did
-/// before the merge. Whether they should be one rule is
+/// Refusing is quick, and it refuses pairs that the walk would certify; so a
+/// question whose refusal costs a valid body walks on. Whether they should be
+/// one rule is
 /// `work/embedgate/main-s-share-nothing-bracket-refuses-band-gap-inside-the-gates-at-rest-question-on-two-valid-bodies.md`'s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AtStall {
-    /// The stall refuses [`EngineRefusal::BandGap`], carrying the
-    /// bracket: main's callers (`share_nothing_rows`).
+    /// The stall refuses [`EngineRefusal::BandGap`], carrying the bracket:
+    /// [`embedded`]'s and [`embedded_asking`]'s.
     Refuses,
     /// The stall hands the pair back to the walk, whose own proof and
-    /// budgets decide it: the at-rest gate's ([`embedded_at_rest`]) and
-    /// the shell's cavity question's.
+    /// budgets decide it: [`embedded_at_rest`]'s.
     Walks,
+    /// [`Self::Walks`], and where the refusal kept is a budget's, it says
+    /// [`EngineRefusal::BandGap`] instead, carrying the stalled bracket and
+    /// its two faces, if the pair that spent that budget is one whose bracket
+    /// stalled ([`Stalls`]): [`embedded_cavity`]'s. No cell is read otherwise
+    /// and no verdict is another, only what a refusal names, its faces among
+    /// it. The refusal kept may be the depth floor's of a pair the walk went on
+    /// past, where a later pair's own ended it ([`Bound::keep_below`]).
+    ///
+    /// The gap is named over the work bound too, on purpose: a user learns more
+    /// from two walls that stand too close than from a count, and nothing that
+    /// asks this question asks it again with more work.
+    WalksAndNames,
+}
+
+impl AtStall {
+    /// The account that this policy keeps, where it names a gap.
+    fn stalls(self) -> Option<Stalls> {
+        (self == Self::WalksAndNames).then(Stalls::default)
+    }
+}
+
+/// **What each candidate has spent of the walk, and whose bracket stalled**
+/// ([`AtStall::WalksAndNames`]).
+///
+/// Two faces that stand off each other in the band run a walk out, and the
+/// budget says nothing of why. The bracket does: its lower end stalled in the
+/// band. The walk may still certify such a pair, so the gap is named only where
+/// it has run out on it.
+#[derive(Debug, Default)]
+struct Stalls {
+    /// The bracket that stalled, by candidate.
+    brackets: BTreeMap<usize, EngineRefusal>,
+    /// What each candidate has spent.
+    spent: BTreeMap<usize, Spent>,
+    /// What each had spent when the last whole level ended: what the
+    /// candidates are compared by. A walk is stopped inside a level, where the
+    /// first of them have been read and the last have not.
+    level: BTreeMap<usize, Spent>,
+    /// Whether a level has ended that [`Self::level`] does not hold yet.
+    ended: bool,
+    /// The candidate being read, and the walk's count when it was taken up.
+    reading: Option<(usize, Spent)>,
+}
+
+/// **What a walk has spent, as its budgets charge it.**
+#[derive(Debug, Clone, Copy, Default)]
+struct Spent {
+    /// The cell pairs its splits have added ([`CellReceipt::splits`]). The
+    /// pair budget charges every pair settled or queued, which is one a
+    /// candidate and these.
+    splits: usize,
+    /// The decisions counted.
+    decisions: u64,
+}
+
+impl Stalls {
+    /// The walk, `at` this count, takes up a cell pair of candidate `k`.
+    fn take_up(&mut self, k: usize, at: Spent) {
+        self.settle(at);
+        self.reading = Some((k, at));
+    }
+
+    /// Charges the candidate being read with what was spent since.
+    fn settle(&mut self, at: Spent) {
+        if let Some((k, from)) = self.reading.take() {
+            let spent = self.spent.entry(k).or_default();
+            spent.splits += at.splits.saturating_sub(from.splits);
+            spent.decisions += at.decisions.saturating_sub(from.decisions);
+        }
+        if core::mem::take(&mut self.ended) {
+            self.level.clone_from(&self.spent);
+        }
+    }
+
+    /// **The gap to name for a walk that `stop` stopped**, `at` the candidate
+    /// it refused, where the refusal is one's: the bracket of the candidate
+    /// that spent the bound, where it stalled. The depth floor and the grid are
+    /// spent by the candidate refused there; the pair budget and the work
+    /// bound, by the one that had taken most of them at the last whole level.
+    ///
+    /// Only a candidate still `open` is asked: one proved since is no reason
+    /// that the question is undecided, whatever it took. Of two that took the
+    /// same, one that stalled is read before one that did not, and then the
+    /// first. So the order of the faces does not decide between a gap and a
+    /// budget.
+    ///
+    /// **A walk stopped in its first level** has no whole level behind it: the
+    /// candidates have all taken nothing, and the first open one known to have
+    /// stalled is named. There the order may decide, since a candidate the walk
+    /// had not come to has no bracket yet.
+    fn gap(
+        &self,
+        stop: CellBudget,
+        at: Option<usize>,
+        open: impl Fn(usize) -> bool,
+    ) -> Option<EngineRefusal> {
+        let most = |of: fn(&Spent) -> u64| {
+            let taken = |k: &usize| self.level.get(k).map_or(0, of);
+            let mut by_most: Vec<usize> = (self.level.keys().chain(self.brackets.keys()))
+                .copied()
+                .collect();
+            by_most.sort_by_key(|k| (Reverse(taken(k)), !self.brackets.contains_key(k), *k));
+            by_most.into_iter().find(|&k| open(k))
+        };
+        let spender = match stop {
+            CellBudget::Pairs { .. } => most(|spent| spent.splits as u64),
+            CellBudget::Decisions { .. } => most(|spent| spent.decisions),
+            _ => at.filter(|&k| open(k)),
+        }?;
+        self.brackets.get(&spender).cloned()
+    }
 }
 
 /// What [`Sweep::run`] answers: the verdict, its receipt, and the
@@ -3268,30 +3380,16 @@ impl Sweep {
                 ..CellReceipt::default()
             };
             let mut q = Bound {
-                sweep: self,
                 at_stall,
+                stalls: at_stall.stalls(),
                 injective,
-                shared: &shared,
                 at_refusal: if injective {
                     AtRefusal::End
                 } else {
                     AtRefusal::ReadOn
                 },
-                faces: WindowFaces::of(wa, wb),
-                region: RegionMemo::at(self.band),
-                locals: LocalMemo::default(),
                 one_list: core::ptr::eq(wa, wb),
-                across: BTreeMap::new(),
-                cornered: 0,
-                widths: DischargeWidths::empty(),
-                lower_refusal: None,
-                at_floor: AtFloor::default(),
-                upper_refusal: None,
-                violation: None,
-                side_change: None,
-                within: None,
-                box_dependent: core::cell::Cell::new(None),
-                verify,
+                ..Bound::of(self, &shared, WindowFaces::of(wa, wb), verify)
             };
             let open = Open {
                 below: self.bound.lower().is_some(),
@@ -3352,7 +3450,7 @@ impl Sweep {
                         _ => None,
                     };
                     if let Some(r) = readings.below.as_ref().and_then(sliver) {
-                        q.keep_below(r, |_| false);
+                        q.keep_below(r, None, 0, |_| false);
                     }
                     if let Some(r) = readings.above.as_ref().and_then(sliver) {
                         q.upper_refusal.get_or_insert(r);
@@ -3606,10 +3704,9 @@ impl AtFloor {
         self.0.retain(|&(k, _)| next.iter().any(|t| t.k == k));
     }
 
-    /// The first refusal of a candidate still `open`.
-    fn first(&self, open: impl Fn(usize) -> bool) -> Option<EngineRefusal> {
-        let (_, refusal) = self.0.iter().find(|&&(k, _)| open(k))?;
-        Some(refusal.clone())
+    /// The first refusal of a candidate still `open`, and the candidate.
+    fn first(&self, open: impl Fn(usize) -> bool) -> Option<(usize, EngineRefusal)> {
+        self.0.iter().find(|&&(k, _)| open(k)).cloned()
     }
 }
 
@@ -3869,6 +3966,9 @@ struct Bound<'q, W, F> {
     /// What each pair of faces cut on past the depth floor refuses as if the
     /// walk does not end in a proof ([`Self::keep_below`]).
     at_floor: AtFloor,
+    /// What each pair of faces has spent, and whose bracket stalled, where
+    /// [`Self::at_stall`] names a gap ([`AtStall::stalls`]).
+    stalls: Option<Stalls>,
     /// The upper bound's first refusal.
     upper_refusal: Option<EngineRefusal>,
     /// The lower bound's verified violation, which ends the sweep.
@@ -3920,6 +4020,37 @@ struct Offer<'s, 'b, T: Real> {
     cb: Cell,
     ib: usize,
     meeting: Option<(SharedCell, Stations, Stations)>,
+}
+
+impl<'q, W, F> Bound<'q, W, F> {
+    /// `sweep`'s question at its start, over the candidates whose faces share
+    /// `shared`: injectivity's, ending at its first refusal, a stalled bracket
+    /// among them. A question that differs says so over this.
+    fn of(sweep: &'q Sweep, shared: &'q [Shared], faces: WindowFaces, verify: F) -> Self {
+        Self {
+            sweep,
+            at_stall: AtStall::Refuses,
+            injective: true,
+            shared,
+            at_refusal: AtRefusal::End,
+            faces,
+            region: RegionMemo::at(sweep.band),
+            locals: LocalMemo::default(),
+            one_list: false,
+            across: BTreeMap::new(),
+            cornered: 0,
+            widths: DischargeWidths::empty(),
+            lower_refusal: None,
+            at_floor: AtFloor::default(),
+            stalls: None,
+            upper_refusal: None,
+            violation: None,
+            side_change: None,
+            within: None,
+            box_dependent: core::cell::Cell::new(None),
+            verify,
+        }
+    }
 }
 
 impl<W, F> Bound<'_, W, F> {
@@ -3991,17 +4122,44 @@ impl<W, F> Bound<'_, W, F> {
     /// The lower bound's refusal, kept where it is the first: a pair of
     /// faces cut on past the depth floor before it, and still `open`,
     /// refuses first, by the floor ([`AtFloor`]). The work bound alone
-    /// ([`CellBudget::Decisions`]) is named over it: more work may answer
-    /// the question.
-    fn keep_below(&mut self, refusal: EngineRefusal, open: impl Fn(usize) -> bool) {
-        let refusal = match &refusal {
+    /// ([`CellBudget::Decisions`]) is named over the floor: more work may
+    /// answer the question. `at` is the candidate refused, where it is one's,
+    /// and `splits` the walk's.
+    ///
+    /// A budget that a pair stalled in the band spent, the work bound among
+    /// them, is then told as that gap, under the policy that names it
+    /// ([`AtStall::WalksAndNames`] says why).
+    fn keep_below(
+        &mut self,
+        refusal: EngineRefusal,
+        at: Option<usize>,
+        splits: usize,
+        open: impl Fn(usize) -> bool,
+    ) {
+        if self.lower_refusal.is_some() {
+            return;
+        }
+        let (at, refusal) = match &refusal {
             EngineRefusal::Budget {
                 stop: CellBudget::Decisions { .. },
                 ..
-            } => refusal,
-            _ => self.at_floor.first(open).unwrap_or(refusal),
+            } => (at, refusal),
+            _ => match self.at_floor.first(&open) {
+                Some((k, floor)) => (Some(k), floor),
+                None => (at, refusal),
+            },
         };
-        self.lower_refusal.get_or_insert(refusal);
+        let gap = match (&mut self.stalls, &refusal) {
+            (Some(stalls), EngineRefusal::Budget { stop, .. }) => {
+                stalls.settle(Spent {
+                    splits,
+                    decisions: scope::decisions(),
+                });
+                stalls.gap(*stop, at, open)
+            }
+            _ => None,
+        };
+        self.lower_refusal = Some(gap.unwrap_or(refusal));
     }
 
     /// **What a split of the walk's refuses**, spelled by `refusal`: a pair
@@ -4036,7 +4194,8 @@ impl<W, F> Bound<'_, W, F> {
         refusal: EngineRefusal,
         at: Option<(&Walk, usize)>,
     ) -> ControlFlow<()> {
-        self.keep_below(refusal, |k| {
+        let splits = at.map_or(0, |(walk, _)| walk.receipt.splits);
+        self.keep_below(refusal, at.map(|(_, here)| here), splits, |k| {
             at.is_some_and(|(walk, here)| k >= here || walk.next.iter().any(|t| t.k == k))
         });
         match self.at_refusal {
@@ -4189,6 +4348,13 @@ where
             walk.receipt.abandoned += 1;
             return ControlFlow::Continue(());
         };
+        if let Some(stalls) = &mut self.stalls {
+            let at = Spent {
+                splits: walk.receipt.splits,
+                decisions: scope::decisions(),
+            };
+            stalls.take_up(task.k, at);
+        }
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
         // A pair at the depth floor is refused if it is not decided, or
@@ -4630,6 +4796,13 @@ where
             // least distance, refined against the band in a walk of its
             // own ([`least_distance`]) rather than by the cells of this one.
             let shares_nothing = self.injective && root && x.face != y.face && sh.is_empty();
+            let band_gap = |separation| EngineRefusal::BandGap {
+                predicate: bound.predicate().erased(),
+                a: x.face,
+                b: y.face,
+                separation,
+                near: None,
+            };
             let refusal = match (Self::terminal(source, x.face, y.face), bound.lower()) {
                 (Some(refusal), _) => Some(refusal),
                 (None, Some(_)) if shares_nothing => match least_distance(
@@ -4646,17 +4819,14 @@ where
                     Least::AtBand { separation, wholly }
                         if wholly || self.at_stall == AtStall::Refuses =>
                     {
-                        Some(EngineRefusal::BandGap {
-                            predicate: bound.predicate().erased(),
-                            a: x.face,
-                            b: y.face,
-                            separation,
-                            near: None,
-                        })
+                        Some(band_gap(separation))
                     }
                     // A stall whose upper end is past the band, under a
                     // policy that walks on: the walk reads the pair.
-                    Least::AtBand { .. } => {
+                    Least::AtBand { separation, .. } => {
+                        if let Some(stalls) = &mut self.stalls {
+                            stalls.brackets.insert(task.k, band_gap(separation));
+                        }
                         split.below = true;
                         None
                     }
@@ -4780,7 +4950,9 @@ where
         let below = frontier.iter().find(|t| t.open.below).map(refusal);
         let above = frontier.iter().find(|t| t.open.above).map(refusal);
         if let Some(refusal) = below {
-            self.keep_below(refusal, |k| frontier.iter().any(|t| t.k == k));
+            self.keep_below(refusal, None, receipt.splits, |k| {
+                frontier.iter().any(|t| t.k == k)
+            });
         }
         if let Some(refusal) = above
             && self.within.is_none()
@@ -4796,6 +4968,9 @@ where
     fn level(&mut self, next: &[Task]) -> ControlFlow<()> {
         self.locals.age();
         self.at_floor.level(next);
+        if let Some(stalls) = &mut self.stalls {
+            stalls.ended = true;
+        }
         ControlFlow::Continue(())
     }
 }
@@ -11360,10 +11535,10 @@ pub fn embedded_asking<
     asked_at_stall(of, faces, asked, band, budgets, AtStall::Refuses)
 }
 
-/// **[`embedded_asking`] as the at-rest gate and the shell's cavity ask
-/// it**: a share-nothing pair whose bracket stalls with its upper end past
-/// the band is handed back to the walk ([`AtStall::Walks`]) rather than
-/// refused; a bracket wholly in the band refuses as it does everywhere.
+/// **[`embedded_asking`] as the at-rest gate asks it**: a share-nothing pair
+/// whose bracket stalls with its upper end past the band is handed back to the
+/// walk ([`AtStall::Walks`]) rather than refused; a bracket wholly in the band
+/// refuses as it does everywhere.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door at rest, the same
 // Side::windows and Sweep::run as embedded_asking; reads no bracket of T
 pub fn embedded_at_rest<
@@ -11376,6 +11551,31 @@ pub fn embedded_at_rest<
     budgets: Budgets,
 ) -> EmbeddingReport {
     asked_at_stall(of, faces, asked, band, budgets, AtStall::Walks)
+}
+
+/// **[`embedded_at_rest`] over every pair of `faces`, for a cavity the shell
+/// has not inserted.** Where two faces that share nothing stand within the band
+/// of each other, and the search ends undecided because of them, the refusal
+/// says how far apart they are and not which budget ran out
+/// ([`AtStall::WalksAndNames`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door at rest, the same
+// Side::windows and Sweep::run as embedded_asking; reads no bracket of T
+pub(crate) fn embedded_cavity<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
+    asked_at_stall(
+        of,
+        faces,
+        Asked::Every,
+        band,
+        budgets,
+        AtStall::WalksAndNames,
+    )
 }
 
 /// [`embedded_asking`] under the stall policy `at_stall`.
@@ -17329,14 +17529,13 @@ mod claim_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod bracket_rows {
-    use std::collections::BTreeMap;
 
     use super::{
-        AtRefusal, AtStall, Bound, Budgets, Candidate, Cell, CellBudget, CellPair, CellReceipt,
-        ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths,
-        EngineRefusal, Floor, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side,
-        Sweep, Task, Walk, Which, Window, WindowFaces, Windows, least_distance, lower_end,
-        separation, split, support_separation, window_of,
+        AtStall, Bound, BoundVerdict, Budgets, Candidate, Cell, CellBudget, CellPair, CellReceipt,
+        ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, Floor,
+        Hull, Least, Open, Question, RegionMemo, Shared, Side, Spent, Stalls, Sweep, Task, Walk,
+        Which, Window, WindowFaces, Windows, least_distance, lower_end, separation, split,
+        support_separation, window_of,
     };
     use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
@@ -17478,10 +17677,10 @@ mod bracket_rows {
     ///   the band and its upper end past it ([`Least::AtBand`], not
     ///   wholly). Under [`AtStall::Refuses`] the pair refuses
     ///   [`EngineRefusal::BandGap`] carrying that bracket; under
-    ///   [`AtStall::Walks`] it refuses nothing and the walk splits the
-    ///   pair;
+    ///   [`AtStall::Walks`] and [`AtStall::WalksAndNames`] it refuses
+    ///   nothing and the walk splits the pair;
     /// - aligned, the bracket sits wholly in the band: it refuses
-    ///   `BandGap` under both policies, and nothing is split.
+    ///   `BandGap` under every policy, and nothing is split.
     ///
     /// Red if the at-rest policy refuses a stall, if main's policy walks
     /// one on, or if a bracket wholly in the band is walked on.
@@ -17510,10 +17709,12 @@ mod bracket_rows {
             "stalled, main's policy: refused at the band: {refusal:?}"
         );
         assert_eq!(split, 0, "stalled, main's policy: nothing is split");
-        let (refusal, split) = at(0.3, AtStall::Walks);
-        assert_eq!(refusal, None, "stalled, at rest: no refusal");
-        assert!(split > 0, "stalled, at rest: the walk splits the pair");
-        for at_stall in [AtStall::Refuses, AtStall::Walks] {
+        for at_stall in [AtStall::Walks, AtStall::WalksAndNames] {
+            let (refusal, split) = at(0.3, at_stall);
+            assert_eq!(refusal, None, "stalled, {at_stall:?}: no refusal");
+            assert!(split > 0, "stalled, {at_stall:?}: the walk splits the pair");
+        }
+        for at_stall in [AtStall::Refuses, AtStall::Walks, AtStall::WalksAndNames] {
             let (refusal, split) = at(0.0, at_stall);
             assert!(
                 matches!(
@@ -17527,6 +17728,250 @@ mod bracket_rows {
                 split, 0,
                 "wholly in the band, {at_stall:?}: nothing is split"
             );
+        }
+    }
+
+    /// Two unit bricks' facing faces `gap` apart, set `0.3` aside, across `x`
+    /// or, `far` of them in `x`, across `y`: no face of the one pair has a key
+    /// of the other's, and each pair is the other turned.
+    fn facing(gap: f64, across_y: bool) -> [(Body<f64>, FaceKey); 2] {
+        if across_y {
+            // The second brick below the first: its far face is the first's
+            // near one, read from the other side.
+            let square = |x0: f64, y0: f64| {
+                let corners =
+                    [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| (x0 + x, y0 + y));
+                prism_z::<f64>(&corners, 0.0, 1.0, Tol::witness())
+            };
+            let (a, b) = (square(50.0, 0.0), square(50.3, 1.0 + gap));
+            let (far, near) = (a.side_faces[2], b.side_faces[0]);
+            [(a.body, far), (b.body, near)]
+        } else {
+            let (a, [_, _, far]) = brick(0.0, 0.0);
+            let (b, [_, near, _]) = brick(1.0 + gap, 0.3);
+            [(a, far), (b, near)]
+        }
+    }
+
+    /// The strict question over `pairs`, each a candidate in their order,
+    /// whole under `at_stall`, with a verifier that confirms nothing: its
+    /// verdict and receipt.
+    fn walked(
+        pairs: &[&[(Body<f64>, FaceKey); 2]],
+        budgets: Budgets,
+        at_stall: AtStall,
+    ) -> (BoundVerdict<()>, CellReceipt) {
+        let side = |k: usize| {
+            let mut all = pairs
+                .iter()
+                .map(|pair| window_of_face(&pair[k].0, pair[k].1));
+            let mut windows = all.next().unwrap();
+            windows.of.extend(all.flat_map(|w| w.of));
+            windows
+        };
+        let (wa, wb) = (side(0), side(1));
+        let sweep = Sweep {
+            bound: ClearanceBound::StrictlyPositive,
+            band: band(),
+            budgets,
+        };
+        let report = sweep.run_at(at_stall, &wa, &wb, true, |_| {
+            Err::<(), _>("no witness".to_owned())
+        });
+        (report.verdict, report.receipt)
+    }
+
+    /// Low budgets that a stalled pair runs out, each by what stops it: the
+    /// depth floor, the pair budget and the work bound.
+    fn low_budgets() -> [(&'static str, Budgets); 3] {
+        let deep = budgets(3, 4_096);
+        [
+            ("the floor", deep),
+            (
+                "the pair budget",
+                Budgets {
+                    max_cell_pairs: 8,
+                    ..deep
+                },
+            ),
+            (
+                "the work bound",
+                Budgets {
+                    max_decisions: 450,
+                    ..deep
+                },
+            ),
+        ]
+    }
+
+    /// **A cavity's walk that a stalled pair runs out names its gap, and only
+    /// what the refusal names moves.** Two bricks' facing faces set `0.3`
+    /// aside, `K·ε/2` apart, whose bracket stalls, walked whole under every
+    /// policy. The walk refuses by the depth floor, and by the pair and the
+    /// work budget where each is dialled low. At rest each is named; for a
+    /// cavity each is the refusal that [`AtStall::Refuses`] gives the same pair
+    /// at once, its bracket and its two faces, on the receipt of the walk at
+    /// rest.
+    ///
+    /// Red if the policy moves a cell, if a budget is named over the gap that
+    /// spent it, or if the bracket or the faces named are not the pair's. A
+    /// stalled pair that the walk goes on to certify is a body's row, `sweep`'s
+    /// `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root`.
+    #[test]
+    fn a_walk_a_stalled_pair_runs_out_names_the_gap_for_a_cavity_alone() {
+        let (zero, k) = (band().zero(), band().escalate());
+        let pair = facing(0.5 * k, false);
+        for (what, budgets) in low_budgets() {
+            let at = |at_stall| walked(&[&pair], budgets, at_stall);
+            let (at_once, _) = at(AtStall::Refuses);
+            assert!(
+                matches!(
+                    at_once,
+                    BoundVerdict::Refused(EngineRefusal::BandGap { a, b, separation: (lo, hi), .. })
+                        if (a, b) == (pair[0].1, pair[1].1) && zero < lo && lo <= k && k < hi
+                ),
+                "{what}, at once: {at_once:?}"
+            );
+            let (at_rest, spent) = at(AtStall::Walks);
+            assert!(
+                matches!(at_rest, BoundVerdict::Refused(EngineRefusal::Budget { .. })),
+                "{what}, at rest: {at_rest:?}, {spent:?}"
+            );
+            assert_eq!(at(AtStall::WalksAndNames), (at_once, spent), "{what}");
+        }
+    }
+
+    /// **The order of the faces does not decide between a gap and a budget.**
+    /// One pair of faces stalls, `K·ε/2` apart; another like it is `ε/2` apart
+    /// and unwitnessed, so it is open and never stalls. They split alike, and
+    /// the walk is stopped inside a level at most of these budgets, where the
+    /// first of the two has been read further. In either order the refusal is
+    /// the stalled pair's gap. Red if they are compared by what each has taken
+    /// where the walk stops, or if a tie goes by their order alone.
+    #[test]
+    fn a_gap_is_named_in_either_order_beside_a_pair_that_spends_as_much() {
+        let (zero, k) = (band().zero(), band().escalate());
+        let (stalled, open) = (facing(0.5 * k, false), facing(0.5 * zero, true));
+        let gap = walked(&[&stalled], budgets(12, 4_096), AtStall::Refuses).0;
+        assert!(
+            matches!(gap, BoundVerdict::Refused(EngineRefusal::BandGap { .. })),
+            "{gap:?}"
+        );
+        let deep = budgets(12, 65_536);
+        let pairs = [20, 50, 51, 73, 300].map(|max_cell_pairs| Budgets {
+            max_cell_pairs,
+            ..deep
+        });
+        let work = [1_000, 1_300, 2_000, 3_100].map(|max_decisions| Budgets {
+            max_decisions,
+            ..deep
+        });
+        for budgets in pairs.into_iter().chain(work) {
+            for order in [[&stalled, &open], [&open, &stalled]] {
+                let (at_rest, _) = walked(&order, budgets, AtStall::Walks);
+                assert!(
+                    matches!(at_rest, BoundVerdict::Refused(EngineRefusal::Budget { .. })),
+                    "{budgets:?}: {at_rest:?}"
+                );
+                let (cavity, _) = walked(&order, budgets, AtStall::WalksAndNames);
+                assert_eq!(cavity, gap, "{budgets:?}");
+            }
+        }
+    }
+
+    /// **A walk stopped in its first level names a pair that it knows to have
+    /// stalled**, whatever the pair it stopped on. The two pairs above, on a
+    /// budget that the first split of all does not fit, and on one that the
+    /// second does not. At the first, the later pair's bracket was never read:
+    /// where that is the stalled pair, the budget is named. Red if a first level
+    /// with no whole one before it names no gap.
+    #[test]
+    fn a_walk_stopped_in_its_first_level_names_a_stall_it_has_read() {
+        let (zero, k) = (band().zero(), band().escalate());
+        let (stalled, open) = (facing(0.5 * k, false), facing(0.5 * zero, true));
+        for (max_pairs, order, names_the_gap) in [
+            (2, [&stalled, &open], true),
+            (2, [&open, &stalled], false),
+            (3, [&stalled, &open], true),
+            (3, [&open, &stalled], true),
+        ] {
+            let (got, receipt) = walked(&order, budgets(12, max_pairs), AtStall::WalksAndNames);
+            assert!(receipt.splits < 2, "in the first level: {receipt:?}");
+            let gap = matches!(got, BoundVerdict::Refused(EngineRefusal::BandGap { .. }));
+            let budget = matches!(got, BoundVerdict::Refused(EngineRefusal::Budget { .. }));
+            assert_eq!(
+                (gap, budget),
+                (names_the_gap, !names_the_gap),
+                "{max_pairs}: {got:?}"
+            );
+        }
+    }
+
+    /// A gap to tell apart by its bracket's upper end.
+    fn gap_of(hi: f64) -> EngineRefusal {
+        EngineRefusal::BandGap {
+            predicate: ClearanceBound::StrictlyPositive.predicate().erased(),
+            a: FaceKey::default(),
+            b: FaceKey::default(),
+            separation: (5e-9, hi),
+            near: None,
+        }
+    }
+
+    /// **The gap named is the bracket of the candidate that spent the
+    /// budget** ([`Stalls::gap`]): one that stalled and did not spend it is
+    /// not named, nor one proved since, and one proved since is not compared.
+    /// Of two stalled that spent the same, it is the first's. Red if a stall is
+    /// named wherever a budget runs out, or if what a candidate took is lost
+    /// where the walk goes on to the next.
+    #[test]
+    fn a_stall_is_named_only_where_it_spent_the_budget() {
+        let (pairs, work, depth) = (
+            CellBudget::Pairs { max_cell_pairs: 1 },
+            CellBudget::Decisions { max_decisions: 1 },
+            CellBudget::Depth { max_cell_depth: 1 },
+        );
+        // Each candidate's splits and decisions in one level, in turn, and the
+        // candidates that stalled.
+        let account = |took: &[(usize, usize, u64)], stalled: &[usize]| {
+            let mut stalls = Stalls::default();
+            for &k in stalled {
+                stalls.brackets.insert(k, gap_of(k as f64));
+            }
+            let mut at = Spent::default();
+            for &(k, splits, decisions) in took {
+                stalls.take_up(k, at);
+                at.splits += splits;
+                at.decisions += decisions;
+            }
+            stalls.ended = true;
+            stalls.settle(at);
+            stalls
+        };
+        // Candidate 1 stalled. It takes the more cells, 2 the more work.
+        let stalls = account(&[(1, 2, 10), (1, 2, 10), (2, 1, 500)], &[1]);
+        let named = |stop, at| stalls.gap(stop, at, |_| true);
+        assert_eq!(named(pairs, None), Some(gap_of(1.0)), "1 took most cells");
+        assert_eq!(named(work, None), None, "2 took the most work");
+        assert_eq!(stalls.gap(pairs, None, |k| k != 1), None, "1 is proved");
+        assert_eq!(
+            stalls.gap(work, None, |k| k != 2),
+            Some(gap_of(1.0)),
+            "2 is proved, and is no reason that the question is open"
+        );
+        for floor in [depth, CellBudget::Resolution] {
+            assert_eq!(named(floor, Some(1)), Some(gap_of(1.0)), "1 is refused");
+            assert_eq!(named(floor, Some(2)), None, "2 is, and did not stall");
+            assert_eq!(named(floor, None), None, "no candidate is refused");
+            assert_eq!(stalls.gap(floor, Some(1), |_| false), None, "1 is proved");
+        }
+        // Three alike, the last two stalled, in either order of the brackets.
+        for stalled in [[2, 3], [3, 2]] {
+            let stalls = account(&[(1, 1, 5), (2, 1, 5), (3, 1, 5)], &stalled);
+            for stop in [pairs, work] {
+                let got = stalls.gap(stop, None, |_| true);
+                assert_eq!(got, Some(gap_of(2.0)), "{stop:?}: the first stalled");
+            }
         }
     }
 
@@ -17556,26 +18001,14 @@ mod bracket_rows {
         };
         let shared = [Shared::default()];
         let mut q = Bound {
-            sweep: &sweep,
             at_stall,
-            injective: true,
-            shared: &shared,
-            at_refusal: AtRefusal::End,
-            faces: WindowFaces(vec![x.face], vec![y.face]),
-            region: RegionMemo::at(band()),
-            one_list: false,
-            locals: LocalMemo::default(),
-            across: BTreeMap::new(),
-            cornered: 0,
-            widths: DischargeWidths::empty(),
-            lower_refusal: None,
-            at_floor: super::AtFloor::default(),
-            upper_refusal: None,
-            violation: None,
-            side_change: None,
-            within: None,
-            box_dependent: core::cell::Cell::new(None),
-            verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("no witness".to_owned()),
+            stalls: at_stall.stalls(),
+            ..Bound::of(
+                &sweep,
+                &shared,
+                WindowFaces(vec![x.face], vec![y.face]),
+                |_: Candidate<'_, '_, f64>| Err::<(), _>("no witness".to_owned()),
+            )
         };
         let mut walk = Walk {
             budgets: sweep.budgets,
@@ -17911,13 +18344,12 @@ mod bracket_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod first_finding_rows {
-    use std::collections::BTreeMap;
     use std::ops::ControlFlow;
 
     use super::{
         AtRefusal, Bound, BoundVerdict, Bucket, Budgets, Candidate, Cell, CellPair, CellReceipt,
-        ClearanceBound, DischargeWidths, EngineRefusal, LocalMemo, Offer, Open, Question, Reading,
-        Readings, RegionMemo, Shared, Side, Sweep, Task, Walk, Which, WindowFaces, Windows,
+        ClearanceBound, EngineRefusal, Offer, Open, Question, Reading, Readings, Shared, Side,
+        Sweep, Task, Walk, Which, WindowFaces, Windows,
     };
     use crate::Body;
     use geom::Surface;
@@ -18010,26 +18442,13 @@ mod first_finding_rows {
             (AtRefusal::ReadOn, ControlFlow::Continue(Bucket::Violated)),
         ] {
             let mut q = Bound {
-                sweep: &sweep,
-                at_stall: crate::clearance::AtStall::Refuses,
-                injective: true,
-                shared: &[],
                 at_refusal,
-                faces: WindowFaces::of(&w.of, &w.of),
-                region: RegionMemo::at(band()),
-                one_list: false,
-                locals: LocalMemo::default(),
-                across: BTreeMap::new(),
-                cornered: 0,
-                widths: DischargeWidths::empty(),
-                lower_refusal: None,
-                at_floor: super::AtFloor::default(),
-                upper_refusal: None,
-                violation: None,
-                side_change: None,
-                within: None,
-                box_dependent: core::cell::Cell::new(None),
-                verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
+                ..Bound::of(
+                    &sweep,
+                    &[],
+                    WindowFaces::of(&w.of, &w.of),
+                    |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
+                )
             };
             let offer = Offer {
                 x,
@@ -18057,6 +18476,89 @@ mod first_finding_rows {
         }
     }
 
+    /// **The gap named at the depth floor is the candidate's the floor
+    /// refused**, which need not be the one the walk was stopped on: the first
+    /// candidate stalled and was cut on past the floor, and a later one is
+    /// refused. Red if the later one's bracket is looked for, and the floor is
+    /// then named over the gap.
+    #[test]
+    fn a_stall_cut_past_the_floor_is_named_when_a_later_candidate_is_refused() {
+        let body = brick();
+        let w = windows(&body);
+        let (a, b) = (w.of[0].face, w.of[1].face);
+        let sweep = strict();
+        let mut q: Bound<'_, (), _> = Bound {
+            at_stall: crate::clearance::AtStall::WalksAndNames,
+            stalls: crate::clearance::AtStall::WalksAndNames.stalls(),
+            ..Bound::of(
+                &sweep,
+                &[],
+                WindowFaces::of(&w.of, &w.of),
+                |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
+            )
+        };
+        let budget = |stop| EngineRefusal::Budget { stop, a, b };
+        let gap = EngineRefusal::BandGap {
+            predicate: ClearanceBound::StrictlyPositive.predicate().erased(),
+            a,
+            b,
+            separation: (5e-9, 0.3),
+            near: None,
+        };
+        q.stalls.as_mut().unwrap().brackets.insert(1, gap.clone());
+        q.at_floor.cut_on(1, || {
+            budget(super::CellBudget::Depth { max_cell_depth: 40 })
+        });
+        let pairs = super::CellBudget::Pairs { max_cell_pairs: 8 };
+        q.keep_below(budget(pairs), Some(2), 0, |_| true);
+        assert_eq!(q.lower_refusal, Some(gap));
+    }
+
+    /// **What the last candidate took in a level is charged before the
+    /// candidates are compared.** The first takes three splits in one level,
+    /// and the second, which stalled, five in the next; the level after does
+    /// not fit. Red if the refusal is kept with the second's splits not yet
+    /// charged to it: the first has then taken most, and the budget is named.
+    #[test]
+    fn a_level_that_does_not_fit_charges_the_last_candidate_before_it_names() {
+        let body = brick();
+        let w = windows(&body);
+        let sweep = strict();
+        let (a, b) = (w.of[0].face, w.of[1].face);
+        let at_stall = crate::clearance::AtStall::WalksAndNames;
+        let mut q: Bound<'_, (), _> = Bound {
+            at_stall,
+            stalls: at_stall.stalls(),
+            ..Bound::of(
+                &sweep,
+                &[],
+                WindowFaces::of(&w.of, &w.of),
+                |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
+            )
+        };
+        let gap = EngineRefusal::BandGap {
+            predicate: ClearanceBound::StrictlyPositive.predicate().erased(),
+            a,
+            b,
+            separation: (5e-9, 0.3),
+            near: None,
+        };
+        let stalls = q.stalls.as_mut().unwrap();
+        stalls.brackets.insert(2, gap.clone());
+        let decisions = geom_core::scope::decisions();
+        // Two whole levels: the first candidate takes most of the one, the
+        // stalled one all of the other.
+        for level in [[(1, 0), (2, 3)], [(1, 3), (2, 3)]] {
+            for (k, splits) in level {
+                stalls.take_up(k, super::Spent { splits, decisions });
+            }
+            stalls.ended = true;
+        }
+        let stop = super::CellBudget::Pairs { max_cell_pairs: 8 };
+        q.keep_below(EngineRefusal::Budget { stop, a, b }, None, 8, |_| true);
+        assert_eq!(q.lower_refusal, Some(gap));
+    }
+
     /// **A pair the walk ends on for a declined witness is counted
     /// refused, once.** Two faces of a brick that share nothing, their
     /// cells' enclosures set to one point, so the interval pass classes
@@ -18080,28 +18582,12 @@ mod first_finding_rows {
         };
         let sweep = strict();
         let shared = [Shared::default()];
-        let mut q = Bound {
-            sweep: &sweep,
-            at_stall: crate::clearance::AtStall::Refuses,
-            injective: true,
-            shared: &shared,
-            at_refusal: AtRefusal::End,
-            faces: WindowFaces::of(&w.of, &w.of),
-            region: RegionMemo::at(band()),
-            one_list: false,
-            locals: LocalMemo::default(),
-            across: BTreeMap::new(),
-            cornered: 0,
-            widths: DischargeWidths::empty(),
-            lower_refusal: None,
-            at_floor: super::AtFloor::default(),
-            upper_refusal: None,
-            violation: None,
-            side_change: None,
-            within: None,
-            box_dependent: core::cell::Cell::new(None),
-            verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
-        };
+        let mut q = Bound::of(
+            &sweep,
+            &shared,
+            WindowFaces::of(&w.of, &w.of),
+            |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
+        );
         let mut walk = Walk {
             budgets: sweep.budgets,
             receipt: CellReceipt {
@@ -19766,7 +20252,7 @@ mod floor_rows {
             a: FaceKey::default(),
             b: FaceKey::default(),
         };
-        let named = |r: Option<EngineRefusal>| match r {
+        let named = |r: Option<(usize, EngineRefusal)>| match r.map(|(_, r)| r) {
             Some(EngineRefusal::Budget {
                 stop: CellBudget::Depth { max_cell_depth },
                 ..
@@ -20217,11 +20703,9 @@ mod pole_part_rows {
         (i, j): (usize, usize),
         (a, b): (Cell, Cell),
     ) -> (bool, super::CellReceipt, bool) {
-        use std::collections::BTreeMap;
-
         use super::{
-            AtRefusal, Bound, Candidate, CellReceipt, ClearanceBound, DischargeWidths, Question,
-            RegionMemo, Shared, Sweep, Walk, WindowFaces,
+            Bound, Candidate, CellReceipt, ClearanceBound, Question, Shared, Sweep, Walk,
+            WindowFaces,
         };
         let (x, y) = (&w.of[i], &w.of[j]);
         let sweep = Sweep {
@@ -20234,28 +20718,12 @@ mod pole_part_rows {
             },
         };
         let shared = [Shared::of(&x.boundary, &y.boundary, false)];
-        let mut q = Bound {
-            sweep: &sweep,
-            at_stall: crate::clearance::AtStall::Refuses,
-            injective: true,
-            shared: &shared,
-            at_refusal: AtRefusal::End,
-            faces: WindowFaces::of(&w.of, &w.of),
-            region: RegionMemo::at(band()),
-            one_list: false,
-            locals: LocalMemo::default(),
-            across: BTreeMap::new(),
-            cornered: 0,
-            widths: DischargeWidths::empty(),
-            lower_refusal: None,
-            at_floor: super::AtFloor::default(),
-            upper_refusal: None,
-            violation: None,
-            side_change: None,
-            within: None,
-            box_dependent: core::cell::Cell::new(None),
-            verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),
-        };
+        let mut q = Bound::of(
+            &sweep,
+            &shared,
+            WindowFaces::of(&w.of, &w.of),
+            |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),
+        );
         let mut walk = Walk {
             budgets: sweep.budgets,
             receipt: CellReceipt {
@@ -22022,15 +22490,13 @@ pub(crate) mod vertex_alone_rows {
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
-            AtRefusal, Bound, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
-            DischargeWidths, LocalMemo, Open, Question as _, RegionMemo, Shared, Side, Sweep, Task,
-            Walk, Which, WindowFaces,
+            Bound, Candidate, Cell, CellPair, CellReceipt, ClearanceBound, Open, Question as _,
+            Shared, Side, Sweep, Task, Walk, Which, WindowFaces,
         };
         use geom::Surface;
         use geom_core::test_support::RawEnds as _;
         use geom_core::{Interval, Real as _};
         let mid = |c: Interval| 0.5 * (c.lo() + c.hi());
-        use std::collections::BTreeMap;
 
         let (s, r) = (10.0 * Band::linear(tol()).unwrap().escalate(), 1e-2);
         let body = match crate::test_support_meeting::posed_pyramid_kept::<Interval>(
@@ -22108,31 +22574,15 @@ pub(crate) mod vertex_alone_rows {
         // offered, and the receipt.
         let ask = |a: Cell, b: Cell| {
             let offered = core::cell::Cell::new(0_usize);
-            let mut q = Bound {
-                sweep: &sweep,
-                injective: true,
-                shared: &shared,
-                at_refusal: AtRefusal::End,
-                at_stall: super::AtStall::Refuses,
-                faces: WindowFaces::of(&w.of, &w.of),
-                region: RegionMemo::at(sweep.band),
-                one_list: false,
-                locals: LocalMemo::default(),
-                across: BTreeMap::new(),
-                cornered: 0,
-                widths: DischargeWidths::empty(),
-                lower_refusal: None,
-                at_floor: super::AtFloor::default(),
-                upper_refusal: None,
-                violation: None,
-                side_change: None,
-                within: None,
-                box_dependent: core::cell::Cell::new(None),
-                verify: |_: Candidate<'_, '_, Interval>| {
+            let mut q = Bound::of(
+                &sweep,
+                &shared,
+                WindowFaces::of(&w.of, &w.of),
+                |_: Candidate<'_, '_, Interval>| {
                     offered.set(offered.get() + 1);
                     Ok::<(), String>(())
                 },
-            };
+            );
             let mut walk = Walk {
                 budgets: sweep.budgets,
                 receipt: CellReceipt {

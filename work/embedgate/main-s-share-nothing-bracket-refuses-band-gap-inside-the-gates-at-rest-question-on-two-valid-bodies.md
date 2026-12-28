@@ -30,11 +30,11 @@ is decided so" (lines 1049-1050), governs two faces that share something.
 ## What PR 9561 does
 
 It keeps each side's rule in its own questions. It does not merge the two.
-- **The policy.** `clearance::AtStall { Refuses, Walks }` sits on `Sweep`.
-  `embedded` and `embedded_asking` keep `Refuses` (main's). The new door
-  `embedded_at_rest` asks `Walks`, and the at-rest finish
-  (`validate.rs`) and the shell's cavity question (`shell.rs`'s
-  `cavity_embedded`) ask through it.
+- **The policy.** `clearance::AtStall` sits on `Sweep`.
+  `embedded` and `embedded_asking` keep `Refuses` (main's). The door
+  `embedded_at_rest`, the at-rest finish's (`validate.rs`), asks `Walks`. The
+  shell's cavity question asked through it too, and now has a policy of its
+  own (below).
 - **The distinction.** `Least::AtBand { wholly }` carries it. A bracket
   wholly in the band refuses `BandGap` under either policy.
 - **The pin.** `bracket_rows::a_stalled_bracket_refuses_or_walks_by_the_question_and_a_wholly_in_band_one_refuses`.
@@ -58,6 +58,16 @@ It keeps each side's rule in its own questions. It does not merge the two.
 - **The cost.** Under `Walks` a stalled pair costs the walk's price. That
   was the reason main's bracket refuses at the stall: the gate measured
   its notch ask at 1,669 s on the pair budget.
+
+## What the shell's cavity names
+
+`AtStall::WalksAndNames` is the cavity question's now (`embedded_cavity`). It
+walks on exactly as the at-rest gate does. Where its walk is then stopped by a
+budget, and the pair that spent that budget is one whose bracket stalled, it
+refuses `BandGap` with that bracket, as main does, and not the budget. So a
+cavity that stands off a face within the band is refused in main's words
+(`shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified`),
+after the walk's time and not at once. The at-rest gate still names the budget.
 
 ## The question
 
