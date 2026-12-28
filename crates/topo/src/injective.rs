@@ -4098,6 +4098,10 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
 /// tier 3's fact is of, and it leaves the carrier at first order by the lean in
 /// every cell, so no pair could be certified by it and each would be refused.
 /// The fact of a curved edge is then left to an arm that reads the curve.
+///
+/// It is asked of the edge's kind, since a presentation does not say which edge a
+/// side is: a plane's chart is affine, so every side of a rectangle in it is a
+/// line, and no curve is one.
 fn presented_as_itself(of: &Piece<'_>, e: EdgeKey) -> bool {
     let rim = of.boundary.index(e).and_then(|i| of.boundary.edges.get(i));
     rim.and_then(|r| r.arc.as_ref())
@@ -40499,7 +40503,8 @@ mod presentation_rows {
     /// `F` and the pair is valid, as a rod's cap beside a wider rod; on one of
     /// radius 3 the disc goes through `F` beside the vertex. With tier 3's fact of
     /// the rim, bending to either side, each pair reads in both orders as with no
-    /// fact, and neither is certified. Red if the fact is read: the bend of the
+    /// fact, in a cell of any of three sizes: no arm after this one parts it, and
+    /// it splits as a departure not read at the vertex. Red if the fact is read: the bend of the
     /// corner's leaned axis then refuses the valid pair at the vertex for good
     /// (`AgainstTheParting`), the true fact of its rim notwithstanding.
     ///
@@ -40579,31 +40584,44 @@ mod presentation_rows {
             disc.vertices.insert(vertex(2), origin());
             disc.facts = Some(Facts::default());
             let disc = (floor(), disc);
-            let read = |fact: Option<Sign>| {
+            let read = |h: f64, fact: Option<Sign>| {
                 let mut wall = wall.clone();
                 if let Some(side) = fact {
                     wall = wall.with_into_corner(vertex(1), (edge(11), face(1), side));
                 }
                 let wall = (round.clone(), wall);
                 let (x, y) = (
-                    cell_keyed(1, &wall, &local, (-0.004, 0.0), (-0.005, 0.005)),
-                    cell_keyed(2, &disc, &local, (0.995, 1.005), (-0.005, 0.005)),
+                    cell_keyed(1, &wall, &local, (-0.8 * h, 0.0), (-h, h)),
+                    cell_keyed(2, &disc, &local, (1.0 - h, 1.0 + h), (-h, h)),
                 );
                 [(&x, &y), (&y, &x)]
                     .map(|(a, b)| departure(a, b, &near, band(), true, (&none, &none)))
             };
-            let bare = read(None);
-            let certified = |o: &Outcome| matches!(o, Outcome::Certified { .. });
-            assert!(!bare.iter().any(certified), "{what}, no fact: {bare:?}");
-            for side in [Sign::Positive, Sign::Negative] {
-                let got = read(Some(side));
-                assert!(!got.iter().any(certified), "{what}, {side:?}: {got:?}");
-                let as_bare = format!("{got:?}") == format!("{bare:?}");
-                assert_eq!(
-                    as_bare,
-                    what != "a line",
-                    "{what}, {side:?}: {got:?}, and with no fact {bare:?}"
-                );
+            for h in [0.05, 0.005, 1e-3] {
+                let bare = read(h, None);
+                let unread = |o: &Outcome| {
+                    matches!(
+                        o,
+                        Outcome::Split {
+                            arm: CertificateArm::Departure,
+                            shared: SharedCell::Vertex(_),
+                            ..
+                        }
+                    )
+                };
+                assert!(bare.iter().all(unread), "{what}, no fact: {bare:?}");
+                for side in [Sign::Positive, Sign::Negative] {
+                    let got = read(h, Some(side));
+                    let refused = |o: &Outcome| {
+                        matches!(o, Outcome::Refuse(EngineRefusal::TangentContact { .. }))
+                    };
+                    let expected = if what == "a line" {
+                        got.iter().all(refused)
+                    } else {
+                        format!("{got:?}") == format!("{bare:?}")
+                    };
+                    assert!(expected, "{what}, {side:?}, {h}: {got:?}");
+                }
             }
         }
     }
