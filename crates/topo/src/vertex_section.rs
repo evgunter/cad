@@ -47,13 +47,12 @@ use geom_core::{
 
 use crate::PlaneSide;
 use crate::body::Body;
-use crate::bound_side::FaceBend;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::corner_pass::{CornerStand, sides_passed};
 use crate::entity::{FaceKey, VertexKey};
 use crate::link::Dir;
 use crate::link::arc::{End, On, Tie, Way, place_in};
-use crate::link::forms::{Parting, parting};
+use crate::link::forms::{OffPlane, off_plane};
 use crate::live::Proven;
 use crate::plane_side::{EdgeSide, EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
@@ -482,7 +481,7 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
             continue;
         }
         let (a, b) = (edges[i], edges[(i + 1) % n]);
-        let [x, y] = [a, b].map(|edge| edge.class);
+        let [x, y] = [a, b].map(EdgeSide::class);
         let holds = match (x, y) {
             _ if crate::star::apart(x.strict(), y.strict()) => true,
             (PlaneSide::On, _) | (_, PlaneSide::On) => false,
@@ -574,25 +573,22 @@ impl<T: Decide> CornerAt<'_, T> {
                     Sign::Positive | Sign::Negative => return Ok(CornerStand::Across),
                     Sign::Zero => {}
                 }
-                // The plane is the face's tangent plane, and the two part as
-                // the face bends.
-                let n = UnitVec3::along(normal);
-                let faces = [sector.bend, FaceBend::Plane];
-                let part = parting(n, faces, sector.seam, band)
+                // The plane is the face's tangent plane, and the face bends off it.
+                let bends = off_plane(UnitVec3::along(normal), sector.bend, sector.seam, band)
                     .map_err(|why| VertexRefusal::Side {
                         face,
                         diag: why.erased(),
                     })?
                     .unwrap_or_else(|| unreachable!("a read face has an implicit form"));
-                Ok(CornerStand::Along(match part {
-                    Parting::Same => PlaneSide::On,
-                    Parting::Clear(side) | Parting::Touch { side, .. } => match side {
+                Ok(CornerStand::Along(match bends {
+                    OffPlane::Same => PlaneSide::On,
+                    OffPlane::Clear(side) | OffPlane::Touch(side) => match side {
                         NonzeroSign::Positive => PlaneSide::Above,
                         NonzeroSign::Negative => PlaneSide::Below,
                     },
                     // Along each ray of the two lines inside the corner the
                     // face goes from the one side to the other.
-                    Parting::Cross { lines, .. } => {
+                    OffPlane::Cross(lines) => {
                         let whole = matches!(turn()?, CornerTurn::Whole);
                         let at = |u| Dir::at(u, geom_brep::LeverBounds::Exact(sector.seam));
                         let arc = (at(next.dir), at(own.dir), whole.then_some(Tie::FullTurn));
@@ -644,6 +640,7 @@ fn section_sine<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::bound_side::Side;
     use crate::construction::{FaceSurface, MevSite};
     use geom_core::Tol;
 
@@ -1028,15 +1025,19 @@ mod tests {
         let tips = SlitTips::of(&body);
         for sign in [1.0, -1.0] {
             let n = (x + z).normalize() * sign;
-            let class = if sign > 0.0 {
-                PlaneSide::Below
+            let (side, class) = if sign > 0.0 {
+                (Side::Below, PlaneSide::Below)
             } else {
-                PlaneSide::Above
+                (Side::Above, PlaneSide::Above)
             };
             for i in 0..2 {
                 let edge = |k: usize| {
-                    let along = orbit.edges[k % 2].dir.get().dot(z).abs() < 0.5;
-                    EdgeSide { class, along }
+                    let round = orbit.edges[k % 2].dir.get().dot(z).abs() < 0.5;
+                    if round {
+                        EdgeSide::Held(class)
+                    } else {
+                        EdgeSide::Off(side)
+                    }
                 };
                 let edges = [edge(i), edge(i + 1)];
                 let corner = CornerAt {
@@ -1050,7 +1051,11 @@ mod tests {
                 // The face runs counterclockwise from the next edge to the
                 // corner's own, so from the round edge to the one down it is
                 // three quarters.
-                assert_eq!(over, edges[1].along, "corner {i}, {sign}");
+                assert_eq!(
+                    over,
+                    matches!(edges[1], EdgeSide::Held(_)),
+                    "corner {i}, {sign}"
+                );
             }
         }
     }

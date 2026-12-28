@@ -6186,7 +6186,7 @@ mod tests {
                         b,
                     )
                     .unwrap()
-                    .class;
+                    .class();
                     let dir = edge.dir.get();
                     let boolean = pierce_side(
                         dir,

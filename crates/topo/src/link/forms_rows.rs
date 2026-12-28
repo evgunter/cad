@@ -1,6 +1,6 @@
-//! **Two surfaces' parting at a shared tangent plane, against the surfaces
-//! themselves**: each is sampled on a small circle round the point, by its own
-//! equation and not by its bend.
+//! **How a surface stands off its tangent plane, against the surface itself**: it
+//! is sampled on a small circle round the point, by its own equation and not by
+//! its bend.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{PI, TAU};
@@ -11,7 +11,7 @@ use geom_core::lift::Embed;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Lever, NonzeroSign, Point3, Real, Tol, UnitVec3, Vec3};
 
-use super::forms::{Parting, parting};
+use super::forms::{OffPlane, off_plane};
 use crate::bound_side::FaceBend;
 
 fn band() -> Band {
@@ -168,88 +168,59 @@ fn apart(a: f64, b: f64) -> f64 {
     d.min(PI - d)
 }
 
-/// **Every answer is what the two surfaces do on a small circle round the
-/// point**: one over the other all round, on one side but along a line, or over
-/// and under in turn, changing at the lines named. Drawn pairs in tilted planes,
-/// and pairs posed to touch along a line. Red where an axis of the form is taken
-/// for the other or a zero direction is off.
+/// **Every answer is what the surface does on a small circle round the point**:
+/// on one side all round, on one side but along a line, or over and under in turn,
+/// changing at the lines named. Drawn surfaces in tilted planes. Red where an axis
+/// of the form is taken for the other or a zero direction is off.
 #[test]
-fn a_parting_is_what_the_two_surfaces_do_round_the_point() {
+fn a_face_stands_off_its_plane_as_it_does_round_the_point() {
     let mut next = draws();
     let mut seen = [0_u32; 4];
     for draw in 0..600 {
         let (p, plane) = place(&mut next);
-        let (a, b) = match draw % 6 {
-            // One axis: they touch along it, or are one.
-            0 => {
-                let (angle, r) = (PI * next(), 0.6 + next());
-                (
-                    Shape::Rod(angle, r),
-                    Shape::Rod(angle, if next() < 0.3 { r } else { -0.7 }),
-                )
-            }
-            1 => (
-                Shape::Rod(PI * next(), if next() < 0.5 { 1.1 } else { -1.3 }),
-                Shape::Plane,
-            ),
-            _ => (shape(&mut next), shape(&mut next)),
-        };
+        let a = shape(&mut next);
         let n = UnitVec3::along(plane[2]);
-        let bend = |s: Shape| FaceBend::at(&s.surface(p, plane), FaceSense::ALONG, p);
-        let read = parting(n, [bend(a), bend(b)], unit(), band())
-            .expect("no drawn extreme is in the band")
-            .expect("both are certified");
-        // The other way round, and off the opposite normal, the sides turn over.
-        let back = parting(n, [bend(b), bend(a)], unit(), band())
-            .unwrap()
-            .unwrap();
-        let below = UnitVec3::along(-plane[2]);
-        let flipped = parting(below, [bend(a), bend(b)], unit(), band())
-            .unwrap()
-            .unwrap();
-        for other in [back, flipped] {
-            match (read, other) {
-                (Parting::Same, Parting::Same) => {}
-                (Parting::Clear(x), Parting::Clear(y)) => assert_ne!(x, y, "{draw}"),
-                (Parting::Touch { side: x, line: l }, Parting::Touch { side: y, line: m }) => {
-                    assert_ne!(x, y, "{draw}");
-                    assert!(apart(bearing(l, plane), bearing(m, plane)) < 1e-6, "{draw}");
-                }
-                (Parting::Cross { over: x, .. }, Parting::Cross { over: y, .. }) => {
-                    let quarter = apart(bearing(x, plane), bearing(y, plane));
-                    assert!((quarter - 0.5 * PI).abs() < 1e-6, "{draw}: {quarter}");
-                }
-                (x, y) => panic!("{draw}: {x:?} and {y:?}"),
+        let bend = |sense| FaceBend::at(&a.surface(p, plane), sense, p);
+        let read = |n, sense| {
+            off_plane(n, bend(sense), unit(), band())
+                .expect("no drawn extreme is in the band")
+                .expect("it is certified")
+        };
+        let got = read(n, FaceSense::ALONG);
+        // Off the opposite normal the sides turn over.
+        match (got, read(UnitVec3::along(-plane[2]), FaceSense::ALONG)) {
+            (OffPlane::Same, OffPlane::Same) | (OffPlane::Cross(_), OffPlane::Cross(_)) => {}
+            (OffPlane::Clear(x), OffPlane::Clear(y)) | (OffPlane::Touch(x), OffPlane::Touch(y)) => {
+                assert_ne!(x, y, "{draw}");
             }
+            (x, y) => panic!("{draw}: {x:?} and {y:?}"),
         }
         // A face's sense turns its outward normal and not its carrier's bend.
-        let against = |s: Shape| FaceBend::at(&s.surface(p, plane), FaceSense::AGAINST, p);
-        let turned = parting(n, [against(a), against(b)], unit(), band())
-            .unwrap()
-            .unwrap();
+        let against = read(n, FaceSense::AGAINST);
         assert_eq!(
-            format!("{turned:?}"),
-            format!("{read:?}"),
+            format!("{against:?}"),
+            format!("{got:?}"),
             "{draw}: by either sense"
         );
         let s = 1e-3;
-        let over = |t: f64| {
-            let (x, y) = (s * t.cos(), s * t.sin());
-            (a.height(x, y) - b.height(x, y)) / (0.5 * s * s)
-        };
+        let over = |t: f64| a.height(s * t.cos(), s * t.sin()) / (0.5 * s * s);
         let ring: Vec<(f64, f64)> = (0..720)
             .map(|i| TAU * (f64::from(i) + 0.5) / 720.0)
             .map(|t| (t, over(t)))
             .collect();
-        let label = format!("{draw}: {a:?} over {b:?}");
+        let label = format!("{draw}: {a:?}");
         // What a third-order term and the solve leave of a zero.
         let slack = 2e-2;
-        match read {
-            Parting::Same => {
+        let ruling = match a {
+            Shape::Rod(angle, _) => angle,
+            _ => 0.0,
+        };
+        match got {
+            OffPlane::Same => {
                 seen[0] += 1;
                 assert!(ring.iter().all(|r| r.1.abs() < slack), "{label}: one");
             }
-            Parting::Clear(side) => {
+            OffPlane::Clear(side) => {
                 seen[1] += 1;
                 let up = side == NonzeroSign::Positive;
                 assert!(
@@ -257,169 +228,125 @@ fn a_parting_is_what_the_two_surfaces_do_round_the_point() {
                     "{label}: {side:?} all round"
                 );
             }
-            Parting::Touch { line, side } => {
+            OffPlane::Touch(side) => {
                 seen[2] += 1;
-                let at = bearing(line, plane);
-                assert!(
-                    over(at).abs() < slack && over(at + PI).abs() < slack,
-                    "{label}: along"
-                );
+                assert!(matches!(a, Shape::Rod(..)), "{label}");
+                assert!(over(ruling).abs() < slack, "{label}: along its ruling");
                 let up = side == NonzeroSign::Positive;
-                for (t, h) in &ring {
-                    let clear = apart(*t, at) > 0.3;
-                    assert!(
-                        !clear || (*h > 0.0) == up,
-                        "{label}: {side:?} beside, at {t}: {h}"
-                    );
+                let clear = ring.iter().filter(|r| apart(r.0, ruling) > 0.3);
+                for (t, h) in clear {
+                    assert_eq!(*h > 0.0, up, "{label}: {side:?} beside, at {t}: {h}");
                 }
             }
-            Parting::Cross { lines, over: top } => {
+            OffPlane::Cross(lines) => {
                 seen[3] += 1;
-                let lines = lines.map(|line| bearing(line, plane));
                 let changes: Vec<f64> = (0..ring.len())
                     .map(|i| (ring[i], ring[(i + 1) % ring.len()]))
                     .filter(|(x, y)| (x.1 > 0.0) != (y.1 > 0.0))
                     .map(|(x, _)| x.0)
                     .collect();
                 assert_eq!(changes.len(), 4, "{label}: {changes:?}");
-                for at in lines {
+                for at in lines.map(|line| bearing(line, plane)) {
                     let met = changes.iter().filter(|t| apart(**t, at) < 2e-2).count();
                     assert!(met >= 2, "{label}: {at} against {changes:?}");
                 }
-                assert!(over(bearing(top, plane)) > 0.0, "{label}: over");
             }
         }
     }
-    eprintln!("same, clear, touch, cross: {seen:?}");
     assert!(
         seen.iter().all(|n| *n > 10),
         "every answer is drawn: {seen:?}"
     );
 }
 
-/// **A box reads what its members read**: the same pairs at zero width answer
+/// **A box reads what its members read**: the same surfaces at zero width answer
 /// alike and leave one record, and the named lines hold the members'. The form's
 /// axes are picked off the middles, and either pick is the one line.
 #[test]
-fn a_thin_box_reads_a_parting_as_its_point_does() {
+fn a_thin_box_stands_off_its_plane_as_its_point_does() {
     let mut next = draws();
-    let kind = |of: usize| ["same", "clear", "touch", "cross"][of];
     for draw in 0..200 {
         let (p, plane) = place(&mut next);
-        let (a, b) = if draw % 3 == 0 {
-            (Shape::Rod(PI * next(), 0.6 + next()), Shape::Plane)
-        } else {
-            (shape(&mut next), shape(&mut next))
-        };
-        let point = {
-            let n = UnitVec3::along(plane[2]);
-            let bend = |s: Shape| FaceBend::at(&s.surface(p, plane), FaceSense::ALONG, p);
-            geom_core::k_stats::detached(|| parting(n, [bend(a), bend(b)], unit(), band()))
-        };
-        let thin = {
-            let k = Interval::from_f64;
-            let n = UnitVec3::along(plane[2].map(k));
-            let at = Point3::new(k(p.x), k(p.y), k(p.z));
-            let bend = |s: Shape| {
-                FaceBend::at(&s.surface(p, plane).fixture_at(Embed), FaceSense::ALONG, at)
-            };
-            let reach = geom_core::test_support::fixture_lever(k(1.0));
-            geom_core::k_stats::detached(|| parting(n, [bend(a), bend(b)], reach, band()))
-        };
-        let label = format!("{draw}: {a:?} over {b:?}");
-        let named = [point.0.unwrap().unwrap()].map(|x| match x {
-            Parting::Same => (0, vec![]),
-            Parting::Clear(_) => (1, vec![]),
-            Parting::Touch { line, .. } => (2, vec![line]),
-            Parting::Cross { lines, .. } => (3, lines.to_vec()),
+        let a = shape(&mut next);
+        let (point, at_point) = geom_core::k_stats::detached(|| {
+            let bend = FaceBend::at(&a.surface(p, plane), FaceSense::ALONG, p);
+            off_plane(UnitVec3::along(plane[2]), bend, unit(), band())
         });
-        let (of, lines) = match thin.0.unwrap().unwrap() {
-            Parting::Same => (0, vec![]),
-            Parting::Clear(_) => (1, vec![]),
-            Parting::Touch { line, .. } => (2, vec![line]),
-            Parting::Cross { lines, .. } => (3, lines.to_vec()),
-        };
-        let (want, at) = &named[0];
-        assert_eq!(kind(of), kind(*want), "{label}");
+        let (thin, over) = geom_core::k_stats::detached(|| {
+            let k = Interval::from_f64;
+            let at = Point3::new(k(p.x), k(p.y), k(p.z));
+            let surface = a.surface(p, plane).fixture_at(Embed);
+            let bend = FaceBend::at(&surface, FaceSense::ALONG, at);
+            let reach = geom_core::test_support::fixture_lever(k(1.0));
+            off_plane(UnitVec3::along(plane[2].map(k)), bend, reach, band())
+        });
+        let label = format!("{draw}: {a:?}");
+        match (point.unwrap().unwrap(), thin.unwrap().unwrap()) {
+            (OffPlane::Same, OffPlane::Same) => {}
+            (OffPlane::Clear(x), OffPlane::Clear(y)) | (OffPlane::Touch(x), OffPlane::Touch(y)) => {
+                assert_eq!(x, y, "{label}");
+            }
+            (OffPlane::Cross(member), OffPlane::Cross(boxed)) => {
+                for (m, line) in member.iter().zip(boxed) {
+                    let off = line.get().cross(m.get().map(Interval::from_f64)).norm();
+                    assert!(off.hi() < 1e-6, "{label}: a line {off:?} off");
+                }
+            }
+            (x, y) => panic!("{label}: {x:?} and {y:?}"),
+        }
         assert_eq!(
-            point.1.recorded().verdicts,
-            thin.1.recorded().verdicts,
+            at_point.recorded().verdicts,
+            over.recorded().verdicts,
             "{label}"
         );
-        for (boxed, member) in lines.iter().zip(at) {
-            let m = member.get().map(Interval::from_f64);
-            let off = boxed.get().cross(m).norm();
-            assert!(off.hi() < 1e-6, "{label}: a line {off:?} off");
-        }
     }
 }
 
-/// **What is zero by form is zero over a box of any width**: a rod in a plane,
-/// and one along a wider rod, the whole turned by the box's variable and the
-/// rod's radius moved by it. The box and three members touch along the ruling
-/// on one record. Red where the lesser extreme is a difference of two lengths:
-/// it is then as wide as the box, and open.
+/// **What is zero by form is zero over a box of any width**: a rod in a plane, the
+/// whole turned by the box's variable and the rod's radius moved by it. The box and
+/// three members touch along the ruling on one record. Red where the lesser extreme
+/// is a difference of two lengths: it is then as wide as the box, and open.
 #[test]
 fn a_rods_ruling_stays_a_line_of_contact_over_a_box() {
     use geom_core::{Decide, ParamSymbol, Sym, SymBudget};
-    /// A rod touching a plane, or a wider rod along it, both turned by `by`.
-    fn touch<T: Decide>(by: T, wider: bool) -> (Parting<T>, geom_core::k_stats::Recorded) {
+    fn touch<T: Decide>(by: T) -> (OffPlane<T>, geom_core::k_stats::Recorded) {
         let (k, tol) = (T::from_f64, Tol::witness());
         let (sin, cos) = (k(0.4) + by).sin_cos();
         let (t, n) = (Vec3::new(cos, k(0.0), -sin), Vec3::new(sin, k(0.0), cos));
         let axis = t * k(0.6) + Vec3::unit_y() * k(0.8);
         let p = Point3::new(k(0.3), k(-0.2), k(0.7));
-        let rod = |r: T| Surface::Cylinder {
+        let r = k(1.2) + by;
+        let rod = Surface::Cylinder {
             frame: Frame::new(p + n * r, axis, n),
             radius: Radius::fixture(r, tol),
         };
-        let other = if wider {
-            rod(k(2.5))
-        } else {
-            Surface::Plane {
-                frame: Frame::new(p, n, t),
-            }
-        };
-        let bend = |s: &Surface<T>| FaceBend::at(s, FaceSense::ALONG, p);
-        let faces = [bend(&rod(k(1.2) + by)), bend(&other)];
+        let bend = FaceBend::at(&rod, FaceSense::ALONG, p);
         let reach = geom_core::test_support::fixture_lever(k(1.0));
         let (read, rec) =
-            geom_core::k_stats::detached(|| parting(UnitVec3::along(n), faces, reach, band()));
+            geom_core::k_stats::detached(|| off_plane(UnitVec3::along(n), bend, reach, band()));
         (
             read.expect("decided").expect("certified"),
             rec.recorded().clone(),
         )
     }
-    for wider in [false, true] {
-        for half in [1e-9, 1e-6, 1e-4, 1e-2, 5e-2] {
-            let budget = SymBudget {
-                max_terms: 4096,
-                max_degree: 64,
-            };
-            let (boxed, _) = geom_core::sym::with_session(budget, || {
-                let by = ParamSymbol::new(test_utils::symbol_id("by"));
-                let by = Sym::param_over(by, Interval::from_bounds(-half, half), -half, half);
-                let (read, rec) = touch(by, wider);
-                (
-                    matches!(
-                        read,
-                        Parting::Touch {
-                            side: NonzeroSign::Positive,
-                            ..
-                        }
-                    ),
-                    rec,
-                )
-            });
-            let label = format!("half {half:e}, beside a wider rod {wider}");
-            assert!(boxed.0, "{label}: they touch");
-            for member in [-half, 0.3 * half, half] {
-                let (read, rec) = touch(member, wider);
-                assert!(matches!(read, Parting::Touch { .. }), "{label}: {member:e}");
-                assert_eq!(rec.verdicts, boxed.1.verdicts, "{label}: {member:e}");
-                assert_eq!(rec.escalations.len(), 0, "{label}: {member:e}");
-            }
-            assert_eq!(boxed.1.escalations.len(), 0, "{label}");
+    for half in [1e-9, 1e-6, 1e-4, 1e-2, 5e-2] {
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let ((touches, over), _) = geom_core::sym::with_session(budget, || {
+            let by = ParamSymbol::new(test_utils::symbol_id("by"));
+            let by = Sym::param_over(by, Interval::from_bounds(-half, half), -half, half);
+            let (read, rec) = touch(by);
+            (matches!(read, OffPlane::Touch(NonzeroSign::Positive)), rec)
+        });
+        assert!(touches, "{half:e}: they touch");
+        assert_eq!(over.escalations.len(), 0, "{half:e}");
+        for member in [-half, 0.3 * half, half] {
+            let (read, rec) = touch(member);
+            assert!(matches!(read, OffPlane::Touch(_)), "{half:e}: {member:e}");
+            assert_eq!(rec.verdicts, over.verdicts, "{half:e}: {member:e}");
+            assert_eq!(rec.escalations.len(), 0, "{half:e}: {member:e}");
         }
     }
 }

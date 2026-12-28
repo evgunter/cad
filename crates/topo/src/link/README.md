@@ -177,33 +177,35 @@ its faces' normals all out of it (a *thorn* of material) or all into it
 **Sheets along the ray** become half-lines and lines. Where no two meet
 but at a point that they share, they bound the material as edges do.
 
-## Two faces with one tangent plane (`forms::parting`)
+## A face and its tangent plane (`forms::off_plane`)
 
 Near `p` a face is the graph, over its tangent plane, of half its second
-form. Two faces that share the plane stand apart by `q(d)·s²/2` along the
-shared normal, out along the unit tangent `d`, with `q` the difference of the
-two second forms. The signs of `q`'s greatest and least value say how:
+form. It stands off the plane by `q(d)·s²/2` along the normal, out along the
+unit tangent `d`, with `q` the form. The signs of `q`'s greatest and least
+value say how:
 
-| Greatest, least | The two faces |
+| Greatest, least | The face |
 |---|---|
-| Of one sign | One over the other all round, meeting at `p` alone |
-| One of them zero | Touch along a line, and part to one side of it |
-| Of opposite signs | Cross, along the two lines on which `q` vanishes |
-| Both zero | One to second order, which does not say that they are one |
+| Of one sign | On one side all round, meeting the plane at `p` alone |
+| One of them zero | Touches along a line, and stands to one side of it |
+| Of opposite signs | Goes through, along the two lines on which `q` vanishes |
+| Both zero | The plane, to second order |
 
 Only the two values are decided. Neither hangs on the axes that the plane is
 given.
 
 **A zero by form stays one over a box.** The value farther from zero is half
 `q`'s trace and half its spread together, which cancel nothing. The other is
-`q`'s determinant over it. The determinant is expanded over the two faces with
-each bend outside its own products, so a rod's straight ruling makes it zero
-whatever the rod's radius is. As a difference of the trace and the spread it
-would be as wide as the box.
+`q`'s determinant over it, with the bend outside its products, so a rod's
+straight ruling makes it zero whatever the rod's radius is. As a difference of
+the trace and the spread it would be as wide as the box.
 
 A vertex's section on a plane reads it (`vertex_section`), of a wall that the
-plane is tangent to there. *Not yet*: the pierce and two vertices
-[take it next](../../../../work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md).
+plane is tangent to there. *Not yet*: two walls that share a tangent plane, which
+the pierce and two vertices
+[ask](../../../../work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md).
+The reading is not this one with two forms in it: a determinant of their
+difference loses its digits where the two bend nearly alike.
 
 ## Lenses and lunes: two sheets over one wedge (`second_order::lenses`)
 

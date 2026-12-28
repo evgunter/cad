@@ -35,6 +35,14 @@ impl geom_core::k_stats::Answer for PlaneSide {
 }
 
 impl PlaneSide {
+    /// The side of the plane that a bound leaves to.
+    const fn of_side(side: Side) -> Self {
+        match side {
+            Side::Below => Self::Below,
+            Side::Above => Self::Above,
+        }
+    }
+
     /// The side a decided offset's sign names: the one reading of a
     /// sign as a side of a plane.
     #[must_use]
@@ -78,13 +86,26 @@ impl PlaneSide {
     }
 }
 
-/// An edge's side of the plane at the vertex.
+/// **An edge's side of the plane at the vertex, read over the edge's own
+/// length.** How its line stands farther out is another question, which the
+/// corner beside it asks at its face's reach ([`crate::corner_pass`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct EdgeSide {
-    /// The side it leaves to, by its bend where it leaves along the plane.
-    pub class: PlaneSide,
-    /// Whether it leaves along the plane, its tangent in it.
-    pub along: bool,
+pub(crate) enum EdgeSide {
+    /// It leaves to this side: a line's far end is there, or a curve's tangent.
+    Off(Side),
+    /// It is held in the plane to first order as far as it runs, and bends to
+    /// this side of it, or stays. A short edge is held at any bearing.
+    Held(PlaneSide),
+}
+
+impl EdgeSide {
+    /// The side it leaves to, by its bend where it is held.
+    pub(crate) fn class(self) -> PlaneSide {
+        match self {
+            Self::Off(side) => PlaneSide::of_side(side),
+            Self::Held(class) => class,
+        }
+    }
 }
 
 /// Why [`bound_side`] read no side: the far vertex's (`far`'s), or an
@@ -113,7 +134,7 @@ pub(crate) enum EntryFault<E> {
 ///   edge that rides the plane, or whose descent reads nothing past its
 ///   tie, reads On.
 ///
-/// Whether it leaves along the plane is told beside its side.
+/// An edge held in the plane is told apart from one off it ([`EdgeSide`]).
 pub(crate) fn bound_side<T: Decide, E>(
     body: &Body<T>,
     bound: &Bound<T>,
@@ -123,17 +144,16 @@ pub(crate) fn bound_side<T: Decide, E>(
 ) -> Result<EdgeSide, EntryFault<E>> {
     if let BoundSupport::Chord { .. } = bound.support() {
         return far(body.proven_half_edge_end(bound.he))
-            .map(|class| EdgeSide {
-                class,
-                along: class == PlaneSide::On,
+            .map(|class| match class {
+                PlaneSide::Below => EdgeSide::Off(Side::Below),
+                PlaneSide::Above => EdgeSide::Off(Side::Above),
+                PlaneSide::On => EdgeSide::Held(PlaneSide::On),
             })
             .map_err(EntryFault::Far);
     }
     match crate::bound_side::read_plane_side(bound.dir.get(), bound.support(), reference, band) {
-        Ok(read) => Ok(EdgeSide {
-            class: side_of(read),
-            along: matches!(read, BoundSide::Tied(_)),
-        }),
+        Ok(BoundSide::Off(side)) => Ok(EdgeSide::Off(side)),
+        Ok(tied @ BoundSide::Tied(_)) => Ok(EdgeSide::Held(side_of(tied))),
         Err(fault) => Err(EntryFault::Undecided(fault.diag())),
     }
 }
@@ -141,10 +161,7 @@ pub(crate) fn bound_side<T: Decide, E>(
 /// The side of the plane that a bound's reading says.
 pub(crate) fn side_of(read: BoundSide) -> PlaneSide {
     match read {
-        BoundSide::Off(side) | BoundSide::Tied(Descent::Leaves(side)) => match side {
-            Side::Below => PlaneSide::Below,
-            Side::Above => PlaneSide::Above,
-        },
+        BoundSide::Off(side) | BoundSide::Tied(Descent::Leaves(side)) => PlaneSide::of_side(side),
         BoundSide::Tied(Descent::Rides | Descent::Unresolved(_)) => PlaneSide::On,
     }
 }

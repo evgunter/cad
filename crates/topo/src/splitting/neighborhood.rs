@@ -294,20 +294,20 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
     let rulings = (0..n)
         .map(|k| extremal_rulings(&star, k, corner(k), plane, tips, band))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut classes: Vec<PlaneSide> = edges.iter().map(|edge| edge.class).collect();
+    let mut classes: Vec<PlaneSide> = edges.iter().map(|edge| edge.class()).collect();
     let readings = rules::apply_rule_a(body, plane, &star, &rulings, &mut classes, band)?;
     let (mut entries, mut all) = (Vec::with_capacity(n), Vec::with_capacity(n));
     let mut in_plane = Vec::with_capacity(n);
     for k in 0..n {
         entries.push(Entry::Edge(k));
         all.push(classes[k]);
-        in_plane.push(edges[k].class == PlaneSide::On);
+        in_plane.push(edges[k].class() == PlaneSide::On);
         let inside = match star.sectors[k].at {
             StarFace::Tangent(_) => {
                 corner_passes(&star, (k, corner(k)), plane, &readings[k], tips, band)?
             }
             StarFace::Apex(_) => left_between(
-                corner(k).map(|edge| edge.class),
+                corner(k).map(EdgeSide::class),
                 rulings[k]
                     .iter()
                     .map(|&(_, side)| side)
@@ -346,7 +346,7 @@ fn extremal_rulings<T: Decide>(
     let StarFace::Apex(apex) = sector.at else {
         return Ok(Vec::new());
     };
-    if crate::star::apart(own.class.strict(), next.class.strict()) {
+    if crate::star::apart(own.class().strict(), next.class().strict()) {
         return Ok(Vec::new());
     }
     let refused = |fault| StarFault::Shape(sector.face, fault).split_refusal(star.vertex, band);
@@ -489,7 +489,7 @@ mod tests {
             let readings =
                 rules::apply_rule_a(&body, &plane, &star, &rulings, &mut classes, band).unwrap();
             let passes = |class| {
-                let edges = [EdgeSide { class, along: true }; 2];
+                let edges = [EdgeSide::Held(class); 2];
                 corner_passes(
                     &star,
                     (k, edges),
