@@ -35,7 +35,7 @@ use crate::dihedral_side::WedgeChartRead;
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
-use geom_core::k_stats::{Role, recorded_as};
+use geom_core::k_stats::{AttemptEnd, Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Held, Margin, Real};
 
@@ -1531,31 +1531,34 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// not carried is halved, as [`Self::covers`]' is.
     ///
     /// `false` says nothing: the normals oppose, or are not read to agree.
+    ///
+    /// It is one question, and every reading of it, a span whole and in its
+    /// halves, goes through the reader door ([`runs_on_in_turn`]): the record
+    /// holds the answer once, or one escalation where a margin that was not
+    /// decided positive kept it from answering.
     #[must_use]
     pub fn runs_on(&self, reach: crate::ReachBounds<'_, T>, band: Band) -> bool {
-        let arm = reach.below();
-        if let Some(agree) = crate::contact::normals_agree(
-            [self.plus, self.minus],
-            self.carrier,
-            self.span,
-            arm,
-            band,
-        ) {
+        runs_on_in_turn([()], |()| self.run_on_read(reach.below(), band)).is_ok()
+    }
+
+    /// [`Self::runs_on`]'s reading, inside its door.
+    fn run_on_read(&self, arm: geom_core::Lever<T>, band: Band) -> Result<(), AttemptEnd> {
+        let faces = [self.plus, self.minus];
+        if let Some(agree) =
+            crate::contact::normals_agree(faces, self.carrier, self.span, arm, band)
+        {
             return agree;
         }
         let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
-        self.spans().iter().all(|span| {
-            let reads =
-                [0, 1].map(|k| span.read[k].map(|_| self.agreement_at(&span.ends[k], arm, band)));
+        self.spans().iter().try_for_each(|span| {
             // A station that does not read is no span's to carry.
-            !reads.iter().any(|read| matches!(read, Some(None)))
-                && self.agrees_over(
-                    span.ends,
-                    reads.map(Option::flatten),
-                    0,
-                    &mut budget,
-                    (arm, band),
-                )
+            let read = |k: usize| {
+                span.read[k]
+                    .map(|_| self.agreement_at(&span.ends[k], arm, band))
+                    .transpose()
+            };
+            let reads = [read(0)?, read(1)?];
+            self.agrees_over(span.ends, reads, 0, &mut budget, (arm, band))
         })
     }
 
@@ -1590,31 +1593,35 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 
     /// The least product of the faces' unit outward normals at `station`
-    /// over the pairs read there, where every pair's is decided positive.
+    /// over the pairs read there, each pair's decided positive.
     fn agreement_at(
         &self,
         station: &Station<T>,
         arm: geom_core::Lever<T>,
         band: Band,
-    ) -> Option<T> {
+    ) -> Result<T, AttemptEnd> {
         let p = station.point();
-        self.faces_at(station, arm.length(), band)
-            .ok()?
-            .into_iter()
-            .map(|[f1, f2]| {
-                let outward = |jet: &FaceJet<'_, T>, sense| {
-                    crate::OutwardNormal::from_chart(jet.normal(p).normalize(), sense).vec()
-                };
-                let cosine = outward(&f1, self.plus.sense).dot(outward(&f2, self.minus.sense));
-                agreed(Held::read(cosine), arm, band).then_some(cosine)
-            })
-            .reduce(|a, b| a.zip(b).map(|(a, b)| a.min(b)))
-            .flatten()
+        let pairs = self
+            .faces_at(station, arm.length(), band)
+            .map_err(|stop| match stop {
+                StationStop::Normal(diag) => diag.into(),
+                StationStop::Image => AttemptEnd::Unsettled,
+            })?;
+        let mut least = None;
+        for [f1, f2] in pairs {
+            let outward = |jet: &FaceJet<'_, T>, sense| {
+                crate::OutwardNormal::from_chart(jet.normal(p).normalize(), sense).vec()
+            };
+            let cosine = outward(&f1, self.plus.sense).dot(outward(&f2, self.minus.sense));
+            agreed(Held::read(cosine), arm, band)?;
+            least = Some(least.map_or(cosine, |least: T| least.min(cosine)));
+        }
+        least.ok_or(AttemptEnd::Unsettled)
     }
 
     /// [`Self::runs_on`] over one span `ends`, its ends read `reads` (an
-    /// edge's own end unread), halved at most `SPAN_HALVINGS − depth`
-    /// times more.
+    /// edge's own end unread): carried whole from an end, or halved, at most
+    /// `SPAN_HALVINGS − depth` times more.
     fn agrees_over(
         &self,
         ends: [Station<T>; 2],
@@ -1622,7 +1629,13 @@ impl<T: Decide> WedgeWalk<'_, T> {
         depth: usize,
         budget: &mut Counter,
         (arm, band): (geom_core::Lever<T>, Band),
-    ) -> bool {
+    ) -> Result<(), AttemptEnd> {
+        #[derive(Clone, Copy)]
+        enum Read<T> {
+            /// Whole, from an end's product, the turn read at a resolution.
+            Whole(T, crate::CellResolution),
+            Halves,
+        }
         let [a, b] = ends;
         let (ta, tb) = (a.param(), b.param());
         let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
@@ -1630,42 +1643,73 @@ impl<T: Decide> WedgeWalk<'_, T> {
             ends,
             read: [None, None],
         };
-        let carried = reads.into_iter().flatten().any(|cosine| {
-            crate::CellResolution::LADDER.into_iter().any(|resolution| {
-                self.span_turn(&span, (resolution, length), band)
-                    .is_some_and(|turn| agreed(Held::read(cosine) - turn, arm, band))
-            })
+        let whole = reads.into_iter().flatten().flat_map(|cosine| {
+            crate::CellResolution::LADDER
+                .into_iter()
+                .map(move |resolution| Read::Whole(cosine, resolution))
         });
-        if carried {
-            return true;
-        }
-        if depth >= Allowed::fixed(SPAN_HALVINGS).limit() || !budget.admits(1) {
-            return false;
-        }
-        budget.spend(1);
-        let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
-        let Some(read) = self.agreement_at(&middle, arm, band) else {
-            return false;
-        };
-        [
-            ([a, middle], [reads[0], Some(read)]),
-            ([middle, b], [Some(read), reads[1]]),
-        ]
-        .into_iter()
-        .all(|(ends, reads)| self.agrees_over(ends, reads, depth + 1, budget, (arm, band)))
+        runs_on_in_turn(whole.chain([Read::Halves]), |read| match read {
+            Read::Whole(cosine, resolution) => {
+                let turn = self
+                    .span_turn(&span, (resolution, length), band)
+                    .ok_or(AttemptEnd::Unsettled)?;
+                agreed(Held::read(cosine) - turn, arm, band)
+            }
+            Read::Halves => {
+                if depth >= Allowed::fixed(SPAN_HALVINGS).limit() || !budget.admits(1) {
+                    return Err(AttemptEnd::Unsettled);
+                }
+                budget.spend(1);
+                let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
+                let read = self.agreement_at(&middle, arm, band)?;
+                [
+                    ([a, middle], [reads[0], Some(read)]),
+                    ([middle, b], [Some(read), reads[1]]),
+                ]
+                .into_iter()
+                .try_for_each(|(ends, reads)| {
+                    self.agrees_over(ends, reads, depth + 1, budget, (arm, band))
+                })
+            }
+        })
     }
+}
+
+/// **[`WedgeWalk::runs_on`]'s question, or its part over one piece of the
+/// edge, asked of `attempts` in turn** ([`geom_core::k_stats::read_in_turn`]):
+/// the first that shows the normals to agree answers, and none that ended
+/// before it stays on the record. An error is the part's ending in the
+/// attempt around it. It claims nothing read, and that hides nothing: the
+/// escalation that the door records for a part on a margin, and that one did
+/// not settle, stand in the frame of the attempt around it, which ends on
+/// them.
+pub(crate) fn runs_on_in_turn<I>(
+    attempts: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<(), AttemptEnd>,
+) -> Result<(), AttemptEnd> {
+    let Ok(answer) = geom_core::k_stats::read_in_turn(WedgeRead::RunsOn, attempts, |attempt| {
+        Ok::<_, core::convert::Infallible>(match read(attempt) {
+            Ok(()) => Ok(geom_core::Sign::Positive),
+            Err(ending) => Err(geom_core::k_stats::Ended { ending, report: () }),
+        })
+    });
+    answer.map(|_| ()).map_err(|_| AttemptEnd::Unread)
 }
 
 /// Whether a product of two outward normals ([`WedgeWalk::runs_on`]) is
 /// decided positive over `arm`. Less a turn, it is what the product keeps
 /// at least.
-fn agreed<T: Decide>(cosine: Held<T>, arm: geom_core::Lever<T>, band: Band) -> bool {
-    crate::dihedral::decide_positive(
+fn agreed<T: Decide>(
+    cosine: Held<T>,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(), AttemptEnd> {
+    let least = Margin::held_levered(cosine, arm.held_read()).lower_bound();
+    Ok(crate::dihedral::decide_positive(
         WedgeRead::RunsOn,
-        Margin::held_levered(cosine, arm.held_read()).lower_bound(),
+        least,
         band,
-    )
-    .is_ok()
+    )?)
 }
 
 #[cfg(test)]
@@ -2568,6 +2612,44 @@ mod tests {
         let round = tube(0.5, 3.0 * band().zero());
         assert!(runs(&floor, &round, false), "a plane onto a cylinder");
         assert!(!runs(&floor, &round, true), "a plane over a cylinder");
+    }
+
+    /// **Whether the faces run on is one question on the record**: two walls
+    /// round enough across a long edge are read to agree in halves and not
+    /// whole, and the record holds the answer once, with nothing of the
+    /// reading that the halves answered past. Turned over, the same two leave
+    /// one escalation and no verdict. *Breaks if* a reading is caught outside
+    /// the reader door: an escalation stands beside the answer.
+    #[test]
+    fn a_question_answered_in_halves_is_recorded_once() {
+        use crate::FaceSense;
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let askew = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -0.5),
+                Vec3::new(1.0, 1.0, 0.0).normalize(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let axis = line(-1.0, 1.0);
+        for (sense, agree) in [(FaceSense::ALONG, true), (FaceSense::AGAINST, false)] {
+            let faces = [FaceSense::ALONG, sense].map(|sense| face(&askew, sense));
+            let walk = WedgeWalk::along_edge(faces[0], faces[1], &axis, 0.0, 2.0);
+            let asked = geom_core::k_stats::Bracket::open();
+            assert_eq!(walk.runs_on(reach, band()), agree);
+            let left = asked.finish();
+            let verdicts: Vec<_> = left
+                .verdicts
+                .iter()
+                .map(|v| (v.predicate, v.sign))
+                .collect();
+            let runs_on = WedgeRead::RunsOn.erased();
+            let answer = (runs_on, geom_core::Sign::Positive);
+            assert_eq!(verdicts, if agree { vec![answer] } else { vec![] });
+            let open: Vec<_> = left.escalations.iter().map(|e| e.predicate()).collect();
+            assert_eq!(open, if agree { vec![] } else { vec![runs_on] });
+        }
     }
 
     /// **A station in the band hides no change on its two sides**: a floor
