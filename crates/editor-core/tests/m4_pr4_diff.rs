@@ -22,21 +22,6 @@ use editor_core::{
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
 
-/// Idealized (brute-force) boolean sweep since M5 PR 8: this file
-/// pins the DIFF/RESOLVE engine's semantics, whose evidence substrate
-/// is the verdict log — the idealized sweep keeps interaction-boundary
-/// scenarios (overlapping ↔ disjoint) verdict-rich on both sides.
-/// The realized sweep prunes the disjoint side's pair space empty
-/// (its job); that production-path degradation is pinned in
-/// `m4_pr4_banked` (both strategies) — see `fixture/pr4.rs`'s note.
-fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    let opts = EvalOptions {
-        boolean_sweep: topo::SweepStrategy::Idealized,
-        ..EvalOptions::default()
-    };
-    evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
-}
-
 /// A rectangular block: profile on the plane z = `z0`, extruded `dz`.
 fn block(
     doc: ProfileDoc,
@@ -56,6 +41,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -109,8 +95,8 @@ fn slide_to(s: &Slide, tx: f64) -> ProfileDoc {
 #[test]
 fn identical_runs_diff_empty() {
     let s = slide_union(0.5);
-    let ev1 = run(&s.doc, None);
-    let ev2 = run(&s.doc, Some(&ev1));
+    let ev1 = fixture::run_after(&s.doc, None, &fixture::idealized());
+    let ev2 = fixture::run_after(&s.doc, Some(&ev1), &fixture::idealized());
     let flips = diff_verdicts(&ev1, &ev2);
     assert!(
         flips.is_empty(),
@@ -118,16 +104,16 @@ fn identical_runs_diff_empty() {
     );
     // And without memo transfer (independent recompute) too — D9
     // determinism makes the logs bit-equal, not just Arc-equal.
-    let ev3 = run(&s.doc, None);
+    let ev3 = fixture::run_after(&s.doc, None, &fixture::idealized());
     assert!(diff_verdicts(&ev1, &ev3).is_empty());
 }
 
 #[test]
 fn no_flip_parameter_motion_diffs_empty() {
     let s = slide_union(0.5);
-    let ev1 = run(&s.doc, None);
+    let ev1 = fixture::run_after(&s.doc, None, &fixture::idealized());
     let doc2 = slide_to(&s, 0.25); // still overlapping: same verdicts
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let flips = diff_verdicts(&ev1, &ev2);
     assert!(
         flips.is_empty(),
@@ -138,9 +124,9 @@ fn no_flip_parameter_motion_diffs_empty() {
 #[test]
 fn a_disjoining_edit_names_no_flip_read_off_other_pairs() {
     let s = slide_union(0.5);
-    let ev1 = run(&s.doc, None);
+    let ev1 = fixture::run_after(&s.doc, None, &fixture::idealized());
     let doc2 = slide_to(&s, 2.5); // overlapping -> disjoint
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     // Both runs' first choice is a parallelism reading of two face
     // planes, which no slide can turn: the overlapping run's is a pair
     // the union's box query handed on, the disjoint run's another pair,
@@ -149,11 +135,8 @@ fn a_disjoining_edit_names_no_flip_read_off_other_pairs() {
     // a "flip" between decisions about two different pairs.
     let union = ev1.value(s.union).expect("the overlapping union builds");
     assert!(
-        union
-            .marks
-            .iter()
-            .any(|m| matches!(m.item, geom_core::k_stats::MarkItem::Candidate(_))),
-        "the union's box queries hand on candidates: {:?}",
+        union.marks.iter().any(|m| m.candidate().is_some()),
+        "the union's searches name candidates: {:?}",
         union.marks.len()
     );
     let flips = diff_verdicts(&ev1, &ev2);
@@ -168,11 +151,9 @@ fn a_disjoining_edit_names_no_flip_read_off_other_pairs() {
 /// union's hull test (`topo`'s `judged_pairs`) runs the pair boolean
 /// `(C1, B)` in one run and `(B, C2)` in the other: congruent pairs,
 /// whose decisions can read alike or differ by place, about two different
-/// pairs either way. The test's outcomes are marked, so the two runs
-/// part at the first pair the test judged differently, and no flip is
-/// named. Read with no mark, the choices alone name a fake turn here
-/// (`topo::VertexFaceRead::Plane`, decided about the other pair), and the row
-/// holds that the hull test's marks alone remove it.
+/// pairs either way. The judgements are a search whose standing pairs are
+/// named, so the two runs differ at the first pair judged to meet in one
+/// and apart in the other: that pair is what turned, and no sign is.
 #[test]
 fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
     let doc = ProfileDoc::empty_derived("m4_pr4_diff", Tol::witness());
@@ -193,34 +174,34 @@ fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
         placement,
         union,
     };
-    let ev1 = run(&s.doc, None);
-    let ev2 = run(&slide_to(&s, 3.5), Some(&ev1));
+    let ev1 = fixture::run_after(&s.doc, None, &fixture::idealized());
+    let ev2 = fixture::run_after(&slide_to(&s, 3.5), Some(&ev1), &fixture::idealized());
     let marked = |ev: &Evaluation<f64>| {
         ev.value(union)
             .expect("the union builds")
             .marks
             .iter()
-            .filter(|m| m.site.name == "nary_hulls_meet")
+            .filter(|m| m.site.name == "nary_judged_pairs")
             .map(|m| m.item)
             .collect::<Vec<_>>()
     };
     let (m1, m2) = (marked(&ev1), marked(&ev2));
-    assert!(!m1.is_empty(), "the hull test marks each pair it judges");
-    assert_ne!(m1, m2, "the hull test pairs other members in the two runs");
-    // The union's two paths part, at the hull test's marks: read with
-    // those marks alone beside the verdicts, the paths still part.
+    assert!(!m1.is_empty(), "each pair judged to meet is named");
+    assert_ne!(m1, m2, "other members meet in the two runs");
+    // The union's two paths differ first at a judged pair's name: read
+    // with those names alone beside the verdicts, they still do.
     let (v1, v2) = (
         ev1.value(union).expect("the union builds"),
         ev2.value(union).expect("the union builds"),
     );
-    let hull_only = |v: &editor_core::NodeValue<f64>| -> Vec<geom_core::k_stats::Mark> {
+    let judged_only = |v: &editor_core::NodeValue<f64>| -> Vec<geom_core::k_stats::Mark> {
         v.marks
             .iter()
-            .filter(|m| m.site.name == "nary_hulls_meet")
+            .filter(|m| m.site.name == "nary_judged_pairs")
             .copied()
             .collect()
     };
-    let (h1, h2) = (hull_only(v1), hull_only(v2));
+    let (h1, h2) = (judged_only(v1), judged_only(v2));
     let turn = |m1: &[geom_core::k_stats::Mark], m2: &[geom_core::k_stats::Mark]| {
         editor_core::resolve::compare(
             editor_core::resolve::Path {
@@ -234,26 +215,21 @@ fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
         )
         .branch
     };
+    let stood = |turn: editor_core::resolve::FirstTurn| match turn {
+        editor_core::resolve::FirstTurn::Stood(t) => Some((t.site.name, t.pair)),
+        _ => None,
+    };
     assert_eq!(
-        turn(&v1.marks, &v2.marks).mark().map(|(site, _)| site.name),
-        Some("nary_hulls_meet"),
-        "the union's runs part at the hull test: {:?}",
+        stood(turn(&v1.marks, &v2.marks)),
+        Some(("nary_judged_pairs", [0, 1])),
+        "the first two members meet in one run alone: {:?}",
         turn(&v1.marks, &v2.marks)
     );
     assert_eq!(
-        turn(&h1, &h2).mark().map(|(site, _)| site.name),
-        Some("nary_hulls_meet"),
-        "the hull test's marks alone part them: {:?}",
+        stood(turn(&h1, &h2)),
+        Some(("nary_judged_pairs", [0, 1])),
+        "the judgements' names alone say so: {:?}",
         turn(&h1, &h2)
-    );
-    // Read with no mark at all, the choices alone name a turn: the
-    // first pair each run judged decides one predicate with the other
-    // sign, about two different pairs. That fake turn is what the hull
-    // test's marks remove.
-    assert!(
-        matches!(turn(&[], &[]), editor_core::resolve::FirstTurn::Turned(_)),
-        "without marks the choices read a turn between two pairs: {:?}",
-        turn(&[], &[])
     );
     let flips = diff_verdicts(&ev1, &ev2);
     assert!(
@@ -278,10 +254,10 @@ fn structural_count_edit_names_no_fake_flip() {
             members: editor_core::Bodies::Family(row.into()),
         },
     );
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &fixture::idealized());
     let edit = crate::fixture::recount_edit(&doc, k, editor_core::Formula::count(2));
     let (doc2, _) = step(doc, edit);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let flips = diff_verdicts(&ev1, &ev2);
     assert_eq!(flips.flip_at(union), None, "no fake flip: {flips:?}");
     assert!(flips.is_empty(), "no node's standing moved: {flips:?}");
@@ -301,7 +277,7 @@ fn failure_transitions_surface_as_status_rows() {
             tool,
         },
     );
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &fixture::idealized());
     let (doc2, _) = step(
         doc,
         DocEdit::SetParam {
@@ -311,7 +287,7 @@ fn failure_transitions_surface_as_status_rows() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let flips = diff_verdicts(&ev1, &ev2);
     let d_plane = flips.nodes.get(&body).expect("extrude delta");
     assert_eq!(d_plane.old_status, RunStatus::Ok);
@@ -340,7 +316,7 @@ fn parallel_schedule_preserves_verdict_logs() {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
-    let seq = run(&doc, None);
+    let seq = fixture::run_after(&doc, None, &fixture::idealized());
     let par = evaluate::<f64>(
         &doc,
         None,

@@ -81,3 +81,18 @@ Still open, all on `probes/reflex-corners-at-the-gate/` of
   are tangent at the vertex. The faces lie over one another in one tangent
   plane and part at order two, and the notch is read at order one (the same
   row, "on its own side", and "over its own edge").
+
+## Read 2026-12-26 (nothing run)
+
+- What separates the open cases is whether the shared edge has a form past
+  its vertex, which `present_notch` and `is_notch`
+  (`crates/topo/src/injective.rs`) need. The other edge may be any curve but
+  a straight one.
+- The cone's two section ellipses have one: `Form::of`'s docs say a focal
+  image's closed form "is read past its span". So that case is likely held
+  back by `is_notch`'s `Cylinder` test, and by the simple-curve and copies
+  arguments, which are not written for a cone.
+- A cylinder's or a torus's shared section spline has none, so a wider gate
+  does not reach it.
+- A straight other edge is refused earlier: `graph_read` reads it as the
+  curve's run or not at all (`is_notch`'s docs).

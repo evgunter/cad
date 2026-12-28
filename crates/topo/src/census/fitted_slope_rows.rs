@@ -101,7 +101,7 @@ fn carry(body: &mut Body<f64>, e: EdgeKey, carrier: Curve3<f64>, (t0, t1): (f64,
             pair: SurfacePair::new(surface(f), surface(g)),
             selector: CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };

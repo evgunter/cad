@@ -2,10 +2,13 @@
 id: the-free-form-injectivity-arms-still-name-an-approximated-face-no-window-hands-them
 kind: issue
 title: injective::by_kind's Nurbs | Approx arm and present's Spindle | Approx arm name an approximated face, which no window hands them since the window reads it as its fit
-status: open
+status: closed
 opened: 2026-11-25
 priority: P4
 cost: E
+branch: embedsmooth/quick-deadarms
+closed: 2026-12-26
+pr: 11473
 ---
 
 
@@ -39,3 +42,27 @@ unreachable with that reason), and give the editor-core literal a
 carrier text the engine still raises.
 
 Filed by EMBEDWALK (lane `embedwalk-approx`), 2026-11-25.
+
+## Closed
+
+No window `window_of` makes carries `Surface::Approx`: it is the one
+constructor of `Window` (`crates/topo/src/clearance.rs`), and its
+surface, placed or not, comes from `carrier_lifted`, which lifts an
+approximated face's fit as `Surface::Nurbs`. In
+`crates/topo/src/injective.rs`:
+
+- `present`'s `Approx` arm keeps its refusal, and says that no window
+  `window_of` makes comes to it. It is not `unreachable!`: a refusal costs
+  nothing there, and a test already builds a window that holds the surface.
+- `by_kind` keeps `Nurbs | Approx` folded, and says why there. It is not
+  `unreachable!`, because the test
+  `a_face_refused_by_its_kind_ends_the_ask_before_the_walk`
+  (`clearance.rs`) puts an `Approx` surface into a built window to get a
+  refusal by kind, and the sweep ends at that refusal, before `present`.
+
+The total matches that read a surface's kind (`periodic`,
+`chart_regular`, `singular_ends` and the like) keep their `Approx` arms,
+which say what is true of the fit.
+
+The editor-core literal carries "a face whose carrier does not certify",
+a text `window_of` raises.

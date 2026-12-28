@@ -152,7 +152,7 @@ fn near_pole_off_orbit_escalates<T: Decide>(lane: &str) {
     let v = core::f64::consts::FRAC_PI_2 - theta;
     let out = lift(&s, (0.0, v), (1.0, v), on_sphere(0.0, v), 10.0);
     assert!(
-        matches!(out, Err(PinMiss::Escalated(_))),
+        matches!(out, Err(PinMiss::Escalated(..))),
         "{lane}: the incidence's escalation, not a lift: {:?}",
         out.as_ref().ok()
     );
@@ -312,7 +312,7 @@ fn marks_at_the_vertex_lever<T: Decide>(lane: &str) {
     let gap = core::f64::consts::FRAC_PI_2 + 5e-6;
     let out = lift(&s, (0.0, v), (gap, v), on_sphere(0.0, v), 10.0);
     assert!(
-        matches!(out, Err(PinMiss::Escalated(_))),
+        matches!(out, Err(PinMiss::Escalated(..))),
         "{lane}: the mark is undecided at the vertex's lever"
     );
 }

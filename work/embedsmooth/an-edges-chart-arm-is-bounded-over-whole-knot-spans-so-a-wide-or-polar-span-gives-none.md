@@ -95,3 +95,31 @@ which went to the turn bound before.
 **What is left of the likely shape:** its second half, the pole, and the
 twisted loft, which got an arm of 5e-6 to 7e-5 m only at 32 cuts. Why the 56
 stay unread now was not traced.
+
+## Answered in part (2026-12-24)
+
+**More of the first cure is built**, and part of the second:
+
+- A span cell at the points read is cut into quarters where its own bound
+  lets the normal turn a whole turn across it, and not only where it bounds
+  no curvature (`ChartArmCells::arm_within`). A normal's floor is read along
+  its hull's point nearest zero as well as its mean direction, so far fewer
+  cuts are needed.
+- **Is the twisted loft's bend that sharp, or the bound loose?** Both, for
+  the skinned scene's walls. Its least radius of curvature on the top rim,
+  sampled, is 1.2 to 1.6 mm. The arm there now reads 0.4 to 0.8 mm at four
+  cuts, against the 5e-6 to 7e-5 m read here at 32.
+- **A pole on a wall ruled along its collapsed side** is read with the
+  vanishing factor divided out (`PatchCell::divided`), so it bounds a
+  curvature however near.
+
+**What is left:**
+
+- the poles that are apexes, whose curvature has no bound
+  (`the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`), and
+  the corners stored an ulp off
+  (`a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`);
+- the arm is still read once per edge, so an edge that ends at such a pole
+  takes the pole's cell for its whole length.
+
+The pieces above were not counted again with this.

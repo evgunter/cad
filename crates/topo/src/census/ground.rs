@@ -33,6 +33,14 @@ pub(super) struct Grounded<T: Real> {
 }
 
 /// What a face's surface is near the point, as the direction reads it.
+///
+/// A stretched quadric (a spheroid, an elliptic cylinder) has no parallels to
+/// read a foot by: its normal here is the gradient of `G = (|x/semi-axes|² −
+/// 1)/2` at the point itself. The two bounds below hold of it. With `m` the
+/// shortest semi-axis and `M` the longest, `G`'s Hessian is at most `1/m²`, and
+/// its gradient on the surface at least `1/M`, so within `ball` of it the
+/// gradient's direction turns by at most `(1/m²)/(1/M − ball/m²)`, which is
+/// `1/(R − ball)` of the least radius of curvature `R = m²/M`.
 struct Sheet<'a, T: Real> {
     surface: &'a geom::Surface<T>,
     /// Its unit normal at the point's foot, either way.
@@ -154,7 +162,7 @@ fn along_faces<T: Decide>(
     let sheets = faces.map(|surface| Sheet::at(surface, p));
     let cross = sheets[0].normal.cross(sheets[1].normal);
     let sin = cross.norm();
-    let line = UnitVec3::squared(cross);
+    let line = UnitVec3::along(cross);
     // The two tangent planes cross, decided before anything divides by the
     // sine they cross at: the point the edge's extent along the second face,
     // square to the line, against the first face's plane.

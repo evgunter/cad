@@ -265,21 +265,23 @@ cannot move until its blocker closes, so a P0 parked on a P2 would be
 dispatched in P2's turn. The part of the blocker that stands in the
 way is therefore work of the parked row's band. (This is not the guard
 case: a guard sits on P0 ground without standing between anyone and
-P0 work.) Lint refuses a `parked` row that names a live blocker of a
-lower band, and there are three ways to clear the error:
+P0 work.) A row in flight that names a live blocker waits on it in the
+same way, and its band can rise after it was dispatched. Lint refuses a
+row, `parked` or in flight, that names a live blocker of a lower band,
+and there are three ways to clear the error:
 
 - **re-band the blocker**, when fixing it as described is what
   unblocks the parked row;
 - **split it**, when only part of the fix does: file the unblocking
   part as its own row at the parked row's band, re-park the parked row
   on it, and leave the remainder at its own band;
-- **open the parked row**, when it was waiting on the blocker for
-  convenience rather than need.
+- **open the parked row**, or drop the entry from the row in flight,
+  when it was waiting on the blocker for convenience rather than need.
 
 A chain settles one link at a time: a blocker re-banded upward brings
 its own blockers under the rule. A program carries no band, so naming
 one as a blocker is not checked, and neither is a number in
-`blocked_on`. Raising a parked row's band can red `main`
+`blocked_on`. Raising a waiting row's band can red `main`
 for a blocker on another program; the answer is to fix the blocker's
 band, not to soften the check.
 
@@ -408,10 +410,16 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   cover, goes on the slate of the live program whose charter it fits
   best** (Ev, 2026-11-03). If that program disagrees, it re-homes the
   item by moving it.
-- **Claiming moves the file.** A program claiming another's item
-  MOVES it into its own directory with
-  `git mv` in the PR that claims it, keeps the id, and sets `parent:`
-  to the unit that carries it.
+- **Whoever works on an item holds the program that it sits in**, so
+  that the board shows who has it, and nobody picks it up twice. An
+  orchestrator that takes on another program's work does one of two
+  things, before it dispatches any of it:
+  - **move the item to its own program**: `git mv` it into its own
+    directory, keep the id, and set `parent:` if a unit of its own
+    carries it;
+  - **take on the other program as well**, where no orchestrator holds
+    it: set that program `active`, and say in its log who has it. It
+    then hands that program back like its own.
 - **A rides-along is its own file**, with `rides_with:` naming its
   carrier. Closing the carrier does not close the passenger; lint
   refuses a live passenger on a closed carrier.
@@ -472,11 +480,12 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   `python3 scripts/work.py territory --base origin/main` on the
   branch. Use `origin/main`, never a bare `main`: in a worktree or
   remote checkout the local `main` ref is typically far behind, and
-  the answer against it is wrong without looking wrong. The command
+  the answer against it would be wrong without looking wrong, so the
+  command refuses a local base that is behind its branch on origin. It
   reads the branch's prefix and diff and names every path another
   program owns, and every path the branch's own program shares with
-  another ("owned by X" against "also claimed by X"). It warns; it
-  does not block. A path it names is a prompt to check what the other
+  another ("owned by X" against "also claimed by X"). Naming a path
+  is a warning and does not block. A path it names is a prompt to check what the other
   program's live rows are doing there, not by itself a coupling.
 - **`keep_out` is for the next reader**, not for a checker. Write one
   when the relationship between two programs' ground is worth

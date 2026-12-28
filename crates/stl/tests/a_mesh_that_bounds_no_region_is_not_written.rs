@@ -44,10 +44,7 @@ fn rod(r: f64, z0: f64, depth: f64) -> AtRestBody<f64> {
         .unwrap();
     extrude(
         &section,
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(depth, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

@@ -418,21 +418,21 @@ fn the_overrun_carves_at_the_certified_scalar() {
             .expect("props")
             .met()
             .expect("the pinned resolution is met")
-            .volume;
+            .volume_bracket();
         let p = topo::mass_properties(
             &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
         .expect("props");
-        let (removed, pad) = (v0 - p.enclosure.volume, p.enclosure.volume_pad.hi());
+        let removed = v0 - p.enclosure.volume_bracket();
         assert!(
-            removed.lo() - pad <= want && want <= removed.hi() + pad,
-            "{what}: ΔV {removed:?} ± {pad} brackets {want}"
+            removed.lo() <= want && want <= removed.hi(),
+            "{what}: ΔV {removed:?} brackets {want}"
         );
         assert!(
-            removed.hi() - removed.lo() + 2.0 * pad < 1e-5,
-            "{what}: the enclosure is a claim: {removed:?} ± {pad}"
+            removed.hi() - removed.lo() < 1e-5,
+            "{what}: the enclosure is a claim: {removed:?}"
         );
     }
 }

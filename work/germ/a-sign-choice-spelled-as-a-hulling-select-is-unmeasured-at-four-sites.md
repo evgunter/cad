@@ -13,7 +13,7 @@ Found by the R1 review of ATREST's curved-count unit (PR 8804), which
 fixed one site of this shape (`geom/src/curves/conic.rs`
 `anchored_roots`, ledger row F49 in `docs/predicate-dimension-audit.md`).
 Filed here because `ring_path.rs` is GERM's ground; the other sites are
-CONESLOPE's (`pair_section/cones.rs`), BAND's (`blend/arms.rs`) and
+SECTCONE's (`pair_section/cones.rs`), BAND's (`blend/arms.rs`) and
 unowned (`quartic.rs`), so each owner should read its own site.
 
 ## The shape

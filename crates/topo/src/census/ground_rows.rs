@@ -129,6 +129,58 @@ fn the_error_holds_the_edge_at_a_small_angle_between_its_faces() {
     }
 }
 
+/// **The error holds on a stretched quadric, whose normal off the wall is no
+/// foot's**: an elliptic cylinder and a spheroid at their round and their
+/// sharp places, each crossed by a plane at small and wide angles, the point
+/// off both either way.
+#[test]
+fn the_error_holds_the_edge_on_a_stretched_quadric() {
+    let r = 0.9 * tol().eps();
+    let upright = Frame::new(P::origin(), V::unit_z(), V::unit_x());
+    let wall = Surface::EllipticCylinder {
+        frame: upright,
+        section: geom::SectionAxes::fixture_at(2.0, 0.5, tol()),
+    };
+    let egg = Surface::Spheroid {
+        frame: upright,
+        radii: geom::SpheroidRadii::fixture_at(0.5, 2.0, tol()),
+    };
+    for (what, face, axes) in [
+        ("an elliptic cylinder", &wall, V::new(2.0, 0.5, 0.0)),
+        ("a spheroid", &egg, V::new(0.5, 0.5, 2.0)),
+    ] {
+        for (azimuth, height) in [(0.0_f64, 0.0_f64), (0.1, 0.9), (0.8, 0.5), (1.5, 0.2)] {
+            let ring = (1.0 - height * height).sqrt();
+            let (x, y) = (axes.x * azimuth.cos(), axes.y * azimuth.sin());
+            let at = if axes.z > 0.0 {
+                P::new(x * ring, y * ring, axes.z * height)
+            } else {
+                P::new(x, y, height)
+            };
+            let n1 = geom_brep::implicit_gradient(face, at).normalize();
+            let side = n1.cross(V::new(0.3, -0.2, 1.0)).normalize();
+            let t = (side + n1.cross(side)).normalize();
+            let across = t.cross(n1);
+            for theta in [0.05_f64, 0.3, 1.2] {
+                let n2 = n1 * theta.cos() + across * theta.sin();
+                for (a, b) in [(r, r), (r, -r), (-r, r), (-r, -r)] {
+                    let p = at + n1 * a + across * ((b - a * theta.cos()) / theta.sin());
+                    let edge = straight(p, at + t * (1e3 * r / theta));
+                    let got = along_faces([face, &plane(n2, at)], &edge, p, (0.0, 1.0));
+                    let got = got.unwrap_or_else(|| panic!("{what} at {at:?}, θ {theta}"));
+                    let off = (got.dir.get() - t).norm();
+                    assert!(
+                        off <= got.error + ROUNDS / theta,
+                        "{what} at {at:?}, θ {theta}, off ({a:e}, {b:e}): {off:e} from the \
+                         edge, error {:e}",
+                        got.error
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **The way the edge runs is read off a place on it**: a closed edge
 /// leaves its one vertex both ways, and an edge is read toward either of
 /// its ends from inside it, whatever slope its spline has there.
@@ -186,10 +238,10 @@ fn what_the_faces_do_not_say_is_not_read() {
         at,
         "a wall and its tangent plane",
     );
-    let cone = Surface::Cone {
-        frame: Frame::new(P::origin(), V::unit_z(), V::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(P::origin(), V::unit_z(), V::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let ruling = V::new(0.5_f64.sin(), 0.0, 0.5_f64.cos());
     let from_apex = straight(P::origin(), P::origin() + ruling);
     let through = plane(V::unit_y(), P::origin());

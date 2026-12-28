@@ -145,7 +145,7 @@ fn one_door(s: &NurbsSurface<f64>, in_v: bool, what: &str) {
             .values()
             .iter()
             .chain(n.knot_values_v().values())
-            .chain(n.weights())
+            .chain(n.held_weights())
             .map(|x| x.repr_bits())
             .collect();
         let net: Vec<_> = n

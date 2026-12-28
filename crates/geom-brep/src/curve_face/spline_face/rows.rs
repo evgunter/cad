@@ -406,18 +406,13 @@ fn review_r2_a_crossing_on_a_closed_charts_seam_near_an_end_is_not_dropped() {
     let chart = full_cylinder();
     let across = line(Point3::new(0.0, 0.0, 0.5), Vec3::unit_x());
     let start = 1.0 - (1_048_576.0 * s).min(0.5);
-    // The control: far from the end the seam refuses, as filed in
-    // `a-meeting-on-a-closed-charts-seam-is-not-isolated`.
-    let far = read(&across, (start, 1.0 + 4096.0 * s), &chart);
-    assert!(
-        matches!(far, Err(SplineFaceRefusal::Unsettled(_))),
-        "the seam crossing refuses: {far:?}"
-    );
-    let near = read(&across, (start, 1.0 + 64.0 * s), &chart);
-    assert!(
-        !matches!(near.as_deref(), Ok([])),
-        "a crossing 64 escalation lengths short of the end is not dropped: {near:?}"
-    );
+    for past in [4096.0, 64.0] {
+        let got = read(&across, (start, 1.0 + past * s), &chart);
+        assert!(
+            matches!(got.as_deref(), Ok([_])),
+            "a crossing {past} escalation lengths short of the end is reported: {got:?}"
+        );
+    }
 }
 
 /// **A pass in the band's sliver escalates**: the dome's row passes at
@@ -1119,6 +1114,7 @@ fn settled_at(
         dir: geom_core::UnitVec3::exact_z(),
     });
     let isolated = super::Isolated {
+        turns: super::Turns([None; 2]),
         span: (0.0, 2.0),
         speed: 1.0,
         roots: vec![[(candidate, candidate), (0.5, 0.5), (0.5, 0.5)]],
@@ -1151,12 +1147,12 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
     // against a looser band would admit this family.
     let spread = settled_at(&flat_family(3.0 * band().zero()), 1.0);
     assert!(
-        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.erased())),
+        matches!(spread, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == SplineFaceRead::RootOn.erased()),
         "a family spread 3·zero about the meeting refuses at the door, named: {spread:?}"
     );
     let wide = settled_at(&flat_family(100.0 * band().escalate()), 1.0);
     assert!(
-        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootOn.erased())),
+        matches!(wide, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == SplineFaceRead::RootOn.erased()),
         "a family whose meeting spreads past the band refuses at the door, named: {wide:?}"
     );
 }
@@ -1194,7 +1190,8 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
         Some({
             let (t, point) = admitted.unwrap();
             let reach = t.into_parts().1.along();
-            assert!(reach <= 4e-15, "the box's length: {reach}");
+            let metres = geom_core::test_support::metres_of(reach);
+            assert!(metres <= 4e-15, "the box's length: {metres}");
             decide_reaching(
                 SplineFaceRead::RootAtEnd,
                 Margin::of((point - end).norm()),

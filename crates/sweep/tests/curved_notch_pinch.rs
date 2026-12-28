@@ -75,10 +75,7 @@ fn curved_notch_body(b: f64) -> AtRestBody<f64> {
     let vp = profile::Profile::new(plane, vec![lp])
         .validate(tol())
         .expect("the curved notch validates");
-    let depth = sweep::Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let depth = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     finished(
         "the curved notch",
         sweep::extrude(&vp, depth, tol())
@@ -260,7 +257,7 @@ fn curved_notch_pinch() {
 /// A curved notch meeting a corner pinch at its reflex vertex builds the
 /// right body, which the census's cross-solid backstop cannot yet read:
 /// it cannot clear two solids touching only at the pinch
-/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 /// A further union with a brick far away builds, the brick added: the
 /// closed-form volume cannot side a cylinder wall cut along an ellipse,
 /// and a ray aimed at a planar face does. One pose per population of
@@ -458,7 +455,8 @@ fn stretches_on_shared_ends(bb: &topo::BooleanBody<f64>) -> usize {
         .discards
         .iter()
         .flat_map(|d| d.bordered.iter().chain(&d.bordered_through))
-        .filter(|&&(u, w)| {
+        .filter(|s| {
+            let (u, w) = s.ends;
             let (Some(u), Some(w)) = (settle(u), settle(w)) else {
                 return false;
             };
@@ -492,5 +490,62 @@ fn the_curved_notch_less_a_corner_pinch_meshes() {
             delta,
         )
         .unwrap_or_else(|e| panic!("holds the body's volume at {delta}: {e:?}"));
+    }
+}
+
+/// **The curved notch and the corner pinch, one less the other, are embedded**
+/// (`topo::clearance::embedded`), in both orders at pose `3 1 0`. The bowed
+/// wall passes the pinch vertex twice there, by the rim and one cut ellipse
+/// and by the other ellipse and a ruling, and flat faces share the vertex
+/// with it alone. Red if the wall is not read there one corner a visit
+/// (`topo::injective`).
+///
+/// The pinch less the notch is two solids that touch at the pinch, a vertex
+/// each on the one point: a contact the operation records. So it is asked a
+/// shell at a time, and asked whole it is told the two points as one. At
+/// pose `0 3 2` the union touches itself so within one shell, at a face
+/// that holds both vertices, and no scope with that face is embedded.
+#[test]
+fn the_curved_notch_less_a_corner_pinch_is_embedded() {
+    use topo::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let x = curved_notch_body(bulge());
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (pose, tag, shells, touching) in [
+        ((3, 1, 0), "ab S", 1, 0),
+        ((3, 1, 0), "ba S", 2, 1),
+        ((0, 3, 2), "ab U", 1, 1),
+    ] {
+        let label = format!("{pose:?} {tag}");
+        let (_, res, _) = runs(&x, pose)
+            .expect("the pinch builds")
+            .into_iter()
+            .find(|(t, ..)| t == tag)
+            .unwrap();
+        let res = res.expect("the result builds");
+        let bb = res.body().expect("a body");
+        let b = &bb.body;
+        let ask = |faces| embedded(&b.geometric(), faces, band, budgets).verdict;
+        assert_eq!(b.shells().count(), shells, "{label}: shells");
+        assert_eq!(bb.contacts().rows().len(), touching, "{label}: contacts");
+        let whole = ask(b.faces().map(|(f, _)| f).collect());
+        if touching == 0 {
+            assert_eq!(whole, Embedding::Embedded, "{label}");
+        } else {
+            assert!(
+                matches!(whole, Embedding::Crosses(Crossing::Coincidence { .. })),
+                "{label}: two vertices on one point: {whole:?}"
+            );
+        }
+        // The one contact is between the two shells, or inside the only one.
+        if shells > touching {
+            for (k, shell) in b.shells() {
+                let got = ask(shell.faces.clone());
+                assert_eq!(got, Embedding::Embedded, "{label}: {k:?}");
+            }
+        }
     }
 }

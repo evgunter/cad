@@ -33,6 +33,7 @@ fn small() -> (ProfileDoc, String) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = apply(
@@ -291,6 +292,7 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             node: Box::new(Node::Extrude {
                 profile: p0.into(),
                 distance: Formula::named(VarName::from_static("d"), Dimension::Length),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -310,6 +312,7 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             node: Box::new(Node::Extrude {
                 profile: p1.into(),
                 distance: len(1.5),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -632,7 +635,7 @@ fn attack_epsilon_doors_in_file() {
 #[test]
 fn attack_header_spellings() {
     let (doc, text) = small();
-    let (header, body) = text.split_once('\n').unwrap();
+    let (header, body) = crate::wire::header_and_body(&text);
     let hex = doc.id().to_string();
     assert_eq!(header, format!("id: {hex}"));
     for h in [

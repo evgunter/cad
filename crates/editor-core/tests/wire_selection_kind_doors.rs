@@ -61,6 +61,7 @@ fn solid() -> (ProfileDoc, RecipeNodeId, StableName, StableName, StableName) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let face = fname(body, wall(&doc, body, 2));

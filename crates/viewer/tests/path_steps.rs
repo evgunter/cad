@@ -130,9 +130,8 @@ mod driven {
             "{}",
             d.dump()
         );
-        // A heading cannot follow a heading, nor a line to a point follow
-        // one: the row asks.
-        let mut d = profile("steps-ask", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
+        // A heading cannot follow a heading: a line along it does.
+        let mut d = profile("steps-ahead", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
         for press in [
             "pick a verb",
             "start at",
@@ -143,7 +142,12 @@ mod driven {
             click(&mut d, press);
         }
         click(&mut d, "Add step");
-        assert_eq!(count(&d, "pick a verb"), 1, "{}", d.dump());
+        assert_eq!(
+            (count(&d, "head at angle"), count(&d, "line to")),
+            (1, 1),
+            "{}",
+            d.dump()
+        );
     }
 
     /// **Four presses on one spot add four loops**, in the window that the
@@ -324,8 +328,8 @@ mod driven {
     }
 
     /// **A changed verb keeps what was typed**: a circle's radius as its
-    /// split circle's, and a side's end as the end of the straight that
-    /// runs on.
+    /// split circle's, and a side's end as the end of the arc that takes
+    /// its place.
     ///
     /// Red where the new step is placed as if its row were empty.
     #[test]
@@ -353,11 +357,27 @@ mod driven {
         typed(&mut d, "4 mm");
         typed(&mut d, "15 mm");
         d.click("line to", 1).expect("the second leg's verb");
-        click(&mut d, "continue straight to");
-        assert_eq!(count(&d, "continue straight to"), 1, "{}", d.dump());
+        click(&mut d, "arc onto");
+        assert_eq!(count(&d, "arc onto"), 1, "{}", d.dump());
         for number in ["4 mm", "15 mm"] {
             assert_eq!(count(&d, number), 1, "{number}: {}", d.dump());
         }
+
+        // Its direction, written the other way and back, is the same one.
+        let angles = |d: &Driver| -> Vec<String> {
+            (d.screen().iter())
+                .filter(|landed| landed.text.ends_with(" rad") && landed.text != "pi rad")
+                .map(|landed| landed.text.clone())
+                .collect()
+        };
+        let before = angles(&d);
+        assert!(!before.is_empty(), "{}", d.dump());
+        click(&mut d, "arriving at angle");
+        click(&mut d, "arriving toward");
+        assert!(angles(&d).is_empty(), "{}", d.dump());
+        click(&mut d, "arriving toward");
+        click(&mut d, "arriving at angle");
+        assert_eq!(angles(&d), before, "{}", d.dump());
     }
 
     /// **A loop that is not closed names `Add step` only while it can be

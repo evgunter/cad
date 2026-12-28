@@ -186,3 +186,25 @@ pub fn expect_seamed<S: Scalar>(what: &str, v: Verdict<S>, expected: f64) -> Boo
         other => panic!("{what} failed: {}", describe(&other, expected)),
     }
 }
+
+/// The body of an op the scene REQUIRES to leave one, its refusal or
+/// its empty result narrated in the panic.
+pub fn expect_body<S: Scalar>(
+    what: &str,
+    result: Result<BooleanResult<S>, BooleanError>,
+) -> AtRestBody<S> {
+    match result {
+        Ok(BooleanResult::Body(b)) => b.body,
+        Ok(BooleanResult::Empty) => panic!("{what}: nothing is left"),
+        Err(e) => panic!("{what}: {e}"),
+    }
+}
+
+/// A finished body's volume (m³), at the tour's printed precision.
+pub fn volume<S: Scalar>(body: &AtRestBody<S>, tol: Tol) -> f64 {
+    pncad::topo::mass_properties(body, tol, crate::printed())
+        .expect("the body measures")
+        .enclosure
+        .volume
+        .f()
+}
