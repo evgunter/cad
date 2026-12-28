@@ -35,7 +35,8 @@ use slotmap::SecondaryMap;
 use super::discard::{ChordsAcross, DiscardRow, LostStretch, discard_row};
 use super::join::CompletedPolygonPair;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
+    Settled, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
+    shell_verdict,
 };
 use super::zip::SeamCorrespondence;
 use super::{BooleanError, BooleanOp, BooleanReduction, Operand, SideCode};
@@ -140,7 +141,7 @@ fn classify_shell<T: Decide + crate::props::AtRestPolicy>(
     side_of: &SecondaryMap<FaceKey, SideCode>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    coincident: &[super::SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<ShellVerdict, BooleanError> {
@@ -163,7 +164,7 @@ fn classify_shell<T: Decide + crate::props::AtRestPolicy>(
     if let Some(s) = side {
         return Ok(ShellVerdict::Side(s));
     }
-    shell_verdict((body, shell, operand), other, coincident, band, tol)
+    shell_verdict((body, shell, operand), other, settled, band, tol)
 }
 
 /// Distributes and classifies one solid's shells; returns every
@@ -175,7 +176,7 @@ fn classify_solid<T: Decide + crate::props::AtRestPolicy>(
     side_of: &SecondaryMap<FaceKey, SideCode>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    coincident: &[super::SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Vec<(ShellKey, ShellVerdict)>, BooleanError> {
@@ -190,8 +191,7 @@ fn classify_solid<T: Decide + crate::props::AtRestPolicy>(
     }
     all.into_iter()
         .map(|shell| {
-            let verdict =
-                classify_shell(body, shell, side_of, other, operand, coincident, band, tol)?;
+            let verdict = classify_shell(body, shell, side_of, other, operand, settled, band, tol)?;
             Ok((shell, verdict))
         })
         .collect()
@@ -245,13 +245,18 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
         band,
         tol,
     );
+    let (pairs, riding) = (&red.coincident[..], &red.riding[..]);
     let a_verdicts = classify_solid(
         &mut red.a,
         a_solid,
         &a_sides,
         b_pristine,
         Operand::A,
-        &red.coincident,
+        Settled {
+            pairs,
+            riding,
+            working: &red.b,
+        },
         band,
         tol,
     )?;
@@ -261,7 +266,11 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
         &b_sides,
         a_pristine,
         Operand::B,
-        &red.coincident,
+        Settled {
+            pairs,
+            riding,
+            working: &red.a,
+        },
         band,
         tol,
     )?;

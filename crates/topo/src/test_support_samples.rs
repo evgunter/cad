@@ -222,9 +222,6 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
-        ChartRegionError::KindUnbuilt {
-            kind: geom::SurfaceKind::Spheroid,
-        },
         ChartRegionError::SeamBranch {
             seam: crate::SeamChannel::AboutAxis,
         },
@@ -712,9 +709,6 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::UnresolvedSurface { key },
         CertifyError::PendingSurface { key },
         CertifyError::Unimplemented,
-        CertifyError::KindUnbuilt {
-            kind: geom::SurfaceKind::Spheroid,
-        },
         CertifyError::PlaneNurbs(PlaneNurbsRefusal::ArcRim(geom_brep::ArcRimRefusal {
             iso: None,
             read: None,
@@ -1258,6 +1252,7 @@ fn props_errors() -> Vec<PropsError> {
             degrees: (29, 29),
             spans: (2, 1),
         }),
+        PropsError::ScrewWallHoled,
     ]
 }
 
@@ -1879,17 +1874,17 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::ScaffoldAtRest { edge },
         ValidationError::JoinableVertexAtRest { vertex },
         ValidationError::JoinUndecidedAtRest {
-            undecided: crate::boolean::JoinUndecided {
+            undecided: crate::JoinUndecided {
                 vertex,
-                reading: crate::boolean::JoinReading::Regularity(diag()),
+                reading: crate::JoinReading::Regularity(diag()),
             },
         },
         ValidationError::JoinUndecidedAtRest {
-            undecided: crate::boolean::JoinUndecided {
+            undecided: crate::JoinUndecided {
                 vertex,
-                reading: crate::boolean::JoinReading::ChartClass(
-                    geom_brep::IsoFamilyRefusal::Undecided(diag()),
-                ),
+                reading: crate::JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(
+                    diag(),
+                )),
             },
         },
         ValidationError::MergeableFacesAtRest {
@@ -1993,7 +1988,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
         ValidationError::FaceRegionUnbuilt {
             face,
-            kind: geom::SurfaceKind::Spheroid,
+            kind: geom::SurfaceKind::EllipticCylinder,
         },
         ValidationError::RingWoundWithFace { face, ring: loop_ },
         ValidationError::LoopsNotShownApart {
@@ -2282,7 +2277,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             WedgeCheck::Normal,
             WedgeCheck::Image,
             WedgeCheck::Span,
-            WedgeCheck::Kind(geom::SurfaceKind::Spheroid),
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,
@@ -3152,10 +3146,10 @@ fn past_reach() -> geom_brep::session_box::PastReach {
     );
     let bound = geom_core::tolerance::stored_extent_bound(eps, k);
     geom_brep::session_box::PastReach {
-        what: geom::StoredPoint::Centre,
+        what: geom_brep::session_box::Kept::Extent(geom::StoredPoint::Centre),
         margin: geom_core::MarginDiag::value(bound - 1e7),
         bound,
-        admitted_from: geom_core::tolerance::eps_admitting_extent(1e7, k),
+        admitted_from: Some(geom_core::tolerance::eps_admitting_extent(1e7, k)),
     }
 }
 
@@ -4092,7 +4086,6 @@ mod tests {
                 CertifyError::UnresolvedSurface { .. }
                     | CertifyError::PendingSurface { .. }
                     | CertifyError::Unimplemented
-                    | CertifyError::KindUnbuilt { .. }
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::FitStated

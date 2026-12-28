@@ -923,14 +923,15 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     match (f, g) {
         // Served, its coaxial pose read here on the value's pose.
         (S::Torus { .. }, S::Cone(_)) | (S::Cone(_), S::Torus { .. }) => {
-            cone_torus(f, g, band, marched)
+            cone_torus(f, g, region, band, marched)
         }
         // A pair the section table does not hold (a sweep-only door's,
         // or a row's), read on the certificate's own plane rows; a held
         // one is read on its section (`ops::pair_verdict`).
         (S::Torus { .. }, S::Plane { .. }) => torus_pair(f, g, band),
         (S::Plane { .. }, S::Torus { .. }) => swapped(torus_pair(g, f, band)),
-        (S::Cone(_), S::Cylinder { .. } | S::Cone(_)) | (S::Cylinder { .. }, S::Cone(_)) => {
+        (S::Cone(_), S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone(_))
+        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Cone(_)) => {
             cone_ruled(f, g, reach, region, band, marched)
         }
         // A cone against a plane or a sphere: the value serves both and
@@ -1058,10 +1059,12 @@ fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band)
 
 /// **Cone × torus**, read on the section value's pose
 /// ([`geom_brep::ConeTorusPose`]): the coaxial pose here in closed form,
-/// across the pose's own slack, every other one the section value's.
+/// across the pose's own slack, every other one the section value's,
+/// over `region`.
 fn cone_torus<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
+    region: Option<ExtentBall<T>>,
     band: Band,
     marched: impl FnOnce(&geom_brep::PairSection<T>) -> Section<T>,
 ) -> Section<T> {
@@ -1072,7 +1075,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     };
     let geom_brep::KtStance::Coaxial { slack, .. } = pose.stance() else {
         return of_pair_section(
-            &geom_brep::pair_section::cone_torus::cone_torus(pose),
+            &geom_brep::pair_section::cone_torus::cone_torus(pose, region, band),
             band,
             marched,
         );
@@ -1879,8 +1882,11 @@ pub(super) fn of_pair_section<T: Decide>(
 /// each of these reads no claim here and stays R-tan.
 ///
 /// On each arm that answers, the section lists exactly that parallel:
-/// the tangency decided `Zero`, no node, one loop. That is asserted in
-/// debug builds, not read.
+/// the tangency decided `Zero`, no node, one loop. Where the operation's
+/// region is decided clear of the parallel, the arm lists nothing and
+/// records no tangency (`geom_brep::PairSection::decided`), which reads
+/// apart and makes no claim here. Both are asserted in debug builds, not
+/// read.
 ///
 /// [`of_pair_section`] refuses such a section R-tan, since its count is
 /// not certified across the poses the margin admits. A rim junction
@@ -1892,19 +1898,23 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
     let Ok(section) = read else {
         return false;
     };
-    let tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
+    let pose_tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
+    let listed = pose_tangent && section.tangency().is_some();
     debug_assert!(
-        !tangent
-            || (section.tangency().is_some()
-                && section.nodes().is_empty()
+        !pose_tangent
+            || (section.nodes().is_empty()
                 && matches!(
                     section.components(),
                     geom_brep::Components::Counted(c)
-                        if matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                        if if listed {
+                            matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                        } else {
+                            c.is_empty()
+                        }
                 )),
-        "a pose tangent along one parallel lists that parallel alone"
+        "a pose tangent along one parallel lists that parallel alone, or nothing past the region"
     );
-    tangent
+    listed
 }
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face
@@ -2120,6 +2130,9 @@ mod section_cert_square_rows;
 #[cfg(test)]
 #[path = "section_cert_tangency_clear_rows.rs"]
 mod section_cert_tangency_clear_rows;
+#[cfg(test)]
+#[path = "section_cert_tangent_circle_clear_rows.rs"]
+mod section_cert_tangent_circle_clear_rows;
 #[cfg(test)]
 #[path = "section_cert_touch_doors_rows.rs"]
 mod section_cert_touch_doors_rows;

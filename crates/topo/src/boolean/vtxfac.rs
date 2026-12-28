@@ -1089,6 +1089,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let pierced_lever = match pierced_values.spline_chart() {
         None => PierceLever::of(&pierced_values, p_value),
         Some(chart) => {
+            let screw = pierced_values.approx().and_then(|a| a.screw_net());
             let reach = sectors
                 .iter()
                 .map(BoolSector::span)
@@ -1096,13 +1097,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a pierce has no sector",
                 })?;
-            let arm =
-                T::chart_arm(chart, p_value, reach.projected().length()).map_err(|cause| {
-                    BooleanError::PierceLeverUnread {
-                        operand: pierced_op,
-                        face: contact.face,
-                        cause,
-                    }
+            let arm = T::chart_arm(chart, screw.as_deref(), p_value, reach.projected().length())
+                .map_err(|cause| BooleanError::PierceLeverUnread {
+                    operand: pierced_op,
+                    face: contact.face,
+                    cause,
                 })?;
             PierceLever::Within(arm)
         }
@@ -4526,7 +4525,11 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// **Whether the face pair `(a, b)`'s held section is the two
 /// generators a plane through a cone's apex cuts**
 /// ([`geom_brep::PlaneConeSection::ApexLinePair`]), the one plane × cone
-/// pose whose apex is a node.
+/// pose that may list its apex as a node: it does where the region the
+/// pair is read over holds the apex, and lists the two generators cut
+/// with no node where that region stands clear of it (a frustum's virtual
+/// apex). Its callers read which from the section's nodes
+/// ([`super::node::apex_node`]).
 pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,

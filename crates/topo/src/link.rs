@@ -1284,9 +1284,15 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
-mod arc;
+pub(crate) mod arc;
 mod dir;
 pub(crate) use dir::Dir;
+
+/// A plain reading on `band`, for a caller outside the link's own readings
+/// ([`arc::arcs`]).
+pub(crate) fn plain_reading<T: Real>(band: Band) -> impl Into<metric::ConeReading<T>> {
+    Reading::plain(band)
+}
 
 impl<T: Real> Bound<T> {
     /// Whether two bounds along one ray lie there as their faces keep
@@ -1295,8 +1301,14 @@ impl<T: Real> Bound<T> {
     /// (`rest::kept_bound`, `second_order::one_circle`); a lens's pinch
     /// takes this alone.
     pub(crate) fn kept_with(self, other: Self) -> bool {
-        self.edge == other.edge || (self.line && other.line)
+        kept_along((self.edge, self.line), (other.edge, other.line))
     }
+}
+
+/// Whether two edges along one ray, each with whether it is a line, lie there
+/// as their faces keep them by structure ([`Bound::kept_with`]).
+pub(crate) fn kept_along((e, line): (EdgeKey, bool), (f, other): (EdgeKey, bool)) -> bool {
+    e == f || (line && other)
 }
 
 /// **Where a face meets the point, to first order** — the shape
@@ -1476,6 +1488,16 @@ pub(crate) enum Unsettled<T> {
 }
 
 impl<T> Unsettled<T> {
+    /// The K row of the gate that refused, where one did: in band, or a
+    /// decided zero.
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
+        match self {
+            Self::InBand(why) => Some(why.predicate),
+            Self::Zero(name, _) => Some(name.erased()),
+            Self::Slack | Self::Unplaced | Self::Contradicted => None,
+        }
+    }
+
     /// What this refusal is to a ladder over the cone's readings
     /// ([`Sector::place`]'s wedges, [`Cone::reads_given`]'s references),
     /// as each variant's docs state it. Every reading a band decided
@@ -1575,11 +1597,7 @@ impl<T: Decide> Unread<T> {
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
-        match self.why()? {
-            Unsettled::InBand(why) => Some(why.predicate),
-            Unsettled::Zero(name, _) => Some(name.erased()),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
-        }
+        self.why()?.predicate()
     }
 
     /// Whether the refusal carries an escalation
@@ -3638,12 +3656,7 @@ pub(crate) fn ends_at_other<T: Decide>(
     band: Band,
 ) -> Result<bool, TouchUnread> {
     let unread = || TouchUnread::Curved(CurvedUnread::Unreadable);
-    let cusp = |_| {
-        second_order::cusp(m, (out, back), [bend, other], band).map(|cusp| match cusp {
-            second_order::Cusp::Horn => Tie::AtStart,
-            second_order::Cusp::Whole => Tie::FullTurn,
-        })
-    };
+    let cusp = |_| tied(m, (out, bend), (back, other), band);
     // The other's ray first, so that it stands for both where the two lie
     // along each other.
     let backs = [Coming::Along(back), Coming::Straight];
@@ -3655,6 +3668,26 @@ pub(crate) fn ends_at_other<T: Decide>(
         Err(TouchUnread::PieceInBand) => Err(TouchUnread::InBand),
         Err(why) => Err(why),
     }
+}
+
+/// **How a face that leaves a point along `out` and comes back along `back`,
+/// the two on one ray, turns between them**, by the two edges' bends
+/// ([`second_order::cusp`]), about its outward unit normal `m`.
+///
+/// # Errors
+///
+/// [`second_order::cusp`]'s.
+pub(crate) fn tied<T: Decide>(
+    m: Vec3<T>,
+    (out, bend): (Dir<T>, Vec3<T>),
+    (back, other): (Dir<T>, Vec3<T>),
+    band: Band,
+) -> Result<Tie, TouchUnread> {
+    let cusp = second_order::cusp(m, (out, back), [bend, other], band)?;
+    Ok(match cusp {
+        second_order::Cusp::Horn => Tie::AtStart,
+        second_order::Cusp::Whole => Tie::FullTurn,
+    })
 }
 
 /// **A corner's fan** about `apex` in the plane of unit normal `m`, from
@@ -3773,8 +3806,8 @@ fn octagon<T: Real, R: Copy>(
     wedges
 }
 
-/// **A cylinder or cone face along a line edge of it, at `p` inside
-/// the edge**: what [`FaceSector::chord`] reads it by.
+/// **A cylinder, elliptic cylinder or cone face along a line edge of it,
+/// at `p` inside the edge**: what [`FaceSector::chord`] reads it by.
 pub(crate) struct Ruled<T: Real> {
     /// The face's carrier.
     pub(crate) surface: geom::Surface<T>,
@@ -3880,7 +3913,7 @@ pub(crate) struct RuledChord<T: Real> {
 }
 
 impl<T: Decide> FaceSector<T> {
-    /// **A cylinder or cone face whose ruling is a line edge, read across
+    /// **A cylinder, elliptic cylinder or cone face whose ruling is a line edge, read across
     /// the edge by its chord**, at `p`, the middle of the cell read
     /// inside the edge, against the plane through `p` of unit normal
     /// `plane` (the face the edge lies in).
@@ -3898,6 +3931,13 @@ impl<T: Decide> FaceSector<T> {
     /// ball is the distance from `p` to the carrier's ruling through `q`,
     /// inside which the face lies between its two rulings: the radius the
     /// stand-in answers for, which the fan's own chords stand past.
+    /// **An elliptic cylinder's parallel is an ellipse**, and the reading
+    /// takes no more of a circle than it has: it is convex, so between `p`
+    /// and `q` it lies in the lens between its tangent and its chord. The
+    /// circle's radius is there the section's sharpest, so the arc turns
+    /// less than a radian, and `q` stands about `ℓ` off
+    /// ([`geom_brep::round_section`]), which the ball reads as it is.
+    ///
     /// The argument is `src/link/README.md`'s (the chord reading); it needs
     /// every other sheet of the edge outside the lens between the arc and
     /// the chord, which [`chords_clear`] reads before
@@ -3919,7 +3959,7 @@ impl<T: Decide> FaceSector<T> {
     ) -> Result<RuledChord<T>, TouchUnread> {
         use Sign::{Negative, Positive, Zero};
         let apex = match face.surface {
-            geom::Surface::Cylinder { .. } => None,
+            geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => None,
             geom::Surface::Cone(cone) => {
                 let apex = cone.apex();
                 Some(apex)
@@ -3928,11 +3968,19 @@ impl<T: Decide> FaceSector<T> {
         };
         let line = face
             .surface
-            .axis_line()
-            .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?;
-        let (centre, axis) = (line.foot(p), line.dir);
+            .frame()
+            .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?
+            .axis_line();
+        let axis = line.dir;
         let (along, m0) = (face.along, face.outward);
-        let radial = p - centre;
+        // Out of the parallel at `p` along its normal, as long as the
+        // radius that the lever is held under.
+        let radial = match face.surface {
+            geom::Surface::EllipticCylinder { section, .. } => {
+                geom_brep::implicit_gradient(&face.surface, p).normalize() * section.sharpest()
+            }
+            _ => p - line.foot(p),
+        };
         let rho = radial.norm();
         let lever = reach.lever(
             face.clear.min(rho),
@@ -3980,13 +4028,19 @@ impl<T: Decide> FaceSector<T> {
                 _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
             }
         }
-        // The parallel circle's point at chord `lever` from `p`: it rises
-        // `lever²/2ρ` toward the axis, read off `p` rather than the axis.
-        let half = lever / (rho * T::from_f64(2.0));
-        let bend = centre - p;
-        let q = p
-            + bend * (half.powi(2) * T::from_f64(2.0))
-            + around * (lever * (T::one() - half.powi(2)).sqrt());
+        let bend = -radial;
+        let q = match face.surface {
+            geom::Surface::EllipticCylinder { frame, section } => {
+                geom_brep::round_section(&frame, section, p, (around, lever))
+            }
+            // The parallel circle's point at chord `lever` from `p`: it rises
+            // `lever²/2ρ` toward the axis, read off `p` rather than the axis.
+            _ => {
+                let half = lever / (rho * T::from_f64(2.0));
+                p + bend * (half.powi(2) * T::from_f64(2.0))
+                    + around * (lever * (T::one() - half.powi(2)).sqrt())
+            }
+        };
         let side = |x: Point3<T>| metric::sign_as(LinkRead::Plane, Distance::of(x, p, plane), band);
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
@@ -4321,7 +4375,10 @@ impl<T: Decide> Link<T> {
     ///   offsets equal and opposed;
     /// - where a ray and a plane it does not lie in, or two rays, stand
     ///   equally far, every root in `[0, 1]` of their squared distances
-    ///   equated, each in both of its forms so that one is stable.
+    ///   equated, each in both of its forms so that one is stable. A line
+    ///   counts once, and a seam, a ray that only parts one face's wedges,
+    ///   not at all: it is nowhere nearer than its plane, and over a box its
+    ///   ties would be read over the whole of a wide place.
     ///
     /// Two pieces of one wedge are never paired: the apex with anything
     /// (it is a point of every wedge, and nearer than none of them), and
@@ -4352,7 +4409,14 @@ impl<T: Decide> Link<T> {
     /// link nothing asks. *Not yet* for that one: an edge that a seam runs on
     /// from is left out with the seam, and over a box of the link two places
     /// far apart can be read as one (`joins`):
-    /// `work/boxfinish/a-links-least-is-asked-of-an-edge-alone.md`.
+    /// `work/pointlink/a-links-least-is-asked-of-an-edge-alone.md`.
+    ///
+    /// **Its record is empty where it read nothing in band**
+    /// ([`geom_core::k_stats::step`]): the least is the answer, and the places
+    /// read for it are the route. A box reads no place that it loses, and its
+    /// members read each. A refusal, or any reading in band, keeps the whole
+    /// record. That a box so read has no member with one in band is an edge's
+    /// link's: a vertex's can have one (the same row).
     ///
     /// **Its derivative** is the envelope's ([`geom::StoresFoot::found`]).
     /// Each candidate is read with its root along the segment held fixed,
@@ -4397,7 +4461,20 @@ impl<T: Decide> Link<T> {
     ///
     /// A candidate's refusal of [`Link::offset`] that no nearer reading
     /// settles, or a link with no wedge.
-    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
+    pub fn lowest_on(&self, on: (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        let (least, _) = geom_core::k_stats::step(
+            LEAST_OF_EVERY_MEMBER,
+            || geom_core::k_stats::rests_undecided(|| self.least_along(on, band)),
+            |(least, undecided)| least.is_ok() && !undecided,
+        );
+        least
+    }
+
+    /// [`Link::lowest_on`]'s reading, every place it reads on the record.
+    fn least_along(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band) -> Result<T, LinkRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -4423,7 +4500,18 @@ impl<T: Decide> Link<T> {
         // Each ray's line: its squared distance from x(t), as [t², t, 1],
         // and the planes it lies in.
         let mut rays: Vec<RayPiece<T>> = Vec::new();
-        let on_segment = |t: T| x0 + e * t.max(T::zero()).min(T::one());
+        // The segment's place at `t`, held to it. Its end is `x1`: `x0 + e` is
+        // that a rounding off, and over a box as wide as both ends together.
+        // Of two places that tie, the rounding can say which one's tangent a
+        // dual takes: each is one side's slope.
+        let on_segment = |t: T| {
+            let t = t.max(T::zero()).min(T::one());
+            if t.point_value() == Some(1.0) {
+                x1
+            } else {
+                x0 + e * t
+            }
+        };
         // Each ray once: an edge's ray is a bound of both its faces'
         // sectors.
         let mut kept: Vec<(Point3<T>, Vec3<T>, Point3<T>)> = Vec::new();
@@ -4433,6 +4521,7 @@ impl<T: Decide> Link<T> {
         let mut half_of: Vec<Option<usize>> = Vec::new();
         // Whether each ray only parts the wedges of one sector: the face
         // goes on past it, so it is nowhere nearer than the plane.
+        // `past_lost_roots` rests on it: a seam's lost root is not counted.
         let mut seams: Vec<bool> = Vec::new();
         // The wedges each ray bounds, as a point of the ray and the way from
         // it into the wedge.
@@ -4512,16 +4601,27 @@ impl<T: Decide> Link<T> {
                 ahead(c, r, x, rd) != Some(Sign::Negative)
             }
         };
+        // The segment's whole parameter, and whether the scalar holds a box.
+        let span = T::zero().enclosure_hull(T::one());
+        let boxed = !span.is_poison();
         // Where the segment's line is nearest a piece's carrier (a plane's
         // crossing, a ray's nearest point), and there the point of the
         // segment, where it meets the piece within the band; `None` where
         // it stands decidedly off.
+        //
+        // `None` too where that point has no place: a member's own is counted
+        // as lost (`placeless`), and no tie is pruned by it. At points the
+        // piece is level with the segment, and the ends read its distance.
         let nearest_t = |piece: TiePiece| match piece {
             TiePiece::TiedPlane(j) => -planes[j][1] / planes[j][0],
             TiePiece::TiedRay(k) => -rays[k].0[1] / (two * rays[k].0[0]),
         };
         let meets = |piece: TiePiece| {
-            let x = on_segment(nearest_t(piece));
+            let t = nearest_t(piece);
+            if !t.is_bounded() {
+                return None;
+            }
+            let x = on_segment(t);
             on_foot(x, foot(piece, x), point, band).then_some(x)
         };
         let every: Vec<TiePiece> = (0..planes.len())
@@ -4542,13 +4642,11 @@ impl<T: Decide> Link<T> {
             (Some(x), Some(y)) => !joined(Distance::apart(x, y)),
             _ => true,
         };
+        // Both ends are always read: `past_lost_roots` rests on it.
         let mut ts = vec![T::zero(), T::one()];
-        // The roots a box leaves without a place ([`past_lost_roots`]), and
-        // the segment's whole parameter; none at a scalar that holds points,
-        // where a root with no place is no root.
+        // The roots a box leaves without a place ([`past_lost_roots`]); none
+        // at a scalar that holds points, where a root with no place is no root.
         let mut lost: Vec<LostRoot<T>> = Vec::new();
-        let span = T::zero().enclosure_hull(T::one());
-        let boxed = !span.is_poison();
         // Whether a root is lost, by the forms it is given in: none bounded,
         // and not every one poison. A quotient is poison only where its
         // divisor is zero at every member, and no member has a root there.
@@ -4559,6 +4657,8 @@ impl<T: Decide> Link<T> {
         let over = |[a, b, c]: [T; 3]| c + span * (b + a * span);
         // The pieces that a lost nearest point is counted at: a line once, not
         // where it is a seam, and the apex where some edge ends there.
+        // `past_lost_roots` rests on no other being nearest. An edge that a seam
+        // runs on from is one, at a vertex alone ([`Link::lowest_on`]).
         let other_half = |k: usize| half_of.iter().position(|&h| h == Some(k));
         let counted = |piece: Option<TiePiece>| match piece {
             Some(TiePiece::TiedPlane(_)) => true,
@@ -4574,7 +4674,8 @@ impl<T: Decide> Link<T> {
                 .iter()
                 .any(|&(c, into)| (into.dot(x0 - c) + span * into.dot(e)).structure_positive())
         };
-        // The pieces that a lost tie is counted at.
+        // The pieces that a lost tie is counted at: `past_lost_roots` rests on a
+        // ray that is passed over being nowhere nearest.
         let tied = |piece: TiePiece| {
             counted(Some(piece))
                 && match piece {
@@ -4626,17 +4727,24 @@ impl<T: Decide> Link<T> {
                 pairs.push((TiePiece::TiedPlane(i), TiePiece::TiedPlane(j), false));
             }
         }
+        // The rays that tie: a line once, by its first half, and not where the
+        // whole of it is a seam, which is nowhere nearer than its plane.
+        let ties: Vec<usize> = (0..rays.len())
+            .filter(|&k| half_of[k].is_none())
+            .filter(|&k| !(seams[k] && other_half(k).is_none_or(|h| seams[h])))
+            .collect();
         let mut quadratics: Vec<(TiePiece, TiePiece)> = Vec::new();
         for j in 0..planes.len() {
-            for (k, (_, lies_in)) in rays.iter().enumerate() {
+            for &k in &ties {
+                let lies_in = &rays[k].1;
                 let (p, q) = (TiePiece::TiedPlane(j), TiePiece::TiedRay(k));
                 if !lies_in.contains(&j) && apart(met_at(p), met_at(q)) {
                     quadratics.push((p, q));
                 }
             }
         }
-        for i in 0..rays.len() {
-            for k in i + 1..rays.len() {
+        for (n, &i) in ties.iter().enumerate() {
+            for &k in &ties[n + 1..] {
                 let (p, q) = (TiePiece::TiedRay(i), TiePiece::TiedRay(k));
                 if apart(met_at(p), met_at(q)) {
                     quadratics.push((p, q));
@@ -5023,6 +5131,10 @@ fn off_ray<T: Decide>(q: Point3<T>, apex: Point3<T>, r: Point3<T>, band: Band) -
     )
 }
 
+/// Why [`Link::lowest_on`]'s answer rests on none of the places it reads.
+const LEAST_OF_EVERY_MEMBER: &str =
+    "the least encloses every member's, whichever places it is read at (`past_lost_roots`)";
+
 /// A candidate [`Link::lowest_on`] read.
 struct Candidate<T: Real> {
     /// Its root along the segment.
@@ -5079,47 +5191,51 @@ type Owed = (Option<TiePiece>, bool);
 /// roots a member's least may be. No sign is decided here and no point read:
 /// the low end goes down by what the lost roots can hide, and nothing refuses.
 ///
-/// Write `G` for the square of a member's distance from the boundary along
-/// the segment: the least over the wedges, each one's square convex and C1.
+/// **It answers for every place that the box of an edge's link loses**, and
+/// [`Link::lowest_on`] leaves its places off the record on that word. (A
+/// vertex's link has one that is not counted: `counted`, below.) A member's
+/// least is at an end of the segment, at a piece's nearest point, or at a tie.
+/// Outside the material it is at no tie alone, since there the nearer of two
+/// pieces changes, and inside it is at no piece's nearest point alone.
+///
+/// What the two bounds rest on, each kept in [`Link::lowest_on`]'s reading
+/// (`least_along`) by the name given:
+///
+/// - both ends are read (`ts`);
+/// - every lost nearest point is in `lost`, but of a piece that is nowhere
+///   nearest (`counted`), and every lost tie, but of a ray that is passed over
+///   (`tied`);
+/// - a seam is nowhere nearer than its plane (`seams`), and a line's two halves
+///   are one function (`half_of`).
+///
+/// Write `G` for the square of a member's distance from the boundary along the
+/// segment, of length one in its parameter: the least over the wedges, each
+/// one's square convex and C1.
 ///
 /// **Inside, `G ≤ M² + Σ drop`**, `M` the depth read, 0 where none is. Walk
-/// from `G`'s greatest point towards an end. Between kinks `G` is one convex
-/// C1 wedge's, so its slope only grows. At a kink two pieces tie, and the slope
-/// falls by the difference of their runs; where more tie at once, by that of
-/// the steepest pair, whose one root pays for the whole fall. At a read tie the
-/// walk is done, with `G ≤ M²`; so it is at the segment's end, and at the
-/// boundary, where `G = 0`. Every kink before that, the greatest point's own
-/// included, is a lost root, passed once (pieces that tie twice have two
-/// roots). `G`'s slope starts no lower than that kink's fall, so it is nowhere
-/// under `−Σ drop`, and over a segment of length one `G` comes down by no more.
-/// No kink is lost uncounted: pieces of one wedge meet without one
-/// ([`Link::lowest_on`]), a seam's or a line's halves are one function, and a
-/// ray that is passed over is nowhere nearest.
+/// from `G`'s greatest point towards an end. Between kinks `G`'s slope only
+/// grows, and at a kink, a tie, it falls by the difference of the two runs (of
+/// the steepest pair, where more tie). The walk is done at a tie that is read,
+/// at the end and at the boundary, with `G ≤ M²`. Every kink before that is a
+/// lost tie, passed once. So the slope is nowhere under `−Σ drop`, and `G`
+/// comes down by no more. `G` is also at most the greatest `top` or `M²`, since
+/// its greatest point is a lost tie or a read place. A tie whose `top` is under
+/// `M²` is on no walk.
 ///
-/// `G` is also at most the greatest `top` or `M²`, since its greatest point is
-/// a lost tie or a read place. A tie whose `top` is under `M²` is on no walk.
+/// **Outside, `G ≥ least² − Σ bend`.** `G` is least at some piece's nearest
+/// point. Where that is lost, follow the piece's square to the segment's end,
+/// going on with a ray's square where a plane's foot leaves its wedge by that
+/// ray, and with the apex's where a ray's foot passes it, and never back. What
+/// is followed is smooth, never under `G`, and turns along each piece at twice
+/// its `bend`. So it rises by no more than `Σ bend`, up to an end or to a piece
+/// whose nearest point is read, which is then behind it and no farther. A piece
+/// that stays farther than `least` is on no walk, and one that stays nearer
+/// than the bound is nowhere nearest.
 ///
-/// **Outside, `G ≥ least² − Σ bend`.** `G` is least at the nearest point of
-/// some piece. Where that is lost, follow the piece's square to the segment's
-/// end. From a plane, where the plane's foot leaves the wedge, go on with the
-/// square of the ray that it leaves by, and from a ray, where the foot passes
-/// the apex, with the apex's. Never the other way: over the wedge again, a
-/// ray's square is still that of a point of the boundary, and so is the
-/// apex's. (A seam is no such ray, since the plane goes on, nor is a line's
-/// other half such an apex.) So what is followed is never under `G`. It is
-/// smooth, and along each piece it turns at twice that piece's `bend`. Over
-/// lost pieces it rises by no more than `Σ bend`, to the segment's end, which
-/// is read, or to a ray or the apex whose nearest point is read. It rises into
-/// that piece, so the point is behind it and no farther. (Where that point is a
-/// ray's behind the apex, the apex's own is no farther either, and is read, or
-/// lost at the cost of its `bend`.) A piece that stays farther than `least` is
-/// on no walk, and one that stays nearer than the bound is nowhere nearest.
-///
-/// Where the low ends of `least` and of `least² − Σ bend` are positive, each
-/// member is read outside and meets no boundary, so none has an inside, and
-/// that bound is the answer. Otherwise the inside's is given too. A scalar that
-/// holds points has no lost root and is given `least` back, so the choice is
-/// not one that a member could make otherwise.
+/// Where the low ends of `least` and of `least² − Σ bend` are positive, no
+/// member has an inside, and that bound is the answer. Otherwise the inside's is
+/// given too. A scalar that holds points has no lost root and is given `least`
+/// back, so the choice is not one that a member could make otherwise.
 fn past_lost_roots<T: Decide>(least: T, lost: &[LostRoot<T>]) -> (T, Vec<Owed>) {
     let square = least.powi(2);
     let below = |x: T, y: T| (y - x).structure_positive();
@@ -7785,9 +7901,7 @@ mod tests {
     /// the roots by hand: a nearest point outside takes the square down by its
     /// `bend`, a tie inside takes it up by its `drop` and to no more than its
     /// `top`, a root that no member's least can be at gives nothing, and where
-    /// a nearest point may reach the boundary the ties inside count too. No
-    /// segment is known whose enclosure needs `bend`: its far end is read as
-    /// `x0 + (x1 − x0)`, wide enough to cover it, which this does not rest on.
+    /// a nearest point may reach the boundary the ties inside count too.
     #[test]
     fn each_lost_root_takes_the_least_down_by_its_own_term() {
         use geom_core::Interval;
@@ -7916,7 +8030,7 @@ mod tests {
     ///   occurring once: in `Link::lowest_on` (a candidate that is no
     ///   bounded number is skipped; a candidate's root, the least's own
     ///   candidate, and a piece's offset and a pair's runs read as points,
-    ///   through one `point_of`; a band joining two points of a point
+    ///   through one `point_of`; the segment's end; a band joining two points of a point
     ///   segment; a candidate past the least; whether the scalar holds a
     ///   box, a root that the box leaves without a place, whether any
     ///   member may have one, and a hull of tangents), in
@@ -8020,7 +8134,7 @@ mod tests {
         };
         let metric = body("\npub(crate) mod metric");
         let lowest_on =
-            body("\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band)");
+            body("\n    fn least_along(&self, (x0, x1): (Point3<T>, Point3<T>), band: Band)");
         let round_lowest = body(
             "\n    pub fn lowest_on(&self, (x0, x1): (Point3<T>, Point3<T>)) -> Result<T, AtTheAxis>",
         );
@@ -8106,6 +8220,7 @@ mod tests {
                 "roots.iter().all(|t| !t.is_poison() && t.is_bounded())",
             ),
             (&lowest_on, "if t.is_poison() || !t.is_bounded() {"),
+            (&lowest_on, "if t.point_value() == Some(1.0) {"),
             (&lowest_on, "let point_of = |t: T| t.point_value();"),
             // A root that a box leaves without a place, whether some member
             // may have it, and the pieces' tangents there.
@@ -8117,6 +8232,7 @@ mod tests {
             (&lowest_on, "!(-run).structure_positive()"),
             (&lowest_on, "let span = T::zero().enclosure_hull(T::one());"),
             (&lowest_on, "let boxed = !span.is_poison();"),
+            (&lowest_on, "if !t.is_bounded() {"),
             (&lowest_on, "forms.iter().all(|t| !t.is_bounded())"),
             (&lowest_on, "forms.iter().any(|t| !t.is_poison())"),
             (&lowest_on, "!geom_core::structure_nonzero(apart)"),
@@ -8811,5 +8927,7 @@ mod arm_rows;
 #[cfg(test)]
 mod depth_rows;
 
+#[cfg(test)]
+mod meet_rows;
 #[cfg(test)]
 mod on_carrier_rows;

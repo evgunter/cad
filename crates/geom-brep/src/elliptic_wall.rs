@@ -32,10 +32,11 @@ use geom::{Curve3, Frame, SectionAxes, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Size, Vec3};
 
+use crate::curve_face::carrier_distance::Nearest;
 use crate::extent::Reach;
 use crate::intersect::{
     DecidingRow, PlaneCylinder, SectionError, SectionPlane, SectionPoseRead, closed_form_shown,
-    ruled_gap, ruled_parallel, section_size,
+    held_level, ruled_gap, ruled_parallel, section_size,
 };
 
 /// **A wall's data at one scalar**: the axis point, the section's two unit
@@ -111,6 +112,19 @@ impl<S: Real> Wall<S> {
         (at_mid - slope, at_mid + slope + bend)
     }
 
+    /// **A lower bound on `p`'s distance from the wall**
+    /// ([`crate::implicit::elliptic_distance_floor`]).
+    pub(crate) fn point_floor(&self, p: Point3<S>) -> S {
+        let w = p - self.origin;
+        let [a, b] = self.semi_axes;
+        let [x, y] = [0, 1].map(|i| w.dot(self.axes[i]) / self.semi_axes[i]);
+        crate::implicit::elliptic_reach(
+            (x.powi(2) + y.powi(2) - S::one()).abs(),
+            (x / a).powi(2) + (y / b).powi(2),
+            a.min(b),
+        )
+    }
+
     /// The range of signed distances from the wall, positive outside, that
     /// a range of `Q` holds (module docs).
     fn distances(&self, (lo, hi): (S, S)) -> (S, S) {
@@ -180,6 +194,155 @@ impl<S: Real> Image<S> {
     }
 }
 
+/// **A length `L` that bounds the wall's bend about its point `p`**: no
+/// point of its sheet through `p` that stands within `L/2` of `p` across the
+/// tangent plane bends tighter than `L`. A reader that goes no farther than
+/// half its own lever takes it for the wall's sharpest radius, which it is
+/// never under and may be far over.
+///
+/// With `k = a/b − b/a`, `a` the longer semi-axis, a section's radius of
+/// curvature changes by at most `3k/2` a metre along it. While the bend stays
+/// at `L` or over, an arc that reaches `L/2` out is no longer than `πL/6`, so
+/// from the radius `R` at `p` the bend stays at `R − πkL/4` or over, which is
+/// `L` at `L = R/(1 + πk/4)`.
+pub fn bend_radius_about<T: Real>(frame: &Frame<T>, section: SectionAxes<T>, p: Point3<T>) -> T {
+    let wall = Surface::EllipticCylinder {
+        frame: *frame,
+        section,
+    };
+    let here = T::one() / crate::implicit_max_normal_curvature(&wall, p);
+    let (long, short) = (section.greatest(), section.least());
+    let k = long / short - short / long;
+    (here / (T::one() + k * T::from_f64(core::f64::consts::FRAC_PI_4))).max(section.sharpest())
+}
+
+/// **The wall's point about `length` round the section from its point `p`,
+/// the way that the unit tangent `toward` runs**: the arc that the
+/// section's speed at `p` covers. For a length up to half the section's
+/// sharpest radius of curvature ([`SectionAxes::sharpest`]) that speed grows
+/// by an eighth at most over the arc, so the chord to it is under `9/8` of
+/// the length.
+pub fn round_section<T: Real>(
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+    p: Point3<T>,
+    (toward, length): (Vec3<T>, T),
+) -> Point3<T> {
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let (x, y) = section.unit_of(frame, p - frame.origin());
+    let speed = toward.dot(frame.v_ref() * (b * x) - frame.u_ref() * (a * y));
+    let turn = length / speed;
+    // The step as a difference, which the coordinates' size is not in.
+    let (sin, sink) = (
+        turn.sin(),
+        (turn * T::from_f64(0.5)).sin().powi(2) * T::from_f64(2.0),
+    );
+    p - frame.u_ref() * (a * (x * sink + y * sin)) + frame.v_ref() * (b * (x * sin - y * sink))
+}
+
+/// **The depth inside an elliptic wall to which [`nearest`] finds the nearest
+/// point to rounding**: half the radius that the section bends at at its
+/// sharpest, which is the least distance from the wall to its medial axis.
+/// The moves slow down toward the axis. On a section twenty times as long as
+/// it is wide the distance is right to 1e-10 at 0.8 of that radius, and to a
+/// hundredth of it at 0.95.
+pub fn found_within<T: Real>(section: SectionAxes<T>) -> T {
+    section.sharpest() * T::from_f64(0.5)
+}
+
+/// How many times [`nearest`] moves its wall point. Within the depth
+/// [`found_within`] each move takes the miss to about its cube, and three
+/// leave rounding; a move more or fewer costs no enclosure its truth, only its
+/// width.
+// work-bound: unspendable — always run in full: a move more or fewer costs an enclosure width alone
+const NEAREST_MOVES: usize = 4;
+
+/// **What the wall has nearest a point** ([`Nearest`]), its signed distance
+/// positive outside.
+///
+/// The nearest point is a root of a quartic and is not solved for. It is
+/// moved to from the wall point on the axis's own ray, each time along the
+/// circle that the section bends as there, to the foot on that circle.
+/// Whatever wall point `e` that ends at, `|q − e|` is no less than the
+/// distance and [`crate::implicit::elliptic_distance_floor`] no more, so at
+/// an enclosure the distance is their hull. A move that is undefined
+/// somewhere in the enclosure is not made, which leaves the last wall point
+/// good. At a point scalar the distance is `q − e` along the normal, which
+/// is the distance to rounding for a point no deeper inside than
+/// [`found_within`], and for one as near outside. Farther off either way `e`
+/// may not be the nearest, so `|q − e|` is only the greater length, and the
+/// lesser is the floor.
+///
+/// On the axis no ray names a side, so the wall point and the normal are
+/// poison. The distance is there the floor, which is the shorter semi-axis,
+/// and at an enclosure the hull of the floor and the point's ray with the
+/// longer semi-axis, which no wall point is beyond.
+pub(crate) fn nearest<T: Decide>(
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+    q: Point3<T>,
+) -> Nearest<T> {
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let from = q - frame.origin();
+    let (x, y) = (from.dot(frame.u_ref()), from.dot(frame.v_ref()));
+    let divides = |by: T| (T::one() / by).is_bounded();
+    // A wall point as its direction in the section's unit coordinates, and
+    // whether it is one all over an enclosure.
+    let unit = |(s, t): (T, T)| {
+        let len = (s.powi(2) + t.powi(2)).sqrt();
+        ((s / len, t / len), divides(len))
+    };
+    let normal = |(s, t): (T, T)| {
+        let (n, m) = (s / a, t / b);
+        let len = (n.powi(2) + m.powi(2)).sqrt();
+        ((n / len, m / len), len)
+    };
+    let (mut at, off_axis) = unit((x / a, y / b));
+    for _ in 0..NEAREST_MOVES {
+        let ((n, m), len) = normal(at);
+        let bend = (a * b).powi(2) * len.powi(3);
+        // From the wall point to the point, along the normal and the
+        // tangent `(−m, n)`.
+        let (dx, dy) = (x - at.0 * a, y - at.1 * b);
+        let (out, along) = (dx * n + dy * m, dy * n - dx * m);
+        let step = bend * along / (bend + out);
+        let (next, is_one) = unit((at.0 - m * step / a, at.1 + n * step / b));
+        if !(divides(bend + out) && is_one && divides(normal(next).1)) {
+            break;
+        }
+        at = next;
+    }
+    let ((n, m), _) = normal(at);
+    let (dx, dy) = (x - at.0 * a, y - at.1 * b);
+    let foot = q - (frame.u_ref() * dx + frame.v_ref() * dy);
+    let far = if off_axis {
+        (dx.powi(2) + dy.powi(2)).sqrt()
+    } else {
+        (x.powi(2) + y.powi(2)).sqrt() + a.max(b)
+    };
+    let side = (x / a).powi(2) + (y / b).powi(2) - T::one();
+    let signed = |miss: T| side.select_le_zero(-miss, miss);
+    let floor = crate::implicit::elliptic_distance_floor(*frame, section, q);
+    let held = signed(floor).enclosure_hull(signed(far.max(floor)));
+    let least = if !held.is_poison() {
+        held
+    } else if off_axis {
+        // Past the depth that the wall point is found to, it may be far from
+        // the nearest and its normal may face away from the point: the side is
+        // the wall form's and the length its floor.
+        let past = dx.powi(2) + dy.powi(2) - found_within(section).powi(2);
+        past.select_le_zero(dx * n + dy * m, signed(floor))
+    } else {
+        signed(floor)
+    };
+    Nearest {
+        least,
+        most: far.max(floor),
+        foot,
+        normal: frame.u_ref() * n + frame.v_ref() * m,
+    }
+}
+
 /// **A range holding the signed distance of every point of `carrier` over
 /// `span` from the wall**: a line's, and a conic's over its whole turn,
 /// which holds the span's. `None` for a carrier with no closed form here
@@ -194,14 +357,7 @@ pub(crate) fn distance_range<T: Real>(
     if let Some(line) = carrier.as_line() {
         return Some(wall.line_range((line.origin, line.dir.get()), span));
     }
-    let position = carrier.conic()?.position();
-    let [x, y] = [0, 1].map(|i| {
-        position
-            .height(wall.origin, wall.axes[i])
-            .divided(wall.semi_axes[i])
-            .square()
-    });
-    let range = wall.distances(x.sum(&y).shifted(-T::one()).range_over_turn());
+    let range = wall.distances(conic_form(carrier.conic()?, frame, section));
     let round = RoundWall::elliptic(*frame, section);
     Some(cut_to(
         range,
@@ -209,13 +365,58 @@ pub(crate) fn distance_range<T: Real>(
     ))
 }
 
+/// The range of `Q` (module docs) along a conic over its whole turn.
+pub(crate) fn conic_form<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+) -> (T, T) {
+    let position = conic.position();
+    let square = |axis, semi_axis| {
+        position
+            .height(frame.origin(), axis)
+            .divided(semi_axis)
+            .square()
+    };
+    let (x, y) = (
+        square(frame.u_ref(), section.semi_u()),
+        square(frame.v_ref(), section.semi_v()),
+    );
+    x.sum(&y).shifted(-T::one()).range_over_turn()
+}
+
+/// **What a plane that leaves the axis cuts from a cylinder's wall** of the
+/// semi-axes `(a, b)`: the centre, and the wall's two semi-axes carried along
+/// its rulings into the plane, a conjugate pair, so that the point at the
+/// chart angle `u` is `centre + A·cos u + B·sin u`. The plane is square to `n`,
+/// and `gap` the signed distance along it from the plane to the axis point `o`.
+///
+/// **The caller has first decided that the axis leaves the plane.** Every
+/// number here is a quotient by `n·axis`. Where the plane runs along the wall
+/// that is nothing, or a rounding of nothing, and so is what it gives.
+pub fn oblique_section<T: Real>(
+    frame: &Frame<T>,
+    (a, b): (T, T),
+    n: Vec3<T>,
+    (o, gap): (Point3<T>, T),
+) -> (Point3<T>, [Vec3<T>; 2]) {
+    let (e_u, e_v, axis) = (frame.u_ref(), frame.v_ref(), frame.axis_unit().get());
+    let (p, r) = (a * e_u.dot(n), b * e_v.dot(n));
+    let c = axis.dot(n);
+    (
+        o - axis * (gap / c),
+        [e_u * a - axis * (p / c), e_v * b - axis * (r / c)],
+    )
+}
+
 /// **What a plane cuts from an elliptic cylinder**.
 #[derive(Clone, Debug)]
 pub enum PlaneEllipticSection<T: Real> {
-    /// The axis leaves the plane: the section ellipse, held at its centre
-    /// and wound about the plane's normal, its first semi-axis along the
-    /// principal direction nearest the wall's own `u_ref` through the
-    /// cut.
+    /// The axis leaves the plane: the section ellipse, held on its arc
+    /// level with the reach's pivot, as a round wall's is
+    /// ([`crate::plane_cylinder_section`]), and wound about the plane's
+    /// normal, its first semi-axis along the principal direction nearest
+    /// the wall's own `u_ref` through the cut.
     Ellipse(Curve3<T>),
     /// The same, its semi-axes reading equal: the circle of their mean
     /// radius, within half their difference of the section.
@@ -253,11 +454,14 @@ pub enum PlaneEllipticSection<T: Real> {
 /// wall's chart angle, with `A` and `B` the wall's own semi-axes carried
 /// along its rulings into the plane: conjugate, and turned by
 /// `θ = ½·atan2(2A·B, |A|² − |B|²)` onto the principal pair
-/// `A·cos θ + B·sin θ` and `B·cos θ − A·sin θ`. Where the section is nearly
-/// round `θ` means little, and any `θ` gives the same curve to the pair's
-/// own rounding, since turning a conjugate pair only moves the parameter;
-/// at an enclosure scalar its width there widens the ellipse's, whose
-/// certificate then refuses.
+/// `A·cos θ + B·sin θ` and `B·cos θ − A·sin θ`. Whether the section is
+/// round is read before `θ` is, off the semi-axes' sum and difference
+/// alone, and a round one takes its frame along `A`: its `θ` is the angle
+/// of a zero vector, which an enclosure scalar cannot read. Where the
+/// section is nearly round `θ` means little, and any `θ` gives the same
+/// curve to the pair's own rounding, since turning a conjugate pair only
+/// moves the parameter; at an enclosure scalar its width there widens the
+/// ellipse's, whose certificate then refuses.
 ///
 /// # Errors
 ///
@@ -343,38 +547,80 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
     }
     let c = axis.get().dot(n);
     let o = pivot.o;
-    let centre = o - axis.get() * (pivot.gap_signed / c);
-    let (semi_a, semi_b) = (
-        e_u * a - axis.get() * (p / c),
-        e_v * b - axis.get() * (r / c),
-    );
+    let (centre, [semi_a, semi_b]) = oblique_section(&frame, (a, b), n, (o, pivot.gap_signed));
     let two = T::from_f64(2.0);
     let (aa, bb) = (semi_a.norm_squared(), semi_b.norm_squared());
-    // `|θ| ≤ π/4`: the principal pair nearest the wall's own.
-    let apart = aa - bb;
-    // copysign-mint: asked — the lesser of the two turns to the principal pair
-    // atan2: turn — twice the first principal direction's angle from `semi_a`
-    let theta = (two * semi_a.dot(semi_b) * apart.unit_sign()).atan2(apart.abs()) / two;
-    let (sin, cos) = theta.sin_cos();
-    let first = semi_a * cos + semi_b * sin;
-    let second = semi_b * cos - semi_a * sin;
-    let (x, y) = (first.norm(), second.norm());
-    let round = closed_form_shown(SectionPoseRead::PlaneEllipticRound, Margin::of(x - y), band)
-        .map_err(SectionError::undecided)?;
-    let seat = section_frame(centre, n, first);
+    let (apart, skew) = (aa - bb, two * semi_a.dot(semi_b));
+    // The section's semi-axes `x ≥ y` by their sum and their difference,
+    // `(x ± y)² = |A|² + |B|² ± 2|A × B|`, the difference off
+    // `x² − y² = √((|A|² − |B|²)² + (2A·B)²)`: neither asks a direction,
+    // which a round section has none of.
+    let sum = (aa + bb + two * semi_a.cross(semi_b).norm()).sqrt();
+    let difference = (apart.powi(2) + skew.powi(2)).sqrt() / sum;
+    let round = closed_form_shown(
+        SectionPoseRead::PlaneEllipticRound,
+        Margin::of(difference),
+        band,
+    )
+    .map_err(SectionError::undecided)?;
     let section = match round {
         Some(margin) => PlaneEllipticSection::Circle(geom_core::scalar_map::resting_on(
             &Curve3::Circle(geom::Circle::new(
-                seat,
-                section_size((x + y) / two, "nearly round section's radius")?,
+                section_frame(centre, n, semi_a),
+                section_size(sum / two, "nearly round section's radius")?,
             )),
             margin,
         )),
-        None => PlaneEllipticSection::Ellipse(Curve3::Ellipse(geom::Ellipse::new(
-            seat,
-            section_size(x, "elliptic section's first semi-axis")?,
-            section_size(y, "elliptic section's second semi-axis")?,
-        ))),
+        None => {
+            // `|θ| ≤ π/4`: the principal pair nearest the wall's own.
+            // copysign-mint: asked — the lesser of the two turns to the principal pair
+            // atan2: turn — twice the first principal direction's angle from `semi_a`
+            let theta = (skew * apart.unit_sign()).atan2(apart.abs()) / two;
+            let (sin, cos) = theta.sin_cos();
+            // The longer semi-axis off the sum and the difference, and the
+            // other off the section's area, `ab/|c|` of a turn: at a plane
+            // nearly along the wall it is the difference of two long
+            // vectors.
+            let long = (sum + difference) / two;
+            let short = a * b / (c.abs() * long);
+            let nearer_long = T::zero() - apart;
+            let x = nearer_long.select_le_zero(long, short);
+            let y = nearer_long.select_le_zero(short, long);
+            // Held on its arc, at the wall's point at the chart angle `u`.
+            // At a plane along the wall that is the point level with the
+            // pivot, as the round wall's section is held, since the centre
+            // is `1/|c|` away. Past thirty degrees off it, it is the seam's
+            // own vertex, `u = θ`: the centre is near, and square to the
+            // wall no ruling is the farthest along `n`.
+            let ((c0, s0), level) = held_level(pivot.gap_signed, support, c);
+            let steep =
+                |along: T, across: T| (c.abs() - T::from_f64(0.5)).select_le_zero(along, across);
+            let cos_u = steep((p * c0 - r * s0) / support, cos);
+            let sin_u = steep((r * c0 + p * s0) / support, sin);
+            let step = steep(
+                level,
+                T::zero() - (pivot.gap_signed + p * cos + r * sin) / c,
+            );
+            let anchor = o + e_u * (a * cos_u) + e_v * (b * sin_u) + axis.get() * step;
+            // Its anomaly is `u − θ`, which runs about the plane's normal
+            // where the axis does, and against it where the normal is
+            // turned away.
+            // copysign-mint: asked — the sense of the wall's chart angle about the plane's normal
+            let phase = (
+                steep(cos_u * cos + sin_u * sin, T::one()),
+                steep((sin_u * cos - cos_u * sin) * c.unit_sign(), T::zero()),
+            );
+            PlaneEllipticSection::Ellipse(Curve3::ellipse_anchored_at(
+                anchor,
+                n,
+                semi_a * cos + semi_b * sin,
+                (
+                    section_size(x, "elliptic section's first semi-axis")?,
+                    section_size(y, "elliptic section's second semi-axis")?,
+                ),
+                phase,
+            )?)
+        }
     };
     Ok((section, None))
 }
@@ -431,7 +677,8 @@ pub(crate) fn wall_reading<T: Decide>(
 /// **A cylinder's wall as the circular cylinder it is the stretch of**,
 /// and the map onto it: the identity on a circular one, and on an
 /// elliptic one the stretch of its section's shorter axis to the longer,
-/// so the circular wall's radius is the longer semi-axis.
+/// so the circular wall's radius is the longer semi-axis
+/// ([`Self::of`]; [`Self::shrunk`] is the same map to the shorter).
 ///
 /// An elliptic wall's image stands on the world's axes, in the
 /// coordinates of the wall's own frame: stretched where it stands, the
@@ -439,8 +686,8 @@ pub(crate) fn wall_reading<T: Decide>(
 ///
 /// The map keeps the chart: `(u, v)` names one point and its image. It
 /// keeps incidence, which side of a curve a point is on, rulings and plane
-/// sections, and neither distance nor angle. Its inverse shrinks, so **no
-/// distance is longer on the wall than on its image**, and may be shorter by
+/// sections, and neither distance nor angle. The inverse of [`Self::of`]
+/// shrinks, so **no distance is longer on the wall than on that image**, and may be shorter by
 /// the ratio of the semi-axes: a miss is mapped back before it is read
 /// ([`RoundWall::own_radial`]), and a coincidence is read on the wall itself.
 #[derive(Clone, Copy, Debug)]
@@ -465,6 +712,23 @@ pub(crate) struct Stretch<T: Real> {
 impl<T: Real> RoundWall<T> {
     /// `None` off a cylinder of either kind.
     pub fn of(surface: &Surface<T>) -> Option<Self> {
+        Self::at(surface, SectionAxes::greatest_radius)
+    }
+
+    /// **The image at the section's shorter semi-axis**, the wall's longer
+    /// one shrunk to it: no distance is longer on the image than on the
+    /// wall, so a reading decided off zero there is decided on the wall.
+    /// It may be shorter by the ratio of the semi-axes, so a zero there
+    /// says nothing of the wall. `None` off a cylinder of either kind.
+    pub fn shrunk(surface: &Surface<T>) -> Option<Self> {
+        Self::at(surface, SectionAxes::least_radius)
+    }
+
+    /// The image whose radius is the semi-axis that `size` picks.
+    fn at(
+        surface: &Surface<T>,
+        size: impl FnOnce(SectionAxes<T>) -> geom::Radius<T>,
+    ) -> Option<Self> {
         match *surface {
             Surface::Cylinder { frame, radius } => Some(Self {
                 frame,
@@ -472,14 +736,20 @@ impl<T: Real> RoundWall<T> {
                 stretch: None,
                 size: radius,
             }),
-            Surface::EllipticCylinder { frame, section } => Some(Self::elliptic(frame, section)),
+            Surface::EllipticCylinder { frame, section } => {
+                Some(Self::elliptic_at(frame, section, size(section)))
+            }
             _ => None,
         }
     }
 
     /// An elliptic cylinder's.
     fn elliptic(own: Frame<T>, section: SectionAxes<T>) -> Self {
-        let size = section.greatest_radius();
+        Self::elliptic_at(own, section, section.greatest_radius())
+    }
+
+    /// An elliptic cylinder's at the semi-axis `size`.
+    fn elliptic_at(own: Frame<T>, section: SectionAxes<T>, size: geom::Radius<T>) -> Self {
         let radius = size.get();
         Self {
             frame: Frame::of_motion(&geom_core::RigidMotion::world()),
@@ -531,6 +801,27 @@ impl<T: Real> RoundWall<T> {
         }
     }
 
+    /// **The most that a unit of a radial miss on the image is on the wall
+    /// itself**, over the points of the hull of `points`, their images off
+    /// the axis: at a point of radial direction `(cos θ, sin θ)` it is
+    /// `√((cos θ/k_u)² + (sin θ/k_v)²)`, `k` the factors the section grew by.
+    ///
+    /// A point's foot on the image is along its radius, and that foot's own
+    /// point is the wall's on the ray from the axis, so a miss read on the
+    /// image over a stretch of a curve, times this over the stretch, bounds
+    /// the curve's distance from the wall there. It is `1` where the stretch
+    /// meets the longer semi-axis and falls to the ratio of the semi-axes at
+    /// the shorter: along the flat side of a slender section, where most of
+    /// its curves lie, a miss on the image is that much shorter on the wall.
+    ///
+    /// It is read off the hull's box: the least offset along each axis over
+    /// the greatest radius is the least that each component of a direction
+    /// is, and only the shrunk one enters.
+    pub fn own_share(&self, points: impl IntoIterator<Item = Vec3<T>>) -> T {
+        self.stretch
+            .map_or_else(T::one, |s| share_of(s.along, points))
+    }
+
     /// **The image of a point's foot on the wall**, `w` the point's image
     /// off the axis: to first order in the point's distance from the wall,
     /// and `w` itself on a round wall, where the foot is along it.
@@ -565,6 +856,16 @@ impl<T: Real> RoundWall<T> {
         })
     }
 
+    /// The origin and the three vectors whose dot products with a point's
+    /// offset from it are the coordinates of the point's image in the
+    /// image's own frame: `None` on a round wall, whose frame they are.
+    pub(crate) fn axes(&self) -> Option<(Point3<T>, [Vec3<T>; 3])> {
+        self.stretch.map(|Stretch { own, along }| {
+            let axes = [own.u_ref() * along.0, own.v_ref() * along.1, own.axis()];
+            (own.origin(), axes)
+        })
+    }
+
     /// The point whose image is `p`.
     pub fn preimage(&self, p: Point3<T>) -> Point3<T> {
         let Some(Stretch { own, along }) = self.stretch else {
@@ -577,6 +878,33 @@ impl<T: Real> RoundWall<T> {
     }
 }
 
+/// [`RoundWall::own_share`] on a section grown by `along`.
+pub(crate) fn share_of<T: Real>(along: (T, T), points: impl IntoIterator<Item = Vec3<T>>) -> T {
+    let mut hull: Option<[T; 5]> = None;
+    for w in points {
+        let far = w.x.powi(2) + w.y.powi(2);
+        hull = Some(
+            hull.map_or([w.x, w.x, w.y, w.y, far], |[x0, x1, y0, y1, r]| {
+                [
+                    x0.min(w.x),
+                    x1.max(w.x),
+                    y0.min(w.y),
+                    y1.max(w.y),
+                    r.max(far),
+                ]
+            }),
+        );
+    }
+    let Some([x0, x1, y0, y1, far]) = hull else {
+        return T::one();
+    };
+    let least = |lo: T, hi: T| lo.max(-hi).max(T::zero()).powi(2) / far;
+    let lost = |k: T| T::one() - T::one() / k.powi(2);
+    (T::one() - lost(along.0) * least(x0, x1) - lost(along.1) * least(y0, y1))
+        .max(T::zero())
+        .sqrt()
+}
+
 impl<T: Decide> RoundWall<T> {
     /// **A curve of the wall, mapped**, each point at its own parameter: a
     /// ruling to a ruling, and a plane section to the section of the image
@@ -584,8 +912,9 @@ impl<T: Decide> RoundWall<T> {
     /// ([`crate::plane_cylinder_section`]): the circle where its plane
     /// reads square to the axis (`SectionPoseRead::PlaneCylinderRim`), else
     /// the ellipse, whose principal axes the tilt gives and no difference of
-    /// semi-axes. `None` for a curve this map has no image for (a spline, a
-    /// spiric), or a section whose image refuses.
+    /// semi-axes. A spline goes to the spline of its controls' images, the
+    /// map being affine. `None` for a curve this map has no image for (a
+    /// spiric, a periodic spline), or a section whose image refuses.
     ///
     /// The curve is one of the wall, as an edge of its face is at rest; off
     /// it the image is of no meaning.
@@ -598,6 +927,11 @@ impl<T: Decide> RoundWall<T> {
             // A ruling keeps its own speed.
             let dir = geom_core::UnitVec3::along(self.vector(line.dir.get()));
             return Some(Curve3::line(self.point(line.origin), dir));
+        }
+        if let Curve3::Nurbs(net) = curve {
+            return Some(Curve3::Nurbs(std::sync::Arc::new(
+                net.map_points(|p| self.point(p)),
+            )));
         }
         let (a, b) = curve.conic()?.semi_diameters();
         let (a, b) = (self.vector(a), self.vector(b));

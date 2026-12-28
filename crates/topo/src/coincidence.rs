@@ -253,13 +253,14 @@ pub enum DecisionSite {
     /// edge and the input face those carriers belong to. The parting's
     /// two coincident edges cite it.
     ArcOnFace,
-    /// A boolean's parting of a line lying in a curved face it does not
-    /// bound (a ruling of a cylinder or a cone): the line's carrier read
-    /// on the face's surface over its span by the curve × face pose's
-    /// `Lies`, spelled as [`Self::ArcOnFace`]'s cells are. Its ends do
-    /// not decide it, as they do on a plane. The parting's two coincident
-    /// edges cite it.
-    LineOnCurvedFace,
+    /// A boolean's parting of a line lying in a face it does not bound: the
+    /// line's carrier read on the face's surface over its span by the curve ×
+    /// face pose's `Lies`, spelled as [`Self::ArcOnFace`]'s cells are. On a
+    /// curved face (a ruling of a cylinder or a cone) its ends do not decide
+    /// it. On a plane they do, and the row is made where they cite nothing:
+    /// both are the face's own vertices, of an operand that came in with no
+    /// record of its touch. The parting's two coincident edges cite it.
+    LineOnFace,
     /// A sweep's join decided smooth by the dihedral read across it,
     /// between two faces whose carriers that makes one (a half
     /// revolve's two caps across its axis edge,
@@ -562,4 +563,9 @@ impl<R: PartialEq> PartialEq<R> for Cited<R> {
     fn eq(&self, other: &R) -> bool {
         self.record == *other
     }
+}
+
+/// A list index as a citation's.
+pub(crate) fn index(k: usize) -> u32 {
+    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
 }

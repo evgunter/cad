@@ -444,8 +444,8 @@ impl<T: Decide> QueryFoot<T> {
     /// `p`'s height, the opening nappe's chart the decided one. Reading
     /// the chart's point there keeps the pre-pass and the legs on one
     /// foot. The same stands where `p` has no foot in closed form, which no
-    /// door's kind is: a spheroid's chart point is not its foot, so a door
-    /// for one brings a foot of its own.
+    /// door's kind has: a spheroid's door reads its legs on a sphere
+    /// ([`crate::spheroid_region`]).
     ///
     /// # Panics
     ///

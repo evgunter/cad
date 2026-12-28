@@ -1013,16 +1013,18 @@ mod tests {
     /// (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
     #[test]
     fn a_forced_split_of_a_long_spheroids_zone_refuses_as_folded() {
-        use crate::spheroid_rows::{stretched, zone};
-        let zone = zone((-0.5, 0.9), sweep::Revolution::Partial(2.0));
+        let turn = sweep::Revolution::Partial(2.0);
+        let tol = Tol::witness();
         for part in [0.3, 0.1, 0.03] {
             for (ratio, folds) in [(1.0, false), (10.0, true)] {
-                let body = stretched(&zone, ratio);
+                let radii = (1.0, ratio);
+                let zone = sweep::test_support::spheroid_zone::<f64>(radii, (-0.5, 0.9), turn, tol);
+                let body = topo::test_support::finished("the zone", zone, tol);
                 FORCED.with(|f| f.set(true));
-                let got = crate::tessellate::tessellate_impl(&body, part, Tol::witness(), None);
+                let got = crate::tessellate(&body, part, tol);
                 FORCED.with(|f| f.set(false));
                 match got {
-                    Ok((mesh, _)) => {
+                    Ok(mesh) => {
                         assert!(!folds, "ratio {ratio}, δ {part}: meshes");
                         assert_eq!(crate::validate::check_mesh(&mesh), Ok(()));
                     }

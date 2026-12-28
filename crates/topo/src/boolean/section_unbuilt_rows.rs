@@ -35,7 +35,10 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
         CarryRefusalKind::OpenArc => [
             geom_brep::ConicArcError::SpansUnsettled,
             geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
-                geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+                geom_core::SplineError::WeightSignUndecided {
+                    index: 1,
+                    margin: geom_core::MarginDiag::enclosure(-0.25, 0.5),
+                },
             )),
             geom_brep::ConicArcError::Carrier(geom_core::spline::Built::new(
                 geom_core::SplineError::KnotRunsNotIncreasing { index: 2 },

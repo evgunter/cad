@@ -207,6 +207,11 @@ geom_core::decisions! {
         SplineOn,
         /// A piece of a spline edge is a point within the band.
         SplineLeaf,
+        /// One edge of a spheroid face is alone near a point, and the point
+        /// is off it to one side (`spheroid_region`).
+        Beside,
+        /// A spheroid face's point has its image clear of every edge's.
+        ImageClear,
     }
 }
 

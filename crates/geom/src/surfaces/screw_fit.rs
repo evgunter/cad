@@ -57,6 +57,7 @@
 //! and a Lagrange remainder read over the whole of it. Everything runs in
 //! interval arithmetic, whatever the scalar.
 
+mod bend;
 mod contact;
 mod line;
 mod measure;
@@ -68,7 +69,7 @@ use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
-pub use stand::WallRadii;
+pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
 
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};
@@ -239,7 +240,10 @@ impl ScrewFitError {
             Self::TooManySpans {
                 way: ScrewWay::Turn,
                 ..
-            } => "Recourse: sweep fewer turns, a section nearer the axis, or a coarser tolerance",
+            } => {
+                "Recourse: make the screw shorter, bring its section nearer the axis, or take a \
+                 coarser tolerance"
+            }
             Self::TooManySpans {
                 way: ScrewWay::Section,
                 ..
@@ -248,8 +252,8 @@ impl ScrewFitError {
                 cause: StrayCause::Width,
                 ..
             } => {
-                "Recourse: give the climb, the turns and the section in narrower ranges, sweep \
-                 fewer turns, or take a coarser tolerance"
+                "Recourse: give the climb, how far the screw goes and the section in narrower \
+                 ranges, make the screw shorter, or take a coarser tolerance"
             }
             Self::Strays {
                 cause: StrayCause::Place,
@@ -976,6 +980,8 @@ pub struct ScrewNet {
     stretch: OnceLock<Option<WallStretch>>,
     /// [`Self::radii`]'s answer.
     radii: OnceLock<Option<WallRadii>>,
+    /// [`Self::bend`]'s answer.
+    bend: OnceLock<Option<f64>>,
     /// The section's spans as a line is read against them ([`line`](mod@line)).
     parts: OnceLock<Option<Vec<line::Part>>>,
 }
@@ -1047,6 +1053,7 @@ impl ScrewNet {
         Ok(Self {
             stretch: OnceLock::new(),
             radii: OnceLock::new(),
+            bend: OnceLock::new(),
             parts: OnceLock::new(),
             skew: frame_skew(&s.screw.frame),
             slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
@@ -1660,6 +1667,132 @@ mod tests {
         }
     }
 
+    /// **No wall bends more than its bound**, which is within ten times
+    /// the most that is found: how fast the normal turns, between points a
+    /// little apart in every direction of the chart.
+    #[test]
+    fn a_wall_bends_no_more_than_its_bound() {
+        for (name, fit, net) in read_walls() {
+            let bend = net.bend().expect("read");
+            let end = fit.knot_values_v().domain().1;
+            let at = |u: f64, v: f64| {
+                let jet = fit.ders(u, v * end);
+                (jet.point, jet.du.cross(jet.dv).normalize())
+            };
+            let mut most: f64 = 0.0;
+            for i in 1..60 {
+                for j in 1..40 {
+                    let (u, v) = (f64::from(i) / 60.0, f64::from(j) / 40.0);
+                    let (p, n) = at(u, v);
+                    for k in 0..24 {
+                        let (s, c) = (f64::from(k) * core::f64::consts::PI / 12.0).sin_cos();
+                        let (q, m) = at(u + 1e-3 * c, v + 1e-3 * s / 2.3);
+                        most = most.max(long(m - n) / long(q - p));
+                    }
+                }
+            }
+            assert!(most <= bend * (1.0 + 1e-3), "{name}: {most} over {bend}");
+            assert!(bend <= 10.0 * most, "{name}: {bend} for {most}");
+        }
+    }
+
+    /// **A column stands where the wall passes the radius**, once for each
+    /// time that it does, and what it is off any radius is held; a section
+    /// that runs along the radius has none to name.
+    #[test]
+    fn a_column_stands_where_the_wall_passes_the_radius() {
+        for (name, fit, net) in read_walls() {
+            let frame = cases()[0].1.screw.frame;
+            let end = fit.knot_values_v().domain().1;
+            let from_axis = |u: f64, v: f64| {
+                let d = fit.eval(u, v) - frame.origin();
+                long(d - frame.axis() * d.dot(frame.axis()))
+            };
+            let row: Vec<f64> = (0..=4000)
+                .map(|i| from_axis(f64::from(i) / 4000.0, 0.4 * end))
+                .collect();
+            let (low, high) =
+                (row.iter()).fold((f64::INFINITY, 0.0_f64), |(l, h), r| (l.min(*r), h.max(*r)));
+            if high - low < 1e-6 {
+                let along = net.columns_at(high, 1e-9).expect_err(name);
+                assert_eq!(along, ColumnsUnshown::Along, "{name}");
+                continue;
+            }
+            for share in [0.07, 0.31, 0.5, 0.83] {
+                let radius = low + share * (high - low);
+                let passes = (row.windows(2))
+                    .filter(|w| (w[0] < radius) != (w[1] < radius))
+                    .count();
+                let columns = net.columns_at(radius, 1e-9).expect("read");
+                assert_eq!(columns.len(), passes, "{name} at {share}: {columns:?}");
+                for column in columns {
+                    let (least, most) = net.off_radius(column.u, radius);
+                    assert!(least == 0.0 && most < tol().eps() / 2.0, "{name}: {most:e}");
+                    // The row's own sine to the cylinder there, and no more.
+                    let jet = fit.ders(column.u, 0.4 * end);
+                    let out = jet.point - frame.origin();
+                    let out = (out - frame.axis() * out.dot(frame.axis())).normalize();
+                    let sine = (jet.du.dot(out) / long(jet.du)).abs();
+                    let across = column.across;
+                    assert!(
+                        across <= sine * (1.0 + 1e-6),
+                        "{name}: {across} over {sine}"
+                    );
+                    assert!(across >= 0.5 * sine, "{name}: {across} for {sine}");
+                    for v in [0.0, 0.21, 1.0] {
+                        let off = (from_axis(column.u, v * end) - radius).abs();
+                        assert!(off <= most, "{name}: {off:e} past {most:e}");
+                        let off = (from_axis(column.u, v * end) - 1.1 * radius).abs();
+                        let (least, most) = net.off_radius(column.u, 1.1 * radius);
+                        assert!(least <= off && off <= most, "{name}: {off:e}");
+                    }
+                }
+            }
+            // Past either of them the wall stops short, and says so.
+            for radius in [low - 1e-6, high + 1e-6] {
+                let columns = net.columns_at(radius, 1e-9).expect("read");
+                let short = |c: &RadiusColumn| c.end.is_some_and(|(_, past)| past < -0.9e-6);
+                assert!(columns.iter().all(short), "{name}: {columns:?}");
+            }
+        }
+    }
+
+    /// **A cylinder just inside or outside where a wall comes nearest the axis
+    /// is read as clear of it or crossing it twice**, and one within the room
+    /// asked for as touching it: the side of a twisted bar, whose section turns
+    /// back at its middle.
+    #[test]
+    fn a_wall_that_turns_back_is_told_from_one_that_crosses() {
+        let (_, crest) = cases().remove(0);
+        let frame = crest.screw.frame;
+        let from = frame.at_local((2.0e-3, -1.5e-3, 0.0));
+        let to = frame.at_local((2.0e-3, 1.5e-3, 0.0));
+        let s = SweptByScrew {
+            screw: Screw {
+                frame,
+                climb: -2.0e-2,
+            },
+            curve: Curve3::line(from, UnitVec3::along(to - from)),
+            span: (0.0, long(to - from)),
+            rise: 5.0e-3,
+        };
+        let net = ScrewNet::read(&s, &built(&s, tol()).fit).expect("a net");
+        let room = 10.0 * tol().eps();
+        for by in [2.0 * room, 10.0 * room, 3.4e-6_f64.max(3.0 * room), 1e-4] {
+            let clear = net.columns_at(2.0e-3 - by, room).expect("read");
+            assert!(clear.is_empty(), "{by:e} inside: {clear:?}");
+            let crossed = net.columns_at(2.0e-3 + by, room).expect("read");
+            assert_eq!(crossed.len(), 2, "{by:e} outside: {crossed:?}");
+        }
+        for by in [-0.5 * room, 0.0, 0.5 * room] {
+            let touched = net.columns_at(2.0e-3 + by, room);
+            assert!(
+                matches!(touched, Err(ColumnsUnshown::Along)),
+                "{by:e}: {touched:?}"
+            );
+        }
+    }
+
     /// **A wall lies between its two radii, and reaches both**: the
     /// distance from the axis of points over the whole of it.
     #[test]
@@ -2169,6 +2302,22 @@ mod tests {
                         "{name}, {what}: {sum:e} shows nothing in {bare:?}"
                     );
                 }
+                // How far from the axis a point stands, read at its column.
+                let mut bare_holds = true;
+                for i in 0..=40 {
+                    for j in 0..=40 {
+                        let u = f64::from(i) / 40.0;
+                        let (x, y, _) = s.screw.frame.local(fit.eval(u, f64::from(j) / 40.0 * end));
+                        let r = x.hypot(y);
+                        let (off, _) = net.off_radius(u, r);
+                        assert!(off <= 1e-13, "{name}, at {u}: {r:e} is off by {off:e}");
+                        bare_holds &= clean.off_radius(u, r).0 <= 1e-13;
+                    }
+                }
+                assert!(
+                    noisy || !bare_holds,
+                    "{name}: no distance is off the clean net's"
+                );
                 let row = net.along_row(axis.map(Interval::from_f64)).expect("a row");
                 let bare = clean
                     .along_row(axis.map(Interval::from_f64))

@@ -646,10 +646,12 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&cos_v.scaled(radius.get())))
                 .plus(&Trig3::along(&sin_v.scaled(radius.get()), axis))
         }
-        Surface::Spheroid { .. } => {
-            return Err(PcurveCertifyError::UnsupportedChart {
-                chart: surface.kind(),
-            });
+        Surface::Spheroid { frame, radii } => {
+            let (center, axis) = (frame.origin(), frame.axis());
+            let (cos_v, sin_v) = angle(&v)?;
+            Trig3::constant(center - geom_core::Point3::origin())
+                .plus(&radial(frame)?.times(&cos_v.scaled(radii.equatorial_radius())))
+                .plus(&Trig3::along(&sin_v.scaled(radii.polar_radius()), axis))
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();

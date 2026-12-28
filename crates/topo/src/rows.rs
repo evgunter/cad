@@ -155,7 +155,9 @@ pub(crate) struct ArcRows<N> {
     /// The distance from the point to a point of the arc in the ball.
     on: N,
     /// A piece's ball's radius: within the band's coincidence threshold
-    /// the piece is a point, and is not halved again.
+    /// the piece is not halved again, unless it may hold a point at the
+    /// query. That one is halved while its radius, read a second time as a
+    /// multiple ([`crate::pieced_arc`]'s `FINEST`), is past the band.
     leaf: N,
 }
 

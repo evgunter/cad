@@ -31,8 +31,8 @@ use std::sync::Arc;
 
 use geom_core::{Real, Tol};
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::props::AtRestPolicy;
 use crate::validate::{AtRestBody, ValidationError};
 
@@ -2403,7 +2403,6 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
-                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
                     | Region::RestOfSurface { .. }
@@ -3575,6 +3574,10 @@ pub(crate) mod standing_tests {
         (
             "WallCostly",
             "a spline face whose measure takes too long; a lower degree avoids it",
+        ),
+        (
+            "ScrewWallHoled",
+            "a screw's wall with a window in it; a cut that runs out past an end avoids it",
         ),
         (
             "CensusUnsupported/ChartRegion/ArmUnbounded",

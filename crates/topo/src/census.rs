@@ -353,7 +353,6 @@ use geom_core::{
 };
 
 use crate::body::Body;
-use crate::boolean::{ContactKind, ContactRecords};
 use crate::boxes::{edge_box, face_box, sweep_pad};
 #[cfg(test)]
 use crate::chart_region::RegionLane;
@@ -370,6 +369,7 @@ use crate::solid_contain::SolidContainment;
 use crate::straight_edge::CarrierRead;
 use crate::sweep_trace::SweepPairs;
 use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
+use crate::{ContactKind, ContactRecords};
 
 use crate::link::{
     ChordReach, CrossingReach, CurvedUnread, FaceSector, Germ, Hold, Link, Planar, RestReach,
@@ -5748,7 +5748,7 @@ fn undecided_signs<T: Decide>(r: T) -> Vec<Sign> {
 /// a boundary chord of no length does.
 ///
 /// The margin's escalation stays on the record where it is moot
-/// (`work/boxfinish/a-boundary-chord-of-undecided-length-stays-on-the-record-where-it-cuts-nothing.md`);
+/// (`work/nearcopy/a-boundary-chord-of-undecided-length-stays-on-the-record-where-it-cuts-nothing.md`);
 /// a pair's undecided height is read by [`pair_under_signs`].
 fn read_undecided<B: Branch>(branch: B) -> Option<Vec<ValidationError>> {
     branch.finds().then(|| branch.carries())
@@ -10268,7 +10268,7 @@ impl AreaUnread {
     ///   only declared, is filed
     ///   (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`),
     ///   and so is this residue
-    ///   (`work/boxfinish/an-unbuilt-or-region-refused-aligned-area-is-not-named-alone.md`).
+    ///   (`work/nearcopy/an-unbuilt-or-region-refused-aligned-area-is-not-named-alone.md`).
     ///   The split rests on measurement, not on a property of the causes:
     ///   naming these regardless refused bodies the census decides (two
     ///   blocks glued face to face, `Unbuilt`; a split's two lobes on its
@@ -10486,7 +10486,7 @@ enum DoorOne {
 /// *Not yet*: a gap that straddles an edge of the band with neither side
 /// clear is taken for one that a smaller box may show, so such a box is
 /// split for nothing
-/// (`work/boxfinish/a-separation-that-no-part-of-the-box-can-show-still-asks-for-a-split.md`).
+/// (`work/leafrecord/a-separation-that-no-part-of-the-box-can-show-still-asks-for-a-split.md`).
 ///
 /// **The nominal and a box may answer differently here.** Two faces side by
 /// side whose heights slide through one plane are on one carrier at the
@@ -10534,7 +10534,7 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 ///
 /// Two that stand clear and that no direction parts (one in the other's
 /// notch or hole) are not shown so
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
 ///
 /// It leaves nothing on the record: what rests on it is the caller's. It is asked
 /// behind Door 1 and not ahead of it (`separating::unparted`'s order), since only a
@@ -13211,6 +13211,9 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+mod elliptic_gap;
+#[cfg(test)]
+mod elliptic_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
@@ -15965,7 +15968,7 @@ pub(crate) fn answered_in_band(
 /// that of each: is THIS
 /// coincidence geometrically real. Arm 2's question is different in
 /// kind: where does one instance sit relative to another. No record
-/// type in [`crate::boolean::ContactRecords`] states a placement
+/// type in [`crate::ContactRecords`] states a placement
 /// relation, so no set of them can answer it, and the confirm pass
 /// never asks. A solid pair carrying records is therefore examined
 /// here exactly like a pair carrying none.
@@ -16880,6 +16883,11 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             // sound box claims refuses the ordering, unless a same-side
             // face pair has decided the pair already: the gate could only
             // have cleared it, and a decided overlap needs no clearing.
+            //
+            // The gate asks a pair nothing where the probe is asked whatever it
+            // says and the pair is named whatever either says: two solids that
+            // touch on record. There a gate's margin could only stay open over a
+            // box, as where the two extents are level on an axis and one slides.
             let found = finds(&errors[..standing], (sa, sb), |said| {
                 !matches!(said, Said::Unread)
             });
@@ -16906,6 +16914,11 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             // What this arm finds of the pair, handed to `errors` after it.
             let mut own: Vec<ValidationError> = Vec::new();
             let read_pair = || {
+                let meets = finds(&errors[..standing], (sa, sb), |said| {
+                    !matches!(said, Said::Unread | Said::Unexamined)
+                });
+                let on_record = meets || coincident.is_some() || touch_on_record(sa, sb);
+                let gated = !(on_record && (found || declared_only));
                 let mut all_out = true;
                 let mut unclaimable = false;
                 let mut reaches = false;
@@ -16924,6 +16937,9 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         unclaimable = true;
                         continue;
                     };
+                    if !gated {
+                        continue;
+                    }
                     for (ilo, ihi) in hulls_of(inner) {
                         let margins = [
                             ilo.x - olo.x,
@@ -16943,10 +16959,6 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         decided |= !separated && within;
                     }
                 }
-                let meets = finds(&errors[..standing], (sa, sb), |said| {
-                    !matches!(said, Said::Unread | Said::Unexamined)
-                });
-                let on_record = meets || coincident.is_some() || touch_on_record(sa, sb);
                 // **Why arm 2 decides the pair** — the one statement of the
                 // argument; the module and arm docs point here.
                 //
@@ -20517,8 +20529,8 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     ///   be more than the one the finding is witnessed at.
     /// - A run along a line is placed by the middle of each piece of it,
     ///   where the material about the line is alike all along the piece:
-    ///   each edge's faces are planes, cylinders and cones, which keep one
-    ///   tangent plane along a ruling, and no cone meets another curved
+    ///   each edge's faces are planes, cylinders of either section and cones,
+    ///   which keep one tangent plane along a ruling, and no cone meets another curved
     ///   face there. Two of those can be tangent along the ruling, and a
     ///   cone's bend varies along it, so which lies inside the other can
     ///   change within the piece.
@@ -20620,7 +20632,9 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
             fs.iter()
                 .map(|&f| match self.body.face(f)?.surface().ok()? {
                     geom::Surface::Plane { .. } => Some((false, false)),
-                    geom::Surface::Cylinder { .. } => Some((true, false)),
+                    geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => {
+                        Some((true, false))
+                    }
                     geom::Surface::Cone(_) => Some((true, true)),
                     _ => None,
                 })
@@ -28398,7 +28412,7 @@ mod torn_reach_rows {
 mod records_by_carrier {
     use super::*;
     use crate::Cell;
-    use crate::boolean::ContactRecords;
+    use crate::ContactRecords;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, plant_disc_face};
     use geom_core::Tol;
 
@@ -28699,7 +28713,7 @@ mod records_by_carrier {
 mod incident_after_an_edit {
     use super::*;
     use crate::Cell as BCell;
-    use crate::boolean::ContactRecords;
+    use crate::ContactRecords;
     use crate::test_support_fixtures::prism_z;
     use geom_core::Tol;
 
@@ -28800,7 +28814,7 @@ mod incident_after_an_edit {
 mod two_carrier_records {
     use super::*;
     use crate::Cell;
-    use crate::boolean::ContactRecords;
+    use crate::ContactRecords;
     use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet};
     use geom_core::Tol;
 
@@ -30402,7 +30416,7 @@ mod edge_face_residual {
     use super::*;
     use crate::Cell;
     use crate::Contact;
-    use crate::boolean::ContactRecords;
+    use crate::ContactRecords;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
 
@@ -30666,7 +30680,7 @@ mod point_touch {
 mod curved_edge_edge {
     use super::*;
     use crate::Cell;
-    use crate::boolean::ContactRecords;
+    use crate::ContactRecords;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use crate::test_support_fixtures::{brick, unit_cyl_sheet};
     use geom::{Curve3, Surface};
@@ -35896,7 +35910,7 @@ mod edges_meet_rows {
     /// **The confirm and the carry read a pair through [`edges_meet`]
     /// alone.** The record's confirm (`confirm_edge_edge`) dispatches
     /// through it and spells neither lane; the carry's placement
-    /// (`boolean::records::landings`) reads two minted edges through the
+    /// (`contact_records::landings`) reads two minted edges through the
     /// confirm's door to it; the boolean's door reads none. Red where a
     /// reader spells the lanes again.
     #[test]
@@ -35920,8 +35934,8 @@ mod edges_meet_rows {
             confirm.contains("edges_meet(body, geo"),
             "the confirm dispatches through the one reading"
         );
-        let records = include_str!("boolean/records.rs");
-        let landings = body_of(records, "pub(in crate::boolean) fn landings<");
+        let records = include_str!("contact_records.rs");
+        let landings = body_of(records, "fn landings<");
         assert!(
             landings.contains(".edges_meet(x, y)"),
             "the carry reads two minted edges through it"

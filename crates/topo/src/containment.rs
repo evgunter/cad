@@ -86,12 +86,14 @@
 //!   reading of a spiric edge ([`PiecedArc::contact`] on a
 //!   [`SpiricArc`]) — the distance to an end, a piece's ball's clearance
 //!   from the point, the distance to a point of the arc, and a piece's
-//!   own radius, which ends the halving.
+//!   own radius, or a multiple of it, which ends the halving
+//!   (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{end,clear,on,leaf}`**: the boundary
 //!   reading of a spline edge ([`PiecedArc::contact`] on a
 //!   [`SplineArc`]) — the distance to an end, a piece's control ball's
 //!   clearance from the point, the distance to the piece's start point,
-//!   and the control ball's own radius, which ends the halving.
+//!   and the control ball's own radius, or a multiple of it, which ends
+//!   the halving (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{side,turn,advance}`**: a ray's
 //!   crossing of a spline piece ([`PiecedCrossing::crossings`]) — a control
 //!   point's offset from the ray line, a step of those offsets along the

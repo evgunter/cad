@@ -7,8 +7,8 @@
 //! from its far vertex's record (a straight edge's interior is its
 //! chord), every other bound's through the one bound-side reading
 //! ([`crate::bound_side::read_plane_side`], with its descent), its error
-//! vocabulary, and the carriers it cuts (plane, cylinder, cone,
-//! spline).
+//! vocabulary, and the carriers it cuts (plane, cylinder of either
+//! section, cone, spline).
 //!
 //! # Sector geometry under OUR conventions (derived, mirror-checked)
 //!
@@ -119,9 +119,11 @@ pub(super) fn split_star<T: Decide>(
         let kind = match s.carrier {
             SectorCarrier::Plane
             | SectorCarrier::Cylinder
+            | SectorCarrier::EllipticCylinder
             | SectorCarrier::Cone
             | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,
+            SectorCarrier::Spheroid => geom::SurfaceKind::Spheroid,
             SectorCarrier::Torus => geom::SurfaceKind::Torus,
             SectorCarrier::Spline(kind) => kind,
         };
@@ -324,12 +326,35 @@ mod tests {
         }
     }
 
-    /// The split lane has no sphere arm and says so BY NAME, on the
-    /// shared walk's report rather than by re-matching the surface —
-    /// an arm the shared walk created and nothing covered until this
-    /// row.
+    /// The split lane has no sphere arm and no spheroid's, and names the
+    /// kind that it met, on the shared walk's report rather than by
+    /// re-matching the surface.
+    ///
+    /// Mutant: a spheroid named as a sphere.
     #[test]
-    fn a_sphere_carried_sector_refuses_by_name() {
+    fn a_sphere_or_spheroid_carried_sector_refuses_by_name() {
+        let frame = geom::Frame::new(
+            geom_core::Point3::new(2.0, 2.0, 2.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let sphere = geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(12f64.sqrt(), Tol::witness()),
+        };
+        // `(8 + 4/4)` is the square of its lesser radius, so it holds the
+        // corner that the sphere does.
+        let spheroid = geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(3.0, 6.0, Tol::witness()),
+        };
+        for surface in [sphere, spheroid] {
+            refuses_by_name(surface);
+        }
+    }
+
+    fn refuses_by_name(surface: geom::Surface<f64>) {
+        let kind = surface.kind();
         let mut body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let vertex = body
             .vertices()
@@ -344,14 +369,7 @@ mod tests {
         body.set_face_surface(
             face,
             crate::construction::FaceSurface::New {
-                surface: geom::Surface::Sphere {
-                    frame: geom::Frame::new(
-                        geom_core::Point3::new(2.0, 2.0, 2.0),
-                        Vec3::new(0.0, 0.0, 1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                    radius: geom::Radius::fixture(12f64.sqrt(), geom_core::Tol::witness()),
-                },
+                surface,
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -359,11 +377,14 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let normal = Vec3::new(0.0, 0.0, 1.0);
         match split_star(&body, normal, vertex, &SlitTips::of(&body), band) {
-            Err(SplitReduceError::CurvedBooleanUnsupported { face: f, kind }) => {
+            Err(SplitReduceError::CurvedBooleanUnsupported {
+                face: f,
+                kind: named,
+            }) => {
                 assert_eq!(f, face);
-                assert_eq!(kind, geom::SurfaceKind::Sphere);
+                assert_eq!(named, kind);
             }
-            other => panic!("expected the typed sphere refusal, got {other:?}"),
+            other => panic!("expected the typed refusal of a {kind:?}, got {other:?}"),
         }
     }
 }

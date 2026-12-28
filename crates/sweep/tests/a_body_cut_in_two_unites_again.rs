@@ -261,24 +261,14 @@ fn halves_that_stand_off_the_rim_share_nothing() {
     }
 }
 
-/// The ball's halves whose shells every vertex and edge of the other's
-/// touches: the difference and the meet refuse as a shell the other's
-/// boundary coincides with, never a wrong body
-/// (`work/sectarms/a-balls-two-halves-refuse-their-difference-and-their-meet.md`).
+/// The ball's halves whose every vertex and edge lies on the other's
+/// boundary: their one flat face and their round one meet at the rim alone,
+/// and the round one leaves the other half there.
 #[test]
-fn halves_with_the_rim_alone_refuse_their_difference_typed() {
-    let pose = "the ball poled on y, cut at x = 0.3";
-    let [(near, _), (far, _)] = halves(pose, ball(Y), beyond_x(0.3), cap(0.3));
-    for out in [
-        topo::subtract(&near, &far, tol()),
-        topo::subtract(&far, &near, tol()),
-        topo::intersect(&near, &far, tol()),
-        topo::intersect(&far, &near, tol()),
-    ] {
-        assert!(
-            matches!(out, Err(BooleanError::CoincidentShell { .. })),
-            "{out:?}"
-        );
+fn halves_with_the_rim_alone_share_nothing() {
+    for c in [-0.999, -0.4, 0.0, 0.3, 0.9] {
+        let pose = format!("the ball poled on y, cut at x = {c}");
+        assert_apart(&pose, &halves(&pose, ball(Y), beyond_x(c), cap(c)));
     }
 }
 
@@ -707,6 +697,66 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
         assert!(
             matches!(out, Err(BooleanError::EdgeInFace { .. })),
             "{pose}, poled {pole:?}: {out:?}"
+        );
+    }
+}
+
+/// **A slab less a bowl whose sharp rim lies in the slab's top**, with a hole
+/// beside the bowl and without: the bowl is the ball's foot less a cone on the foot's
+/// own top. The rim parts the top, and what stood in the bowl is a solid of its own that
+/// touches the rest along the rim. It is built alike with the ball poled on each axis, the
+/// rim alone in its loop on the bowl's sphere or not: as many faces, at the closed form.
+///
+/// Off the axes it refuses otherwise
+/// (`work/nearcopy/a-slab-less-a-bowl-refuses-by-where-its-spheres-have-their-poles.md`).
+///
+/// Tier 3′ is not asked: it does not read whether the curved faces of two solids
+/// touch
+/// (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
+///
+/// Red at the pole `X` where a rim alone in its loop is parted with one of its two
+/// edges left out: the cut answers `JoinDesync`.
+#[test]
+fn a_slab_less_a_bowl_with_its_rim_in_the_top_builds_alike_at_three_poles() {
+    let (top, floor) = (0.3, -2.0);
+    let slab = rest(
+        "a slab",
+        brick::<f64>((-3.0, 3.0), (floor, top), (-3.0, 3.0), tol()),
+    );
+    let hole = placed(&drum_at(0.2, -3.0, 1.0), (Y, 0.0), Vec3::new(2.0, 0.0, 0.5));
+    let holed = made(topo::subtract(&slab, &rest("a hole", hole), tol()));
+    let (area, deep) = (PI * 0.91, 0.5);
+    let bowl_volume = ball_volume(1.0) - cap(top) - area * deep / 3.0;
+    let mut faces = [Vec::new(), Vec::new()];
+    for pole in [X, Y, Z] {
+        let foot = below(&ball_at(1.0, 0.0, pole), top);
+        let hollow = cone_at(0.91f64.sqrt(), top, top - deep);
+        let bowl = made(topo::subtract(&foot, &hollow, tol()));
+        for (k, (what, slab)) in [("slab", &slab), ("holed slab", &holed)]
+            .into_iter()
+            .enumerate()
+        {
+            let label = format!("{what} ∖ bowl, poled {pole:?}");
+            let out = made(topo::subtract(slab, &bowl, tol()));
+            assert_eq!(
+                topo::validate_geometric(&out, tol()),
+                Ok(()),
+                "{label}: tier 3"
+            );
+            assert_eq!(out.solids().count(), 2, "{label}: the rest and the plug");
+            let ((v, slack), (whole, more)) = (volume_of(&out), volume_of(slab));
+            assert!(
+                (v - (whole - bowl_volume)).abs() <= slack + more,
+                "{label}: volume {v}, not {}",
+                whole - bowl_volume
+            );
+            faces[k].push(out.faces().count());
+        }
+    }
+    for per_pole in faces {
+        assert!(
+            per_pole.windows(2).all(|two| two[0] == two[1]),
+            "{per_pole:?}"
         );
     }
 }

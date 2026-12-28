@@ -22,6 +22,45 @@ const HALF: f64 = 1e-3;
 
 #[test]
 fn a_round_a_millimetre_either_way_certifies_whole() {
+    let back = [len(1.0), len(3.0)];
+    certifies(scl(-3.0), scl(3.0), vec![ProgramStep::FarEndTo(back)], 1.0);
+}
+
+/// **So does one no shorter in radius than its walls reach**: the round's
+/// walls end `k` radii from the middle of its seam. The wedge there is read at
+/// the walls' reach, bounded from above by what holds their vertices, and no
+/// longer by the round's own radius. Red where which bound was taken, or that
+/// the wall holds its vertices, is on the record.
+fn beside_short_walls(k: f64) {
+    let (radius, high) = (0.5_f64, 0.2);
+    let flat = ((k * radius).powi(2) - (high / 2.0_f64).powi(2)).sqrt();
+    let corner = flat + radius * std::f64::consts::FRAC_PI_8.tan();
+    let steps = vec![
+        ProgramStep::FarEndTo([len(corner + 1.2), len(1.2)]),
+        ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.2)])),
+    ];
+    certifies(scl(1.0), scl(1.0), steps, high);
+}
+
+#[test]
+fn a_round_beside_walls_half_its_radius_long_certifies_whole() {
+    beside_short_walls(0.5);
+}
+
+#[test]
+fn a_round_beside_walls_just_short_of_its_radius_certifies_whole() {
+    beside_short_walls(0.9);
+}
+
+#[test]
+fn a_round_beside_walls_as_long_as_its_radius_certifies_whole() {
+    beside_short_walls(1.0);
+}
+
+/// The sketch from the origin along `x`, rounded at 0.5 m ± [`HALF`] toward
+/// `(dx, dy)`, on by `then` and back to its start, extruded `high`: one leaf
+/// certifies it.
+fn certifies(dx: Formula, dy: Formula, then: Vec<ProgramStep<Formula>>, high: f64) {
     let mut r = Recorder::new();
     let s = VarName::from_static("s");
     r.push(DocEdit::DeclareVar {
@@ -37,18 +76,18 @@ fn a_round_a_millimetre_either_way_certifies_whole() {
         }),
     });
     let radius = Formula::add(len(0.5), Formula::named(s, Dimension::Length)).unwrap();
-    let toward = |x: f64, y: f64| ProgramStep::Toward {
-        dx: scl(x),
-        dy: scl(y),
-    };
-    let sketch = LoopProgram::Chain(vec![
+    let mut steps = vec![
         ProgramStep::Start([len(0.0), len(0.0)]),
-        toward(1.0, 0.0),
+        ProgramStep::Toward {
+            dx: scl(1.0),
+            dy: scl(0.0),
+        },
         ProgramStep::Fillet(radius),
-        toward(-3.0, 3.0),
-        ProgramStep::FarEndTo([len(1.0), len(3.0)]),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ]);
+        ProgramStep::Toward { dx, dy },
+    ];
+    steps.extend(then);
+    steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+    let sketch = LoopProgram::Chain(steps);
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![sketch.into()],
         ids: Vec::new(),
@@ -56,7 +95,7 @@ fn a_round_a_millimetre_either_way_certifies_whole() {
     }));
     r.insert(Node::Extrude {
         profile: profile.into(),
-        distance: len(1.0),
+        distance: len(high),
         slide: editor_core::straight(),
     });
     let verdict = drive(
