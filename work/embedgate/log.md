@@ -3204,3 +3204,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:17Z **A loft's wall that comes to a point, traced:** the corner of the strut and the collapsed side is read under a plane and never under the strut's graph. With that reading put in by a probe, all five bodies are embedded, the merge lane's last two among them. Ruled local, go; H, off 12077. **PR 12085** (tracker, the tilted D's row) to main.
 
 2026-12-28 23:17Z **PR 12081:** drawn (in the draws); R1 to the host's free place, R2 here when one is free. **PR 12071:** one of its two reports is in.
+
+2026-12-28 23:19Z **Merge 6 at 1b13fb3827d** (gate cba753801f6, main 405b44efc9d; compiles, suites not yet run on it): a boss over a hole passes again; the collapsed-side loft and the frustum cavity were main's new bodies and no losses, both mended (`straight_net`; `across_the_columns`, 30,768 splits to 430), the frustum's third pose (1/300) stays out of budget and is listed. The mends are new certificates in a merge: own commits, rows at two terms, cost with the second reading on and off; the reviewers are pointed there first.
