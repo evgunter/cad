@@ -16,10 +16,9 @@
 //!
 //! **Which axis is only where to look.** It is the way in along one edge and
 //! out along the other, read off the middles of their directions at the
-//! vertex; two edges that leave it one way, within ε over their length, have
-//! none. Nothing else is asked of it, and nothing is taken from where it
-//! came from. In the turned chart the corner is read as in any chart, and
-//! each thing the reading rests on is decided there:
+//! vertex, and nothing is taken from where it came from. In the turned chart
+//! the corner is read as in any chart, and each thing the reading rests on is
+//! decided there:
 //! - the vertex: both edges' ends at it, placed in the turned chart and held
 //!   to one another within the vertex's own concession ([`super::on_vertex`]);
 //! - the two edges as one graph: each one's rate along the axis of one sign
@@ -33,22 +32,31 @@
 //! So an axis over which the corner reads is a sound one, and one that is
 //! badly chosen reads nothing.
 //!
+//! **A corner may have no turn**, and then its chart's answer stands
+//! ([`Turned::of`]). The two edges are one graph over the axis only if one
+//! advances along it into the vertex and the other out of it. An edge's
+//! advance is read piece by piece, and its pieces are the edge's own
+//! ([`super::PIECES`] to a span), whatever the cell. So where the piece at the
+//! vertex turns back along the axis, or is not told, it is so in every cell that
+//! holds the vertex. Two edges that leave the vertex a hair apart are such a
+//! corner, by how much they bend over one piece, and a horn's two at any bend.
+//!
 //! **What the turn costs is in the enclosures.** The turned axes are
 //! enclosed, of unit length to their enclosure, and every coordinate read
 //! through them is an enclosure: no ε is granted for the turn.
 //!
-//! **What does not carry into the turned chart**, as into a sphere's pose
-//! ([`super::posed_boundary`]):
-//! - the readings the body made of the edges' ends in the stored chart
-//!   ([`Rim::pair_chart`]), and the face's hulls there;
-//! - the cell's boundary in reach. The turned rectangle holds the cell and
-//!   more, so its ball and its local boundary are its own.
+//! **What does not carry into the turned chart** is what
+//! [`super::in_another_chart`] leaves out, and the cell's boundary in reach:
+//! the turned rectangle holds the cell and more, so its ball and its local
+//! boundary are its own.
 
-use geom_core::{Band, Interval, Real as _, Vec3};
+use geom_core::{Band, Interval, Real as _, Sign, Vec3};
 
 use super::{
-    Boundary, Cache, End, Local, Map, Piece, Presentation, Presented, Rim, Sheet, Stuck, Surface,
-    Unpresented, Use, at, chart_ball, curved_walls, in_reach, mid, unit, vmid,
+    Axis, Boundary, Cache, End, Local, Map, Piece, Pieces, Presentation, Presented, Sheet, Stuck,
+    Surface, Unpresented, Use, at, certified_hi, certified_lo, chart_ball, column_advance,
+    corner_of, curved_wall, curved_walls, form_of, in_another_chart, in_reach, near_at, through_of,
+    unit, vmid,
 };
 use crate::entity::VertexKey;
 
@@ -81,91 +89,6 @@ impl Turn {
     }
 }
 
-/// **The turn that reads the corner at `v`** (the module docs): in along one
-/// of the two edges of `b` there and out along the other. `None` where there
-/// are not two, or they leave `v` one way: their directions there part them by
-/// no more than ε over the shorter of the two, at its speed at `v`. Such a pair
-/// is a horn, whose sides no axis across them tells apart, and the difference of
-/// its directions is their rounding. Taken for an axis, that rounding would keep
-/// a corner stuck in every chart from being refused as one
-/// (`a_horn_whose_depth_beside_the_vertex_is_past_eps_is_refused_as_untied`).
-/// Nothing is certified by it.
-fn turn(
-    frame: &geom::Frame<Interval>,
-    b: &Boundary,
-    walls: &[usize],
-    v: VertexKey,
-    band: Band,
-) -> Option<Turn> {
-    // An edge's direction away from `v`, and its length at its speed there.
-    let away = |r: &Rim| {
-        let (carrier, span) = r.over()?;
-        let end = End::of(r, v)?;
-        let rate = vmid(carrier.deriv(end.pick(*span))) * end.away();
-        Some((unit(rate)?, rate.norm() * (mid(span.1) - mid(span.0)).abs()))
-    };
-    let mut at_v = walls
-        .iter()
-        .filter_map(|&i| b.edges.get(i))
-        .filter(|r| r.ends.contains(&v));
-    let (Some(e), Some(f), None) = (at_v.next(), at_v.next(), at_v.next()) else {
-        return None;
-    };
-    let ((e, e_long), (f, f_long)) = (away(e)?, away(f)?);
-    let parted: Vec3<f64> = f - e;
-    if parted.norm() * e_long.min(f_long) <= band.zero() {
-        return None;
-    }
-    let through = unit(parted)?;
-    Some(Turn::along(
-        vmid(frame.u_ref()).dot(through),
-        vmid(frame.v_ref()).dot(through),
-    ))
-}
-
-/// `b` for a reading in the chart turned for the corner at `v`: the edges and
-/// vertices as they are, and nothing read in the stored chart. Each edge's
-/// image in the turned chart is kept with the edge
-/// (`PlaneImage::turned_at`), so it is derived once for the corner.
-fn unread_in_chart(b: &Boundary, v: VertexKey) -> Boundary {
-    Boundary {
-        sense: b.sense,
-        edges: b
-            .edges
-            .iter()
-            .map(|e| Rim {
-                key: e.key,
-                arc: e.arc.clone(),
-                stated: e.stated.clone(),
-                ends: e.ends,
-                uses: e
-                    .uses
-                    .iter()
-                    .map(|u| Use {
-                        plus: u.plus,
-                        image: None,
-                        iso: None,
-                        curve: None,
-                    })
-                    .collect(),
-                pair_chart: Default::default(),
-                plane_image: e.plane_image.turned_at(v),
-            })
-            .collect(),
-        vertices: b.vertices.clone(),
-        extent: None,
-        unmet: None,
-        loops: [None; 2],
-        closes: false,
-        corners: Vec::new(),
-        walk: b.walk.clone(),
-        facts: b.facts.clone(),
-        // No line is lifted into this chart: each edge's image is derived in it,
-        // and encloses one value.
-        posed: false,
-    }
-}
-
 /// A plane's frame; no other chart has a turn.
 fn plane_frame(surface: &Surface<Interval>) -> Option<&geom::Frame<Interval>> {
     match surface {
@@ -174,16 +97,158 @@ fn plane_frame(surface: &Surface<Interval>) -> Option<&geom::Frame<Interval>> {
     }
 }
 
+/// What of the face's boundary the pair shares: its edges and vertices near
+/// the partner.
+#[derive(Clone, Copy, Debug)]
+struct Shares<'s> {
+    edges: &'s [usize],
+    vertices: &'s [VertexKey],
+}
+
+/// **A plane face in the chart turned by `turn`**: that chart, the turn, and
+/// the face's boundary with nothing read in it yet.
+struct Turned {
+    turn: Turn,
+    surface: Surface<Interval>,
+    boundary: Boundary,
+}
+
+impl Turned {
+    /// The face bounded by `b` on the plane of `frame`, its chart turned by
+    /// `turn`, whatever the turn.
+    fn by(frame: &geom::Frame<Interval>, b: &Boundary, turn: Turn) -> Self {
+        let axis = frame.u_ref() * turn.c + frame.v_ref() * turn.s;
+        Self {
+            turn,
+            surface: Surface::Plane {
+                frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                    frame.origin(),
+                    frame.axis_unit(),
+                    axis,
+                )),
+            },
+            // A plane's uses hold no reading. No line is lifted into this chart
+            // either: each edge's image is derived in it, and encloses one value.
+            boundary: in_another_chart(b, |_, u| Use {
+                plus: u.plus,
+                image: None,
+                iso: None,
+                curve: None,
+            }),
+        }
+    }
+
+    /// **The chart turned for the corner at `v`** (the module docs), of the two
+    /// of `walls` that end there: in along one of them and out along the other.
+    /// `None` where no cell holding `v` is read over that axis: where there are
+    /// not two, or their pieces at `v` do not advance along it opposite ways
+    /// ([`Self::leaves`]).
+    fn of(
+        frame: &geom::Frame<Interval>,
+        b: &Boundary,
+        walls: &[usize],
+        v: VertexKey,
+        shares: Shares<'_>,
+        band: Band,
+    ) -> Option<Self> {
+        let at_v: Vec<usize> = walls
+            .iter()
+            .copied()
+            .filter(|&i| b.edges.get(i).is_some_and(|r| r.ends.contains(&v)))
+            .collect();
+        let &[e, f] = at_v.as_slice() else {
+            return None;
+        };
+        // An edge's direction away from `v`.
+        let away = |i: usize| {
+            let r = b.edges.get(i)?;
+            let (carrier, span) = r.over()?;
+            let end = End::of(r, v)?;
+            unit(vmid(carrier.deriv(end.pick(*span))) * end.away())
+        };
+        let parted: Vec3<f64> = away(f)? - away(e)?;
+        let through = unit(parted)?;
+        let turned = Self::by(
+            frame,
+            b,
+            Turn::along(
+                vmid(frame.u_ref()).dot(through),
+                vmid(frame.v_ref()).dot(through),
+            ),
+        );
+        let [e, f] = turned.leaves([e, f], v, shares, band)?;
+        (e != f).then_some(turned)
+    }
+
+    /// **Which way along the turned axis each of the edges `at_v` leaves `v`**,
+    /// by its pieces that hold `v`, cut as the corner's reading cuts them: the
+    /// curve it reads as [`through_of`] continues it past the vertex, the next
+    /// edge over its own span. `None` where the edges make no corner
+    /// ([`corner_of`]), or a piece's advance is not of one sign.
+    fn leaves(
+        &self,
+        at_v: [usize; 2],
+        v: VertexKey,
+        shares: Shares<'_>,
+        band: Band,
+    ) -> Option<[Sign; 2]> {
+        let (b, surface) = (&self.boundary, &self.surface);
+        let axis = plane_frame(surface)?.u_ref();
+        let (near_edges, near_v) = near_at(b, shares.edges, shares.vertices, &v);
+        let corner = corner_of(b, &at_v, &near_edges, near_v, &[v])?;
+        let curved = |i: usize| curved_wall(surface, b, i);
+        // Read from a line, the run is still the curve's ([`super::run_from_line`]).
+        let read = if curved(corner.read) {
+            corner.read
+        } else {
+            corner.other
+        };
+        let leaves = |i: usize| {
+            let r = b.edges.get(i)?;
+            let (carrier, (t0, t1)) = r.over()?;
+            let end = End::of(r, v)?;
+            let along = if curved(i) {
+                let form = form_of(surface, r, band)?;
+                let chart = form.chart();
+                let own = (certified_lo(*t0), certified_hi(*t1));
+                let span = if i == read {
+                    through_of(b, r, Some(corner), own, !chart.extends_past_span())
+                        .ok()??
+                        .span
+                } else {
+                    own
+                };
+                let t = end.pick(own);
+                let pieces = Pieces::of(chart, Axis::U, span, false);
+                let holds = |p: &Interval| certified_lo(*p) <= t && t <= certified_hi(*p);
+                let mut at_t = (0..pieces.t.len())
+                    .filter(|&k| holds(&pieces.t[k]))
+                    .map(|k| pieces.advance(&((0, k), 0)));
+                let first = at_t.next()??;
+                at_t.all(|s| s == Some(first)).then_some(first)?
+            } else {
+                column_advance(carrier.deriv(end.pick((*t0, *t1))).dot(axis))?
+            };
+            Some(end.pick((along, along.flip())))
+        };
+        let [e, f] = at_v.map(leaves);
+        Some([e?, f?])
+    }
+}
+
 /// **`piece`'s part of a plane face, read over a turned axis** (the module
-/// docs), where its stored chart reads none of it, for `unread`: the cell holds
-/// one vertex, and two of its `walls` end there.
+/// docs), where its stored chart reads none of it, for `unread`. It is read
+/// where the cell holds one vertex and two of its `walls` end there.
 ///
 /// Where the turned chart reads nothing either, the stored chart's answer
-/// stands, unless it is that the part is stuck at a vertex. That says that no
-/// cell holding the vertex is read, at any depth, and it is said of the stored
-/// axes. It stands where the vertex has no turn, or the chart turned for it
-/// says the same of it. Else a smaller cell may be read over the turned axis,
-/// and this one is only not read here.
+/// stands, unless it is that the part is stuck at vertices of the cell. That
+/// says that no cell holding one of them is read, at any depth, and it is said
+/// of the stored axes. It stands where every one of them is stuck over its
+/// turned axis too: it has no turn ([`Turned::of`]), or the chart turned for it
+/// says so. Else a smaller cell may be read there, and this one is `Local`. So a
+/// cell stuck at two vertices, one of them read over a turned axis, is `Local`
+/// whole; the smaller cell that holds the other alone says again that it is
+/// stuck.
 pub(super) fn present<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -192,31 +257,34 @@ pub(super) fn present<'a>(
     unread: Unpresented,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let turned = |v: VertexKey| {
-        let turn = turn(plane_frame(piece.surface)?, piece.boundary, walls, v, band)?;
-        Some(over(piece, (v, turn), near_edges, near_vertices, band))
+    let Some(frame) = plane_frame(piece.surface) else {
+        return Err(unread);
     };
+    let shares = Shares {
+        edges: near_edges,
+        vertices: near_vertices,
+    };
+    let turned = |v: VertexKey| Turned::of(frame, piece.boundary, walls, v, shares, band);
+    // A cell of several vertices is not read, only asked whether a smaller one
+    // may be: by the turn, and with no reading made of it.
     let alone = match piece.local.vertices.as_slice() {
-        [v] => turned(*v).map(|read| (*v, read)),
+        [v] => Some((*v, turned(*v).map(|t| over(piece, &t, shares, band)))),
         _ => None,
     };
     let asked = match alone {
-        Some((_, Ok(read))) => return Ok(read),
-        Some((v, Err(unread))) => Some((v, unread)),
+        Some((_, Some(Ok(read)))) => return Ok(read),
+        Some((v, Some(Err(unread)))) => Some((v, stuck_at(&unread, piece, v))),
+        Some((v, None)) => Some((v, true)),
         None => None,
     };
     let Unpresented::Structural(Stuck::Vertices(vs)) = &unread else {
         return Err(unread);
     };
-    let stuck_too = |v: VertexKey| match &asked {
-        Some((at, unread)) if *at == v => stuck_at(unread, piece, v),
-        _ => match turned(v) {
-            Some(Err(unread)) => stuck_at(&unread, piece, v),
-            Some(Ok(_)) => false,
-            None => true,
-        },
+    let stuck_too = |v: &VertexKey| match asked {
+        Some((at, stuck)) if at == *v => stuck,
+        _ => turned(*v).is_none(),
     };
-    Err(if vs.iter().all(|&v| stuck_too(v)) {
+    Err(if vs.iter().all(stuck_too) {
         unread
     } else {
         Unpresented::Local(None)
@@ -232,26 +300,19 @@ fn stuck_at(unread: &Unpresented, piece: &Piece<'_>, v: VertexKey) -> bool {
     }
 }
 
-/// [`present`], over the axis `turn` for the corner at `v`, whatever the axis.
+/// `piece`'s part of the face, read in the chart `turned`, whatever the turn.
 fn over<'a>(
     piece: &Piece<'a>,
-    (v, turn): (VertexKey, Turn),
-    near_edges: &[usize],
-    near_vertices: &[VertexKey],
+    turned: &Turned,
+    shares: Shares<'_>,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let not_here = Unpresented::Local(None);
-    let Some(frame) = plane_frame(piece.surface) else {
-        return Err(not_here);
-    };
-    let axis = frame.u_ref() * turn.c + frame.v_ref() * turn.s;
-    let surface = Surface::Plane {
-        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-            frame.origin(),
-            frame.axis_unit(),
-            axis,
-        )),
-    };
+    let Turned {
+        turn,
+        surface,
+        boundary,
+    } = turned;
     // The turned rectangle about the cell: the hull of its corners.
     let corners = [
         (piece.u.0, piece.v.0),
@@ -264,34 +325,33 @@ fn over<'a>(
     if ![x.0, x.1, y.0, y.1].iter().all(|x| x.is_finite()) {
         return Err(not_here);
     }
-    let boundary = unread_in_chart(piece.boundary, v);
-    let ball = chart_ball(&surface, x, y);
-    let local = Local::of(&boundary, ball, band);
-    let turned = Piece {
+    let ball = chart_ball(surface, x, y);
+    let local = Local::of(boundary, ball, band);
+    let rect = Piece {
         toward: piece.toward,
         face: piece.face,
-        surface: &surface,
+        surface,
         whole: false,
-        boundary: &boundary,
+        boundary,
         u: x,
         v: y,
         local: &local,
         ball,
     };
-    let walls = in_reach(&turned);
+    let walls = in_reach(&rect);
     let read = curved_walls(
-        &turned,
+        &rect,
         &walls,
         [Sheet::Free; 2],
-        near_edges,
-        near_vertices,
+        shares.edges,
+        shares.vertices,
         band,
     );
     let mut parts = read
         .unwrap_or(Err(not_here.clone()))?
         .into_pieces()
         .into_iter()
-        .map(|p| stored(p, piece.surface, turn));
+        .map(|p| stored(p, piece.surface, *turn));
     match (parts.next(), parts.next(), parts.next()) {
         (Some(p), None, _) => Ok(Presentation::Of(Box::new(p))),
         (Some(p), Some(q), None) => Ok(Presentation::Pair(Box::new(p), Box::new(q))),

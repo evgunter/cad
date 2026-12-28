@@ -9,10 +9,10 @@ use geom_core::{Interval, Point3, Real as _, Vec3};
 
 use super::super::margin_rows::{band, key};
 use super::super::{
-    Axis, Boundary, Curved, FaceKey, IMAGES_DERIVED, Local, Map, Piece, Presentation, Presented,
-    Rim, Surface, Unpresented, Use, Zero, at, chart_ball, mid, present_plane, run_edge,
+    Axis, Boundary, Curved, FaceKey, Local, Map, Piece, Presentation, Presented, Rim, Surface,
+    Unpresented, Use, Zero, at, chart_ball, mid, present_plane, run_edge,
 };
-use super::{Turn, over};
+use super::{Shares, Turn, Turned, over, plane_frame};
 
 /// The plane `z = 0`, its chart's first axis at `turn` from `x`.
 fn floor(turn: f64) -> Surface<Interval> {
@@ -265,17 +265,16 @@ fn any_axis_reads_the_corner_right_or_not_at_all() {
         local: &local,
         ball,
     };
+    let frame = plane_frame(&surface).expect("a plane");
     let mut read = Vec::new();
     for degrees in (0..360).step_by(4) {
         let angle = f64::from(degrees).to_radians();
-        // A corner's images are kept for one chart: each turn asks its own.
-        let fresh = b.clone();
-        let piece = Piece {
-            boundary: &fresh,
-            ..piece
+        let turned = Turned::by(frame, &b, Turn::along(angle.cos(), angle.sin()));
+        let shares = Shares {
+            edges: &[0],
+            vertices: &[key(1)],
         };
-        let turn = Turn::along(angle.cos(), angle.sin());
-        let got = over(&piece, (key(1), turn), &[0], &[key(1)], band());
+        let got = over(&piece, &turned, shares, band());
         let Ok(Presentation::Of(p)) = got else {
             assert!(got.is_err(), "one piece");
             continue;
@@ -479,17 +478,4 @@ fn a_corner_the_turns_rounding_would_decide_is_not_read() {
     };
     let read = present_plane(&piece, &[0], &[key(1)], band()).is_ok();
     assert_eq!(read, band().zero() > 1e-10, "at ε = {:e}", band().zero());
-}
-
-/// **An edge's image in the turned chart is derived once for its corner**,
-/// however many cells ask, and beside its image in the stored chart. Red if
-/// each cell derives its own.
-#[test]
-fn a_corners_turned_images_are_derived_once() {
-    let b = corner(Vec::new());
-    let before = IMAGES_DERIVED.get();
-    for _ in 0..3 {
-        presented(&b, 0.0, ABOUT, |read| assert!(read.is_ok()));
-    }
-    assert_eq!(IMAGES_DERIVED.get() - before, 2, "one a chart");
 }

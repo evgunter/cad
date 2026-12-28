@@ -883,42 +883,8 @@ pub(crate) struct Rim {
 /// another plane or at another band, it is derived afresh, as it is for a
 /// copy of the rim, which keeps nothing. What is kept may be that there is
 /// no image: a derivation refused is not tried again.
-///
-/// The images it has in charts of the plane turned for a corner
-/// ([`turned`]) are kept beside it, by the corner's vertex: every cell about
-/// the vertex is read in the one turned chart.
 #[derive(Debug, Default)]
-pub(crate) struct PlaneImage {
-    kept: KeptImage,
-    turned: std::sync::Mutex<Vec<(VertexKey, KeptImage)>>,
-}
-
-/// One chart's image, once derived.
-type KeptImage = std::sync::Arc<std::sync::OnceLock<Box<ImageOf>>>;
-
-impl PlaneImage {
-    /// **The edge's image in the chart turned for the corner at `v`**, for the
-    /// rim of the face's boundary there: one for every cell that asks.
-    fn turned_at(&self, v: VertexKey) -> Self {
-        // A panic elsewhere leaves the list whole: it is only pushed to.
-        let mut held = self
-            .turned
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let kept = match held.iter().find(|(at, _)| *at == v) {
-            Some((_, kept)) => kept.clone(),
-            None => {
-                let kept = KeptImage::default();
-                held.push((v, kept.clone()));
-                kept
-            }
-        };
-        Self {
-            kept,
-            turned: Default::default(),
-        }
-    }
-}
+pub(crate) struct PlaneImage(std::sync::OnceLock<Box<ImageOf>>);
 
 /// A plane's image of an edge, and what it is an image of.
 #[derive(Debug)]
@@ -7525,7 +7491,12 @@ impl<'a> Presented<'a> {
                 let (x, y) = self.side_box(side, (m, m));
                 self.chart(iv(x), iv(y))
             }
-            Zero::Curve(_, c) => c.middle(),
+            // In the chart the curve was read in, which a turned one's map takes
+            // to the stored ([`turned`]).
+            Zero::Curve(_, c) => {
+                let (x, y) = c.middle();
+                self.chart(x, y)
+            }
             // No one side or curve on a shared edge.
             Zero::None | Zero::Corner(..) | Zero::Point(..) | Zero::Through(..) => return None,
         };
@@ -11360,6 +11331,21 @@ fn posed_boundary(
     band: Band,
 ) -> Boundary {
     Boundary {
+        extent: posed_extent(frame, radius, b),
+        posed: true,
+        ..in_another_chart(b, |e, u| posed_use(surface, e, u, band))
+    }
+}
+
+/// **`b` for a reading in another chart of its face's surface**, each use as
+/// `read` has it there: the edges, the vertices and the loop's walk as they
+/// are, and nothing that was read in the stored chart. Those are the body's
+/// readings of the edges' ends ([`Rim::pair_chart`]), the edges' images
+/// ([`Rim::plane_image`]), and the face's hulls and corners. The one statement
+/// of what a chart does not carry into another, for a sphere's pose
+/// ([`posed_boundary`]) and a plane's turned chart ([`turned`]).
+fn in_another_chart(b: &Boundary, read: impl Fn(&Rim, &Use) -> Use) -> Boundary {
+    Boundary {
         sense: b.sense,
         edges: b
             .edges
@@ -11369,26 +11355,20 @@ fn posed_boundary(
                 arc: e.arc.clone(),
                 stated: e.stated.clone(),
                 ends: e.ends,
-                uses: e
-                    .uses
-                    .iter()
-                    .map(|u| posed_use(surface, e, u, band))
-                    .collect(),
-                // A pose is another chart: the plane's pair readings do
-                // not carry into it.
+                uses: e.uses.iter().map(|u| read(e, u)).collect(),
                 pair_chart: Default::default(),
                 plane_image: PlaneImage::default(),
             })
             .collect(),
         vertices: b.vertices.clone(),
-        extent: posed_extent(frame, radius, b),
+        extent: None,
         unmet: None,
         loops: [None; 2],
         closes: false,
         corners: Vec::new(),
         walk: b.walk.clone(),
         facts: b.facts.clone(),
-        posed: true,
+        posed: false,
     }
 }
 
@@ -14501,7 +14481,7 @@ fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<Cha
     let arc = (carrier, *span);
     let kept = rim
         .plane_image
-        .kept
+        .0
         .get_or_init(|| Box::new(ImageOf::derived(arc, rim, frame, band)));
     if kept.is_of(arc, rim, frame, band) {
         kept.image.clone()
