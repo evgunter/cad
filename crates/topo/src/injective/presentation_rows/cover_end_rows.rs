@@ -117,18 +117,30 @@ fn a_crossing_past_a_shared_edges_end_is_certified_by_no_cell() {
     }
 }
 
+/// [`covered`] along the azimuth of the cylinder of radius `radius`.
+fn covered_on(radius: f64, want: (f64, f64), ranges: &[Cover]) -> bool {
+    covered(
+        want,
+        ranges,
+        Axis::U,
+        Lines::of(&cylinder_of(radius), band()),
+    )
+}
+
 /// **A range covers a side to a float.** The side `[0.2, 0.8]`, and the same a turn
 /// on: a range that reaches both its ends covers it, and one a float short of either
-/// does not. A turn's rounding is granted at an end that is a joint, and at no
-/// other.
+/// does not. A turn's rounding is granted at an end that runs to its joint's far
+/// bound, on a cylinder where the joint so moved is still one, and at no other: not
+/// at an end that is no joint's, and not where the turn's rounding alone is wider than
+/// a joint.
 ///
 /// *Breaks if* an end is taken inward by any count of floats, or a turned range is
-/// read outward at a side's own end.
+/// read outward at a side's own end where no joint is measured.
 #[test]
 fn a_range_a_float_short_of_a_side_does_not_cover_it() {
     let r = Cover::stated;
     let side = (0.2_f64, 0.8_f64);
-    let plain = |over, range| covered(Want::plain(over), &[range], true);
+    let plain = |over, range| covered_on(1.0, over, &[range]);
     assert!(plain(side, r(0.2, 0.8)), "end to end");
     assert!(
         !plain(side, r(0.2_f64.next_up(), 0.8)),
@@ -142,14 +154,27 @@ fn a_range_a_float_short_of_a_side_does_not_cover_it() {
     let within = (certified_hi(on(0.2)), certified_lo(on(0.8)));
     let outward = (certified_lo(on(0.2)), certified_hi(on(0.8)));
     assert!(plain(within, r(0.2, 0.8)), "a turn on, where it is certain");
-    for (over, joint) in [
-        ((outward.0, within.1), [true, false]),
-        ((within.0, outward.1), [false, true]),
-    ] {
+    assert!(
+        outward.0 < within.0 && within.1 < outward.1,
+        "a turn rounds"
+    );
+    // The range as an edge's, each end its vertex's joint, on a wall of `radius`.
+    let edge = |radius: f64| {
+        let s = cylinder_of(radius);
+        let end = |n: u64, x: f64| {
+            let joint = JointEnd::of(&s, vertex(n), ((x, x), (0.5, 0.5)), band());
+            assert!(joint.is_some(), "a point is a joint");
+            (vertex(n), iv0(x), joint)
+        };
+        Cover::edge(Axis::U, end(1, 0.2), end(2, 0.8), (0.5, 0.5), [true, false])
+    };
+    let wide = 1e3 * band().zero() / f64::EPSILON;
+    for over in [(outward.0, within.1), (within.0, outward.1)] {
         assert!(!plain(over, r(0.2, 0.8)), "a turn on, {over:?}");
+        assert!(covered_on(1.0, over, &[edge(1.0)]), "{over:?}, at joints");
         assert!(
-            covered(Want { over, joint }, &[r(0.2, 0.8)], true),
-            "a turn on, {over:?}, that end a joint"
+            !covered_on(wide, over, &[edge(wide)]),
+            "{over:?}, where the turn rounds past a joint"
         );
     }
 }
@@ -211,7 +236,7 @@ fn a_meridian_covers_its_line_to_the_pole_it_ends_at() {
 fn two_ranges_near_each_other_are_not_joined() {
     let joined = |by: f64, a: Cover, b: Cover| {
         let side = (0.3 + by * TURN, 0.7 + by * TURN);
-        covered(Want::plain(side), &[a, b], true)
+        covered_on(1.0, side, &[a, b])
     };
     let (a, b) = (Cover::stated(0.2, 0.5), Cover::stated(0.5, 0.8));
     let apart = Cover::stated(0.5_f64.next_up(), 0.8);
@@ -228,8 +253,8 @@ fn two_ranges_near_each_other_are_not_joined() {
     // that begins there.
     let (a, b) = (Cover::stated(5.0, TURN), Cover::stated(0.0, 1.0));
     for by in [0.0, 1.0, -2.0] {
-        let side = Want::plain((5.5 + by * TURN, 6.9 + by * TURN));
-        let read = |a, b| covered(side, &[a, b], true);
+        let side = (5.5 + by * TURN, 6.9 + by * TURN);
+        let read = |a, b| covered_on(1.0, side, &[a, b]);
         assert!(
             read(a.between([v(1), v(2)]), b.between([v(2), v(3)])),
             "one vertex across the seam, {by} turns on"
@@ -239,4 +264,64 @@ fn two_ranges_near_each_other_are_not_joined() {
             "two vertices, {by} turns on"
         );
     }
+}
+
+/// A cylinder's face `[0, 1] × [0, 1]`, its extent on `v` begun a rounding under its
+/// lower rim, as a row's end at another corner puts it.
+fn square_over_its_extent() -> (Surface<Interval>, Boundary) {
+    let b = Boundary {
+        closes: true,
+        edges: vec![
+            rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (1.0, 0.0)),
+            rim(2, [2, 3], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0)),
+            rim(3, [3, 4], Axis::V, 1.0, (1.0, 1.0), (0.0, 1.0)),
+            rim(4, [4, 1], Axis::U, 0.0, (0.0, 1.0), (0.0, 0.0)),
+        ],
+        extent: Some([(0.0, 1.0), (-1.2e-16, 1.0)]),
+        sense: geom_brep::FaceSense::ALONG,
+        ..Boundary::default()
+    };
+    (cylinder_of(1.0), b.with_tier_3_read())
+}
+
+/// **At a convex corner the two edges bound a cell together, where one of them
+/// reaches it only inside the corner's joint** ([`bounds_at`]): a face's ruling
+/// `u = 0`, shared, and the rim `v = 0`, in the cell two turns on that is no wider
+/// than the turns' rounding of the corner, from under the extent to well up the
+/// ruling. The rim covers no width of it for certain, and the cell is presented to
+/// the rim all the same, its side on the ruling. A third edge at the corner, or the
+/// rim gone, leaves nothing to stop the side at, and the cell is not presented.
+///
+/// *Breaks if* the rim is not read there, or is read where the corner is not the two
+/// edges' alone.
+#[test]
+fn a_convex_corners_edges_bound_a_cell_inside_its_joint_together() {
+    let (s, b) = square_over_its_extent();
+    let ruling = wrap_by(iv0(0.0), 2.0);
+    let cell = (span_of(ruling), (-4e-16, 1e-8));
+    assert!(cell.0.0 < cell.0.1, "two turns round");
+    let local = Local {
+        edges: vec![0, 3],
+        vertices: vec![vertex(1)],
+    };
+    let read = |b: &Boundary| {
+        let x = (s.clone(), b.clone());
+        let piece = cell_keyed(1, &x, &local, cell.0, cell.1);
+        match present_chart(&piece, &[3], &[vertex(1)], band()) {
+            Ok(Presentation::Of(p)) => match &p.zero {
+                Zero::Side(Side::XLo, a) => Some((p.y.0, a.on_edges)),
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+    assert_eq!(read(&b), Some((0.0, true)), "to the rim, on the ruling");
+    let mut third = b.clone();
+    third
+        .edges
+        .push(rim(5, [1, 5], Axis::U, 0.0, (0.0, 0.0), (0.0, -1.0)));
+    assert_eq!(read(&third), None, "a third edge at the corner");
+    let mut gone = b;
+    gone.edges[0].ends[0] = vertex(9);
+    assert_eq!(read(&gone), None, "the rim from another vertex");
 }

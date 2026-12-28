@@ -19,7 +19,7 @@
 use super::at as value;
 use super::{
     Axis, Boundary, ChartRect, Clip, OnSide, Side, certified_hi, certified_lo, chart_ball,
-    copies_near, line_on_side, rect_jet, span_of,
+    copies_near, line_on_side, rect_jet, span_of, wrap_by,
 };
 use crate::VertexKey;
 use geom::Surface;
@@ -61,6 +61,29 @@ impl JointEnd {
         let conceded = point(end.0) && point(end.1)
             || certified_hi(chart_ball(surface, end.0, end.1).reach()) <= 2.0 * band.zero();
         conceded.then_some(Self { vertex, end })
+    }
+
+    /// This end moved `turns` whole turns along `along`, by their enclosure: the
+    /// vertex is in the moved box as it is in this one. `None` where the moved box,
+    /// wider by the turns' rounding, is no joint's.
+    pub(super) fn moved(
+        self,
+        surface: &Surface<Interval>,
+        along: Axis,
+        turns: f64,
+        band: Band,
+    ) -> Option<Self> {
+        let on = |(lo, hi): (f64, f64)| {
+            (
+                certified_lo(wrap_by(value(lo), turns)),
+                certified_hi(wrap_by(value(hi), turns)),
+            )
+        };
+        let end = match along {
+            Axis::U => (on(self.end.0), self.end.1),
+            Axis::V => (self.end.0, on(self.end.1)),
+        };
+        Self::of(surface, self.vertex, end, band)
     }
 
     /// **What a reading gives up by a joint lies inside its box, both ways**:
@@ -279,6 +302,9 @@ pub(super) struct Cover {
     /// The vertex at its low end and at its high one, by key: `None` where the
     /// end is a line's bound, or no vertex's.
     vertices: [Option<VertexKey>; 2],
+    /// The joint its low end runs to the far bound of, and its high one's
+    /// ([`Self::edge`]).
+    joints: [Option<JointEnd>; 2],
 }
 
 impl Cover {
@@ -287,6 +313,7 @@ impl Cover {
         lo: f64::NEG_INFINITY,
         hi: f64::INFINITY,
         vertices: [None; 2],
+        joints: [None; 2],
     };
 
     /// An edge from its low end to its high one, `along` the axis it runs on:
@@ -309,11 +336,14 @@ impl Cover {
                 Axis::V => (cut, over),
             };
             let GivenUp(held) = joint.gives_up(part, periodic)?;
-            Some(along.of(held.end))
+            Some(held)
         };
+        let joints = [far(low_joint), far(high_joint)];
+        let [low_end, high_end] = joints.map(|joint| joint.map(|j| along.of(j.end)));
         Self {
-            lo: far(low_joint).map_or(certified_hi(low), |end| end.0),
-            hi: far(high_joint).map_or(certified_lo(high), |end| end.1),
+            lo: low_end.map_or(certified_hi(low), |end| end.0),
+            hi: high_end.map_or(certified_lo(high), |end| end.1),
+            joints,
             vertices: [Some(first), Some(last)],
         }
     }
@@ -333,6 +363,7 @@ impl Cover {
             lo: min_bound(certified_lo(a), certified_lo(b)),
             hi: max_bound(certified_hi(a), certified_hi(b)),
             vertices: [Some(vertex); 2],
+            joints: [None; 2],
         }
     }
 
@@ -343,6 +374,7 @@ impl Cover {
             lo,
             hi,
             vertices: [None; 2],
+            joints: [None; 2],
         }
     }
 
@@ -374,12 +406,14 @@ impl Cover {
                     lo: min_bound(lo, certified_lo(line)),
                     hi,
                     vertices: [None, Some(vertex)],
+                    joints: [None; 2],
                 }
             } else {
                 Self {
                     lo,
                     hi: max_bound(hi, certified_hi(line)),
                     vertices: [Some(vertex), None],
+                    joints: [None; 2],
                 }
             }
         })
@@ -394,6 +428,11 @@ impl Cover {
     /// The vertex at its low end and at its high one.
     pub(super) fn vertices(self) -> [Option<VertexKey>; 2] {
         self.vertices
+    }
+
+    /// The joint each end runs to the far bound of, the low one first.
+    pub(super) fn joints(self) -> [Option<JointEnd>; 2] {
+        self.joints
     }
 }
 

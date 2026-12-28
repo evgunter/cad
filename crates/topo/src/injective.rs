@@ -135,7 +135,7 @@
 //!   (`work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md`);
 //! - **the cover** ([`covered`], of [`Cover`]s): an edge covers a cell's side
 //!   only as far as it certainly reaches, or to the end of the side that is its
-//!   own joint ([`Want`]) or the collapsed side it ends on
+//!   own joint's far bound ([`Copied::joint_reaches`]) or the collapsed side it ends on
 //!   ([`run_onto_collapse`]),
 //!   and an edge covers its own end's enclosure where that is a
 //!   [`JointEnd`] and what is given up there lies in its box
@@ -6955,54 +6955,32 @@ fn span_of(x: Interval) -> (f64, f64) {
     (certified_lo(x), certified_hi(x))
 }
 
-/// **A stretch of a line that a cover is asked for**, and at which of its two
-/// ends, the low one first, an edge of the line ends by name: the end is there
-/// the line of a corner that the edge makes, so the two are one joint.
-#[derive(Clone, Copy)]
-struct Want {
-    over: (f64, f64),
-    joint: [bool; 2],
-}
-
-impl Want {
-    /// `over`, no end of it a joint: a range has to reach each for certain.
-    fn plain(over: (f64, f64)) -> Self {
-        Self {
-            over,
-            joint: [false; 2],
-        }
-    }
-}
-
-/// **Whether `want` lies in the union of `ranges`' [`copies_near`].** A copy
-/// covers an end of `want` only where it certainly reaches it
-/// ([`Turned::certain`]), so an edge that stops any distance short of a cell's
-/// side does not cover the side. At a joint ([`Want::joint`]) the end and the
-/// edge's are one place moved by one turn, and the copy is read outward there
-/// ([`Turned::possible`]), as the end itself was placed.
+/// **Whether `want`, a stretch along `along`, lies in the union of `ranges`'
+/// [`copies_near`].** A copy covers an end of `want` only where it certainly
+/// reaches it ([`Turned::certain`]), so an edge that stops any distance short of a
+/// cell's side does not cover the side. Where the range runs to its joint's far
+/// bound ([`Cover::edge`]) the joint is moved whole, and the copy reaches to its far
+/// bound there too, where that is still no wider than a joint
+/// ([`Copied::joint_reaches`]).
 ///
 /// **Two copies join only at one place** ([`Copied::joins`]), and never for
 /// being near.
-fn covered(want: Want, ranges: &[Cover], periodic: bool) -> bool {
-    let Want {
-        over: want,
-        joint: [low, high],
-    } = want;
+fn covered(want: (f64, f64), ranges: &[Cover], along: Axis, lines: Lines<'_>) -> bool {
     let near = geom::mid_param(want.0, want.1);
+    let periodic = lines.periodic[along.index()];
     let mut rest: Vec<Copied> = ranges
         .iter()
         .filter(|of| of.span().0 <= of.span().1)
         .flat_map(|&of| copies_near(of.span(), near, periodic).map(move |at| Copied { of, at }))
         .filter(|c| c.at.possible.0 <= want.1 && want.0 <= c.at.possible.1)
         .collect();
-    let starts = |c: &Copied| want.0 >= if low { c.at.possible.0 } else { c.at.certain.0 };
+    let starts = |c: &Copied| {
+        c.at.certain.0 <= want.0
+            || c.at.possible.0 <= want.0 && c.joint_reaches(End::Start, along, lines)
+    };
     let ends = |c: &Copied| {
-        want.1
-            <= if high {
-                c.at.possible.1
-            } else {
-                c.at.certain.1
-            }
+        want.1 <= c.at.certain.1
+            || want.1 <= c.at.possible.1 && c.joint_reaches(End::Finish, along, lines)
     };
     // The copies joined, one to the next, to one that covers the low end.
     let mut run: Vec<Copied> = rest.extract_if(.., |c| starts(c)).collect();
@@ -7025,6 +7003,19 @@ struct Copied {
 }
 
 impl Copied {
+    /// Whether the range's end `end` is its joint's far bound, and the joint, moved
+    /// with it, is no wider than a joint still.
+    fn joint_reaches(&self, end: End, along: Axis, lines: Lines<'_>) -> bool {
+        let joint = match end {
+            End::Start => self.of.joints()[0],
+            End::Finish => self.of.joints()[1],
+        };
+        joint.is_some_and(|j| {
+            j.moved(lines.surface, along, self.at.turns, lines.band)
+                .is_some()
+        })
+    }
+
     /// **Whether `next` goes on along the line from this copy**, no place of the
     /// line between them: they overlap as stored and were moved by one turn,
     /// whatever its rounding; or they certainly overlap where they were moved to; or
@@ -9572,14 +9563,8 @@ fn sides_are_the_faces(
                 return Some(false);
             }
             let axis = c.side.axis().other();
-            let covers =
-                run_on(b, lines, c, merged, cut_off(c.side, whole, rect)).is_some_and(|ranges| {
-                    covered(
-                        Want::plain(axis.of(rect)),
-                        &ranges,
-                        lines.periodic[axis.index()],
-                    )
-                });
+            let covers = run_on(b, lines, c, merged, cut_off(c.side, whole, rect))
+                .is_some_and(|ranges| covered(axis.of(rect), &ranges, axis, lines));
             if covers {
                 Some(false)
             } else {
@@ -10277,22 +10262,17 @@ fn present_chart<'a>(
         let Some(mut ranges) = line_ranges(b, lines, &c.edges, held, (0.0, 0.0)) else {
             return false;
         };
-        let mut joint = [false; 2];
-        for d in merged.iter().filter(|d| d.side.axis() != held) {
-            if d.collapsed.is_none() {
-                joint[usize::from(!d.side.low())] |= !corners(b, c, d).is_empty();
-            } else if let Some(on) = run_onto_collapse(b, lines, c, d) {
-                ranges.extend(on);
-            } else {
+        for d in merged
+            .iter()
+            .filter(|d| d.side.axis() != held && d.collapsed.is_some())
+        {
+            let Some(on) = run_onto_collapse(b, lines, c, d) else {
                 return false;
-            }
+            };
+            ranges.extend(on);
         }
-        let over = held.other().of((x, y));
-        covered(
-            Want { over, joint },
-            &ranges,
-            periodic(piece.surface, held.other()),
-        )
+        let along = held.other();
+        covered(along.of((x, y)), &ranges, along, lines)
     };
     let zero = match zero_of(
         piece.surface,
@@ -30621,14 +30601,32 @@ fn signed(
 
 #[cfg(test)]
 mod rows {
-    use super::{Cover, Want, covered};
+    use super::{Axis, Cover, Lines, covered};
+    use geom::Surface;
+    use geom_core::interval::Interval;
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     /// Coverage reads a union of ranges, and a periodic range a turn
     /// away.
     #[test]
     fn coverage_reads_unions_and_turns() {
         let r = Cover::stated;
-        let over = |want, ranges: &[Cover], periodic| covered(Want::plain(want), ranges, periodic);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let axis = |x: f64, z: f64| Vec3::new(at(x), at(0.0), at(z));
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(at(0.0), at(0.0), at(0.0)),
+                axis(0.0, 1.0),
+                axis(1.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(at(1.0), Tol::witness()),
+        };
+        let band = Band::linear(Tol::witness()).expect("a band");
+        // A cylinder's azimuth has a period, and its height none.
+        let over = |want, ranges: &[Cover], periodic: bool| {
+            let along = if periodic { Axis::U } else { Axis::V };
+            covered(want, ranges, along, Lines::of(&wall, band))
+        };
         assert!(
             over((0.2, 0.8), &[r(0.0, 0.5), r(0.5, 1.0)], false),
             "a joined union"
