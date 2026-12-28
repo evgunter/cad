@@ -1,0 +1,35 @@
+log/sw9/stacks.txt none 14.8%
+   6.10% of all  41.1% of it ('structural check, rest', '')
+   5.38% of all  36.2% of it ('other', '')
+   0.84% of all   5.6% of it ('SEARCH tube ladder', 'edge at attach')
+   0.65% of all   4.4% of it ('fixed: speeds of a whole wall', 'edge at attach')
+   0.43% of all   2.9% of it ('SEARCH tube ladder', 'section')
+   0.36% of all   2.4% of it ('SEARCH tube ladder', 'edge at rest')
+   0.36% of all   2.4% of it ('fixed: speeds of a whole wall', 'edge at rest')
+   0.18% of all   1.2% of it ('SEARCH rest of a section', 'section')
+   0.18% of all   1.2% of it ('fixed: speeds of a whole wall', 'other')
+   0.17% of all   1.1% of it ('fixed: fit certificate read once/meters', 'other')
+   0.14% of all   0.9% of it ('fixed: fit certificate read once/meters', 'edge at attach')
+   0.04% of all   0.3% of it ('fixed: fit certificate read once/meters', 'edge at rest')
+   0.02% of all   0.1% of it ('SEARCH tube ladder', 'other')
+   0.00% of all   0.0% of it ('fixed: speeds of a whole wall', 'section')
+log/sw9/stacks.txt 7313 in a refining loop 3016 41.2% of it, 6.12% of all
+   15.99% read@edge_wedge
+   11.09% climb_tube@certify
+    6.96% explore@contact
+    6.34% touch_enclosure@pcurve_cache
+    5.11% extent_sup@extent
+    3.73% refine_by_certificate@refine
+    1.41% read@pcurve_cache
+    0.60% past_line@clearance
+    0.42% node_ends@certify
+    0.18% part_at_changes@crease_run
+    0.12% carrier_walk@spline_region
+    0.11% finish_r3@ssi
+    0.07% cut_to_sense@stretches
+    0.04% invert_within@inversion
+    0.03% nearest_from@nearest
+    0.03% at@certify
+    0.01% read_from@spline_incidence
+    0.01% ray_parity_as@chain_parity
+    0.01% walk_pieces@carrier_distance

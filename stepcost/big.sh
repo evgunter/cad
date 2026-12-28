@@ -1,0 +1,1 @@
+cd /home/user; for d in "$@"; do echo "== $d"; for f in log/$d/*.tsv; do t=$(head -1 $f | cut -f4 | cut -c1-90); grep -hP '^[QU]\t' $f | awk -F'\t' -v t="$t" '$35 ~ /^outer=1/ && $27>1.2e8{print $27,$1,$5,$7,$8,$9,t}' | sort -rn | head -4; done | sort -rn | head -${N:-20}; done

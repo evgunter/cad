@@ -1,0 +1,96 @@
+== fg9
+1 at 850815 since the last 850815 t 1s
+2 at 266102957 since the last 265252142 t 22s
+== fg10
+1 at 850815 since the last 850815 t 1s
+2 at 1086863763 since the last 1086012948 t 63s
+== fgD
+1 at 850815 since the last 850815 t 2s
+certify at 850815 since the last 0
+certify at 868599 since the last 17784
+certify at 868599 since the last 17784
+certify at 944993 since the last 94178
+certify at 944993 since the last 94178
+certify at 1260066 since the last 409251
+certify at 1260066 since the last 409251
+certify at 1892921 since the last 1042106
+certify at 1892921 since the last 1042106
+certify at 3156474 since the last 2305659
+certify at 3156474 since the last 2305659
+certify at 5370893 since the last 4520078
+certify at 5370893 since the last 4520078
+certify at 10903219 since the last 10052404
+certify at 10903219 since the last 10052404
+certify at 17544002 since the last 16693187
+certify at 17544002 since the last 16693187
+certify at 29794871 since the last 28944056
+certify at 29794871 since the last 28944056
+certify at 47822644 since the last 46971829
+certify at 47822644 since the last 46971829
+certify at 76005084 since the last 75154269
+certify at 76005084 since the last 75154269
+certify at 120310063 since the last 119459248
+certify at 120310063 since the last 119459248
+certify at 193043281 since the last 192192466
+certify at 193043281 since the last 192192466
+certify at 300317559 since the last 299466744
+certify at 300317559 since the last 299466744
+certify at 475769675 since the last 474918860
+certify at 475769675 since the last 474918860
+certify at 781153490 since the last 780302675
+certify at 781153490 since the last 780302675
+certify at 1184711304 since the last 1183860489
+certify at 1184711304 since the last 1183860489
+certify at 1898286706 since the last 1897435891
+certify at 1898286706 since the last 1897435891
+certify at 1898286706 since the last 1897435891
+certify at 1898449929 since the last 1897599114
+certify at 2612025331 since the last 2611174516
+2 at 2612188566 since the last 2611337751 t 65s
+== fgC
+1 at 850815 since the last 850815 t 2s
+certify at 850815 since the last 0
+certify at 868599 since the last 17784
+certify at 868599 since the last 17784
+certify at 944993 since the last 94178
+certify at 944993 since the last 94178
+certify at 1260066 since the last 409251
+certify at 1260066 since the last 409251
+certify at 1892921 since the last 1042106
+certify at 1892921 since the last 1042106
+certify at 3156474 since the last 2305659
+certify at 3156474 since the last 2305659
+certify at 5370893 since the last 4520078
+certify at 5370893 since the last 4520078
+certify at 10903219 since the last 10052404
+certify at 10903219 since the last 10052404
+certify at 17544002 since the last 16693187
+certify at 17544002 since the last 16693187
+certify at 29794871 since the last 28944056
+certify at 29794871 since the last 28944056
+certify at 47822644 since the last 46971829
+certify at 47822644 since the last 46971829
+certify at 76005084 since the last 75154269
+certify at 76005084 since the last 75154269
+certify at 120310063 since the last 119459248
+certify at 120310063 since the last 119459248
+certify at 193043281 since the last 192192466
+certify at 193043281 since the last 192192466
+certify at 300317559 since the last 299466744
+certify at 300317559 since the last 299466744
+certify at 475769675 since the last 474918860
+certify at 475769675 since the last 474918860
+certify at 781153490 since the last 780302675
+certify at 781153490 since the last 780302675
+certify at 1184711304 since the last 1183860489
+certify at 1184711304 since the last 1183860489
+certify at 1898286706 since the last 1897435891
+certify at 1898286706 since the last 1897435891
+certify at 3145177504 since the last 3144326689
+certify at 3145177504 since the last 3144326689
+certify at 4708547301 since the last 4707696486
+certify at 4708547301 since the last 4707696486
+certify at 4708547301 since the last 4707696486
+certify at 4708710524 since the last 4707859709
+certify at 6272080321 since the last 6271229506
+2 at 6272243556 since the last 6271392741 t 142s
