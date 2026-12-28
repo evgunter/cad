@@ -51,8 +51,14 @@
 //! march's, is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
-//! that band, and every pair traced in ℝ³ over that region
-//! ([`SectionTable::region_for`]). An
+//! that band. A plane × cone pair is read over the region its own faces
+//! can share (C3), which the glue door builds and hands it as a cover
+//! ([`SectionReader::read`], `glue::section_door`,
+//! `geom_brep::reads_its_own_region`); every other pair traced in ℝ³ or
+//! read over the region (a plane and an elliptic cylinder), and a plane ×
+//! cone pair handed none, over the operation's region
+//! ([`SectionTable::region_for`], which the readers of a pair the table
+//! does not hold read too). An
 //! empty table (`Default`) is a reduction that read no section: a
 //! sweep-only door's.
 
@@ -77,13 +83,14 @@ use crate::live::proven;
 type Seated<T> = Result<CarriedComponent<T>, CarryError>;
 
 /// One surface pair's section, and what it is classified from: its
-/// surfaces, A's then B's, the region its reader asked it over, and the
-/// band its reader asked it at (the table's one band), which it is
-/// carried at.
+/// surfaces, A's then B's, the region its reader asked it over (a ball,
+/// and the cover of where the pair's own faces can share where its
+/// reader holds one, C3), and the band its reader asked it at (the
+/// table's one band), which it is carried at.
 #[derive(Debug)]
 struct Held<T: Real> {
     surfaces: (geom::Surface<T>, geom::Surface<T>),
-    region: Option<ExtentBall<T>>,
+    region: Over<T>,
     band: Band,
     /// The pair's classification, on the first ask: the door's own, or
     /// the first reader's for a pair held unread ([`SectionReader::hold`]).
@@ -101,12 +108,39 @@ struct Held<T: Real> {
     seated: OnceCell<Vec<Kept<Seated<T>>>>,
 }
 
+/// **The region a held pair is read over**: a ball (the operation's, or
+/// none), or the cover of where the pair's own faces can share (C3,
+/// [`geom_brep::pair_section_over`]) with its ball, read once
+/// ([`Over::cover`]), which a door listing the pair on the value reads.
+#[derive(Debug)]
+enum Over<T: Real> {
+    Ball(Option<ExtentBall<T>>),
+    Cover {
+        cover: geom::cover::Cover<T>,
+        ball: ExtentBall<T>,
+    },
+}
+
+impl<T: Real> Over<T> {
+    /// A cover and its ball.
+    fn cover(cover: geom::cover::Cover<T>) -> Self {
+        Self::Cover {
+            ball: ExtentBall::of_cover(&cover),
+            cover,
+        }
+    }
+
+    /// The region's ball.
+    fn ball(&self) -> Option<ExtentBall<T>> {
+        match self {
+            Self::Ball(ball) => *ball,
+            Self::Cover { ball, .. } => Some(*ball),
+        }
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> Held<T> {
-    fn new(
-        (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
-        region: Option<ExtentBall<T>>,
-        band: Band,
-    ) -> Self {
+    fn new((sa, sb): (&geom::Surface<T>, &geom::Surface<T>), region: Over<T>, band: Band) -> Self {
         Self {
             surfaces: (sa.clone(), sb.clone()),
             region,
@@ -122,15 +156,21 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
     /// ask and kept.
     fn read(&self, lane: Option<T::SsiLane>) -> &Option<Result<PairSection<T>, SectionError>> {
         let (sa, sb) = &self.surfaces;
-        self.read.get(
-            || match geom_brep::pair_section(sa, sb, self.region, lane, self.band) {
+        self.read.get(|| {
+            let read = match &self.region {
+                Over::Cover { cover, .. } => {
+                    geom_brep::pair_section_over(sa, sb, Some(cover.clone()), lane, self.band)
+                }
+                &Over::Ball(ball) => geom_brep::pair_section(sa, sb, ball, lane, self.band),
+            };
+            match read {
                 Ok(geom_brep::SectionRead::Built(section)) => Some(Ok(section)),
                 // A door that lists the pair's components on the value (a
                 // cone with a coaxial sphere or torus, two cones of one
                 // aperture on parallel axes) is held as the value's own:
                 // its pose read once, where the value decided it.
                 Ok(geom_brep::SectionRead::Elsewhere(door)) => {
-                    let read = door.on_the_value(sa, sb, self.region, self.band);
+                    let read = door.on_the_value(sa, sb, self.region.ball(), self.band);
                     assert!(
                         read.is_some() || geom_brep::SplineImplicitPose::of(sa, sb).is_none(),
                         "the value builds every spline × implicit pair it holds"
@@ -138,8 +178,8 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
                     read
                 }
                 Err(e) => Some(Err(e)),
-            },
-        )
+            }
+        })
     }
 }
 
@@ -272,8 +312,13 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// Reads surface `ka` of A against `kb` of B at the reader's band,
     /// the band the pair is classified and carried at, through the
     /// table's march door: the section on the pair's first read, the held
-    /// one after, at the same band. `None` where the value does not build
-    /// the kind pair. The glue door keeps two splines out
+    /// one after, at the same band. A pair traced in ℝ³ is read over
+    /// `domain`, the region the pair's own faces can share (C3,
+    /// `glue::section_door`'s `pair_domains`, which builds one for a pair
+    /// that `geom_brep::reads_its_own_region`), held as a cover
+    /// ([`geom_brep::pair_section_over`]); with none, over the
+    /// operation's region ([`SectionTable::region_for`]). `None` where
+    /// the value does not build the kind pair. The glue door keeps two splines out
     /// (`glue::section_door`): their section is read with the rows and
     /// corners they share handed in, which the guard reads and the table
     /// does not, and the guard refuses a held spline pair rather than
@@ -282,8 +327,14 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         &mut self,
         (ka, sa): (SurfaceKey, &geom::Surface<T>),
         (kb, sb): (SurfaceKey, &geom::Surface<T>),
+        domain: Option<geom::cover::Cover<T>>,
     ) -> Option<&Result<PairSection<T>, SectionError>> {
-        let region = self.table.region_for(sa, sb);
+        // The door builds a domain only for a pair that reads its own
+        // region, every one of them traced in ℝ³.
+        let region = match domain {
+            Some(cover) => Over::cover(cover),
+            None => Over::Ball(self.table.region_for(sa, sb)),
+        };
         let (lane, band) = (self.table.lane, self.band);
         self.table
             .pairs
@@ -308,7 +359,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         self.table
             .pairs
             .entry(PairKey { a: ka, b: kb })
-            .or_insert_with(|| Held::new((sa, sb), None, band));
+            .or_insert_with(|| Held::new((sa, sb), Over::Ball(None), band));
     }
 
     /// The table read.
@@ -336,17 +387,24 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         }
     }
 
-    /// **The region a pair of `sa` and `sb` is read over** (C3, C5): the
-    /// operation's, for a pair traced in ℝ³
-    /// ([`geom_brep::pair_section::traced_in_r3`]), and none otherwise.
+    /// **The operation's region, for a pair of `sa` and `sb`** (C3, C5):
+    /// the ball where the operands' covers meet, for a pair traced in ℝ³
+    /// ([`geom_brep::pair_section::traced_in_r3`]) or one whose closed form
+    /// is read over it ([`geom_brep::pair_section::reads_region`]: a plane
+    /// and an elliptic cylinder, which nothing traces), and none otherwise.
+    /// A pair the door read with its own region is read over that
+    /// ([`SectionReader::read`]); this one serves a pair with none, and
+    /// the readers of a pair the table does not hold.
     pub(crate) fn region_for(
         &self,
         sa: &geom::Surface<T>,
         sb: &geom::Surface<T>,
     ) -> Option<ExtentBall<T>> {
-        geom_brep::pair_section::traced_in_r3(sa.kind(), sb.kind())
-            .then_some(self.region)
-            .flatten()
+        let kinds = (sa.kind(), sb.kind());
+        (geom_brep::pair_section::traced_in_r3(kinds.0, kinds.1)
+            || geom_brep::pair_section::reads_region(kinds.0, kinds.1))
+        .then_some(self.region)
+        .flatten()
     }
 
     /// **Whether a pair this table does not hold is a desync**: a glue

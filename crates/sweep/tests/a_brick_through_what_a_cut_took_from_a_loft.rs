@@ -13,6 +13,8 @@ use geom_core::{Band, Point2, Point3, Tol};
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::{AtRestBody, BooleanError, BooleanResult, SolidContainment};
 
+use crate::common::oracles::widest_met_pad;
+
 type Range = (f64, f64);
 
 /// The lofts' half-width, or radius, at `z`: `1`, `1.4` and `1` at `z = 0`,
@@ -214,11 +216,6 @@ impl Shape {
 /// `ε` reads a volume there to `1e-2` m³.
 const READ_AT: f64 = 1e-6;
 
-/// The most a union's volume may read off its integral (m³): just above
-/// `4.5e-6`, the most a row reads at [`READ_AT`]. That is the reading's own
-/// error: the same body reads `2.8e-7` off at a tenth of the width.
-const OFF_BY: f64 = 5e-6;
-
 /// The poses a row runs: `all`, or the one called `one` where `ε` is so
 /// small that each takes minutes.
 fn poses<const N: usize>(
@@ -232,10 +229,11 @@ fn poses<const N: usize>(
     run
 }
 
-/// `united` is `shape`: the volume its integral has, within [`OFF_BY`] and
-/// what the band moves ([`Shape::joined_within`]), and
-/// as many solids, and
-/// each of its points in or out. The points find a region that is wrong; a
+/// `united` is `shape`: the volume its integral has, within the reading's
+/// own proven pad and what the band moves ([`Shape::joined_within`]), the pad
+/// no wider than a reading met at [`READ_AT`] may have
+/// ([`widest_met_pad`]); as many solids; and each of its points in or out.
+/// The points find a region that is wrong; a
 /// face a little off is the volume's to find.
 ///
 /// # Errors
@@ -254,8 +252,13 @@ fn right(
     let read = topo::test_support::volume_at(name, &body, tol, READ_AT);
     let want = shape.volume();
     assert!(
-        (read.volume - want).abs() <= OFF_BY + shape.joined_within(tol),
+        (read.volume - want).abs() <= read.volume_pad + shape.joined_within(tol),
         "{name}: {want} for {read:?}"
+    );
+    let widest = widest_met_pad(&read, READ_AT);
+    assert!(
+        read.volume_pad <= widest,
+        "{name}: a pad past {widest}: {read:?}"
     );
     let band = Band::linear(tol).unwrap();
     let solids: Vec<_> = body

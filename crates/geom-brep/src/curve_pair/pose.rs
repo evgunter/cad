@@ -68,7 +68,8 @@
 //!   candidates read on both spans. A tilt in its band over the farther
 //!   span escalates.
 //!   **What the router records** is the answers to its questions, Positive
-//!   yes and Zero no, and none of the readings that gave them:
+//!   yes and Zero no, and none of the readings that gave them (of two lines the
+//!   first alone, and then how they lie: "Two lines"):
 //!   - `EdgePairPose::StandsApart`, whether the pair stands apart over every
 //!     place it can meet: yes by the parallel margin or by the gap, no where
 //!     all are short of the band's far edge. Two lines have both twice, once
@@ -90,20 +91,29 @@
 //!   Each parts the pairs at one edge of the band, the zero's or the far
 //!   one, so a reading in the gap answers it, and an answer over a box is
 //!   every member's. Where some member may stand on each side, the
-//!   question's escalation is on the log and no leaf certifies; the pair is
-//!   then read on as one it does not answer yes for, by readings that hold
-//!   either way.
+//!   question's escalation is on the log, and the pair is read on as one it
+//!   does not answer yes for. What answers past it has to hold at every
+//!   member by itself: a reader may drop the log of a pair that decides
+//!   (`topo`'s ledger row F54), so an open question there warns nobody.
 //!   A pair can stand apart and have a definite tilt too, so the tilt does
 //!   not answer for the margins: a box that holds an apart pair and a
 //!   crossing one would record a crossing where a member records apart.
-//! - **Two lines** are read where they lie beside each other, between the
-//!   router's screens and its tilt (`beside`). Their distance is the norm
-//!   of an affine function of the parameter, so its values at the two
-//!   ends of the overlap bound it over the whole of it. Where the overlap
-//!   is definitely positive (`EdgePairPose::Overlap`), those two
+//! - **Two lines** are asked, past the screens, one question: how they lie
+//!   (`EdgePairPose::LinesLie`, `Laid::lie`). Along each other for a length past
+//!   the band, a shared run ([`Pose::Run`]); on one line, with no run shown
+//!   ([`Pose::Coincident`]); or neither, a crossing, no point at all or
+//!   [`Pose::Apart`]. The record holds that answer, which way the two run beside
+//!   the first two, and none of the readings that gave it.
+//!   **Each line is asked how the pair stands along it** (`Laid::stand`,
+//!   `either`), and which edge comes first chooses nothing.
+//!
+//!   Along one line the two are read where they lie beside each other. Their
+//!   distance is the norm of an affine function of the parameter, so its values
+//!   at the two ends of the overlap bound it over the whole of it. Where the
+//!   overlap is definitely positive (`EdgePairPose::Overlap`), those two
 //!   (`EdgePairPose::Offset`) decide:
 //!   - both zero, the lines are within the zero of each other all along
-//!     it: a shared run, [`Pose::Run`]. The overlap's length was decided
+//!     it: a run. The overlap's length was decided
 //!     past the band, so the run is one and lies inside both spans, and
 //!     its middle, half that length from either end, is not read against
 //!     their ends again: it may stand in the band of them. Past the
@@ -111,14 +121,15 @@
 //!     of it;
 //!   - one zero and the other past the band, they part inside the
 //!     overlap: a crossing, whatever the tilt reads;
-//!   - both past the band, the pair is [`Pose::Apart`] where the
+//!   - both past the band, the pair is apart where the
 //!     offset's part along the middle one's direction stays past it
 //!     (`EdgePairPose::Parallel`), and the tilt's otherwise;
-//!   - one in the gap, the tilt's, and where the tilt poses no crossing
-//!     the pair escalates by that one.
+//!   - one in the gap, the tilt's. Where the tilt poses no crossing, two that
+//!     are one line over both whole spans are so whatever that offset read, and
+//!     any others are left open by it.
 //!
 //!   Where the projections meet end to end, their gap on each line zero,
-//!   two lines that are one over both spans are [`Pose::Coincident`], and
+//!   two lines that are one over both spans are one line, and
 //!   elsewhere the farther span's tilt decides. Definite, the crossing is
 //!   offered: a meeting can lie the zero inside an end along its own line
 //!   and the zero across from the other's, so that end can stand `√2`
@@ -126,17 +137,27 @@
 //!   nothing. Not definite, the crossing's place is `1/s²` of a rounding
 //!   off, and none at all for parallel lines, so none is offered: the ends
 //!   answer, and one in the band refuses the pair. An overlap neither
-//!   end to end nor definitely positive goes to the tilt. Crossing, the
-//!   candidate is the first line's point nearest the second. Level, the
-//!   lines are [`Pose::Coincident`] where each whole span lies within the
-//!   zero of the other's line. Else an end of one is past the band of the
+//!   end to end nor definitely positive goes to the tilt. Level, the
+//!   two are one line where each whole span lies within the
+//!   zero of the other's. Else an end of one is past the band of the
 //!   other's line, which it is within the zero of at the overlap's middle:
 //!   the two part, a crossing, whatever the farther span's tilt reads.
-//!   Two that are one can still share a run, or only their ends. Where an
+//!
+//!   **Two that are one line, whose overlap is past the band, are a run**, as
+//!   two that are within the zero at both ends of it are, so a run is one answer
+//!   and has one list of meetings by any road. The rest of one line can still
+//!   share a run, or only their ends. Where an
 //!   end of each has met and they run on from it opposite ways, it is that
 //!   end alone; else it is asked of the overlap's length, along both lines
 //!   (`super::runs_along`), and one that a box or the rounding leaves on
 //!   either side of the escalation refuses.
+//!
+//!   **That the two cross, or have no point to offer, says that no member of a
+//!   box runs**. It is asked by itself (`Laid::run_left_open`), ahead of any
+//!   refusal, and the pair is left open where a member may run.
+//!
+//!   **The crossing is a point of one line and its foot on the other**, the
+//!   closest pair of the two, read from either line (`super::Found::read_crossing`).
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
@@ -604,6 +625,32 @@
 //! sine between the tangents, which divides by nothing: at an exact touch
 //! `g` is zero, and it is decided that there is no bound.
 //!
+//! **Across a full knot.** Where a spline's knot has full multiplicity its
+//! tangent may turn there at once, by a jump `J`, the length of the difference of
+//! its two one-sided unit tangents, summed over the two carriers. An arc that
+//! passes the knot turns by at most its curvature on each side times its length,
+//! and `J`. So `|R| ≤ K·|x|²/2 + J·|x|` and `|E·x| ≤ K·|x|² + J·|x|`, `K` the
+//! greater bound of the two sides, and the same steps end at
+//!
+//! > `|x| ≤ (σ_w + G·J/μ) / (μ − K·ρ/√2 − J − G·K/μ)`.
+//!
+//! The second step holds from the side that the way to `0` leaves along, where the
+//! closest pair is at the knot itself. The seam of an endless clamped spline is
+//! such a knot. Its two ends lie `δ` apart, at most the two zeros that an edge's
+//! certificate leaves them (each is within the zero of one vertex), and a span whose
+//! ends are shown farther apart is refused (`PairWalkRead::SeamGap`): `R` takes `δ`
+//! too, so it adds to the slack. **Whether the knot is smooth is not asked**: at a
+//! smooth one `J` is rounding, and a corner's jump leaves no divisor where it is not
+//! short of the sine (`super::polish::Turns`).
+//!
+//! *The angle is either side's.* The proof takes `u` for the direction that the
+//! first carrier's tangents are read from, and needs only how far they stand from it.
+//! Read from one of the knot's own tangents, `c` metres off along the carrier, they
+//! stand off by at most `K·c` more. So `φ` may be read from the pair's own tangents
+//! or the knot's on either side, with `J + K·c` for `J`, and the one that bears most
+//! is taken: which side of the knot a pair stands on is rounding's to say, and a box
+//! and its member may stand on two.
+//!
 //! **Two readings.** Let `P₁` and `P₂` be two readings of one meeting, as
 //! pairs on the same two carriers, with bounds `r₁` and `r₂` over boxes of
 //! `ρ = 2e`, and within `ρ − r₁` of each other. The closest pair in the box
@@ -626,9 +673,9 @@
 //! divisor is proved and the touch refuses, as it should, for no one point
 //! of its arc is nearer than the next. Two crossings of one lens nearer
 //! than the box are not told apart by the angle at either, and the term
-//! `K·ρ` refuses them. A spline with a crease in the box has no curvature
-//! bound, and refuses though it may cross there at a wide angle; no edge of
-//! a finished body holds one
+//! `K·ρ` refuses them. A spline whose tangent jumps in the box by more than the
+//! angle bears refuses though it may cross there on both sides; no edge of
+//! a finished body holds such a crease
 //! (`work/onecopy/a-crossing-at-a-splines-crease-refuses-on-its-spread.md`).
 //!
 //! **What the touch of a plane is.** It is a double root of the first
@@ -792,6 +839,13 @@
 //! `sin φ − K·span`, so the basin reads `sin φ − 2K·span > 0`, the
 //! tangents keeping at least half their angle; the travel the polish
 //! made is folded into `span` rather than metered on its own.
+//!
+//! **Across a full knot** (above, "Where the closest pair is") the tangents turn
+//! by the jump `J` as well, so `s ≤ sin φ − K·span − J`, and `|r| ≤ K·m²/2 + J·m`
+//! and the ends' `δ` at a seam. The term `J·m` goes to the left of `f`, so the move
+//! and the basin are read with `s − J` for `s`, the reach with `σ_w + δ` for `σ_w`,
+//! and the bend is `K·m₋²/2 + J·m₋ + δ`. A basin so proved keeps the two at an angle
+//! on both sides of the knot, so the window holds one stretch and not two.
 //!
 //! **The floor and the reach.** Such a pair is at least
 //! `floor = |w·n̂| − K·m₋²/2` apart, the gap across less the *bend* over
@@ -1222,18 +1276,19 @@ pub use window::PairWindowRead;
 use geom::{Azimuth, Curve3, CurveKind};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{
-    Answer, Answered, Apart, AttemptEnd, Pick, Says, ask, decide, decide_apart, steer, step,
-    straddle,
+    Answer, Answered, Apart, AttemptEnd, Pick, Says, Value, ask, decide, decide_apart, one_sided,
+    steer, step, straddle,
 };
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{
-    Band, Decide, DistanceFloor, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3,
+    Band, Decide, DistanceFloor, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, SizedPass,
+    Vec3,
 };
 
 use super::parted::RunsBeside;
 use super::runs_along::Length;
 use super::span::{Span, SpanEnd};
-use super::{Arm, BandEdge, Flank, MeetFault, Method, OpenDistance, Parting};
+use super::{Arm, BandEdge, Flank, MeetFault, Method, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
     clear_of_a_touch,
@@ -1274,6 +1329,9 @@ geom_core::decisions! {
         Overlap,
         /// Two spans of one curve run along each other for a length.
         RunsAlong,
+        /// How two lines lie: along each other for a length, on one line, or
+        /// neither.
+        LinesLie,
         /// The two run alike or opposite.
         Sense,
         /// A conic swings through the other's plane.
@@ -1675,7 +1733,7 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
 }
 
 /// A line carrier's line.
-fn line_of<T: Decide>(c: &Curve3<T>) -> Result<geom::Line<T>, MeetFault> {
+pub(super) fn line_of<T: Decide>(c: &Curve3<T>) -> Result<geom::Line<T>, MeetFault> {
     match *c {
         Curve3::Line(line) => Ok(line),
         Curve3::Circle(..)
@@ -2102,10 +2160,11 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         if let Some(side) = held_a {
             along = along.held_across(p - q, db, into(da, side));
         }
+        let turns = super::polish::Turns::smooth(curvature);
         let two_sided = super::polish::bound(
             (EdgePairPose::Basin, Some(self.lever)),
             along,
-            curvature,
+            turns,
             (e, span),
         );
         // The walk's fallback (`polish::two_or_one_sided`), differing from
@@ -2120,7 +2179,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             super::polish::bound(
                 (EdgePairPose::BasinHeld, None),
                 super::polish::Along::one_sided((p, into(da, side_a)), (q, into(db, side_b))),
-                curvature,
+                turns,
                 (e, span),
             )
         };
@@ -2131,7 +2190,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
-            ..bound.over_members(along.members((q - p).norm(), curvature, span))
+            ..bound.over_members(along.members((q - p).norm(), turns, span))
         };
         // Named on each span's own turn, which the travel above is not
         // measured on: a pair found past a whole turn's seam is a turn off it.
@@ -2193,7 +2252,7 @@ struct LineRead<T> {
 ///
 /// Its question is `EdgePairPose::StandsApart`, with
 /// `EdgePairPose::EndToEnd` beside a no. Not apart, [`route`] answers, or for
-/// two lines [`beside`] first, which takes whether they lie end to end. The
+/// two lines [`Laid::lie`], which takes whether they lie end to end. The
 /// second line is read only where the first's readings hold nothing apart.
 fn screened<T: Decide>(rate: T, along: &[&dyn Fn() -> LineRead<T>], band: Band) -> Screen {
     let readings = || {
@@ -2443,6 +2502,26 @@ fn stands<T: Decide>(
     edge.parts(decide(row, margin, band).map_err(geom_core::Escalation::erased))
 }
 
+/// **The sign that shows a one-sided test** ([`one_sided`]), `None` where it is
+/// not shown and the reader takes its other road. A refusal at the end of that
+/// road went without the test, so an undecided one is left for it to rest on:
+/// a smaller box that settles it may answer. An answer drops it, as it does the
+/// rest of its readings ([`step`]).
+fn shown_or_wanting<T: Decide>(
+    row: EdgePairPose,
+    margin: Margin<T>,
+    by: SizedPass,
+    band: Band,
+    why: &'static str,
+) -> Option<Sign> {
+    let read = one_sided(row, margin, band, why);
+    let shown = read.prunes(by);
+    if shown.is_none() {
+        let _ = read.rests();
+    }
+    shown
+}
+
 /// **What the router's offset measures**, which fixes what a level offset
 /// in the band's gap reads (module docs, "The router").
 #[derive(Clone, Copy)]
@@ -2479,84 +2558,132 @@ fn one_line<T: Decide>(
         .map_err(geom_core::Escalation::erased)
 }
 
-/// How two lines the screens left stand where they lie beside each other
-/// ([`beside`]).
-enum Beside {
-    /// Within the zero of each other over the whole of a definitely
-    /// positive overlap, by the reading held.
+/// How two lines stand, as they read along one of them ([`Laid::stand`]).
+#[derive(Clone, Copy, Debug)]
+enum Stand {
+    /// Within the zero of each other over the whole of an overlap that is
+    /// definitely past the band, by the worse of the readings at its two ends.
     Run(MarginDiag),
-    /// Within the zero at one end of that overlap and past the band at
-    /// the other: they part inside it.
-    Crossing,
-    /// Past the band of each other over the whole of it.
+    /// One line over both whole spans.
+    One,
+    /// Past the band of each other over the whole of the overlap.
     Apart,
-    /// The projections meet end to end.
+    /// Within the zero at one end of the overlap and past the band at the other:
+    /// they part inside it.
+    Parts,
+    /// The tilt crosses them.
+    Crosses,
+    /// Level where they can meet, and not one line: they part past there.
+    Leaves,
+    /// End to end, with no crossing of their own to offer.
     Ends,
-    /// None of those: the tilt answers. Where it does not, the offset held,
-    /// if one was in the gap, is what the pair escalates by: off the log
-    /// until then ([`OpenDistance`]).
-    Open(Option<OpenDistance>),
 }
 
-/// **Two lines read where they lie beside each other** (module docs, "Two
-/// lines"), `end_to_end` the screens' reading of the gaps
-/// ([`Screen::Open`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: how two lines stand over their overlap; an offset in the gap is held until the tilt settles it, and elsewhere the answer, the tilt's among them, rests on no escalation of these"
-)]
-fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> Beside {
-    let past = |length: T| {
-        let read = || decide(EdgePairPose::Overlap, Margin::of(length), band);
-        let (read, kept) = geom_core::k_stats::detached(read);
-        (read == Ok(Sign::Positive), kept)
-    };
-    let mut open = geom_core::k_stats::OpenRuns::default();
-    let read = open.hold(|| {
-        // A no needs no charge, as for [`past_less`], and an overlap is
-        // claimed on the charged length. The record keeps the reading that
-        // answered, with its sign, so here the bare one is asked first: a box
-        // that it answers and every member then keep the same one of the two.
-        // That door's caller records its answer alone, and asks the charged
-        // one first, which most pairs need no other after.
-        let (mut positive, mut kept) = past(laid.at.extent());
-        if positive {
-            (positive, kept) = past(laid.at.extent() - laid.noise);
+impl Stand {
+    /// Which speaks where the two lines say different ones ([`either`]): the
+    /// least. A run is ahead of the rest. Of those either answer will do, and
+    /// they are ranked only so that the pair's two orders say the same one.
+    fn rank(self) -> u8 {
+        match self {
+            Self::Run(_) => 0,
+            Self::One => 1,
+            Self::Apart => 2,
+            Self::Parts => 3,
+            Self::Crosses => 4,
+            Self::Leaves => 5,
+            Self::Ends => 6,
         }
-        geom_core::k_stats::splice(kept);
-        if !positive {
-            return Ok(if end_to_end {
-                Beside::Ends
-            } else {
-                Beside::Open(None)
-            });
-        }
-        let ends = [laid.at.lo(), laid.at.hi()].map(|t| laid.offset(t));
-        let [lo, hi] = ends.map(|w| {
-            geom_core::k_stats::decide_reported(EdgePairPose::Offset, Margin::norm3(w), band)
-                .map_err(geom_core::decision::Escalation::erased)
+    }
+}
+
+/// **How two lines lie to each other** (`EdgePairPose::LinesLie`), as it is
+/// recorded: the one choice that [`line_line`] makes, whichever line's readings
+/// made it and by which road.
+///
+/// `Neither` holds poses that every reader takes for one: apart, a crossing, and
+/// ends with no crossing between them. Each says that the two share nothing but
+/// where an end of one meets the other or the two lines cross, and a meeting
+/// there is read on both spans, under names of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lies {
+    /// Along each other for a length past the band: a run.
+    Along(Sense),
+    /// One line over both whole spans, and no run shown.
+    OneLine(Sense),
+    /// Neither.
+    Neither,
+}
+
+impl Answer for Lies {
+    fn says(self) -> Says {
+        let (sign, sense) = match self {
+            Self::Along(sense) => (Sign::Positive, Some(sense)),
+            Self::OneLine(sense) => (Sign::Zero, Some(sense)),
+            Self::Neither => (Sign::Negative, None),
+        };
+        let way = sense.map(|sense| match sense {
+            Sense::Same => Sign::Positive,
+            Sense::Opposite => Sign::Negative,
         });
-        let (lo, hi) = (lo?, hi?);
-        Ok(match (lo.sign, hi.sign) {
-            (Sign::Zero, Sign::Zero) => Beside::Run(lo.margin.worst(hi.margin)),
-            (Sign::Zero, _) | (_, Sign::Zero) => Beside::Crossing,
-            _ if held_off(rate, ends, laid.noise, band) => Beside::Apart,
-            _ => Beside::Open(None),
-        })
-    });
-    match read {
-        Err(first) => Beside::Open(Some(OpenDistance { first, open })),
-        Ok(read) => {
-            open.passed("the overlap and its ends' offsets answer, or the tilt does");
-            read
+        Says {
+            sign,
+            beside: [way.map(|way| (EdgePairPose::Sense.erased(), way)), None],
         }
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// How two lines stand, beside how they lie.
+struct Standing(Stand);
+
+impl Value for Standing {}
+
+/// **How two lines stand, each of them asked.** `first` and `second` read the
+/// pair along the one and along the other. A line that answers speaks for the
+/// pair, and the pair is left open only where neither answers. So the order of
+/// the two chooses no answer.
+///
+/// **What the other line left open goes unsaid**, and each answer says why it
+/// may. A line that answers over a box answers so at every member. Take a member
+/// whose other line says something else:
+/// - *a run* is one along either line;
+/// - *one line* is of both spans, and is read the same along either;
+/// - *apart* is shown of the whole overlap, so any crossing that the other line
+///   poses is of no point on both spans;
+/// - *a crossing* (`Parts`, `Crosses`, `Leaves`) and `Ends` say two things. That
+///   no member runs is asked by itself, along both ([`Laid::run_left_open`]). And
+///   that nothing but the ends and the lines' one crossing can be a meeting,
+///   which holds of any two that are not one line; `Ends` leaves the crossing
+///   out where the tilt does not place it. A member that is one line over both
+///   spans is none of these: an end of one stands past the zero of the other's
+///   line in each of them.
+///
+/// Where neither answers, the pair is refused by the first line's reading that a
+/// smaller box may answer, and for good only where both lines are.
+fn either(
+    first: impl FnOnce() -> Result<Stand, MeetFault>,
+    second: impl FnOnce() -> Result<Stand, MeetFault>,
+) -> Result<Stand, MeetFault> {
+    let first = first();
+    if matches!(first, Ok(Stand::Run(_))) {
+        return first;
+    }
+    let last = |why: &MeetFault| matches!(why, MeetFault::Escalated(open) if open.terminal_sliver);
+    match (first, second()) {
+        (Ok(one), Ok(other)) if other.rank() < one.rank() => Ok(other),
+        (Ok(stand), _) | (Err(_), Ok(stand)) => Ok(stand),
+        (Err(one), Err(other)) if last(&one) && !last(&other) => Err(other),
+        (Err(open), Err(_)) => Err(open),
     }
 }
 
 /// **Whether two lines stay past the band of each other over their
 /// overlap**, from their offsets at its two ends (`EdgePairPose::Parallel`).
-/// The offset is affine along the overlap, so its part along any one
-/// direction is least at an end, and is no longer than the offset: read
+/// Its part along any one direction is least at an end, and is no longer than
+/// the offset: read
 /// along the middle's, it holds apart two lines whose drift is across that
 /// direction, where the offset at the middle less the tilt's whole drift
 /// does not. It claims nothing else: a yes is two lines apart, and a no is
@@ -2581,6 +2708,8 @@ struct Laid<T: geom_core::Real> {
     units: [UnitVec3<T>; 2],
     /// Each span's end points, start first.
     ends: [Ends<T>; 2],
+    /// Each span's first parameter.
+    starts: [T; 2],
     /// The second's ends on the first's line.
     at: OnOneLine<T>,
     /// The metres that the four ends were evaluated at.
@@ -2603,7 +2732,8 @@ impl<T: Decide> Laid<T> {
                 + d.get().norm() * (t0.abs() + t1.abs())
         };
         let made = produced(la, a) + produced(lb, b);
-        Ok(Self::on_the_first([la, lb], units, ends, made))
+        let starts = [a.params().0, b.params().0];
+        Ok(Self::on_the_first([la, lb], units, (ends, starts), made))
     }
 
     /// The overlap read on the first line, from its span's start and never from
@@ -2612,7 +2742,7 @@ impl<T: Decide> Laid<T> {
     fn on_the_first(
         lines: [geom::Line<T>; 2],
         units: [UnitVec3<T>; 2],
-        ends: [Ends<T>; 2],
+        (ends, starts): ([Ends<T>; 2], [T; 2]),
         made: T,
     ) -> Self {
         let [(a0, a1), (b0, b1)] = ends;
@@ -2621,6 +2751,7 @@ impl<T: Decide> Laid<T> {
             lines,
             units,
             ends,
+            starts,
             at: on_one_line(units[0].get(), ends[0], ends[1]),
             made,
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -2630,8 +2761,9 @@ impl<T: Decide> Laid<T> {
 
     /// The same two lines, the second first.
     fn turned(&self) -> Self {
-        let ([la, lb], [ua, ub], [a, b]) = (self.lines, self.units, self.ends);
-        Self::on_the_first([lb, la], [ub, ua], [b, a], self.made)
+        let ([la, lb], [ua, ub]) = (self.lines, self.units);
+        let ([a, b], [ta0, tb0]) = (self.ends, self.starts);
+        Self::on_the_first([lb, la], [ub, ua], ([b, a], [tb0, ta0]), self.made)
     }
 
     /// The two lines, by their unit directions.
@@ -2642,9 +2774,47 @@ impl<T: Decide> Laid<T> {
         })
     }
 
+    /// The first line's point closest to the second, with its foot there.
+    ///
+    /// It is placed from the first span's start. The offset from the one start
+    /// to the other is the two stored origins' difference first, then the two
+    /// parameter terms, so its rounding is the carriers' separation and the
+    /// spans' own, never the coordinates'.
+    ///
+    /// **Its place along the lines rounds over the sine of their angle**, which
+    /// two shallow lines make far larger than the band. The foot carries that
+    /// along, so the two places are one place on two lines. The second line's
+    /// own point rounds by itself: the place that the pair's two orders name is
+    /// on both lines within the zero, and along shallow lines the two can stand
+    /// further apart than that.
+    fn crossing(&self) -> Candidate<T> {
+        let ([la, lb], [u1, u2]) = (self.lines, self.units);
+        let [ta0, tb0] = self.starts;
+        let n = u1.get().cross(u2.get());
+        let w = (lb.origin - la.origin) + (lb.dir.get() * tb0 - la.dir.get() * ta0);
+        let along = w.cross(u2.get()).dot(n) / n.norm().powi(2);
+        let point = la.origin + (la.dir.get() * ta0 + u1.get() * along);
+        Candidate {
+            point,
+            ta: la.param(point),
+            tb: lb.param(point),
+            bound: None,
+            root: Root::Crossing,
+        }
+    }
+
     /// The first line's point at the overlap's middle.
     fn middle(&self) -> Point3<T> {
         self.ends[0].0 + self.units[0].get() * self.at.mid()
+    }
+
+    /// How far each span runs along the other's direction, the two together: one
+    /// sign, and no shorter than either overlap or either span's part along the
+    /// other, so it says whether the two run one way wherever one of those is
+    /// past the band. The two orders read one number.
+    fn runs(&self) -> Margin<T> {
+        let along = |at: &OnOneLine<T>| at.b.1 - at.b.0;
+        Margin::of(along(&self.at) + along(&self.turned().at))
     }
 
     /// The overlap's length from below and from above. It is read along either
@@ -2668,6 +2838,254 @@ impl<T: Decide> Laid<T> {
         }
     }
 
+    /// **How the two stand, read along the first line** (module docs, "Two
+    /// lines"): over their overlap, by the offsets at its two ends, and where
+    /// those do not say, by the tilt and the offset at its middle ([`route`]).
+    /// `end_to_end` is the screens' reading of the gaps, and `reaches` the two
+    /// spans' reach from a point.
+    ///
+    /// # Errors
+    ///
+    /// What leaves it open along this line.
+    fn stand(
+        &self,
+        end_to_end: bool,
+        reaches: &dyn Fn(Point3<T>) -> (Lever<T>, Lever<T>),
+        band: Band,
+    ) -> Result<Stand, MeetFault> {
+        let [unit1, unit2] = self.unit_lines();
+        let whole = || one_line((self.ends[0], unit1), (self.ends[1], unit2), band);
+        let rate = self.units[0].get().cross(self.units[1].get()).norm();
+        let (lever, over) = reaches(self.middle());
+        let held = match self.beside(rate, band) {
+            Some(Ok(Some(stand))) => return Ok(stand),
+            Some(Err(open)) => Some(open),
+            Some(Ok(None)) => None,
+            None if end_to_end => {
+                let tilt = || decide(EdgePairPose::Tilt, Margin::levered(rate, lever), band);
+                return Ok(if whole() == Ok(true) {
+                    Stand::One
+                } else if tilt() == Ok(Sign::Positive) {
+                    Stand::Crosses
+                } else {
+                    Stand::Ends
+                });
+            }
+            None => None,
+        };
+        let offset = (self.read().offset, Offset::Distance);
+        match (route(rate, offset, (lever, over), band), held) {
+            (Ok(Route::Crossing), _) => Ok(Stand::Crosses),
+            // One line over both whole spans has no offset past the zero anywhere
+            // on the overlap, whatever the reading at an end of it left open: that
+            // is measured from the other span's start, and is as wide as that moves.
+            (Ok(Route::Level), held) => match (whole(), held) {
+                (Ok(true), _) => Ok(Stand::One),
+                (_, Some(open)) | (Err(open), None) => Err(MeetFault::Escalated(open)),
+                (Ok(false), None) => Ok(Stand::Leaves),
+            },
+            (Err(_), Some(open)) => Err(MeetFault::Escalated(open)),
+            (Err(why), None) => Err(why),
+        }
+    }
+
+    /// What the overlap and the offsets at its two ends say along the first
+    /// line: `None` where the overlap is not past the band, and `Some(Ok(None))`
+    /// where they leave it to the tilt. The overlap is claimed on its charged
+    /// length.
+    fn beside(&self, rate: T, band: Band) -> Option<Result<Option<Stand>, Indeterminate>> {
+        let over = Margin::of(self.at.extent() - self.noise);
+        let why = "where the overlap is not shown past the band the tilt answers, as it may along either line (`either`)";
+        shown_or_wanting(EdgePairPose::Overlap, over, SizedPass::Positive, band, why)?;
+        let ends = [self.at.lo(), self.at.hi()].map(|t| self.offset(t));
+        let [lo, hi] = ends.map(|w| {
+            geom_core::k_stats::decide_reported(EdgePairPose::Offset, Margin::norm3(w), band)
+                .map_err(geom_core::decision::Escalation::erased)
+        });
+        let (lo, hi) = match (lo, hi) {
+            (Ok(lo), Ok(hi)) => (lo, hi),
+            (Err(open), _) | (_, Err(open)) => return Some(Err(open)),
+        };
+        Some(Ok(match (lo.sign, hi.sign) {
+            (Sign::Zero, Sign::Zero) => Some(Stand::Run(lo.margin.worst(hi.margin))),
+            (Sign::Zero, _) | (_, Sign::Zero) => Some(Stand::Parts),
+            _ if held_off(rate, ends, self.noise, band) => Some(Stand::Apart),
+            _ => None,
+        }))
+    }
+
+    /// **How the two lie to each other**, and how they stand ([`Lies`]): each
+    /// line asked ([`either`]), and two that are one line over both whole spans
+    /// for a length past the band a run, as two within the zero of each other at
+    /// both ends of their overlap are, so a run is one answer by any road.
+    ///
+    /// That the two cross, or have no crossing to offer, says that no member
+    /// runs, and it is asked ahead of a refusal too. One of those can lie wholly
+    /// in the band and be final, where a smaller box holds members that all run.
+    ///
+    /// # Errors
+    ///
+    /// What leaves it open: a run that some member may share, or what both lines
+    /// leave open.
+    fn lie(
+        &self,
+        end_to_end: bool,
+        reaches: &dyn Fn(Point3<T>) -> (Lever<T>, Lever<T>),
+        band: Band,
+    ) -> Result<Answered<Lies, Standing>, MeetFault> {
+        let other = self.turned();
+        let mut stand = either(
+            || self.stand(end_to_end, reaches, band),
+            || other.stand(end_to_end, reaches, band),
+        );
+        if let Ok(Stand::One) = stand {
+            let over = decide(EdgePairPose::Overlap, Margin::of(self.length().below), band);
+            let off = self.farthest_end(band);
+            if let (Ok(Sign::Positive), Ok(off)) = (over, off) {
+                stand = Ok(Stand::Run(off.margin));
+            }
+        }
+        if !matches!(stand, Ok(Stand::Run(_) | Stand::One | Stand::Apart))
+            && let Some(run) = self.run_left_open(band)
+        {
+            return Err(MeetFault::Escalated(run));
+        }
+        let stand = stand?;
+        let lies = match stand {
+            Stand::Run(_) => Lies::Along(signed(self.runs(), band)?),
+            Stand::One => Lies::OneLine(signed(self.runs(), band)?),
+            Stand::Apart | Stand::Parts | Stand::Crosses | Stand::Leaves | Stand::Ends => {
+                Lies::Neither
+            }
+        };
+        Ok(Answered::with(lies, Standing(stand)))
+    }
+
+    /// How far the end that stands farthest off the other's line does.
+    fn farthest_end(&self, band: Band) -> Result<geom_core::Decided, Indeterminate> {
+        let [unit1, unit2] = self.unit_lines();
+        let [(a0, a1), (b0, b1)] = self.ends;
+        let off = [(a0, unit2), (a1, unit2), (b0, unit1), (b1, unit1)];
+        let far = off.map(|(q, line)| line.distance(q));
+        let far = far[0].max(far[1]).max(far[2]).max(far[3]);
+        geom_core::k_stats::decide_reported(EdgePairPose::Offset, Margin::of(far), band)
+            .map_err(geom_core::decision::Escalation::erased)
+    }
+
+    /// **What leaves open whether two lines share a run** ([`Pose::Run`]): the
+    /// reading that some member of a box may stand on each side of, where
+    /// neither every member shares one nor none does. No other answer is a box's
+    /// there.
+    ///
+    /// Two lines run where three things hold along one of the two: their
+    /// overlap is past the band (`EdgePairPose::Overlap`), and they lie within
+    /// the zero of each other at both its ends (`EdgePairPose::Offset`), each
+    /// read at the one edge of the band that parts the pairs. So nothing is
+    /// open where along each line one of the three holds of no member, whatever
+    /// the others read, and nothing is open at a point scalar.
+    ///
+    /// **It reads the three that [`Self::beside`] reads, and for another answer.**
+    /// That one says a run where every member has all three, along the line it
+    /// asks; this one says none where no member has one of them. Over a box
+    /// neither is the other's no, and the pairs that neither speaks of are the
+    /// ones left open. A box whose every member runs along one line is no longer
+    /// open here, and has been answered so there, by the same margins at the same
+    /// edges.
+    ///
+    /// Nor is it where the tilt keeps every member from a run: the offset is
+    /// affine along the overlap, so the farther of its two ends stands off by at
+    /// least half of what the lines part over it, and a run's overlap is longer
+    /// than the escalation's width. That reads the directions alone, and a box
+    /// that moves the ends of a corner leaves them still.
+    fn run_left_open(&self, band: Band) -> Option<Indeterminate> {
+        let along = || match (self.none_runs(band), self.turned().none_runs(band)) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Err(open), _) | (_, Err(open)) => Err(open),
+            (Ok(true), Ok(true)) => Ok(true),
+        };
+        let tilted = || {
+            let parts = self.units[0].get().cross(self.units[1].get()).norm();
+            let least = parts * band.escalate_width().at::<T>() * T::from_f64(0.5);
+            stands(
+                EdgePairPose::Offset,
+                Margin::of(least),
+                BandEdge::Zero,
+                band,
+            )
+        };
+        let asked: [&dyn Fn() -> Result<bool, Indeterminate>; 2] = [&along, &tilted];
+        // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
+        climb(Answering::Any, asked, |none| {
+            Rung::of_reading(none().map(|none| none.then_some(())))
+        })
+        .into_reading()
+        .err()
+    }
+
+    /// Whether no member runs along the first line, by one reading that holds of
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// The reading that a member may stand on each side of.
+    fn none_runs(&self, band: Band) -> Result<bool, Indeterminate> {
+        let off = |t: T| {
+            let offset = Margin::norm3(self.offset(t));
+            stands(EdgePairPose::Offset, offset, BandEdge::Zero, band)
+        };
+        let short = self.short(band);
+        if short == Ok(true) {
+            return short;
+        }
+        match (short, off(self.at.lo()), off(self.at.hi())) {
+            (_, Ok(true), _) | (_, _, Ok(true)) => Ok(true),
+            (Err(open), ..) | (_, Err(open), _) | (.., Err(open)) => Err(open),
+            _ => Ok(false),
+        }
+    }
+
+    /// Whether no member's overlap is past the band along the first line.
+    ///
+    /// It is read with its rounding, and over a box one measured from a start
+    /// that moves is as wide as the box. But the overlap ends at an end of each
+    /// span or of one, whichever they are at a member, and its length is a
+    /// projection of what lies between two of them: so it is no more than the
+    /// distance between any end that is an upper one along the line and any that
+    /// is a lower one, and one such distance short of the edge at every member
+    /// settles it.
+    ///
+    /// # Errors
+    ///
+    /// The reading, where some member's may be past the band.
+    fn short(&self, band: Band) -> Result<bool, Indeterminate> {
+        let row = EdgePairPose::Overlap;
+        let past = past_less(row, self.at.extent(), self.noise, band);
+        if past == Ok(false) {
+            return Ok(true);
+        }
+        let [(a0, a1), (b0, b1)] = self.ends;
+        let why = "a distance across only settles sooner that the overlap is short: with no way shown the overlap itself is read";
+        let way = shown_or_wanting(
+            EdgePairPose::Sense,
+            self.runs(),
+            SizedPass::NonZero,
+            band,
+            why,
+        );
+        let across = match way {
+            Some(Sign::Positive) => vec![(b0, a1), (a0, b1)],
+            Some(Sign::Negative) => vec![(b1, a1), (a0, b0)],
+            Some(Sign::Zero) | None => vec![],
+        };
+        let near = |(p, q): (Point3<T>, Point3<T>)| {
+            stands(row, Margin::norm3(q - p), BandEdge::Far, band) == Ok(false)
+        };
+        if [(a0, a1), (b0, b1)].into_iter().chain(across).any(near) {
+            return Ok(true);
+        }
+        past.map(|past| !past)
+    }
+
     /// What the router's screens read along the first line.
     fn read(&self) -> LineRead<T> {
         let [_, second] = self.unit_lines();
@@ -2687,42 +3105,31 @@ impl<T: Decide> Laid<T> {
     }
 }
 
-/// **What leaves open whether two lines share a run** ([`Pose::Run`]): the
-/// reading that some member of a box may stand on each side of, where
-/// neither every member shares one nor none does. A box whose pose is a
-/// crossing can hold a member that is a run: the tilt answers there past an
-/// offset it left open, and the pose does not say so. A caller that acts on
-/// "no run" over a box asks this beside the pose.
+/// The crossing of two lines as a point of the first ([`Laid::crossing`]).
 ///
-/// Two lines run where their overlap is past the band (`EdgePairPose::Overlap`)
-/// and the second lies within the zero of the first at both its ends
-/// (`EdgePairPose::Offset`), each read at the one edge of the band that parts
-/// the pairs. So one of the three that no member meets leaves nothing open,
-/// whatever the others read, and nothing is open at a point scalar.
+/// # Errors
+///
+/// A span of no line, or an end that its carrier does not evaluate.
+pub(super) fn crossing_on_the_first<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+) -> Result<Candidate<T>, MeetFault> {
+    Laid::of(a, b).map(|laid| laid.crossing())
+}
+
+/// [`Laid::run_left_open`] of two spans.
 ///
 /// # Panics
 ///
 /// Where a span is of no line.
-pub fn run_left_open<T: Decide>(
+#[cfg(test)]
+pub(super) fn run_left_open<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Option<Indeterminate> {
     let laid = Laid::of(a, b).unwrap_or_else(|why| unreachable!("two lines, got {why:?}"));
-    // Whether no member runs: by the overlap, and by the offset at each end.
-    let short =
-        || past_less(EdgePairPose::Overlap, laid.at.extent(), laid.noise, band).map(|past| !past);
-    let off = |t: T| {
-        let offset = Margin::norm3(laid.offset(t));
-        stands(EdgePairPose::Offset, offset, BandEdge::Zero, band)
-    };
-    let asked: [&dyn Fn() -> Result<bool, Indeterminate>; 3] =
-        [&short, &|| off(laid.at.lo()), &|| off(laid.at.hi())];
-    // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
-    let refuted = climb(Answering::Any, asked, |none| {
-        Rung::of_reading(none().map(|none| none.then_some(())))
-    });
-    refuted.into_reading().err()
+    laid.run_left_open(band)
 }
 
 /// Two lines (module docs). Two that cross are owed no crossing beside a
@@ -2734,43 +3141,12 @@ fn line_line<T: Decide>(
 ) -> Result<Pose<T>, MeetFault> {
     let laid = Laid::of(a, b)?;
     let [la, lb] = laid.lines;
-    let (
-        geom::Line {
-            origin: o1,
-            dir: d1,
-        },
-        geom::Line {
-            origin: o2,
-            dir: d2,
-        },
-    ) = (la, lb);
     let [u1, u2] = laid.units;
-    let [ends_a, ends_b] = laid.ends;
-    let [unit1, unit2] = laid.unit_lines();
-    let n = u1.get().cross(u2.get());
-    let s = n.norm();
+    let s = u1.get().cross(u2.get()).norm();
     let mid = laid.middle();
-    let on_a = laid.read();
-    let (arm, over) = span_reaches(a, b, mid);
-    // Placed from `a`'s span start along its carrier: the offset to `b`'s
-    // span start is the two stored origins' difference first, then the
-    // two parameter terms, so its rounding is the carriers' separation and
-    // the spans' own, never the coordinates'.
     let crossing = || {
-        if !known.is_empty() {
-            return Pose::Generic(Vec::new());
-        }
-        let ((ta0, _), (tb0, _)) = (a.params(), b.params());
-        let w = (o2 - o1) + (d2.get() * tb0 - d1.get() * ta0);
-        let along = w.cross(u2.get()).dot(n) / s.powi(2);
-        let point = o1 + (d1.get() * ta0 + u1.get() * along);
-        Pose::Generic(vec![Candidate {
-            point,
-            ta: la.param(point),
-            tb: lb.param(point),
-            bound: None,
-            root: Root::Crossing,
-        }])
+        let owed = known.is_empty();
+        Pose::Generic(owed.then(|| laid.crossing()).into_iter().collect())
     };
     let middle = || Candidate {
         point: mid,
@@ -2779,67 +3155,45 @@ fn line_line<T: Decide>(
         bound: None,
         root: Root::Own,
     };
-    let whole = || one_line((ends_a, unit1), (ends_b, unit2), band);
-    let one_curve = || {
-        Ok(Pose::Coincident {
-            sense: sense(u1.get().dot(u2.get()), arm, band)?,
+    let other = laid.turned();
+    let end_to_end = match screened(s, &[&|| laid.read(), &|| other.read()], band) {
+        Screen::Apart => return Ok(Pose::Apart),
+        Screen::Open { end_to_end } => end_to_end,
+    };
+    let reaches = |at: Point3<T>| span_reaches(a, b, at);
+    // The screens' question may stay open beside an answer, which holds for both
+    // sides of it: a run or one line is no pair apart, and of the others a
+    // crossing is a candidate, a meeting only where it is read on both spans.
+    let why = "what one line left open holds of no answer that the other gives (`either`)";
+    let answered = ask(
+        EdgePairPose::LinesLie,
+        || step(why, || laid.lie(end_to_end, &reaches, band), Result::is_ok),
+        |why| match *why {
+            MeetFault::Escalated(open) => AttemptEnd::Undecided(open),
+            _ => AttemptEnd::Unsettled,
+        },
+    )?;
+    let Some(Standing(stand)) = answered.value else {
+        unreachable!("every answer carries how the two stand");
+    };
+    Ok(match (answered.answer, stand) {
+        (Lies::Along(sense), Stand::Run(margin)) => Pose::Run {
+            sense,
+            at: middle(),
+            margin,
+        },
+        (Lies::OneLine(sense), _) => Pose::Coincident {
+            sense,
             overlap: Some(Overlap {
                 middle: middle(),
                 length: laid.length(),
             }),
-        })
-    };
-    // Asked beside an answer that stands without it, so only a yes is kept.
-    let is_whole = || {
-        first_road(Sign::Zero, || {
-            whole().map(|one| if one { Sign::Zero } else { Sign::Positive })
-        })
-    };
-    let end_to_end = match screened(s, &[&|| on_a, &|| laid.turned().read()], band) {
-        Screen::Apart => return Ok(Pose::Apart),
-        Screen::Open { end_to_end } => end_to_end,
-    };
-    let held = match beside(s, &laid, end_to_end, band) {
-        Beside::Run(margin) => {
-            return Ok(Pose::Run {
-                // How far the second span runs along the first's direction:
-                // no shorter than the overlap, which is past the band.
-                sense: signed(Margin::of(laid.at.b.1 - laid.at.b.0), band)?,
-                at: middle(),
-                margin,
-            });
-        }
-        Beside::Crossing => return Ok(crossing()),
-        Beside::Apart => return Ok(Pose::Apart),
-        Beside::Ends if is_whole() => return one_curve(),
-        Beside::Ends => {
-            let crosses = first_road(Sign::Positive, || {
-                decide(EdgePairPose::Tilt, Margin::levered(s, arm), band)
-                    .map_err(geom_core::Escalation::erased)
-            });
-            return Ok(if crosses {
-                crossing()
-            } else {
-                Pose::Generic(Vec::new())
-            });
-        }
-        Beside::Open(held) => held,
-    };
-    match (
-        route(s, (on_a.offset, Offset::Distance), (arm, over), band),
-        held,
-    ) {
-        (Ok(Route::Crossing), held) => {
-            if let Some(held) = held {
-                held.passed("the tilt crosses, whatever the offset");
-            }
-            Ok(crossing())
-        }
-        (_, Some(held)) => Err(MeetFault::Escalated(held.stands())),
-        (Err(why), None) => Err(why),
-        (Ok(Route::Level), None) if whole()? => one_curve(),
-        (Ok(Route::Level), None) => Ok(crossing()),
-    }
+        },
+        (_, Stand::Apart) => Pose::Apart,
+        (_, Stand::Parts | Stand::Crosses | Stand::Leaves) => crossing(),
+        (_, Stand::Ends) => Pose::Generic(Vec::new()),
+        (_, Stand::Run(_) | Stand::One) => unreachable!("a run and one line say so"),
+    })
 }
 
 /// **Where a line that touches a conic stands `clear` of it at least**: how

@@ -85,7 +85,7 @@
 //! so the kept edge is one whose carrier has no crease there
 //! ([`crease_at`]: a spline carrier at its clamped end, or at an
 //! interior knot of multiplicity at least its degree). The carrier read
-//! is the one the edge stores: an edge on a periodic cubic reads a
+//! is the one the edge stores: an edge on a periodic spline reads a
 //! clamped view that ends at each of its vertices, but the loop it is a
 //! span of runs on through them with simple knots only, so a periodic
 //! stored carrier has no crease anywhere in its loop and its vertices
@@ -146,8 +146,8 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
 use crate::body::Body;
 use crate::cell::Cell;
-use crate::describe::describe_edges;
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::describe::{complete_faces_beside, describe_edges};
+use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::PointKey;
 use crate::live::proven;
@@ -662,7 +662,7 @@ fn crease_at<T: Decide>(
     let Some(c) = d.certified() else {
         return Ok(Crease::No);
     };
-    // The stored carrier: an edge on a periodic cubic reads a clamped
+    // The stored carrier: an edge on a periodic spline reads a clamped
     // view that ends at `w`, but the loop it is a span of runs on
     // through `w` with no knot of that multiplicity, as a circle does.
     let geom::Curve3::Nurbs(n) = c.stored_carrier().curve() else {
@@ -899,6 +899,12 @@ fn joinable<T: crate::props::AtRestPolicy>(
                     geom_brep::CurveSelector::Witness(_) => Locus::Transverse,
                     geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)) => {
                         Locus::Row
+                    }
+                    // Its band states how the faces meet along a blend's
+                    // row, so two pieces are one row where they are one
+                    // carrier.
+                    geom_brep::CurveSelector::Structural(geom_brep::Structural::BandRow(_)) => {
+                        Locus::Carrier
                     }
                 })
             }
@@ -1202,7 +1208,7 @@ impl<'b, T: Decide> Piece<'b, T> {
         })
     }
 
-    /// The stored carrier, which a periodic cubic's loop runs on
+    /// The stored carrier, which a periodic spline's loop runs on
     /// through `w`.
     fn carrier(&self) -> &'b geom_brep::StatedCurve<T> {
         self.curve.stored_carrier()
@@ -1858,22 +1864,12 @@ pub(crate) fn join_all<T: Decide + crate::props::AtRestPolicy>(
 /// the Boolean carries its operands' contact records over the join, and a
 /// record on a face with a gap reads as unread
 /// (`a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact`).
-/// The rows the faces hold are current and stand.
 fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     kept: EdgeKey,
     tol: Tol,
 ) {
-    let faces: BTreeSet<FaceKey> = body
-        .get_edge(kept)
-        .into_iter()
-        .flat_map(|edge| [edge.he_plus, edge.he_minus])
-        .filter_map(|he| body.face_of_half_edge(he))
-        .collect();
-    let faces: Vec<FaceKey> = faces.into_iter().collect();
-    // A face whose derivation refuses keeps its gaps, which the finish
-    // completes or refuses with every other finding.
-    let _gaps = crate::pcurves::complete_faces(body, &faces, tol).err();
+    complete_faces_beside(body, &[kept], |_| true, tol);
 }
 
 /// **`gone`'s far parameter, carried**: where the two edges are pieces of
@@ -1899,7 +1895,7 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 ///   `Intersection` is certified transverse at a margin that is that radius
 ///   at the tip, so none there is so thin. One described `OnPair` is not
 ///   asked that (*Not yet* excluded:
-///   `work/boxfinish/an-on-pair-ellipse-as-thin-as-the-band-joins-across-its-tip.md`).
+///   `work/nearcopy/an-on-pair-ellipse-as-thin-as-the-band-joins-across-its-tip.md`).
 /// - **a spline** can pass a point twice, with a loop between. So it is
 ///   asked whether the arc between the two parameters is within the band
 ///   ([`EdgeJoinRead::OnePlace`]), metered at the greatest speed there, so

@@ -878,10 +878,11 @@ fn a_rod_grazing_the_bulge_builds() {
 /// settle ended at a correction that finds no new lowest
 /// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
 ///
-/// The row states what each operation answers at each ε ([`ThinGraze`]). The
-/// union and the difference build at 1e-6 and 1e-9. What the two share builds
-/// at 1e-6, and at 1e-9 it is too thin for the finish to decide its volume's
-/// sign (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`).
+/// The row states what each operation answers at each ε ([`ThinGraze`]). All
+/// build at 1e-6 and 1e-9. What the two share is asked at 1e-9 only that its
+/// bracket excludes an empty body: the bracket is over half the volume wide,
+/// though its middle is the lens's own
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`).
 /// At the least ε each refuses in band, by where the rod's seam crosses the
 /// wall.
 #[test]
@@ -889,6 +890,7 @@ fn a_thin_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
     let row = test_utils::eps_row(t.eps());
+    let share = if row == "1e-9" { 1.0 } else { 1e-2 };
     for r in [0.01, 0.02] {
         let rod = grazing(r, 1e3 * t.eps(), t);
         let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
@@ -900,22 +902,17 @@ fn a_thin_rod_grazing_the_bulge_builds() {
                 host.volume + rod.volume - rod.shared,
                 thick,
             ),
-            (BooleanOp::Intersect, rod.shared, (1e-6, 1e-2)),
+            (BooleanOp::Intersect, rod.shared, (1e-6, share)),
             (BooleanOp::Subtract, host.volume - rod.shared, thick),
         ] {
-            let answers = match row.as_str() {
-                "1e-9" if op == BooleanOp::Intersect => ThinGraze::SignUnresolved,
-                "least" => ThinGraze::Escalated,
-                _ => ThinGraze::Builds,
-            };
-            if answers == ThinGraze::Builds {
+            if row != "least" {
                 builds_at(asked, &what, op, operands, want, t);
                 continue;
             }
             let got = run(op, operands, t).map(|_| "it builds");
             assert!(
-                answers.is(&got),
-                "{what}, {op:?}: {answers:?} is stated, got {got:?}"
+                ThinGraze::Escalated.is(&got),
+                "{what}, {op:?}: it escalates at the least ε, got {got:?}"
             );
         }
     }

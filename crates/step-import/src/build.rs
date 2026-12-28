@@ -1601,6 +1601,18 @@ impl<'a> SharedBeside<'a> {
                 ),
                 TANGENT_LANE,
             )
+        } else if [self.walls.0, self.walls.1].map(|s| s.section_radii().is_some()) == [true; 2]
+            && (self.on.iter()).any(|c| c.curve.kind() == CurveKind::EllipticRuling)
+        {
+            // The edge may lie on a second touch, which the reading of the one
+            // line says nothing of. A plane touches a wall along one line only.
+            (
+                format!(
+                    "a tangency of {names}, which may touch along more than the one line that is \
+                     read"
+                ),
+                TANGENT_LANE,
+            )
         } else if own || nearest.is_some() {
             (
                 format!("a tangency of {names} along no curve that the edge lies on"),
@@ -3699,7 +3711,7 @@ struct EndsOrder {
 /// **A carrier's exact structural signature**: variant tag and field
 /// bits. Two carriers are the same
 /// value exactly where their signatures are equal (the ledger's
-/// `CarrierBuilt` test). A periodic cubic is its own variant read through
+/// `CarrierBuilt` test). A periodic spline is its own variant read through
 /// its debug form, which prints every datum round-trip exact; no import
 /// path prints one.
 fn carrier_sig(carrier: &Curve3<f64>) -> Vec<u64> {

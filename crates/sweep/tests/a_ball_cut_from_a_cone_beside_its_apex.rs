@@ -219,10 +219,10 @@ fn at_the_row(widest: fn(&BooleanError) -> bool) -> Want {
     }
 }
 
-/// `d = 3·10⁻³`; at ε `1e-6` the join escalates a minted edge's tube.
+/// `d = 3·10⁻³`, which builds at every ε.
 #[test]
 fn a_cone_less_a_ball_three_millimetres_from_its_apex() {
-    cut_answers(3e-3, &at_the_row(|e| matches!(e, BooleanError::Join(_))));
+    cut_answers(3e-3, &Want::Builds);
 }
 
 /// `d = 10⁻³`; at ε `1e-6` the severed tip lies in the apex shell, where

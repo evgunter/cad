@@ -76,6 +76,7 @@ pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
+pub mod described_contact;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -121,9 +122,11 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod blend_fit;
 pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
+pub mod growth;
 pub mod half_angle;
 pub(crate) mod harmonic;
 pub mod implicit;
@@ -176,8 +179,13 @@ pub mod stated_curve;
 pub mod tangent;
 pub mod variety;
 pub mod wall_touch;
+#[cfg(test)]
+mod wide_weight_rows;
 pub mod within_band;
 
+pub use blend_fit::{
+    BlendCertError, BlendDescriptionError, BlendFitError, BlendLimb, SpineStretch, StretchEnd,
+};
 pub use carrier_eq::CarrierEqRead;
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,
@@ -218,10 +226,11 @@ pub use curve_face::{
 pub use curve_pair::{
     EdgePairPose, MeetRead, OnSurfaceRead, PairWalkRead, PairWindowRead, PolishRead, SpanRead,
 };
+pub use described_contact::DescribedContact;
 pub use description::RowChannel;
 pub use description::{
-    ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, SharedRow,
-    Structural, authority_of,
+    BandRow, BlendFoot, ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription,
+    EdgeDescriptionSpec, SharedRow, Structural, authority_of,
 };
 pub use dihedral::WedgeRead;
 pub use dihedral::{
@@ -255,7 +264,10 @@ pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
     WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
 };
-pub use elliptic_wall::{PlaneEllipticSection, RoundWall, plane_elliptic_section};
+pub use elliptic_wall::{
+    PlaneEllipticSection, RoundWall, bend_radius_about, oblique_section, plane_elliptic_section,
+    round_section,
+};
 pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
@@ -344,17 +356,18 @@ pub use pair_section::{
     ClosedSection, CoaxialRead, CoaxialTangent, Coincident, ComponentEnds, ComponentShape,
     Components, ConeTorusPose, ConeTorusRefusal, CsDecision, CsStance, CtStance,
     CylinderCylinderPose, CylinderSpherePose, CylinderTorusPose, DoorForm, DoorPose, DoorReach,
-    FaceChart, FaceEnds, FacesDeclined, FacesRead, FittedCarrier, Gap, ImplicitFace, KnownPair,
-    KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine,
-    NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose,
-    PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached,
-    RegionPlacement, Ring, RingAngles, SectionComponent, SectionDecision, SectionNode, SectionPick,
-    SectionRead, SiteFoot, SiteMargin, SiteQuestion, SiteReading, SiteRefusal, SpanEnd,
-    SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
-    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
-    TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding,
-    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_kinds,
-    coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
+    EllipticMarchedPose, FaceChart, FaceEnds, FacesDeclined, FacesRead, FittedCarrier, Gap,
+    ImplicitFace, KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd,
+    NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide, PieceUncovered,
+    PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance,
+    RaySense, Reached, RegionPlacement, Ring, RingAngles, SectionComponent, SectionDecision,
+    SectionNode, SectionPick, SectionRead, SiteFoot, SiteMargin, SiteQuestion, SiteReading,
+    SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane,
+    SsiLaneOf, StStance, TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum,
+    TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite,
+    TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose,
+    coaxial_tangent, coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section,
+    pair_section_over, plane_torus_closed_form, reads_its_own_region, spline_pair_section,
     square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a

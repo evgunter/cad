@@ -1174,9 +1174,9 @@ impl<T: Decide> SplineArc<T> {
     }
 
     /// The arc of a spline `carrier` over the span: a clamped spline as
-    /// it is, a periodic cubic as its clamped view over the span, which
+    /// it is, a periodic spline as its clamped view over the span, which
     /// is what the arc's readers read. `None` for any other carrier, and
-    /// for a span a periodic cubic has no view over.
+    /// for a span a periodic spline has no view over.
     fn spline(carrier: &geom::Curve3<T>, (t0, t1): (T, T)) -> Option<Self> {
         let span = (t0.min(t1), t0.max(t1));
         let net = carrier.clamped_net(span)?.ok()?;
@@ -1244,6 +1244,18 @@ impl<T: Decide> SplineArc<T> {
             component.certified_piece(params).ok()?
         };
         Self::spline(carrier, params)
+    }
+
+    /// **The arc on the round wall that an elliptic one shrinks to**
+    /// ([`geom_brep::RoundWall::shrunk`]), the arc one of the elliptic wall.
+    /// The map lengthens no distance, so an arc within the band of the wall
+    /// has its image within the band of the image, and its evidence is the
+    /// image's.
+    pub(crate) fn shrunk(&self, wall: &geom_brep::RoundWall<T>, band: Band) -> Option<Self> {
+        Some(Self {
+            carrier: wall.curve(&self.carrier, band)?,
+            span: self.span,
+        })
     }
 
     /// A fixture's arc, whose spline lies on the surface by construction.

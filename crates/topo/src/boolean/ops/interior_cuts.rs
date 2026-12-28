@@ -14,7 +14,7 @@
 //! output stage closes the cut ([`super::super::slit`], closing a cut).
 //!
 //! Against a plane or a sphere the loop is the carriers' one circle.
-//! Against a torus, a cylinder or a cone it is the march's one loop, and
+//! Against a torus, a cylinder of either section or a cone it is the march's one loop, and
 //! the cut runs along the meridian through the sum of its carrier's net's
 //! points about the sphere's centre, where the cut-in reads the loop off
 //! its tube ([`super::CutSection::Loop`]). A pair with no
@@ -160,19 +160,21 @@ fn cut_in<T: Decide + AtRestPolicy>(
         }
         geom::Surface::Sphere { .. } => Some(super::sphere_pair_cut((operand, face), x, y, band)?),
         // The sphere face is the one cut, and the partner's face is not, so
-        // its topology does not matter: a cone partner takes the cut-in as a
-        // torus or a cylinder does, its loop read off its march
-        // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
-        geom::Surface::Torus { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
-            loop_cut_in(
-                (operand, face),
-                (center, radius.size()),
-                x,
-                (y_face, y),
-                sections,
-                band,
-            )?
-        }
+        // its topology does not matter: a cone or an elliptic cylinder takes
+        // the cut-in as a torus or a cylinder does, its loop read off its
+        // march (`a_cone_with_a_ball_or_a_cone_in_every_order`,
+        // `a_ball_and_a_ring_cross_a_leaned_post`).
+        geom::Surface::Torus { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Cone(_) => loop_cut_in(
+            (operand, face),
+            (center, radius.size()),
+            x,
+            (y_face, y),
+            sections,
+            band,
+        )?,
         _ => None,
     })
 }
@@ -264,19 +266,22 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     let [component] = carried.components() else {
         return Ok(None);
     };
-    let Some(net) = component
-        .carrier()
-        .whole_net()
-        .map(geom::NurbsCurve3::control)
-    else {
+    let Some(net) = component.carrier().whole_net() else {
         return Ok(None);
     };
-    if component.runs.is_empty() || net.is_empty() || !component.closed() {
+    if component.runs.is_empty() || net.control().is_empty() || !component.closed() {
         return Ok(None);
     }
-    let toward = net
-        .iter()
-        .fold(geom_core::Vec3::zero(), |acc, &q| acc + (q - center));
+    // The loop's mean from the centre, `∫ (C − c) dt`, up to the degree
+    // plus one: a control point's share is its basis function's integral,
+    // the width of the function's support, so knots that crowd where the
+    // loop bends do not pull the direction there.
+    let (knots, order) = (net.knot_values().values(), net.knot_values().degree() + 1);
+    let supports = knots.iter().zip(knots.iter().skip(order));
+    let toward = (net.control().iter().zip(supports))
+        .fold(geom_core::Vec3::zero(), |acc, (&q, (&from, &to))| {
+            acc + (q - center) * (to - from)
+        });
     Ok(Some(SphereCutIn {
         operand,
         face,
