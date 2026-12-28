@@ -2616,7 +2616,7 @@ pub(super) fn line_cone_read<T: Decide>(
         };
     }
     let factor = super::line_quadric::cone_factor(line, (cone, slope), (lo, hi));
-    let one_way = super::line_quadric::one_way(&centred, &charge, (lo, hi), factor);
+    let one_way = super::line_quadric::one_way(&centred, (lo, hi), factor);
     let one_way = geom_core::k_stats::one_sided(
         EdgeFacePose::ConeOneWay,
         Margin::of(one_way.clear),
@@ -2628,7 +2628,7 @@ pub(super) fn line_cone_read<T: Decide>(
         let _ = one_way.rests();
         return Ok(ConeRead::OneWay);
     }
-    let by = super::line_quadric::cone_stand_off(&centred, &charge, (lo, hi), factor);
+    let by = super::line_quadric::cone_stand_off(&centred, (lo, hi), factor);
     let clear = stands_off(by, band);
     if clear.prunes(SizedPass::Positive).is_some() {
         let _ = clear.rests();

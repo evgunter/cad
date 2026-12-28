@@ -179,8 +179,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
 /// lines along a cone's own generator, turned off it by about its rounding and
 /// stated up to a thousand kilometres from the run that they are read over.
 /// Where the reading clears the least ε's band, the exact slope has one sign at
-/// the run's two ends. The rounding that the slope is held to is a bound derived
-/// from its terms: no draw here turns red without it.
+/// the run's two ends.
 #[test]
 fn a_slope_of_rounding_is_not_read_to_go_one_way() {
     let mut r = test_utils::fuzz::start("a generator read against its cone from afar");
@@ -207,9 +206,9 @@ fn a_slope_of_rounding_is_not_read_to_go_one_way() {
         };
         let (lo, hi) = asked.run;
         let held = geom::ConeSlope::fixture(slope);
-        let (centred, charge) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
+        let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
         let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
-        let read = one_way(&centred, &charge, asked.run, factor);
+        let read = one_way(&centred, asked.run, factor);
         if read.clear > 1.37e-11 {
             assert_eq!(
                 asked.inward(lo),

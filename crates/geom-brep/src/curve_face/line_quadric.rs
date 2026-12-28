@@ -766,20 +766,6 @@ impl<T: Decide> ConeCharge<T> {
         .toward_zero()
     }
 
-    /// The rounding of the quadratic itself at `s` from the shift.
-    fn residual_error(&self, s: T) -> T {
-        let run = self.speed * s;
-        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
-        geom_core::rounding_charge((self.far + run) * (self.near + run))
-    }
-
-    /// The rounding of `A s + B` over a run of `length`: `B`'s, and `A`'s over
-    /// the run.
-    fn slope_error(&self, length: T) -> T {
-        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
-        geom_core::rounding_charge((self.far + self.speed * length) * self.speed)
-    }
-
     /// **`|disc|` with its rounding added**, a bound above it.
     pub(super) fn disc_bound(&self, centred: &Centred<T>, disc: T) -> T {
         disc.abs() + self.disc_error(centred.coeffs)
@@ -790,7 +776,9 @@ impl<T: Decide> ConeCharge<T> {
     /// `(far + |d||s|)(near + |d||s|)`, over the residual's slope
     /// `2√disc`, and the moving back by the shift.
     fn slack_at(&self, shift: T, s: T, disc: T) -> T {
-        let residual = self.residual_error(s.abs());
+        let run = self.speed * s.abs();
+        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
+        let residual = geom_core::rounding_charge((self.far + run) * (self.near + run));
         // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
         residual / (T::from_f64(2.0) * disc.sqrt())
             + geom_core::rounding_charge(shift.abs() + s.abs())
@@ -1293,7 +1281,7 @@ pub(super) fn cone_factor<T: Decide>(
     let factor = |t: T| {
         let p = line.at(t);
         let height = (p - cone.origin).dot(cone.dir.get());
-        cone.offset(p).norm() * cos + height.abs() * sin
+        cone.distance(p) * cos + height.abs() * sin
     };
     factor(lo).max(factor(hi))
 }
@@ -1319,8 +1307,7 @@ fn least_between<T: Decide>([x, y]: [T; 2]) -> T {
 /// there at most.
 ///
 /// - The slope is linear, so half its least over the run, `m`, is read at the
-///   ends ([`least_between`]), and held to its rounding from the apex's distance
-///   ([`ConeCharge`]).
+///   ends ([`least_between`]).
 /// - At a root the residual's own slope is `G`'s over the factor between them,
 ///   at most `factor` over the run ([`cone_factor`]): at least `2m/factor`. The
 ///   margin is that slope over the run's length `ℓ`, by half, a length: a run
@@ -1331,19 +1318,14 @@ fn least_between<T: Decide>([x, y]: [T; 2]) -> T {
 ///
 /// `A` is taken in magnitude and divides nothing. At `A = 0`, a line parallel to
 /// a generator, the slope is one over the whole line.
-pub(super) fn one_way<T: Decide>(
-    centred: &Centred<T>,
-    charge: &ConeCharge<T>,
-    (lo, hi): (T, T),
-    factor: T,
-) -> OneWay<T> {
+pub(super) fn one_way<T: Decide>(centred: &Centred<T>, (lo, hi): (T, T), factor: T) -> OneWay<T> {
     let [a, b, _] = centred.coeffs;
     let least = least_between([lo, hi].map(|t| a * (t - centred.shift) + b));
     let length = hi - lo;
-    let held = least - charge.slope_error(length) - a.abs() * length;
+    let steady = least - a.abs() * length;
     OneWay {
         least,
-        clear: held * length / factor,
+        clear: steady * length / factor,
     }
 }
 
@@ -1351,17 +1333,11 @@ pub(super) fn one_way<T: Decide>(
 /// the quadratic's least magnitude over the run, on the factor between it and
 /// the residual ([`cone_factor`]). Over the run `G` leaves the chord between its
 /// ends by at most `|A|ℓ²/4`, so where the two have one sign it is no less than
-/// the lesser of them less that; it is held to its rounding as a root's residual
-/// is ([`ConeCharge::slack_at`]). Negative where the ends stand on two sides.
+/// the lesser of them less that. Negative where the ends stand on two sides.
 ///
 /// A line parallel to a generator beside its own nappe stands off the cone by
 /// one distance all along, and no other rung reads it.
-pub(super) fn cone_stand_off<T: Decide>(
-    centred: &Centred<T>,
-    charge: &ConeCharge<T>,
-    (lo, hi): (T, T),
-    factor: T,
-) -> T {
+pub(super) fn cone_stand_off<T: Decide>(centred: &Centred<T>, (lo, hi): (T, T), factor: T) -> T {
     let [a, b, c] = centred.coeffs;
     let two = T::from_f64(2.0);
     let ends = [lo, hi].map(|t| {
@@ -1370,7 +1346,7 @@ pub(super) fn cone_stand_off<T: Decide>(
     });
     let length = hi - lo;
     let bow = a.abs() * length.powi(2) / T::from_f64(4.0);
-    (least_between(ends) - bow - charge.residual_error(length)) / factor
+    (least_between(ends) - bow) / factor
 }
 
 /// **The one root of a run shown to go one way across the cone**
@@ -1393,7 +1369,7 @@ fn cone_root_read<T: Decide>(
 ) -> (T, T, bool) {
     let (lo, hi) = super::ascending((t0, t1));
     let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
-    let least = one_way(&centred, &charge, (lo, hi), T::one()).least;
+    let least = one_way(&centred, (lo, hi), T::one()).least;
     let disc = centred.disc().max(least.max(T::zero()).powi(2));
     let [_, b, c] = centred.coeffs;
     let t = centred.shift + crate::quartic::quadratic_near_root(b, c, disc);
