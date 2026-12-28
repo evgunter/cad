@@ -4105,7 +4105,7 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
 /// strictly. Across the edge `G` leaves `F`'s tangent plane at first
 /// order; along it, one order down, to the side tier 3 read the edge
 /// bending to, which the arm takes from the fact and never decides again:
-/// a cell whose bend reads the other way refuses
+/// on a line's fact a cell whose bend reads the other way refuses
 /// ([`TangentReading::AgainstTheParting`]).
 ///
 /// It reads only a pair of two faces, `F` on a cylinder, a sphere or a
@@ -4118,7 +4118,7 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
 /// this one, as with no fact.
 ///
 /// `Some` with the outcome where it reads: certified where every piece of
-/// `G` is signed; refused naming the vertex where the reading at the
+/// `G` is signed; and, on a line's fact alone, refused naming the vertex where the reading at the
 /// vertex's own point fails, which every cell holding it fails too; split
 /// where a piece is not signed over this cell, a smaller one may be.
 ///
@@ -4133,14 +4133,15 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
 /// - Every piece signed off `ψ` proves the two apart whichever it is: the
 ///   pieces hold all of `G` in the cell, and the side the fact gives only
 ///   says which sign to ask for, each sign being decided from enclosures.
-///   So a wrong side loses a certificate and never makes one.
+///   So a wrong side can lose a certificate, and never makes a false one.
 /// - A bend that reads against the fact is the side's own and may not be the
 ///   edge's: a rim that bends out of `F` can be presented by an axis that
 ///   bends into it. That refuses a valid pair for good, so the pair goes on
 ///   to the arms after this one, as with no fact.
 ///
 /// A curved edge's fact is asked first, so that a line's at the same vertex
-/// is still read where it does not certify.
+/// is still read where it does not certify. Of several of one kind the first
+/// kept is the one asked.
 fn into_corner_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -4158,8 +4159,8 @@ fn into_corner_apart(
     if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
         return None;
     }
-    // What the facts of one kind of edge read: a line's, or a curve's.
-    let read = |line: bool| {
+    // What the first fact kept of an edge of `kind` reads.
+    let read = |kind: fn(&Rim) -> bool| {
         for (sep, other, presented) in [(x, y, py), (y, x, px)] {
             let Some(fact) = sep.boundary.facts.as_ref().and_then(|f| {
                 f.into_corners.get(&v)?.iter().find(|c| {
@@ -4168,7 +4169,7 @@ fn into_corner_apart(
                             .boundary
                             .index(c.edge())
                             .and_then(|i| other.boundary.edges.get(i))
-                            .is_some_and(|r| line_edge(r) == line)
+                            .is_some_and(kind)
                 })
             }) else {
                 continue;
@@ -4194,10 +4195,10 @@ fn into_corner_apart(
         None
     };
     let certified = Outcome::Certified { corner: true };
-    if matches!(read(false), Some(Depth::Within)) {
+    if matches!(read(|r| !line_edge(r)), Some(Depth::Within)) {
         return Some(certified);
     }
-    read(true).map(|depth| match depth {
+    read(line_edge).map(|depth| match depth {
         Depth::Within => certified,
         Depth::Split => Outcome::Split {
             arm: CertificateArm::SecondOrder,
@@ -4267,7 +4268,8 @@ fn signed_beside(
 /// `F`'s corner runs along** ([`signed_beside`]): the one along which `ψ`
 /// rises strictly slower at the vertex's point than across it. The edge
 /// leaves the vertex tangent to `ψ` (tier 3's fact), so along it `ψ`
-/// moves by a rounding, and across it, into the plane, by the plane's
+/// moves by a rounding, or along an axis leaned off a curved one by no more
+/// than the lean, and across it, into the plane, by the plane's
 /// sine off `F`'s tangent plane; the other side leaves `ψ` at that sine,
 /// and across it the plane runs along the edge. A side's across direction
 /// is the other's along, so at most one side reads, whatever the
@@ -40571,18 +40573,17 @@ mod presentation_rows {
         (round, wall)
     }
 
-    /// **A curved edge's fact refuses nothing** ([`into_corner_apart`]): `F` a cylinder of radius 2, `G` a plane
-    /// quarter disc square to it, its rim leaving vertex 1 along `F` into `F`'s
-    /// corner and its other side a line. On a rim of radius 1 the disc is inside
+    /// **A curved edge's fact refuses nothing** ([`into_corner_apart`]): `F` a
+    /// cylinder of radius 2, `G` a plane quarter disc square to it, its rim leaving
+    /// vertex 1 along `F` into `F`'s corner and its other side a line. On a rim of radius 1 the disc is inside
     /// `F` and the pair is valid, as a rod's cap beside a wider rod; on one of
     /// radius 3 the disc goes through `F` beside the vertex. With tier 3's fact of
     /// the rim, bending to either side, each pair reads in both orders as with no
     /// fact, in a cell of any of three sizes: no arm after this one parts it, and
-    /// it splits as a departure not read at the
-    /// vertex. Red if the bend is taken for the rim's where it reads against the
-    /// fact: it is the corner's leaned axis's, and refuses the valid pair at the
-    /// vertex for good (`AgainstTheParting`), the true fact of its rim
-    /// notwithstanding.
+    /// it splits as a departure not read at the vertex. Red if the bend is taken
+    /// for the rim's where it reads against the fact: it is the corner's leaned
+    /// axis's, and refuses the valid pair at the vertex for good
+    /// (`AgainstTheParting`), the true fact of its rim notwithstanding.
     ///
     /// With a line in the rim's place the fact is read: the disc's quarter is the
     /// quadrant left of the line, which goes through `F`. Its line bends out of
@@ -40673,8 +40674,9 @@ mod presentation_rows {
     /// Red if a curved edge's fact is not read.
     ///
     /// Where the line has a fact as well, listed before the arc's or after it, the
-    /// one that is right certifies and the other hides nothing, and two that are
-    /// wrong read as none.
+    /// one of the two that is right certifies, whatever the other says, and two
+    /// that are wrong read as none. Of two arcs' facts the first listed is the one
+    /// asked: where it is wrong the pair splits, though the second is right.
     #[test]
     fn a_curved_edges_fact_certifies_by_the_line_its_corner_is_read_along() {
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
@@ -40711,6 +40713,14 @@ mod presentation_rows {
                 corner(45.0),
                 [0.01 * small, 0.001 * small],
             ),
+            (
+                "two arcs",
+                small,
+                0.3,
+                4.0 * small,
+                corner(45.0),
+                [0.01 * small, 0.001 * small],
+            ),
         ] {
             let arc = Curve3::circle(
                 at_1 + v3([rim, 0.0, 0.0]),
@@ -40721,8 +40731,21 @@ mod presentation_rows {
             // `halves` holds the face left of edge 10 then 11: the arc leaves.
             let mut plate = halves(true, 10, None);
             plate.edges[0].recut(|side, span| (*side, *span) = (arc, (iv0(0.0), iv0(0.4))));
-            plate.edges[1]
-                .recut(|side, span| (*side, *span) = chord_segment(at_1, at_1 + v3(line)));
+            let two = what == "two arcs";
+            plate.edges[1].recut(|side, span| {
+                (*side, *span) = chord_segment(at_1, at_1 + v3(line));
+                if two {
+                    // Tangent to the line at the vertex, and bending off the face.
+                    let (radius, out) = (40.0 * small, v3([line[1], -line[0], 0.0]));
+                    *side = Curve3::circle(
+                        at_1 - out * iv0(radius),
+                        v3([0.0, 0.0, 1.0]),
+                        geom_core::Size::fixture(iv0(radius)),
+                        out,
+                    );
+                    *span = (iv0(0.0), iv0(0.04));
+                }
+            });
             plate.edges[0].key = edge(11);
             plate.edges[1].key = edge(10);
             plate.edges[0].ends = [vertex(1), vertex(2)];
@@ -40771,6 +40794,10 @@ mod presentation_rows {
                         certified(&[(10, line), (11, arc)]);
                     }
                     as_none(&[(11, into), (10, into)]);
+                }
+                if two {
+                    certified(&[(11, out), (10, into)]);
+                    as_none(&[(10, into), (11, out)]);
                 }
             }
         }
