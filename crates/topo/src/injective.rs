@@ -15618,6 +15618,20 @@ fn present_curved_as<'a>(
                 unread = Some(Unpresented::Local(None));
                 continue;
             }
+            // Asked for the second presentation ([`Piece::folded`]), a corner
+            // still one run over this axis leaves it to the other where that
+            // one folds it back: a curve all but along the other axis is a
+            // steep graph over this one, and over it the next edge advances.
+            if piece.folded
+                && column == Axis::U
+                && matches!((how, run), (As::Curve, GraphRun::Curve(_)))
+            {
+                let across = Pieces::of(&chart, Axis::V, span, continued);
+                let other = graph(piece, ei, u.plus, &across, through.as_ref(), band);
+                if other.is_ok_and(|g| matches!(g.run, GraphRun::Alone)) {
+                    continue;
+                }
+            }
             if let (GraphRun::Notch, Some(th)) = (run, through.as_ref()) {
                 // A quadrant this axis's rectangle does not read leaves the
                 // other axis to try.
@@ -19316,6 +19330,31 @@ fn leaves_curve(
     .map(|(l, _)| l)
 }
 
+/// **The part of a piece `t` that a rectangle `r` can hold**: `t` less its far
+/// end from the edge's `end` at the vertex, halved off while what is dropped is
+/// shown to miss `r`, [`NARROW`] times at most. So every point of the piece in
+/// `r` is in what is left. A piece is a fixed share of its edge, however small
+/// `r` is, and over all of it a bowed edge runs far past the columns it has in
+/// `r`. `k` are the whole turns `h` is read on.
+fn short_of_leaving(h: &ChartCurve, t: Interval, end: End, k: [f64; 2], r: ChartRect) -> Interval {
+    let (mut a, mut z) = (certified_lo(t), certified_hi(t));
+    for _ in 0..NARROW {
+        let m = geom::mid_param(a, z);
+        if !(a < m && m < z) {
+            break;
+        }
+        let far = end.pick(((m, z), (a, m)));
+        if meets_rect(shifted(h.at(iv(far)), k), r) {
+            break;
+        }
+        match end {
+            End::Start => z = m,
+            End::Finish => a = m,
+        }
+    }
+    Interval::from_bounds(a, z)
+}
+
 /// **How [`leaves_curve_as`] reads a next edge along the columns.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ColumnsRead {
@@ -19335,7 +19374,8 @@ enum ColumnsRead {
 /// the next edge reaches along them: under [`ColumnsRead::Reach`] the
 /// farthest bound, that way, of the column readings of the pieces read onto
 /// the face's side, which are every piece meeting `R` where the walk holds
-/// ([`walk_from_vertex`]), and the start's; under [`ColumnsRead::Advance`]
+/// ([`walk_from_vertex`]), each as far as it can be in `R`
+/// ([`short_of_leaving`]), and the start's; under [`ColumnsRead::Advance`]
 /// the start's.
 #[allow(clippy::too_many_arguments)]
 fn leaves_curve_as(
@@ -19456,6 +19496,7 @@ fn leaves_curve_as(
         if let ColumnsRead::Reach { up } = columns {
             // A piece read onto the face's side widens the reach.
             if side_read == Some(Sign::Positive) {
+                let t = short_of_leaving(&h, t, end, k, r);
                 let [xu, xv] = shifted(h.at(t), k);
                 let x = a.of((xu, xv));
                 reach = if up {
