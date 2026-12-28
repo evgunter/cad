@@ -2,8 +2,9 @@
 id: three-wedges-touching-on-a-line-in-a-slabs-top-leave-the-germs-side-open-over-a-box
 kind: issue
 title: Three wedges that touch on a line in a slab's top leave GermOrderRead::Side open over any box
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-28
 priority: P2
 cost: M
 ---
@@ -21,3 +22,14 @@ PR 11747 added, leaves it open six times. It is the same where the line moves wi
 reading. **Not traced** which two germs these are.
 
 **Done when** the document certifies over `± 1e-3`.
+
+## Closed (2026-12-28)
+
+**The two germs run opposite ways.** `place` (`crates/topo/src/star/order.rs`) asked their sine to be nonzero, so
+that its zero went on the record as a refusal, then found by their sense that they are opposite and went on. The
+zero was the answer. It is decided now, and stands as one; it is a refusal only where nothing orders two germs along
+one direction. The document leaves nothing open over `± 1e-6` and `± 1e-3`, with the whole records of its members.
+
+The least pose is an L, corners (0, 0) (4, 0) (4, 3) (2, 3) (2, 1) (0, 1) and 2 high, cut by the plane through its
+inner edge at (2, 1) with normal (-0.15, 1, 0). Both are rows of
+`crates/topo/tests/a_cut_through_an_inner_corner_certifies_over_a_box.rs`.

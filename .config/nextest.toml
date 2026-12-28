@@ -4794,6 +4794,9 @@ failure-output = "immediate-final"
 #    1.9 s  topo merge_faces::spline_rows::two_classes_that_withhold_edges_are_each_staged_alone
 #    1.7 s  topo spline_region::rows::a_loop_open_in_the_chart_by_the_most_a_joint_closes_reads_as_closed
 #    2.9 s  mesh::all a_merged_spline_wall_meshes::a_notch_merged_back_meshes_to_the_domed_cube
+# A section that leaves a vertex along two opposite rays, over a box and at its members (this box, dev, alone):
+#    2.0 s  topo::all a_cut_through_an_inner_corner_certifies_over_a_box::a_cut_through_an_inner_corner_certifies_over_a_box
+#    8.1 s  topo::all a_cut_through_an_inner_corner_certifies_over_a_box::three_wedges_on_a_line_in_a_slabs_top_certify_over_a_box
 # A document driven over a box, one leaf of a union on a shared rim (this box, dev, alone):
 #   12.5 s  editor-core::all a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_rod_certifies_in_one_leaf
 # A point placed against a loop over drawn boxes, by the reader and by the walk (this box, dev, alone):
@@ -6572,6 +6575,7 @@ not (
   (binary_id(editor-core) & test(=coincide::stated::stated_rows::every_statement_holds_at_any_numbers)) |
   (binary_id(editor-core::all) & (test(=coincidence_door::a_bore_glued_to_its_slid_copy_parts_when_one_end_moves) | test(=coincidence_door::two_annuli_are_one_plane_only_where_every_end_is_one_height) | test(=coincidence_door::two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis) | test(=coincidence_door::a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one) | test(=coincidence_door::a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn) | test(=coincidence_door::a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone) | test(=coincidence_door::a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls))) |
   (binary_id(editor-core::all) & test(=a_bore_taken_alone_is_smooth_at_its_seams_interval::the_pads_bore_finishes_alone_over_the_box_at_sym_interval)) |
+  (binary_id(topo::all) & (test(=a_cut_through_an_inner_corner_certifies_over_a_box::a_cut_through_an_inner_corner_certifies_over_a_box) | test(=a_cut_through_an_inner_corner_certifies_over_a_box::three_wedges_on_a_line_in_a_slabs_top_certify_over_a_box))) |
   (binary_id(editor-core::all) & test(=a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_rod_certifies_in_one_leaf)) |
   (binary_id(geom-brep) & (test(=chart_singularity::axis_rows::a_box_a_turn_wide_says_no_point_off_that_a_member_has_on) | test(=chart_singularity::axis_rows::a_point_at_any_vertex_is_on_the_walked_loop_and_nothing_is_open))) |
   (binary_id(sweep::all) & test(=a_half_ball_on_a_turned_rod::a_half_ball_on_a_turned_rod_unites_by_one_record_over_a_thin_box)) |
