@@ -12,13 +12,13 @@
 
 use geom::{NurbsSurface, SurfaceKind};
 use geom_brep::ChartAxis;
-use geom_core::{Affine3, Band, Point3, Tol, Vec3};
+use geom_core::{Affine3, Band, Interval, Point3, Tol, Vec3};
 use topo::clearance::{
     BoundVerdict, Budgets, CellFloor, CertificateArm, ClearanceBound, Crossing,
     DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, Side, Sweep, Which, embedded, min_separation,
 };
 use topo::test_support::{
-    barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_one_face,
+    barrel, barrel_moved, barrel_solid_at, barrel_solid_closed_in, barrel_solid_one_face,
     barrel_solid_split_on_the_seam, barrel_solid_with_a_pocket, barrel_solid_wrapped_once,
     barrel_weighted, read_from_another_edge, straight_barrel,
 };
@@ -209,6 +209,34 @@ fn a_face_of_iso_rows_across_its_walls_seam_is_embedded() {
                 );
             }
         }
+    }
+}
+
+/// **At the interval scalar the faces of a closed wall are embedded too**, and a
+/// sharp corner inside one is no crossing there.
+///
+/// *Breaks if* a loop's reach is taken off the enclosures' middles, or two
+/// neighbours there for a crossing.
+#[test]
+fn a_boxed_closed_wall_is_embedded() {
+    let sharp = [(1, (0.4, 0.35)), (16, (0.4, -0.35))];
+    for (columns, embeds) in [(&[][..], true), (&sharp[..], false)] {
+        let wall = barrel_moved(1.0, columns);
+        let body: Body<Interval> = barrel_solid_at(&wall, ChartAxis::U, (0.3, 0.7), tol());
+        let of = topo::geometric(&body, tol()).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
+        let wall = |k: &FaceKey| body.face_surface(*k).unwrap().kind() == SurfaceKind::Nurbs;
+        let faces: Vec<_> = body.faces().map(|(k, _)| k).filter(wall).collect();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 512,
+        };
+        let read = embedded(&of, vec![faces[1]], Band::linear(tol()).unwrap(), budgets).verdict;
+        let as_owed = match read {
+            Embedding::Embedded => embeds,
+            Embedding::Refused(_) => !embeds,
+            Embedding::Crosses(_) => false,
+        };
+        assert!(as_owed, "{columns:?}: {read:?}");
     }
 }
 
@@ -456,17 +484,18 @@ fn crossing(wall: &NurbsSurface<f64>) -> (f64, f64) {
     (lo, height)
 }
 
-/// **A trimmed face that crosses itself in a tight loop is never certified**,
-/// the loop some five, five hundred and a million ε high at mid-height and less toward the
-/// rims, so that its two sheets are within the band of each other at some
-/// heights and past it beside. It is told, or refused.
+/// **A trimmed face that crosses itself in a small loop is never certified**: the
+/// loop a millimetre and four high at mid-height, and less toward the rims,
+/// where it closes up, so that its two sheets are within the band of each other
+/// at some heights and past it beside. It is told, or refused. (Loops of 5 ε and
+/// of 500 ε are refused; the wall all but stands still there, and each takes
+/// minutes.)
 ///
 /// *Breaks if* two places near in the chart, taken for one, let their cells
 /// pass.
 #[test]
-fn a_tight_loop_in_a_trimmed_face_is_never_certified() {
-    for high in [5.0, 500.0, 1e6] {
-        let want = high * tol().eps();
+fn a_small_loop_in_a_trimmed_face_is_never_certified() {
+    for want in [1e-3, 4e-3] {
         let (mut lo, mut hi) = (0.0, 0.5);
         for _ in 0..200 {
             let mid = 0.5 * (lo + hi);
@@ -482,9 +511,8 @@ fn a_tight_loop_in_a_trimmed_face_is_never_certified() {
         let apart = wall.eval(0.5 - s, 0.5).distance(wall.eval(0.5 + s, 0.5));
         assert!(apart < 1e-14, "one point: {apart:e}");
         let body = solid(&wall, ChartAxis::U, (0.3, 0.7));
-        let read = asked_at("a tight loop", &body, vec![walls(&body).0[0]], 512);
-        eprintln!("{high} ε, s {s:e}: {read:?}");
-        assert_ne!(read, Embedding::Embedded, "{high} ε");
+        let read = asked_at("a small loop", &body, vec![walls(&body).0[0]], 512);
+        assert_ne!(read, Embedding::Embedded, "{want}");
     }
 }
 

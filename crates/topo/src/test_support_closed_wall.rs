@@ -184,6 +184,21 @@ pub(crate) fn rim(
     }
 }
 
+/// `spec` at the scalar `T`, each number the point it is.
+fn stated<T: Real>(spec: EdgeCurveSpec<f64>) -> EdgeCurveSpec<T> {
+    let EdgeDescriptionSpec::Chart { surface, image, .. } = &spec.description else {
+        panic!("a wall's edge is a curve of its chart");
+    };
+    let point = geom_core::lift::Stated(T::from_f64);
+    let image = image.as_ref().unwrap().fixture_at(&point);
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(*surface, image),
+        carrier: geom_brep::StatedCurve::new(spec.carrier.fixture_at(&point)),
+        param_start: T::from_f64(spec.param_start),
+        param_end: T::from_f64(spec.param_end),
+    }
+}
+
 /// The image of the wall's line at `u` over the heights `span`.
 fn upright(axis: ChartAxis, u: f64, span: (f64, f64)) -> Pcurve<f64> {
     match axis {
@@ -262,6 +277,21 @@ pub fn barrel_solid_closed_in(
     cuts: (f64, f64),
     tol: Tol,
 ) -> Body<f64> {
+    barrel_solid_at(wall, axis, cuts, tol)
+}
+
+/// [`barrel_solid_closed_in`] at the scalar `T`, each number the point it is.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_at<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    wall: &NurbsSurface<f64>,
+    axis: ChartAxis,
+    cuts: (f64, f64),
+    tol: Tol,
+) -> Body<T> {
     let (body, ends, _) = walled(wall, axis, cuts, tol);
     capped(body, ends, Vec::new(), tol)
 }
@@ -435,20 +465,20 @@ pub fn barrel_segment(wall: &NurbsSurface<f64>, (a, b): (f64, f64), tol: Tol) ->
 
 /// [`barrel_solid`] before its ends are planes and its rows minted, beside
 /// its floor and top and the wall face across the seam.
-fn walled(
+fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
     wall: &NurbsSurface<f64>,
     axis: ChartAxis,
     (a, b): (f64, f64),
     tol: Tol,
-) -> (Body<f64>, [crate::FaceKey; 2], crate::FaceKey) {
+) -> (Body<T>, [crate::FaceKey; 2], crate::FaceKey) {
     let (net, sense) = charted(wall, axis);
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
+    let mut body = Body::<T>::new();
+    let seed = body.mvfs(at(wall, a, 0.0).map(T::from_f64), sense).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: Surface::Nurbs(Arc::new(net)),
+                surface: Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64))),
                 sense,
             },
         )
@@ -459,8 +489,8 @@ fn walled(
             MevSite::Lone {
                 r#loop: seed.r#loop,
             },
-            at(wall, b, 0.0),
-            rim(wall, key, axis, (a, b), 0.0),
+            at(wall, b, 0.0).map(T::from_f64),
+            stated(rim(wall, key, axis, (a, b), 0.0)),
             tol,
         )
         .unwrap();
@@ -470,7 +500,7 @@ fn walled(
                 he1: first.he_minus,
                 he2: first.he_plus,
             },
-            rim(wall, key, axis, (b, a + period(wall)), 0.0),
+            stated(rim(wall, key, axis, (b, a + period(wall)), 0.0)),
             FaceSurface::Inherit,
             tol,
         )
@@ -479,16 +509,16 @@ fn walled(
     let up_a = body
         .mev(
             fan(first.he_plus),
-            at(wall, a, 1.0),
-            generator(wall, key, axis, a),
+            at(wall, a, 1.0).map(T::from_f64),
+            stated(generator(wall, key, axis, a)),
             tol,
         )
         .unwrap();
     let up_b = body
         .mev(
             fan(floor.he_plus),
-            at(wall, b, 1.0),
-            generator(wall, key, axis, b),
+            at(wall, b, 1.0).map(T::from_f64),
+            stated(generator(wall, key, axis, b)),
             tol,
         )
         .unwrap();
@@ -498,7 +528,7 @@ fn walled(
                 he1: up_a.he_minus,
                 he2: up_b.he_minus,
             },
-            rim(wall, key, axis, (a, b), 1.0),
+            stated(rim(wall, key, axis, (a, b), 1.0)),
             FaceSurface::Inherit,
             tol,
         )
@@ -509,7 +539,7 @@ fn walled(
                 he1: up_b.he_minus,
                 he2: wall_ab.he_plus,
             },
-            rim(wall, key, axis, (b, a + period(wall)), 1.0),
+            stated(rim(wall, key, axis, (b, a + period(wall)), 1.0)),
             FaceSurface::Inherit,
             tol,
         )
@@ -668,24 +698,28 @@ fn plant_window(
 
 /// `body` with its `floor` and `top` described as the planes at `z = 0` and
 /// `z = 1`, and its rows minted.
-fn capped(
-    body: Body<f64>,
+fn capped<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    body: Body<T>,
     ends: [crate::FaceKey; 2],
-    others: Vec<Rechart<f64>>,
+    others: Vec<Rechart<T>>,
     tol: Tol,
-) -> Body<f64> {
+) -> Body<T> {
     try_capped(body, ends, others, tol).unwrap()
 }
 
 /// [`capped`], its rows' mint answered and not unwrapped.
-fn try_capped(
-    mut body: Body<f64>,
+fn try_capped<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    mut body: Body<T>,
     [floor, top]: [crate::FaceKey; 2],
-    others: Vec<Rechart<f64>>,
+    others: Vec<Rechart<T>>,
     tol: Tol,
-) -> Result<Body<f64>, crate::PcurveMintError> {
-    let plane = |z: f64, n: Vec3<f64>| Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
+) -> Result<Body<T>, crate::PcurveMintError> {
+    let plane = |z: f64, n: Vec3<T>| Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(T::zero(), T::zero(), T::from_f64(z)),
+            n,
+            Vec3::unit_x(),
+        ),
     };
     let ends = [
         Rechart::new(plane(0.0, -Vec3::unit_z()), floor, FaceSense::ALONG),

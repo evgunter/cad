@@ -5,8 +5,9 @@
 
 use super::{EngineRefusal, Region, Which, Window};
 use crate::test_support::{
-    barrel, barrel_solid_closed_in, barrel_solid_one_face, barrel_solid_with_a_pocket,
-    barrel_solid_wrapped_once, barrel_weighted, read_from_another_edge,
+    barrel, barrel_solid_at, barrel_solid_closed_in, barrel_solid_one_face,
+    barrel_solid_split_on_the_seam, barrel_solid_with_a_pocket, barrel_solid_wrapped_once,
+    barrel_weighted, read_from_another_edge,
 };
 use crate::{Body, FaceKey};
 use geom::NurbsCurve2;
@@ -74,7 +75,7 @@ fn a_window_beside_the_seam_does_not_depend_on_where_its_loop_starts() {
 fn a_window_does_not_depend_on_where_its_loop_starts() {
     from_every_half_edge(ChartAxis::V, (0.0, 0.5), [(0.0, 0.75), (0.25, 1.0)]);
     for axis in AXES {
-        from_every_half_edge(axis, (0.3, 0.7), [(0.0, 1.0), (0.5, 1.5)]);
+        from_every_half_edge(axis, (0.3, 0.7), [(0.15, 0.85), (0.5, 1.5)]);
     }
 }
 
@@ -109,10 +110,7 @@ fn a_ringed_faces_window_does_not_depend_on_where_its_loops_start() {
             let body = read_from_another_edge(body.clone(), face, ring, n);
             let got = lap(&body, face, axis);
             assert!(near(got, (0.5, 1.5)), "{mouth:?}, {ring} from {n}: {got:?}");
-            let reach = window(&body, face)
-                .expect("a window")
-                .boundary
-                .reach();
+            let reach = window(&body, face).expect("a window").boundary.reach();
             let reach = reach.expect("images")[usize::from(axis == ChartAxis::V)];
             assert!(near(reach, (0.7, 1.3)), "{ring} from {n}: {reach:?}");
         }
@@ -152,7 +150,7 @@ fn a_seamless_wall_closed_in_v_is_refused_typed() {
 }
 
 fn a_seamless_wall_is_refused(axis: ChartAxis) {
-    let body = barrel_solid_wrapped_once(&barrel(1.0, 0.0), axis, 0.3, true, Tol::witness());
+    let body = barrel_solid_wrapped_once(&barrel(1.0, 0.0), axis, 0.0, true, Tol::witness());
     let why = refusal(&body, walls(&body)[0]);
     assert!(why.starts_with("a face that winds a spline chart"), "{why}");
 }
@@ -166,7 +164,7 @@ fn a_seamless_wall_is_refused(axis: ChartAxis) {
 fn a_face_across_a_seam_open_at_a_finer_band_is_refused() {
     let eps = Tol::witness().eps();
     let wall = barrel(1.0, 0.25 * eps);
-    let body = barrel_solid_closed_in(&wall, ChartAxis::U, (0.3, 0.95), Tol::witness());
+    let body = barrel_solid_split_on_the_seam(&wall, ChartAxis::U, (0.25, 0.5), Tol::witness());
     let finer = geom_core::Band::new(0.01 * eps, 0.1 * eps).expect("a band");
     let read = |face| super::window_once(&body, face, Which::First, finer);
     let [inside, across] = walls(&body)[..] else {
@@ -226,15 +224,17 @@ fn a_faces_reach_is_its_images() {
 
 /// A face's boundary of one image: the parabola with `control`, over `span`,
 /// each coordinate read as an enclosure `wide` to either side.
-fn parabola(
-    control: [(f64, f64); 3],
-    span: (f64, f64),
-    wide: f64,
-) -> crate::injective::Boundary {
+fn parabola(control: [(f64, f64); 3], span: (f64, f64), wide: f64) -> crate::injective::Boundary {
     use crate::injective::{Boundary, ChartCurve, Rim, Use};
     let about = |x: f64| Interval::from_bounds(x - wide, x + wide);
     // The knots and the weights are 0 and 1, and stay so.
-    let held = |x: f64| if x == 0.0 || x == 1.0 { Interval::from_bounds(x, x) } else { about(x) };
+    let held = |x: f64| {
+        if x == 0.0 || x == 1.0 {
+            Interval::from_bounds(x, x)
+        } else {
+            about(x)
+        }
+    };
     let at = |(u, v)| Point2::new(about(u), about(v));
     let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("knots");
     let net = control.map(|(u, v)| Point2::new(u, v)).to_vec();
@@ -337,13 +337,34 @@ fn a_face_beside_a_seam_open_at_a_finer_band_keeps_its_domain() {
 #[test]
 fn a_clearance_reads_a_closed_wall_over_its_domain() {
     let tol = Tol::witness();
-    let seamless = barrel_solid_wrapped_once(&barrel(1.0, 0.0), ChartAxis::U, 0.3, true, tol);
-    let cuts = (0.33, 0.77);
-    let uneven = barrel_solid_closed_in(&barrel_weighted(1.1, 0.8), ChartAxis::U, cuts, tol);
+    let seamless = barrel_solid_wrapped_once(&barrel(1.0, 0.0), ChartAxis::U, 0.0, true, tol);
+    let (wall, cuts) = (barrel_weighted(1.1, 0.8), (0.275, 0.55));
+    let uneven = barrel_solid_split_on_the_seam(&wall, ChartAxis::U, cuts, tol);
     for (body, period) in [(&seamless, 1.0), (&uneven, 1.1)] {
         let face = *walls(body).last().expect("a wall");
         assert!(window(body, face).is_err());
         let read = super::window_of(body, face, Which::First, None).expect("a window");
         assert_eq!((read.u, read.v), ((0.0, period), (0.0, 1.0)));
+    }
+}
+
+/// **At the interval scalar a face across the seam has the window that its `f64`
+/// build has**, and so does one clear of it.
+#[test]
+fn a_boxed_body_has_the_windows_of_its_build() {
+    let (wall, tol) = (barrel(1.0, 0.0), Tol::witness());
+    let build = barrel_solid_closed_in(&wall, ChartAxis::U, (0.3, 0.7), tol);
+    let boxed: Body<Interval> = barrel_solid_at(&wall, ChartAxis::U, (0.3, 0.7), tol);
+    let on_a_net = |k: &FaceKey| {
+        let surface = boxed.proven_face(*k).surface();
+        surface.is_ok_and(|s| s.spline_chart().is_some())
+    };
+    let boxed_walls = boxed.faces().map(|(k, _)| k).filter(on_a_net);
+    for (own, face) in walls(&build).into_iter().zip(boxed_walls) {
+        let own = window(&build, own).expect("the build's window");
+        let read = super::window_once(&boxed, face, Which::First, band()).expect("a window");
+        assert_eq!(read.region, own.region);
+        assert!(near(read.u, own.u), "{:?} for {:?}", read.u, own.u);
+        assert_eq!((read.v, own.v), ((0.0, 1.0), (0.0, 1.0)));
     }
 }

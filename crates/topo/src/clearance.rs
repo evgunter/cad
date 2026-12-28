@@ -11566,6 +11566,10 @@ mod buried_rows {
 mod cylinder_window_rows;
 
 #[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod closed_wall_window_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod bound_tie_rows;
 
