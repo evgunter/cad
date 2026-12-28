@@ -17776,8 +17776,14 @@ mod lens_pencil_rows {
     #[test]
     fn a_lens_is_parted_only_on_the_side_tier_3_kept() {
         let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
-        let asked = |doctor: fn(injective::Boundary) -> injective::Boundary| {
-            on_node(&done, 1.0, band(), |x, y, near, poses| {
+        let [kept, bare, apart, turned] = on_node(&done, 1.0, band(), |x, y, near, poses| {
+            let doctors: [fn(injective::Boundary) -> injective::Boundary; 4] = [
+                |b| b,
+                injective::Boundary::without_tied_faces,
+                injective::Boundary::with_corners_apart,
+                injective::Boundary::with_tied_faces_turned_over,
+            ];
+            doctors.map(|doctor| {
                 let (bx, by) = (doctor(x.boundary.clone()), doctor(y.boundary.clone()));
                 let (px, py) = (
                     Piece {
@@ -17791,17 +17797,10 @@ mod lens_pencil_rows {
                 );
                 injective::certify_pair_in(&px, &py, near, band(), poses)
             })
-        };
-        certified("as tier 3 kept it", &asked(|b| b));
-        refuses_at_the_node(
-            "with no fact",
-            &asked(injective::Boundary::without_tied_faces),
-        );
-        certified(
-            "its corners read to share no sector",
-            &asked(injective::Boundary::with_corners_apart),
-        );
-        let turned = asked(injective::Boundary::with_tied_faces_turned_over);
+        });
+        certified("as tier 3 kept it", &kept);
+        refuses_at_the_node("with no fact", &bare);
+        certified("its corners read to share no sector", &apart);
         assert!(
             matches!(
                 turned,
@@ -17812,6 +17811,76 @@ mod lens_pencil_rows {
             ),
             "the side turned over: {turned:?}"
         );
+    }
+
+    /// What tier 3 is written to keep of one piece of a wall's corner against
+    /// one of the other's: a side, the first face's own or the other, or why
+    /// none; `None` where the pair is on no record.
+    type Read = Option<Result<bool, crate::NoSide>>;
+
+    /// The lens of walls at `theta` with both corners at its node cut in two,
+    /// the pieces' records written as each of `reads` has them, and the pair
+    /// asked in both orders for each.
+    fn cut_lens(theta: f64, reads: &[[[Read; 2]; 2]]) -> Vec<[Outcome; 2]> {
+        let done = node_lens(1.0, theta, 0.0);
+        on_node(&done, 1.0, band(), |x, y, near, poses| {
+            let v = near.the_vertex();
+            let key = |n: u64| slotmap::KeyData::from_ffi((1u64 << 32) | n).into();
+            let cuts = [(x.face, key(95)), (y.face, key(96))];
+            let turned = near.turned();
+            let ask = |reads: &[[Read; 2]; 2]| {
+                let doctor = |p: &Piece<'_>, cut| {
+                    p.boundary.clone().with_corner_cut(v, cut).with_pieces_read(
+                        v,
+                        cuts,
+                        |[a, b]| reads[a][b],
+                    )
+                };
+                let (bx, by) = (doctor(x, cuts[0].1), doctor(y, cuts[1].1));
+                let (px, py) = (
+                    Piece {
+                        boundary: &bx,
+                        ..*x
+                    },
+                    Piece {
+                        boundary: &by,
+                        ..*y
+                    },
+                );
+                [
+                    injective::certify_pair_in(&px, &py, near, band(), poses),
+                    injective::certify_pair_in(&py, &px, &turned, band(), (poses.1, poses.0)),
+                ]
+            };
+            reads.iter().map(ask).collect()
+        })
+    }
+
+    /// **A lens cut at its node certifies on one side in both pieces, and
+    /// refuses where one pair of pieces crosses**: the quick part of
+    /// [`a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces`], at right
+    /// angles. Red if the pencil stops reading a node an edge cuts, or reads
+    /// one pair of its pieces for all.
+    #[test]
+    fn a_lens_cut_at_its_node_is_parted_and_refused_where_pieces_cross() {
+        let (kept, apart): (Read, Read) =
+            (Some(Ok(true)), Some(Err(crate::NoSide::NoSharedSector)));
+        let asked = cut_lens(
+            core::f64::consts::FRAC_PI_2,
+            &[
+                [[kept, apart], [apart, kept]],
+                [[kept, apart], [apart, None]],
+            ],
+        );
+        let [held, crossing] = asked.as_slice() else {
+            panic!("two were asked: {asked:?}");
+        };
+        for got in held {
+            certified("one side in both pieces", got);
+        }
+        for got in crossing {
+            refuses_at_the_node("the second pieces cross", got);
+        }
     }
 
     /// **A lens whose walls a seam cuts at the node is read over every piece
@@ -17832,39 +17901,8 @@ mod lens_pencil_rows {
     #[test]
     fn a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces() {
         use crate::NoSide::{NoSharedSector, SideUndecided};
-        type Read = Option<Result<bool, crate::NoSide>>;
         for theta in [core::f64::consts::FRAC_PI_2, 60.0_f64.to_radians()] {
-            let done = node_lens(1.0, theta, 0.0);
-            let asked = |reads: [[Read; 2]; 2]| {
-                on_node(&done, 1.0, band(), |x, y, near, poses| {
-                    let v = near.the_vertex();
-                    let key = |n: u64| slotmap::KeyData::from_ffi((1u64 << 32) | n).into();
-                    let cuts = [(x.face, key(95)), (y.face, key(96))];
-                    let doctor = |p: &Piece<'_>, cut| {
-                        p.boundary.clone().with_corner_cut(v, cut).with_pieces_read(
-                            v,
-                            cuts,
-                            |[a, b]| reads[a][b],
-                        )
-                    };
-                    let (bx, by) = (doctor(x, cuts[0].1), doctor(y, cuts[1].1));
-                    let (px, py) = (
-                        Piece {
-                            boundary: &bx,
-                            ..*x
-                        },
-                        Piece {
-                            boundary: &by,
-                            ..*y
-                        },
-                    );
-                    let turned = near.turned();
-                    [
-                        injective::certify_pair_in(&px, &py, near, band(), poses),
-                        injective::certify_pair_in(&py, &px, &turned, band(), (poses.1, poses.0)),
-                    ]
-                })
-            };
+            let asked = |reads: [[Read; 2]; 2]| cut_lens(theta, &[reads]).into_iter().flatten();
             let (kept, other): (Read, Read) = (Some(Ok(true)), Some(Ok(false)));
             let (apart, unread): (Read, Read) =
                 (Some(Err(NoSharedSector)), Some(Err(SideUndecided)));

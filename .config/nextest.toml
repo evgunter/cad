@@ -3457,6 +3457,13 @@ failure-output = "immediate-final"
 #    0.37 s  sweep::all bisector_nodes::a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing
 #    1.24 s  sweep::all rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall
 #    0.27 s  topo injective::presentation_rows::two_walls_sharing_the_node_alone_are_parted_by_the_same_pencil
+# A seam at a lens node and a capped rod cut across its cap, whole solids built
+# and asked, and the lens cut in pieces at two angles (PR 10175's kernel job,
+# scaled to the median runner, alone):
+#    6.61 s  sweep::all bisector_nodes::two_walls_with_a_seam_at_their_node_hold
+#    4.51 s  sweep::all bisector_nodes::a_capped_rod_less_an_equal_rod_across_its_cap_holds
+#    0.98 s  topo clearance::lens_pencil_rows::a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces
+#    0.40 s  sweep::all bisector_nodes::two_walls_a_hundredth_apart_are_read_at_their_nodes
 # A spline ending past its seam, on the donut in the moved ball (PR 10207; this box, topo at opt 1, beside other work):
 #   47 s     sweep::all germ_sphere_torus_placements::a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded
 #   44 s     sweep::all germ_sphere_torus_placements::the_donut_in_the_moved_ball_is_embedded_whole
@@ -6423,7 +6430,8 @@ not (
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_thin_slab_is_embedded_across_its_ends_in_every_pose) | test(=self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose) | test(=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds) | test(=self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds))) |
   (binary_id(topo) & test(=injective::presentation_rows::a_presented_end_holds_the_faces_part_at_random)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_node_of_one_shared_arc_is_parted_by_its_pencil)) |
-  (binary_id(sweep::all) & (test(=bisector_nodes::a_tees_union_holds_at_its_nodes) | test(=bisector_nodes::a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing))) |
+  (binary_id(sweep::all) & (test(=bisector_nodes::a_tees_union_holds_at_its_nodes) | test(=bisector_nodes::a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing) | test(=bisector_nodes::two_walls_with_a_seam_at_their_node_hold) | test(=bisector_nodes::a_capped_rod_less_an_equal_rod_across_its_cap_holds) | test(=bisector_nodes::two_walls_a_hundredth_apart_are_read_at_their_nodes))) |
+  (binary_id(topo) & test(=clearance::lens_pencil_rows::a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces)) |
   (binary_id(sweep::all) & test(=rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall)) |
   (binary_id(topo) & test(=injective::presentation_rows::two_walls_sharing_the_node_alone_are_parted_by_the_same_pencil)) |
   (binary_id(topo) & (test(=injective::presentation_rows::no_corner_bent_across_the_second_ellipse_in_its_cell_is_certified) | test(=injective::presentation_rows::a_corner_close_to_the_second_ellipse_is_parted_once_its_quadrant_is_signed) | test(=injective::presentation_rows::walls_off_one_pencil_by_a_few_bands_are_never_parted) | test(=injective::presentation_rows::a_second_ellipse_on_an_edge_or_inside_a_corner_refuses_at_once) | test(=injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_0) | test(=injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_1) | test(=injective::crossing_search_rows::a_search_out_of_readings_holds_every_parameter_it_has_not_decided))) |
