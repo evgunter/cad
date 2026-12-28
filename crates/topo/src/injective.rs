@@ -52074,7 +52074,8 @@ mod presentation_rows {
     /// plane parts the lower half, and the upper arc's tie alone certifies
     /// nothing; both arcs' ties do. Each is asked with the plane's chart turned
     /// about its normal, so that the column the face is cut along stands at any
-    /// angle to the rim. Red if the other chart axis is not tried, if the half
+    /// angle to the rim; which ray it is cut along is
+    /// [`a_rim_is_cut_along_its_column_and_not_its_bisector`]'s. Red if the other chart axis is not tried, if the half
     /// over the lower arc is not read, if it is passed over, or if the upper
     /// one is read with no fact.
     #[test]
@@ -52112,6 +52113,23 @@ mod presentation_rows {
                     "{at}: both sides, the far one parted within the band"
                 );
             }
+        }
+    }
+
+    /// **The face is cut along the column through the vertex, and not along the
+    /// bisector of its rim's two ways out** ([`halves_part`]): the face outside
+    /// the circle, in a cell a twentieth wide, against a wall on a circle about
+    /// a fifth as wide or nine tenths, the chart turned so that the column leans
+    /// off the bisector. Each is certified on the upper arc's tie, either face
+    /// first. Red if the halves are cut along the bisector.
+    #[test]
+    fn a_rim_is_cut_along_its_column_and_not_its_bisector() {
+        let cells = ([(-0.05, 0.05); 2], 0.05);
+        for (r, turn) in [(0.188, 112.13), (0.883, 109.34)] {
+            let tie = arc_tie(10, 5, 1.0, 1.0 - 1.0 / r);
+            let outer = halves(false, 11, None);
+            let got = rim_parted_from_a_wall(outer, turn, (r, false), &[tie], cells);
+            assert_eq!(got, [true; 2], "a wall of radius {r}, turned {turn}°");
         }
     }
 
