@@ -139,6 +139,7 @@ failure-output = "immediate-final"
 # A bent loft whose legs touch, tuned to its gap by building it, and slotted (this
 # box, opt 0, beside each other; the slotted one is 793 s at 1.37e-12):
 #   37 s    sweep::all a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest
+#   73 s    sweep::all a_lofts_wall_that_comes_back_on_itself::a_bar_is_embedded_once_its_legs_stand_clear
 #  140 s    sweep::all a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest
 # A brick whose edges meet the part of a loft's wall that a cut took away, both
 # orders, each volume read and each body's points placed (this box, opt 0, four
@@ -991,7 +992,7 @@ failure-output = "immediate-final"
 #    0.20 s  sweep::all self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm (as built, before its poses)
 #    0.3 s  sweep::all a_wall_beside_a_pinched_cap::the_cap_between_two_tangent_rims_and_its_wall_are_embedded (local, opt level 1)
 #    1.3 s  sweep::all a_wall_beside_a_pinched_cap::two_rods_tangent_at_a_slanted_cut_are_embedded (local, opt level 1: the whole body, two poses)
-#    1.6 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded (local, opt level 1: four poses, each through three booleans)
+#   13.8 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded (local, opt level 1: nine poses, each through three booleans)
 #    0.6 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded (local, opt level 1, as the two below)
 #    0.5 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_along_the_rims_tangent_are_embedded
 #    0.4 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded
@@ -1738,6 +1739,14 @@ failure-output = "immediate-final"
 #   71 s     sweep::all a_fitted_sections_cap_is_embedded::a_cap_off_its_edge_never_passes_tier_3
 #   35 s     sweep::all a_fitted_sections_cap_is_embedded::a_ball_moved_through_its_patch_is_told_to_cross
 #   52 s     sweep::all a_fitted_sections_cap_is_embedded::a_ball_through_a_wall_is_embedded_in_every_op
+# Bodies whose section passes by a ball's pole, or turns back, asked whether they are embedded, and a crossing planted beside the section (this box, opt 1, run ε 1e-9, three at once):
+#   76 s    mesh::all a_section_by_a_pole_is_embedded::a_ball_against_a_donut_turned_a_quarter_is_embedded
+#   147 s    mesh::all a_section_by_a_pole_is_embedded::a_rod_a_millionth_short_of_a_balls_pole_is_embedded
+#   460 s    mesh::all a_section_by_a_pole_is_embedded::a_ball_less_a_rod_a_millionth_short_of_its_pole_is_embedded
+#   554 s    mesh::all a_section_by_a_pole_is_embedded::a_crossing_beside_the_section_by_the_pole_is_told
+#   753 s    mesh::all a_section_by_a_pole_is_embedded::a_crossing_a_few_eps_deep_by_the_pole_is_never_embedded
+# Over the bar in a file these edit (the gate, run 52324837688):
+#   0.32 s   topo injective::presentation_rows::visit_rows::a_cylinders_two_visits_part_a_fin_between_them_and_none_along_either
 # and three boxed lofts finished (local, beside others):
 #    2.2 s   sweep::all a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease
 #    5.3 s   sweep::all a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does (hosted run 51421130247)
@@ -2545,6 +2554,9 @@ failure-output = "immediate-final"
 #    0.35 s  sweep::all self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres
 # Another, moved by an edit of a different row in its file:
 #    0.25 s  sweep::all self_intersection_proves_injectivity::a_turned_flush_union_holds
+# A cube with every edge filleted, built and walked at two radii and both
+# scalars (this box, opt 1, beside other tests):
+#    4.6 s   sweep::all self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars
 # A cylinder split at Interval (0.57 s alone, locally):
 #    0.57 s  sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
@@ -3485,6 +3497,9 @@ failure-output = "immediate-final"
 #    0.26 s  topo injective::focal_rows::a_cones_corner_at_a_vertex_alone_is_its_quadrant_where_convex
 #    0.43 s  topo injective::presentation_rows::a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read
 #    0.33 s  topo injective::presentation_rows::a_toruss_line_whose_far_end_is_a_turn_back_in_the_cell_is_not_read
+# The search for the piece of an edge that two cells reach, over drawn edges (this
+# box, dev, alone):
+#   12 s  topo injective::edge_piece_rows::the_piece_holds_every_parameter_whose_point_is_in_a_box
 # A torus's corner of a line and a spiric at a vertex alone (this box, a debug build, beside other work):
 #   15 s     sweep::all germ_coplanar_conic::a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded
 #    5.1 s  topo injective::presentation_rows::wall_corner_alone_rows::a_wall_corners_quadrant_holds_the_faces_part_of_its_cell
@@ -6125,7 +6140,7 @@ not (
   (binary_id(geom-brep) & (test(=props::rational_rim::tests::a_rational_rims_strip_encloses_its_definition) | test(=props::spiric::tests::a_spirics_strip_encloses_its_definition_at_every_resolution))) |
   (binary_id(sweep::all) & (test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_through_a_square_lofts_lost_corner_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_grazing_a_round_lofts_lost_seam_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_upright_edge_through_the_corner_meets_it_where_it_is_still_there) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_lying_in_a_wall_still_there_refuses) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_beside_the_trim_has_its_outcome) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_ending_on_the_trim_or_along_it_refuses) | test(=a_brick_through_what_a_cut_took_from_a_loft::an_edge_along_a_trim_close_by_spends_the_budget) | test(=a_brick_through_what_a_cut_took_from_a_loft::a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it) | test(=a_brick_through_what_a_cut_took_from_a_loft::a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit))) |
   (binary_id(geom-brep) & (test(=curve_face::spline_face::off_the_face_rows::an_unprovable_meeting_off_the_face_is_none_of_its) | test(=curve_face::spline_face::off_the_face_rows::a_lying_span_on_the_face_or_beside_its_rim_refuses))) |
-  (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest) | test(=a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest) | test(=a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut) | test(=a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves))) |
+  (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_unite_to_it) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest) | test(=a_lofts_wall_that_comes_back_on_itself::a_bar_is_embedded_once_its_legs_stand_clear) | test(=a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest) | test(=a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall) | test(=a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut) | test(=a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves))) |
   (binary_id(sweep::all) & (test(=straight_lofts_stacked_on_a_shared_rim::a_square_loft_turned_over_unites_with_the_one_below) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_almost_smoothly_unite) | test(=straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_at_a_crease_unite) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_whose_rims_are_apart_refuse) | test(=straight_lofts_stacked_on_a_shared_rim::square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices))) |
   (binary_id(topo) & test(=boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal)) |
   (binary_id(sweep::all) & (test(=contact_edge_must_carry::a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor) | test(=reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers))) |
@@ -6432,7 +6447,7 @@ not (
   (binary_id(topo) & (test(=injective::presentation_rows::a_cell_across_the_line_from_an_obtuse_corner_is_parted) | test(=injective::presentation_rows::an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on) | test(=injective::presentation_rows::a_second_reading_never_certifies_a_partner_crossing_just_past_the_vertex))) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex) | test(=injective::presentation_rows::a_toruss_thin_tip_parts_from_a_partner_what_two_lines_do) | test(=injective::presentation_rows::two_torus_faces_crossing_beside_the_shared_line_are_never_certified) | test(=injective::presentation_rows::a_toruss_row_winding_back_into_the_corners_cell_is_not_read) | test(=injective::presentation_rows::a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read) | test(=injective::presentation_rows::a_toruss_line_whose_far_end_is_a_turn_back_in_the_cell_is_not_read))) |
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_hold_whole))) |
-  (binary_id(topo) & (test(=injective::presentation_rows::wall_corner_alone_rows::a_wall_corners_quadrant_holds_the_faces_part_of_its_cell) | test(=injective::presentation_rows::wall_corner_alone_rows::a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex) | test(=injective::presentation_rows::wall_corner_alone_rows::two_wall_corners_at_a_vertex_alone_certify_only_where_apart))) |
+  (binary_id(topo) & (test(=injective::edge_piece_rows::the_piece_holds_every_parameter_whose_point_is_in_a_box) | test(=injective::presentation_rows::wall_corner_alone_rows::a_wall_corners_quadrant_holds_the_faces_part_of_its_cell) | test(=injective::presentation_rows::wall_corner_alone_rows::a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex) | test(=injective::presentation_rows::wall_corner_alone_rows::two_wall_corners_at_a_vertex_alone_certify_only_where_apart))) |
   (binary_id(sweep::all) & test(=germ_coplanar_conic::a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded)) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_toruss_corner_at_a_vertex_alone_is_its_quadrant_where_convex) | test(=injective::presentation_rows::a_toruss_corner_no_quadrant_holds_is_refused_in_every_cell) | test(=injective::focal_rows::a_cones_corner_at_a_vertex_alone_is_its_quadrant_where_convex) | test(=injective::focal_rows::a_cones_quadrant_holds_the_faces_part_of_its_cell) | test(=injective::focal_rows::two_cone_corners_at_a_vertex_alone_certify_only_where_apart))) |
   (binary_id(sweep::all) & (test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64) | test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval))) |
@@ -6453,6 +6468,7 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres)) |
+  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars)) |
   (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width)) |
   (binary_id(sweep::all) & (test(=split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island) | test(=split_section_rings::a_thin_tube_cut_at_a_tilt_is_one_annular_face_per_half) | test(=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated))) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite)) |
@@ -7098,6 +7114,8 @@ not (
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::no_aim_of_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_boxed_cap_reads_only_its_members_side) | test(=side_reader::boxed_brick_rows::no_ray_about_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::no_own_aim_of_a_random_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it))) |
   (binary_id(sweep::all) & (test(=volume_premises_door_bodies::a_misfit_wall_by_every_amount_reads_no_volume_it_lacks) | test(=volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies) | test(=volume_premises_door_bodies::a_kept_certificate_under_a_move_settles_the_images_volume))) |
   (binary_id(sweep::all) & (test(=a_fitted_sections_cap_is_embedded::a_cap_off_its_edge_never_passes_tier_3) | test(=a_fitted_sections_cap_is_embedded::a_ball_moved_through_its_patch_is_told_to_cross) | test(=a_fitted_sections_cap_is_embedded::a_ball_through_a_wall_is_embedded_in_every_op))) |
+  (binary_id(mesh::all) & (test(=a_section_by_a_pole_is_embedded::a_ball_against_a_donut_turned_a_quarter_is_embedded) | test(=a_section_by_a_pole_is_embedded::a_rod_a_millionth_short_of_a_balls_pole_is_embedded) | test(=a_section_by_a_pole_is_embedded::a_ball_less_a_rod_a_millionth_short_of_its_pole_is_embedded) | test(=a_section_by_a_pole_is_embedded::a_crossing_beside_the_section_by_the_pole_is_told) | test(=a_section_by_a_pole_is_embedded::a_crossing_a_few_eps_deep_by_the_pole_is_never_embedded))) |
+  (binary_id(topo) & test(=injective::presentation_rows::visit_rows::a_cylinders_two_visits_part_a_fin_between_them_and_none_along_either)) |
   (binary_id(sweep::all) & (test(=walls_of_one_solid_that_cross::the_embedding_question_names_lofted_holes_that_swap_sides) | test(=walls_of_one_solid_that_cross::a_rim_with_a_knot_beside_its_end_finishes) | test(=walls_of_one_solid_that_cross::a_wall_bowed_through_the_outline_on_a_flat_cap_is_found) | test(=walls_of_one_solid_that_cross::a_hole_through_the_side_is_refused_where_its_rims_are_ellipses) | test(=walls_of_one_solid_that_cross::a_hole_through_another_hole_is_refused_where_its_rims_are_ellipses))) |
   (binary_id(sweep::all) & (test(=one_region_on_a_spline_sheet::windows_inside_the_outline_and_apart_validate) | test(=one_region_on_a_spline_sheet::a_gap_in_the_band_refuses_as_undecided) | test(=one_region_on_a_spline_sheet::loops_that_cross_refuse_as_not_shown_apart) | test(=one_region_on_a_spline_sheet::a_window_inside_a_window_refuses_as_nested))) |
   (binary_id(sweep::all) & (test(=volume_premises_over_a_box::a_false_premise_is_refused_at_every_scalar) | test(=a_boxed_plates_volume_holds_every_members_exact_volume::a_boxed_plates_volume_holds_every_members_exact_volume) | test(=check_seven_over_a_box_review::the_boxs_volume_holds_each_members_volume_in_closed_form) | test(=check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role))) |
