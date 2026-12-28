@@ -483,7 +483,7 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     ),
     (
         face_reading::FaceReadingRead::WindowHeld.erased(),
-        "whether a face reaches a stretch of an edge not placed against its surface",
+        "whether a face holds a point where an edge may meet its surface",
     ),
     (
         crate::rows::FateRead::RingSide.erased(),
