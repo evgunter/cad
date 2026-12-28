@@ -5035,7 +5035,7 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Asked, Embedding, GATE_BUDGETS, embedded_at_rest};
+    use crate::clearance::{Embedding, GATE_BUDGETS, embedded_cavity};
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
@@ -5044,13 +5044,7 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         // Every answer but `Embedded` refuses the shell, and the cavity is
         // built the same whichever way it was reached: a check.
         let asked = geom_core::scope::checking(|| {
-            embedded_at_rest(
-                &geometric,
-                scope.faces_in_scope(),
-                Asked::Every,
-                band,
-                GATE_BUDGETS,
-            )
+            embedded_cavity(&geometric, scope.faces_in_scope(), band, GATE_BUDGETS)
         });
         match asked.verdict {
             Embedding::Embedded => {}
