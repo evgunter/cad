@@ -216,13 +216,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
             Operand::B => super::spent_section(theirs, ours, cap),
         }
     };
-    let section = match geom_brep::pair_section(
-        x,
-        y,
-        region,
-        None::<geom_core::NoLane>,
-        band,
-    ) {
+    let section = match geom_brep::pair_section(x, y, region, None::<geom_core::NoLane>, band) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
         Err(geom_brep::SectionError::Escalated(margin)) => {
             return Err(AskedReading::of_cut_in_section(&margin).raise());

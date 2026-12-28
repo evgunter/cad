@@ -279,18 +279,16 @@ impl<T: Decide> PlaneCylinderPose<T> {
             _ => return None,
         };
         let region = reach.ball();
-        Some(
-            plane_cylinder_classified(plane, cylinder, reach, band).map(
-                |(section, _, tangent)| Self {
-                    plane: plane.clone(),
-                    cylinder: cylinder.clone(),
-                    plane_first,
-                    region,
-                    section,
-                    tangent,
-                },
-            ),
-        )
+        Some(plane_cylinder_classified(plane, cylinder, reach, band).map(
+            |(section, _, tangent)| Self {
+                plane: plane.clone(),
+                cylinder: cylinder.clone(),
+                plane_first,
+                region,
+                section,
+                tangent,
+            },
+        ))
     }
 
     /// The two surfaces in the order the pose was asked of.
@@ -346,16 +344,14 @@ impl<T: Decide> PlaneEllipticPose<T> {
         };
         let region = reach.ball();
         Some(
-            plane_elliptic_classified(plane, wall, reach, band).map(
-                |(section, tangent)| Self {
-                    plane: plane.clone(),
-                    wall: wall.clone(),
-                    plane_first,
-                    region,
-                    section,
-                    tangent,
-                },
-            ),
+            plane_elliptic_classified(plane, wall, reach, band).map(|(section, tangent)| Self {
+                plane: plane.clone(),
+                wall: wall.clone(),
+                plane_first,
+                region,
+                section,
+                tangent,
+            }),
         )
     }
 
