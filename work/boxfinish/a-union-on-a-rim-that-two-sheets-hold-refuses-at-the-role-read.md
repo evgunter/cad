@@ -2,7 +2,7 @@
 id: a-union-on-a-rim-that-two-sheets-hold-refuses-at-the-role-read
 kind: issue
 title: A union on a rim that two sheets of the other solid hold refuses SectionLoopUndecided, where the intersection and the difference build
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M

@@ -2,7 +2,7 @@
 id: a-cut-by-a-tool-of-two-solids-that-touch-short-of-the-target-parts-over-a-box
 kind: issue
 title: A cut by a tool of two solids that touch just short of the target refuses a box as parted where the box is wider than the gap, though no member differs
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M

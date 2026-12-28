@@ -4,6 +4,8 @@ kind: issue
 title: segment_curve lays a line's net on the stride's far end, a box at Interval on the quotient arm, while a profile's walls lay theirs on the side's vertices
 status: open
 opened: 2026-12-20
+priority: P3
+cost: M
 ---
 
 

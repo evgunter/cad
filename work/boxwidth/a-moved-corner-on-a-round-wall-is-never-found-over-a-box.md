@@ -58,7 +58,7 @@ first step and `TRUST` for the certificate waved through.
 
 **It hides others.** The sense of the old corner (`CornerSense`) and the touch about the root (`touches_about`) are asked after it, so what
 they leave undecided over a box is not reached today: see
-`work/boxfinish/an-offset-corner-drops-an-undecided-sense-of-its-crossing.md`.
+`work/leafrecord/an-offset-corner-drops-an-undecided-sense-of-its-crossing.md`.
 
 **Done** when a document whose shell takes the general door (`OffsetDoor::General`), with a flat face across a round one, certifies over a box, with
 its members' record: the cube with two crossing notches.

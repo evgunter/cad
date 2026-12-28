@@ -2,7 +2,7 @@
 id: a-face-between-a-hole-and-a-plug-that-touches-its-sides-is-refused-for-a-ring-that-meets-its-outline
 kind: issue
 title: A plate united with a plug and a frame that touch along lines refuses, since the floor between them keeps the plug's outline as a ring that meets its own outer loop
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: H

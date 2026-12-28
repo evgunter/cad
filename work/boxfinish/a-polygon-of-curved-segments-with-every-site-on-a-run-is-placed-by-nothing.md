@@ -2,7 +2,7 @@
 id: a-polygon-of-curved-segments-with-every-site-on-a-run-is-placed-by-nothing
 kind: issue
 title: A polygon of curved segments whose every site is on the run that divides its face is placed by nothing, and refuses
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
