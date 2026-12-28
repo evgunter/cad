@@ -576,3 +576,9 @@ that one planted fault no longer turned a row red, and is adding one.
 19:24Z. PR 10641 (measure) is read whole at c96f45bba5e and in its gate
 at f47b6c8f69b (main merged). All fifteen planted faults turn a row red. What it
 leaves: up to 2.0 times slower on 600 random nets, tracked in `work/quad/`.
+
+19:44Z. **PR 10641 (measure) merged** as 57ce9f96c57. Gate at f47b6c8f69b:
+14,930 fast rows green at 1e-9, 11,467 at each of the two other ε, 247 slow
+ones, and the closure; red on the time bar alone, for a row that the diff slows
+to 0.27 s, now on the slow list. That line is all the merged head has over the
+gate's. Left of the stack: the carve, with its two reviewers.
