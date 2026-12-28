@@ -501,11 +501,13 @@ the result. So:
   divide a face of the tool. Where the union merged several faces of the tool
   into one, a region of the cut under it is read against each, and holds
   those that it meets (`Through::read_regions`). A reading in band is
-  refused, and never answered with all of them. *Not yet*: a point that the
-  union made, and an edge that it joined of an edge of the tool and a seam,
-  are not told, and a cut that keeps one refuses its names
-  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
-  `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+  refused, and never answered with all of them. An edge that the union
+  joined can be several of the tool's, or one of them and a seam, whatever
+  key it kept. The naming reads each by where it lies
+  (`crates/editor-core/src/names/README.md`, "Flush edges"). *Not yet*: a
+  point that the union made is not told, and a cut that keeps one refuses
+  its names
+  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
 
 **A point is asked of a body solid by solid.** `[topo.body-material]` A
 body's material is the union of its solids' materials (`BodyMaterial`).

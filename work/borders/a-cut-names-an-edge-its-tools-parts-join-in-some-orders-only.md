@@ -2,8 +2,9 @@
 id: a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only
 kind: issue
 title: A cut whose tool holds an L flush on two bars is named in three orders of the parts and refuses in the other three
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P0
 cost: M
 ---
@@ -65,18 +66,12 @@ names, and `an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order`
 refusal. If that changes a name that the three building orders give today, say
 which.
 
-## Read 2026-12-26 (nothing run)
+## Closed
 
-What the "Why" says of `Unread` holds in the code: `Through::of`
-(`crates/topo/src/boolean/material.rs`) puts such an edge in `run_together`, and
-`restate` turns a made edge with no `piece_of` into `FusedEdge::Unread`.
-
-Why the order matters: for two straight edges with no crease, `kept_edge`
-(`edge_join.rs`) always answers the second. `joinable` takes the two from
-`Pass::starts`, filled in half-edge arena order. So the key kept follows the
-arena, not which stretch is a tool edge.
-
-The record a cure needs exists: each step's `BooleanNaming::edge_joins` has both
-`kept` and `gone`, and `join_covers` lists every edge a kept one holds. Of the
-joins themselves, `Through::of` reads `kept` alone, into `many_edges`. Next step:
-whether both stretches' tool edges and seams can be read off `join_covers` there.
+Each edge of the cut is read by where it lies along the parts' edges, and never by the
+key that the united tool's edge kept (`crates/editor-core/src/names/tool_edges.rs`). The
+six orders give one set of names. In the scene of this row the three that built keep
+theirs. Lower down, where the block holds any of the stretch between the two bars, the
+edge was named for the L, which does not reach there. It is now the seam of its two walls.
+`an_edge_the_fusing_joined_is_named_by_the_stretch_the_cut_holds` and
+`bars_flush_with_their_plates_edge_are_named_in_every_order` hold it.

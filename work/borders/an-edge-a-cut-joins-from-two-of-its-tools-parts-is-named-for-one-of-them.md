@@ -2,8 +2,9 @@
 id: an-edge-a-cut-joins-from-two-of-its-tools-parts-is-named-for-one-of-them
 kind: issue
 title: A cut by two parts whose sides run flush names the edge that both lie on for one part, picked by the order of the parts
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -48,14 +49,9 @@ is. Give it the case of an edge joined of several of the tool's, with all of
 them, and name it `Merged`. That changes names that a saved document may
 hold, so say which.
 
-## Read 2026-12-26 (nothing run)
+## Closed
 
-Question: does `many_edges` hold enough to name the `Merged`? No. It is a
-`BTreeSet<EdgeKey>` of kept keys, filled in `crates/topo/src/boolean/material.rs`
-from `naming.edge_joins` by `j.kept` alone. The `gone` edge is not kept there, so
-which other tool edge went in is lost at that line. It also takes every join of
-the step, whether or not the two edges lie on two parts, so the flag by itself
-does not say "several of the tool's". It reaches the later code only as the
-`alone` bit of `Hop::Tool`. `OperandEdge` (`crates/topo/src/boolean/ops.rs`) has
-`Of`, `Seam` and `Unread`, and none carries a list. So the next step starts at
-that `extend`: keep the tool edge of each `gone` beside the kept one.
+An edge along several parts' flush edges is `Merged` of them, and a piece of one of them
+where the cut holds that part's stretch alone. Each vertex cites the part's edge that it
+stands on. `an_edge_along_several_parts_flush_edges_is_of_all_that_it_lies_on` holds it
+(`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`).
