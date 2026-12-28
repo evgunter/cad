@@ -232,7 +232,7 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
 fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open() {
     // Pinned red since BOXFINISH's PR 11156: door shut, the cut certifies in 7
     // leaves where the row states 16
-    // (`work/boxfinish/three-editor-core-slow-rows-moved-by-boxfinish-prs-11155-11156-and-11279.md`).
+    // (`work/boxfinish/a-tilted-cut-read-on-a-later-aim-certifies-in-fewer-leaves-since-pr-11156.md`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &test_utils::pinned_red::every_row(),

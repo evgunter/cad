@@ -1369,23 +1369,6 @@ fn the_loft_prism_reads_a_shared_run_in_step() {
 /// now, at every ε.
 #[test]
 fn revalue_heat_sink_fins() {
-    // Pinned red since BOXFINISH's PR 11155 made a complex's side one question:
-    // no step is left unread under `SolidPointRead::Read` where the row pins some
-    // (`work/boxfinish/three-editor-core-slow-rows-moved-by-boxfinish-prs-11155-11156-and-11279.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "revalue heat sink fins",
-        &[
-            "topo::SolidPointRead::Read: Left { unread: ",
-            "pinned, Left { unread: 0, opaque: 0 } now",
-        ],
-        revalue_heat_sink_fins_row,
-    );
-}
-
-/// The row [`revalue_heat_sink_fins`] runs, under its pin.
-fn revalue_heat_sink_fins_row() {
     let left = |at_1e6, at_1e9, at_least| PerRow {
         at_1e6,
         at_1e9,
