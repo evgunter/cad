@@ -1499,6 +1499,59 @@ fn tied_at(
     found
 }
 
+/// **What tier 3 kept of the two walls at a lens's node `v`**, whose shared
+/// `arcs` bound one corner of each ([`tied_at`]). An edge with one face on
+/// both its sides, as a seam that ends at the node, cuts that corner in
+/// pieces, and tier 3 reads each apart. So with no record between the arcs
+/// themselves, what is kept is read [`over_every_corner`] `x` has at `v`
+/// against every one `y` has.
+fn tied_at_the_node(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    arcs: [EdgeKey; 2],
+    v: VertexKey,
+) -> Option<Result<SideAt, crate::NoSide>> {
+    if let Some(kept) = tied_at((x, arcs), (y, arcs), v) {
+        return Some(kept);
+    }
+    let corners = |p: &Piece<'_>| -> Option<Vec<[EdgeKey; 2]>> {
+        let edges = &p.boundary.edges;
+        let at: Vec<usize> = (0..edges.len())
+            .filter(|&i| edges[i].ends.contains(&v))
+            .collect();
+        let visits = p.boundary.visits_of(&at, v)?;
+        let keys = |visit: [Step; 2]| visit.map(|(i, _)| edges[i].key);
+        Some(visits.into_iter().map(keys).collect())
+    };
+    let (of_x, of_y) = (corners(x)?, corners(y)?);
+    let pairs = of_x
+        .iter()
+        .flat_map(|ex| of_y.iter().map(move |ey| (*ex, *ey)));
+    over_every_corner(pairs.map(|(ex, ey)| tied_at((x, ex), (y, ey), v)))
+}
+
+/// **What the records of every pair of two faces' corners at a vertex come
+/// to**: `None` where a pair has none, or there is no pair. Two corners that
+/// share no sector have no side to give, and the others' stands; where none
+/// share one, the faces do not. A pair kept with no side for any other
+/// reason leaves the faces none, and so do two that disagree.
+fn over_every_corner(
+    reads: impl Iterator<Item = Option<Result<SideAt, crate::NoSide>>>,
+) -> Option<Result<SideAt, crate::NoSide>> {
+    use crate::NoSide::{NoSharedSector, SideUndecided};
+    let mut found = None;
+    for read in reads {
+        found = Some(match (found, read?) {
+            (None | Some(Err(NoSharedSector)), read) => read,
+            (Some(held), Err(NoSharedSector)) => held,
+            (Some(Err(why)), _) | (Some(Ok(_)), Err(why)) => Err(why),
+            (Some(Ok(held)), Ok(read)) if held.agrees(&read) => Ok(held),
+            (Some(Ok(_)), Ok(_)) => Err(SideUndecided),
+        });
+    }
+    found
+}
+
 /// Whether the pair of `faces`, each between its `edges`, is `x`'s corner
 /// and `y`'s, `Some(true)` where `x` is its first.
 fn between(
@@ -1537,6 +1590,12 @@ fn with_no_fact(x: &Piece<'_>, arcs: &[&Rim], v: VertexKey) -> Pencil {
 }
 
 impl SideAt {
+    /// Whether the two put the faces on one side of each other, each along
+    /// its own normal, which may be either face's.
+    fn agrees(&self, other: &Self) -> bool {
+        self.of_carrier(other.normal, false) == Some(other.sides[0])
+    }
+
     /// The side of a carrier of gradient `out` at the vertex tier 3 puts a
     /// face on: `x`'s on `y`'s carrier, or, `second`, `y`'s on `x`'s.
     /// `None` where the gradient against the kept normal does not read.
@@ -1886,6 +1945,74 @@ impl Boundary {
         self
     }
 
+    /// This boundary with its one corner at `v` cut in two by an edge `cut`
+    /// with the face on both its sides, as a seam that ends there cuts it.
+    /// Only the walk and the keys are such an edge's: no cell lists it.
+    pub(crate) fn with_corner_cut(mut self, v: VertexKey, cut: EdgeKey) -> Self {
+        let walk = self.walk.as_ref().expect("a walk").alone();
+        let rows = walk.expect("one loop").to_vec();
+        let visits = self.visits(&rows, v);
+        let &[(into, _)] = visits.as_slice() else {
+            panic!("one corner at {v:?}: {visits:?}");
+        };
+        let new = self.edges.len();
+        let mut rim = self.edges[into.0].clone();
+        rim.key = cut;
+        rim.ends = [v, margin_rows::key(97)];
+        let used = rim.uses[0].clone();
+        rim.uses = [true, false]
+            .map(|plus| Use {
+                plus,
+                ..used.clone()
+            })
+            .to_vec();
+        self.edges.push(rim);
+        let at = rows.iter().position(|r| *r == into).expect("its row") + 1;
+        let mut outer = rows;
+        outer.splice(at..at, [(new, true), (new, false)]);
+        self.walk.as_mut().expect("a walk").outer = outer;
+        self
+    }
+
+    /// This boundary with the one pair tier 3 kept at `v`, two faces between
+    /// the same two arcs, read apart in pieces: each face's corner cut by its
+    /// edge of `cuts`, and what `read` makes of the kept side for the first
+    /// face's piece at one arc and the second's at another, or no record.
+    /// Each face is on record with itself across its own cut too, on both
+    /// sides, which says nothing of the two.
+    pub(crate) fn with_pieces_read(
+        mut self,
+        v: VertexKey,
+        cuts: [(FaceKey, EdgeKey); 2],
+        read: impl Fn([usize; 2]) -> Option<Result<bool, crate::NoSide>>,
+    ) -> Self {
+        let facts = self.facts.as_mut().expect("tier 3's facts");
+        let kept = facts.tied_faces.remove(&v).expect("a pair at the node");
+        let &[TiedPair { faces, edges, side }] = kept.as_slice() else {
+            panic!("one pair at {v:?}: {kept:?}");
+        };
+        let (normal, side) = side.expect("a side");
+        let cut = |face: FaceKey| cuts.iter().find(|c| c.0 == face).expect("its cut").1;
+        for ka in [0, 1] {
+            for kb in [0, 1] {
+                let Some(read) = read([ka, kb]) else { continue };
+                let read = read.map(|same| (normal, if same { side } else { side.flip() }));
+                let pieces = [
+                    (faces[0], [edges[0][ka], cut(faces[0])]),
+                    (faces[1], [cut(faces[1]), edges[0][kb]]),
+                ];
+                self = self.with_tied_faces(v, pieces, read);
+            }
+        }
+        for face in faces {
+            for side in [side, side.flip()] {
+                let pieces = [0, 1].map(|k| (face, [edges[0][k], cut(face)]));
+                self = self.with_tied_faces(v, pieces, Ok((normal, side)));
+            }
+        }
+        self
+    }
+
     /// This boundary with every pair of tied faces' side the other one.
     pub(crate) fn with_tied_faces_turned_over(mut self) -> Self {
         let pairs = self
@@ -2141,6 +2268,22 @@ pub(crate) struct Near {
     /// `(index in the first face's boundary, index in the second's)`.
     edges: Vec<(usize, usize)>,
     vertices: Vec<VertexKey>,
+}
+
+#[cfg(test)]
+impl Near {
+    /// The one vertex shared here.
+    pub(crate) fn the_vertex(&self) -> VertexKey {
+        one_shared_vertex(&self.vertices).expect("one shared vertex")
+    }
+
+    /// The same cell with its two sides exchanged.
+    pub(crate) fn turned(&self) -> Self {
+        Self {
+            edges: self.edges.iter().map(|&(i, j)| (j, i)).collect(),
+            vertices: self.vertices.clone(),
+        }
+    }
 }
 
 impl Near {
@@ -28334,8 +28477,8 @@ pub(crate) enum Unsided {
 ///   Where it is not, the carriers are not one pencil to within the
 ///   band: the node has opened or crosses, and the pencil reads nothing.
 /// - **That the two part there** is tier 3's fact, the side one stands on
-///   of the other over the sector their corners share ([`tied_at`],
-///   [`crate::TiedFaces`]). The side the product proves is held to it
+///   of the other over the sector their corners share
+///   ([`tied_at_the_node`], [`crate::TiedFaces`]). The side the product proves is held to it
 ///   ([`held_to_the_node`]), and with none the pair refuses at once.
 ///   Where tier 3 read the two corners to share no sector
 ///   ([`crate::NoSide::NoSharedSector`]), the tangency is the proof's and not the
@@ -28431,7 +28574,7 @@ fn pencil<'p>(
         return unread;
     };
     let own = [re.key, rf.key];
-    let kept = match tied_at((x, own), (y, own), v) {
+    let kept = match tied_at_the_node(x, y, own, v) {
         Some(Ok(kept)) => Some(kept),
         Some(Err(crate::NoSide::NoSharedSector)) => None,
         // Check 4's reading of an arc is the one to name only where the walls
@@ -56262,6 +56405,46 @@ mod presentation_rows {
         assert!(certifies(&other), "another pair of corners: {other:?}");
         let two = besides(Some(true));
         assert!(refuses_at_the_node(&two), "two sectors, two sides: {two:?}");
+    }
+
+    /// **A node whose corners an edge cuts is read over every pair of the
+    /// pieces** ([`over_every_corner`]): a side one pair gives stands beside
+    /// pairs that share no sector, in either order, and beside the same side
+    /// told along the other face's normal; two that disagree, or one with no
+    /// side for another reason, leave none; and a pair on no record leaves
+    /// nothing read. Red if any pair is passed over.
+    #[test]
+    fn a_node_cut_in_pieces_is_read_over_every_pair_of_them() {
+        use crate::NoSide::{NoSharedSector, SideUndecided, SplineFace};
+        let side = |x: f64, first: Sign| {
+            Some(Ok(SideAt {
+                normal: v3_at([x, 0.0, 0.0]),
+                sides: [first, first.flip()],
+            }))
+        };
+        let read = |reads: &[Option<Result<SideAt, crate::NoSide>>]| {
+            let [there, back] = [
+                over_every_corner(reads.iter().copied()),
+                over_every_corner(reads.iter().rev().copied()),
+            ]
+            .map(|kept| {
+                kept.map(|kept| kept.map(|k| k.of_carrier(v3_at([1.0, 0.0, 0.0]), false).unwrap()))
+            });
+            assert_eq!(there, back, "in either order");
+            there
+        };
+        let (up, apart) = (side(1.0, Sign::Positive), Some(Err(NoSharedSector)));
+        assert_eq!(read(&[]), None);
+        assert_eq!(read(&[apart, apart]), Some(Err(NoSharedSector)));
+        assert_eq!(read(&[apart, up, apart]), Some(Ok(Sign::Positive)));
+        assert_eq!(read(&[up, apart, None]), None, "a pair on no record");
+        let same = side(-1.0, Sign::Negative);
+        assert_eq!(read(&[up, same]), Some(Ok(Sign::Positive)));
+        for other in [side(1.0, Sign::Negative), side(-1.0, Sign::Positive)] {
+            assert_eq!(read(&[up, apart, other]), Some(Err(SideUndecided)));
+        }
+        let spline = Some(Err(SplineFace));
+        assert_eq!(read(&[apart, spline, up]), Some(Err(SplineFace)));
     }
 
     /// **Where check 4 read the two walls apart up to the node, the refusal

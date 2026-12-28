@@ -17786,6 +17786,88 @@ mod lens_pencil_rows {
         );
     }
 
+    /// **A lens whose walls a seam cuts at the node is read over every piece
+    /// against every piece**, at two angles, both walls cut: the faces kept on
+    /// one side in the pieces along each arc, and the pieces across from each
+    /// other sharing no sector, certify. Where the second pieces alone cross,
+    /// tier 3 refuses them and keeps no record, and the pair refuses at the
+    /// node; so it does where they keep no side, and where they are kept on
+    /// the other side. Told that no two pieces share a sector, the walls are
+    /// parted on the arcs' turns, as uncut ones are. A wall's record with
+    /// itself across its own seam is none of the two walls'. Red if the first
+    /// piece's record stands for the corner, or a pair of pieces with no
+    /// record is passed over.
+    #[test]
+    fn a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces() {
+        use crate::NoSide::{NoSharedSector, SideUndecided};
+        type Read = Option<Result<bool, crate::NoSide>>;
+        for theta in [core::f64::consts::FRAC_PI_2, 60.0_f64.to_radians()] {
+            let done = node_lens(1.0, theta, 0.0);
+            let asked = |reads: [[Read; 2]; 2]| {
+                on_node(&done, 1.0, band(), |x, y, near, poses| {
+                    let v = near.the_vertex();
+                    let key = |n: u64| slotmap::KeyData::from_ffi((1u64 << 32) | n).into();
+                    let cuts = [(x.face, key(95)), (y.face, key(96))];
+                    let doctor = |p: &Piece<'_>, cut| {
+                        p.boundary.clone().with_corner_cut(v, cut).with_pieces_read(
+                            v,
+                            cuts,
+                            |[a, b]| reads[a][b],
+                        )
+                    };
+                    let (bx, by) = (doctor(x, cuts[0].1), doctor(y, cuts[1].1));
+                    let (px, py) = (
+                        Piece {
+                            boundary: &bx,
+                            ..*x
+                        },
+                        Piece {
+                            boundary: &by,
+                            ..*y
+                        },
+                    );
+                    let turned = near.turned();
+                    [
+                        injective::certify_pair_in(&px, &py, near, band(), poses),
+                        injective::certify_pair_in(&py, &px, &turned, band(), (poses.1, poses.0)),
+                    ]
+                })
+            };
+            let (kept, other): (Read, Read) = (Some(Ok(true)), Some(Ok(false)));
+            let (apart, unread): (Read, Read) =
+                (Some(Err(NoSharedSector)), Some(Err(SideUndecided)));
+            for got in asked([[kept, apart], [apart, kept]]) {
+                certified(&format!("{theta}: one side in both pieces"), &got);
+            }
+            for got in asked([[apart; 2]; 2]) {
+                certified(&format!("{theta}: no two pieces share a sector"), &got);
+            }
+            for (what, reads) in [
+                ("the second pieces cross", [[kept, apart], [apart, None]]),
+                ("the first pieces cross", [[None, apart], [apart, kept]]),
+                ("a pair across on no record", [[kept, None], [apart, kept]]),
+                ("no side in the second", [[kept, apart], [apart, unread]]),
+                ("two sides", [[kept, apart], [apart, other]]),
+            ] {
+                for got in asked(reads) {
+                    refuses_at_the_node(&format!("{theta}: {what}"), &got);
+                }
+            }
+            for got in asked([[other, apart], [apart, other]]) {
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::TurnContradicted {
+                            shared: SharedCell::Vertex(_),
+                            ..
+                        })
+                    ),
+                    "{theta}: the other side in both pieces: {got:?}"
+                );
+            }
+        }
+    }
+
     /// **A carrier moved within the band is read; moved past it, or into
     /// it, the lens refuses at the node**: the lens at radius `1.3`, `B`'s
     /// radius moved by `δ = ε/4`, which the at-rest gate admits. The
