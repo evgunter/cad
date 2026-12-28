@@ -5,6 +5,7 @@ title: Main red: over its box a loft placed twice in one place escalates four co
 status: closed
 opened: 2026-12-24
 priority: P0
+cost: M
 closed: 2026-12-26
 pr: 10798
 ---
@@ -34,6 +35,20 @@ The test is in the slow set (`.config/nextest.toml`), so no PR's gate
 ran it. It landed with PR 9750
 (`a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory`).
 Not bisected.
+
+## Traced (2026-12-24)
+
+- **The four contacts** are the rail at `(0, 1)` against the side of the lower section that ends at its
+  foot: `(8, 3)` and `(20, 15)` in each copy, `(8, 15)` and `(20, 3)` across the two. The side's length is
+  the variable. The four are one question: its open reading is `MeetRead::Window`.
+- **The merge is PR 10137** (by a switch on one tree, not by building its parent). It reads a straight
+  edge on the chord of its vertices, narrowed by its two planes, and this side has one plane and a spline
+  wall. Reading it on its stored line again answers here, and only because the side is parallel to an
+  axis: with the side aslant that leaves four contacts open too.
+- **The cause is in the curve-pair walk.** The shared corner is found first, as an end. The walk then
+  stops at pieces beside it. The side's far end reads there as wide as the box, so the pair's polish step
+  is refused and the pair stands `1.02e-8` from the corner, just off the found meeting's ring, where no
+  window clears it.
 
 **Closed 2026-12-26.** The row passes on main at 6f56cef9e00 (default ε, 60 s): the same
 findings over the box as at `f64`. PR 10798 cured it.

@@ -2,8 +2,9 @@
 id: main-red-two-cones-through-one-apex-escalate-at-1e-6
 kind: issue
 title: main red at ε = 1e-6: two_cones_through_one_apex_build_across_the_pose_families escalates on a face's departure
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 ---
 
 ## Finding
@@ -21,3 +22,7 @@ alike. It passes at 1e-9 and at 1.37e-12.
 The margin, 1.2 ε, is inside the band. So either the pose is honestly
 undecided at this ε and the row should not ask it there, or the reading is
 wider than it has to be. Not traced.
+
+## Closed (GREEN, lane B, round 11)
+
+Passes at ε = 1e-6 on main `586a3724ca6` (run locally). Bisected locally over the merges from `6530dffcc5b`: settled on main by SECTARMS's PR 10478 (`b2846c74bc9`, "A corner is cut clear of what it is read against"; still red at `81dc30a8f90` just before it). That PR moves the direction at which a corner of half a turn or more is cut in two clear of whatever the corner is read against, so the kernel no longer reads its own cut within ε of the other cone's face. None of it traces to nearpoint.

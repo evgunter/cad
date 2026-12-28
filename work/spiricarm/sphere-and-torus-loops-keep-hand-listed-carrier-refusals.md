@@ -27,11 +27,9 @@ sites in that file:
   non-circle torus piece; `TorusEdge`'s circle could be carried into
   `TorusPiece` the way the fix pass carried `sheet_tip_closure`'s value.
 
-**Class**: the `Ruled` proxy enum (~:533) is a blind spot for
-`scripts/gates/cover-kind-match.sh`. A region read added later under
-`Ruled::Line`/`Ruled::Circle` is a dispatch on the carrier's kind that
-`cover_kind_match.py` cannot resolve, so closing the gate's census on
-`Curve3` arms left an unguarded reader shape. The `IsoChart` doc
+**Class**: a region read added later under the `Ruled` proxy enum's
+(~:533) `Ruled::Line`/`Ruled::Circle` is a dispatch on the carrier's
+kind that a search for `Curve3` arms does not find. The `IsoChart` doc
 (~:472) also calls each family's `read` "the one home of its parses'
 carrier match", which the three sites above contradict outside the
 iso parses.

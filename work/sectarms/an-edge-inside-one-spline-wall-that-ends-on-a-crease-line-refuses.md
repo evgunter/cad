@@ -8,9 +8,9 @@ priority: P2
 cost: M
 ---
 
-`geom_brep::one_smooth_line` asks a bound on the normal's turn over the edge's
-whole line, its ends included (`NurbsLane::window_normal_turn`), and there is
-none where a knot line of full multiplicity meets the line. An edge that stops
+`geom_brep::one_smooth_line` asks a bound on how tightly the wall bends along the
+edge's whole line, its ends included (`NurbsLane::bend_radius_beside`), and
+there is none where a knot line of full multiplicity meets the line. An edge that stops
 at such a line crosses no corner, and refuses all the same:
 `LeverArm(Seam)`, margin `Invalid`.
 

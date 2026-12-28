@@ -279,10 +279,7 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
 }
 
 /// One step of a body turned step by step, as a jog or an animation
-/// moves it: 7 degrees about `(1, 1, 1)`. A stored rotation is a few
-/// units of roundoff off one, and how far is chance: on this one the
-/// diagonal's direction is squared at steps 22, 42 and 67, and on some
-/// others not three times in 600.
+/// moves it: 7 degrees about `(1, 1, 1)`.
 fn jog() -> geom_core::RigidMotion<f64> {
     let band = geom_core::Band::linear(Tol::witness()).expect("a band");
     let axis = geom_core::UnitVec3::new(
@@ -294,157 +291,75 @@ fn jog() -> geom_core::RigidMotion<f64> {
     geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).expect("a rotation")
 }
 
-/// The direction of each line edge whose stored row on a spline wall is
-/// `General`.
-fn general_lines(body: &topo::Body<f64>) -> Vec<geom_core::UnitVec3<f64>> {
+/// The row of each line edge whose stored row on a spline wall is a fit,
+/// with its span, written out so that two agree only to the bit.
+fn fitted_lines(body: &topo::Body<f64>) -> Vec<String> {
     body.half_edges()
-        .filter(|(he, _)| {
-            body.face_of_half_edge(*he)
-                .is_some_and(|f| matches!(body.face_surface(f), Ok(geom::Surface::Nurbs(_))))
-                && body
-                    .pcurve(*he)
-                    .is_some_and(|r| matches!(r.pcurve(), topo::Pcurve::Fitted(_)))
-        })
-        .filter_map(|(_, h)| {
+        .filter_map(|(he, h)| {
+            let on = body.face_of_half_edge(he)?;
+            let row = body.pcurve(he)?;
             let curve = body
                 .get_curve_geom(body.get_edge(h.edge)?.curve)
                 .and_then(topo::CurveGeom::certified)?;
-            match **curve.stored_carrier() {
-                geom::Curve3::Line(line) => Some(line.dir),
-                _ => None,
-            }
+            (matches!(body.face_surface(on), Ok(geom::Surface::Nurbs(_)))
+                && matches!(row.pcurve(), topo::Pcurve::Fitted(_))
+                && matches!(**curve.stored_carrier(), geom::Curve3::Line(_)))
+            .then(|| format!("{:?} {:?}", row.pcurve(), row.params()))
         })
         .collect()
 }
 
-/// The mirror planes [`a_jogged_diagonal_keeps_its_general_row`] tries,
-/// through `(0.1, −0.2, 0.3)`.
-const NORMALS: [(f64, f64, f64); 6] = [
-    (1.0, 2.0, 3.0),
-    (1.0, 0.0, 0.0),
-    (0.3, -0.7, 0.2),
-    (5.0, 1.0, -2.0),
-    (0.0, 1.0, 1.0),
-    (-1.0, 4.0, 0.5),
-];
-
-/// **The imported diagonal keeps its `General` row under every move
-/// that squares its direction.** The tetrahedron is finished and jogged
-/// by [`jog`] through the finished door (`FinishedBody::moved_by`), step
-/// after step, as an animation moves it, until the diagonal's direction
-/// has been squared three times (`geom_core::UnitVec3::through_isometry`
-/// answering `k ≠ 1`); each squaring stretches the line's parameter.
-/// Its row is a net, which nothing maps, so:
+/// **The imported diagonal keeps its fitted row, to the bit, through
+/// every move.** The tetrahedron is finished and turned by [`jog`]
+/// through the finished door (`FinishedBody::moved_by`) two hundred
+/// times, as an animation moves it. A motion changes no parameter on a
+/// line, so the row, a net on the wall's own chart, is the image's too:
+/// it is not derived again. The turned body re-certifies at tier 3 and
+/// tessellates, the reader that refuses a spline face's half-edge with no
+/// row; and its mirror image, whose rows are derived again, holds one row
+/// on the diagonal and re-certifies.
 ///
-/// - at the first squaring step the data map (`transform_rigid`) drops
-///   the row;
-/// - the door derives it again, so the row stands after every step, and
-///   tier 3 re-certifies the body after each squaring step;
-/// - at the first step where one of [`NORMALS`] squares the direction
-///   under a reflection, the mirror door moves the body too, its row
-///   derived;
-/// - the jogged body tessellates, the reader that refuses a spline
-///   face's half-edge with no row.
-///
-/// Mutants it reds: the map keeping the net row, restated or refused
-/// (it refused as `Corrupt` before, "a line's chart image is not affine
-/// in its parameter"), and the door not completing a move that dropped
-/// one.
+/// Mutant it reds: a map that divides the line's direction by its length
+/// and drops the row for the door to fit again.
 #[test]
-fn a_jogged_diagonal_keeps_its_general_row() {
+fn a_jogged_diagonal_keeps_its_fitted_row() {
     let tol = Tol::witness();
     let StepImport::Solid { body, .. } = import_step(tetra_step(), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
     else {
         panic!("the tetrahedron is a solid")
     };
-    assert_eq!(
-        general_lines(&body).len(),
-        1,
-        "the diagonal's one General row on the wall"
-    );
+    let row = fitted_lines(&body);
+    assert_eq!(row.len(), 1, "the diagonal's one fitted row on the wall");
     let motion = jog();
-    let linear = motion.to_affine().linear;
     let mut at = topo::finish(topo::Built::of((*body).clone()), tol)
         .unwrap_or_else(|e| panic!("the tetrahedron finishes: {e:?}"));
-    let (mut squarings, mut reflected) = (Vec::new(), false);
-    for n in 1..=600 {
-        let squares = general_lines(&at)
-            .iter()
-            .any(|d| d.through_isometry(linear).1 != 1.0);
-        if squares && squarings.is_empty() {
-            let mapped = topo::transform_rigid(&at, &motion)
-                .unwrap_or_else(|e| panic!("step {n}: the data map moves it: {e:?}"));
-            assert!(
-                general_lines(&mapped).is_empty(),
-                "step {n}: the data map drops the diagonal's net row rather than map it"
-            );
-        }
-        if !reflected {
-            for (x, y, z) in NORMALS {
-                let r = topo::Reflection::across(
-                    geom_core::Point3::new(0.1, -0.2, 0.3),
-                    geom_core::Vec3::new(x, y, z),
-                    tol,
-                )
-                .expect("a mirror plane");
-                let mirrors = r.to_affine().linear;
-                if general_lines(&at)
-                    .iter()
-                    .any(|d| d.through_isometry(mirrors).1 != 1.0)
-                {
-                    let image =
-                        topo::FinishedBody::moved_by(&at, &topo::Isometry::Improper(r), tol)
-                            .unwrap_or_else(|e| {
-                                panic!(
-                                    "step {n}: the mirror door moves it across {x},{y},{z}: {e:?}"
-                                )
-                            });
-                    assert_eq!(
-                        general_lines(&image).len(),
-                        1,
-                        "step {n}: the mirrored diagonal's row is derived"
-                    );
-                    assert_eq!(
-                        topo::validate_geometric(&*image, tol),
-                        Ok(()),
-                        "step {n}: tier 3 re-certifies the mirrored body"
-                    );
-                    reflected = true;
-                    break;
-                }
-            }
-        }
+    for n in 1..=200 {
         at = topo::FinishedBody::moved_by(&at, &topo::Isometry::Proper(motion), tol)
-            .unwrap_or_else(|e| panic!("step {n} (squares: {squares}): the door moves it: {e:?}"));
-        assert_eq!(
-            general_lines(&at).len(),
-            1,
-            "step {n} (squares: {squares}): the diagonal's General row stands"
-        );
-        if squares {
-            squarings.push(n);
-            assert_eq!(
-                topo::validate_geometric(&*at, tol),
-                Ok(()),
-                "step {n}: tier 3 re-certifies the body after a squaring step"
-            );
-        }
-        if squarings.len() == 3 && reflected {
-            break;
-        }
+            .unwrap_or_else(|e| panic!("step {n}: the door moves it: {e:?}"));
+        assert_eq!(fitted_lines(&at), row, "step {n}: the row is kept");
     }
     assert_eq!(
-        squarings.len(),
-        3,
-        "three squarings in 600 steps: {squarings:?}"
-    );
-    assert!(
-        reflected,
-        "a squaring reflection among the steps' mirror planes"
+        topo::validate_geometric(&*at, tol),
+        Ok(()),
+        "tier 3 re-certifies the turned body"
     );
     assert!(
         mesh::tessellate(&at, 1e-2, tol).is_ok(),
-        "the jogged body tessellates"
+        "the turned body tessellates"
+    );
+    let mirror = topo::Reflection::across(
+        geom_core::Point3::new(0.1, -0.2, 0.3),
+        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        tol,
+    )
+    .expect("a mirror plane");
+    let image = topo::FinishedBody::moved_by(&at, &topo::Isometry::Improper(mirror), tol)
+        .unwrap_or_else(|e| panic!("the mirror door moves it: {e:?}"));
+    assert_eq!(fitted_lines(&image).len(), 1, "the image's row is derived");
+    assert_eq!(
+        topo::validate_geometric(&*image, tol),
+        Ok(()),
+        "tier 3 re-certifies the mirror image"
     );
 }

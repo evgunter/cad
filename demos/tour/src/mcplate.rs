@@ -104,6 +104,7 @@ use crate::plate::{
     CERTIFIABLE_FRACTION, Plate, RADIUS, RADIUS_REACH, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
     WEB, WEB_BOUND, certified_web, real_study,
 };
+use crate::svg::text;
 
 /// Metres to millimetres, for every printed number.
 const MM: f64 = 1e3;
@@ -316,18 +317,6 @@ pub fn narration(tol: Tol) -> String {
 }
 
 // ---- the sheet ---------------------------------------------------
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;")
-}
-
-fn text(out: &mut String, x: f64, y: f64, size: f64, fill: &str, weight: &str, s: &str) {
-    let _ = writeln!(
-        out,
-        r##"<text x="{x:.1}" y="{y:.1}" font-family="DejaVu Sans, Helvetica, sans-serif" font-size="{size}" font-weight="{weight}" fill="{fill}">{}</text>"##,
-        esc(s)
-    );
-}
 
 /// One panel: a framed window on the part, at its own scale.
 ///

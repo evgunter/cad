@@ -1,7 +1,7 @@
 //! **A torus cut in two by a plane unites again**, in both operand orders. The
 //! two parts' walls are faces of the torus's one record that meet along the
-//! section, a fitted spline, and the union describes that edge as lying inside
-//! the record (`topo`'s `describe_edges`).
+//! section, a fitted spline, and the union describes that edge between them
+//! (`topo`'s `describe_edges`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

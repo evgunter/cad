@@ -84,7 +84,5 @@ mod verbs_teapot_r2_probes;
 mod verbs_torus_vessel;
 #[path = "wall_jets.rs"]
 mod wall_jets;
-#[path = "walls.rs"]
-mod walls;
 
 test_utils::every_suite_file_is_aggregated!();

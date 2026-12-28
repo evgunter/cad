@@ -74,7 +74,7 @@ pub const SEG_MOUTH: u32 = 3;
 /// The meridian as a program (module docs).
 pub fn meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]))),
         ProgramStep::ArcTo(ProgramArcData::Center {
@@ -157,7 +157,7 @@ pub const SEG_CAP: u32 = 2;
 /// The capped vessel's meridian: the foot under a pole-touching cap.
 pub fn capped_meridian() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([R_FOOT, Y_FOOT]))),
         ProgramStep::ArcTo(ProgramArcData::Center {

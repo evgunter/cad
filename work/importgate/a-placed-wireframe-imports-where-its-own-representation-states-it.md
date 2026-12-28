@@ -2,10 +2,13 @@
 id: a-placed-wireframe-imports-where-its-own-representation-states-it
 kind: issue
 title: step-import: a wireframe that an assembly places imports unmoved, its placement neither read nor reported
-status: open
+status: closed
 opened: 2026-12-26
-priority: P1
+closed: 2026-12-26
+pr: 11408
+priority: P0
 cost: E
+branch: importgate/assembly-placements
 ---
 
 
@@ -30,3 +33,11 @@ transform that is not the identity at the file's band, naming the
 relationship. The whole: move the curves by the composed motion, and one
 copy for each path. Each placement is to be read in its own
 representation's unit, which `Resolver::item_defined_transformation` does.
+
+## Resolution
+
+The whole. A wireframe's curves are instanced by the walk that instances
+solids, one copy for each path, and each is moved by `topo`'s `carrier_at`
+with its span. `StepImport::Wireframe` is unchanged: `curves` holds the
+copies one after another, and says nothing of which path made which. The
+copies are bounded by `WIREFRAME_COPIES`.

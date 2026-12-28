@@ -256,19 +256,3 @@ fn a_turned_bricks_pocket_in_a_bulging_wall() {
 fn a_turned_rods_pocket_in_a_bulging_wall() {
     holds(&bulging(), CUTS, Tool::Rod { turn: PI / 4.0 }, HOLE);
 }
-
-/// One of the two generators stands on the seam of the wall's chart.
-#[test]
-fn a_turned_bricks_pocket_in_a_wall_parted_on_its_seam() {
-    holds(
-        &straight(),
-        (0.0, 0.5),
-        Tool::Brick { turn: PI / 4.0 },
-        POCKET,
-    );
-}
-
-#[test]
-fn a_turned_rods_pocket_in_a_bulging_wall_parted_on_its_seam() {
-    holds(&bulging(), (0.0, 0.5), Tool::Rod { turn: PI / 4.0 }, HOLE);
-}

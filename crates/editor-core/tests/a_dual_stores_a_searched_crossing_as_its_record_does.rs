@@ -98,7 +98,7 @@ fn document(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let frame =
         editor_core::test_support::frame_on(&doc, &Operand::output(ring, 0), &at, Tol::witness());
     let steps = vec![
-        ProgramStep::At(len2([-2.0, 0.0])),
+        ProgramStep::Start(len2([-2.0, 0.0])),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: [len(-2.3), len(0.0)],
             winding: ArcSweep::Ccw,

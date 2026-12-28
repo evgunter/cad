@@ -16,7 +16,7 @@ Filed by EMBEDCHART's endpoint-census unit (PR 8295), from its review.
 `injective::bounds` (`crates/topo/src/injective.rs`) now refuses a chart
 row's box with an end that does not certify. `ChartCurve::at` and `rate`
 then answer `whole_line()`, and `deck` answers no deck. The same value
-`whole_line()` also means "covers everything" in `edge_ranges` (a full
+`whole_line()` also means "covers everything" in `line_run` (a full
 iso's range), so one interval carries two meanings, and every reader of
 `at`/`rate` has to be safe on the whole line in its own direction.
 

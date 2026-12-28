@@ -42,8 +42,3 @@ a strip crossing at a tube circle's top.
 ## Done when
 
 The test is green at that seed.
-
-2026-12-26 (SECTARMS, PR 11649's head `887b7a474b`, which touches no torus
-code): the same family runs out of the same 16384 gap cells at
-`CAD_FUZZ_SEED=0xf758df92580fe65a CAD_FUZZ_EFFORT=1`, 20 s. Its reviewer met the
-test red at `0x8846baf9112c59ab`, not read further.

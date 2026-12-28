@@ -8,20 +8,12 @@
 //! void-insertion door. One `revolve` call, no boolean, no assembly of
 //! halves.
 //!
-//! This is the shape the Klein bottle scene wanted and could not have.
-//! Its findings entry 7 is what this scene renders: the ring BUILDS,
-//! and it leaves as STEP and comes back (below).
-//!
-//! Its entry 6 — that `tube_along_arc`, the door storing a torus's
-//! INTENT parameters bit-exactly, was solid-only — **no longer
-//! stands**: VERBS-TUBEWALL gave that door the hollow sibling
-//! `tube_along_arc_hollow`, and `tubewall::hollowtorus` puts its full
-//! period on the tour beside this ring. So the two panels are now the
-//! SAME shape through two doors rather than a shape and a gap: this
-//! one is the profile door's answer (a holed profile, fully revolved),
-//! that one the parameter door's (an outer radius and a wall, stored),
-//! and they come out with the same census, the same two shells and the
-//! same closed forms, and both round-trip through STEP.
+//! `tubewall::hollowtorus` puts the SAME shape on the tour through
+//! another door, `tube_along_arc_hollow`: this one is the profile
+//! door's answer (a holed profile, fully revolved), that one the
+//! parameter door's (an outer radius and a wall, stored), and they come
+//! out with the same census, the same two shells and the same closed
+//! forms, and both round-trip through STEP.
 //!
 //! # Why it is drawn see-through
 //!

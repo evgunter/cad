@@ -80,7 +80,7 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([0.3, 0.0])),
+                    ProgramStep::Start(len2([0.3, 0.0])),
                     ProgramStep::LineTo(to(0.6, 0.0)),
                     ProgramStep::LineTo(to(0.6, 1.0)),
                     ProgramStep::LineTo(to(0.3, 1.0)),

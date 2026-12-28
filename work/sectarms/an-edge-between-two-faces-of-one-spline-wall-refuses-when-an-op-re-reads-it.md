@@ -52,17 +52,18 @@ does not change the merge.
 
 ## Built
 
-`describe_edges` takes an edge inside one surface record as resting in that
+`describe_edges` takes an edge inside one spline record as resting in that
 surface's chart, with no second order asked (`inside_one_record`,
-`boolean/ops.rs`). The key is the ground: two records of one shape still owe
-what they owed. For a surface with an implicit form it is enough. An edge lies
-inside one spline surface where the surface has a tangent plane that turns
-continuously across the whole line, shown by a bound on the normal's turn there
-(`geom_brep::one_smooth_line`, over `NurbsLane::window_normal_turn`), and the
-two faces have one sense. The bound reads every cell the line touches, so it
+`crates/topo/src/describe.rs`). The key is the ground: two records of one shape
+still owe what they owed. An edge lies
+inside one spline surface where the surface bends, everywhere along the line
+and within the band beside it, at a radius decided past the band
+(`geom_brep::one_smooth_line`, over `NurbsLane::bend_radius_beside`), and the
+two faces have one sense. The bound reads every cell the strip touches, so it
 holds along the whole edge, and no station is read. Knots alone do not show it:
 where two columns of control coincide the wall turns a corner on a line that no
-knot marks.
+knot marks. Nor does a bound of any size: columns a hair apart bend smoothly on
+paper, at a radius far below the tolerance.
 
 What is not shown so refuses as it did. The chart's own seam is
 `a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses`, an edge that is no
@@ -77,11 +78,9 @@ The union of a torus's two halves stopped at the same arm. A torus about `y`
 (R 2, r 1) is cut by a brick from `x = 1.7`, and `torus − brick` is united with
 `torus ∩ brick`. An edge between two faces of the torus's one record, on a
 fitted spline, refused `SeamUnspanned` (`WedgeChartRead::Span`) at 1e-9 and
-1e-6. The rule is by key for every kind of surface, so it answers there too.
-
-With PR 10706 in, which the pose needs to come this far, the union builds in
-both operand orders at 1e-9 and 1e-6, cut at 1.2, 1.5, 1.7, 2 and 2.6, each
-volume within 2e-8 of `2π²Rr²`. At the least ε, 1.37e-12, each stops earlier, at
-a corner's sector side
-(`a-torus-cut-by-a-plane-refuses-its-own-union`). Held by
-`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`.
+1e-6. Main cured that itself on 2026-12-27: along a fitted edge, one implicit
+surface on both sides is a touch (`contact_held`,
+`crates/geom-brep/src/contact.rs`). So this rule reads splines alone. The union
+is held by `crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`, at three
+cuts, and what is left of it, at the least ε, by
+`a-torus-cut-by-a-plane-refuses-its-own-union`.

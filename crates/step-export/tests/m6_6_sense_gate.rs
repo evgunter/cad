@@ -156,7 +156,7 @@ fn cone_lateral_flip_refuses() {
         validate_geometric(&body, Tol::witness()).is_ok(),
         "honest cone green"
     );
-    let laterals = faces_where(&body, |s| matches!(s, Surface::Cone { .. }));
+    let laterals = faces_where(&body, |s| matches!(s, Surface::Cone(_)));
     assert!(!laterals.is_empty(), "cone: lateral faces present");
     for (k, sense) in laterals {
         assert!(sense, "cone lateral is sense true");
@@ -174,7 +174,7 @@ fn countersink_cone_bore_both_directions() {
         validate_geometric(&body, Tol::witness()).is_ok(),
         "honest countersink green (S11 negative control for the cone arm)"
     );
-    let bores = faces_where(&body, |s| matches!(s, Surface::Cone { .. }));
+    let bores = faces_where(&body, |s| matches!(s, Surface::Cone(_)));
     assert!(!bores.is_empty(), "countersink: conical bore present");
     for (k, sense) in bores {
         assert!(!sense, "the conical bore is native sense false (S11)");
@@ -192,7 +192,7 @@ fn lily_lantern_zone_and_pucker_flips_refuse() {
         "honest lantern green"
     );
     let zones = faces_where(&body, |s| matches!(s, Surface::Sphere { .. }));
-    let cones = faces_where(&body, |s| matches!(s, Surface::Cone { .. }));
+    let cones = faces_where(&body, |s| matches!(s, Surface::Cone(_)));
     assert!(!zones.is_empty() && !cones.is_empty(), "zone + pucker");
     for (k, sense) in zones {
         assert!(sense, "lantern zone is sense true");

@@ -36,15 +36,13 @@ use super::MateRead;
 use crate::say;
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::linalg::Affine3;
-use geom_core::{Decide, Real};
+use geom_core::{Decide, Real, RigidMotion};
 
 use super::coset::{Arm, Coset, PoseSymmetry, SubgroupFamily, every, stands_on};
 use super::reach::Reached;
 use super::{MateFault, MateRef, MateSide};
 use crate::doc::Doc;
 use crate::node::{Node, RecipeNodeId};
-use crate::placement::Frame;
 use crate::pose::PoseValue;
 
 /// **The scalar a mate solve runs at** (`ASSEMBLY.md` A11 (5)): the
@@ -155,8 +153,8 @@ pub trait SolveScalar: Decide {
 /// whose squares underflow reads near the window's centre
 /// ([`geom::Azimuth::near`]), the window's read. An enclosure that
 /// may reach zero length may hold any angle, so it reads the whole window,
-/// `[−1, τ − 1]`, which holds a copy of every angle, never the zero a
-/// chart reads at its pole; no decision is asked of it. An exact zero `y`
+/// `[−1, τ − 1]`, which holds a copy of every angle; no decision is asked
+/// of it. An exact zero `y`
 /// over a positive `x` reads the exact zero, where the backend's `atan2`
 /// gives subnormal dust, so the spin leaves no turn to undo; it moves as
 /// `y/x` does.
@@ -220,7 +218,7 @@ impl SolveScalar for geom_core::Probe {
 
 /// A placement's answer: the space its copy is in, its target read
 /// off the recipe, and its motion there (`None` the identity).
-type Placed<T> = (crate::VarId, Option<Affine3<T>>);
+type Placed<T> = (crate::VarId, Option<RigidMotion<T>>);
 
 /// **Every placement's answer, read off an evaluation** — for a caller
 /// outside one: where each copy sits, which space it lives in, or why
@@ -357,17 +355,17 @@ impl<T: SolveScalar> SolvedPoses<T> {
         Some(self.placed.get(&placement)?.as_ref().ok()?.0)
     }
 
-    /// **A copy's pose in its space, at the evaluation's scalar** — a
+    /// **A copy's pose in its space, where it sits in its target's
+    /// coordinates, at the evaluation's scalar** — a
     /// seed run's carrying its tangent, a box run's an enclosure over
     /// the box. `None` where the placement has no pose.
-    pub fn relative_map(&self, placement: RecipeNodeId) -> Option<Affine3<T>> {
+    pub fn relative(&self, placement: RecipeNodeId) -> Option<RigidMotion<T>> {
         let (_, motion) = self.placed.get(&placement)?.as_ref().ok()?;
-        Some(motion.unwrap_or_else(Affine3::identity))
+        Some(motion.unwrap_or_else(RigidMotion::identity))
     }
 }
 
-/// The nominal solve's doors: its poses read as the frames a document
-/// stores.
+/// The nominal solve's doors.
 impl SolvedPoses {
     /// **Whether `placement`'s copy stands at the identity of the
     /// world's coordinates**, read off its recipe: it is placed into the
@@ -381,12 +379,6 @@ impl SolvedPoses {
             self.placed.get(&placement),
             Some(Ok((crate::VarId::WORLD, None)))
         )
-    }
-
-    /// **A copy's pose in its space**: where it sits in its target's
-    /// coordinates.
-    pub fn relative(&self, placement: RecipeNodeId) -> Option<Frame> {
-        self.relative_map(placement).map(Frame::from_affine)
     }
 
     /// **The copy's world placement, at the document's own parameters**.
@@ -405,7 +397,7 @@ impl SolvedPoses {
         &self,
         doc: &Doc<P>,
         placement: RecipeNodeId,
-    ) -> Result<Frame, PoseRefusal> {
+    ) -> Result<RigidMotion<f64>, PoseRefusal> {
         if let Some(m) = crate::ident::mispaired(doc.id(), self.document) {
             return Err(PoseRefusal::Mate(Box::new(m.into())));
         }
@@ -413,7 +405,7 @@ impl SolvedPoses {
             None => Err(PoseRefusal::Unevaluated { placement }),
             Some(Err(fault)) => Err(PoseRefusal::Mate(Box::new(fault.clone()))),
             Some(Ok((crate::VarId::WORLD, motion))) => {
-                Ok(motion.map_or(Frame::IDENTITY, Frame::from_affine))
+                Ok(motion.unwrap_or_else(RigidMotion::identity))
             }
             Some(Ok((space, _))) => Err(PoseRefusal::OtherSpace {
                 placement,
@@ -451,7 +443,7 @@ pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_cor
     let Some(axis) = on_an_axis(d.get()) else {
         return d;
     };
-    geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
+    geom_core::UnitVec3::along(read_exactly(axis.get(), || d.get()))
 }
 
 /// [`SpanLocate::read_exactly`](geom_core::SpanLocate::read_exactly) of a vector's three coordinates.
@@ -682,18 +674,17 @@ pub fn mate_coset<T: SolveScalar>(
 
 /// **Whether a copy standing at `at` holds the mate** of `on` with `to`:
 /// whether the copy's pose carried there is the target's, decided over
-/// the session box. `None` where the tolerance cannot tell, `at` is no
-/// rigid motion, or the two poses are of different kinds.
+/// the session box. `None` where the tolerance cannot tell, or the two
+/// poses are of different kinds.
 #[must_use]
 pub fn mate_holds(
     (on, to): (&PoseValue<f64>, &PoseValue<f64>),
-    at: &geom_core::Affine3<f64>,
+    at: RigidMotion<f64>,
     band: geom_core::Band,
 ) -> Option<bool> {
     if on.kind() != to.kind() {
         return None;
     }
-    let at = geom_core::RigidMotion::check_rigid(at).ok()?;
     let arm = Arm::over_the_session_box(1.0).ok()?;
     stands_on(on, to, at, band, arm).ok()
 }

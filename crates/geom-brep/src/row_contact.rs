@@ -36,6 +36,12 @@ pub enum RowContact {
     Crossing,
     /// The surfaces touch along the whole row: their normals agree, up
     /// to orientation, within the band over all of it.
+    ///
+    /// Which way the two leave the row is not read: a surface folded back
+    /// over the other touches it as one that goes on across it does, and so
+    /// does one that turns over along the row
+    /// (`crate::contact::sides_along` reads it). The row's certificate takes
+    /// either class and asks no side of it.
     Touching,
 }
 
@@ -107,7 +113,7 @@ pub fn row_reaches_a_singularity<T: Decide>(
 /// and a generator's `v` at both ends is decided nonzero and of one sign
 /// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
 /// `R > r > 0` decided where it was minted), whose chart has no singular
-/// point, as planes, cylinders and spheres have none on their normals.
+/// point, as planes, cylinders, round or elliptic, and spheres have none on their normals.
 ///
 /// # Errors
 ///
@@ -151,7 +157,7 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     };
     let side = |name, x: T| crate::dihedral::decide_reported(name, Margin::of(x), band);
     match *wall {
-        Surface::Cone { .. } => {
+        Surface::Cone(_) => {
             let v = |t: T| -> Result<Sign, CertifyError> {
                 Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
                     .map_err(|e| escalated(e.erased()))?

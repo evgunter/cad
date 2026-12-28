@@ -653,7 +653,7 @@ fn judge(text: &str, options: &ImportOptions, tally: &mut Tally) -> Option<()> {
     let in_unit = |scale: f64| -> Vec<Lengths> {
         let of = |i: &PlacedInstance| Lengths {
             scale,
-            map: i.placement,
+            map: i.placement.map(|m| m.to_affine()),
         };
         instances.iter().map(of).collect()
     };

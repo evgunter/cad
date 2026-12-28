@@ -57,7 +57,7 @@ use editor_core::{
     save,
 };
 use geom_core::{Point2, Tol};
-use profile::{Open, Start, Step};
+use profile::{Open, Start, Step, start};
 
 /// The profile of a document [`doc_of`] built: its one node.
 fn profile(doc: &ProfileDoc) -> RecipeNodeId {
@@ -93,8 +93,7 @@ const LEG: u32 = 1;
 fn square_authored(side: f64, roles: &[StepArg]) -> (Vec<Step<f64>>, RecordedNotation) {
     let t = Tol::witness();
     let mut n = RecordedNotation::new();
-    let path = Open
-        .at(Point2::new(0.0, 0.0))
+    let path = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(side, 0.0), t)
         .expect("a leg of a square");
     for &arg in roles {
@@ -458,8 +457,7 @@ fn an_angle_role_and_a_length_role_on_one_program() {
     let l = 0.025;
     let q = std::f64::consts::FRAC_PI_2;
     let mut n = RecordedNotation::new();
-    let path = Open
-        .at(Point2::new(0.0, 0.0))
+    let path = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .expect("a departure direction")
         .line(l, t)
@@ -512,8 +510,7 @@ fn an_angle_role_and_a_length_role_on_one_program() {
 fn the_derived_door_writes_the_leg_the_author_had_just_recorded() {
     let t = Tol::witness();
     let mut n = RecordedNotation::new();
-    let path = Open
-        .at(Point2::new(0.0, 0.0))
+    let path = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(0.025, 0.0), t)
         .expect("the first leg");
     let path = path
@@ -560,8 +557,7 @@ fn the_derived_door_writes_the_leg_the_author_had_just_recorded() {
 #[test]
 fn a_hand_counted_index_that_is_off_by_one_lands_on_the_wrong_leg() {
     let t = Tol::witness();
-    let steps = Open
-        .at(Point2::new(0.0, 0.0))
+    let steps = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(0.025, 0.0), t)
         .expect("the first leg")
         .line_to(Point2::new(0.025, 0.025), t)
@@ -624,8 +620,7 @@ fn the_derived_door_refuses_a_recording_with_no_last_step() {
 #[test]
 fn the_derived_door_refuses_a_unit_that_does_not_measure_the_role() {
     let t = Tol::witness();
-    let path = Open
-        .at(Point2::new(0.0, 0.0))
+    let path = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(0.025, 0.0), t)
         .expect("the first leg");
     let mut n = RecordedNotation::new();
@@ -648,8 +643,7 @@ fn the_derived_door_refuses_a_unit_that_does_not_measure_the_role() {
 #[test]
 fn the_derived_door_still_refuses_a_role_the_last_step_does_not_carry() {
     let t = Tol::witness();
-    let path = Open
-        .at(Point2::new(0.0, 0.0))
+    let path = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(0.025, 0.0), t)
         .expect("the first leg");
     let path = path
@@ -894,8 +888,7 @@ fn a_fillet_binder_is_the_last_recorded_step() {
     use profile::{ArcSide, Sweep};
     let t = Tol::witness();
     let mut n = RecordedNotation::new();
-    let path = Open
-        .at(Point2::new(0.0, 0.0))
+    let path = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .expect("a departure")
         .arc_to(
@@ -911,7 +904,7 @@ fn a_fillet_binder_is_the_last_recorded_step() {
     assert_eq!(
         path.recorded().len(),
         5,
-        "at, angle, arc_to, tangent, fillet"
+        "start, angle, arc_to, tangent, fillet"
     );
     n.set_after(path.recorded(), StepArg::Radius, quantity::MM.def())
         .expect("a fillet radius is a length");
@@ -953,8 +946,7 @@ fn an_arrival_states_author_reaches_the_derived_door() {
     use profile::{ArcSide, Radius};
     let t = Tol::witness();
     let mut n = RecordedNotation::new();
-    let path = Open
-        .at(Point2::new(0.0, 0.0))
+    let path = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .expect("a departure");
     let arrival = path
@@ -970,7 +962,7 @@ fn an_arrival_states_author_reaches_the_derived_door() {
     assert_eq!(
         arrival.recorded().len(),
         3,
-        "at, angle, fillet_arc — one step per verb, in the arrival state too"
+        "start, angle, fillet_arc — one step per verb, in the arrival state too"
     );
     n.set_after(arrival.recorded(), StepArg::Radius, quantity::MM.def())
         .expect("the fused step's fillet radius is a length");
@@ -1016,8 +1008,7 @@ fn an_arrival_states_author_reaches_the_derived_door() {
 #[test]
 fn after_the_closer_the_recording_is_the_finished_loops_program() {
     let t = Tol::witness();
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(0.025, 0.0), t)
         .expect("a leg")
         .line_to(Point2::new(0.025, 0.025), t)

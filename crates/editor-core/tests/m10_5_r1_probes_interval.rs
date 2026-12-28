@@ -422,7 +422,7 @@ fn bumped_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 0.5]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 0.5]))),
@@ -548,7 +548,7 @@ fn a_partial_revolve_band_holds_on_its_quarter_turn() {
         0.4,
     );
     // The quarter joins the block's space where it is drawn.
-    let quarter = r.against(block, quarter, &editor_core::Frame::IDENTITY);
+    let quarter = r.against(block, quarter, &geom_core::RigidMotion::identity());
     let placed = translated(
         &mut r,
         block,
