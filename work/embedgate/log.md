@@ -2900,3 +2900,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:25Z **10438: the first of two reviews is in**, approve with fixes, no crossing certified; held until the second, then blind coding and one list. A place is free on the host.
 
 2026-12-28 14:26Z **PR 12034 frozen** at 623e2139b62 into the gate: `cut_apart` sets a half aside off the other face's own carrier, held to that half's fact (the ten of EMBEDCORNER's 108 results the gate refused). **Letter H, dual**, logged before the draw.
+
+2026-12-28 14:26Z **12034 drawn and with its two reviewers**, brief 12034.txt. Its author's question ruled: `tangent_side` and `halves_part` hold an uncut piece's place and depth within ε each and should sum them, the README's one distance; a P1 row, mended after 12034 in the form 12028 or 10599 gives it.
