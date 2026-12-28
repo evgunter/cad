@@ -2,10 +2,11 @@
 id: a-coaxial-cone-pairs-circle-is-marched
 kind: issue
 title: two coaxial cones' section is a circle, and the section value answers the general rung for it
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P2
 cost: E
+branch: sectcone/coaxial-cones-circle
 ---
 
 Found by `shell/marched-moved-edge`.

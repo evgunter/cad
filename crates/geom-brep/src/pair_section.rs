@@ -1826,12 +1826,24 @@ pub fn pair_section<T: Decide>(
 /// (C3): `region` held as a cover, every point where a face on one
 /// carrier can meet a face on the other in the operation, padded by the
 /// band (the section table's door builds it, `topo`'s
-/// `glue::section_door`). Each arm reads off it the bound it needs: plane
-/// × cone its window along the cone's axis from its apex
-/// ([`crate::Reach::Region`], so an apex no face of the pair reaches is
-/// not read), every other pair that reads a region the cover's ball
-/// ([`crate::Reach::ball`]). The table hands it only to a pair that
-/// [`reads_its_own_region`].
+/// `glue::section_door`). Each arm reads off it the bound it needs:
+///
+/// - levered from a foot on an axis, the cover itself
+///   ([`crate::Reach::Region`]): plane × cone its window along the cone's
+///   axis from its apex, so an apex no face of the pair reaches is not
+///   read; two cylinders, of either kind, their window along each axis
+///   ([`crate::Reach::foot_on`], [`crate::Reach::lever_from`]). Each cuts
+///   its components by the cover's ball, as over a ball. A plane and a
+///   cylinder of either kind would read the window along the wall's
+///   axis; the table hands it none yet ([`reads_its_own_region`]);
+/// - every other pair that reads a region, the cover's ball
+///   ([`crate::Reach::ball`]): the sphere and torus arms, which read it
+///   only to list a tangent locus, and a cone and a torus, likewise. The
+///   cone pairs (a cone against a cylinder or a cone) would read its ball
+///   too, levered across it from the apex; the table hands them none yet
+///   ([`reads_its_own_region`]).
+///
+/// The table hands it to every pair that [`reads_its_own_region`].
 ///
 /// # Errors
 ///
@@ -1857,10 +1869,14 @@ fn pair_section_read<T: Decide>(
 ) -> Result<SectionRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
-    // The region's ball, for every arm but plane × cone, which reads the
-    // region itself.
+    // The region's ball, for every arm that reads a ball: a placement or
+    // a cut, and the levers of the cone pairs' and the closed forms'
+    // poses. The arms levered from a foot on an axis (plane × cone, two
+    // cylinders, a plane and a cylinder of either kind) read the region
+    // itself, a cover by its window along that axis.
     let ball = region.as_ref().map(crate::Reach::ball);
     let region_of = |pair| ball.ok_or(SectionError::NoRegion { pair });
+    let reach_of = |pair| region.clone().ok_or(SectionError::NoRegion { pair });
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => cylinder_sphere(pose?, ball, band).map(SectionRead::Built),
@@ -1893,8 +1909,8 @@ fn pair_section_read<T: Decide>(
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
-            let region = region_of("cylinder×cylinder")?;
-            match CylinderCylinderPose::decide(a, b, &crate::Reach::Ball(region), band) {
+            let reach = reach_of("cylinder×cylinder")?;
+            match CylinderCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
             }
@@ -1930,15 +1946,15 @@ fn pair_section_read<T: Decide>(
             None => wrong("two spheres"),
         },
         Arm::PlaneCylinder => {
-            let region = region_of("plane×cylinder")?;
-            match PlaneCylinderPose::decide(a, b, region, band) {
+            let reach = reach_of("plane×cylinder")?;
+            match PlaneCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_cylinder(pose?, band))),
                 None => wrong("a plane and a cylinder"),
             }
         }
         Arm::PlaneElliptic => {
-            let region = region_of("plane×elliptic cylinder")?;
-            match PlaneEllipticPose::decide(a, b, region, band) {
+            let reach = reach_of("plane×elliptic cylinder")?;
+            match PlaneEllipticPose::decide(a, b, &reach, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_elliptic(pose?, band))),
                 None => wrong("a plane and an elliptic cylinder"),
             }
@@ -1956,10 +1972,8 @@ fn pair_section_read<T: Decide>(
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
         Arm::PlaneCone => {
-            let region = region.clone().ok_or(SectionError::NoRegion {
-                pair: "plane×cone"
-            })?;
-            match PlaneConePose::decide(a, b, region, band) {
+            let reach = reach_of("plane×cone")?;
+            match PlaneConePose::decide(a, b, reach, band) {
                 Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
                 None => wrong("a plane and a cone"),
             }
@@ -2175,17 +2189,39 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 }
 
 /// **Whether a pair of kinds `a` and `b` is read over the region its own
-/// faces can share** (C3, [`pair_section_over`]): plane × cone, which
-/// reads that region's window along the cone's axis from its apex. Every
-/// other pair traced in ℝ³ is read over the operation's region for now
-/// (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`):
-/// handed the cover's ball, a pair whose faces meet only at a touch, a
-/// cylinder resting on a cone's apex, is read over a ball within the band
-/// of that point and escalates where the operation's region refuses it by
-/// name.
+/// faces can share** (C3, [`pair_section_over`]): every pair traced in
+/// ℝ³ ([`traced_in_r3`]) but two kinds, each arm reading off that region
+/// the bound it needs ([`pair_section_over`]). A pair with a chart side
+/// is bounded by its knot rectangle instead, and no region cuts it.
+///
+/// Two kinds are read over the operation's region for now:
+///
+/// - the cone pairs, a cone against a cylinder of either kind or another
+///   cone ([`ConeRuledPose`];
+///   `work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`).
+///   They read a region only as a ball, and the ruling sweep reads the
+///   whole double cone against it, so a section on the nappe no face of
+///   the pair reaches is cut at the ball's sphere. The ball of a pair's
+///   region is a face's own where that is the narrowest, and a cylinder
+///   resting on a cone's apex (45°, the rod's radius 0.5) puts the rod's
+///   loop on the cone's far nappe on that sphere, so the cut there is in
+///   band; over the operation's region, centred at the apex, the loop is
+///   well inside.
+/// - a plane and a cylinder of either kind
+///   (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`).
+///   Its tilted conic is anchored, its parameter's origin, at the region's
+///   foot on the wall's axis (`intersect.rs` `tilted_section_anchor`), so
+///   a narrower region moves where the closed curve starts. Two bosses
+///   crossing from a common vertex on a plate then refuse a pierce
+///   (`CurvedPierceUnsupported`) where over the operation's region the
+///   plate builds.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    matches!(arm(a, b), Arm::PlaneCone)
+    traced_in_r3(a, b)
+        && !matches!(
+            arm(a, b),
+            Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneElliptic
+        )
 }
 
 impl<T: Decide> CylinderSpherePose<T> {

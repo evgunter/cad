@@ -488,6 +488,61 @@ fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
     }
 }
 
+/// **A cylinder wall resting on the apex refuses by name off every
+/// axis**: [`a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`]'s
+/// cones and rods, both turned 0.7 about `(1, −2, 0.5)` and moved by
+/// `(0.3, −0.2, 0.1)`, so no face, axis or box of the pair is aligned
+/// with the world's. The rod's lowest ruling still rests on the apex,
+/// and the cone pair's section still lists the apex as a touch with no
+/// arc leaving it: `CurvedBooleanUnsupported` on the cylinder, in every
+/// op and order.
+#[test]
+fn a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
+    let turn = topo::Isometry::Proper(
+        geom_core::RigidMotion::rotation(axis, 0.7)
+            .unwrap()
+            .translated(Vec3::new(0.3, -0.2, 0.1))
+            .unwrap(),
+    );
+    let moved = |b: &AtRestBody<f64>| b.moved_by(&turn, tol()).expect("a rigid motion");
+    for alpha in [30.0, 45.0] {
+        for (form, c) in [("tipped", tipped(alpha)), ("revolved", revolved(alpha))] {
+            let c = moved(&c);
+            for rho in [0.5, 2.0] {
+                let rod = moved(&finished(
+                    "the rod",
+                    crate::common::cavity::rod(Point2::new(0.0, 1.0 + rho), rho, -1.0, 1.0),
+                    tol(),
+                ));
+                for (op, r) in [
+                    ("c ∪ r", union(&c, &rod, tol())),
+                    ("c ∩ r", intersect(&c, &rod, tol())),
+                    ("c ∖ r", subtract(&c, &rod, tol())),
+                    ("r ∖ c", subtract(&rod, &c, tol())),
+                ] {
+                    assert!(
+                        matches!(
+                            r,
+                            Err(BooleanError::CurvedBooleanUnsupported {
+                                kind: geom::SurfaceKind::Cylinder,
+                                ..
+                            })
+                        ),
+                        "turned, {alpha}°, {form}, ρ {rho}, {op}: {r:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **A plane meeting the cone at its apex alone**, from above and below
 /// and tilted: the cone lies wholly on one side.
 #[test]

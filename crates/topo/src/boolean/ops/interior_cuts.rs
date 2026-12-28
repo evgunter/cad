@@ -125,9 +125,12 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
             if !matches!(x, geom::Surface::Sphere { .. }) {
                 continue;
             }
+            // The ball the table read the pair over: a sphere pair reads
+            // its region's ball alone, to list a tangent locus.
+            let region = sections.pair_ball((a, p.a_face), (b, p.b_face));
             // question-mark: not-a-search — cut_in over every refusing pair; each pair's sphere
             // faces all cut or none.
-            let Some(cut) = cut_in((operand, face), x, y, sections, band)? else {
+            let Some(cut) = cut_in((operand, face), x, y, region, band)? else {
                 return Ok(None);
             };
             out.push(cut);
@@ -147,7 +150,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
     x: &geom::Surface<T>,
     (y_face, y): (FaceKey, &geom::Surface<T>),
-    sections: &SectionTable<T>,
+    region: Option<geom_brep::ExtentBall<T>>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     let &geom::Surface::Sphere { frame, radius } = x else {
@@ -172,7 +175,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
             (center, radius.size()),
             x,
             (y_face, y),
-            sections,
+            region,
             band,
         )?,
         _ => None,
@@ -198,12 +201,14 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     (center, radius): (geom_core::Point3<T>, geom_core::Size<T>),
     x: &geom::Surface<T>,
     (y_face, y): (FaceKey, &geom::Surface<T>),
-    sections: &SectionTable<T>,
+    region: Option<geom_brep::ExtentBall<T>>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     // The certificate read the loop off a section of this pair, over its
     // own region and in the operands' order, so a cap this read runs out
-    // of is not one the pair's refusal tells.
+    // of is not one the pair's refusal tells. It is read over the ball the
+    // table read the pair over (`SectionTable::pair_ball`): the region the
+    // pair's own faces can share (C3).
     let spent = |cap| {
         let (ours, theirs) = ((face, x.kind()), (y_face, y.kind()));
         match operand {
@@ -211,19 +216,13 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
             Operand::B => super::spent_section(theirs, ours, cap),
         }
     };
-    let section = match geom_brep::pair_section(
-        x,
-        y,
-        sections.region_for(x, y),
-        None::<geom_core::NoLane>,
-        band,
-    ) {
+    let section = match geom_brep::pair_section(x, y, region, None::<geom_core::NoLane>, band) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
         Err(geom_brep::SectionError::Escalated(margin)) => {
             return Err(AskedReading::of_cut_in_section(&margin).raise());
         }
-        // The cut-in asks the pair it was handed, over the operation's
-        // region: a lane or region it was not handed is its own defect.
+        // The cut-in asks the pair it was handed, over the ball the
+        // table read it over: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "cut-in: the loop's section was asked in a lane not the pair's",

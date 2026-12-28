@@ -118,7 +118,11 @@ fn the_table_holds_every_pose_through_the_production_path() {
             ),
         ] {
             let mut reader = SectionTable::reader(None, None, b);
-            let held = reader.read((ka, sa), (kb, sb), None);
+            let held = reader.read(
+                (ka, sa),
+                (kb, sb),
+                crate::boolean::section_table::PairRegion::Operation,
+            );
             let whole = match held {
                 Some(Ok(section)) => section.counted().is_some_and(|listed| {
                     !listed.is_empty()
@@ -228,7 +232,11 @@ fn a_tangent_circle_or_no_section_is_refused_on_the_carried_lane() {
             ),
         ] {
             let mut reader = SectionTable::reader(None, None, b);
-            let held = reader.read((ka, sa), (kb, sb), None);
+            let held = reader.read(
+                (ka, sa),
+                (kb, sb),
+                crate::boolean::section_table::PairRegion::Operation,
+            );
             assert!(
                 matches!(held, Some(Ok(_))),
                 "{what}, {label}: the table holds the pose, got {held:?}"
