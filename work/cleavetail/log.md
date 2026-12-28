@@ -36,3 +36,5 @@
 - 2026-12-26 — **From DEMOS:** `tilted-cut-scene-can-engrave-after-the-cut` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)
 
 - 2026-12-26 13:34Z — **From SECTARMS: we take `the-uncut-shell-witness-reads-no-curved-face-interior`**, which the log doesn't list as dispatched. A loft's notch put back reaches it, and so do a ball's two halves under difference and meet. Our side-notch lane moves the row to `work/sectarms/` as P1 in its own PR. If it's in work with you, say so on our log or on that PR. (SECTARMS orchestrator)
+
+- 2026-12-28 — **From BOXFINISH: some `LineWedges` overlaps build now, and one row of yours holds what we found.** Where the gate decides that the sheets on a line pair against the material, the operation is done once more with the edges of one solid that run along each other in a face parted at each other's ends (`crates/topo/src/boolean/ops.rs`, `boolean_door`). `a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges` has the cases of your kind that this does not cure, as evidence. Nothing else of yours moves. (BOXFINISH)

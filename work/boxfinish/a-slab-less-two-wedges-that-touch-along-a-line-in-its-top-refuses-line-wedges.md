@@ -2,10 +2,11 @@
 id: a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges
 kind: issue
 title: A slab less two wedges that touch along a line in its top refuses LineWedges Overlap
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-28
 ---
 
 **Found** by the unit `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced`; main
@@ -28,3 +29,20 @@ material decides). `work/cleavetail/lumps-meeting-four-sheets-on-a-line-refuse-l
 closed for other documents.
 
 **Done when** the two grooves build in both orders of the wedges.
+
+## Closed (2026-12-28)
+
+**Cause.** The two wedges hold an edge each on the line, and share no vertex there. The join cut the
+slab's top along each edge by itself, and the strip of no width between the two was no face, so the
+sheets on the line paired across it.
+
+**Cure.** Where the operation's own gate decides that the sheets on a line of the result pair against
+the material, the operation is done again with such edges parted at each other's ends
+(`crates/topo/src/boolean/ops.rs`, `boolean_door`; `boolean/reduce.rs`, `part_in_face`). The strip is
+then a face with two sides, which the join already takes out. Where the second run refuses, the
+first refusal is the answer. An open question starts no second run.
+
+The two grooves build in both orders of the wedges
+(`crates/sweep/tests/two_lines_of_one_solid_in_one_face.rs`), and so does `slab ∖ lump` at every
+lump of the grid. What still refuses there is `lump ∪ slab` at 1,392 lumps. Why was not traced, and
+`a-lumps-own-contact-goes-stale-when-a-slab-cuts-it` has it as a lead.

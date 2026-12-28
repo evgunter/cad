@@ -2,11 +2,11 @@
 id: a-run-on-one-line-with-no-tie-at-its-ends-refuses-under-some-orders-of-a-joins-segments
 kind: issue
 title: A ring's run that goes back along one line past an end of its chord, with no tie at the other, refuses, and whether a join meets one follows its order
-status: parked
+status: open
 opened: 2026-12-25
 priority: P1
 cost: M
-blocked_on: [a-slab-less-two-wedges-that-touch-along-a-line-in-its-top-refuses-line-wedges]
+blocked_on: []
 ---
 
 **Found** driving 1,803 chains of five or six wedges, united in turn and then taken with a slab, on main at 838908d89d and with PR 11156 and PR 11167. Two unions that main builds refuse there, both `LoopTurnRead::Turn` in band with a margin of 0.0, on
@@ -86,6 +86,10 @@ of the `wlong` seeds. In other orders 20 of them build one body, and 13 meet oth
 `wlong <seed> <seed + 1> 12`), the seeds in `probe/parted/run33.sh`, and `probe/parted/pv.py` for the volumes.
 
 ## What it needs (2026-12-27)
+
+**The parting in the join is there, and it does not reach these**: with the harness above, 13 `wlong`
+seeds and 12 orders of each, one operation of `slab ∖ lump` more builds than on main (seed 623, by
+volume), nine still refuse on `LoopTurn` and one on another open reading.
 
 **Parting the lines cures it, and nothing asks for the parting yet.** All these lumps hold edges of
 their own that run along each other in the slab's top and share no vertex. With those parted at each
