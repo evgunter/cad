@@ -23,14 +23,6 @@ use geom_core::Tol;
 use sweep::test_support::finished;
 use topo::BooleanOp;
 
-/// Regression guards on each run's volume half-width, `(ε row, width)`,
-/// not soundness bounds: four times the widest measured over the six runs,
-/// rounded up: `2.943e-7` at ε 1e-6 and `1.0315e-10` at 1e-9 (debug,
-/// 2026-11-11), and `1.3050e-12` at the least ε (debug, 2026-12-19; the
-/// row ran 10707 s there). Any other ε reads the resolution ceiling alone.
-const RINGED_PAD_GUARDS: [(&str, f64); 3] =
-    [("1e-6", 1.2e-6), ("1e-9", 4.2e-10), ("least", 5.3e-12)];
-
 /// **Every run of the two balls against the drum builds at its volume**,
 /// in the order ∪, ∩, ∖, each drum first and then the balls first.
 #[test]
@@ -77,7 +69,7 @@ fn a_wall_holding_one_balls_ring_is_divided_by_the_others_chord() {
             want,
             Ends::Sound,
             ceiling,
-            &RINGED_PAD_GUARDS,
+            [vi, va - vi, vb - vi],
         ));
     }
     assert!(off.is_empty(), "{off:#?}");

@@ -2763,10 +2763,10 @@ class Node:
         each support, not a radius. An empty selection refuses at the
         insert (`EditError` `selection_shape`, `name_count`); an
         unresolvable name refuses typed at `evaluate`, and so does an
-        edge that is neither between two planes nor where a cylinder
-        meets a plane square to its axis: a whole rim, an arc of one
-        between flat faces through its axis, or the arcs of a rounded
-        outline. `distance` mints a literal in the node's
+        edge that is neither between two planes nor where two surfaces
+        about one axis meet (planes square to it, cylinders, cones,
+        spheres and tori): a whole rim, an arc of one between flat
+        faces through its axis, or the arcs of a rounded outline. `distance` mints a literal in the node's
         `chamfer_distance` slot, moved by `DocEdit.set_param`; the
         selection is repaired by `DocEdit.rebind`.
         """
