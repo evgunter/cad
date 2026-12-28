@@ -1153,26 +1153,24 @@ fn a_part_of_a_few_tolerances_has_its_blend() {
     }
 }
 
-/// **A band that folds where it cannot be read is refused by that place,
-/// and at once**: a chamfer long beside the bend of a shallow crossing.
-/// *Breaks if* a round that cannot be read is refined there until some
-/// limit, which says neither where nor why.
+/// **A band that cannot be read at a place is refused by that place, and
+/// at once**: a fillet where a hole is as wide as its shaft but for a tenth
+/// of a nanometre, so that the ball's path all but meets itself on either
+/// side, where the two supports are tangent. *Breaks if* a round that
+/// cannot be read is refined there until some limit, which says neither
+/// where nor why.
 #[test]
-fn a_band_that_folds_is_refused_where_it_folds() {
-    use NormalSide::Against;
-    let small = 0.003_372;
-    let (d, s) = crossing_at(
-        9.05,
-        BlendForm::Chamfer,
-        (0.010, small),
-        [Against, Against],
-        0.1275 * small,
-    );
-    let band = Band::of(&d).unwrap();
-    let guide = Guide::follow(&band, &s, 1e-6).unwrap();
-    assert!(reach_to_the_bends_centre(&band, &guide) > 1.0);
+fn a_band_whose_edge_meets_itself_is_refused_there() {
+    use NormalSide::{Against, Along};
+    let r = 0.001;
+    let hole = 0.010 - 2.0 * r - 1e-10;
+    let (d, s) = crossing(BlendForm::Ball, (0.010, hole), [Against, Along], r);
     let e = fit_to(&d, &s, 1e-6).unwrap_err();
-    assert!(matches!(e, BlendFitError::Unreadable { .. }), "{e:?}");
+    let BlendFitError::Unreadable { at: [x, y, z] } = e else {
+        panic!("{e:?}")
+    };
+    let off = x.hypot(z).max((y.abs() - (0.010 - r)).abs());
+    assert!(off < 1e-5, "{x} {y} {z}");
 }
 
 /// **No ordinary crossing is refused**: a sweep of cylinders of ratio 0.1

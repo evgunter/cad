@@ -20,6 +20,11 @@ const NEWTON_STEPS: usize = 64;
 /// solve that has stopped shrinking its steps to have settled.
 const SETTLED: f64 = 1e-6;
 
+/// How many places round the circle about a chamfer's two feet are tried
+/// for its point of the edge.
+// work-bound: unspendable — always all of them; it picks where a solve starts
+const CIRCLE_PLACES: usize = 64;
+
 /// The most the spine may turn between two points of the march, and the
 /// turn below which the next step grows, in radians. The march only has
 /// to stay on its branch and give the parameter a smooth speed.
@@ -207,31 +212,47 @@ impl Band {
     /// point halfway between them.
     ///
     /// A ball's feet say where its centre is. A chamfer's stand a setback
-    /// from their point of the edge, so it is the apex of a triangle on
-    /// them with two equal sides, on one side of them or the other: each
-    /// is sought from, and the point nearest to being a setback from both
-    /// is taken. From between the feet the solve could end on another
-    /// curve of the crossing, where the supports cross at a small angle.
+    /// from their point of the edge, so it is on the circle of the points
+    /// that far from both, where that is on both supports. It is sought
+    /// from each place where the circle comes nearest to being so, and the
+    /// point nearest to being a setback from both feet is taken. From
+    /// between the feet the solve could end on another curve of the
+    /// crossing, where the supports meet at a small angle.
     pub(super) fn spine_of_feet(&self, feet: [Point3<f64>; 2]) -> Option<Point3<f64>> {
         let middle = feet[0].mid(feet[1]);
         let from = |near| self.square_to_spine(self.onto_spine(near)?, middle);
-        match self.form {
-            BlendForm::Ball => from(feet[0] + self.supports[0].normal(feet[0]) * self.levels[0]),
-            BlendForm::Chamfer => {
-                let normals = [0, 1].map(|i| self.supports[i].normal(feet[i]));
-                let half = (feet[1] - feet[0]) * 0.5;
-                let up = normals[0].cross(normals[1]).cross(half).normalize();
-                let high = (self.length.powi(2) - half.norm_squared()).max(0.0).sqrt();
-                let off = |s: &Point3<f64>| {
-                    let off = |p: Point3<f64>| ((*s - p).norm() - self.length).abs();
-                    off(feet[0]).max(off(feet[1]))
-                };
-                [up, -up]
-                    .into_iter()
-                    .filter_map(|way| from(middle + way * high))
-                    .min_by(|a, b| off(a).total_cmp(&off(b)))
-            }
+        if self.form == BlendForm::Ball {
+            return from(feet[0] + self.supports[0].normal(feet[0]) * self.levels[0]);
         }
+        let half = (feet[1] - feet[0]) * 0.5;
+        let radius = (self.length.powi(2) - half.norm_squared()).max(0.0).sqrt();
+        // Any direction square to the line through the feet: the circle is
+        // gone round whole.
+        let least = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+            .into_iter()
+            .min_by(|a, b| a.dot(half).abs().total_cmp(&b.dot(half).abs()))?;
+        let up = least.cross(half).normalize();
+        let across = up.cross(half).normalize();
+        #[allow(clippy::cast_precision_loss)]
+        let round = (0..CIRCLE_PLACES).map(|k| {
+            let turn = core::f64::consts::TAU * k as f64 / CIRCLE_PLACES as f64;
+            let (sin, cos) = Real::sin_cos(turn);
+            let x = middle + (up * cos + across * sin) * radius;
+            let [f, g] = self.residuals(x);
+            (f.abs().max(g.abs()), x)
+        });
+        let round: Vec<(f64, Point3<f64>)> = round.collect();
+        let off = |s: &Point3<f64>| {
+            let off = |p: Point3<f64>| ((*s - p).norm() - self.length).abs();
+            off(feet[0]).max(off(feet[1]))
+        };
+        (0..round.len())
+            .filter(|&k| {
+                let beside = [k + 1, k + round.len() - 1].map(|j| round[j % round.len()].0);
+                round[k].0 < beside[0] && round[k].0 <= beside[1]
+            })
+            .filter_map(|k| from(round[k].1))
+            .min_by(|a, b| off(a).total_cmp(&off(b)))
     }
 
     /// Whether the certificate's branch limb can hold at the spine point

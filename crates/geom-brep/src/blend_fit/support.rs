@@ -203,9 +203,9 @@ impl Support {
     /// of those points and positive at the last, which lie in the two
     /// balls at `s` since `d < 2t` and `d < 2T`. So it has one zero. ∎
     ///
-    /// *The radii.* A plane has none of its own, and one of radius `R` has
-    /// `t = R` and no bound outside. With `q` a point's offset from the
-    /// axis:
+    /// *The radii.* On a plane any ball rests, from either side. In a
+    /// cylinder or a sphere of radius `R`, `t = R`, and any rests outside.
+    /// With `q` a point's offset from the axis:
     ///
     /// - a **cone's** inner ball fits while its centre is short of the
     ///   axis, `t ≤ |q|/cos α`, and any fits outside. A point `d` from `s`

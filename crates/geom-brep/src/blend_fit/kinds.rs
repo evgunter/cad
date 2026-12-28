@@ -534,13 +534,6 @@ fn the_parts_fit_and_the_bound_covers_the_oracle() {
 /// 45 degrees from the normal.
 fn any_case(rng: &mut Rng, wild: bool) -> Case {
     loop {
-        let any = |rng: &mut Rng| {
-            Vec3::new(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            )
-        };
         let about = |rng: &mut Rng| {
             let (s, c) = rng.range(0.0, 2.0 * PI).sin_cos();
             Vec3::new(c, s, 0.0)
@@ -791,6 +784,12 @@ fn a_setback_is_told_its_feet_about_as_far_as_it_has_them() {
     }
 }
 
+/// Whether a bound holds of what was found, but for rounding. A bound that
+/// is refused claims nothing.
+fn covers(most: f64, found: f64) -> bool {
+    most.is_nan() || found <= most + 1e-12
+}
+
 /// **A sheet's reading along a curve holds however poor the guess at the
 /// distance from its axis**: a curve beside a sheet, and the guess made
 /// from other points than its own. At samples of every cell that is read,
@@ -831,12 +830,16 @@ fn a_sheets_reading_holds_with_a_poor_guess() {
                 let row = held_normal(&read.normal, su, share);
                 let slack = read.slack(su);
                 let long = (row.norm() - 1.0).abs();
-                assert!(!(long > certified_hi(slack) + 1e-12), "{}: {long}", what());
+                assert!(covers(certified_hi(slack), long), "{}: {long}", what());
                 if let Body::Cone(o, axis, ..) | Body::Ring(o, axis, ..) = body {
                     let q = x - o;
                     let from = (q - axis * q.dot(axis)).norm();
                     let least = certified_lo(read.off_axis(su));
-                    assert!(!(from < least - 1e-12), "{}: {from}, {least}", what());
+                    assert!(
+                        least.is_nan() || covers(from, least),
+                        "{}: {from}, {least}",
+                        what()
+                    );
                 }
                 let v = any_within(&mut rng, 1.0);
                 let dot = read.normal[0]
@@ -846,7 +849,7 @@ fn a_sheets_reading_holds_with_a_poor_guess() {
                 let size = Interval::point(0.999_999 * v.norm());
                 let most = certified_hi(read.component(su, &dot, size));
                 let along = n.dot(v).abs() / v.norm();
-                assert!(!(along > most + 1e-12), "{}: {along} past {most}", what());
+                assert!(covers(most, along), "{}: {along} past {most}", what());
                 let Some(size) = read.size(su).map(certified_lo).filter(|s| *s > 0.0) else {
                     continue;
                 };
@@ -878,7 +881,7 @@ fn a_sheets_reading_holds_with_a_poor_guess() {
                 let most = certified_hi(read.swing(su, Interval::point(step.norm())));
                 let turned = (body.foot(there).1 - row.normalize()).norm();
                 assert!(
-                    !(turned > most + 1e-12),
+                    covers(most, turned),
                     "{}: {turned} past {most} by {step:?}",
                     what()
                 );
@@ -1079,9 +1082,9 @@ fn the_spine_is_as_near_a_rough_curve_as_said() {
                 let what = || format!("{case:?}, {wide} {poor}, {}", fuzz::replay());
                 let (off, eta) = (c.distance(s), certified_hi(cell.eta));
                 assert!(off <= eta + 1e-12, "{}: {off} past {eta}", what());
-                for i in 0..2 {
-                    let turned = (case.bodies[i].foot(s).1 - held[i]).norm();
-                    let most = certified_hi(cell.turns[i]);
+                for ((body, held), turns) in case.bodies.iter().zip(held).zip(cell.turns) {
+                    let turned = (body.foot(s).1 - held).norm();
+                    let most = certified_hi(turns);
                     assert!(turned <= most + 1e-12, "{}: {turned}, {most}", what());
                 }
             }
@@ -1265,10 +1268,11 @@ fn no_contraction_is_read_from_a_negative_singular_value() {
     assert!(at(-0.5).is_none() && at(0.0).is_none());
 }
 /// **A chamfer in a thin wedge has its edge found from its feet**: a ring
-/// through a ball, which cross at 8 degrees where the ring's waist comes
-/// near the ball's surface. The two feet are a seventh of a setback apart
-/// there, and another curve of the crossing is about as near them as the
-/// edge. *Breaks if* the edge is sought from between the feet. The numbers
+/// whose waist runs along a ball, 8 degrees from it, and one along a cone's
+/// wall. The two feet are a seventh of a setback apart there, another curve
+/// of the crossing is about as near them as the edge, and the supports'
+/// normals at the two can be parallel. *Breaks if* the edge is sought from
+/// between the feet, or in a direction read off those normals. The numbers
 /// are written out as the sweep above drew them.
 #[test]
 fn a_chamfer_in_a_thin_wedge_fits() {
@@ -1288,7 +1292,7 @@ fn a_chamfer_in_a_thin_wedge_fits() {
         -1_609.628_452_765_762_6,
         1_615.608_220_946_854_8,
     );
-    let case = Case {
+    let along_a_ball = Case {
         form: Chamfer,
         bodies: [
             Body::Ring(ring, axis, 2.114_124_635_700_463_3, 1.086_587_881_789_911_7),
@@ -1302,5 +1306,50 @@ fn a_chamfer_in_a_thin_wedge_fits() {
             1_616.542_837_959_206,
         ),
     };
-    case.fitted(4.7e-6).unwrap();
+    let axis = Vec3::new(
+        -0.012_900_842_311_201_255,
+        0.565_036_720_014_942,
+        -0.824_964_892_163_550_1,
+    );
+    let opens = Vec3::new(
+        -0.614_217_801_872_036_3,
+        0.761_956_736_096_195_2,
+        -0.205_325_166_945_304_42,
+    );
+    let ring = p(
+        2.201_759_280_037_894_7,
+        -0.386_476_144_514_764_53,
+        -2.013_757_518_926_820_6,
+    );
+    let apex = p(
+        2.202_364_138_522_323_6,
+        -0.390_335_726_187_976_74,
+        -2.010_712_458_765_812_7,
+    );
+    let along_a_cone = Case {
+        form: Chamfer,
+        bodies: [
+            Body::Ring(
+                ring,
+                axis,
+                0.637_972_892_038_913_5e-3,
+                0.407_018_249_797_167_64e-3,
+            ),
+            Body::Cone(
+                apex,
+                opens,
+                0.610_863_134_863_334_3,
+                0.005_014_709_134_501_732,
+            ),
+        ],
+        sides: [Along, Against],
+        length: 7.599_706_951_660_392e-5,
+        near: p(
+            2.201_831_112_415_073_6,
+            -0.385_615_507_707_370_96,
+            -2.013_169_173_040_573_4,
+        ),
+    };
+    along_a_ball.fitted(4.7e-6).unwrap();
+    along_a_cone.fitted(8e-10).unwrap();
 }
