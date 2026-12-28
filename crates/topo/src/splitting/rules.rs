@@ -68,8 +68,8 @@
 //! **Reflex** — the plane passes through the edge, with material on
 //! both sides. Tangent-edge fixture: a V-notch cut into a block's top,
 //! tip edge exactly in the plane, material below; at a tip vertex the
-//! entries are cyclically `[slantL: Above, tip: ON, slantR: Above,
-//! cap-bisector: Below]`. Above's material near the tip is two wedges
+//! entries are cyclically (the last an arc of the cap, with no edge) `[slantL: Above, tip: ON, slantR: Above,
+//! between: Below]`. Above's material near the tip is two wedges
 //! whose face fans at the tip vertex are **disjoint**, and a half-edge
 //! vertex admits exactly one cyclic orbit, so one merged run, producing
 //! one vertex copy, cannot host both fans. Sending the tip `Below`
@@ -78,7 +78,7 @@
 //! coplanar top as an artifact edge). TOG §3's AOA→ABOVE is the
 //! erratum; the book's Program 14.6 is right. The touching-wedge
 //! fixture (the notch cut from below, `[slantL: Below, tip: ON,
-//! slantR: Below, cap-bisector: Above]`) reads the same physical
+//! slantR: Below, between: Above]`) reads the same physical
 //! configuration under `−n`, and the assignment of material to pieces
 //! cannot depend on the plane's orientation, so its tip goes `Above`
 //! (executed witness:
@@ -203,7 +203,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     // The edges lying in the plane, as classified before this rule
     // rewrites any entry: where a knife edge's contact runs.
     let in_plane: Vec<bool> = classes.iter().map(|&c| c == PlaneSide::On).collect();
-    for (k, inside) in rulings.iter().enumerate() {
+    for k in 0..n {
         let sector = &star.sectors[k];
         let (face, is_plane) = (sector.face, sector.carrier == SectorCarrier::Plane);
         let refuse = |reading| SplitReduceError::SliverSector {
@@ -248,7 +248,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                 let edges = [&star.bounds[k], star.start(k)];
                 let edges = edges.map(|edge| (edge.dir.get(), edge.support().lever()));
                 // Only a ruling that the plane holds can be the one it grazes.
-                let inside = inside
+                let inside = rulings[k]
                     .iter()
                     .filter(|&&(_, side)| side == PlaneSide::On)
                     .map(|&(ruling, _)| (ruling, sector.seam));
@@ -503,7 +503,8 @@ pub(super) enum WallReading<T: Real> {
     Clear {
         /// That margin.
         sine: MarginDiag,
-        /// The face's reach that it was read at, from below.
+        /// The face's reach that it was read at: from below at a tangent plane,
+        /// and from above at a cone's apex, where nothing reads it.
         reach: Lever<T>,
     },
     /// A plane face lying in the plane, both of whose sector's entries this

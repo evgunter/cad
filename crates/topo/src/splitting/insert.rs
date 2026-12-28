@@ -264,7 +264,7 @@ fn section_chords<T: Decide>(
 /// **A cut's germ, the unit direction the section leaves the vertex in
 /// inside its sector**: on a tangent plane the star's one rule
 /// ([`crate::star::germ_line`]), and at a cone's apex the section ruling
-/// in its sub-sector ([`apex_germ`]).
+/// that crosses the way the cut does ([`apex_germ`]).
 ///
 /// # Errors
 ///
@@ -536,8 +536,8 @@ mod tests {
 
     /// **A reflex corner whose two Below edges bound different pieces
     /// hangs its corners as a path.** A plane through the L-prism's
-    /// reflex corner, leaning across it, leaves Above the reflex sector's
-    /// duplicate and the vertical edge, one piece, and Below the two top
+    /// reflex corner, leaning across it, leaves Above the arc that the reflex
+    /// sector passes between its edges and the vertical edge, one piece, and Below the two top
     /// edges, each bounding a piece of its own. At each of the corner's
     /// three orbit starts the reduction builds, and the three edges leave
     /// three vertices: the vertical edge's is the above end of both null

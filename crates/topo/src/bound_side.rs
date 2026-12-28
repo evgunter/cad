@@ -89,10 +89,9 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// The edge's other end.
         far: Point3<T>,
     },
-    /// A probe direction with no edge behind it, levered at a read of
-    /// the consumed extent (`geom_brep::Reach`): a hand-stated row's
-    /// probe, a straight ray.
-    #[cfg_attr(not(test), expect(dead_code))]
+    /// A straight ray with no edge behind it, levered at how far it is read:
+    /// the split plane's extremal ruling inside a corner at a cone's apex, and a
+    /// hand-stated row's probe.
     Extent(geom_core::Lever<T>),
     /// A curved edge — a conic, a spiric or a spline: its departure
     /// tangent at the base vertex, levered at the edge's own extent,

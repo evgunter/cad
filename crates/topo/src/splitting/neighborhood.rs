@@ -10,9 +10,9 @@
 //! cylinder of either section, cone, spline).
 //!
 //! What a corner passes between its two edges is read off the two
-//! ([`crate::corner_pass`]), and a side that neither is on is an entry of the
-//! neighbourhood of its own ([`Entry::Between`]), with no edge and no
-//! direction.
+//! ([`crate::corner_pass`]): each side that it goes to past its own edge's is an
+//! entry of the neighbourhood of its own ([`Entry::Between`]), with no edge and
+//! no direction.
 //!
 //! A corner at a cone's apex is a fan of rulings, and no plane's. Where its
 //! two edges do not say that the plane crosses it once, its sides are those
@@ -42,10 +42,10 @@ use super::rules::{self, WallReading};
 use super::{SectorReading, SplitPlane, SplitReduceError};
 use crate::PlaneSide;
 use crate::body::Body;
-use crate::bound_side::{BoundSupport, DividerReach, NoReach};
-use crate::corner_pass::{CornerStand, left_between, sides_passed};
+use crate::bound_side::BoundSupport;
+use crate::corner_pass::{CornerStand, sides_passed};
 use crate::entity::{HalfEdgeKey, VertexKey};
-use crate::link::arc::{End, Way};
+use crate::link::arc::{End, way_past};
 use crate::plane_side::{EdgeSide, EntryFault, bound_side, side_of};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
@@ -151,8 +151,8 @@ pub(super) fn split_star<T: Decide>(
 pub(super) enum Entry {
     /// The edge that is this bound of the star.
     Edge(usize),
-    /// An arc inside the corner after this bound, on a side of the plane that
-    /// neither edge beside it is on.
+    /// An arc inside the corner after this bound, on another side of the plane
+    /// than the entry before it.
     Between(usize),
 }
 
@@ -216,7 +216,7 @@ pub struct BoundClass {
     /// edge, or the edge before its arc.
     pub he: HalfEdgeKey,
     /// Whether the entry is an edge of the orbit, not an arc of a corner
-    /// that no edge beside it shares the side of.
+    /// between two, on another side than the entry before it.
     pub real: bool,
     /// The entry's side after rules (a) and (b).
     pub class: PlaneSide,
@@ -306,13 +306,14 @@ pub(super) fn classify<T: crate::props::AtRestPolicy>(
             StarFace::Tangent(_) => {
                 corner_passes(&star, (k, corner(k)), plane, &readings[k], tips, band)?
             }
-            StarFace::Apex(_) => left_between(
-                corner(k).map(EdgeSide::class),
-                rulings[k]
-                    .iter()
-                    .map(|&(_, side)| side)
-                    .filter(|&side| side != PlaneSide::On),
-            ),
+            StarFace::Apex(_) => {
+                let mut last = edges[k].class();
+                let sides = rulings[k].iter().map(|&(_, side)| side);
+                sides
+                    .filter(|&side| side != PlaneSide::On)
+                    .filter(|&side| side != core::mem::replace(&mut last, side))
+                    .collect()
+            }
         };
         for side in inside {
             entries.push(Entry::Between(k));
@@ -360,12 +361,7 @@ fn extremal_rulings<T: Decide>(
     let inside = crate::sector_shape::apex_extrema_inside(&apex, window, normal, sector.arm, band)
         .map_err(refused)?;
     let reference = geom_brep::ReferenceNormal::of_split_plane(normal);
-    let along = BoundSupport::Bisector {
-        arm: sector.seam,
-        bend: Some(Vec3::zero()),
-        reach: DividerReach::Without(NoReach::ApexRuling),
-        run: None,
-    };
+    let along = BoundSupport::Extent(sector.seam);
     inside
         .into_iter()
         .map(
@@ -418,19 +414,11 @@ fn corner_passes<T: Decide>(
         decide(crate::rows::SplitRuleRead::Bearing, off(edge(end)), band)
             .map_err(|why| sliver(why.erased()))
     };
-    // The direction a quarter turn on from an edge: the side that the corner
-    // goes to as it passes one that leaves along the plane.
     let sweep = |end| {
-        geom_core::k_stats::decide_nonzero(
-            crate::rows::SplitRuleRead::Sweep,
-            off(normal.vec().cross(edge(end))),
-            band,
-        )
-        .map(|sign| match sign {
-            geom_core::NonzeroSign::Negative => Way::Falls,
-            geom_core::NonzeroSign::Positive => Way::Rises,
+        way_past(normal.vec(), edge(end), |on| {
+            geom_core::k_stats::decide_nonzero(crate::rows::SplitRuleRead::Sweep, off(on), band)
+                .map_err(|why| sliver(why.erased()))
         })
-        .map_err(|why| sliver(why.erased()))
     };
     sides_passed(
         edges,
@@ -452,46 +440,53 @@ fn corner_passes<T: Decide>(
     )
 }
 
-/// **The refusal of a side of the plane face `face` that lies in the plane only
-/// by its shortness**: both its ends are on the plane and its line leaves it at the
-/// face's reach. Which of its two ends the plane crosses the face by is then in the
-/// band, and a corner under half a turn does not ask ([`crate::corner_pass`]), so
-/// the join may find a crossing that has no partner. Asked only there. `None` where
-/// the face has no such side.
+/// **The refusal of a side that lies in the plane only by its shortness**, one of
+/// `body`'s that bounds a face of `among`, or any where that is `None`: both its ends
+/// are on the plane, `sides`' records, and its line leaves it at the reach of a plane
+/// face beside it. Which of its two ends the plane goes by is then in the band, and a
+/// corner under half a turn does not ask ([`crate::corner_pass`]), so the join may
+/// find a crossing that has no partner, or a section with no area. Asked only there.
+/// `None` where there is no such side.
 pub(super) fn short_side<T: crate::props::AtRestPolicy>(
-    red: &super::SplitReduction<T>,
-    face: crate::entity::FaceKey,
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    among: Option<crate::entity::FaceKey>,
     band: Band,
 ) -> Option<SplitReduceError> {
-    let body = &red.body;
-    let view = body.face(face)?;
-    let geom::Surface::Plane { frame } = view.expect_described() else {
-        return None;
-    };
-    let outward = geom_brep::OutwardNormal::from_chart(frame.axis(), view.sense());
-    let on = |v| red.sides.get(v) == Some(&PlaneSide::On);
-    view.boundary().find_map(|member| {
-        let crate::live::BoundaryMember::Edge { he, half, edge } = member else {
-            return None;
-        };
-        let line = edge.certified()?.carrier().as_line()?;
-        let (vertex, far) = (half.start, body.half_edge_end(he)?);
+    let normal = plane.normal.get();
+    let on = |v| sides.get(v) == Some(&PlaneSide::On);
+    body.half_edges().find_map(|(he, half)| {
+        let vertex = half.start;
+        let far = body.half_edge_end(he)?;
         if !on(vertex) || !on(far) {
             return None;
         }
-        let reach =
-            super::parallel_face::FaceReach::of(body, vertex, (face, outward), band).ok()?;
-        let at = |v| body.resolve_vertex_point(v, crate::live::Proven);
-        let own = geom_brep::ExtentBall::point(at(far)).lever_from(at(vertex));
-        let read = |lever| {
-            let sine = line.dir.get().dot(red.plane.normal.get());
-            let name = crate::rows::SplitRuleRead::Bearing;
-            crate::validate::decide_reported(name, Margin::levered(sine, lever), band)
-        };
-        let (short, line) = (read(own).ok()?, read(reach.below()).ok()?);
-        if short.sign != geom_core::Sign::Zero || line.sign == geom_core::Sign::Zero {
+        let edge = body.proven_edge(half.edge);
+        let line = edge.certified()?.carrier().as_line()?.dir.get();
+        let face_of = |he| Some(body.get_loop(body.get_half_edge(he)?.r#loop)?.face);
+        let faces = [face_of(he)?, face_of(body.mate(he)?)?];
+        if among.is_some_and(|face| !faces.contains(&face)) {
             return None;
         }
+        let read = |lever| {
+            let name = crate::rows::SplitRuleRead::Bearing;
+            crate::validate::decide_reported(name, Margin::levered(line.dot(normal), lever), band)
+        };
+        let at = |v| body.resolve_vertex_point(v, crate::live::Proven);
+        let short = read(geom_brep::ExtentBall::point(at(far)).lever_from(at(vertex))).ok()?;
+        if short.sign != geom_core::Sign::Zero {
+            return None;
+        }
+        let face = faces.into_iter().find(|&face| {
+            let view = body.proven_face(face);
+            let geom::Surface::Plane { frame } = view.expect_described() else {
+                return false;
+            };
+            let outward = geom_brep::OutwardNormal::from_chart(frame.axis(), view.sense());
+            super::parallel_face::FaceReach::of(body, vertex, (face, outward), band)
+                .is_ok_and(|reach| read(reach.below()).is_ok_and(|far| !far.sign.is_zero()))
+        })?;
         let held = geom_core::k_stats::gate_rejection(
             crate::rows::SplitRuleRead::Bearing,
             short,

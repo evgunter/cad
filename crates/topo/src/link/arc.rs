@@ -19,7 +19,7 @@
 //! them apart before it asks. [`place_in`] and [`common`] read arcs of one
 //! plane against each other.
 
-use geom_core::{Band, Decide, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, NonzeroSign, Point3, Sign, UnitVec3, Vec3};
 
 use super::metric::Reading;
 use super::picture::Picture;
@@ -419,6 +419,27 @@ pub(crate) enum Way {
     Rises,
 }
 
+/// **Which way the sweep of a face of outward normal `m` crosses a plane past
+/// `along`**, a direction of the face in the plane: the side of a direction a
+/// quarter turn on from it, which `side` reads. How far out that is asked is
+/// `side`'s: an arc's ([`line_on`]) at the edge's extent, a corner's that the split
+/// cuts at its face's reach, and one that a vertex's section reads at the corner's
+/// arm, both bounds of it. No two callers read one corner.
+///
+/// # Errors
+///
+/// `side`'s.
+pub(crate) fn way_past<T: Decide, E>(
+    m: Vec3<T>,
+    along: Vec3<T>,
+    side: impl FnOnce(Vec3<T>) -> Result<NonzeroSign, E>,
+) -> Result<Way, E> {
+    side(m.cross(along)).map(|side| match side {
+        NonzeroSign::Negative => Way::Falls,
+        NonzeroSign::Positive => Way::Rises,
+    })
+}
+
 impl Way {
     /// The side that the sweep goes on to.
     fn into_side(self) -> Sign {
@@ -473,13 +494,13 @@ pub(crate) fn line_on<T: Decide>(
                 End::Out => out,
                 End::Back => back,
             };
-            // The direction a quarter turn on, at the end's extent: the
-            // side that the sweep goes to as it passes the end.
-            match side(Dir::at(UnitVec3::along(m.cross(d.unit().get())), d.arm()))? {
-                Sign::Negative => Ok(Way::Falls),
-                Sign::Positive => Ok(Way::Rises),
-                Sign::Zero => Err(Unsettled::Contradicted),
-            }
+            way_past(m, d.unit().get(), |on| {
+                match side(Dir::at(UnitVec3::along(on), d.arm()))? {
+                    Sign::Negative => Ok(NonzeroSign::Negative),
+                    Sign::Positive => Ok(NonzeroSign::Positive),
+                    Sign::Zero => Err(Unsettled::Contradicted),
+                }
+            })
         },
         || match tie {
             Some(Tie::FullTurn) => Ok(Width::Over),

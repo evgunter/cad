@@ -656,7 +656,8 @@ fn line_pairs<T: geom_brep::ScalarLanes>(
         .get_half_edge(half)
         .ok_or_else(|| corrupt_he(half))?;
     // No band decides whether a plane face has a reach. It has none where its
-    // boundary has an entity with no finite extent, and rule (a) read this one's.
+    // boundary has an entity with no finite extent, and rule (a) read this one's: the
+    // cause that is dropped here names that entity and no reading.
     let reach = FaceReach::of(&red.body, half.start, (face, outward), band).map_err(|_| {
         JoinError::SectionInvariant {
             face,

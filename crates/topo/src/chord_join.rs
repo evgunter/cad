@@ -3392,7 +3392,7 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
     Ok(Some(WallSection { wall, case }))
 }
 
-/// **The section ruling inside a sub-sector at a cone's apex**: of the
+/// **The section ruling inside a sector at a cone's apex**: of the
 /// rulings the plane through `origin` along `normal` cuts `face`, a cone
 /// at its apex `at`, in ([`wall_section`]: a line pair, or one line where
 /// the plane is tangent), each turned onto the nappe of `like`, a ruling of
@@ -3482,8 +3482,8 @@ pub(crate) fn apex_section_ruling<T: geom_brep::ScalarLanes>(
 }
 
 /// How the section table's reading of a plane against a cone disagrees
-/// with the walk, which read the plane crossing one of the cone's
-/// sub-sectors at its apex: the split's
+/// with the walk, which read the plane crossing a sector of the cone's
+/// at its apex: the split's
 /// ([`crate::SplitReduceError::ApexSection`]) and the Boolean's pierce
 /// ([`crate::BooleanError::ApexSection`]) one vocabulary and one
 /// rating, a typed disagreement.
@@ -3514,9 +3514,9 @@ pub enum ApexSectionReading {
     /// The table refused the pair.
     Refused(Box<JoinError>),
     /// The table's section rulings through the apex: none of them lies
-    /// inside the sub-sector the walk read the plane crossing.
+    /// inside the sector the walk read the plane crossing.
     NoRulingInside,
-    /// Both of the table's section rulings lie inside one sub-sector,
+    /// Both of the table's section rulings lie inside one sector,
     /// across which the walk read the plane's side monotone.
     BothRulingsInside,
 }

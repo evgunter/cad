@@ -5,15 +5,10 @@
 //! A plane crosses a face's tangent plane in a line, and where that line's
 //! two rays lie in the corner is the meeting table's
 //! ([`crate::link::arc::ends_by`]). Going round from the one edge to the
-//! other, the corner changes sides at each ray inside it. What is left of
-//! that once the two edges have their own sides is what the plane does to
-//! the corner:
-//!
-//! - *nothing*: the two edges say it all;
-//! - *a side that neither edge beside it is on*: an arc of the corner with no
-//!   edge in it, a corner over half a turn whose edges are on one side among
-//!   them. It is an entry of the vertex's cycle as an edge is, and holds
-//!   no direction.
+//! other, the corner changes sides at each ray inside it. Each side that it goes
+//! to past its own edge's is an arc of the corner with no edge in it: an entry of
+//! the vertex's cycle as an edge is, which holds no direction. The last may be the
+//! next edge's own side.
 //!
 //! An edge that leaves along the plane is told apart by its bend, so the arc
 //! beside it may lie across from it. The table reads it in the plane, and its
@@ -44,11 +39,14 @@ pub(crate) enum CornerStand {
     /// They are one, and the face lies in it or leaves it to this side all
     /// through the corner.
     Along(PlaneSide),
+    /// They are one, and the face crosses it along two lines: past the next
+    /// edge it is on the side `from`, and it changes at each of the lines' rays
+    /// `inside` the corner.
+    Lines { from: PlaneSide, inside: usize },
 }
 
-/// **The sides that a corner passes strictly between its own edge and the
-/// next**, in the orbit's order, without one that the edge beside it is on
-/// (module docs). `turn` is how the corner turns. `bearing` says which side of the
+/// **The sides that a corner goes to past its own edge, up to the next**, in the
+/// orbit's order (module docs). `turn` is how the corner turns. `bearing` says which side of the
 /// plane an edge that is held in it is on at the corner's reach, and `sweep`
 /// which way a direction turning counterclockwise crosses the plane at one that is
 /// along it there too, at the same reach.
@@ -77,17 +75,17 @@ pub(crate) fn sides_passed<E>(
         return Ok(Vec::new());
     }
     let mut inside = Vec::with_capacity(3);
-    let along = match held {
-        [true, true] => match stand()? {
-            CornerStand::Across => None,
-            CornerStand::Along(side) => Some(side),
-        },
-        _ => None,
+    let stand = match held {
+        [true, true] => stand()?,
+        _ => CornerStand::Across,
     };
-    match along {
-        Some(PlaneSide::On) => {}
-        Some(side) => inside.push(side),
-        None => {
+    match stand {
+        CornerStand::Along(PlaneSide::On) => {}
+        CornerStand::Along(side) => inside.push(side),
+        CornerStand::Lines { from, inside: rays } => {
+            inside.extend([from, from.opposite()].into_iter().cycle().take(rays + 1));
+        }
+        CornerStand::Across => {
             let read = |edge, end| match edge {
                 EdgeSide::Off(Side::Below) => Ok(Sign::Negative),
                 EdgeSide::Off(Side::Above) => Ok(Sign::Positive),
@@ -120,8 +118,12 @@ pub(crate) fn sides_passed<E>(
             }
         }
     }
+    // Sides beside each other in it differ, so at most the first is the edge's own.
+    if inside.last() == Some(&own.class()) {
+        inside.pop();
+    }
     inside.reverse();
-    Ok(left_between([own, next].map(EdgeSide::class), inside))
+    Ok(inside)
 }
 
 /// [`sides_passed`]'s `width` of a corner that turns `turn`, both its edges off the
@@ -145,27 +147,6 @@ fn corner_width<E>(
             _ => Width::Over,
         },
     })
-}
-
-/// What `sides`, a corner's in the orbit's order, leave between its own edge
-/// and the next once the edges have their own: no two alike beside each other,
-/// and none alike with the edge beside it.
-pub(crate) fn left_between(
-    [own, next]: [PlaneSide; 2],
-    sides: impl IntoIterator<Item = PlaneSide>,
-) -> Vec<PlaneSide> {
-    let mut last = own;
-    let mut kept = Vec::new();
-    for side in sides {
-        if side != last {
-            kept.push(side);
-            last = side;
-        }
-    }
-    if kept.last() == Some(&next) {
-        kept.pop();
-    }
-    kept
 }
 
 #[cfg(test)]
@@ -206,9 +187,13 @@ mod tests {
                         let walked = (1..steps)
                             .map(|j| side(of(from) + f64::from(j) * TAU / 576.0))
                             .filter(|&side| side != On);
-                        let mut walked: Vec<_> = walked.collect();
-                        walked.reverse();
-                        let want = left_between([b, a], walked);
+                        // Back from its own edge to the next, each side once.
+                        let mut want: Vec<_> = walked.collect();
+                        want.reverse();
+                        want.dedup();
+                        if want.first() == Some(&b) {
+                            want.remove(0);
+                        }
                         let sweep = |end| {
                             let at = of(match end {
                                 End::Out => from,
@@ -306,7 +291,8 @@ mod tests {
     }
 
     /// **A corner whose face lies along the plane** passes the one side that
-    /// the face leaves to, and none where it lies in it; a horn passes none.
+    /// the face leaves to, and none where it lies in it. One whose face crosses
+    /// it along two lines changes sides at each of their rays.
     #[test]
     fn a_corner_along_the_plane_passes_the_side_its_face_leaves_to() {
         use PlaneSide::{Above, Below, On};
@@ -319,16 +305,43 @@ mod tests {
                 || Ok(CornerTurn::Convex),
             )
         };
+        let lines = |inside| CornerStand::Lines {
+            from: Below,
+            inside,
+        };
         let rows = [
+            ([Below, Below], lines(0), vec![]),
+            ([Above, Below], lines(1), vec![Below]),
+            ([Below, Below], lines(2), vec![Above, Below]),
             ([On, On], CornerStand::Along(Above), vec![Above]),
             ([Above, On], CornerStand::Along(Above), vec![]),
             ([Below, Below], CornerStand::Along(Above), vec![Above]),
             ([On, On], CornerStand::Along(On), vec![]),
-            ([Above, Below], CornerStand::Across, vec![]),
         ];
         for (edges, stand, want) in rows {
             let got = read(edges.map(EdgeSide::Held), stand);
             assert_eq!(got, Ok(want), "{edges:?} {stand:?}");
+        }
+    }
+
+    /// **A horn passes no side**, whichever sides its two edges bend to along
+    /// their one ray. Red where it is given the side that the ray's far side is on.
+    #[test]
+    fn a_horn_passes_no_side() {
+        use PlaneSide::{Above, Below, On};
+        for own in [Above, Below, On] {
+            for next in [Above, Below, On] {
+                for way in [Way::Falls, Way::Rises] {
+                    let got = sides_passed::<()>(
+                        [own, next].map(EdgeSide::Held),
+                        || Ok(CornerStand::Across),
+                        |_| Ok(Sign::Zero),
+                        |_| Ok(way),
+                        || Ok(CornerTurn::Convex),
+                    );
+                    assert_eq!(got, Ok(vec![]), "{own:?} back to {next:?}, {way:?}");
+                }
+            }
         }
     }
 }

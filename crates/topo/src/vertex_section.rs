@@ -51,7 +51,7 @@ use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::corner_pass::{CornerStand, sides_passed};
 use crate::entity::{FaceKey, VertexKey};
 use crate::link::Dir;
-use crate::link::arc::{End, On, Tie, Way, place_in};
+use crate::link::arc::{End, On, Tie, place_in, way_past};
 use crate::link::forms::{OffPlane, off_plane};
 use crate::live::Proven;
 use crate::plane_side::{EdgeSide, EntryFault, bound_side};
@@ -168,8 +168,7 @@ pub(crate) enum VertexRefusal<N: geom_core::Decision> {
     /// asked about.
     Walk(SplitReduceError),
     /// The star could not read a corner the reading asked about: its
-    /// face's resolution, its shape, or its refinement against the
-    /// plane. Each verb maps it as its own walk's fault.
+    /// face's resolution, or its shape. Each verb maps it as its own walk's fault.
     Star(StarFault),
     /// A curved edge's side of the plane, or what the corner of `face`
     /// passes between its edges, lies in the band.
@@ -539,6 +538,7 @@ impl<T: Decide> CornerAt<'_, T> {
             End::Out => next.dir.get(),
             End::Back => own.dir.get(),
         };
+        let next_side = edges[1].class();
         let bearing = |end| {
             let names = (
                 VertexSectionRead::Bearing,
@@ -548,22 +548,20 @@ impl<T: Decide> CornerAt<'_, T> {
                 .map_err(undecided)
         };
         let sweep = |end| {
-            let on = outward.vec().cross(edge(end)).dot(normal);
-            let names = (VertexSectionRead::Sweep, VertexSectionRead::SweepStraddle);
-            let read = arm.decide_levered_reading(names, on, band);
-            let read = read.map_err(undecided)?;
-            match read.sign {
-                Sign::Negative => Ok(Way::Falls),
-                Sign::Positive => Ok(Way::Rises),
-                Sign::Zero => Err(undecided(geom_core::k_stats::gate_rejection(
-                    VertexSectionRead::Sweep,
-                    read,
-                    band,
-                    SizedPass::NonZero,
-                ))),
-            }
+            way_past(outward.vec(), edge(end), |on| {
+                let names = (VertexSectionRead::Sweep, VertexSectionRead::SweepStraddle);
+                let read = arm.decide_levered_reading(names, on.dot(normal), band);
+                let read = read.map_err(undecided)?;
+                read.sign.nonzero().ok_or_else(|| {
+                    undecided(geom_core::k_stats::gate_rejection(
+                        VertexSectionRead::Sweep,
+                        read,
+                        band,
+                        SizedPass::NonZero,
+                    ))
+                })
+            })
         };
-        let mut crossed = false;
         let sides = sides_passed(
             edges,
             || {
@@ -586,21 +584,26 @@ impl<T: Decide> CornerAt<'_, T> {
                         NonzeroSign::Positive => PlaneSide::Above,
                         NonzeroSign::Negative => PlaneSide::Below,
                     },
-                    // Along each ray of the two lines inside the corner the
-                    // face goes from the one side to the other.
                     OffPlane::Cross(lines) => {
                         let whole = matches!(turn()?, CornerTurn::Whole);
                         let at = |u| Dir::at(u, geom_brep::LeverBounds::Exact(sector.seam));
                         let arc = (at(next.dir), at(own.dir), whole.then_some(Tie::FullTurn));
                         let p = body.resolve_vertex_point(orbit.vertex, Proven);
-                        for ray in lines.into_iter().flat_map(|u| [u, u.reversed()]) {
-                            // One in band of an edge counts as inside: the
-                            // plane is tangent to the face, and the entered
-                            // face's sine refuses the vertex as that.
+                        // One in band of an edge counts as inside. The plane is
+                        // tangent to the face at the corner's arm, so where that
+                        // ray is off the corner the vertex is held to one section
+                        // more than its own: at the face's reach the sine is in
+                        // band, and refuses it, or else stands apart and asks it to
+                        // be nearer to the plane than the others do.
+                        let inside = |&ray: &UnitVec3<T>| {
                             let on = place_in(p, outward.vec(), arc, at(ray), band);
-                            crossed |= !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends));
-                        }
-                        PlaneSide::On
+                            !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends))
+                        };
+                        let rays = lines.into_iter().flat_map(|u| [u, u.reversed()]);
+                        return Ok(CornerStand::Lines {
+                            from: next_side,
+                            inside: rays.filter(inside).count(),
+                        });
                     }
                 }))
             },
@@ -608,7 +611,7 @@ impl<T: Decide> CornerAt<'_, T> {
             sweep,
             turn,
         )?;
-        Ok(crossed || !sides.is_empty())
+        Ok(!sides.is_empty())
     }
 }
 
@@ -1057,6 +1060,59 @@ mod tests {
                     "corner {i}, {sign}"
                 );
             }
+        }
+    }
+
+    /// **A line along which a wall crosses its tangent plane counts as inside a
+    /// corner that its ray is in band of.** On the inner side of a ring of radius 3
+    /// and tube 1 the wall crosses the plane tangent to it along two lines, each
+    /// `atan √½` off the equator. A corner of under half a turn has its one edge short
+    /// of such a line by three of the band's zeros and its other well inside it, and
+    /// both under the plane by their own bends. It is entered, and it is not where the
+    /// edge stops well short of the line. Red where a ray that is not told from an edge
+    /// is taken to be outside.
+    #[test]
+    fn a_crossing_line_in_band_of_an_edge_counts_as_inside() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let at = Point3::new(2.0, 0.0, 0.0);
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let line = 0.5f64.sqrt().atan();
+        for (short, entered) in [(3.0 * band.zero(), true), (0.2, false)] {
+            let mut body = Body::<f64>::new();
+            let sense = geom_brep::FaceSense::ALONG;
+            let seed = body.mvfs(at, sense).unwrap();
+            let surface = geom::Surface::Torus {
+                frame: geom::Frame::new(Point3::origin(), z, x),
+                ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+            };
+            body.set_face_surface(seed.face, FaceSurface::New { surface, sense })
+                .unwrap();
+            let lone = MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            let ends = [line - short, 0.1 - line].map(|a| at + y * a.cos() + z * a.sin());
+            let first = body.mev_line(lone, ends[0], tol).unwrap();
+            let beside = MevSite::Fan {
+                he1: first.he_plus,
+                he2: first.he_plus,
+            };
+            body.mev_line(beside, ends[1], tol).unwrap();
+            let orbit = Orbit::of(&body, seed.vertex).unwrap();
+            let tips = SlitTips::of(&body);
+            // The ring's material is on the far side of the wall from its axis.
+            let turns = |i: usize| {
+                let (own, next) = (orbit.edges[i].dir.get(), orbit.edges[1 - i].dir.get());
+                next.cross(own).dot(-x) > 0.0
+            };
+            let i = (0..2).find(|&i| turns(i)).expect("one corner is narrow");
+            let corner = CornerAt {
+                orbit: &orbit,
+                i,
+                edges: [EdgeSide::Held(PlaneSide::Below); 2],
+            };
+            let got = corner.passes_across::<VertexSectionRead>((&body, &tips), x, band);
+            assert_eq!(got.unwrap(), entered, "{short:e} short of the line");
         }
     }
 }
