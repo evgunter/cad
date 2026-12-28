@@ -33,8 +33,7 @@
 //! or bottom is tangent along the circle there, which the component
 //! carries as the tangency's locus ([`ClassCarrier::Tangent`]), the cap
 //! row `SectionPoseRead::PlaneTorusCap` its decided tangency, both only
-//! where the region (inside the Boolean the ball of the one the pair's own
-//! faces can share, C3) is not decided clear of the circle; past
+//! where the operation's region is not decided clear of the circle; past
 //! it the plane misses.
 //!
 //! **A tilted pose**: the rows count the loops (the section certificate's `PlaneCut`, read

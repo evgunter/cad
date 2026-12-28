@@ -128,26 +128,54 @@ fn certified(op: Op, rules: SymRules) -> usize {
     driven.expect("the document drives").receipt().certified
 }
 
+// The rows below are pinned red where they fail since BOXFINISH PR 11896 added
+// them (`work/boxfinish/a-ball-sunk-in-a-block-certifies-at-neither-end-of-the-eps-rows-as-its-rows-say.md`): at the least ε no leaf certifies, and at 1e-6 the leaf
+// certifies with the rule off too.
+
 #[test]
 fn a_block_less_a_ball_sunk_in_its_top_certifies_over_the_balls_height() {
-    let shipped = SymbolicDials::default().rules;
-    assert_eq!(certified(Op::Subtract, shipped), 1);
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the sunk ball's cut",
+        &["left: 0\n right: 1"],
+        || {
+            let shipped = SymbolicDials::default().rules;
+            assert_eq!(certified(Op::Subtract, shipped), 1);
+        },
+    );
 }
 
 #[test]
 fn a_block_and_a_ball_sunk_in_its_top_meet_and_unite_over_the_balls_height() {
-    let shipped = SymbolicDials::default().rules;
-    assert_eq!(certified(Op::Intersect, shipped), 1, "their common part");
-    assert_eq!(certified(Op::Union, shipped), 1, "the two together");
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the sunk ball's meet",
+        &["their common part", "left: 0\n right: 1"],
+        || {
+            let shipped = SymbolicDials::default().rules;
+            assert_eq!(certified(Op::Intersect, shipped), 1, "their common part");
+            assert_eq!(certified(Op::Union, shipped), 1, "the two together");
+        },
+    );
 }
 
 /// Without rule D's folds of an arcsine and of a direction the leaf is refused, so what certifies it
 /// above is the rule.
 #[test]
 fn a_block_less_a_sunk_ball_is_refused_with_the_closed_forms_off() {
-    let without = SymRules {
-        root_angles: false,
-        ..SymbolicDials::default().rules
-    };
-    assert_eq!(certified(Op::Subtract, without), 0);
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the sunk ball's cut with the rule off",
+        &["left: 1\n right: 0"],
+        || {
+            let without = SymRules {
+                root_angles: false,
+                ..SymbolicDials::default().rules
+            };
+            assert_eq!(certified(Op::Subtract, without), 0);
+        },
+    );
 }

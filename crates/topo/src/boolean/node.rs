@@ -1491,11 +1491,7 @@ mod apex_rows {
         let mut reader = SectionTable::reader(None, Some(region), band());
         if let Some((sa, sb)) = read {
             let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
-            reader.read(
-                (key(a, fa), sa),
-                (key(b, fb), sb),
-                crate::boolean::section_table::PairRegion::Operation,
-            );
+            reader.read((key(a, fa), sa), (key(b, fb), sb), None);
         }
         reader.finish()
     }

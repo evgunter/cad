@@ -2,12 +2,10 @@
 id: the-other-region-arms-read-the-operations-region-not-the-pairs-own
 kind: issue
 title: Every pair traced in ℝ³ but plane × cone is still read over the operation's one region, not the region its own faces can share; handed that region's ball, a pair whose faces meet only at a touch escalates
-status: review
+status: open
 opened: 2026-12-24
 priority: P2
 cost: M
-branch: sectcone/every-pair-own-region
-pr: 12050
 ---
 
 
@@ -24,14 +22,3 @@ Two readers outside the table read the operation's region as well: the guard's c
 ## Done when
 
 Each arm reads off the pair's own region the bound it needs (a cylinder pair its window along each axis, as `Reach::Region` already reads for an edge's cover in `replace_face`; a placement test its ball), a pair whose faces meet only within the band of a point reads that touch as it does over the operation's region (or refuses it by name), `reads_its_own_region` answers every traced pair, and `SectionTable::region_for` serves no reader of a held pair. Rows: the cylinder resting on a cone's apex keeps its named refusal, and every slow-set pose that builds on main still builds.
-
-## Built (2026-12-28, `sectcone/every-pair-own-region`)
-
-**Closes as narrowed.** The Done's "`reads_its_own_region` answers every traced pair" is not met: it answers every traced pair but the two kinds below, each filed with its own Done. The rest of the Done is met.
-
-Every pair traced in ℝ³ but two kinds is read over the region its own faces can share: `reads_its_own_region` answers them, the glue door builds each one's region (`pair_domains`) and the table hands it as `PairRegion::Own`. Two cylinders take the cover itself as their `Reach` (their rows levered from a foot on each axis, a cover read by its window along it; that window, not a narrower region, is what lets near-parallel walls the operation's region escalated build: read across the cover's ball they escalate as before, `sweep` `parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window`), plane × cone reads it as PR 11236 built, and every other arm that reads a region (the sphere and torus arms, a cone against a torus, the closed doors listed on the value) reads its ball. `SectionTable::region_for` serves no held pair: the door hands a traced pair with no region of its own `PairRegion::Operation`, and the readers outside the table (`ops::pair_verdict`'s own classifier for plane × cone, `interior_cuts::loop_cut_in`) read the held pair's region's ball through `SectionTable::pair_ball`, the operation's region only for a pair the table does not hold.
-
-Left on the operation's region, each filed:
-
-- the cone pairs (a cone against a cylinder of either kind or another cone), `the-cone-pairs-decide-their-apex-where-no-face-holds-it`. The touch belongs here: a cylinder resting on a cone's apex escalates over its own region not because the region is band-sized but because its ball is the cone face's own and the rod's loop on the cone's far nappe lies on its sphere (measurements on that item). So the touch is read as over the operation's region, where it keeps its named refusal;
-- a plane and a cylinder of either kind, `a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot`: the closed conic's start moves with the region's foot, and a plate with two crossing bosses refuses a pierce where it built.

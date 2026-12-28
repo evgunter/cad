@@ -783,6 +783,35 @@ fn form_values_within(
     (held, widest)
 }
 
+/// Reviewer's probe (review 12050 r2; never merged): the row below under
+/// the seed PR 12050's slow set drew, in a child process.
+#[test]
+fn review_replays_the_cone_form_seed() {
+    let test = "pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound";
+    let mut report = String::new();
+    for seed in ["0x8c10e94179e0da84", "0x1"] {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--nocapture", "--test-threads", "1"])
+            .env("CAD_FUZZ_SEED", seed)
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        report.push_str(&format!(
+            "REVIEWSEED {seed}: {}\n",
+            if out.status.success() { "GREEN" } else { "RED" }
+        ));
+        for line in text.lines().filter(|l| !l.trim().is_empty()).take(24) {
+            let cut: String = line.chars().take(500).collect();
+            report.push_str(&format!("    | {cut}\n"));
+        }
+    }
+    panic!("the report:\n{report}");
+}
+
 /// **A cone section's form stays within its bound**, exactly:
 /// [`cone_form_within`] over the delta verifier's needle
 /// (`α 0.003`, a section at height 1 tilted `1e-7`, the apex `1e5` off

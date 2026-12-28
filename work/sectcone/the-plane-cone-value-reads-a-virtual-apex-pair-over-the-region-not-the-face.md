@@ -2,13 +2,12 @@
 id: the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face
 kind: issue
 title: The plane × cone section value reads a pose over the operation's region, so a pair whose region holds a cone's virtual apex is held as a hyperbola or a refusal where the face's reach reads the line pair
-status: closed
+status: review
 opened: 2026-12-20
 priority: P1
 cost: H
 branch: sectcone/pair-own-reach
 pr: 11236
-closed: 2026-12-28
 ---
 
 
