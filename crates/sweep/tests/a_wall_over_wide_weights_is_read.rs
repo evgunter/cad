@@ -8,8 +8,6 @@
 //! and middle.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::Arc;
-
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real as _, Tol};
 use profile::test_support::bulge_loop;
@@ -17,7 +15,7 @@ use profile::{ProfileLoop, SketchPlane};
 use topo::AtRestBody;
 
 /// A build's body, finished.
-type Made<T> = Arc<AtRestBody<T>>;
+type Made<T> = AtRestBody<T>;
 
 trait Scalar:
     Decide
@@ -49,15 +47,14 @@ fn loft<T: Scalar>(
     (z0, z1): (f64, f64),
 ) -> Result<Made<T>, sweep::LoftError> {
     let place = |z: f64| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z)));
-    let made = sweep::loft_body::<T>(
+    sweep::loft_body::<T>(
         &[below, above],
         &[place(z0), place(z1)],
         &sweep::LoftMatch::InOrder,
         1,
         tol(),
-    );
-    let leaf = Arc::new(made?.body);
-    Ok(T::take(&leaf, tol()).unwrap_or_else(|e| panic!("the loft finishes: {e:?}")))
+    )
+    .map(|made| made.body)
 }
 
 /// The family's body between bulges `b` and `c`.
@@ -164,7 +161,7 @@ fn a_volume_at_a_symbol_holds_its_members() {
 fn a_void_beside_a_wall_of_wide_weights_holds_its_members() {
     fn hollow<T: Scalar>(body: &AtRestBody<T>) -> Interval {
         let inner = block::<T>([(-0.5, 0.25), (-0.5, 0.5), (0.25, 0.75)]);
-        let cut = topo::subtract(body, &*inner, tol())
+        let cut = topo::subtract(body, &inner, tol())
             .unwrap_or_else(|e| panic!("the void is cut: {e:?}"));
         volume(&cut.body().expect("the shell stands").body)
     }
@@ -176,7 +173,7 @@ fn a_void_beside_a_wall_of_wide_weights_holds_its_members() {
 fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members() {
     fn both<T: Scalar>(body: &AtRestBody<T>) -> Interval {
         let apart = block::<T>([(2.1, 2.5), (-0.5, 0.5), (0.25, 0.75)]);
-        let made = topo::union(body, &*apart, tol())
+        let made = topo::union(body, &apart, tol())
             .unwrap_or_else(|e| panic!("the two are gathered: {e:?}"));
         volume(&made.body().expect("two bodies").body)
     }
@@ -194,7 +191,7 @@ fn a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it() {
     let arched = arched([0.4, 0.4].map(Interval::from_f64));
     let straight = block::<Interval>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0)]);
     for (what, body) in [("arched", arched), ("straight", straight)] {
-        let cut = topo::subtract(&*body, &*cutter, tol()).map(|_| ());
+        let cut = topo::subtract(&body, &cutter, tol()).map(|_| ());
         assert!(
             format!("{cut:?}").contains("NoMarch { scalar: \"interval\" }"),
             "the {what} body cut across: {cut:?}"
@@ -211,7 +208,7 @@ fn a_block_within_the_control_points_reach_is_left_to_the_march() {
     fn gathered<T: Scalar>() -> Result<(), topo::BooleanError> {
         let beside = block::<T>([(1.6, 2.0), (-0.5, 0.5), (0.25, 0.75)]);
         let arched = arched([0.4, 0.4].map(T::from_f64));
-        topo::union(&*arched, &*beside, tol()).map(|_| ())
+        topo::union(&arched, &beside, tol()).map(|_| ())
     }
     assert!(gathered::<f64>().is_ok(), "{:?}", gathered::<f64>());
     let got = gathered::<Interval>();
