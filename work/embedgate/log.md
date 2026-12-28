@@ -3216,3 +3216,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:28Z **Plane against spline, by cause** (arc-return lane): nearly all of it is a spline wall's reflex corner, where a brick, slab or rod cuts a notch. Ruled local: cutting the cell at the vertex's two chart lines is the walk's own split at a chosen place, with readers and concessions that exist; H, after the P0 and 12059. The embedsmooth P3 row for it goes to P2 and to this program. One further pair: a run dropped late, local too.
 
 2026-12-28 23:28Z **PR 12004 merged into the gate** (compiled with its tip; its lane runs the tie rows and topo's fast set there now).
+
+2026-12-28 23:32Z **PR 12063:** every hosted test passed at the three ε; the kernel job was red on the cost bar alone, two older sampled rows at 0.27 and 0.26 s in files it edits. They draw a fifth fewer now; pushed, waiting for the run.
