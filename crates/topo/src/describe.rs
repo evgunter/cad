@@ -158,7 +158,7 @@ fn home_of<T: Decide>(
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split), which an edge inside one
-/// surface record takes unread ([`inside_one_record`]); an undecided
+/// spline record takes unread ([`inside_one_record`]); an undecided
 /// reading, or a seam a corner at one station and smooth at another,
 /// refuses typed. `skipped` is the merge stage's record of the groups
 /// it left unglued. The boolean's minted edges and the merge door's
@@ -324,7 +324,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // re-reads (`must_carry_reading`). A seam that reads a
                 // corner at some station and smooth at another is
                 // certifiable as neither, and refuses (D2).
-                // An edge inside one surface record has no second order to
+                // An edge inside one spline record has no second order to
                 // read (`inside_one_record`).
                 let curve = existing.as_ref().ok_or_else(corrupt)?;
                 let inside =
@@ -399,23 +399,19 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
-/// **Whether an edge read smooth at its witness lies inside the one record
-/// of `surface` that both its faces are on**, so that it takes the
+/// **Whether an edge read smooth at its witness lies inside the one spline
+/// record of `surface` that both its faces are on**, so that it takes the
 /// conventional description, resting in that surface's chart
 /// ([`crate::rest_locus`]). The two faces are one surface along it, so
 /// their contact determines no curve, and no second order is read. One key
 /// is the ground: two records that agree within the band are two surfaces.
 ///
-/// A surface with an implicit form has one normal at a point, so the key is
-/// enough. The senses are not asked there: the description says where the edge
-/// lies, and a face turned the wrong way is for the check of the body's sides
-/// ([`crate::validate`]) to refuse.
-///
-/// An edge lies inside one spline surface where the surface bends, everywhere
-/// along the line and beside it, at a radius decided past the band
-/// ([`geom_brep::one_smooth_line`]), and the two faces have one sense. No
-/// station is read for it. An edge that this does not show it of is read as any
-/// other smooth seam ([`must_carry_reading`]), which refuses a spline.
+/// It does where the surface bends, everywhere along the line and beside it, at
+/// a radius decided past the band ([`geom_brep::one_smooth_line`]), and the two
+/// faces have one sense. No station is read for it. An edge that this does not
+/// show it of is read as any other smooth seam ([`must_carry_reading`]), which
+/// refuses a spline. A surface with an implicit form is not asked here: that
+/// reading has its second order, and takes one surface on both sides for a touch.
 ///
 /// # Errors
 ///
@@ -432,7 +428,7 @@ fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
         return Ok(false);
     }
     let Some(chart) = surface.spline_chart() else {
-        return Ok(true);
+        return Ok(false);
     };
     let sense = |face| body.proven_face(face).sense();
     let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();

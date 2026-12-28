@@ -49,7 +49,8 @@ reading, not at this reader: `vertex_on_plane`
 
 ## Built but for the least ε
 
-With PR 10706 and PR 10966 in, the union builds at 1e-9 and 1e-6 in both
+With PR 10706 and `contact_held`'s reading of one surface on both sides in,
+the union builds at 1e-9 and 1e-6 in both
 orders, cut at 1.2, 1.5, 1.7, 2 and 2.6, at the torus's own volume
 (`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`). What is left is the
 least ε, 1.37e-12: every cut refuses `Coincidence(SectorSide)`, predicate

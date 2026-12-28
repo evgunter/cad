@@ -8,10 +8,10 @@
 
 use std::sync::Arc;
 
-use geom::{Curve3, Frame, NurbsCurve2, NurbsCurve3, NurbsSurface, Radius, Surface};
+use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeDescription, FaceSense, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Indeterminate, Point2, Point3, Tol, Vec3};
+use geom_core::{Band, Indeterminate, Point2, Point3, Tol};
 
 use crate::describe::describe_edges;
 use crate::entity::EdgeKey;
@@ -451,16 +451,41 @@ fn a_wall_bounded_loosely_whole_answers_at_a_finer_cut() {
     assert_eq!(on_line(&small, 0.25, (0.0, 1.0)), Ok(true));
 }
 
-/// **A body's edge on such a bend refuses with the radius it was read at**,
-/// and not as an edge that nothing is read of. The two columns of control
-/// stand as far apart as bends the wall there at about ε.
+/// **An edge of a body on such a bend refuses with the radius it was read
+/// at**, and not as an edge that nothing is read of. The body is cut where its
+/// wall has a corner, and its faces are then on that wall with the corner's
+/// double knot parted, so that it bends there at about 3 ε.
 #[test]
 fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
-    let straight = straight_barrel();
-    let apart = (straight.control()[5 * 3] - straight.control()[4 * 3]).norm();
-    let half = 0.5 * (band().zero() / 6.5).sqrt() / apart;
-    let wall = drawn(&[(4, 0.5 - half), (5, 0.5 + half)], 1..=8);
-    let (mut body, edge, _) = cut_at(&wall, 0.25);
+    let sharp = cornered(0.1);
+    let parted = |hair: f64| {
+        let mut knots = sharp.knot_values_u().values().to_vec();
+        let at = knots.iter().rposition(|&k| k == 0.25).unwrap();
+        knots[at] += hair;
+        let control = sharp.control().to_vec();
+        renetted(&sharp, knots, control, sharp.weights().to_vec())
+    };
+    let eps = band().zero();
+    let wall = parted(eps * 3.0 * eps / least_radius(&parted(eps), 0.25));
+    let least = least_radius(&wall, 0.25) / eps;
+    assert!((2.0..4.0).contains(&least), "bends at {least} eps");
+
+    let (mut body, edge, _) = cut_at(&sharp, 0.25);
+    let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
+    let rows = [sides.plus, sides.minus].map(|side| (side, body.pcurves[side.half_edge].clone()));
+    body.set_face_surface_unvouched_for_tests(
+        sides.plus.face,
+        crate::euler::FaceSurface::New {
+            surface: Surface::Nurbs(Arc::new(wall)),
+            sense: FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    let key = body.faces[sides.plus.face].surface;
+    body.faces.get_mut(sides.minus.face).unwrap().surface = key;
+    for (side, row) in rows {
+        body.pcurves.insert(side.half_edge, row);
+    }
     let got = describe(&mut body, edge);
     assert!(
         matches!(
@@ -468,6 +493,7 @@ fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
             Err(DescribeRefusal::Undecided { escalation, .. })
                 if escalation.rung() == geom_brep::MustCarryRung::Arm
                     && escalation.diag().predicate == geom_brep::WedgeChartRead::Bend.erased()
+                    && !escalation.diag().margin.is_invalid()
         ),
         "{got:?}"
     );
@@ -612,49 +638,4 @@ fn a_wall_folded_back_on_itself_refuses() {
     face.sense = face.sense.reversed();
     let got = describe(&mut body, edge);
     assert!(refused_unread(&got), "{got:?}");
-}
-
-/// **For a surface with an implicit form the record is enough**: the
-/// generator, a straight spline, between two faces of one plane or one
-/// cylinder through it rests in that surface's chart. Read as two surfaces the
-/// pair refuses, since no bound carries their contact along a spline.
-#[test]
-fn a_spline_edge_inside_one_plane_or_cylinder_rests_in_its_chart() {
-    let wall = straight_barrel();
-    let (body, edge, _) = cut_at(&wall, 0.2);
-    let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
-    let foot = wall.eval(0.2, 0.0);
-    let jet = wall.ders(0.2, 0.0);
-    let out = jet.du.cross(jet.dv).normalize();
-    let up = Vec3::new(0.0, 0.0, 1.0);
-    let radius = 0.7;
-    for surface in [
-        Surface::Plane {
-            frame: Frame::new(foot, out, up),
-        },
-        Surface::Cylinder {
-            frame: Frame::new(foot - out * radius, up, out),
-            radius: Radius::fixture(radius, Tol::witness()),
-        },
-    ] {
-        let kind = surface.kind();
-        let mut body = body.clone();
-        body.set_face_surface_unvouched_for_tests(
-            sides.plus.face,
-            crate::euler::FaceSurface::New {
-                surface,
-                sense: FaceSense::ALONG,
-            },
-        )
-        .unwrap();
-        let key = body.faces[sides.plus.face].surface;
-        body.faces.get_mut(sides.minus.face).unwrap().surface = key;
-        for side in [sides.plus, sides.minus] {
-            body.pcurves.remove(side.half_edge);
-        }
-        let got = describe(&mut body, edge);
-        assert!(got.is_ok(), "{kind:?}: {got:?}");
-        let now = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
-        assert!(in_chart(&body, edge, now.plus.surface), "{kind:?}");
-    }
 }

@@ -9,7 +9,7 @@ cost: E
 ---
 
 From the second review of PR 10966. `describe_edges` asks `inside_one_record`
-first (`crates/topo/src/boolean/ops.rs`). Where that says only "not shown", the
+first (`crates/topo/src/describe.rs`). Where that says only "not shown", the
 edge goes on to `must_carry_reading`, which asks how two surfaces curve against
 each other and has no reading for a spline. The refusal is then
 `LeverArm(Seam)` with margin `Invalid`: whether the edge is between faces wide
