@@ -103,16 +103,24 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     assert!(row.0 >= 8, "the gate's row reads: {row:?}");
 }
 
-/// No span cut twice at a scalar that proves, and at `f64` under twice as
-/// many again as first. Those cut again are a share of the loop's spans
-/// and about 170 more however few its spans, so a shorter net reads a
-/// higher ratio. The 170 is fitted to the counts at three ε and not
-/// traced; the windows at the views' ends would account for it.
+/// No span cut twice at a scalar that proves, and at `f64` no more again
+/// than half as many as first and 280 more. Those cut again are a share of
+/// the loop's spans and, however few its spans, the windows at the views'
+/// ends, so a bound on the ratio alone would hold short nets to less than
+/// long ones.
 ///
-/// The ratio is 0.54 for the rod and 0.57 for the stub at ε 1e-6, near a
-/// third at 1e-9 and the least ε, and 2.8 to 3.9 where a view shares none
-/// of its loop's cells (local, ε 1e-6 and 1e-9). What a test build's check
-/// of a held reading cuts is not counted
+/// Spans cut first and again, and again where a view shares none of its
+/// loop's cells (local):
+///
+/// | ε | rod | none shared | stub | none shared |
+/// |---|---|---|---|---|
+/// | 1e-6 | 157, 333 | 477 | 206, 291 | 507 |
+/// | 1e-9 | 323, 389 | 1125 | 465, 424 | 1256 |
+/// | 1.37e-12 | 1190, 674 | 4482 | 1305, 665 | 3657 |
+///
+/// The 280 is fitted to these and not traced. It leaves 25 spans at the
+/// nearest, the rod at 1e-6, and the fault is 119 past it there. What a
+/// test build's check of a held reading cuts is not counted
 /// (`geom_core::k_stats::held_check`).
 fn assert_cut_once(
     geom::test_support::SpeedCuts { certified, read }: geom::test_support::SpeedCuts,
@@ -122,7 +130,10 @@ fn assert_cut_once(
         "certified: {certified:?}"
     );
     let first = read.spans - read.again;
-    assert!(first > 0 && read.again < 2 * first, "read at f64: {read:?}");
+    assert!(
+        first > 0 && read.again <= first / 2 + 280,
+        "read at f64: {read:?}"
+    );
 }
 
 /// **Nor does the unit ball ∖ the stub bound a curve's speed again**,
