@@ -2930,3 +2930,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 15:12Z **PR 12015 (a cone face's window) accepted at 96407d2ef21**, delta read: the clamp that never acted is out, bricks at both ends of 39 walls, the second reader has rows. In its hosted run, then main.
 
 2026-12-28 15:13Z **PR 10609 merged into the gate, tip 59d702505e2** (15:12Z).
+
+2026-12-28 15:15Z **PR 12034's first review is in and held** until its second is.
