@@ -505,7 +505,7 @@ fn a_balls_hole_beside_its_centre_is_filleted() {
 
 #[test]
 fn scan_gap() {
-    for mm in [-0.5, -0.1, -0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 2.0] {
+    for mm in [-0.1, -0.02, -0.002, 0.002, 0.005, 0.01, 0.02, 0.05, 0.2] {
         let b = tee(ENDS_MEET_THE_ROOT + 2.0 * mm * 1e-3);
         let all = [rim(&b, 1.0), circles(&b, PIPE)].concat();
         let both = fillet_edges(&b, &all, BALL, tol());
