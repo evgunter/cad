@@ -27,10 +27,37 @@ Bisected locally (sweep's `all` at opt-level 1, as CI) over main's first-parent 
 
 PR 9445 gives two faces that share nothing one bracket of their least distance (`clearance::least_distance`, `crates/topo/src/clearance.rs:4513`) and refuses `BandGap` when the bracket's lower end is in the band at a stall (`geom_brep::descent`'s two levels that do not narrow it). Here the lower end is `1.62e-6`, inside the band at 1e-6, and the upper end `0.466`, far past it: the stall the PR names as weak evidence ("a `BandGap` whose upper end is past the band may hold a pair a deeper bracket would part"). Whether faces 2v1 and 5v5 are truly a band apart is not traced. Before PR 9445 the walk certified the hollow `Embedded` at this ε.
 
+## Traced (2026-12-28): the two faces are 0.05 apart, so a valid body is lost
+
+`2v1` is the vessel's own dome, the sphere of radius `0.5 + 1e-9` above its
+circle at height 0.6. `5v5` is the hollow's inner wall, the cylinder of radius
+0.45, up to the inner dome's circle at `0.6 - 1.62e-6`. Their least distance is
+the wall's thickness, 0.05, or `5e4·ε` at ε 1e-6. The hollow is embedded and is
+refused. It is refused in all five poses at gap 1e-9 (the same pair, lower ends
+`1.62e-6` and, off the dyadic grid, `1.54e-6`), and at neither other gap. At ε
+1e-9 every pose and gap is `Embedded`.
+
+**The lower end is a height, not the faces' distance.** `1.62e-6` is how far the
+inner wall's top circle stands below the dome's. Read as boxes over a whole turn,
+the two faces overlap in plan and part in height alone, by that. The bracket
+shows the 0.05 only when its cells beside the two circles are narrow enough round
+the axis for their boxes to part in plan, and until then no halving raises the
+lower end. Two rounds that do not are a stall (`geom_core::descent`'s
+`PATIENCE`), and a stall with the lower end in the band is `BandGap`. By
+reading: the levels were not printed.
+
+**The upper end moved on 2026-12-27**, from `0.4664854095225935` to
+`0.6448601190654789`, the lower end unmoved to the last digit, with PR 9588
+(`3b289eb4f8`; its first parent `b8e0a5103c` passes under the pin, and the merge
+fails it). That PR moves where a face's window starts on a periodic axis, and so
+the stations that the upper end is read at. The body and the verdict are the
+same. Since then the row is red at 1e-6 on main, because the pin names the old
+upper end.
+
 ## Fix
 
-Trace the two faces and their least distance. If they are apart past the band, refine the bracket past the stall (or hand the pair back to the walk as `Open`) so the hollow is embedded again, then lift the pin. If they are a band apart, the refusal is the band's finding and the row's claim is wrong at this gap: re-bless it there.
+The faces are apart past the band, so refine the bracket past the stall (or hand the pair back to the walk as `Open`) so the hollow is embedded again, then lift the pin.
 
 The row is pinned red at 1e-6 (`test_utils::pinned_red::row`) on this item.
 
-Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --ignore-default-filter -E 'test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64)'` (passes under the pin; remove the pin to see the refusal).
+Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --ignore-default-filter -E 'test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64)'` (red since PR 9588, its message showing the refusal; it passed under the pin until then).
