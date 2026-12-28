@@ -1,28 +1,29 @@
 ---
 id: a-cut-by-a-tool-of-two-solids-that-touch-short-of-the-target-parts-over-a-box
 kind: issue
-title: A cut's tool is joined only where its solids' boxes meet in the target, so main certifies a box over members whose cells have other names, and a cut's names move as the target does
+title: A cut's tool is joined only where its solids' boxes meet in the target, so the names of a cut move as the target does, and a box parts where no member differs
 status: closed
 opened: 2026-12-27
-priority: P0
+priority: P1
 cost: M
 closed: 2026-12-27
 ---
 
-**A box certifies over members that name their cells otherwise** (main c5a3ad92638). A bar over `x` in [0, 3], `y` in [0, 1],
-`z` in [0, 1], and a prism (2, 3), (2.6, 0), (4, 0), (4, 3) over `z` in [0.25, 1] overlap, and are assembled. They are cut
-from a block over `x` in [-1, 2.0001], `y` in [-0.5, 0.5], `z` in [-0.5, 1.5], which moves along `x` by `s`. The block is
-0.4 clear of the prism, and its box meets the prism's at `s = 0` and not past `s = -1e-4`. Over `s = 0 ± 1e-3` the drive
-certifies one leaf. At `s = -1e-3`, 9 of the cut's 51 names are not the nominal's, and the names stand in another order.
-The same at ± 1e-4 and ± 1e-2 with the block's end 1e-5 and 1e-3 past.
+**A cut's names move with its target, with no box at all** (main f17056fb340). A bar over `x` in [0, 3], `y` in [0, 1], `z` in
+[0, 1], and a prism (2, 3), (2.6, 0), (4, 0), (4, 3) over `z` in [0.25, 1] overlap, and are assembled. They are cut from a
+block over `x` in [-1, 2.0001], `y` in [-0.5, 0.5], `z` in [-0.5, 1.5]. The block is 0.4 clear of the prism, and its box meets
+the prism's. A block that ends at `x = 1.999` meets neither, and 2 of the cut's 51 names are others, and so is their order.
+With the prism over `z` in [0, 1], 4 are. No decision of the cut turns, and a document's references hang on the names.
 
-**The same with no box.** A document whose target grows by a tenth of a millimetre towards a far overlap has other names on
-the faces of its cut, which its references hang on. No decision of the cut turns.
+**Before PR 11914 it was worse** (main c5a3ad92638). 9 of the 51 names moved, and over the block's end at 2.0001 ± 1e-3 the
+drive certified one leaf over members with the other names. PR 11914 names a merged face only for the solids that its region
+meets. Since then none of 120 documents of this kind certifies over a member with other names, and this one does not
+certify (`a-region-of-a-cut-is-left-open-over-a-box-by-two-edges-of-one-plane`). None of that shows that no such
+document is left.
 
 **Why.** `tool_parts` (`crates/topo/src/boolean/nary.rs`) joined two overlapping solids of the tool only where their boxes
 met in the target's. Joined, a side that the two share is one face of both (`Merged`). Apart, it is the one's that the
-target reaches. Of 12 poses with the overlap out of reach, all have the same material by both roads. The names differ in the
-5 whose solids share a flush side.
+target reaches. 12 poses with the overlap out of reach have the same material by both roads.
 
 **The parting, which was found first**, driving poses for `tool_parts` (`crates/topo/src/boolean/nary.rs`), the twin of what
 `two-solids-reach-for-each-other-is-parted-where-the-line-they-touch-on-moves` closed.

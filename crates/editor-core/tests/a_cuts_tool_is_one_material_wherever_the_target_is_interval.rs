@@ -132,8 +132,8 @@ fn names((r, cut): &(Recorder, RecipeNodeId)) -> Vec<String> {
     names
 }
 
-/// Red where the two are joined only where the target's box meets them, but for
-/// the first, which no side of the bar is flush with.
+/// Red where the two are joined only where the target's box meets them, for a prism
+/// that is flush with two of the bar's sides or more.
 #[test]
 fn a_cut_is_named_alike_however_near_its_tools_overlap_the_target_ends() {
     let target = block((-1.0, 2.0), (-0.5, 0.5), (-0.5, 1.5));
@@ -210,11 +210,11 @@ fn certifies_as_its_members(target: &Prism, tool: &[Prism], moves: (bool, bool),
 /// **A box over which the target's box passes the overlap stands for each of its
 /// members**, though no decision of the cut turns there. Red where the tool's two
 /// are joined only where the target's box meets them: the box certifies, and its
-/// members short of there leave another record and other names.
+/// members short of there leave another record.
 #[test]
 fn a_box_over_which_the_target_nears_the_overlap_has_its_members_record() {
     let target = block((-1.0, 2.0 + 1e-4), (-0.5, 0.5), (-0.5, 1.5));
-    let [_, _, (_, flush), _] = across();
+    let [_, (_, flush), ..] = across();
     certifies_as_its_members(&target, &[bar(), flush], (true, false), 1e-3);
 }
 
