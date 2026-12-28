@@ -67,3 +67,7 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   2404fc19ae2, base `main` 17b15543f9c. Protocol 1a8bbd36424.
   Concurrent pair: R1 on the host session, R2 on the orchestrator's
   machine.
+- **12081** (H, byte 159, **OF**): drawn 2026-12-28 23:17Z, frozen head
+  3b9b3c088f9, base `main` 81670a8232d. Protocol 1a8bbd36424.
+  Pair on one frozen head: R1 on the host session, R2 on the orchestrator's
+  machine as soon as a place there is free.
