@@ -9307,6 +9307,7 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
             b,
             shared: SharedCell::Edge(_),
             arm: CertificateArm::Departure,
+            spent: Some(0),
         }) = no_depth.verdict
         else {
             panic!("no depth refuses a touching pair: {:?}", no_depth.verdict)
