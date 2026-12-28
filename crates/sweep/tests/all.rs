@@ -1416,6 +1416,8 @@ mod m9_3_wall_door;
 mod a_boolean_of_overlapping_drums;
 #[path = "a_boolean_on_a_pole_touching_octant.rs"]
 mod a_boolean_on_a_pole_touching_octant;
+#[path = "a_boolean_where_a_face_touches_itself.rs"]
+mod a_boolean_where_a_face_touches_itself;
 #[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]
 mod a_ringed_wall_divided_by_a_carried_chord;
 #[path = "extent_scan_off_face_tangency.rs"]
@@ -2035,6 +2037,8 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
+#[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
+mod two_like_rods_record_over_a_box_as_their_members_do;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 

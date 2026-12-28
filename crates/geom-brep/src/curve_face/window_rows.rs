@@ -498,7 +498,8 @@ fn a_walk_with_a_window_skips_its_parity_check() {
 /// carries a rounding bound of `1e-6`, so each root's slack is about
 /// `1.2e-6` rad, past the zero band. Each root's window holds it and is
 /// a few slacks wide, far inside its piece (`π/8`). Red where the slack
-/// window is widened to the piece or the span.
+/// window is widened to the piece or the span, and where a slack, which is
+/// measured at a root and encloses none, is taken for a bracket.
 #[test]
 fn a_refused_root_slack_is_a_window_over_the_slack() {
     let eps = 1e-9;
@@ -539,6 +540,10 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
             hi - lo < 1e-5,
             "the window {:?} is the slack's, not the piece's",
             (lo, hi)
+        );
+        assert!(
+            refused.clone().left().bracketed().is_err(),
+            "the slack about {want} is no bracket"
         );
     }
 }
