@@ -1262,7 +1262,7 @@ impl<T: Decide> Tie<T> {
                 let _ = std::fs::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(line.as_bytes()));
             }
             let how = probe_sine(self.dir, self.reach.lever().length(), bend, self.face.reference.vec());
-            if matches!(down, Ok(Descent::Leaves(_))) && how != "crossing" {
+            if matches!(down, Ok(Descent::Leaves(_))) && how == "crossing" {
                 eprintln!("ORDERDOWN {}:{}|{how}|{face}|{own}|{}|{got}|{}", at.file().rsplit('/').next().unwrap_or(""), at.line(), match self.by { TiedBy::Band => "band", TiedBy::Slack(_) => "slack", TiedBy::Charge => "charge" }, core::any::type_name::<T>());
                 return Err(self.charge_refusal());
             }
