@@ -46,6 +46,9 @@ On main 405b44efc9d, ε 1e-9.
   `CAD_FUZZ_SEED=0xe513d102c7bc1d51`: 1 wrong in 192,040 readings, a strip
   3.0e-8 by 4.58e-3 left out.
 
+The two hand-made findings are the same on main before PR 9588 (b8e0a5103c5): that
+PR gave the reading its name and did not bring the fault in.
+
 ## How far it reaches
 
 The part lost, or put on the wrong side, lies inside the enclosure of one line.

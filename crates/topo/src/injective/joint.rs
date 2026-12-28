@@ -190,6 +190,23 @@ impl Behind {
 /// and that is all it says: the face may be on either side of the line there, which
 /// only [`Behind`] tells. So such a side names nothing that the pair shares, and no
 /// other side is run on to it.
+///
+/// **Why its side is read as no zero.** A presentation says two things of the face:
+/// the rectangle that holds it, which is true here, and its zero, where the separator
+/// vanishes with the face on one side of it. That second one is what is not known
+/// here. A side gets into a zero in one of two ways, by an edge of its line that the
+/// pair shares ([`super::zero_of`]'s side and corner, [`super::partial_zero`]), or by a
+/// shared vertex that such an edge ends at (the point where two clips meet, the side
+/// through a lone vertex, and the rectangle's corner, whose two lines are the vertex's
+/// own). [`super::present_chart`] takes this ground for a line only where none of its
+/// edges is shared and none ends at a shared vertex, so neither way is open. A
+/// collapsed side on the same side of the rectangle is no third way: its zero is the
+/// chart's own end, which has nothing behind it ([`Behind::end_of_chart`]).
+///
+/// The rows are `a_cell_inside_two_facing_lines_is_presented_whole`, which shares each
+/// edge and each vertex in turn, and for the edge
+/// `a_face_through_an_arm_inside_a_lines_enclosure_is_not_parted_from_it`, a pair that
+/// crosses and would be certified.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct CutsNothing {
     side: Side,

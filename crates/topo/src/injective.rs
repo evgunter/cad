@@ -10084,7 +10084,8 @@ fn present_chart<'a>(
         }
         c.behind = behind(c.side, c.at);
         // Without that proof the line may still bound the rectangle where it cuts
-        // nothing off the cell ([`CutsNothing`]), and nothing the pair shares is on it.
+        // nothing off the cell ([`CutsNothing`]), and nothing the pair shares is on it,
+        // since its side would then be read as a zero.
         let shared = c.edges.iter().any(|&ei| {
             let ends = b.edges.get(ei).map(|e| e.ends);
             near_edges.contains(&ei)
