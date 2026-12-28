@@ -33936,6 +33936,26 @@ mod presentation_rows {
         }
     }
 
+    /// **A line with no value inside a cell is a side of it whatever faces it**
+    /// ([`Behind`]): a rectangle a tenth high, its low side enclosed `-0.2..0` and its
+    /// high one `-0.1..0.3`, in the cell above `0`. The high side can't be told to lie
+    /// past the low one, but nothing of the cell is below the low one either way, so
+    /// the cell is presented with that edge shared. Red if such a line is asked for
+    /// what faces it.
+    #[test]
+    fn a_line_with_no_value_inside_a_cell_is_a_side_of_it_whatever_faces_it() {
+        let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 0.1), (0.0, 0.1)]);
+        for (e, low, high) in [(0, -0.2, 0.0), (2, -0.1, 0.3)] {
+            b.edges[e].uses[0].iso.as_mut().unwrap().at = Interval::from_bounds(low, high);
+        }
+        b.extent = Some([(0.0, 1.0), (-0.2, 0.3)]);
+        let cell = ((0.25, 0.75), (0.0, 0.2));
+        let got =
+            |near: &[usize]| presented_near(&cylinder(), &b, &[0, 2], (near, &[]), cell, read);
+        assert_eq!(got(&[0]), Read::Of((0.25, 0.75), (-0.2, 0.3)));
+        assert_eq!(got(&[2]), Read::Local, "the high one has values inside it");
+    }
+
     /// **A line facing another is asked at every copy of it** ([`beyond`]): a
     /// face all round a cylinder but for a slot, its low side `u = 3` enclosed
     /// to `3.4` and its high one `u = 3.12`. The cell about `u = 0` lists the
