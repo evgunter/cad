@@ -172,7 +172,8 @@ pub use conic_pairs::{
     PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, PlaneSpheroidPose, SphereSpherePose,
 };
 pub use cylinders::{
-    CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement, Silhouette,
+    CcDecision, CcNode, CcStance, CylinderCylinderPose, NodePlane, NodePlanes, RegionPlacement,
+    Silhouette,
 };
 pub use door_value::{DoorForm, DoorPose};
 pub use elliptic_marched::EllipticMarchedPose;

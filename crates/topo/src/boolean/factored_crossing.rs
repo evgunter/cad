@@ -13,7 +13,7 @@
 //! `geom_brep::curve_face::cross` against the plane, landing on the
 //! ellipse that plane carries; and it lies on the partner wall where it
 //! lies in a plane (C5): decided on the partner, as the conic's farthest
-//! offset from the plane times the plane's lever `2|â₁×n̂|`
+//! offset from the plane times the plane's lever, `2|â₁×n̂|` for round walls
 //! (`FactoredCrossingRead::InBisector`), and answered as the curved lane's
 //! lying-on. Where the read cannot decide it refuses typed and never
 //! hands the span back to the quadric door. Near a node, where the walls are tangent, the
@@ -27,6 +27,13 @@
 //! value lists for the node, and tags the contact with the node
 //! ([`node::NodeTag`]), which the node pass claims. In band it
 //! escalates; definitely apart they are two crossings.
+//!
+//! **With an elliptic wall among the two** the residual factors alike, by two
+//! planes that bisect nothing (`geom_brep::CylinderCylinderPose::node_planes`):
+//! the walls then are of one width along the axes' common perpendicular. A
+//! plane may be square to an axis, so its lever and its reference direction
+//! are the value's own ([`geom_brep::NodePlane`]), and never read off the axis
+//! here.
 
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 
@@ -36,7 +43,6 @@ use crate::boolean::refusal_routes::AskedReading;
 use crate::boolean::{BooleanDecision, BooleanError, Coincide, Operand, node};
 use crate::entity::{Edge, EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
-use geom_core::Vec3;
 
 geom_core::decisions! {
     /// What a crossing read through bisector planes is decided on.
@@ -148,9 +154,6 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     };
     let read = |which| edge_face_read(x, x_is, edge, face, declared, which);
     let end_read = Some(read(Coincide::VertexOnCurvedFace));
-    // The edge's own wall's axis: the planes' reference direction and the
-    // lever's datum.
-    let axis = wall_axis(x, wall)?;
     // A window of a plane's answer, as the planar lane reads one
     // ([`super::plane_refused`]): a rung in band is the edge's coincidence
     // with the curved face, a root the placement cannot place or order its
@@ -179,7 +182,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     }) = plane_reads(
         (carrier, (t0, t1)),
         [pu, pv],
-        (planes, axis),
+        (planes, x_is),
         (end_read, &refused),
         band,
     )?
@@ -191,7 +194,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             (x, x_is, edge_key, edge, carrier),
             [(u, pu), (v, pv)],
             (y, face),
-            (planes[i], axis),
+            planes[i],
             (&|which| read(which), &frontier),
             contacts,
             band,
@@ -265,20 +268,24 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             continue;
         };
         // The end on the partner wall: its distance from the plane times
-        // the plane's lever, `2|â₁×n̂|`, the partner's distance per metre
-        // off the plane, as a conic lying in it is read. The lever is at
-        // most 2, so an end on the plane is on the partner or in its gap.
+        // the plane's lever, the partner's distance per metre
+        // off the plane, as a conic lying in it is read. Round walls' lever
+        // is at most 2, so an end on the plane is on the partner or in its
+        // gap; an elliptic wall's is past it by up to the ratio of the
+        // semi-axes, and an end that reads definitely off the partner there
+        // has no reading here.
         let on = {
-            let (centre, normal) = planes[i];
+            let plane = planes[i];
             geom_core::k_stats::decide_reported(
                 FactoredCrossingRead::EndOnPartner,
-                Margin::of(
-                    (pw - centre).dot(normal) * axis.cross(normal).norm() * T::from_f64(2.0),
-                ),
+                Margin::of((pw - plane.origin).dot(plane.normal) * plane.lever[x_is.index()]),
                 band,
             )
             .map_err(|undecided| BooleanError::with_read(undecided, end_read))?
         };
+        if on.sign != Sign::Zero {
+            return Err(frontier());
+        }
         // An end on both planes is an operand vertex at a node: recorded
         // as the endpoint posture records an end, and tagged, where this
         // face holds it ([`node_landing`]).
@@ -367,9 +374,8 @@ struct PlaneReads<T> {
 ///
 /// `read` is what the caller read of the declaration, for an end's plane
 /// distance in band; `refused` raises a window of a plane's answer; and
-/// `axis` is an axis of the pair, the planes'
-/// reference direction (no bisector plane holds an axis's normal, so the
-/// two are never parallel: `|â₁·n̂| = |â₁ ∓ â₂|/2 < 1`).
+/// `lies_on` is the operand whose wall the edge lies on, by which each plane
+/// has its reference direction, never its normal's (`NodePlane::along`).
 ///
 /// # Errors
 ///
@@ -384,7 +390,7 @@ struct PlaneReads<T> {
 fn plane_reads<T: geom_brep::ScalarLanes>(
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     [pu, pv]: [Point3<T>; 2],
-    (planes, axis): ([node::Bisector<T>; 2], Vec3<T>),
+    (planes, lies_on): ([node::Bisector<T>; 2], Operand),
     (read, refused): (
         Option<crate::boolean::DeclarationRead>,
         &dyn Fn(geom_brep::curve_face::CrossWhy) -> Option<BooleanError>,
@@ -404,18 +410,21 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
     let mut roots: [Vec<T>; 2] = [Vec::new(), Vec::new()];
     let mut lies = None;
-    for (i, (centre, normal)) in planes.into_iter().enumerate() {
-        // The normal is the bisector's unit normal, held, and the seam
-        // the wall axis less its part along it, square to the normal by
-        // construction ([`geom_core::RigidMotion::squared_about_stated`]):
-        // the axes meet at an angle, so the axis stands off each bisector
-        // normal by `|â₁×n̂|`, `cos(θ/2)` or `sin(θ/2)`, and the reference
-        // is no zero vector. Nothing is decided here.
+    for (i, at) in planes.into_iter().enumerate() {
+        let along = at.along[lies_on.index()];
+        // The normal is the plane's unit normal, held, and the seam
+        // the direction the value gives with it less its part along it, square
+        // to the normal by
+        // construction ([`geom_core::RigidMotion::squared_about_stated`]).
+        // It is no zero vector: round walls' axis stands off each bisector
+        // normal by `|â₁×n̂|`, `cos(θ/2)` or `sin(θ/2)`, as the axes meet at
+        // an angle, and the way to a node lies in the plane. Nothing is
+        // decided here.
         let plane = geom::Surface::Plane {
             frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                centre,
-                geom_core::UnitVec3::along(normal),
-                axis - normal * axis.dot(normal),
+                at.origin,
+                geom_core::UnitVec3::along(at.normal),
+                along - at.normal * along.dot(at.normal),
             )),
         };
         let answer = geom_brep::curve_face::cross(&span, &plane, band);
@@ -519,13 +528,13 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
 /// the caller read of the declaration.
 fn plane_side<T: Decide>(
     p: Point3<T>,
-    (centre, normal): node::Bisector<T>,
+    plane: node::Bisector<T>,
     read: Option<crate::boolean::DeclarationRead>,
     band: Band,
 ) -> Result<geom_core::Decided, BooleanError> {
     geom_core::k_stats::decide_reported(
         FactoredCrossingRead::PlaneSide,
-        Margin::of((p - centre).dot(normal)),
+        Margin::of((p - plane.origin).dot(plane.normal)),
         band,
     )
     .map_err(|undecided| BooleanError::with_read(undecided, read))
@@ -555,7 +564,7 @@ pub(super) fn passes<T: geom_brep::ScalarLanes>(
     (y, y_is, wall): (&Body<T>, Operand, FaceKey),
     edge: crate::entity::EdgeKey,
     p: Point3<T>,
-    (planes, face_axis): ([node::Bisector<T>; 2], Vec3<T>),
+    planes: [node::Bisector<T>; 2],
     band: Band,
 ) -> Result<Option<Pass>, BooleanError> {
     let curve = super::certified(y.edge(edge).ok_or(BooleanError::ClassificationInvariant {
@@ -575,7 +584,7 @@ pub(super) fn passes<T: geom_brep::ScalarLanes>(
     let Some(reads) = plane_reads(
         (carrier, curve.params()),
         [pu, pv],
-        (planes, face_axis),
+        (planes, y_is),
         // The node's landing takes no declaration.
         (None, &refused),
         band,
@@ -646,7 +655,6 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Landing, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment};
-    let face_axis = wall_axis(y, face)?;
     let interior = || {
         let at = crate::contain::interior_placement_on_carrier(
             y,
@@ -665,7 +673,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     };
     match landing(y, face, p, band) {
         Ok(Landing::At(FaceContainment::OnEdge(edge), on)) => {
-            match passes((y, y_is, wall), edge, p, (planes, face_axis), band)? {
+            match passes((y, y_is, wall), edge, p, planes, band)? {
                 Some(Pass::Clear) => interior(),
                 Some(Pass::Through | Pass::End) | None => {
                     Ok(Landing::At(FaceContainment::OnEdge(edge), on))
@@ -704,7 +712,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
                 // question-mark: not-a-search — the pass leaves at the first edge through the node,
                 // but an edge in band there refuses the Boolean in its own sweep whichever is read
                 // first: a premise of every later reading.
-                match passes((y, y_is, wall), edge, p, (planes, face_axis), band)? {
+                match passes((y, y_is, wall), edge, p, planes, band)? {
                     Some(Pass::Through) => {
                         return Ok(Landing::At(FaceContainment::OnEdge(edge), None));
                     }
@@ -723,24 +731,6 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
-/// The axis direction of `wall`, a cylinder face of `body`: a pair's
-/// planes' reference direction, and the lever's datum.
-///
-/// # Errors
-///
-/// [`BooleanError::ClassificationInvariant`] for a face with no axis.
-fn wall_axis<T: Decide>(body: &Body<T>, wall: FaceKey) -> Result<Vec3<T>, BooleanError> {
-    Ok(body
-        .proven_face(wall)
-        .expect_described()
-        .axis_line()
-        .ok_or(BooleanError::ClassificationInvariant {
-            what: "a wall of an equal cylinder pair has no axis",
-        })?
-        .dir
-        .get())
-}
-
 /// **A conic of `x` that the bisector plane `(centre, n̂)`'s pose reads lying
 /// in it, against the partner wall `face`** ([`factored_crossing`]; C5).
 ///
@@ -756,7 +746,8 @@ fn wall_axis<T: Decide>(body: &Body<T>, wall: FaceKey) -> Result<Vec3<T>, Boolea
 /// factor is at most `ρ · |â₁ ± â₂| / |â₁·n̂|` (`ρ` the walls' radius),
 /// its length along the conic's semi-axis `ρ / |â₁·n̂|` in the plane; and
 /// the partner's residual over its gradient `2ρ`, the distance off it, is
-/// at most `h · |â₁ ± â₂| = 2h|â₁×n̂|`, to first order. In the zero band
+/// at most `h · |â₁ ± â₂| = 2h|â₁×n̂|`, to first order. With an elliptic wall
+/// the lever is the value's own bound (`geom_brep::NodePlane::lever`). In the zero band
 /// the conic lies on the partner wall, and is answered as the curved lane
 /// answers an arc lying on a face's carrier ([`super::lying_on`]), its
 /// parents decided distinct
@@ -777,7 +768,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge, carrier): (&Body<T>, Operand, EdgeKey, &Edge, &geom::Curve3<T>),
     [(u, pu), (v, pv)]: [(VertexKey, Point3<T>); 2],
     (y, face): (&mut Body<T>, FaceKey),
-    ((centre, normal), axis): (node::Bisector<T>, Vec3<T>),
+    plane: node::Bisector<T>,
     (read, frontier): (
         &dyn Fn(Coincide) -> crate::boolean::DeclarationRead,
         &impl Fn() -> BooleanError,
@@ -791,10 +782,10 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         .ok_or(BooleanError::ClassificationInvariant {
             what: "a carrier lying in a bisector plane is not a conic",
         })?;
-    let (cp, sp) = conic.along(normal);
+    let (cp, sp) = conic.along(plane.normal);
     let r = (cp.powi(2) + sp.powi(2)).sqrt();
-    let far = r + (r - conic.belly_along(centre, normal));
-    let lever = axis.cross(normal).norm() * T::from_f64(2.0);
+    let far = r + (r - conic.belly_along(plane.origin, plane.normal));
+    let lever = plane.lever[x_is.index()];
     match geom_core::k_stats::decide_reported(
         FactoredCrossingRead::InBisector,
         Margin::of(far * lever),

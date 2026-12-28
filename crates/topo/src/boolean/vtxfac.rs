@@ -3167,7 +3167,7 @@ fn read_site<T: Decide + crate::props::AtRestPolicy>(
         Operand::A => lead.0,
         Operand::B => lead.1,
     };
-    let arm = geom_brep::uniform_curvature_arm(body.proven_face(wall).expect_described());
+    let arm = geom_brep::curvature_lever_arm(body.proven_face(wall).expect_described(), node.point);
     let [l0, l1] = node.lines;
     // Levered here and not through `bound_side`, whose reach is a
     // bound's against a plane it may bend off: these two reads are of

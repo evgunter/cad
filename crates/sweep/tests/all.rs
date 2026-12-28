@@ -2051,6 +2051,8 @@ mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 mod two_like_rods_record_over_a_box_as_their_members_do;
 #[path = "two_walls_leaned_one_way_combine.rs"]
 mod two_walls_leaned_one_way_combine;
+#[path = "walls_as_wide_as_each_other_cross_at_two_nodes.rs"]
+mod walls_as_wide_as_each_other_cross_at_two_nodes;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 

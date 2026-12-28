@@ -549,14 +549,12 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
     let o = pivot.o;
     let (centre, [semi_a, semi_b]) = oblique_section(&frame, (a, b), n, (o, pivot.gap_signed));
     let two = T::from_f64(2.0);
-    let (aa, bb) = (semi_a.norm_squared(), semi_b.norm_squared());
-    let (apart, skew) = (aa - bb, two * semi_a.dot(semi_b));
-    // The section's semi-axes `x ≥ y` by their sum and their difference,
-    // `(x ± y)² = |A|² + |B|² ± 2|A × B|`, the difference off
-    // `x² − y² = √((|A|² − |B|²)² + (2A·B)²)`: neither asks a direction,
-    // which a round section has none of.
-    let sum = (aa + bb + two * semi_a.cross(semi_b).norm()).sqrt();
-    let difference = (apart.powi(2) + skew.powi(2)).sqrt() / sum;
+    let PrincipalAxes {
+        apart,
+        skew,
+        sum,
+        difference,
+    } = PrincipalAxes::of([semi_a, semi_b]);
     let round = closed_form_shown(
         SectionPoseRead::PlaneEllipticRound,
         Margin::of(difference),
@@ -572,10 +570,7 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
             margin,
         )),
         None => {
-            // `|θ| ≤ π/4`: the principal pair nearest the wall's own.
-            // copysign-mint: asked — the lesser of the two turns to the principal pair
-            // atan2: turn — twice the first principal direction's angle from `semi_a`
-            let theta = (skew * apart.unit_sign()).atan2(apart.abs()) / two;
+            let theta = principal_turn(apart, skew);
             let (sin, cos) = theta.sin_cos();
             // The longer semi-axis off the sum and the difference, and the
             // other off the section's area, `ab/|c|` of a turn: at a plane
@@ -623,6 +618,105 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
         }
     };
     Ok((section, None))
+}
+
+/// **How far a conjugate pair `(A, B)` is from its conic's principal axes**.
+struct PrincipalAxes<T> {
+    /// `|A|² − |B|²`.
+    apart: T,
+    /// `2A·B`.
+    skew: T,
+    /// The semi-axes' sum.
+    sum: T,
+    /// Their difference, not negative.
+    difference: T,
+}
+
+impl<T: Real> PrincipalAxes<T> {
+    /// The semi-axes `x ≥ y` by their sum and their difference,
+    /// `(x ± y)² = |A|² + |B|² ± 2|A × B|`, the difference off
+    /// `x² − y² = √((|A|² − |B|²)² + (2A·B)²)`: neither asks a direction,
+    /// which a round section has none of.
+    fn of([a, b]: [Vec3<T>; 2]) -> Self {
+        let two = T::from_f64(2.0);
+        let (aa, bb) = (a.norm_squared(), b.norm_squared());
+        let (apart, skew) = (aa - bb, two * a.dot(b));
+        let sum = (aa + bb + two * a.cross(b).norm()).sqrt();
+        Self {
+            apart,
+            skew,
+            sum,
+            difference: (apart.powi(2) + skew.powi(2)).sqrt() / sum,
+        }
+    }
+}
+
+/// **The turn `θ` to the principal pair `A·cos θ + B·sin θ` and
+/// `B·cos θ − A·sin θ`**, `|θ| ≤ π/4`: the pair nearest `(A, B)` itself.
+fn principal_turn<T: Real>(apart: T, skew: T) -> T {
+    // copysign-mint: asked — the lesser of the two turns to the principal pair
+    // atan2: turn — twice the first principal direction's angle from `A`
+    (skew * apart.unit_sign()).atan2(apart.abs()) / T::from_f64(2.0)
+}
+
+/// **The conic `centre + A·cos t + B·sin t` of a conjugate pair**, its
+/// parameter that `t`: an ellipse held at its point `centre + A`, or, where
+/// `SectionPoseRead::PlaneEllipticRound` reads its semi-axes equal, the circle of
+/// their mean radius with its reference along `A`. Wound about `A × B`, which
+/// the caller has decided is no zero vector.
+///
+/// # Errors
+///
+/// [`SectionError`]: the shape's row in band, or a carrier that refuses.
+pub(crate) fn conjugate_conic<T: Decide>(
+    centre: Point3<T>,
+    [a, b]: [Vec3<T>; 2],
+    band: Band,
+) -> Result<Curve3<T>, SectionError> {
+    let two = T::from_f64(2.0);
+    let across = a.cross(b);
+    let PrincipalAxes {
+        apart,
+        skew,
+        sum,
+        difference,
+    } = PrincipalAxes::of([a, b]);
+    if let Some(margin) = closed_form_shown(
+        SectionPoseRead::PlaneEllipticRound,
+        Margin::of(difference),
+        band,
+    )
+    .map_err(SectionError::undecided)?
+    {
+        let circle = geom::Circle::new(
+            section_frame(centre, across.normalize(), a),
+            section_size(sum / two, "nearly round section's radius")?,
+        );
+        return Ok(geom_core::scalar_map::resting_on(
+            &Curve3::Circle(circle),
+            margin,
+        ));
+    }
+    let (sin, cos) = principal_turn(apart, skew).sin_cos();
+    let long = (sum + difference) / two;
+    let short = across.norm() / long;
+    let nearer_long = T::zero() - apart;
+    Ok(Curve3::ellipse_anchored_at(
+        centre + a,
+        across,
+        a * cos + b * sin,
+        (
+            section_size(
+                nearer_long.select_le_zero(long, short),
+                "elliptic section's first semi-axis",
+            )?,
+            section_size(
+                nearer_long.select_le_zero(short, long),
+                "elliptic section's second semi-axis",
+            )?,
+        ),
+        (cos, T::zero() - sin),
+    )?)
 }
 
 /// The frame about `n` at `centre` with its reference along `along`.
