@@ -4313,7 +4313,15 @@ where
                         self.locals.presented(!self.one_list, task.j),
                     ];
                     let kept = [&*kept[0], &*kept[1]];
-                    let read = if same {
+                    // Two flat faces are asked whole first, once: what parts
+                    // them so is of the faces, and no cell of theirs says more
+                    // ([`injective::flat_walls_part`]).
+                    let whole = (!same && pair.depth == 0)
+                        .then(|| injective::flat_walls_part(&px, &py, sh, band))
+                        .flatten();
+                    let read = if let Some(whole) = whole {
+                        whole
+                    } else if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
                         // A routed pair is asked on the strip first, the
@@ -11508,23 +11516,28 @@ mod wiring_rows {
 
     /// **A list of windows and a copy of it each keep their own cells**
     /// ([`super::Bound::one_list`]), as a door asks a body against itself
-    /// (`editor-core`'s copies the list): a tongue over a plate asked both ways
-    /// answers alike, cell for cell, and the copy's windows are given back
-    /// what they presented. Red where the two sides are taken for one list
+    /// (`editor-core`'s copies the list): three faces of the revolved notch asked
+    /// both ways answer alike, cell for cell, and the copy's windows are given
+    /// back what they presented. Red where the two sides are taken for one list
     /// because they are one body: a store is then asked of the other list's
-    /// windows, which it says ([`crate::injective::kept::KeptCells`]).
+    /// windows, which it says ([`crate::injective::kept::KeptCells`]). Each two of
+    /// the three meet, so the middle one is asked on both sides; of two faces
+    /// alone each is asked on one, and no store meets the other list.
     #[test]
     #[allow(clippy::expect_used)]
     fn a_list_and_its_copy_each_keep_their_own_presentations() {
         use super::ClearanceLaneOf as _;
         use crate::injective::kept::rows::taken_by;
+        use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
         let tol = geom_core::Tol::witness();
-        let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+        let built = the_revolved_notch(clear(), POSES[0]);
         let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
         let lane = ClearanceLane::<f64>::certified();
         let side = super::Side {
             body: of.body(),
-            faces: built.body.faces().map(|(k, _)| k).collect(),
+            faces: ["S", "stepR", "back"]
+                .map(|name| built.faces[name])
+                .to_vec(),
         };
         let windows = lane.windows(&side, super::Which::First);
         let windows = lane.reading(windows.expect("each face has its window"), &of);

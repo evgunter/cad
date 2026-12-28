@@ -90,8 +90,8 @@
 //! weights at every degree, so no degree is refused for its binomials:
 //! what a high degree costs is width, and a bound too wide fails the
 //! `≤ ε` it is read against. For the SSI fit degrees actually in use
-//! (`SSI_FIT_DEGREE` = 3 for carrier and pcurve) a bicubic×bicubic wall
-//! lands at degree 21. Work scales as
+//! (`SSI_FIT_DEGREE` = 5 for carrier and pcurve) a bicubic wall lands at
+//! degree 35. Work scales as
 //! `spans × cells-touched × (m_u+1)(m_v+1)` products of rows of length
 //! `O(q·(m_u+m_v))`.
 //!
