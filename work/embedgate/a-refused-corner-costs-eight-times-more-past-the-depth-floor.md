@@ -88,6 +88,8 @@ The two bodies of this row, `f64`, seconds of the question alone:
 | 1e-6 | 9 ε over | 6,431 | 6,431 | 0 | 4.6 |
 | all three | 11 ε over | 17 | 17 | 0 | 0.01 to 0.04 |
 
+The 17 are 0 since PR 10464, which asks two flat faces as wholes first; the refused body's counts stand with it.
+
 So the refused body costs 2.4 times its 101 splits at 0, not eight times, and the rest is the 128 on purpose. Both tests take 0.25 and 0.27 s alone, at the slow list's bar of 0.25, so they stay on it.
 
 **Where the floor is not reached the order changes nothing.** At 1e-6 the time is all above the floor: `a-corner-refused-in-the-band-at-1e-6-is-searched-above-the-depth-floor-for-seconds`.

@@ -688,7 +688,8 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
 /// depth floor. The corner a band short is refused by one pair of cells, 101
 /// splits above the floor at `1e-9`, and the rest is what that refusal takes
 /// past it: red where the walk cuts the other pairs as fine first
-/// (`clearance`'s `FINE_BY_LEVEL`), at a thousand and more.
+/// (`clearance`'s `FINE_BY_LEVEL`), at a thousand and more. The corner a band
+/// past parts the two faces whole, before a cell is cut.
 #[test]
 fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
     let ((t, y0), xt) = (CORNER[1], CORNER_XT[1]);
@@ -698,7 +699,7 @@ fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
         got.receipt.splits
     });
     let eps = tol().eps();
-    for (at, want) in [(1e-9, [241, 17]), (test_utils::least_eps(), [239, 17])] {
+    for (at, want) in [(1e-9, [241, 0]), (test_utils::least_eps(), [239, 0])] {
         if (at / eps - 1.0).abs() < 1e-9 {
             assert_eq!(splits, want, "{SCALAR}, ε {eps:e}: the splits");
         }
