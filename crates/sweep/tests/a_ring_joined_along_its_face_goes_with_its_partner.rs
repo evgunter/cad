@@ -10,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::a_join_builds_one_body_in_every_order::{prism, shape, tol};
+use geom_core::Real as _;
 use sweep::test_support::finished;
 use topo::test_support as fixtures;
 use topo::{AtRestBody, BooleanResult, join_segments_in_order};
@@ -235,8 +236,52 @@ fn a_plug_of_arcs_in_a_frames_hole_meets_the_plate_in_every_order() {
                 (topo::BooleanOp::Intersect, section * (top - 1.0)),
             ] {
                 let joined = one_body_in_every_order(op, (&lump, &plate), Some(volume));
-                println!("{plug:?} top {top} {op:?}: {joined} segments");
+                // Flush, the lump meets the plate whole and nothing is joined.
+                let whole = top == 2.0 && op == topo::BooleanOp::Intersect;
+                assert_eq!(joined == 0, whole, "{plug:?} top {top} {op:?}");
             }
+        }
+    }
+}
+
+/// **The same at an enclosure**, of a plug whose every side is an arc: a middle
+/// is read over a box as at a point, in the list's own order and in that turned
+/// back.
+///
+/// Red where an arc's middle is not asked.
+#[test]
+fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
+    use geom_core::Interval;
+    let c = |x: f64| Interval::from_f64(x);
+    let prism = |corners: &[(f64, f64)], bulge: f64, z: (f64, f64)| {
+        let profile = corners.iter();
+        let profile = profile
+            .map(|&(x, y)| (geom_core::Point2::new(c(x), c(y)), c(bulge)))
+            .collect();
+        let body = sweep::test_support::prism_at(profile, c(z.0), c(z.1 - z.0), tol());
+        finished("a prism", body, tol())
+    };
+    let square = |half: f64| [(half, 0.0), (0.0, half), (-half, 0.0), (0.0, -half)];
+    let body = |got: Result<BooleanResult<Interval>, topo::BooleanError>| match got {
+        Ok(BooleanResult::Body(built)) => built.body,
+        other => panic!("{other:?}"),
+    };
+    let frame = body(topo::subtract(
+        &prism(&square(2.0), 0.0, (1.0, 2.0)),
+        &prism(&square(1.5), 0.0, (0.0, 3.0)),
+        tol(),
+    ));
+    let m = 0.75;
+    let plug = prism(&[(m, m), (-m, m), (-m, -m), (m, -m)], 0.1, (1.0, 2.0));
+    let lump = body(topo::union(&frame, &plug, tol()));
+    for (top, n) in [(2.0, 12), (1.5, 16)] {
+        let around = [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+        let plate = prism(&around, 0.0, (0.5, top));
+        for order in [(0..n).collect::<Vec<_>>(), (0..n).rev().collect()] {
+            join_segments_in_order(Some(order));
+            let got = topo::union(&lump, &plate, tol());
+            join_segments_in_order(None);
+            body(got);
         }
     }
 }
