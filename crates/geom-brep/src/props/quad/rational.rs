@@ -4,7 +4,7 @@
 //! along `u` once ([`Strips`]); elsewhere, and where a strip has no answer,
 //! by composite rounds.
 
-use core::cell::OnceCell;
+use geom_core::work::OnceHere;
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, cross, dot};
@@ -461,7 +461,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     let edges_v = knot_aligned_cuts(v0, v1, HULL_BLOCKS_PER_SPAN, knots_v);
     let nbv = edges_v.len() - 1;
     let (cells_u, cells_v) = (span_cells(kv_u, &edges_u)?, span_cells(kv_v, &edges_v)?);
-    let blocks: OnceCell<Result<Vec<(Interval, Interval)>, PropsError>> = OnceCell::new();
+    let blocks: OnceHere<Result<Vec<(Interval, Interval)>, PropsError>> = OnceHere::new();
     let hulls = || {
         blocks
             .get_or_init(|| measure.block_hulls(&cells_u, &cells_v))
