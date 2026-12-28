@@ -132,3 +132,18 @@ common with a box whose face is `x = 0.6`, refuses `CarryRefused { row: Found,
 refusal: Unread }`, and builds for the bar less the box and for the union.
 The same with the face within 0.3 ε of 0.6. It is the common part of this
 row's *Owed* 1, with a plane and a cylinder wall.
+
+## 2026-12-28 — a slab less a plate and a rod that rests on it (SECTARMS)
+
+Everyday operands reach this form: the slab that a plate and a rod against
+its side pass through, less the two. The slab keeps two crescents, one either
+side of the touch line. Plate `(−2..2)² × 0..1`, rod of radius 0.5 about
+`(0, 2.5)`, slab `x −1..1, y 1..3.5, z 0.3..0.6`, level and tilted by 0.1, at
+ε 1e-9:
+
+- slab ∖ (plate + rod) refuses `ToolSeatUnread` on the tool's face–face
+  record;
+- (slab ∖ plate) ∖ rod and (slab ∖ rod) ∖ plate refuse
+  `CarryRefused { row: Found, refusal: Unread }` on the two walls.
+
+Two rods that touch, and a rod between two walls, refuse the same two ways.

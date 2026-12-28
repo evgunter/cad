@@ -66,6 +66,7 @@
 //! |---|---|---|
 //! | `Plane` | `PLANE` | yes, identity |
 //! | `Cylinder` | `CYLINDRICAL_SURFACE` | yes, identity |
+//! | `EllipticCylinder` | `SURFACE_OF_LINEAR_EXTRUSION` of its section `ELLIPSE` along its unit axis | yes, identity |
 //! | `Cone` | `CONICAL_SURFACE` (apex placement, `radius = 0`) | yes as a LOCUS; `v` differs by the fixed factor cos α (STEP's `v` is axial, the kernel's is slant arc length) — invisible without pcurves |
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Spheroid` | `SURFACE_OF_REVOLUTION` of its half meridian, a rational cubic `B_SPLINE_CURVE_WITH_KNOTS` | yes as a LOCUS, to the rounding of the control points and weights; `u` is the kernel's and `v` is the spline's parameter on `[0, 1]`, not the latitude — invisible without pcurves |
@@ -114,11 +115,6 @@
 //! an offset (`Surface::Approx` on an offset's description), which refuses
 //! rather than printing its fit in the place of a surface that the format
 //! has an entity for (`OFFSET_SURFACE` is its own conversation).
-//! A solid of several shells is told apart by their volumes before any is
-//! written, so a cavity walled by a spheroid refuses as
-//! [`StepExportError::ShellUnclassified`]. *Not yet*: a spheroid face has no
-//! measured volume
-//! (`work/ovoid/a-spheroid-face-measures-its-closed-form-volume-and-area.md`).
 //! A DESCRIBED NURBS surface exports natively as
 //! `B_SPLINE_SURFACE_WITH_KNOTS` since M6-3 (the loft walls; the
 //! rational complex instance for weighted nets), and a NURBS carrier

@@ -599,9 +599,10 @@ fn copies(
 /// **From a face of another body a draft runs along that face's normal**,
 /// and the pull's re-pick opens on that and keeps it. Off a floor whose
 /// normal is down the sides close in going down, so they open out going up
-/// from it. A face of another body is declined there, since the slot door
-/// cannot write it; one of the drafted body runs into it. Breaks if the
-/// re-pick turns the pull it opened on.
+/// from it. The pull re-picks onto another body's face or a datum, and runs
+/// along that normal, or onto a face of the drafted body, and runs into it;
+/// the neutral plane re-picks onto the datum too. Breaks if the re-pick
+/// turns the pull it opened on, or refuses one that runs along a normal.
 #[test]
 fn a_draft_from_another_bodys_face_runs_along_its_normal() {
     let tol = Tol::witness();
@@ -616,51 +617,44 @@ fn a_draft_from_another_bodys_face_runs_along_its_normal() {
     let made = session_insert(&mut session, op);
     let volume = body_volume(&mut session, made, tol);
     assert!(near(volume, leaned(-LEAN)), "{volume}");
-    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(
-        &session,
-        &["faces", "plane", "pull"],
-    );
+    let opens = |session: &DocSession| {
+        crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(
+            session,
+            &["faces", "plane", "pull"],
+        );
+    };
+    opens(&session);
+    let space = (session.committed_doc().node_space(made)).expect("the draft's space");
+    let datum = SessionOp::AddDatum { space, seat: None };
+    let datum = session_insert(&mut session, datum);
 
-    let mut tools = re_picking(&mut session, made, OperandSlot::Pull);
     let as_read = |session: &DocSession, tools: &Tools| {
         let tool = tools.repick().expect("open");
         tool.op(session.committed_doc(), session.evaluation()).err()
     };
-    assert_eq!(as_read(&session, &tools), Some(SeatError::AsRead));
-    let said = pick(&session, &mut tools, Selection::Face(foreign_top));
-    assert!(
-        matches!(
-            &said[..],
-            [ToolNotice::Repick(
-                viewer::combine::RepickEvent::NotADraftedFace,
-                _
-            )]
-        ),
-        "{said:?}"
-    );
-    assert_eq!(
-        as_read(&session, &tools),
-        Some(SeatError::AsRead),
-        "it stands"
-    );
-    assert!(pick(&session, &mut tools, Selection::Face(floor.clone())).is_empty());
-    assert_eq!(as_read(&session, &tools), None, "another pull");
-    assert!(pick(&session, &mut tools, Selection::Face(foreign)).is_empty());
-    assert_eq!(
-        as_read(&session, &tools),
-        Some(SeatError::AsRead),
-        "and back"
-    );
-    assert!(pick(&session, &mut tools, Selection::Face(floor)).is_empty());
-    let op = tools
-        .repick()
-        .expect("open")
-        .op(session.committed_doc(), session.evaluation())
-        .expect("another pull");
-    let out = session.perform(op);
-    assert!(out.refusal.is_none(), "{:?}", out.refusal);
-    let volume = body_volume(&mut session, made, tol);
-    assert!(near(volume, leaned(LEAN)), "{volume}");
+    // What is picked, and which way the pull then runs from the floor.
+    for (slot, onto, lean) in [
+        (OperandSlot::Pull, Selection::Face(foreign_top), LEAN),
+        (OperandSlot::Pull, Selection::Face(foreign), -LEAN),
+        (OperandSlot::Pull, Selection::Node(datum), LEAN),
+        (OperandSlot::Neutral, Selection::Node(datum), LEAN),
+        (OperandSlot::Pull, Selection::Face(floor), LEAN),
+    ] {
+        let mut tools = re_picking(&mut session, made, slot);
+        assert_eq!(as_read(&session, &tools), Some(SeatError::AsRead));
+        let said = pick(&session, &mut tools, onto.clone());
+        assert!(said.is_empty(), "{onto:?}: {said:?}");
+        let op = tools
+            .repick()
+            .expect("open")
+            .op(session.committed_doc(), session.evaluation())
+            .unwrap_or_else(|error| panic!("{onto:?} is held: {error:?}"));
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{onto:?}: {:?}", out.refusal);
+        let volume = body_volume(&mut session, made, tol);
+        assert!(near(volume, leaned(lean)), "{onto:?}: {volume}");
+        opens(&session);
+    }
 }
 
 /// **A neutral plane lost to an edit leaves the walls, and the tool says

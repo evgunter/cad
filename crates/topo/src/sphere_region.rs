@@ -207,6 +207,11 @@ geom_core::decisions! {
         SplineOn,
         /// A piece of a spline edge is a point within the band.
         SplineLeaf,
+        /// One edge of a spheroid face is alone near a point, and the point
+        /// is off it to one side (`spheroid_region`).
+        Beside,
+        /// A spheroid face's point has its image clear of every edge's.
+        ImageClear,
     }
 }
 
@@ -254,7 +259,7 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// neither a circle nor a spline — a line, an ellipse or a spiric, none
 /// of which lies on a sphere — or is a gap in the boundary
 /// ([`region::boundary`]). A spline is read on
-/// its certified carrier (a periodic cubic's clamped view over the
+/// its certified carrier (a periodic spline's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed by the curve × face table's ring
 /// composite at the region's scalar ([`region::meetings`]).
@@ -798,7 +803,7 @@ mod tests {
                         matches!(
                             region.contains(at(rim + off, az), band),
                             Err(RegionRefusal::Escalated(diag))
-                                if diag.predicate == Some(geom::CarrierRead::Gap.erased())
+                                if diag.predicate == geom::CarrierRead::Gap.erased()
                         ),
                         "in the band: forward {forward}, azimuth {az}, {off:e} off"
                     );
@@ -1175,7 +1180,7 @@ mod tests {
                     matches!(
                         region.contains(off_meridian(theta, off), band),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
+                            if diag.predicate == geom::CarrierRead::Gap.erased()
                     ),
                     "in band: theta {theta}, {off:e}"
                 );
@@ -1575,7 +1580,7 @@ mod tests {
             .expect("the lower rim is a ring")
             .0;
         let band = Band::linear(tol).unwrap();
-        let mut door = crate::contain::CycleSides::of(&body, zone)
+        let mut door = crate::contain::CycleSides::of(&body, zone, band)
             .unwrap()
             .expect("the zone's region");
         for (pole, z) in [("north", 1.0), ("south", -1.0)] {
@@ -1584,7 +1589,7 @@ mod tests {
                 matches!(
                     &got,
                     Err(crate::contain::ContainError::Escalated { diag, .. })
-                        if diag.predicate == Some(SphereRegionRead::Order.erased())
+                        if diag.predicate == SphereRegionRead::Order.erased()
                             && !diag.margin.is_invalid()
                 ),
                 "the {pole} pole is undecided on the order row: {got:?}"
@@ -1604,7 +1609,7 @@ mod tests {
                         reading: Undecided::Side(SideUnread::Banded(diag)),
                     } if *f == zone
                         && *point == pole
-                        && diag.predicate == Some(SphereRegionRead::Order.erased())
+                        && diag.predicate == SphereRegionRead::Order.erased()
                         && !diag.margin.is_invalid()
                 )),
                 "tier 3 refuses {pole:?} undecided on the order row: {errors:?}"

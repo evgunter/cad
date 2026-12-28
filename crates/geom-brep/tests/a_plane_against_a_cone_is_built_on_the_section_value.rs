@@ -29,10 +29,10 @@ const ALPHA: f64 = 0.5;
 /// origin, placed.
 fn cone(at: Placed) -> Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
-    Surface::Cone {
-        frame: geom::Frame::new(at.point(Point3::origin()), axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(at.point(Point3::origin()), axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    ))
 }
 
 /// The plane through `origin` with normal `normal`, in the cone's base
@@ -691,7 +691,7 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
             };
             let got = read(&turned(sliver));
             assert!(
-                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeType.erased())),
+                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneConeType.erased()),
                 "in band, plane first {plane_first}: the conic type escalates, got {got:?}"
             );
             let got = read(&turned(4.0 * b.escalate()));

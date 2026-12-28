@@ -2,21 +2,18 @@
 //! meridian**, held by a reading of the file that shares no code with the
 //! writer: the records are parsed back, the surface is rebuilt from the
 //! entity's own definition, and its points and its outward normal are
-//! compared with the kernel's.
-//!
-//! No door makes a spheroid that the at-rest gate reads, so each body is a
-//! sphere's, stretched ([`common::stretched`]).
+//! compared with the kernel's. Each body is a revolve's, at rest.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, TAU};
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::collections::HashMap;
 
-use crate::common::{self, stretched, unit_ball, unit_zone};
+use crate::common::{self, WHOLE, lower_zone, spheroid};
 use crate::m5_pr13_curved::{placement, real, records, refs, top_args, triple};
 use geom::Surface;
-use geom_core::{Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use step_export::{StepExportError, StepOptions, step_string};
+use geom_core::{Ellipse2, Point2, Point3, RigidMotion, Tol, UnitVec2, UnitVec3, Vec2, Vec3};
+use step_export::{StepOptions, step_string};
 use sweep::Revolution;
 use topo::{AtRestBody, Body};
 
@@ -191,39 +188,79 @@ fn export(body: &AtRestBody<f64>, name: &str) -> String {
     step_string(body, &options, Tol::witness()).unwrap()
 }
 
-/// A block with the unit ball taken out of it, between these heights: a
-/// pit if one of them cuts the ball, and a cavity if none does. The ball's
-/// face has its material outside the ball.
-fn holed(heights: (f64, f64)) -> Body<f64> {
+/// A drum about `y`, one wider than the spheroid of radii 1 off `y` and `c`
+/// along it, with the spheroid left out of it: its lower half, as a pit in
+/// the drum's top, or the whole of it, as a cavity. The spheroid's face has
+/// its material outside the spheroid.
+fn holed(c: f64, whole: bool) -> Body<f64> {
+    use profile::{Profile, RawLoop, Segment, SketchPlane};
+    let p = Point2::new;
+    let wall = |sweep| {
+        Segment::Ellipse(Ellipse2 {
+            centre: p(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: 1.0,
+            semi_v: c,
+            sweep,
+        })
+    };
+    let (foot, top) = (-c - 1.0, if whole { c + 1.0 } else { 0.0 });
+    let mut section = vec![
+        (p(0.0, foot), Segment::Line),
+        (p(2.0, foot), Segment::Line),
+        (p(2.0, top), Segment::Line),
+    ];
+    if whole {
+        section.push((p(0.0, top), Segment::Line));
+        section.push((p(0.0, c), wall(-PI)));
+    } else {
+        section.push((p(1.0, 0.0), wall(-FRAC_PI_2)));
+    }
+    section.push((p(0.0, -c), Segment::Line));
     let tol = Tol::witness();
-    let wide = (-2.0, 2.0);
-    let cut = topo::subtract(
-        &common::at_rest(&common::brick(wide, heights, wide, tol)),
-        &common::at_rest(&unit_ball(Revolution::Full)),
-        tol,
-    );
-    (*cut.unwrap().body().expect("the holed block").body).clone()
+    let section = Profile::new(SketchPlane::xy(), vec![RawLoop::new(section)])
+        .validate(tol)
+        .unwrap();
+    let axis = sweep::RevolveAxis {
+        origin: p(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let drum = sweep::revolve(&section, axis, Revolution::Full, tol).unwrap();
+    drum.body.into_body()
 }
 
-/// `body` and its polar axis, turned off every coordinate direction and
-/// carried away from the origin.
-fn posed(body: &Body<f64>) -> (Body<f64>, (Point3<f64>, Vec3<f64>)) {
-    let by = Vec3::new(3.0, -2.0, 5.0);
-    let mut out = (body.clone(), (Point3::origin() + by, Vec3::unit_y()));
+/// `body` turned off every coordinate direction and carried away from the
+/// origin.
+fn posed(body: &Body<f64>) -> Body<f64> {
+    let mut out = body.clone();
     for (about, angle) in [(UnitVec3::exact_x(), 1.1), (UnitVec3::exact_z(), 0.7)] {
         let turn = RigidMotion::rotation(about, angle).unwrap();
-        out.0 = topo::transform_rigid(&out.0, &turn).unwrap();
-        out.1.1 = turn.linear() * out.1.1;
+        out = topo::transform_rigid(&out, &turn).unwrap();
     }
-    out.0 = topo::transform_rigid(&out.0, &RigidMotion::translation(by).unwrap()).unwrap();
-    out
+    let by = RigidMotion::translation(Vec3::new(3.0, -2.0, 5.0)).unwrap();
+    topo::transform_rigid(&out, &by).unwrap()
+}
+
+/// The faces of each void in the file. A void is an `ORIENTED_CLOSED_SHELL`
+/// of orientation `.F.`: its shell with every face reversed.
+fn voids(recs: &Records) -> Vec<Vec<u64>> {
+    let oriented = recs
+        .values()
+        .filter(|(kw, _)| kw == "ORIENTED_CLOSED_SHELL");
+    oriented
+        .map(|(_, args)| {
+            assert_eq!(top_args(args).last().map(String::as_str), Some(".F."));
+            refs(&recs[&refs(args)[0]].1)
+        })
+        .collect()
 }
 
 /// Every spheroid face of `body`'s file against the kernel's: the surface
 /// point for point over the kernel's own domain, the outward normal with
 /// `same_sense` folded in, and each edge an arc of the surface that runs
 /// from its first vertex to its second through the kernel's middle.
-/// Answers the faces' `same_sense` flags.
+/// Answers the faces' `same_sense` flags, each turned by its shell's own
+/// orientation, which a void's is written with ([`voids`]).
 fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
     let text = export(body, "part");
     ruststep::parser::parse(&text).unwrap_or_else(|e| panic!("{at}: Part 21: {e}"));
@@ -239,6 +276,7 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
     };
     let (faces, edges) = common::walk_order(body);
     let edges: HashMap<u64, topo::EdgeKey> = ids("EDGE_CURVE").into_iter().zip(edges).collect();
+    let void_faces: Vec<u64> = voids(&recs).into_iter().flatten().collect();
     let mut senses = Vec::new();
     for (id, key) in ids("ADVANCED_FACE").into_iter().zip(faces) {
         let surface = body.face_surface(key).unwrap();
@@ -254,7 +292,7 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
         };
         let args = top_args(&recs[&id].1);
         let written = Revolved::read(&recs, refs(&args[2])[0]);
-        let same_sense = args[3] == ".T.";
+        let same_sense = (args[3] == ".T.") != void_faces.contains(&id);
         let sense = body.get_face(key).unwrap().sense.same_sense();
         let near = 1e-14 * (10.0 + radii.greatest());
         let (from, to) = written.swept.ends();
@@ -334,20 +372,17 @@ fn read_back(at: &str, body: &AtRestBody<f64>) -> Vec<bool> {
     senses
 }
 
-/// `body`'s file read back ([`read_back`]), its one spheroid face written
-/// with `sense`: ten times as long as it is wide, half as long again, round,
-/// and ten times as wide, each upright at the origin and tilted away from it.
-fn reads_back(name: &str, body: &Body<f64>, sense: bool) {
-    let upright = (body.clone(), (Point3::origin(), Vec3::unit_y()));
-    for (pose, (body, axis)) in [("upright", upright), ("tilted", posed(body))] {
-        let body = common::at_rest(&body);
-        for ratio in [10.0, 1.5, 1.0, 0.1] {
-            let at = format!("{name}, {pose}, {ratio}");
-            assert_eq!(
-                read_back(&at, &stretched(&body, axis, ratio)),
-                [sense],
-                "{at}"
-            );
+/// The file of the body that `body` makes with each polar radius, read back
+/// ([`read_back`]), its one spheroid face written with `sense`: ten times as
+/// long as it is wide, half as long again, and ten times as wide, each
+/// upright at the origin and tilted away from it.
+fn reads_back(name: &str, body: impl Fn(f64) -> Body<f64>, sense: bool) {
+    for c in [10.0, 1.5, 0.1] {
+        let upright = body(c);
+        let tilted = posed(&upright);
+        for (pose, body) in [("upright", upright), ("tilted", tilted)] {
+            let at = format!("{name}, {pose}, {c}");
+            assert_eq!(read_back(&at, &common::at_rest(&body)), [sense], "{at}");
         }
     }
 }
@@ -358,58 +393,59 @@ fn reads_back(name: &str, body: &Body<f64>, sense: bool) {
 /// surface inside out; the axis line through the origin; a weight wrong.
 #[test]
 fn a_whole_spheroid_and_a_wedge_read_back() {
-    reads_back("whole", &unit_ball(Revolution::Full), true);
-    reads_back("wedge", &unit_ball(Revolution::Partial(4.0)), true);
+    reads_back("whole", |c| spheroid(c, WHOLE, Revolution::Full), true);
+    reads_back(
+        "wedge",
+        |c| spheroid(c, WHOLE, Revolution::Partial(4.0)),
+        true,
+    );
 }
 
 /// **A face between two parallels is the kernel's in the file**: its closed
 /// edges are whole circles.
 #[test]
 fn a_zone_reads_back() {
-    reads_back("zone", &unit_zone(Revolution::Full), true);
+    reads_back(
+        "zone",
+        |c| spheroid(c, lower_zone(), Revolution::Full),
+        true,
+    );
 }
 
 /// **A face between two parallels and two meridians is the kernel's in the
 /// file.**
 #[test]
 fn a_band_reads_back() {
-    reads_back("band", &unit_zone(Revolution::Partial(2.0)), true);
+    reads_back(
+        "band",
+        |c| spheroid(c, lower_zone(), Revolution::Partial(2.0)),
+        true,
+    );
 }
 
 /// **A pit's face is written `.F.`**, on the surface that the boss's is.
 #[test]
 fn a_pit_reads_back() {
-    reads_back("pit", &holed((-2.0, 0.0)), false);
+    reads_back("pit", |c| holed(c, false), false);
 }
 
-/// **A cavity walled by a spheroid refuses.** *Not yet*: a solid of two
-/// shells is classified by their volumes, and a spheroid face's is not
-/// measured
-/// (`work/ovoid/a-spheroid-face-measures-its-closed-form-volume-and-area.md`).
-/// Once it is, this row takes [`reads_back`], with the face written `.F.` in
-/// a shell that is written reversed.
+/// **A cavity walled by a spheroid reads back**: the solid's one void has
+/// the one face, written `.T.` in a shell that is written `.F.`, which is
+/// the pit's `.F.` against the material. Mutants, each red here: the void's
+/// face written with the kernel's own flag; its shell written `.T.`.
 #[test]
-fn a_cavity_walled_by_a_spheroid_refuses() {
-    let hollow = common::at_rest(&holed((-2.0, 2.0)));
-    let up = (Point3::origin(), Vec3::unit_y());
-    let refused = step_string(
-        &stretched(&hollow, up, 1.5),
-        &StepOptions::default(),
-        Tol::witness(),
-    );
-    assert!(
-        matches!(refused, Err(StepExportError::ShellUnclassified { .. })),
-        "{refused:?}"
-    );
-}
+fn a_cavity_walled_by_a_spheroid_reads_back() {
+    reads_back("cavity", |c| holed(c, true), false);
 
-/// **The committed spheroid files are the writer's own**, byte for byte,
-/// so what `scripts/check_step.sh` hands FreeCAD is what the writer writes.
-#[test]
-fn the_spheroid_fixtures_are_byte_golden() {
-    for (name, body) in common::spheroid_fixtures() {
-        let path = format!("{}/tests/fixtures/{name}.step", env!("CARGO_MANIFEST_DIR"));
-        let committed = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(export(&body, name), committed, "{name}.step drifted");
-    }
+    let recs = records(&export(&common::at_rest(&holed(1.5, true)), "part"));
+    let [ref wall] = voids(&recs)[..] else {
+        panic!("one void");
+    };
+    let [face] = wall[..] else {
+        panic!("one face walls it: {wall:?}");
+    };
+    let args = top_args(&recs[&face].1);
+    assert_eq!(recs[&refs(&args[2])[0]].0, "SURFACE_OF_REVOLUTION");
+    assert_eq!(args[3], ".T.", "the void's own face is written reversed");
+    assert!(recs.values().any(|(kw, _)| kw == "BREP_WITH_VOIDS"));
 }

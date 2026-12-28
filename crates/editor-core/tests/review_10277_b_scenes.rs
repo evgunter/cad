@@ -21,8 +21,8 @@ use crate::blocks::{block, failure, run};
 use crate::fixture::digest::{IdFree, KeyFree, fnv};
 use crate::fixture::{against, along_x, ang, band, insert, len, len2, revolve_about, scl};
 use editor_core::{
-    Advisory, Bodies, ChecksConfig, Evaluation, Formula, Frame, LoopProgram, Node, Operand,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity,
+    Advisory, Bodies, ChecksConfig, Evaluation, Formula, LoopProgram, Node, Operand, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity,
     ValuePayload,
 };
 use geom_core::Tol;
@@ -175,7 +175,7 @@ struct Read {
 
 fn posed(doc: ProfileDoc, base: RecipeNodeId, tool: RecipeNodeId, pose: Pose) -> Built {
     let ((axis, angle), to) = pose;
-    let at = Frame::rotate_then_translate(axis, angle, to, band()).unwrap();
+    let at = editor_core::rotate_then_translate(axis, angle, to, band()).unwrap();
     against(doc, Operand::output(base, 0), Operand::output(tool, 0), &at)
 }
 

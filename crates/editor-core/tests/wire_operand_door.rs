@@ -115,7 +115,7 @@ fn wired() -> (
     let sketch = editor_core::test_support::frame_on(
         &doc,
         &body.into(),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, _, pattern) = crate::fixture::linear(doc, body, [1.0, 0.0, 0.0], 3.0, 3);
@@ -307,9 +307,11 @@ fn wired() -> (
         "a Sweep whose profile is a body",
         Owes::EditDoor(VarKind::Body, SlotKind::Is(VarKind::Profile)),
         Node::Sweep {
-            profile: body.into(),
-            path: path.into(),
-            heading: ang(0.0),
+            section: body.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: ang(0.0),
+            },
         },
         body,
     );

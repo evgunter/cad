@@ -22,6 +22,14 @@
 //! already passes the vertex more than once, the pass is the one whose
 //! corner holds the other cycle ([`super::slit::pass_into`]).
 //!
+//! **A vertex already at the point is the one used.** One of the two cells
+//! is a vertex where the parts stand on the face and a corner of one is
+//! there. Where the face cuts through the parts instead, a vertex of either
+//! is on both by then: the join pierces the face with the edge that holds
+//! the touch and meets the point itself. No pose is known in which both
+//! cells are vertices, since the join makes one of two that a record pairs;
+//! a record of two is fused as it stands.
+//!
 //! **A cycle that meets itself is left as it is**: its record names the
 //! touch, and the gate reads it. So where touches close a round (three
 //! rods each on the other two, a rod between two walls), all but one of
@@ -33,12 +41,12 @@ use geom_brep::curve_pair::{Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
 use super::BooleanError;
-use super::records::{Contact, ContactPairError, ContactRecords};
 use super::slit::{
     EdgeInFaceGap, joint_desync, loop_leaving, meet_refused, on_span, pass_into, span_of,
 };
 use crate::body::Body;
 use crate::coincidence::Cited;
+use crate::contact_records::{Contact, ContactPairError, ContactRecords};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::lineage::{Fusions, LineageRows};
 use crate::live::proven;
@@ -76,7 +84,9 @@ impl Joined {
     /// read as the edge between its two ends, which no edge joins once the
     /// edge is two, so a stretch over each piece is put beside it. The one
     /// whole stretch stays, since another edge between the same two ends
-    /// can be the one it lies along.
+    /// can be the one it lies along. Where the region's edge runs along a
+    /// part of the divided edge alone, how far it runs on either piece is not
+    /// said ([`super::LostStretch::reaches`]).
     ///
     /// # Errors
     ///
@@ -114,6 +124,7 @@ impl Joined {
                         let to = |end| super::LostStretch {
                             edge: s.edge,
                             ends: (end, d.at),
+                            reaches: (s.whole(), s.whole()),
                         };
                         more.extend(d.ends.map(to));
                     }
@@ -399,23 +410,23 @@ fn reread<T: Decide + crate::props::AtRestPolicy>(
         row: super::RefusedRow::CycleReread,
         refusal,
     };
-    let landed = super::records::landings(
+    let landed = crate::contact_records::landings(
         &cells,
         &lineage,
         (&[body], None),
-        &mut super::records::Confirms::new(1),
+        &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),
     )
     .map_err(|refusal| {
         let index = on_divided[refusal.record() as usize].1;
-        refused(refusal.renumbered(super::reduce::index(index)))
+        refused(refusal.renumbered(crate::coincidence::index(index)))
     })?;
     for landing in landed {
         let index = on_divided[landing.row].1;
         if landing.minted {
-            return Err(refused(super::CarryRefusal::MintedMeeting {
-                record: super::reduce::index(index),
+            return Err(refused(crate::CarryRefusal::MintedMeeting {
+                record: crate::coincidence::index(index),
                 cells: landing.pair.cells(),
             }));
         }

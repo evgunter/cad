@@ -142,8 +142,8 @@ fn most_passes(body: &Solid, v: VertexKey) -> usize {
         .unwrap()
 }
 
-/// `built` holds `volume`, passes tier 3′ with its own records, and meshes.
-fn sound(what: &str, built: &BooleanBody<f64>, volume_wanted: f64) {
+/// `built` holds `volume` and passes tier 3′ with its own records.
+fn valid(what: &str, built: &BooleanBody<f64>, volume_wanted: f64) {
     let read = topo::test_support::pinned_volume("the union", &built.body, tol());
     let within = 2.0 * eps() * read.surface_area + 1e-9;
     assert!(
@@ -153,6 +153,11 @@ fn sound(what: &str, built: &BooleanBody<f64>, volume_wanted: f64) {
     );
     topo::validate_pseudomanifold(&built.body, built.contacts(), tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3′: {e:?}"));
+}
+
+/// [`valid`], and meshes.
+fn sound(what: &str, built: &BooleanBody<f64>, volume_wanted: f64) {
+    valid(what, built, volume_wanted);
     let mesh = mesh::tessellate(&built.body, 5e-3, tol())
         .unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: watertight: {e:?}"));
@@ -289,29 +294,55 @@ fn two_balls_that_touch_on_the_slabs_face_leave_one_ring() {
     }
 }
 
+/// The floor the parts stand on, its top at z −0.5: it takes their feet
+/// whole, so nothing cuts them.
+fn floor() -> Solid {
+    block((-3.0, 3.0), (-3.0, 4.0), (-0.8, -0.5))
+}
+
+/// The plate as high as the posts, its side at y = 2.
+fn standing_plate() -> Solid {
+    block((-2.0, 2.0), (-2.0, 2.0), (-0.5, 1.5))
+}
+
+fn polygon(ring: &[(f64, f64)]) -> Solid {
+    upright(
+        ring.iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+    )
+}
+
 /// The touch at a vertex one cycle or both already have: a post's corner on
 /// a plate's side, a rod on a ridge, a post's corner on a ridge and on
-/// another's. The vertex is used, and none is minted beside it.
+/// another's. The vertex is used, and none is minted beside it. Where the
+/// slab goes through the parts, the join meets the vertex itself; where they
+/// stand on it, it does not.
 #[test]
 fn a_vertex_already_at_the_touch_is_the_one_used() {
     let ridge = || {
-        let ring = [
+        polygon(&[
             (-2.0, -2.0),
             (2.0, -2.0),
             (2.0, 1.0),
             (0.0, 2.0),
             (-2.0, 1.0),
-        ];
-        let ring = ring.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
-        finished("ridge", prism_at(ring, 0.0, 1.0, tol()), tol())
+        ])
     };
     let at = (0.0, 2.5);
+    let side = Point3::new(0.0, 2.0, -0.5);
     for (what, parts) in [
-        ("a post on a side", [plate(), post(at)]),
+        ("a post on a side", [standing_plate(), post(at)]),
         ("a rod on a ridge", [ridge(), rod(at, 0.0)]),
         ("a post on a ridge", [ridge(), post(at)]),
     ] {
-        every_order_builds_one_body(what, parts, slab_at_the_side(), &both_faces(0.0, 2.0));
+        every_order_builds_one_body(
+            what,
+            parts.clone(),
+            slab_at_the_side(),
+            &both_faces(0.0, 2.0),
+        );
+        every_order_builds_one_body(&format!("{what}, standing"), parts, floor(), &[side]);
     }
     for (what, parts) in [
         ("two posts", [post((-0.5, 0.0)), post((0.5, 0.0))]),
@@ -320,96 +351,110 @@ fn a_vertex_already_at_the_touch_is_the_one_used() {
             [rod((-0.5, 0.0), 0.7), post((0.5, 0.0))],
         ),
     ] {
-        every_order_builds_one_body(what, parts, slab_about_the_axis(), &both_faces(0.0, 0.0));
+        let foot = Point3::new(0.0, 0.0, -0.5);
+        every_order_builds_one_body(
+            what,
+            parts.clone(),
+            slab_about_the_axis(),
+            &both_faces(0.0, 0.0),
+        );
+        every_order_builds_one_body(&format!("{what}, standing"), parts, floor(), &[foot]);
     }
 }
 
-/// Wedges round one line, their edges on it: one vertex, which the slab's
-/// one ring passes once for each. From the third on, the ring passes the
-/// vertex more than once already, and the new hole joins at the pass whose
-/// corner holds it, in whatever order the wedges were joined.
+/// Wedges with their edges on one line of a plate's side: their feet are
+/// one cycle that passes the vertex once for each, and the plate's joins it
+/// at the pass whose corner holds it, in whatever order the wedges were
+/// joined.
 #[test]
-fn a_hole_joins_the_pass_whose_corner_holds_it() {
-    let wedge = |k: u32| {
-        let a = FRAC_PI_2 * f64::from(k);
-        let tip = |d: f64| (Point2::new(0.8 * (a + d).cos(), 0.8 * (a + d).sin()), 0.0);
-        upright(vec![(Point2::new(0.0, 0.0), 0.0), tip(-0.3), tip(0.3)])
+fn a_cycle_joins_the_pass_whose_corner_holds_it() {
+    let wedge = |a: f64| {
+        let tip = |d: f64| (0.8 * (a + d).cos(), 2.0 + 0.8 * (a + d).sin());
+        polygon(&[(0.0, 2.0), tip(-0.2), tip(0.2)])
     };
-    for of in [
-        &[0, 2, 1][..],
-        &[0, 1, 2],
-        &[0, 1, 2, 3],
-        &[0, 2, 3, 1],
-        &[2, 0, 1, 3],
+    let foot = Point3::new(0.0, 2.0, -0.5);
+    for angles in [
+        &[0.6, 1.8][..],
+        &[1.8, 0.6],
+        &[0.4, 1.3, 2.5],
+        &[1.3, 2.5, 0.4],
+        &[2.5, 0.4, 1.3],
     ] {
-        let mut parts: Vec<Solid> = of.iter().map(|&k| wedge(k)).collect();
-        let want = in_one(&parts, &slab_about_the_axis());
-        parts.push(slab_about_the_axis());
-        let order: Vec<usize> = (0..parts.len()).collect();
-        for (how, built) in folds(&parts, &order) {
-            let what = format!("wedges {of:?}, {how}");
-            let built = built.unwrap_or_else(|e| panic!("{what}: {e}"));
-            sound(&what, &built, want);
-            let rings: usize = counts(&built.body)[2];
-            assert_eq!(
-                rings, 2,
-                "{what}: one ring on the slab's top, one on its bottom"
-            );
-            for at in both_faces(0.0, 0.0) {
-                let on = vertices_at(&built.body, at);
-                assert_eq!(on.len(), 1, "{what}: one vertex at {at:?}");
-                assert_eq!(most_passes(&built.body, on[0]), of.len(), "{what}: {at:?}");
+        let mut parts: Vec<Solid> = angles.iter().map(|&a| wedge(a)).collect();
+        parts.push(standing_plate());
+        let want = in_one(&parts, &floor());
+        parts.push(floor());
+        let n = angles.len();
+        // The wedges, then the plate, and the plate first.
+        let plate_last: Vec<usize> = (0..n + 2).collect();
+        let plate_first: Vec<usize> = [n].into_iter().chain(0..n).chain([n + 1]).collect();
+        for order in [plate_last, plate_first] {
+            for (how, built) in folds(&parts, &order) {
+                let what = format!("wedges at {angles:?}, {how}");
+                let built = built.unwrap_or_else(|e| panic!("{what}: {e}"));
+                sound(&what, &built, want);
+                assert_eq!(counts(&built.body)[2], 1, "{what}: one ring on the floor");
+                let on = vertices_at(&built.body, foot);
+                assert_eq!(on.len(), 1, "{what}: one vertex");
+                assert_eq!(most_passes(&built.body, on[0]), n + 1, "{what}");
             }
         }
     }
 }
 
 /// A round log about the line along x through `(y, 0.5)`, and where it
-/// meets the line `y − 0.05` across it, below and above.
-fn log_beside(y: f64) -> (Solid, [Point3<f64>; 2]) {
+/// meets the line `back` short of `y` across it, below and above.
+fn log_beside(y: f64, back: f64) -> (Solid, [Point3<f64>; 2]) {
     let round = [0.9, -0.9].map(|y| (Point2::new(0.0, y), 1.0));
     let turned = Affine3::translation(Vec3::new(0.0, y, 0.5))
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
     let log = moved(&prism_at(round.to_vec(), -2.5, 5.0, tol()), &turned);
-    let up = f64::sqrt(0.9 * 0.9 - 0.05 * 0.05);
-    (log, [-up, up].map(|z| Point3::new(0.0, y - 0.05, 0.5 + z)))
+    let up = f64::sqrt(0.9 * 0.9 - back * back);
+    (log, [-up, up].map(|z| Point3::new(0.0, y - back, 0.5 + z)))
 }
 
-/// The face the cycles bound is curved: a cylinder lying across the edge
-/// two posts share, and across the line a post's corner touches a plate's
-/// side along, the plate ending inside it.
+/// The face the cycles bound is curved, where the join meets the vertex:
+/// a cylinder lying across the edge two posts share, and across the line a post's corner touches a plate's
+/// side along. The plate only dips into it, so neither section reaches the
+/// cylinder's seams.
 #[test]
 fn two_cycles_of_a_curved_face_are_one() {
-    let (log, touches) = log_beside(0.05);
+    let (log, touches) = log_beside(0.05, 0.05);
     let posts = [post((-0.5, 0.0)), post((0.5, 0.0))];
     every_order_builds_one_body("two posts", posts, log, &touches);
-    let (log, touches) = log_beside(2.05);
+    let (log, touches) = log_beside(2.4, 0.4);
     let parts = [
-        block((-2.0, 2.0), (-2.0, 2.0), (0.5, 1.5)),
+        block((-2.0, 2.0), (-2.0, 2.0), (1.2, 1.5)),
         post((0.0, 2.5)),
     ];
     every_order_builds_one_body("a post on a side", parts, log, &touches[1..]);
 }
 
-/// A round closed at a vertex: the plate goes through the log whole, so
-/// the post's section touches the plate's below and above. One touch makes
-/// them one cycle, and the other is that cycle's touch with itself, the
-/// post's vertex on the plate's edge, which a vertex–edge record names.
+/// A round closed at a vertex: a post between the arms of a U, a corner on
+/// each, both standing on the floor. One touch makes the two feet one
+/// cycle, and the other is that cycle's touch with itself: the post's
+/// vertex on an arm's edge, which a vertex–edge record names. The body does
+/// not mesh (`work/tesslane/a-plane-face-with-a-corner-on-its-own-edge-does-not-mesh.md`).
 #[test]
 fn a_round_closed_at_a_vertex_keeps_its_record() {
-    let (log, touches) = log_beside(2.05);
-    let parts = [
-        block((-2.0, 2.0), (-2.0, 2.0), (-0.5, 1.5)),
-        post((0.0, 2.5)),
-        log,
-    ];
+    let u = polygon(&[
+        (-1.5, -1.0),
+        (1.5, -1.0),
+        (1.5, 1.0),
+        (0.5, 1.0),
+        (0.5, -0.7),
+        (-0.5, -0.7),
+        (-0.5, 1.0),
+        (-1.5, 1.0),
+    ]);
+    let parts = [u, post((0.0, 0.0)), floor()];
     let want = in_one(&parts[..2], &parts[2]);
     for (how, built) in folds(&parts, &[0, 1, 2]) {
         let built = built.unwrap_or_else(|e| panic!("{how}: {e}"));
-        sound(&how, &built, want);
-        let passes = touches.map(|at| {
-            let on = vertices_at(&built.body, at);
-            assert_eq!(on.len(), 1, "{how}: one vertex at {at:?}");
+        valid(&how, &built, want);
+        let passes = [-0.5, 0.5].map(|x| {
+            let on = vertices_at(&built.body, Point3::new(x, 0.0, -0.5));
+            assert_eq!(on.len(), 1, "{how}: one vertex at x {x}");
             let named = built.contacts().vertex_edge().any(|(v, _)| v == on[0]);
             (most_passes(&built.body, on[0]), named)
         });

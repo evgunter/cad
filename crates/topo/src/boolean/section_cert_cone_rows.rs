@@ -343,9 +343,11 @@ fn coaxial_partners_meet_the_cone_in_parallels() {
         )),
         pair
     );
-    let other = |apex: Point3<f64>, axis: Vec3<f64>| Surface::Cone {
-        frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.3),
+    let other = |apex: Point3<f64>, axis: Vec3<f64>| {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ))
     };
     assert_eq!(
         shape(&both(&cone, &other(p(0.0, 0.0, 2.0), -Vec3::unit_z()))),
@@ -558,10 +560,10 @@ fn a_parabola_on_a_seamless_band_refuses_undecided() {
 /// The cone `(apex, axis, α)` with a seam square to its axis.
 fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// **A ball in a skewed conical seat is one null loop, not apart.** A
@@ -595,14 +597,10 @@ fn a_ball_in_a_skewed_conical_seat_is_one_null_loop() {
         14.14213533816754,
     );
     let s = both(&cone, &ball);
-    let Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = cone
-    else {
+    let Surface::Cone(held_cone) = cone else {
         unreachable!()
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (held_cone.apex(), held_cone.axis());
     let Surface::Sphere { frame, .. } = ball else {
         unreachable!()
     };

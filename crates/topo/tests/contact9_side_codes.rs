@@ -306,6 +306,61 @@ fn a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex() {
     }
 }
 
+/// **The wall over the blunt end of a needle's slot is embedded beside the
+/// top the slot is cut in**, in both poses above, at both arms: the union's
+/// shortest edge, the slot's end, and its two faces asked alone. The top turns
+/// 270° at each end of that edge, so no presentation reads it there; the wall is
+/// read whole off the top's plane at its edges' ends, and no cell is cut. Red
+/// where it is read only in cells: the pair is split before it is told.
+#[test]
+fn the_wall_over_a_slots_blunt_end_is_embedded_beside_its_top() {
+    let tol = Tol::witness();
+    let slab = common::finished(
+        "slab",
+        common::brick::<f64>((-20.0, 20.0), (-20.0, 20.0), (-5.0, 0.0), tol),
+        tol,
+    );
+    let block = common::finished(
+        "block",
+        common::brick::<f64>((0.0, 20.0), (0.0, 20.0), (-20.0, 0.0), tol),
+        tol,
+    );
+    let across = [[0.0, 1.0, 1.0], [0.0, 0.0, 1.0]];
+    let back = [[-1.0, 0.0, 1.0], [0.0, -1.0, 1.0]];
+    for (solid, tip, rise) in [(&slab, (10.0, 0.0), across), (&block, (7.0, 7.0), back)] {
+        for s in [1e-3, 1.0] {
+            let what = format!("{tip:?}, {s} m edges");
+            let needle = parallelepiped(needle(tip.0, tip.1, s, rise));
+            let joined = union(solid, &needle, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let body = &joined.body().unwrap().body;
+            let at = |v| body.vertex_points().find(|&(k, _)| k == v).unwrap().1;
+            let long = |e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                at(a).distance(at(b))
+            };
+            let short = body
+                .edges()
+                .map(|(e, _)| e)
+                .min_by(|&a, &b| long(a).total_cmp(&long(b)))
+                .unwrap();
+            let report = topo::clearance::embedded(
+                &body.geometric(),
+                topo::edge_faces(body, short).to_vec(),
+                Band::linear(tol).unwrap(),
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded),
+                "{what}: {report:?}"
+            );
+            assert_eq!(report.receipt.splits, 0, "{what}: {report:?}");
+        }
+    }
+}
+
 /// Delta 2's coplanar lump, at a pierce: a wedge whose corner sits on
 /// the block's top, its bottom holding a 1 mm edge on that face and
 /// tilting `500·ε` over 10 m. The normals agree at the 1 mm arm, which
@@ -371,9 +426,10 @@ fn a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on() {
 ///
 /// Before `a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width`
 /// it read `Budget(Pairs)` on the top against a long side wall, a face
-/// 10 m long and at most 500ε tall that no presentation read. That row
-/// presents the wall's end, so the walk now finishes, and its pair
-/// counts are pinned: they are the same at 1e-9, 1e-6 and 1e-12.
+/// 10 m long and at most 500ε tall that no presentation read. Every pair
+/// that shares an edge here is now two flat faces parted at one's vertices,
+/// so the walk ends in its first cells, and its pair counts are pinned:
+/// they are the same at 1e-9, 1e-6 and 1e-12.
 #[test]
 fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read() {
     let tol = Tol::witness();
@@ -413,7 +469,7 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
             r.splits,
             r.certified
         ),
-        (15, 24, 0, 0, 0, 9, 13),
+        (15, 15, 0, 0, 0, 0, 9),
         "the sector's sliver's receipt: {report:?}"
     );
 }
@@ -508,7 +564,7 @@ where
             if matches!(
                 merge.error(),
                 topo::MergeCoplanarError::Escalated { diag, .. }
-                    if diag.predicate == Some(geom_brep::PlaneEqRead::Parallel.erased())
+                    if diag.predicate == geom_brep::PlaneEqRead::Parallel.erased()
             ) =>
         {
             return None;
@@ -799,7 +855,7 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            )) if diag.predicate == Some(topo::FanRead::Parallel.erased())
+            )) if diag.predicate == topo::FanRead::Parallel.erased()
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(

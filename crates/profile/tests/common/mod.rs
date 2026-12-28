@@ -11,6 +11,8 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod plane_differential;
+
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
@@ -1290,9 +1292,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
             Tol::witness(),
         )
         .unwrap()
-        .arc_onto(Start, Tol::witness())
-        .unwrap()
-        .toward(-1.0, 0.0, Tol::witness())
+        .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), Tol::witness())
         .unwrap();
 
     // 18. The tangent closer the token SUPPLIES: a `D` whose cap leaves
@@ -1619,7 +1619,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
                 )
             ) =>
         {
-            source.predicate.map(|p| p.name())
+            Some(source.predicate.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,
@@ -1671,7 +1671,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == Some(profile::Gate::FilletLegFit.erased())
+            && source.predicate == profile::Gate::FilletLegFit.erased()
         {
             taken.insert(n);
         }
@@ -1840,3 +1840,13 @@ pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitP
 pub fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
+
+/// [`plane_differential::still_there`] on every row named, which are every test of
+/// the file `$source` is the text of.
+macro_rules! every_plane_row {
+    ($known:expr, $source:expr, $($row:ident),* $(,)?) => {
+        $crate::common::plane_differential::names_every_test($source, &[$(stringify!($row)),*]);
+        $($crate::common::plane_differential::still_there($known, stringify!($row), $row);)*
+    };
+}
+pub(crate) use every_plane_row;
