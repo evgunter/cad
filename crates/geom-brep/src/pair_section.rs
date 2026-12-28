@@ -1911,7 +1911,7 @@ fn pair_section_read<T: Decide>(
         },
         Arm::CylinderCylinder => {
             let reach = whole_of("cylinder×cylinder")?;
-            match CylinderCylinderPose::decide(a, b, &reach, band) {
+            match CylinderCylinderPose::decide(a, b, &crate::Reach::Ball(reach.ball()), band) {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
             }
