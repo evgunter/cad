@@ -435,6 +435,8 @@ mod a_split_through_a_wrap_edges_vertex;
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
 mod a_sweep_keeps_the_frame_it_is_handed;
+#[path = "a_swept_arcs_walls_hold_one_column_of_weights.rs"]
+mod a_swept_arcs_walls_hold_one_column_of_weights;
 #[path = "a_swept_cusp_is_legal_at_rest.rs"]
 mod a_swept_cusp_is_legal_at_rest;
 #[path = "a_tangent_arc_at_other_boolean_vertices.rs"]
@@ -491,12 +493,16 @@ mod a_wall_beside_a_pinched_cap;
 mod a_wall_drilled_through_its_seam;
 #[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
 mod a_wall_in_two_stretches_is_cut_as_one;
+#[path = "a_wall_over_wide_weights_is_read.rs"]
+mod a_wall_over_wide_weights_is_read;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
 mod a_wall_seam_takes_the_column_it_lies_on;
 #[path = "a_wall_stands_on_a_plane_by_its_least_points.rs"]
 mod a_wall_stands_on_a_plane_by_its_least_points;
+#[path = "a_wall_that_two_solids_of_a_tool_made_is_not_told_apart.rs"]
+mod a_wall_that_two_solids_of_a_tool_made_is_not_told_apart;
 #[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
 mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
 #[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
@@ -529,6 +535,8 @@ mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 mod an_edge_on_a_ruling_lying_in_its_own_face;
 #[path = "an_edge_running_past_a_face_reads_its_crossings.rs"]
 mod an_edge_running_past_a_face_reads_its_crossings;
+#[path = "an_edges_record_follows_a_parted_face.rs"]
+mod an_edges_record_follows_a_parted_face;
 #[path = "an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid.rs"]
 mod an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid;
 #[path = "an_ellipse_arc_refuses_every_sweep_as_unbuilt.rs"]
@@ -1412,6 +1420,8 @@ mod m9_3_wall_door;
 mod a_boolean_of_overlapping_drums;
 #[path = "a_boolean_on_a_pole_touching_octant.rs"]
 mod a_boolean_on_a_pole_touching_octant;
+#[path = "a_boolean_where_a_face_touches_itself.rs"]
+mod a_boolean_where_a_face_touches_itself;
 #[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]
 mod a_ringed_wall_divided_by_a_carried_chord;
 #[path = "extent_scan_off_face_tangency.rs"]
@@ -1932,6 +1942,8 @@ mod a_plane_near_a_needle_cones_apex;
 mod a_saddle_cut_by_its_tangent_plane;
 #[path = "a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read.rs"]
 mod a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read;
+#[path = "a_touch_is_read_alike_where_a_height_is_boxed.rs"]
+mod a_touch_is_read_alike_where_a_height_is_boxed;
 #[path = "a_tube_over_a_box_leaves_no_reading_undecided.rs"]
 mod a_tube_over_a_box_leaves_no_reading_undecided;
 #[path = "fallback_rows_review_head.rs"]
@@ -2033,6 +2045,8 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
+#[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
+mod two_like_rods_record_over_a_box_as_their_members_do;
 #[path = "two_walls_leaned_one_way_combine.rs"]
 mod two_walls_leaned_one_way_combine;
 #[path = "walls_of_one_solid_that_cross.rs"]

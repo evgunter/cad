@@ -190,7 +190,7 @@ pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line,
 pub(crate) use departure::{Behind, Departure};
 pub(crate) use order::{Ties, Turn, before, germ_order, leaned, same_sense, turn};
 pub(crate) use place::{Around, place};
-pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
+pub(crate) use walk::{Bound, Corner, Datum, Leaves, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey, VertexKey};

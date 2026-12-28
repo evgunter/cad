@@ -10698,10 +10698,10 @@ where
                 }
             }
         }
-        // The form of the motion, and how a screw's section stands to its
-        // axis: which numbers the slots are.
+        // The form of the motion, how a screw's section stands to its axis
+        // and what says how far it goes: which numbers the slots are.
         Node::Sweep { section: _, motion } => {
-            use crate::node::{ScrewStance, SweepMotion};
+            use crate::node::{ScrewExtent, ScrewStance, SweepMotion};
             h.write_tag(match motion {
                 SweepMotion::Path { .. } => 0,
                 SweepMotion::Screw { stance, .. } => match stance {
@@ -10710,6 +10710,12 @@ where
                     ScrewStance::Across { .. } => 3,
                 },
             });
+            if let SweepMotion::Screw { extent, .. } = motion {
+                h.write_tag(match extent {
+                    ScrewExtent::Turns(_) => 0,
+                    ScrewExtent::Length(_) => 1,
+                });
+            }
         }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the

@@ -2,14 +2,15 @@
 id: a-general-curve-on-an-elliptic-cylinder-has-no-lane
 kind: issue
 title: A curve on an elliptic cylinder that is no ruling and no plane cut has no image, and its face no measures
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
+pr: 10976
 priority: P1
 cost: M
 ---
 
-**Built on `lathe/boolean-elliptic-wall`, and closed by the PR that takes it to
-main.** A spline on an elliptic cylinder, and a conic or a line there whose
+**Built.** A spline on an elliptic cylinder, and a conic or a line there whose
 class is not shown, has its image on the round cylinder that the section
 stretches to (`RoundWall`, `crates/geom-brep/src/elliptic_wall.rs`), and with
 it the certificate, the face's flux, area and side, a ray's crossing of the
