@@ -3632,7 +3632,7 @@ fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<crate::euler::MefCreated, BooleanError> {
     let next = proven(&body.half_edges, h, EntityId::HalfEdge).next;
-    let strut = if next == h {
+    let strut = if next == h && false {
         let fan = MevSite::Fan { he1: h, he2: h };
         Some(
             body.mev_null(fan, crate::null::NewVertexSide::Above)?
