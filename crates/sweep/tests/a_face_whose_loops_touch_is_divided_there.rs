@@ -628,7 +628,7 @@ where
 /// edge that they meet. In a frame the lump is two solids, and the union with the
 /// plate leaves more open over the box than at a member, before it comes to the
 /// touches
-/// (`work/boxfinish/a-lump-of-two-solids-that-meet-at-one-point-three-ways-stays-open-over-a-box-on-a-plate.md`).
+/// (`work/selftouch/a-lump-of-two-solids-that-meet-at-one-point-three-ways-stays-open-over-a-box-on-a-plate.md`).
 #[test]
 fn prongs_that_slide_along_the_edge_they_meet_read_alike_over_a_box() {
     let half = 1e-6 * (Tol::witness().eps() / 1e-9).sqrt().min(1.0);

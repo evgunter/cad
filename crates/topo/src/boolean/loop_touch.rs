@@ -16,7 +16,7 @@
 //! touch is left with its record, as the operand's own faces are built and as the
 //! readers of a face that touches itself take it (`crates/topo/src/link/README.md`).
 //! *Not yet*: where such a loop falls apart, the face is one of two regions
-//! (`work/boxfinish/a-face-that-falls-apart-where-its-loop-touches-itself-passes-the-gate.md`).
+//! (`work/selftouch/a-face-that-falls-apart-where-its-loop-touches-itself-passes-the-gate.md`).
 //!
 //! **Each touch is taken by itself, until none is left.**
 //!

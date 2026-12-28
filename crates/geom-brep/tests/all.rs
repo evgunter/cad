@@ -116,8 +116,16 @@ mod a_touch_is_shown_by_its_two_distances;
 mod a_touch_over_a_box_is_its_members_touches;
 #[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]
 mod an_edge_off_its_spline_wall_ends_as_its_incidence_read;
+#[path = "an_elliptic_cylinder_beside_a_parallel_one.rs"]
+mod an_elliptic_cylinder_beside_a_parallel_one;
+#[path = "an_elliptic_cylinder_crosses_a_cylinder.rs"]
+mod an_elliptic_cylinder_crosses_a_cylinder;
 #[path = "an_elliptic_cylinder_face.rs"]
 mod an_elliptic_cylinder_face;
+#[path = "an_elliptic_cylinder_meets_a_ball_and_a_ring.rs"]
+mod an_elliptic_cylinder_meets_a_ball_and_a_ring;
+#[path = "an_elliptic_cylinder_meets_a_cone.rs"]
+mod an_elliptic_cylinder_meets_a_cone;
 #[path = "an_elliptic_cylinder_wall.rs"]
 mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
