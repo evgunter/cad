@@ -532,7 +532,9 @@ fn an_empty_and_a_stale_selection_refuse() {
     let none = fixture::insert_refused(&doc, from_level(&doc, block, Vec::new(), 1.0, TWO));
     assert!(
         matches!(none, EditError::SelectionShape { .. })
-            && none.to_string().contains("Recourse: name at least one face"),
+            && none
+                .to_string()
+                .contains("Recourse: name at least one face"),
         "{none}"
     );
 
