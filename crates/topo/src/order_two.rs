@@ -89,10 +89,10 @@ pub(crate) fn bends_past<N: geom_core::decision::Names>(
     bend: Interval,
     metres_per_unit: f64,
     band: Band,
-) -> bool {
+) -> Option<Interval> {
     let up = decide(sites.0, Margin::sign_of(bend), Band::enclosure_sign());
     matches!(up, Ok(Sign::Positive))
-        && depth_within(sites.1, first, certified_lo(bend), metres_per_unit, band).is_some()
+        .then(|| depth_within(sites.1, first, certified_lo(bend), metres_per_unit, band))?
 }
 
 #[cfg(test)]

@@ -15020,7 +15020,8 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
 
 /// **A finish that does not ask the embedding question**, for a row that
 /// asks it itself of a body the at-rest gate refuses
-/// ([`crate::test_support::built_unasked`], the one door that turns it on).
+/// ([`crate::test_support::built_unasked`] and
+/// [`crate::test_support::answered_unasked`], the doors that turn it on).
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) mod unasked {
     std::thread_local! {

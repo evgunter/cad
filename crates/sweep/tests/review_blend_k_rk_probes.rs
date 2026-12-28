@@ -127,7 +127,11 @@ fn print_rk_probe() {
     };
     let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE + rounding);
     let short = short_side(f, &tilt, tol);
-    match extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol) {
+    // The question of the finish refuses so thin a slab for its short edges.
+    let built = topo::test_support::answered_unasked(|| {
+        extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol)
+    });
+    match built {
         Ok(built) => {
             println!("RKPROBE extrude=Ok");
             let (conventional, pair, chart) = chart_counts(&built);

@@ -363,7 +363,8 @@ impl Quadric {
 
     /// **Whether `ψ` parts the two faces**, each over its own box: they bend
     /// off it to opposite sides, and their depths, and their heights, are
-    /// each within ε summed (the module docs).
+    /// each within ε summed (the module docs), what either face dips past its
+    /// own side ([`Presented::dip`]) with both.
     pub(super) fn parts(
         &self,
         x: (Beside<'_, '_>, SplineRect),
@@ -371,12 +372,13 @@ impl Quadric {
         [from_x, from_y]: [f64; 2],
         band: Band,
     ) -> bool {
+        let dips = x.0.p.dip + y.0.p.dip;
         self.off(x, from_x)
             .zip(self.off(y, from_y))
             .is_some_and(|(a, b)| {
                 a.side == super::flip(b.side)
-                    && is_zero(a.height + b.height, band)
-                    && zero_at(InjectiveRead::EndDepth, a.depth + b.depth, band)
+                    && is_zero(a.height + b.height + dips, band)
+                    && zero_at(InjectiveRead::EndDepth, a.depth + b.depth + dips, band)
             })
     }
 

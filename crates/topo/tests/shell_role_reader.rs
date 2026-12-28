@@ -21,6 +21,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point3, Tol};
+use topo::clearance::{EngineRefusal, StrangerPart};
 use topo::{
     AtRestBody, Body, BooleanDecision, BooleanError, BooleanResult, Coincide, ShellRole,
     ValidationError, classify_shells,
@@ -299,6 +300,37 @@ const NEEDLE: [f64; 5] = [11.5, 12.0, 15.0, 21.0, 30.0];
 
 fn needle(w: f64, tol: Tol) -> Body<f64> {
     common::brick::<f64>((0.0, 1.0), (0.0, w), (0.0, w), tol)
+}
+
+/// **A slab and a needle 10.5ε across are refused for the edge across them.**
+/// Their two faces are a definite pair, past `Kε`, and an edge that joins them
+/// leaves each where it ends on it: 10.5ε long, it is nowhere past the band of
+/// the one once past the band of the other, so it has no rest to part (Ev, PR
+/// 9619). The refusal is a [`EngineRefusal::Sliver`] that names a whole edge.
+/// Red if such a body is built, or refused as anything else.
+#[test]
+fn a_body_ten_and_a_half_eps_across_is_refused_for_the_edge_across_it() {
+    let tol = Tol::witness();
+    if stood_down(tol) {
+        return;
+    }
+    let t = 10.5 * tol.eps();
+    for (what, raw) in [("slab", slab(t, tol)), ("needle", needle(t, tol))] {
+        let errors = topo::finish(topo::Built::of(raw), tol).expect_err(what);
+        assert!(!errors.is_empty(), "{what}: named");
+        for error in &errors {
+            assert!(
+                matches!(
+                    error,
+                    ValidationError::EmbeddingUncertified {
+                        refusal: EngineRefusal::Sliver { near: Some(near), .. },
+                        ..
+                    } if matches!(near.stranger, StrangerPart::WholeEdge(_))
+                ),
+                "{what}: {error:?}"
+            );
+        }
+    }
 }
 
 /// The needle `1 × w × w` turned about `(37, −21, 13)` by 0.7 rad and

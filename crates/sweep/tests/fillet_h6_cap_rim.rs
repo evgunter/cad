@@ -329,7 +329,10 @@ fn every_extruded_cap_rim_is_transverse() {
     ];
 
     for (name, profile, extrusion) in rows {
-        let built = extrude(&profile, extrusion, tol).expect("the row's profile extrudes");
+        // The wedges are the row's, at heights whose finish refuses: a slab no
+        // higher than `(K + 1)ε` has an edge with no rest.
+        let built = topo::test_support::answered_unasked(|| extrude(&profile, extrusion, tol))
+            .expect("the row's profile extrudes");
         assert_every_cap_rim_transverse(name, &built);
     }
 }
@@ -475,7 +478,10 @@ fn print_the_arm_at_a_small_k() {
             Point2::new(0.0, short),
         ])],
     );
-    match extrude(&profile, Extrusion::Vector(w), tol) {
+    // The question of the finish refuses so low a slab for its short edges.
+    let built =
+        topo::test_support::answered_unasked(|| extrude(&profile, Extrusion::Vector(w), tol));
+    match built {
         Ok(built) => {
             println!("KPROBE extrude=Ok");
             // How many cap rims kept the conventional description,
@@ -554,7 +560,8 @@ fn at_k(k: &str, arm_factor: &str) -> String {
 /// extrusion's height, which the gate decides past `K·ε`: at K = 2.1 and
 /// at K = 3 this body — that tilt at the least height, on the shortest
 /// admitted arm — builds with every cap rim `Intersection` and is valid
-/// at rest. (At the least ε the K = 2.1 child lacks the headroom and runs
+/// at rest, but for the embedding question, which refuses a slab so low for its
+/// short edges and is not asked here. (At the least ε the K = 2.1 child lacks the headroom and runs
 /// at the default ε.)
 #[test]
 fn every_cap_rim_is_transverse_near_ks_floor() {

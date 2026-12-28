@@ -52,8 +52,11 @@ fn a_tilt_of_one_over_k_on_a_tight_rim_is_the_faces_corner() {
     let (eps, k) = (tol.eps(), tol.k());
     let w = Vec3::new(eps, 0.0, k * eps);
     for f in [1.002, 1.1, 1.5] {
-        let built = extrude(&rect(2.0, f * k * eps), Extrusion::Vector(w), tol)
-            .unwrap_or_else(|e| panic!("f={f} K={k}: the rectangle extrudes, refused: {e:?}"));
+        // The question of the finish refuses so thin a slab for its short edges.
+        let built = topo::test_support::answered_unasked(|| {
+            extrude(&rect(2.0, f * k * eps), Extrusion::Vector(w), tol)
+        })
+        .unwrap_or_else(|e| panic!("f={f} K={k}: the rectangle extrudes, refused: {e:?}"));
         for d in cap_rim_descriptions(&built) {
             assert!(
                 matches!(d, EdgeDescription::Intersection { .. }),

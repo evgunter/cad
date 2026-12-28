@@ -3716,6 +3716,8 @@ impl Sweep {
                     );
                     #[cfg(test)]
                     let asked = ask_stand_in::read(asked, x.face, y.face);
+                    #[cfg(test)]
+                    let asked = asked.filter(|_| OFF_POSED_FACE.with_borrow(Option::is_none));
                     // **A proved crossing outranks what an ask refuses**: a
                     // part named in the band, or a reading spent at its
                     // budget, is held and the pair is walked; the verdict is
@@ -12913,7 +12915,9 @@ impl Drop for PosedFacesOff {
 /// carrier, its boundary and its window: the injectivity question under
 /// `budgets` and the gate's stall policy. No body stands behind them, so `off`
 /// says which rectangles hold no point of a face, as the region reader would
-/// of a body.
+/// of a body. That reader is what the asks beside a shared cell place an edge's
+/// rest by ([`part_distance`]), so what they answer here is dropped: the walk's
+/// answer alone is read.
 #[cfg(test)]
 pub(crate) fn walked(
     faces: [(FaceKey, Surface<Interval>, Boundary, ParamRect); 2],
@@ -18057,11 +18061,11 @@ mod bracket_rows {
     use std::collections::BTreeMap;
 
     use super::{
-        Against, AtRefusal, AtStall, Bound, BracketBudget, Budgets, Candidate, Cell, CellPair,
-        CellReceipt, ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DepthLimit,
-        DischargeWidths, EngineRefusal, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared,
-        Side, Sweep, Task, Walk, Which, Window, WindowFaces, Windows, least_distance, lower_end,
-        separation, split, support_separation, window_of,
+        Against, AtRefusal, AtStall, Bound, BracketBudget, Budgets, Candidate, Cell, CellBudget,
+        CellPair, CellReceipt, ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH,
+        DepthLimit, DischargeWidths, EngineRefusal, Hull, Least, LocalMemo, Open, Question,
+        RegionMemo, Shared, Side, Sweep, Task, Walk, Which, Window, WindowFaces, Windows,
+        least_distance, lower_end, separation, split, support_separation, window_of,
     };
     use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
@@ -18173,28 +18177,44 @@ mod bracket_rows {
             ),
             "offset, K·ε/2 apart, no decisions: undecided at the work bound: {got:?}"
         );
-        let frame = geom_core::k_stats::Bracket::open();
-        let (refusal, _, _) = root_pair_within(
-            &wa.of[0],
-            &wb.of[0],
-            Budgets {
-                max_decisions: 0,
-                ..budgets(DEFAULT_MAX_CELL_DEPTH, 65_536)
-            },
-            AtStall::Refuses,
-        );
-        drop(frame.finish());
-        assert!(
-            matches!(
-                refusal,
+        // The walk reads its own count as it admits a pair, and may stop there
+        // before a bracket is asked, so the bound at which a bracket is the one
+        // stopped is looked for.
+        let named = (0..64).find(|&max_decisions| {
+            let frame = geom_core::k_stats::Bracket::open();
+            let (refusal, _, _) = root_pair_within(
+                &wa.of[0],
+                &wb.of[0],
+                Budgets {
+                    max_decisions,
+                    ..budgets(DEFAULT_MAX_CELL_DEPTH, 65_536)
+                },
+                AtStall::Refuses,
+            );
+            drop(frame.finish());
+            match refusal {
                 Some(EngineRefusal::BracketBudget {
-                    stop: BracketBudget::Decisions { max_decisions: 0 },
+                    stop: BracketBudget::Decisions { max_decisions: n },
                     a,
                     b,
                     ..
-                }) if (a, b) == (far, near)
-            ),
-            "the bound question names the work bound: {refusal:?}"
+                }) => {
+                    assert_eq!((n, a, b), (max_decisions, far, near));
+                    true
+                }
+                Some(EngineRefusal::Budget {
+                    stop: CellBudget::Decisions { max_decisions: n },
+                    ..
+                }) => {
+                    assert_eq!(n, max_decisions, "the walk's own stop names it too");
+                    false
+                }
+                other => panic!("at {max_decisions} decisions: {other:?}"),
+            }
+        });
+        assert!(
+            named.is_some(),
+            "a bracket the bound question asks is stopped"
         );
     }
 

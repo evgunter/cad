@@ -158,6 +158,7 @@ fn corner_piece<'a>(
         y: (0.0, 1.0),
         zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
         corner: false,
+        dip: iv0(0.0),
         cache: Cache::default(),
         origin: Some(from),
     }
@@ -479,7 +480,7 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
         ];
     }
     assert!(
-        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo), band()),
+        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo), band()).is_some(),
         "the corner itself is read zero in parts"
     );
     assert!(
@@ -666,7 +667,7 @@ fn the_read_is_reached_through_the_presentation() {
             for q in py.pieces() {
                 for (psi, on) in planes_through(&x, &y, &near, p, q) {
                     at_the_vertex.push((
-                        corner_on_its_anchor(&psi, p, (s, t), band()),
+                        corner_on_its_anchor(&psi, p, (s, t), band()).is_some(),
                         sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
                     ));
                 }
@@ -1170,7 +1171,7 @@ fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict(
             for q in py.pieces() {
                 for (psi, on) in planes_through(&x, &y, &near, p, q) {
                     at_the_vertex.push((
-                        corner_on_its_anchor(&psi, p, (s, t), band()),
+                        corner_on_its_anchor(&psi, p, (s, t), band()).is_some(),
                         sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
                     ));
                 }

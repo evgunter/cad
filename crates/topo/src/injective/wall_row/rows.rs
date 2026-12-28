@@ -167,6 +167,7 @@ impl Asked {
                 }),
             ),
             corner: false,
+            dip: super::at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -368,7 +369,7 @@ fn a_closed_edge_is_not_read_over_its_join() {
         c.form = Form::of(&surface, chart.clone()).expect("a form");
         c.t = t;
         let row = super::WallRow::of(&plane, &p).expect("a row");
-        super::held(&plane, &row, &boundary.edges[0], band())
+        super::held(&plane, &row, (&boundary.edges[0], super::at(0.0)), band())
     };
     assert_eq!(held((0.9, 1.0)), Some(true), "short of the join");
     assert_eq!(
@@ -497,6 +498,7 @@ fn only_a_plane_along_the_edge_itself_is_read() {
         y: off.y,
         zero: off.zero,
         corner: false,
+        dip: super::at(0.0),
         cache: Cache::default(),
         origin: None,
     };

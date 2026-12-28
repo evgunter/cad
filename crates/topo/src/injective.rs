@@ -1419,6 +1419,9 @@ pub(crate) mod kept;
 pub(crate) mod near_run;
 
 mod one_run;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod pair_rows;
 mod quadric;
 mod wall_row;
 use one_run::{StraightRun, straight_run};
@@ -3252,6 +3255,7 @@ fn conceded_at_collapse(rate: Interval, bend: Interval, band: Band) -> bool {
         1.0,
         band,
     )
+    .is_some()
 }
 
 /// **The chart leaves its collapsed side at no first order at the
@@ -4657,7 +4661,7 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     let Some(point) = sine_along(psi, p, s, (mid, mid)) else {
         return Depth::Split;
     };
-    if let Err(refused) = beside_contact(here, point, band, None) {
+    if let Err(refused) = beside_contact_and(p.dip, here, point, band, None) {
         return Depth::Refuse(refused);
     }
     // Over the cell: its sign decided once, each piece's depth read.
@@ -4673,7 +4677,7 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
         }
         let within = sine_along(psi, p, s, t).is_some_and(|sine| {
             crate::order_two::depth_within(InjectiveRead::SecondOrder, sine, least, 1.0, band)
-                .is_some()
+                .is_some_and(|depth| one_distance(depth, p.dip, band))
         });
         if within {
             continue;
@@ -4785,6 +4789,7 @@ fn corner_depth(
         y: hair((y, y), p.y),
         zero: p.zero.clone(),
         corner: p.corner,
+        dip: p.dip,
         cache: Cache::default(),
         origin: p.origin,
     };
@@ -4794,10 +4799,10 @@ fn corner_depth(
     match corner_within(psi, &point, rate, here, band) {
         None => return Depth::Split,
         Some(Err(refused)) => return Depth::Refuse(refused),
-        Some(Ok(())) => {}
+        Some(Ok(_)) => {}
     }
     // Over the cell.
-    if corner_within(psi, p, rate, kappa, band) == Some(Ok(())) {
+    if matches!(corner_within(psi, p, rate, kappa, band), Some(Ok(_))) {
         Depth::Within
     } else {
         Depth::Split
@@ -4824,10 +4829,10 @@ fn corner_within(
     rate: Interval,
     kappa: Interval,
     band: Band,
-) -> Option<Result<(), Refused>> {
+) -> Option<Result<Interval, Refused>> {
     let (fx, fy, _) = p.jet();
     let speed = psi.gradient_norm() * (fx.norm_squared() + fy.norm_squared()).sqrt();
-    positive(speed).then(|| beside_contact(kappa, rate / speed, band, None))
+    positive(speed).then(|| beside_contact_and(p.dip, kappa, rate / speed, band, None))
 }
 
 /// **The two readings beside a contact, given its rate and curvature**,
@@ -4842,7 +4847,7 @@ fn beside_contact(
     rate: Interval,
     band: Band,
     toward: Option<Sign>,
-) -> Result<(), Refused> {
+) -> Result<Interval, Refused> {
     beside_contact_and(at(0.0), kappa, rate, band, toward)
 }
 
@@ -4855,7 +4860,7 @@ fn beside_contact_and(
     rate: Interval,
     band: Band,
     toward: Option<Sign>,
-) -> Result<(), Refused> {
+) -> Result<Interval, Refused> {
     use TangentReading as Failed;
     let refused = |failed, least: f64| Refused {
         radius: 1.0 / least,
@@ -4876,7 +4881,7 @@ fn beside_contact_and(
         return Err(refused(Failed::AgainstTheParting, least));
     }
     match crate::order_two::depth_within(InjectiveRead::SecondOrder, rate, least, 1.0, band) {
-        Some(depth) if is_zero(depth + beside, band) => Ok(()),
+        Some(depth) if is_zero(depth + beside, band) => Ok(depth),
         _ => Err(refused(Failed::Deep, least)),
     }
 }
@@ -5034,7 +5039,10 @@ fn tied_at_a_limit(
         let (Some(a), Some(b)) = (side(qx), side(qy)) else {
             return false;
         };
-        matches!(sides_parted((&a, &b), toward, band), Depth::Within)
+        matches!(
+            sides_parted((&a, &b), qx.dip + qy.dip, toward, band),
+            Depth::Within
+        )
     })
 }
 
@@ -5264,7 +5272,7 @@ fn tied_parted(
     ) else {
         return Depth::Split;
     };
-    sides_parted((&x, &y), toward, band)
+    sides_parted((&x, &y), qx.dip + qy.dip, toward, band)
 }
 
 /// **The decisions of [`tied_parted`]'s steps 2 to 4** on two tied sides:
@@ -5273,8 +5281,9 @@ fn tied_parted(
 ///
 /// What is conceded is one distance: beside the depth, how far one side lies
 /// past the other off the plane ([`TiedSide::past`], and [`tied_parted`],
-/// "What is conceded").
-fn sides_parted((x, y): (&TiedSide, &TiedSide), toward: Sign, band: Band) -> Depth {
+/// "What is conceded"), and `dips`, how far the two faces run past those sides
+/// ([`Presented::dip`]).
+fn sides_parted((x, y): (&TiedSide, &TiedSide), dips: Interval, toward: Sign, band: Band) -> Depth {
     let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
     // Step 2: the two open apart, read for its sign alone.
     if !opening(x, y, toward) {
@@ -5297,13 +5306,13 @@ fn sides_parted((x, y): (&TiedSide, &TiedSide), toward: Sign, band: Band) -> Dep
     };
     // The contact's point first: the bends at the vertex. A run's edges bend
     // there each its own way, and are refused at once only together.
-    if let Some(refused) = pairs(x.bend_at, y.bend_at, x.past(y, |t| t.level_at))
+    if let Some(refused) = pairs(x.bend_at, y.bend_at, x.past(y, |t| t.level_at) + dips)
         .reduce(Result::or)
         .and_then(Result::err)
     {
         return Depth::Refuse(refused);
     }
-    let over = pairs(x.bends, y.bends, x.past(y, |t| t.level)).all(|read| read.is_ok());
+    let over = pairs(x.bends, y.bends, x.past(y, |t| t.level) + dips).all(|read| read.is_ok());
     if over { Depth::Within } else { Depth::Split }
 }
 
@@ -6756,6 +6765,13 @@ struct Presented<'a> {
     zero: Zero,
     /// Read through a corner ([`present_corner`]).
     corner: bool,
+    /// **How far its face lies past the rectangle, at most**, in metres along
+    /// the face: the depth an edge beside the zero dips past it before it
+    /// bends back onto the face ([`bends_onto_face`]), which the presentation
+    /// drops. Zero where no edge is read so. Decided within ε for the face;
+    /// what a pair concedes is one distance, so its reading adds the two
+    /// ([`read_apart`]).
+    dip: Interval,
     /// The rectangle's jet and image, read once.
     cache: Cache,
     /// **What the rectangle's origin is spelled from** ([`Origin`]): set on
@@ -6977,6 +6993,7 @@ impl<'a> Presented<'a> {
             y,
             zero: Zero::None,
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -7050,6 +7067,7 @@ impl<'a> Presented<'a> {
             y: v,
             zero: Zero::None,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -11417,6 +11435,7 @@ fn present_chart_in<'a>(
         y,
         zero,
         corner: false,
+        dip: at(0.0),
         cache: Cache::default(),
         origin: None,
     })))
@@ -12402,6 +12421,7 @@ fn leaves_rim(
             certified_hi(across.norm()),
             band,
         )
+        .is_some()
     };
     (rises || (tied.is_some() && bends())).then_some(LeavesRim { path, end, tied })
 }
@@ -12505,13 +12525,14 @@ fn present_closed_line<'a>(
         return Err(unread());
     }
     let walked = Presented::corner_rect(surface, Map::Chart, (x, y));
+    let mut dip = r.dip;
     for LeavesRim {
         path: (h, span),
         end,
         tied,
     } in &leaving
     {
-        leaves_line(
+        dip = dip.max(leaves_line(
             v,
             &walked,
             false,
@@ -12522,9 +12543,10 @@ fn present_closed_line<'a>(
             tied.map(Sign::flip),
             vertex,
             band,
-        )?;
+        )?);
     }
-    Ok(Presentation::Of(Box::new(Presented { corner: true, ..r })))
+    let corner = true;
+    Ok(Presentation::Of(Box::new(Presented { corner, dip, ..r })))
 }
 
 /// **A presentation read off a cell other than `piece`'s own**
@@ -12541,6 +12563,7 @@ fn rebind<'a>(read: Presentation<'_>, surface: &'a Surface<Interval>) -> Present
             y: p.y,
             zero: p.zero,
             corner: p.corner,
+            dip: p.dip,
             cache: p.cache,
             origin: p.origin,
         })
@@ -13176,6 +13199,7 @@ fn present_plane<'a>(
             y: piece.v,
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         })));
@@ -13355,6 +13379,7 @@ fn present_plane<'a>(
             y: (0.0, top),
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         })))
@@ -13492,6 +13517,7 @@ fn present_plane<'a>(
             y: (0.0, top),
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: Some(f.from),
         }))
@@ -13711,6 +13737,7 @@ fn present_plane<'a>(
                     y: (0.0, certified_hi(y)),
                     zero: zero(e, on)(x),
                     corner: false,
+                    dip: at(0.0),
                     cache: Cache::default(),
                     origin: None,
                 })));
@@ -13796,6 +13823,7 @@ fn present_plane<'a>(
                     y: (0.0, certified_hi(y)),
                     zero: zero(x),
                     corner: false,
+                    dip: at(0.0),
                     cache: Cache::default(),
                     origin: Some(from),
                 }))
@@ -13953,6 +13981,7 @@ fn present_plane<'a>(
                 y: (0.0, certified_hi(y)),
                 zero,
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             })))
@@ -14645,14 +14674,21 @@ impl Curved {
     /// piece by piece. A run with no such image is not read zero: the
     /// curve's own image stops at the vertex, and the next edge is a second
     /// curve the separator need not vanish on.
-    fn run_zero(&self, psi: &Psi, band: Band) -> bool {
-        let zero = |n: &NextImage| {
+    fn run_zero(&self, psi: &Psi, band: Band) -> Option<Interval> {
+        let zero = |v: Option<Interval>| v.filter(|&v| is_zero(v, band));
+        let next = |n: &NextImage| {
             pieces_of(n.t, STRIPS)
                 .into_iter()
-                .all(|t| n.form.psi(psi, t).is_some_and(|v| is_zero(v, band)))
+                .map(|t| zero(n.form.psi(psi, t)))
+                .collect::<Option<Vec<_>>>()?
+                .into_iter()
+                .reduce(hull)
         };
-        self.psi(psi).is_some_and(|v| is_zero(v, band))
-            && (self.run.is_none() || self.next.as_deref().is_some_and(zero))
+        let own = zero(self.psi(psi))?;
+        if self.run.is_none() {
+            return Some(own);
+        }
+        Some(hull(own, next(self.next.as_deref()?)?))
     }
 
     /// **Whether the side's parameters `at_edge` are its edge's own points,
@@ -15886,6 +15922,7 @@ fn present_curved_as<'a>(
                 t,
                 run,
                 ends_at,
+                dip,
             } = match graph(piece, ei, u.plus, &pieces, through.as_ref(), band) {
                 Ok(g) => g,
                 // No graph over this axis, here (`Local`) or at any depth
@@ -15945,6 +15982,7 @@ fn present_curved_as<'a>(
                         }),
                     ),
                     corner: true,
+                    dip: at(0.0),
                     cache: Cache::default(),
                     origin: None,
                 };
@@ -16035,6 +16073,7 @@ fn present_curved_as<'a>(
                 y,
                 zero,
                 corner: through.is_some(),
+                dip,
                 cache: Cache::default(),
                 origin: None,
             })));
@@ -17167,6 +17206,7 @@ fn present_wall<'a>(
         .boundary
         .orientation()
         .interior_is_on(left_is_above(rising == u.plus, Axis::V));
+    let mut dip = at(0.0);
     if let Some(th) = &through {
         // The vertex is in `R`, on the lift read: its parameter among
         // the columns', its point within `R`'s `u` range.
@@ -17180,7 +17220,7 @@ fn present_wall<'a>(
         let tau = (chart.rate(Axis::V, t), chart.rate(Axis::U, t));
         let vertex = [held, along];
         match leaves_graph(piece, th, Axis::V, tau, rising, above, vertex, (x, a), band) {
-            Some(Ok(())) => {}
+            Some(Ok(dips)) => dip = dips,
             Some(Err(e)) => return Err(e),
             None => return Err(Unpresented::Local(None)),
         }
@@ -17235,6 +17275,7 @@ fn present_wall<'a>(
         y: a,
         zero,
         corner: through.is_some(),
+        dip,
         cache: Cache::default(),
         origin: None,
     })))
@@ -17451,6 +17492,7 @@ fn present_walls<'a>(
         y: a,
         zero,
         corner: true,
+        dip: at(0.0),
         cache: Cache::default(),
         origin: None,
     })))
@@ -17614,7 +17656,12 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], (fu, fv, _): RectJet, band: Ban
 /// is read by its size, whichever way it points: at a point scalar a rate of
 /// zero is a rounding, which has a sign
 /// ([`crate::order_two::bends_past`]).
-fn bends_onto_face(rate: Interval, bend: Interval, metres_per_unit: f64, band: Band) -> bool {
+fn bends_onto_face(
+    rate: Interval,
+    bend: Interval,
+    metres_per_unit: f64,
+    band: Band,
+) -> Option<Interval> {
     crate::order_two::bends_past(
         (InjectiveRead::CornerBend, InjectiveRead::CornerDepth),
         rate,
@@ -19207,6 +19254,8 @@ struct Leaving {
     near: [Interval; 2],
     far: [Interval; 2],
     leaves: Leaves,
+    /// How far it dips across before it does ([`Presented::dip`]).
+    dip: Interval,
 }
 
 /// **No copy of the segment `near`–`far` by whole turns but `k` meets
@@ -19340,14 +19389,14 @@ fn leaving_edge(
     // order's step reads them ([`rect_jet`]).
     let at_order_two = || {
         let Some(((curve_jet, onward), on)) = order_two else {
-            return false;
+            return None;
         };
         if on == OnShared::Both || !straight_angle(da, onward) {
-            return false;
+            return None;
         }
         let columns = (a.of((vertex[0], vertex[1])), a.of((near[0], near[1])));
         let Some(g) = OverGraph::of((tau_a, tau_b), curve_jet, side, columns) else {
-            return false;
+            return None;
         };
         let zero = at(0.0);
         bends_onto_face(
@@ -19357,17 +19406,20 @@ fn leaving_edge(
             band,
         )
     };
-    let leaves = match enclosure_sign_as(rate, InjectiveRead::CornerDeparts) {
-        Some(Sign::Positive) => Leaves::Face,
-        _ if at_order_two() => Leaves::Face,
-        Some(Sign::Negative) => Leaves::Reflex,
-        _ => Leaves::Undecided,
+    let (leaves, dip) = match enclosure_sign_as(rate, InjectiveRead::CornerDeparts) {
+        Some(Sign::Positive) => (Leaves::Face, at(0.0)),
+        first => match (at_order_two(), first) {
+            (Some(dip), _) => (Leaves::Face, dip),
+            (None, Some(Sign::Negative)) => (Leaves::Reflex, at(0.0)),
+            (None, _) => (Leaves::Undecided, at(0.0)),
+        },
     };
     Some(Leaving {
         d,
         near,
         far,
         leaves,
+        dip,
     })
 }
 
@@ -19414,7 +19466,8 @@ fn beside_leave(
 
 /// **The corner's other edge leaves the curve read through it toward
 /// the face's side** ([`leaving`]), for a reading with no run through
-/// the vertex ([`present_wall`]): `None` where this is not decided; a
+/// the vertex ([`present_wall`]), and how far it dips across before it does
+/// ([`Presented::dip`]): `None` where this is not decided; a
 /// reflex corner, decided, is `Structural`.
 #[allow(clippy::too_many_arguments)]
 fn leaves_graph(
@@ -19427,9 +19480,10 @@ fn leaves_graph(
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
     band: Band,
-) -> Option<Result<(), Unpresented>> {
-    match leaving(piece, th, column, tau, None, rising, above, vertex, r, band)?.leaves {
-        Leaves::Face => Some(Ok(())),
+) -> Option<Result<Interval, Unpresented>> {
+    let l = leaving(piece, th, column, tau, None, rising, above, vertex, r, band)?;
+    match l.leaves {
+        Leaves::Face => Some(Ok(l.dip)),
         Leaves::Reflex => Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex)))),
         Leaves::Undecided => None,
     }
@@ -19568,7 +19622,7 @@ fn leaves_curve(
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
     band: Band,
-) -> Option<Leaves> {
+) -> Option<(Leaves, Interval)> {
     let surface = piece.surface;
     let o = piece.boundary.edges.get(th.corner.other)?;
     let NextAt {
@@ -19621,6 +19675,7 @@ fn leaves_curve(
     });
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
+    let mut dip = at(0.0);
     let read = |t: Interval, order| {
         let ha = h.rate(a, t);
         let on = column_advance(ha * away);
@@ -19642,7 +19697,10 @@ fn leaves_curve(
             {
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
                 let bend = g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
-                bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
+                bends_onto_face(rate, bend, metres_per_unit, band).map(|depth| {
+                    dip = dip.max(depth);
+                    Sign::Positive
+                })
             }
             (AtOrder::Two, _) => None,
         };
@@ -19658,8 +19716,8 @@ fn leaves_curve(
     };
     let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, read);
     match walked {
-        Walked::Holds => Some(Leaves::Face),
-        Walked::Reflex => Some(Leaves::Reflex),
+        Walked::Holds => Some((Leaves::Face, dip)),
+        Walked::Reflex => Some((Leaves::Reflex, at(0.0))),
         Walked::Unread => None,
     }
 }
@@ -20083,6 +20141,7 @@ fn present_line_corner<'a>(
     // red only with both asked over `R` alone).
     let (wx, wy) = hull_of((reach.x, reach.y), cell);
     let walked = Presented::corner_rect(surface, Map::Chart, (wx, wy));
+    let mut dip;
     if c.lens {
         // A lens is read on a cylinder's parallel alone ([`lens_reading`]):
         // its held coordinate is the height along the axis.
@@ -20097,7 +20156,7 @@ fn present_line_corner<'a>(
             LensVertex::tied(b, vertex, point, (e.key, o.key), [Some(at), None])
                 .ok_or(Unpresented::Local(None))
         };
-        lens_leaves(
+        dip = lens_leaves(
             o,
             &walked,
             h,
@@ -20111,7 +20170,7 @@ fn present_line_corner<'a>(
     } else {
         let end = b.end_at(c.other, c.vertex);
         let end = end.ok_or(Unpresented::Local(None))?;
-        leaves_line(
+        dip = leaves_line(
             c.vertex,
             &walked,
             false,
@@ -20139,14 +20198,14 @@ fn present_line_corner<'a>(
         })?;
     }
     if let Some(f) = &second {
-        f.leaves(
+        dip = dip.max(f.leaves(
             &walked,
             &f.path,
             (held, sigma),
             line_away.map(Sign::flip),
             point(vm_far),
             band,
-        )?;
+        )?);
     }
     if !beside.is_empty() {
         let side = Side::of(held, sigma > 0.0);
@@ -20167,6 +20226,7 @@ fn present_line_corner<'a>(
             Along::over(surface, b, c.read, false, || iso_params(surface, e, along)),
         ),
         corner: true,
+        dip,
         cache: Cache::default(),
         origin: None,
     })))
@@ -20360,7 +20420,7 @@ fn present_plane_corner<'a>(
             .filter(Vec::is_empty)?;
         let point = [at(vx), at(0.0)];
         let wk = b.edges.get(w)?.key;
-        lens_leaves(
+        let dip = lens_leaves(
             o,
             &reach,
             &h.in_frame(p, lin),
@@ -20397,6 +20457,7 @@ fn present_plane_corner<'a>(
                 },
             ),
             corner: true,
+            dip,
             cache: Cache::default(),
             origin: None,
         })))
@@ -20456,7 +20517,7 @@ fn present_plane_corner<'a>(
             band,
         )
     };
-    match horn(o, &h, c.vertex, vx) {
+    let mut dip = match horn(o, &h, c.vertex, vx) {
         Some(read) => read?,
         None => leaves(
             (Axis::V, 1.0),
@@ -20466,11 +20527,11 @@ fn present_plane_corner<'a>(
                 Sign::Negative
             }),
         )?,
-    }
+    };
     if let Some(f) = &second {
         let path = f.path.in_frame(p, lin);
         let rim = b.edges.get(f.other).ok_or(Unpresented::Local(None))?;
-        match horn(rim, &path, f.vertex, 1.0 - vx) {
+        let far = match horn(rim, &path, f.vertex, 1.0 - vx) {
             Some(read) => read?,
             None => f.leaves(
                 &reach,
@@ -20484,7 +20545,8 @@ fn present_plane_corner<'a>(
                 [at(1.0 - vx), at(0.0)],
                 band,
             )?,
-        }
+        };
+        dip = dip.max(far);
     }
     // A path, read in the affine frame ([`ChartCurve::in_frame`]), strictly
     // past `line` on `side`'s side wherever it is in `R`.
@@ -20561,6 +20623,7 @@ fn present_plane_corner<'a>(
             y: (0.0, reach),
             zero: Zero::Point(Side::XLo, Side::YLo, c.vertex),
             corner: true,
+            dip,
             cache: Cache::default(),
             origin: None,
         })));
@@ -20572,6 +20635,7 @@ fn present_plane_corner<'a>(
         y: (0.0, y.1),
         zero,
         corner: true,
+        dip,
         cache: Cache::default(),
         origin: None,
     })))
@@ -21492,11 +21556,13 @@ fn present_horn<'a>(
 ) -> Result<Presentation<'a>, Unpresented> {
     let axes = |lean| horn.axes(lean);
     let read = present_quadrant(piece, v, walls, vc, axes, legs, band)?;
-    match &read {
-        // `R`'s farthest point along the ray: `x·A + y·B` is `x + y` along it.
-        Presentation::Of(q) if horn.opens(piece.surface, vc, legs, q.x.1 + q.y.1, band) => Ok(read),
-        _ => Err(Unpresented::Local(None)),
-    }
+    let Presentation::Of(mut q) = read else {
+        return Err(Unpresented::Local(None));
+    };
+    // `R`'s farthest point along the ray: `x·A + y·B` is `x + y` along it.
+    let dip = horn.opens(piece.surface, vc, legs, q.x.1 + q.y.1, band);
+    q.dip = q.dip.max(dip.ok_or(Unpresented::Local(None))?);
+    Ok(Presentation::Of(q))
 }
 
 /// **The side of an edge its face is on where it leaves an end** `end`, in a
@@ -21634,7 +21700,7 @@ impl HornRay {
         legs: &[Leg; 2],
         far: f64,
         band: Band,
-    ) -> bool {
+    ) -> Option<Interval> {
         let (d, m) = (self.d.map(at), self.m.map(at));
         let det = d[0] * m[1] - d[1] * m[0];
         let lin = |w: [Interval; 2]| {
@@ -21668,7 +21734,7 @@ impl HornRay {
             Some((rate(Axis::V, leg.t_v) / rate(Axis::U, leg.t_v), bend))
         };
         let (Some((r1, b1)), Some((r2, b2))) = (graph(&legs[0]), graph(&legs[1])) else {
-            return false;
+            return None;
         };
         // Constant over a plane's and a cylinder's chart ([`quadrant_chart`]),
         // so the vertex's speed across the ray is the reach's.
@@ -22528,6 +22594,7 @@ fn quadrant<'a>(
         y: (0.0, y.1),
         zero: Zero::Point(Side::XLo, Side::YLo, v),
         corner: true,
+        dip: at(0.0),
         cache: Cache::default(),
         origin: None,
     })))
@@ -22645,7 +22712,7 @@ impl FarCorner {
         line_away: Option<Sign>,
         vertex: [Interval; 2],
         band: Band,
-    ) -> Result<(), Unpresented> {
+    ) -> Result<Interval, Unpresented> {
         leaves_line(
             self.vertex,
             reach,
@@ -22850,7 +22917,7 @@ fn leaves_line(
     line_away: Option<Sign>,
     vertex: [Interval; 2],
     band: Band,
-) -> Result<(), Unpresented> {
+) -> Result<Interval, Unpresented> {
     let chart_periodic = periodic_axes(reach.surface);
     let periodic = match reach.map {
         Map::Chart => chart_periodic,
@@ -22880,20 +22947,22 @@ fn leaves_line(
     let straight = line_away.is_some_and(|way| {
         straight_angle(h.rate(held.other(), at(t_v)) * at(end.away()), way.flip())
     });
+    let mut dip = at(0.0);
     let read = |t: Interval, order| match order {
         AtOrder::First => enclosure_sign_as(h.rate(held, t) * up, InjectiveRead::CornerDeparts),
-        AtOrder::Two => (straight
-            && bends_onto_face(
-                rate,
-                h.second_rate(held, t) * at(sigma),
-                speed[held.index()],
-                band,
-            ))
-        .then_some(Sign::Positive),
+        AtOrder::Two => {
+            let bend = h.second_rate(held, t) * at(sigma);
+            straight
+                .then(|| bends_onto_face(rate, bend, speed[held.index()], band))?
+                .map(|depth| {
+                    dip = dip.max(depth);
+                    Sign::Positive
+                })
+        }
     };
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, read);
     match walked {
-        Walked::Holds => Ok(()),
+        Walked::Holds => Ok(dip),
         Walked::Reflex => Err(Unpresented::Structural(Stuck::at(corner))),
         Walked::Unread => Err(Unpresented::Local(None)),
     }
@@ -23093,7 +23162,7 @@ fn lens_leaves(
     (n, face): (Vec3<Interval>, f64),
     ends: &[LensVertex],
     band: Band,
-) -> Result<(), Unpresented> {
+) -> Result<Interval, Unpresented> {
     let unread = || Unpresented::Local(None);
     let (carrier, span) = o.over().ok_or_else(unread)?;
     // Defence, as the run's ends below: a bend over a refused run is unread
@@ -23131,9 +23200,7 @@ fn lens_leaves(
                 .map(|f| carrier.eval(at(f)) - carrier.eval(at(end.pick(span)))),
         });
     }
-    lens_parts(carrier, (n, face), &read, band)
-        .then_some(())
-        .ok_or_else(unread)
+    lens_parts(carrier, (n, face), &read, band).ok_or_else(unread)
 }
 
 /// **One tied end of a lens's or a horn's curve, as [`lens_parts`]
@@ -23164,20 +23231,21 @@ fn lens_parts(
     (n, face): (Vec3<Interval>, f64),
     ends: &[LensEnd],
     band: Band,
-) -> bool {
+) -> Option<Interval> {
     let face = at(face.signum());
-    !ends.is_empty()
-        && ends.iter().all(|end| {
-            parts_toward(end.past, n * face)
-                && lens_bends(carrier, n, end.t, end.leaving, face, band)
-                && end.far.is_none_or(|chord| {
-                    definite_as(
-                        InjectiveRead::Departure,
-                        Margin::of(chord.dot(n) / n.norm() * face),
-                        band,
-                    ) == Some(Sign::Positive)
-                })
-        })
+    let dips = ends.iter().map(|end| {
+        let far = end.far.is_none_or(|chord| {
+            definite_as(
+                InjectiveRead::Departure,
+                Margin::of(chord.dot(n) / n.norm() * face),
+                band,
+            ) == Some(Sign::Positive)
+        });
+        (parts_toward(end.past, n * face) && far)
+            .then(|| lens_bends(carrier, n, end.t, end.leaving, face, band))?
+    });
+    let dips = dips.collect::<Option<Vec<_>>>()?;
+    dips.into_iter().reduce(Interval::max)
 }
 
 /// **A lens read from its curve** ([`graph_read`], through a
@@ -23201,7 +23269,7 @@ fn lens_graph(
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
     band: Band,
-) -> Option<()> {
+) -> Option<Interval> {
     // A lens is read on a cylinder alone ([`lens_reading`]), its parallel
     // the corner's other edge, over the columns it moves along.
     if column != Axis::U {
@@ -23287,10 +23355,10 @@ fn horn_graph(
     vertex: [Interval; 2],
     reach: ((f64, f64), (f64, f64)),
     band: Band,
-) -> bool {
+) -> Option<Interval> {
     let b = piece.boundary;
     let (Some(e), Some(o)) = (b.edges.get(th.corner.read), b.edges.get(th.corner.other)) else {
-        return false;
+        return None;
     };
     // The direction across `O` and the side of it the face is on.
     let (n, face) = if let Some(line) = chart_line(piece.surface, b, o) {
@@ -23301,10 +23369,10 @@ fn horn_graph(
         let (_, axis, _) = rect_jet(piece.surface, reach.0, reach.1);
         (axis, side)
     } else {
-        return false;
+        return None;
     };
     if !line_advances(l, column, toward(!onward)) {
-        return false;
+        return None;
     }
     let reach = Presented::corner_rect(piece.surface, Map::Chart, reach);
     // Asked at `O`'s end at `V` and at the curve's end the reading walks
@@ -23318,7 +23386,7 @@ fn horn_graph(
         (o.key, e.key),
         [End::of(o, th.corner.vertex), Some(th.end)],
     )
-    .is_some_and(|end| lens_leaves(e, &reach, h, (n, face), &[end], band).is_ok())
+    .and_then(|end| lens_leaves(e, &reach, h, (n, face), &[end], band).ok())
 }
 
 /// **The pieces of a tied curve leaving each of its tied vertices in
@@ -23413,11 +23481,11 @@ fn lens_bends(
     leaving: Vec3<Interval>,
     face: Interval,
     band: Band,
-) -> bool {
+) -> Option<Interval> {
     let size = n.norm();
     let slope = n.dot(leaving) / (size * leaving.norm()) * face;
     let bend = n.dot(carrier.deriv2(t)) / (size * carrier.deriv(t).norm_squared()) * face;
-    beside_contact(bend, slope, band, Some(Sign::Positive)).is_ok()
+    beside_contact(bend, slope, band, Some(Sign::Positive)).ok()
 }
 
 /// **The order [`walk_from_vertex`] asks a piece's side at**: first,
@@ -23760,6 +23828,9 @@ struct Graph {
     /// where `R` past the vertex's reading holds no point of the face
     /// ([`stops_at_vertex`], [`Along::stops`]).
     ends_at: Option<VertexKey>,
+    /// How far the corner's other edges dip past the curve
+    /// ([`Presented::dip`]).
+    dip: Interval,
 }
 
 /// **Whether a graph runs on past the vertex** ([`Graph::run`]), and
@@ -24054,6 +24125,7 @@ fn graph_read(
     {
         return None;
     }
+    let mut dip = at(0.0);
     if let Some(th) = through {
         // The vertex is in `R`, on the run read: its parameter in the
         // run's, and its point on the run's copy. The cell was widened to
@@ -24121,7 +24193,7 @@ fn graph_read(
             if !ending.is_empty() {
                 return None;
             }
-            lens_graph(piece, th, column, above, vertex, (x, y), band)?;
+            dip = lens_graph(piece, th, column, above, vertex, (x, y), band)?;
         } else if !th.conic {
             let o = piece.boundary.edges.get(th.corner.other)?;
             // An edge that runs on from the vertex crosses the columns the
@@ -24129,7 +24201,7 @@ fn graph_read(
             let onward = rising != (th.end == End::Start);
             // The curve's own part of `R`'s zero: its parameters up to
             // the vertex's.
-            let to_vertex = |(x, y), run| {
+            let to_vertex = |(x, y), run, dip| {
                 let t = th.end.pick(((th.t, tb), (ta, th.t)));
                 (t.0 < t.1).then_some(Ok(Graph {
                     x,
@@ -24138,6 +24210,7 @@ fn graph_read(
                     t,
                     run,
                     ends_at: None,
+                    dip,
                 }))
             };
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
@@ -24189,6 +24262,7 @@ fn graph_read(
                             Axis::V => (x, clipped),
                         },
                         GraphRun::Alone,
+                        l.dip,
                     );
                 }
                 // A horn: the line, or a cylinder's parallel, runs back along
@@ -24199,13 +24273,15 @@ fn graph_read(
                 // the tie still holds within its conceded terms, and the
                 // decided sign stands against the concession. Not read
                 // from both ends ([`horn_graph`], step 1).
-                let horn = l.leaves == Leaves::Undecided
+                let horn = (l.leaves == Leaves::Undecided
                     && th.corner.on != OnShared::Run
                     && !th.stops
-                    && th.far.is_none()
-                    && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
-                if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
-                {
+                    && th.far.is_none())
+                .then(|| horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band))
+                .flatten();
+                let alone = (l.leaves == Leaves::Face).then_some(l.dip).or(horn);
+                dip = alone.unwrap_or(dip);
+                if th.corner.on == OnShared::Run || th.stops || alone.is_none() {
                     // The other edge is not decided onto the face's side
                     // of the curve continued, or the curve has no form
                     // past the vertex: the two are one run. One
@@ -24256,6 +24332,8 @@ fn graph_read(
                     (x, y),
                     band,
                 );
+                let over = leaves.map_or(at(0.0), |(_, dip)| dip);
+                let leaves = leaves.map(|(leaves, _)| leaves);
                 if th.notch {
                     // A notch: the curve continued past the vertex is the
                     // first piece's zero, and the other edge leaves onto
@@ -24270,6 +24348,7 @@ fn graph_read(
                             t: (ta, tb),
                             run: GraphRun::Notch,
                             ends_at: None,
+                            dip: at(0.0),
                         },
                     ));
                 }
@@ -24282,6 +24361,7 @@ fn graph_read(
                         .get(ei)
                         .is_some_and(|e| walls_run(surface, e, o));
                 if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
+                    dip = over;
                     None
                 } else if !runs_on {
                     return match leaves {
@@ -24336,7 +24416,7 @@ fn graph_read(
                         (x, y),
                         band,
                     )
-                    .map(|l| l.leaves)
+                    .map(|l| (l.leaves, l.dip))
                 } else {
                     leaves_curve(
                         piece,
@@ -24351,9 +24431,10 @@ fn graph_read(
                         band,
                     )
                 };
-                if run.is_some() || leaves != Some(Leaves::Face) {
+                let Some((Leaves::Face, over)) = leaves.filter(|_| run.is_none()) else {
                     return None;
-                }
+                };
+                dip = dip.max(over);
             }
             if let Some((on, segment)) = run {
                 let (x, y, beside, _) = clear(
@@ -24418,7 +24499,7 @@ fn graph_read(
                 if let Some((ends, k)) = segment {
                     no_other_copy(surface, ends, k, (x, y))?;
                 }
-                return to_vertex((x, y), on.run);
+                return to_vertex((x, y), on.run, at(0.0));
             }
         }
     }
@@ -24447,6 +24528,7 @@ fn graph_read(
         t: (ta, tb),
         run: GraphRun::Alone,
         ends_at,
+        dip,
     }))
 }
 
@@ -25952,6 +26034,7 @@ pub(crate) mod rates_on_rows {
             y,
             zero: Zero::None,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -26660,40 +26743,50 @@ fn sign_on(
     against: Option<&Presented<'_>>,
     band: Band,
 ) -> Option<Departs> {
-    let read = |s: Side| side_on(psi, p, s, band, false);
+    sign_off(psi, on, p, against, band).map(|(departs, _)| departs)
+}
+
+/// [`sign_on`], with how far off `ψ` the zero side stands where it was read
+/// by value, signed; zero where it is on `ψ` by construction, and where the
+/// piece has no zero.
+fn sign_off(
+    psi: &Psi,
+    on: Option<&On>,
+    p: &Presented<'_>,
+    against: Option<&Presented<'_>>,
+    band: Band,
+) -> Option<(Departs, Interval)> {
+    let read = |s: Side| side_at(psi, p, s, band, false);
     let piece = match *psi {
         Psi::Graph { piece, .. } => Some(piece),
         _ => None,
     };
-    let zero_on = |s: Side, a: &Along, whole: bool| {
-        on.map_or_else(
-            || read(s),
-            |on| {
-                (on.holds(a, whole)
-                    && match piece {
-                        Some(p) => a.under_graph(p, on.run.as_ref()),
-                        None => a.on_edges || (on.whole && a.whole),
-                    })
-                    || (!whole && a.on_edges && on.banded(a) && side_on(psi, p, s, band, true))
-            },
-        )
+    let zero_on = |s: Side, a: &Along, whole: bool| -> Option<Interval> {
+        let Some(on) = on else {
+            return read(s);
+        };
+        let held = on.holds(a, whole)
+            && match piece {
+                Some(p) => a.under_graph(p, on.run.as_ref()),
+                None => a.on_edges || (on.whole && a.whole),
+            };
+        if held {
+            return Some(at(0.0));
+        }
+        (!whole && a.on_edges && on.banded(a)).then(|| side_at(psi, p, s, band, true))?
     };
     let (_, _, fxy) = p.jet();
     let departs = |s: Side| leaves_by(psi, p, s);
     match &p.zero {
         Zero::None => interval_sign_as(centred(psi, p, p.x, p.y)?, InjectiveRead::Departure, band)
-            .map(Departs::Clear),
+            .map(|side| (Departs::Clear(side), at(0.0))),
         Zero::Side(s, a) => {
-            if !zero_on(*s, a, false) {
-                return None;
-            }
-            departs(*s)
+            let off = zero_on(*s, a, false)?;
+            Some((departs(*s)?, off))
         }
         Zero::Past(s, a) => {
-            if !(past_read(p, against) && zero_on(*s, a, true)) {
-                return None;
-            }
-            departs(*s)
+            let off = past_read(p, against).then(|| zero_on(*s, a, true))??;
+            Some((departs(*s)?, off))
         }
         Zero::Corner((s, a), (t, b)) => {
             let n = psi.linear()?;
@@ -26706,7 +26799,10 @@ fn sign_on(
             // A regular side lying on its edges, which the plane lists,
             // is zero as a side on its edges is.
             let side = |s: Side, a: &Along| {
-                zero_on(s, a, true) || (a.on_edges && on.is_some_and(|on| on.holds(a, false)))
+                zero_on(s, a, true).or_else(|| {
+                    let held = a.on_edges && on.is_some_and(|on| on.holds(a, false));
+                    held.then(|| at(0.0))
+                })
             };
             // A regular side on its edges, held to the band, is zero
             // where `ψ`'s value along it is ("The corner's concession").
@@ -26719,21 +26815,23 @@ fn sign_on(
                 } else {
                     ((*s, a), b)
                 };
-                on.is_some_and(|on| {
-                    regular.on_edges
-                        && on.banded(regular)
-                        && (on.holds(collapsed, false) || on.banded(collapsed))
-                        && side_on(psi, p, r, band, true)
-                })
+                let on = on?;
+                (regular.on_edges
+                    && on.banded(regular)
+                    && (on.holds(collapsed, false) || on.banded(collapsed)))
+                .then(|| side_at(psi, p, r, band, true))?
             };
-            if !((side(*s, a) && side(*t, b)) || banded()) {
-                return None;
-            }
+            let off = (side(*s, a).zip(side(*t, b)))
+                .map(|(s, t)| hull(s, t))
+                .or_else(banded)?;
+            let read = |departs| (departs, off);
             // Beside a spindle sheet's apex the sine across a meridian is
             // read with the sheet's radius cancelled ([`BesideApex`]).
             if let Some(apex) = BesideApex::of(p) {
                 let regular = if a.collapsed().is_some() { *t } else { *s };
-                return departing(apex.across(n)? * at(regular.into())).map(Departs::At);
+                return departing(apex.across(n)? * at(regular.into()))
+                    .map(Departs::At)
+                    .map(read);
             }
             let sine = p.dotted_first(n, p.x, p.y).xy / (n.norm() * fxy.norm());
             let (collapsed, regular) = if a.collapsed().is_some() {
@@ -26746,6 +26844,7 @@ fn sign_on(
             departing(sine * at(Side::into(*s) * Side::into(*t)))
                 .or_else(|| leaves_past_collapse(n, p, collapsed, regular, band))
                 .map(Departs::At)
+                .map(read)
         }
         Zero::Curve(s, c) => {
             if c.past.is_some() && !past_read(p, against) {
@@ -26766,17 +26865,16 @@ fn sign_on(
                         1,
                         "a graph a curve is read under lists the curve's edge alone"
                     );
-                    on.holds(&c.along, false)
+                    let held = on.holds(&c.along, false)
                         && c.along.under_graph(*piece, on.run.as_ref())
-                        && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
+                        && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o));
+                    held.then(|| at(0.0))
                 }
-                (Some(on), _) => run.is_none() && on.holds(&c.along, true),
+                (Some(on), _) => (run.is_none() && on.holds(&c.along, true)).then(|| at(0.0)),
                 (None, _) => c.run_zero(psi, band),
             };
-            if !zero {
-                return None;
-            }
-            departs(*s)
+            let off = zero?;
+            Some((departs(*s)?, off))
         }
         Zero::Through(s, a, v) => {
             // Whole: a plane or a sphere, never the graph, which holds
@@ -26784,7 +26882,7 @@ fn sign_on(
             if !(through_read(*v, against) && on.is_some_and(|on| on.holds(a, true))) {
                 return None;
             }
-            departs(*s)
+            Some((departs(*s)?, at(0.0)))
         }
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
@@ -26803,7 +26901,8 @@ fn sign_on(
                     ]
                     .into_iter()
                     .flatten()
-                    .any(|x| is_zero(x / psi.gradient_norm(), band));
+                    .map(|x| x / psi.gradient_norm())
+                    .find(|&x| is_zero(x, band));
                     // At the vertex's own plane, the corner's slide along its
                     // face off the vertex too, of which a steep plane sees
                     // little; what is square to the face is the vertex's own
@@ -26814,19 +26913,18 @@ fn sign_on(
                         }
                         _ => true,
                     };
-                    (on.holds(&at_v, false) || on.banded(&at_v))
-                        && ((slid && across) || corner_on_its_anchor(psi, p, (*s, *t), band))
+                    (on.holds(&at_v, false) || on.banded(&at_v)).then(|| {
+                        across
+                            .filter(|_| slid)
+                            .or_else(|| corner_on_its_anchor(psi, p, (*s, *t), band))
+                    })?
                 }
-                None => psi
-                    .value(p.corner(*s, *t))
-                    .is_some_and(|x| is_zero(x, band)),
+                None => (psi.value(p.corner(*s, *t))).filter(|&x| is_zero(x, band)),
             };
-            if !zero {
-                return None;
-            }
+            let off = zero?;
             // Both axes leave to one side.
             let (a, b) = (departs(*s)?, departs(*t)?);
-            (a.side() == b.side()).then_some(a)
+            (a.side() == b.side()).then_some((a, off))
         }
     }
 }
@@ -26934,7 +27032,7 @@ fn signed_from_apex(
     };
     let v = a.collapsed()?;
     let (side, offset) = BesideApex::of(p)?.side(psi, band)?;
-    held_from_apex(of, sep, psi, v, side, (offset, band)).then_some(side)
+    held_from_apex(of, sep, psi, v, side, (offset + p.dip, band)).then_some(side)
 }
 
 /// **A sheet proved on `side` of the plane `psi` from its apex `v` alone
@@ -27178,8 +27276,9 @@ fn collapse_reach_within(
 /// The rate is read by its size and not asked to hold zero: at a point
 /// scalar it is the stored data's own rounding, which has a sign. Taylor's
 /// theorem puts the function no lower than minus the depth whichever way
-/// the rate points, and a rate that is no rounding is deeper than ε.
-fn bent(rate: Interval, bend: Interval, side: Sign, band: Band) -> bool {
+/// the rate points, and a rate that is no rounding is deeper than ε. The depth
+/// and `beside`, what is conceded at the point already, are within ε together.
+fn bent(rate: Interval, bend: Interval, (side, beside): (Sign, Interval), band: Band) -> bool {
     // The bend alone is turned to `side`: the rate is read by its size, which
     // turning does not change.
     let toward = at(if side == Sign::Negative { -1.0 } else { 1.0 });
@@ -27190,6 +27289,18 @@ fn bent(rate: Interval, bend: Interval, side: Sign, band: Band) -> bool {
         1.0,
         band,
     )
+    .is_some_and(|depth| one_distance(depth, beside, band))
+}
+
+/// **What `p` concedes at its vertex `q` beside a depth read there**: where it
+/// dips past its own side ([`Presented::dip`]), the dip and how far `q` stands
+/// off `ψ`; zero where it does not.
+fn beside_dip(psi: &Psi, p: &Presented<'_>, q: Point3<Interval>) -> Interval {
+    if certified_hi(p.dip) <= 0.0 {
+        return at(0.0);
+    }
+    let off = psi.value(q).map(|x| (x / psi.gradient_norm()).abs());
+    p.dip + off.unwrap_or(at(0.0))
 }
 
 /// **Whether `surface`'s chart is C¹ inside every cell**, so its first
@@ -27233,7 +27344,12 @@ fn bends_to(psi: &Psi, p: &Presented<'_>, along: Side, away: Side, side: Sign, b
     let norm = psi.gradient_norm();
     psi.second(p.image(x, y), v, a).is_some_and(|second| {
         let rate = psi.rate(p.corner(along, away), v0) / norm;
-        bent(rate, second / norm, side, band)
+        bent(
+            rate,
+            second / norm,
+            (side, beside_dip(psi, p, p.corner(along, away))),
+            band,
+        )
     })
 }
 
@@ -27298,7 +27414,7 @@ fn curve_bends_to(
         };
         second.is_some_and(|second| {
             let rate = psi.rate(image.point(at(place)), v0) / norm;
-            bent(rate, second / norm, side, band)
+            bent(rate, second / norm, (side, beside_dip(psi, p, q)), band)
         })
     };
     let Some(place) = placed(&c.form, c.t) else {
@@ -27525,9 +27641,10 @@ fn tangent_side<'a>(
     n: (VertexKey, Point3<Interval>),
     band: Band,
 ) -> Option<Sign> {
+    let conceded = beside_dip(&sep.psi, p, n.1);
     tangent_at(&sep.psi, p, n, band)
         .into_iter()
-        .find(|t| held_to_facts(of, sep, n, t, band))
+        .find(|t| held_to_facts(of, sep, n, t, (conceded, band)))
         .map(|t| t.side)
 }
 
@@ -27603,28 +27720,28 @@ fn tangent_side<'a>(
 /// faces are not tangent, and the proof's own reading against the carrier is.
 /// This reading refuses it where no fact holds it, since tier 3 reads an edge
 /// against a face inside the face's corner alone.
+///
+/// `conceded` is what the part concedes beside the depth: how far it dips past
+/// its own side ([`Presented::dip`]).
 fn held_to_facts<'a>(
     of: &Piece<'a>,
     sep: &OnCarrier<'_, 'a>,
     (v, q): (VertexKey, Point3<Interval>),
     &Tangent { side, toward, .. }: &Tangent,
-    band: Band,
+    (conceded, band): (Interval, Band),
 ) -> bool {
     let psi = &sep.psi;
     let out = sep.outside();
     // Whether the fact agrees; `None` where it is not read.
     let agrees = |fact: Fact<'_>| match fact {
         Fact::Side(kept) => out.map(|out| (side == out) == kept.outward),
-        Fact::Tie(tie, order) => {
-            let conceded = at(0.0);
-            Some(tie_parts(
-                of,
-                (tie, order),
-                (psi, q),
-                side,
-                (conceded, band),
-            ))
-        }
+        Fact::Tie(tie, order) => Some(tie_parts(
+            of,
+            (tie, order),
+            (psi, q),
+            side,
+            (conceded, band),
+        )),
     };
     let held = |&(e, end, _): &(EdgeKey, End, Vec3<Interval>)| {
         let mut held = false;
@@ -27841,32 +27958,39 @@ fn inside_corner(b: &Boundary, v: VertexKey, n: Vec3<f64>, ray: Vec3<f64>) -> bo
 /// the band once, here. Two passes at the band sum past it, so a read
 /// holding two never decides.
 ///
-/// `false` anywhere else: the corner is then read by its value alone, through
+/// Where it is so, how far off the plane the corner may stand, either way.
+/// `None` anywhere else: the corner is then read by its value alone, through
 /// the chart or off the point it was placed from ([`plane_corner_value`],
 /// which reads the same round trip under any plane, its along-anchor term
 /// and offset read rather than decided by construction).
-fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> bool {
+fn corner_on_its_anchor(
+    psi: &Psi,
+    p: &Presented<'_>,
+    (s, t): (Side, Side),
+    band: Band,
+) -> Option<Interval> {
     let (Psi::Anchored(plane), Some(from), Map::Affine { .. }, Surface::Plane { .. }) =
         (*psi, p.origin, p.map, p.surface)
     else {
-        return false;
+        return None;
     };
     let at_origin = matches!((s, t), (Side::XLo, Side::YLo)) && p.x.0 == 0.0 && p.y.0 == 0.0;
     if !from.on_plane || !at_origin {
-        return false;
+        return None;
     }
     match (plane.anchor(), from.at) {
-        (anchor, at) if anchor == at => true,
+        (anchor, from) if anchor == from => Some(at(0.0)),
         (anchored::Anchor::At(v), anchored::Anchor::Through(_)) => match (from.pin, from.held) {
-            (Some((w, pin)), Some(held)) if w == v => is_zero(
-                [pin, held]
+            (Some((w, pin)), Some(held)) if w == v => {
+                let off = [pin, held]
                     .iter()
-                    .fold(at(0.0), |sum, r| sum + r.count(band)),
-                band,
-            ),
-            _ => false,
+                    .fold(at(0.0), |sum, r| sum + r.count(band));
+                // A size: which side of the plane it is on is not known.
+                is_zero(off, band).then(|| hull(-off, off))
+            }
+            _ => None,
         },
-        _ => false,
+        _ => None,
     }
 }
 
@@ -28815,7 +28939,14 @@ fn first_order(
             // pieces need not agree in side: each is off the carrier but
             // on its own zero set, which is all the arm proves.
             let side_of = |p: &Presented<'_>| {
-                sign_on(psi, None, p, None, band)
+                sign_off(psi, None, p, None, band)
+                    // The other face crosses the carrier by its own side's
+                    // offset and by what it dips past that side. This face is
+                    // on its carrier wherever its edges run.
+                    .filter(|&(read, off)| {
+                        matches!(read, Departs::Clear(_)) || one_distance(off, p.dip, band)
+                    })
+                    .map(|(read, _)| read)
                     // A spline wall may meet the edge along a chart curve
                     // with no closed form ([`Form::Row`]), which `sign_on`
                     // reads no carrier along: there a carrier that is a plane
@@ -29547,19 +29678,49 @@ fn parted_at_its_vertex(
     Some(cornered)
 }
 
+/// **Two distances conceded at one place, within ε together**
+/// (`crates/topo/README.md`, "A side is read at the order of contact"): `held`
+/// is within ε already, and `more` is what stands beside it. Asked only where
+/// there is something to add.
+fn one_distance(held: Interval, more: Interval, band: Band) -> bool {
+    certified_hi(more) <= 0.0 || is_zero(held.abs() + more, band)
+}
+
 /// **Two pieces read apart under one separator** ([`first_order`]):
 /// each signed off it ([`sign_on`]), on opposite sides, and no length
 /// asked ([`departing`] says why). A plane or the graph holds the
 /// faces of a wedge `θ` and of `2π − θ` apart alike, so it carries no
 /// turn and none is checked.
+///
+/// **What is conceded is one distance, the pair's, within ε**
+/// (`crates/topo/README.md`, "A side is read at the order of contact"). Beside
+/// the zero the faces may overlap by how far the lower one's side stands over
+/// the upper one's, each off the separator by its value, and by how far each
+/// dips past its own side ([`Presented::dip`]). A dip is measured past the
+/// face's own side, away from the face, so the two run toward each other and
+/// add; a gap between the sides takes from them. An edge that runs across the
+/// line and takes its face's side with it dips nothing. They are added as
+/// though at one place, which this does not ask. Nothing is asked where a face
+/// is clear of the separator past the band.
 fn read_apart(qx: &Presented<'_>, qy: &Presented<'_>, (psi, on): (Psi, On), band: Band) -> bool {
-    matches!(
-        (
-            sign_on(&psi, Some(&on), qx, Some(qy), band),
-            sign_on(&psi, Some(&on), qy, Some(qx), band),
-        ),
-        (Some(a), Some(b)) if a.side() == flip(b.side())
-    )
+    let (Some((a, off_a)), Some((b, off_b))) = (
+        sign_off(&psi, Some(&on), qx, Some(qy), band),
+        sign_off(&psi, Some(&on), qy, Some(qx), band),
+    ) else {
+        return false;
+    };
+    if a.side() != flip(b.side()) {
+        return false;
+    }
+    if !matches!((a, b), (Departs::At(_), Departs::At(_))) {
+        return true;
+    }
+    let over = if a.side() == Sign::Negative {
+        off_a - off_b
+    } else {
+        off_b - off_a
+    };
+    is_zero((over + qx.dip + qy.dip).max(at(0.0)), band)
 }
 
 /// **Two pieces read apart under one of the shared edge's graphs**
@@ -32672,6 +32833,7 @@ mod cusp_side_rows {
             y: (0.0, 0.1),
             zero: Zero::Side(Side::YLo, margin_rows::along(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -33541,6 +33703,7 @@ mod presentation_rows {
                 }),
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -33874,6 +34037,7 @@ mod presentation_rows {
                 y: (0.0, 1.0),
                 zero: Zero::Side(side, Along::default()),
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -40256,15 +40420,16 @@ mod presentation_rows {
     }
 
     /// **Two corners whose rims both dip past their shared line are not
-    /// parted**: the faces of one plane above and below the `x` axis, sharing
-    /// it up to the origin, each going on from there along its own arc, which
-    /// dips over the axis by a part of the band's zero before it bends back
-    /// ([`bends_onto_face`]). Read as the line run on, each presentation drops
-    /// its strip past the axis, and the two strips lie over one another. Where
-    /// neither dips the pair is parted; where either does, by three tenths of
-    /// the zero or nine, it is not, so two strips are never conceded together
-    /// here ([`past_read`] reads no run past the shared cell against another).
-    /// Red if they are.
+    /// parted unless the two dips are within ε together**: the faces of one plane above and
+    /// below the `x` axis, sharing it up to the origin, each going on from
+    /// there along its own arc, which dips over the axis by a part of the
+    /// band's zero before it bends back ([`bends_onto_face`]). Read as the line
+    /// run on, each presentation drops its strip past the axis, and the two
+    /// strips lie over one another. What the pair concedes is one distance
+    /// ([`read_apart`]), so a dip of nine tenths of the zero is conceded beside
+    /// an arc that leaves along the axis, and two of three tenths are; two that
+    /// sum past the zero are not, though each is within it. Red if each face's
+    /// dip is held within the zero for itself.
     #[test]
     fn two_corners_that_dip_past_their_shared_line_are_not_parted() {
         let turn = |dip: f64| -(2.0 * dip * band().zero()).sqrt();
@@ -40284,8 +40449,10 @@ mod presentation_rows {
             matches!(got, Outcome::Certified { .. })
         };
         for half in [0.5, 0.05] {
-            assert!(read(0.0, 0.0, half), "no dip, {half}");
-            for (above, below) in [(0.9, 0.9), (0.3, 0.3), (0.9, 0.0), (0.0, 0.9)] {
+            for (above, below) in [(0.0, 0.0), (0.9, 0.0), (0.0, 0.9), (0.3, 0.3)] {
+                assert!(read(above, below, half), "{above}, {below}, {half}");
+            }
+            for (above, below) in [(0.9, 0.9), (0.6, 0.6), (0.3, 0.8), (1.1, 0.0), (0.0, 1.1)] {
                 assert!(!read(above, below, half), "{above}, {below}, {half}");
             }
         }
@@ -40859,6 +41026,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -40939,6 +41107,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -41037,6 +41206,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -44000,6 +44170,7 @@ mod presentation_rows {
             y: (0.0, 1.0),
             zero: Zero::None,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -44457,7 +44628,7 @@ mod presentation_rows {
     fn the_angle_a_kept_tie_admits_is_read_as_depth() {
         let past = band().escalate();
         let bend = 2.0 * 1.105 * past;
-        let read = |angle: f64| bent(iv0(angle), iv0(bend), Sign::Positive, band());
+        let read = |angle: f64| bent(iv0(angle), iv0(bend), (Sign::Positive, iv0(0.0)), band());
         for way in [1.0, -1.0] {
             assert!(!read(way * 0.99 * past), "just under the escalation");
             assert!(read(way * 0.6 * past), "at six tenths of it");
@@ -44493,7 +44664,7 @@ mod presentation_rows {
             );
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let at = (vertex(1), origin());
-            held_to_facts(&of, &on, at, &read_on(side, None), band())
+            held_to_facts(&of, &on, at, &read_on(side, None), (iv0(0.0), band()))
         };
         // From edge 3 to the floor's edge 5 is down: edge 3 is above.
         let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
@@ -44563,7 +44734,13 @@ mod presentation_rows {
         let ray_of = |k: u64| tangent.iter().find(|t| t.0 == edge(k)).unwrap().2;
         assert_eq!(tangent.len(), 2, "both along the floor");
         let held = |toward: Option<Vec3<Interval>>| {
-            held_to_facts(&of, &on, at, &read_on(Sign::Positive, toward), band())
+            held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, toward),
+                (iv0(0.0), band()),
+            )
         };
         assert!(held(Some(ray_of(3))), "the tied edge's way");
         assert!(!held(Some(ray_of(2))), "the way of the one with no fact");
@@ -44579,7 +44756,13 @@ mod presentation_rows {
             (Interval::from_bounds(0.5, 1.0), false, "along edge 6"),
         ] {
             let way = Some(Vec3::new(iv0(1.0), y, iv0(0.0)));
-            let got = held_to_facts(&of, &on, at, &read_on(Sign::Positive, way), band());
+            let got = held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, way),
+                (iv0(0.0), band()),
+            );
             assert_eq!(got, held, "a way {what}");
         }
     }
@@ -45007,7 +45190,7 @@ mod presentation_rows {
                 let b = along_at_1(tied_at_1(b, ties), along);
                 let of = about_vertex_1(&wall, &b, &local, 0.5);
                 let at = (vertex(1), origin());
-                held_to_facts(&of, &on, at, &read_on(side, None), band())
+                held_to_facts(&of, &on, at, &read_on(side, None), (iv0(0.0), band()))
             };
         let (above, below) = (Sign::Positive, Sign::Negative);
         let out = outside_the_floor();
@@ -45064,7 +45247,7 @@ mod presentation_rows {
                 let b = along_at_1(b, &[a]);
                 let of = about_vertex_1(&floor, &b, &local, 0.5);
                 let at = (vertex(1), origin());
-                let held = held_to_facts(&of, &on, at, &read_on(above, None), band());
+                let held = held_to_facts(&of, &on, at, &read_on(above, None), (iv0(0.0), band()));
                 assert_eq!(held, a.outward == outward, "outside the cylinder: {a:?}");
             }
         }
@@ -45104,7 +45287,13 @@ mod presentation_rows {
             let b = along_at_1(tied_at_1(b, ties), along);
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let at = (vertex(1), origin());
-            held_to_facts(&of, &on, at, &read_on(Sign::Positive, None), band())
+            held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, None),
+                (iv0(0.0), band()),
+            )
         };
         let [above, below] = [-1.0, 1.0].map(|up| tie_up([3, 5], up));
         assert!(read(&[above], &[]), "the tie alone");
@@ -45282,7 +45471,13 @@ mod presentation_rows {
             let want = if tangent { vec![edge(3)] } else { vec![] };
             assert_eq!(got, want, "a sine of {sine:e} at {metres} m");
             let at = (vertex(1), origin());
-            let held = held_to_facts(&of, &on, at, &read_on(Sign::Positive, None), band());
+            let held = held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, None),
+                (iv0(0.0), band()),
+            );
             assert!(!held, "a sine of {sine:e}, with no fact kept");
         }
     }
@@ -47624,6 +47819,7 @@ mod presentation_rows {
         // `line_onward` on its own, every field of the edge no number.
         let nan = at(f64::NAN);
         let l = Leaving {
+            dip: at(0.0),
             d: [nan; 2],
             near: [nan; 2],
             far: [nan; 2],
@@ -47670,6 +47866,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -50514,6 +50711,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -51367,6 +51565,7 @@ mod presentation_rows {
             y: (-0.02, 0.02),
             zero: Zero::Side(Side::XLo, Along::of(&s, &disc, &[0])),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -52550,6 +52749,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -52630,6 +52830,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -52708,6 +52909,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -52849,6 +53051,7 @@ mod presentation_rows {
                 y: (0.0, 0.02),
                 zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
                 corner: true,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -53179,6 +53382,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -54420,6 +54624,7 @@ mod presentation_rows {
             y,
             zero: Zero::Corner((regular, edge), (side, Along::at(vertex(3)))),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -56487,6 +56692,7 @@ mod presentation_rows {
             y: (-half, half),
             zero: Zero::None,
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -56506,6 +56712,7 @@ mod presentation_rows {
             [iv0(0.0); 2],
             band(),
         )
+        .map(|_| ())
     }
 
     /// `u = s·t`, `v = A(1 − cos t) + b·sin t + l·t`.
@@ -56760,6 +56967,7 @@ mod presentation_rows {
             y: (-0.5, 0.5),
             zero: Zero::None,
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -56783,6 +56991,7 @@ mod presentation_rows {
             [iv0(0.0); 2],
             band(),
         )
+        .map(|_| ())
     }
 
     /// **The depth off a line is in metres, levered by the held axis's
@@ -57349,6 +57558,7 @@ mod presentation_rows {
                 y: (-0.5, 1.0),
                 zero: Zero::None,
                 corner: true,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -57374,12 +57584,12 @@ mod presentation_rows {
                 )
             };
             assert_eq!(
-                leaves(0.0),
+                leaves(0.0).map(|_| ()),
                 Ok(()),
                 "{map:?}: the curve from the vertex leaves it"
             );
             assert_eq!(
-                leaves(1e-4),
+                leaves(1e-4).map(|_| ()),
                 Err(Unpresented::Local(None)),
                 "{map:?}: the curve from a start off the vertex is not read"
             );
@@ -57406,6 +57616,7 @@ mod presentation_rows {
             y: (-0.5, 1.0),
             zero: Zero::None,
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -57431,17 +57642,17 @@ mod presentation_rows {
         };
         for sigma in [1.0, -1.0] {
             assert_eq!(
-                leaves(sigma * 1e-12, sigma),
+                leaves(sigma * 1e-12, sigma).map(|_| ()),
                 Ok(()),
                 "rising at 1e-12, side {sigma}"
             );
             assert_eq!(
-                leaves(-sigma * 1e-12, sigma),
+                leaves(-sigma * 1e-12, sigma).map(|_| ()),
                 Err(Unpresented::Structural(Stuck::at(vertex(1)))),
                 "falling at 1e-12, side {sigma}: a reflex corner"
             );
             assert_eq!(
-                leaves(0.0, sigma),
+                leaves(0.0, sigma).map(|_| ()),
                 Err(Unpresented::Local(None)),
                 "along the line, side {sigma}: no side read"
             );
@@ -62025,6 +62236,7 @@ mod presentation_rows {
             y: v,
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -62222,6 +62434,7 @@ mod presentation_rows {
             y: (0.0, 0.25),
             zero: Zero::Side(Side::YLo, Along::at(vertex(1))),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -62258,6 +62471,7 @@ mod presentation_rows {
             y,
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -62299,6 +62513,7 @@ mod presentation_rows {
             y: (0.5, 0.52),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -62322,6 +62537,7 @@ mod presentation_rows {
             y: (0.0, 0.02),
             zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -64159,6 +64375,7 @@ mod presentation_rows {
             y: (0.0, 0.1),
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -64744,6 +64961,7 @@ mod presentation_rows {
             y: (0.0, 0.1),
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -64864,6 +65082,7 @@ mod presentation_rows {
                 y: (0.9, 1.0),
                 zero: Zero::Corner((Side::XLo, meridian), (Side::YHi, Along::at(vertex(7)))),
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             }
@@ -65668,6 +65887,7 @@ mod presentation_rows {
     #[test]
     fn a_refused_zero_step_does_not_stay_behind() {
         let leaving = |du: Interval| Leaving {
+            dip: at(0.0),
             d: [du, iv0(1.0)],
             near: [iv0(0.0); 2],
             far: [iv0(0.0), iv0(1.0)],
@@ -65694,6 +65914,7 @@ mod presentation_rows {
     #[test]
     fn a_straight_edge_advances_by_its_steps_sign_however_small() {
         let leaving = |du: Interval| Leaving {
+            dip: at(0.0),
             d: [du, iv0(1.0)],
             near: [iv0(0.0); 2],
             far: [iv0(0.0), iv0(1.0)],
@@ -65778,6 +65999,7 @@ mod presentation_rows {
             y: (0.0, 0.1),
             zero: Zero::Point(Side::XLo, Side::YLo, v),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -65844,6 +66066,7 @@ mod presentation_rows {
             y: (0.0, 0.5),
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -65881,6 +66104,7 @@ mod presentation_rows {
             y: (0.0, 0.5),
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -66291,7 +66515,7 @@ mod presentation_rows {
         let found = (0..60).map(|k| band().zero() * 2f64.powi(k)).find_map(|l| {
             let span = (ts, ts + l);
             let c = curve_run_on(form.clone(), t, Some((next(span), span)));
-            (!c.run_zero(psi, band())).then_some((l, span))
+            c.run_zero(psi, band()).is_none().then_some((l, span))
         });
         let Some((l, span)) = found else {
             panic!("{what}: some span past the crossing reads off the carrier");
@@ -66355,7 +66579,10 @@ mod presentation_rows {
             run: None,
             ..curve_run_on(cap_over(&spiric(), first), first, None)
         };
-        assert!(alone.run_zero(&torus, band()), "the cap alone is zero");
+        assert!(
+            alone.run_zero(&torus, band()).is_some(),
+            "the cap alone is zero"
+        );
         for (what, (form, t), next, zero) in [
             (
                 "the cap run on along itself",
@@ -66389,7 +66616,11 @@ mod presentation_rows {
             ),
         ] {
             let c = curve_run_on(form, t, next.map(|f| (f, on)));
-            assert_eq!(c.run_zero(&torus, band()), zero, "{what}: zero {zero}");
+            assert_eq!(
+                c.run_zero(&torus, band()).is_some(),
+                zero,
+                "{what}: zero {zero}"
+            );
         }
         // The wider tube's cap meets the carrier's once in `(1.5, 3)`, where
         // the bound on `|ψ|` along it is least: found on a grid, then
@@ -66436,7 +66667,7 @@ mod presentation_rows {
         ] {
             let c = curve_run_on(walls().0, walls().1, Some((next, (1.0, 2.0))));
             assert_eq!(
-                c.run_zero(&cutting(OFF), band()),
+                c.run_zero(&cutting(OFF), band()).is_some(),
                 zero,
                 "{what}: zero {zero}"
             );
@@ -66471,7 +66702,11 @@ mod presentation_rows {
             ),
         ] {
             let c = curve_run_on(arc().0, arc().1, Some((next, (half, 2.0 * half))));
-            assert_eq!(c.run_zero(&tilted, band()), zero, "{what}: zero {zero}");
+            assert_eq!(
+                c.run_zero(&tilted, band()).is_some(),
+                zero,
+                "{what}: zero {zero}"
+            );
         }
         leaves_at_the_vertex("the section", &tilted, arc(), half, |_| section(0.41, 2.0));
     }
@@ -67108,6 +67343,7 @@ mod presentation_rows {
             y: sv,
             zero: Zero::Side(Side::XHi, Along::default()),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -68729,6 +68965,7 @@ mod presentation_rows {
             ] {
                 let (d, [n, f]) = straight(&s, &rim, vertex(1)).expect("a coordinate line");
                 let l = Leaving {
+                    dip: at(0.0),
                     d,
                     near: [n.x, n.y],
                     far: [f.x, f.y],
@@ -70599,6 +70836,7 @@ mod presentation_rows {
             y: corner.y,
             zero: corner.zero.clone(),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -72225,6 +72463,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -72322,6 +72561,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
+            dip: iv0(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -72456,6 +72696,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -72504,6 +72745,7 @@ mod presentation_rows {
             y: (0.0, 1.0),
             zero: Zero::Side(Side::YLo, Along::default()),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -72567,6 +72809,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -73039,6 +73282,7 @@ mod presentation_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -73359,6 +73603,7 @@ mod presentation_rows {
             y: (-0.1, 0.1),
             zero: Zero::None,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -73445,6 +73690,7 @@ mod presentation_rows {
                     },
                 ),
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -73505,6 +73751,7 @@ mod presentation_rows {
                     },
                 ),
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -77164,6 +77411,7 @@ mod rate_rows {
                 y: (-k, k),
                 zero: Zero::None,
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -80393,6 +80641,7 @@ mod margin_rows {
             y,
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -81070,6 +81319,7 @@ mod margin_reach_rows {
                 y: (0.0, 1.0),
                 zero: Zero::Side(Side::XLo, along(1)),
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -84214,6 +84464,7 @@ mod contact_depth_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -84413,6 +84664,7 @@ mod contact_depth_rows {
                     },
                 ),
                 corner: false,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -84493,6 +84745,7 @@ mod contact_depth_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -84614,6 +84867,7 @@ mod contact_depth_rows {
                 },
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -84793,6 +85047,7 @@ mod contact_depth_rows {
                         y: range,
                         zero: Zero::Point(sx, sy, key(2)),
                         corner: false,
+                        dip: at(0.0),
                         cache: Cache::default(),
                         origin: None,
                     })),
@@ -84958,6 +85213,7 @@ mod tied_rows {
             y,
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -86241,6 +86497,7 @@ mod tied_rows {
             y: (0.0, 0.002),
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -86322,6 +86579,7 @@ mod tied_rows {
             y: (0.0, 0.002),
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -86376,6 +86634,7 @@ mod tied_rows {
             y: (0.0, side),
             zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -86925,7 +87184,7 @@ mod lens_reading_rows {
     /// read at a unit arm: parted.
     #[test]
     fn a_lens_bending_toward_the_face_is_parted() {
-        assert!(lens_parts(&circle(1.0), up(), &[end(0.3)], band()));
+        assert!(lens_parts(&circle(1.0), up(), &[end(0.3)], band()).is_some());
     }
 
     /// **The sign is decided toward the face, not apart**: the face below
@@ -86938,7 +87197,7 @@ mod lens_reading_rows {
             past: v3(0.0, -1.0, 0.0),
             ..end(0.3)
         };
-        assert!(!lens_parts(&circle(1.0), below, &[off], band()));
+        assert!(lens_parts(&circle(1.0), below, &[off], band()).is_none());
     }
 
     /// **A lens end is read by its bend's sign and its depth within the
@@ -86950,7 +87209,7 @@ mod lens_reading_rows {
     #[test]
     fn a_lens_end_is_read_by_its_bend_and_its_depth() {
         assert!(
-            lens_parts(&circle(1.0), up(), &[end(1e-6)], band()),
+            lens_parts(&circle(1.0), up(), &[end(1e-6)], band()).is_some(),
             "the control"
         );
         let r = 2.0 * band().zero().sqrt();
@@ -86960,7 +87219,7 @@ mod lens_reading_rows {
                 ..end(1e-6)
             };
             assert!(
-                !lens_parts(&circle(1.0), up(), &[tilted], band()),
+                lens_parts(&circle(1.0), up(), &[tilted], band()).is_none(),
                 "leaving at {r:e}: a depth of twice the band's zero"
             );
         }
@@ -86969,7 +87228,7 @@ mod lens_reading_rows {
             ..end(1e-6)
         };
         assert!(
-            !lens_parts(&circle(1.0), (v3(0.0, -1.0, 0.0), 1.0), &[off], band()),
+            lens_parts(&circle(1.0), (v3(0.0, -1.0, 0.0), 1.0), &[off], band()).is_none(),
             "bending off the face"
         );
     }
@@ -86983,7 +87242,7 @@ mod lens_reading_rows {
             leaving: v3(-1.0, 0.0, 0.0),
             ..end(0.3)
         };
-        assert!(!lens_parts(&circle(1.0), up(), &[end(0.3), top], band()));
+        assert!(lens_parts(&circle(1.0), up(), &[end(0.3), top], band()).is_none());
     }
 
     /// **The curve does not leave the vertex off the face at first
@@ -86996,7 +87255,7 @@ mod lens_reading_rows {
             leaving: v3(1.0, -0.5, 0.0),
             ..end(0.3)
         };
-        assert!(!lens_parts(&circle(1.0), up(), &[below], band()));
+        assert!(lens_parts(&circle(1.0), up(), &[below], band()).is_none());
     }
 
     /// **Both ends are read, the first too**: the first end's piece is the
@@ -87009,7 +87268,7 @@ mod lens_reading_rows {
             leaving: v3(-1.0, 0.0, 0.0),
             ..end(0.3)
         };
-        assert!(!lens_parts(&circle(1.0), up(), &[top, end(0.3)], band()));
+        assert!(lens_parts(&circle(1.0), up(), &[top, end(0.3)], band()).is_none());
     }
 
     /// **The bend is enclosed over the whole run, not its first piece**: a
@@ -87043,7 +87302,7 @@ mod lens_reading_rows {
             far: None,
         };
         assert!(
-            !lens_parts(&c, (v3(0.0, -1.0, 0.0), 1.0), &[e], band()),
+            lens_parts(&c, (v3(0.0, -1.0, 0.0), 1.0), &[e], band()).is_none(),
             "{runs:?}"
         );
     }
@@ -87056,7 +87315,7 @@ mod lens_reading_rows {
             past: v3(0.0, -1.0, 0.0),
             ..end(0.3)
         };
-        assert!(!lens_parts(&circle(1.0), up(), &[flipped], band()));
+        assert!(lens_parts(&circle(1.0), up(), &[flipped], band()).is_none());
     }
 
     /// **A curve wholly in `R` gives no runs**: both would be the whole
@@ -87278,6 +87537,7 @@ mod lens_reading_rows {
             y: (-0.05, 0.2),
             zero: Zero::None,
             corner: true,
+            dip: iv0(0.0),
             cache: Cache::default(),
             origin: None,
         };
@@ -89046,6 +89306,7 @@ mod lens_reading_rows {
                 y: (-end.0, end.0),
                 zero: Zero::None,
                 corner: true,
+                dip: at(0.0),
                 cache: Cache::default(),
                 origin: None,
             };
@@ -89089,7 +89350,7 @@ mod lens_reading_rows {
                 far: Some(far),
                 ..end(0.3)
             };
-            lens_parts(&circle(1.0), up(), &[horn], band())
+            lens_parts(&circle(1.0), up(), &[horn], band()).is_some()
         };
         for (at, reads) in [(0.0, false), (1.0, false), (9.0, false), (11.0, true)] {
             for wide in [0.0, 0.1] {
@@ -89981,6 +90242,7 @@ mod crease_rows {
             y: (0.0, 0.01),
             zero: Zero::Point(Side::YLo, Side::XLo, key(1)),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -90028,6 +90290,7 @@ mod crease_rows {
                 }),
             ),
             corner: true,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -90381,7 +90644,8 @@ mod crease_rows {
             let at_v = |p: &Presented<'_>| tied_at_vertex(&psi, p, origin(), &t, band()).unwrap();
             (
                 tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band()) == Depth::Within,
-                sides_parted((&at_v(&x), &at_v(&y)), Sign::Positive, band()) == Depth::Within,
+                sides_parted((&at_v(&x), &at_v(&y)), at(0.0), Sign::Positive, band())
+                    == Depth::Within,
             )
         };
         assert_eq!(read(0.01), (false, true), "the two past the band");
@@ -91008,7 +91272,7 @@ mod crease_rows {
             let t = tie(1.0);
             let psi = tie_plane(&t, origin());
             let side = |p: &Presented<'_>| tied_at_vertex(&psi, p, origin(), &t, band()).unwrap();
-            let at_v = sides_parted((&side(&x), &side(&y)), Sign::Positive, band());
+            let at_v = sides_parted((&side(&x), &side(&y)), at(0.0), Sign::Positive, band());
             (
                 matches!(at_v, Depth::Within),
                 tied_within(&x, &y, key(1), origin(), &t, Sign::Positive, band()),
@@ -91587,6 +91851,7 @@ mod beside_apex_rows {
             y,
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -92075,6 +92340,7 @@ mod torus_carrier_rows {
             y,
             zero: Zero::None,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -92370,6 +92636,7 @@ mod torus_carrier_rows {
                 }),
             ),
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }
@@ -93486,6 +93753,7 @@ mod framed_rows {
             y,
             zero,
             corner: false,
+            dip: at(0.0),
             cache: Cache::default(),
             origin: None,
         }

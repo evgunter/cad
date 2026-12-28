@@ -1623,6 +1623,15 @@ pub mod test_support {
         crate::validate::unasked::during(op).map(crate::AtRestBody::into_body)
     }
 
+    /// **What `op` answers, its finishes not asking the embedding question**:
+    /// [`built_unasked`] for a door whose answer holds more than the body, as
+    /// an extrusion's names its caps. What it holds may be typed as finished
+    /// while that one question was not asked of it, so it is for a row about
+    /// something else, on a body the at-rest gate refuses.
+    pub fn answered_unasked<R>(op: impl FnOnce() -> R) -> R {
+        crate::validate::unasked::during(op)
+    }
+
     /// **`body` with its rows completed**, the finish's first act
     /// ([`crate::AtRestPolicy::finish`]) without its verdict: for a row
     /// that reads the rows a construction door left for the finish on a

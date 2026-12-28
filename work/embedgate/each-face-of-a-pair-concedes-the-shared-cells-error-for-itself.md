@@ -39,6 +39,22 @@ So holding the two as one spread within ε changes no pair and no body there.
 
 **A side on a shared edge is not read by value**: it is zero because the plane is built through that edge (`On::holds`). Its value was read here all the same. It passes ε in four fast tests at 1e-12, in enclosures widened by coordinates far from the origin, and in one slow test at 1e-9, where the side's line is read on past the edge's end (0.9 ε at the end itself). So the one spread has to be asked of the zeros that are read by value, and not of these.
 
-## Next
+## Two dips past one line
 
-Hold the two faces' zeros at one spread within ε, across the separator, where both are read by value. It is a tightening that changes no body counted.
+A face whose corner goes on from the shared line along an edge at a straight angle may dip over that line before the edge bends back. The reading conceded each face's dip within ε for itself, so two dips of 0.9 ε, one from either side, were read apart with 1.8 ε of overlap.
+
+**Decided** (2026-12-28, by the program's orchestrator): what a pair concedes at an edge is one distance, within ε. A dip goes in the one sum, and not in a second bound beside it.
+
+- `Presented::dip` holds how far a presented face runs past its own side. It is measured away from the face, so two faces' dips always run toward each other and are added. A face that withdraws, or whose edge leaves at first order, dips nothing.
+- `read_apart` holds the two dips and the overlap of the two sides, each side off the separator by its value, within ε as one sum. A side that is zero by construction counts nothing, and a gap between the sides is taken from the dips.
+- The tie's plane (`sides_parted`), the carrier arm (`wall_row` too), the readings tangent at a vertex, the contact's depth (`beside_contact_and`) and the quadric between two splines each add the dips to what they concede already.
+- Rows: `injective/pair_rows.rs`, and `two_corners_that_dip_past_their_shared_line_are_not_parted`.
+
+This holds the first two lines of the table above as one spread, where both sides are read by value.
+
+## What is left
+
+- The tie's plane, along the parting (the table's last line): each side's gap from the shared vertex along the parting is still held for itself.
+- Two contacts read at second order: each face's depth is held within ε for itself, unless one of them dips.
+- The fold conceded beside a collapsed side (`conceded_at_collapse`) is in no sum.
+- The dips are added as though both were deepest at one place along the line, which nothing reads. That can only refuse more.

@@ -102,7 +102,7 @@ pub(super) fn departs(psi: &Psi, p: &Presented<'_>, b: &Boundary, band: Band) ->
     let rim = b.edges.iter().find(|r| r.key == row.edge)?;
     // The rate first: it costs one reading, and the distance many.
     let read = leaves_by(psi, p, row.side)?;
-    held(psi, &row, rim, band)?.then_some(read)
+    held(psi, &row, (rim, p.dip), band)?.then_some(read)
 }
 
 /// **Whether `ψ` may be read along `p`'s zero by [`departs`]**, in this cell
@@ -112,11 +112,12 @@ pub(super) fn may_read(psi: &Psi, p: &Presented<'_>) -> bool {
 }
 
 /// **Whether the most the plane stands off the wall's image of `rim`, and
-/// the most the image stands off the stored curve, are within ε summed**,
+/// the most the image stands off the stored curve, are within ε summed** with
+/// `dip`, how far the wall runs past that side ([`Presented::dip`]),
 /// over the parameters of `row`'s curve. Read a stretch at a time, and no
 /// further than the first that takes the sum past ε. `None` over a closed
 /// edge's join (the module docs).
-fn held(psi: &Psi, row: &WallRow<'_>, rim: &Rim, band: Band) -> Option<bool> {
+fn held(psi: &Psi, row: &WallRow<'_>, (rim, dip): (&Rim, Interval), band: Band) -> Option<bool> {
     let laps = CarrierLaps::of_rim(rim)?;
     if laps.lapped() && !(laps.span.0 <= row.t.0 && row.t.1 <= laps.span.1) {
         return None;
@@ -140,7 +141,7 @@ fn held(psi: &Psi, row: &WallRow<'_>, rim: &Rim, band: Band) -> Option<bool> {
         let gap = (mid.point - laps.enclosure((m, m))?) + (along - laps.deriv(piece)?) * step;
         plane = plane.max(off.ends()?.mag());
         image = image.max(gap.norm().ends()?.mag());
-        if !is_zero(at(plane) + at(image), band) {
+        if !is_zero(at(plane) + at(image) + dip, band) {
             return Some(false);
         }
     }

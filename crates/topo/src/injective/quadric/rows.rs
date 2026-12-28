@@ -142,6 +142,7 @@ fn beside(surface: &Surface<Interval>, edge: Side, r: SplineRect) -> Presented<'
         y: r.1,
         zero: Zero::Side(edge, along(1)),
         corner: false,
+        dip: super::at(0.0),
         cache: Cache::default(),
         origin: None,
     }

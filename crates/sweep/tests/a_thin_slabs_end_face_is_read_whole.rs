@@ -279,9 +279,9 @@ impl Row {
     }
 }
 
-/// A slab as its doors leave it.
+/// A slab as its doors leave it, their finish not asking the question.
 enum Placed<T: topo::AtRestPolicy> {
-    Finished(AtRestBody<T>),
+    Finished(Box<Body<T>>),
     /// Its finish refuses, with these findings: the body, where the extrude
     /// door hands one on that its taker finishes (`Interval`) and it can be
     /// asked, and none where the door finishes it itself (`f64`).
@@ -368,11 +368,18 @@ macro_rules! placed {
             assert_eq!(height, Height::AtTheBand, "{pose:?} finishes: {found:?}");
             Placed::Refused(body.map(Box::new), found.as_slice().to_vec())
         };
-        match extrude(&profile, Extrusion::Vector(along), tol) {
-            Err(ExtrudeError::NotFinished { findings }) => Ok(refused(None, findings)),
-            Err(refusal) => Err(refusal),
-            Ok(built) => Ok(match topo::take::<$t>(&Arc::new(built.body.clone()), tol) {
-                Ok(body) => Placed::Finished(match motion {
+        // The rows ask the question of the slab themselves, so its finish does
+        // not: it refuses a slab whose edge has no rest.
+        let built = topo::test_support::built_unasked(|| {
+            let built = match extrude(&profile, Extrusion::Vector(along), tol) {
+                Ok(built) => built,
+                Err(ExtrudeError::NotFinished { findings }) => {
+                    return Err(Ok(refused(None, findings)));
+                }
+                Err(refusal) => return Err(Err(refusal)),
+            };
+            match topo::take::<$t>(&Arc::new(built.body.clone()), tol) {
+                Ok(body) => Ok(match motion {
                     Some(to) => body.moved_by(&to, tol).expect("a move keeps it finished"),
                     None => Arc::unwrap_or_clone(body),
                 }),
@@ -384,9 +391,14 @@ macro_rules! placed {
                     // At the least `ε` a placed slab's enclosures are a five-hundredth
                     // of the band wide: how near a wall stands itself is not told.
                     let told = pose == Pose::AsBuilt || tol.eps() > test_utils::least_eps();
-                    refused(told.then(|| LeafBody::into_body(leaf)), findings)
+                    let body = told.then(|| LeafBody::into_body(leaf));
+                    Err(Ok(refused(body, findings)))
                 }
-            }),
+            }
+        });
+        match built {
+            Ok(body) => Ok(Placed::Finished(Box::new(body))),
+            Err(other) => other,
         }
     }};
 }
@@ -403,13 +415,14 @@ macro_rules! asked {
             embedded(of, $faces.into_iter().collect(), band, budgets).verdict
         };
         match &$body {
-            Placed::Finished(body) => Some(ask(&body.geometric())),
-            Placed::Refused(body, _) => body.as_ref().map(|body| {
-                let of = ConstructionFacts::geometric_but_self_near(body, Tol::witness());
-                let (of, _) = of.expect("tier 3 passes it but where a wall is near itself");
-                ask(&of)
-            }),
+            Placed::Finished(body) => Some(body),
+            Placed::Refused(body, _) => body.as_ref(),
         }
+        .map(|body| {
+            let of = ConstructionFacts::geometric_but_self_near(body, Tol::witness());
+            let (of, _) = of.expect("tier 3 passes it but where a wall is near itself");
+            ask(&of)
+        })
     }};
 }
 

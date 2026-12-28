@@ -972,6 +972,14 @@ it.
   less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
+- A face may also go on past the end of the shared edge along an edge that
+  dips over the line before it bends back. How deep it dips is part of what
+  the pair concedes there, and that is one distance within ε: the two faces'
+  dips, with how far their sides already lie past each other, and with the
+  depth at second order. A dip runs away from its own face, so the two add.
+  *Not yet*: with no dip, a tie's two gaps along its parting, and the depths
+  of two contacts, are not in one sum
+  (`work/embedgate/each-face-of-a-pair-concedes-the-shared-cells-error-for-itself.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.

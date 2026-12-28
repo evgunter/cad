@@ -132,14 +132,13 @@ fn the_two_section_slab_margin_is_the_step_itself() {
         1.0,
     ] {
         let sections = vec![sq(), sq()];
-        let got = loft_body::<f64>(
-            &sections,
-            &stacked_at(&[0.0, step]),
-            &sweep::LoftMatch::InOrder,
-            1,
-            tol,
-        )
-        .map(|_| ());
+        let stack = stacked_at(&[0.0, step]);
+        // The loft's own verdict: a slab no thicker than `(K + 1)ε` has an
+        // edge that is nowhere past the band of a face it leaves, and the
+        // question of its finish refuses it for that.
+        let got = topo::test_support::answered_unasked(|| {
+            loft_body::<f64>(&sections, &stack, &sweep::LoftMatch::InOrder, 1, tol).map(|_| ())
+        });
         let want = geom_core::k_stats::decide(sweep::LoftRead::Stacking, Margin::of(step), band);
         match (want, &got) {
             (Ok(Sign::Positive), Ok(())) => {}

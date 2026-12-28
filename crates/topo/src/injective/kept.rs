@@ -158,6 +158,7 @@ struct KeptPiece {
     y: (f64, f64),
     zero: Zero,
     corner: bool,
+    dip: Interval,
     cache: Cache,
     origin: Option<Origin>,
 }
@@ -178,6 +179,7 @@ impl Kept {
                 y,
                 zero,
                 corner,
+                dip,
                 cache,
                 origin,
             } = p;
@@ -193,6 +195,7 @@ impl Kept {
                 y: *y,
                 zero: zero.clone(),
                 corner: *corner,
+                dip: *dip,
                 cache: cache.clone(),
                 origin: *origin,
             })
@@ -221,6 +224,7 @@ impl Kept {
             y: k.y,
             zero: k.zero.clone(),
             corner: k.corner,
+            dip: k.dip,
             cache: k.cache.clone(),
             origin: k.origin,
         };
