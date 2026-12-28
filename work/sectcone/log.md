@@ -517,3 +517,10 @@ Single tier, FULL (Fable), letter M.
 No P1 is left on the slate.
 - `the-other-region-arms-read-the-operations-region-not-the-pairs-own` (P2, M) dispatched (branch `sectcone/every-pair-own-region`): C3's per-pair region, decided in `[ev]` PR 10628 and built for plane × cone in PR 11236, extended to every pair traced in ℝ³. Tier dual, letter M (sequential): it changes what every remaining arm reads over, a broad effect, but each arm's change is a reading of a bound off a cover the unit before already built. The touch read within the band (PR 11236's open question 1) is the implementer's to settle within the ratified rule: read as over the operation's region, or refused by name.
 - `a-coaxial-cone-pairs-circle-is-marched` (P2, E) dispatched (branch `sectcone/coaxial-cones-circle`). Tier single STYLE.
+
+## 2026-12-28 — PR 12016: two cones on one axis meet in closed-form circles (implementer)
+- `a-coaxial-cone-pairs-circle-is-marched` to `review`, PR 12016. Home: the cone pair's built pose, beside the coaxial wall's circles (`ConeRuledPose`'s `coaxial_circles`), not `ClosedDoor`: the pair has no bounded side and is read over the region, as the wall is. New rows `ConeDecision::ConesCoaxial` (the second apex off the first axis, across the tilt's swing over the listed circles) and `CoaxialCircleRadius` (a circle shrunk to a point refuses `Pinched`, read before the apex margins). Listing: the axial window (`CircleReach`, padded `zero / sin θ`) and `locus_listed`.
+- Rows in `geom-brep` `cone_pair_section.rs` (six poses on `z` and oblique, both orders, against the trace; the in-band row; a ball beside the axis); `verbs_offd::a_cone_moves_along_its_cone_neighbour` asserts its circle and left the slow set (0.06 s, was 83 s). Six mutants, each red.
+- Probes on `e7a189d7dd`: 52280255052 (1e-6), 52280258531 (default), 52280262408 (least), 235/235 each. Gate CI 52273226180 on the code head: kernel and lint green, slow set red only on the filed main red `a_node_pair_carries_however_it_is_turned`.
+- Filed: `a-coaxial-cone-pairs-circle-has-two-closed-forms` (P3, E).
+(SECTCONE implementer, coaxial-cones-circle)
