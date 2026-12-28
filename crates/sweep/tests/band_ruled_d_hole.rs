@@ -64,17 +64,10 @@ fn d_hole_block(flat: f64) -> Body<f64> {
     let p = Profile::new(SketchPlane::xy(), vec![square(1.0), d])
         .validate(tol())
         .expect("the D-holed profile validates");
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: ROD_L,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the D-holed profile extrudes")
-    .body
-    .into_body()
+    extrude(&p, Extrusion::straight(ROD_L, ExtrudeSide::Along), tol())
+        .expect("the D-holed profile extrudes")
+        .body
+        .into_body()
 }
 
 /// **The fixture holds together**, and its creases' ends sit in the

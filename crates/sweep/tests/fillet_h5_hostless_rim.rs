@@ -520,9 +520,8 @@ fn a_hostless_band_is_naming_total() {
 /// the sphere's two half-caps as its mates); its shoulder
 /// `(0.8, 0.6)` is an ordinary seam-split annulus on that SAME sphere
 /// wall. So the second band's plan names seam meridians the first
-/// band's carve has already split, which is what `refresh_annulus_seams`
-/// re-reads — and it must carry a `HostFoot::Strut` through untouched
-/// rather than hunt for a host seam that was never there.
+/// band's carve has already split, and the split is taken on the piece
+/// that is left.
 ///
 /// Both sequential orders are taken, because the one-call plan sorts
 /// rims by first edge and neither request order may reach the carve.

@@ -49,3 +49,15 @@ edge along the rim, then shaved off, refuses `JoinUndecided`
 
 Two chart images of one iso family of one of the two faces' surfaces are
 joined, and check 11 names the vertex where they are not.
+
+## Read 2026-12-26 (nothing run)
+
+The join's restatement leans on the same limit. `joined_spec`
+(`crates/topo/src/boolean/edge_join.rs`), in its `Chart` arm, keeps the kept
+piece's image and says that no input reaches `Body::reask_chart_on`'s demand
+there, because `joinable` takes two images only where both faces are on one
+surface key. An arm for two surfaces makes that call live: the joined span
+may then be asked for another description, so it needs a row of its own.
+The reach is also wider than cap rims: at `Interval` a loft's struts are such
+images (`a-loft-describes-its-struts-as-chart-images-at-interval-so-a-split-one-stays`,
+P1, whose second fix is this row).

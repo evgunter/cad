@@ -131,7 +131,7 @@ fn four_ops(
                 );
                 // Parts touching at the apex or along a ruling are curved
                 // faces of two shells the census cannot yet clear
-                // (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+                // (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
                 // Parts that touch nowhere, no contact recorded between
                 // them, clear on their faces' covers.
                 let census = topo::validate_pseudomanifold(&body.body, body.contacts(), tol());
@@ -362,14 +362,13 @@ fn a_small_box_whose_side_holds_the_wrap_seam_builds_every_op() {
     }
 }
 
-/// **A box whose side holds the 80° cone's wrap seam refuses typed**, in
-/// every op either way round (the R2 review's `x90` pose): the box
+/// **A box whose side holds the 80° cone's wrap seam builds every op**
+/// (the R2 review's `x90` pose): the box
 /// `[0, 5] × [−5, 0] × [0, 5]` turned a quarter about `x` and cornered
 /// at the apex, its side holding the axis and the wrap edge's ruling.
-/// Every op reaches the 80° cone's hyperbolic section at the box's far
-/// faces (`GermSectionOpenConic`, the join's open-conic limit); the 80°
-/// cone's apex against a box clear of its rim builds every op
-/// (`a_cone_apex_on_an_edge::an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds`). The
+/// The cone's rim runs past the box's far faces, which cut the wall in
+/// hyperbolas: the box holds a quarter of each of the cone's discs less
+/// what stands past `x = 5` and `z = −5`, two half segments. The
 /// vertex pair at the apex reads the cone's whole turn in four true
 /// quarters, its window `2π` by the corner's bounds
 /// (`topo::star`'s walk); read off the two bounds'
@@ -377,30 +376,33 @@ fn a_small_box_whose_side_holds_the_wrap_seam_builds_every_op() {
 /// the quarters collapsed onto the seam and left its bound `On` the
 /// box's side (`VertexPairAtConeApex`, box first and `box ∖ cone`).
 #[test]
-fn a_box_whose_side_holds_the_80_degree_wrap_seam_refuses_typed() {
+fn a_box_whose_side_holds_the_80_degree_wrap_seam_builds_every_op() {
     let block = topo::test_support::brick((0.0, 5.0), (-5.0, 0.0), (0.0, 5.0), tol());
     let m = Affine3::translation(Vec3::new(0.0, 1.0, 0.0))
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.0, 0.0), PI / 2.0);
     let b = moved(&block, m);
     let c = finished("c", one_wrap_edge(cone(80.0), true).0, tol());
-    let pair = |r: &Result<BooleanResult<f64>, topo::BooleanError>| match r {
-        Err(topo::BooleanError::VertexPairAtConeApex { .. }) => "vertex pair",
-        Err(topo::BooleanError::GermSectionOpenConic { .. }) => "open conic",
-        _ => "other",
+    let t = 80f64.to_radians().tan();
+    let past = |r: f64| {
+        if r <= 5.0 {
+            0.0
+        } else {
+            r * r * (5.0 / r).acos() - 5.0 * (r * r - 25.0).sqrt()
+        }
     };
-    for (order, x, y, want) in [
-        ("cone first", &c, &b, ["open conic"; 4]),
-        ("box first", &b, &c, ["open conic"; 4]),
-    ] {
-        let got = [
-            union(x, y, tol()),
-            intersect(x, y, tol()),
-            subtract(x, y, tol()),
-            subtract(y, x, tol()),
-        ];
-        let got = got.each_ref().map(pair);
-        assert_eq!(got, want, "{order}: ∪, ∩, ∖, ∖ back");
-    }
+    let share =
+        volume(80.0) / 4.0 - crate::common::oracles::simpson(&|h| past(h * t), 5.0 / t, 1.0);
+    let (ra, rb) = (
+        move || the_cone(t),
+        move || membership::cuboid((0.0, 5.0), (-4.0, 1.0), (-5.0, 0.0)),
+    );
+    four_ops(
+        "80°, a box cornered at the apex",
+        (&c, &ra, volume(80.0)),
+        (&b, &rb, 125.0),
+        share,
+        about(6.0, 5.0),
+    );
 }
 
 /// The volume of the cone of half-angle `alpha` (degrees, apex at
@@ -657,7 +659,7 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
         };
         let mut asked = 0;
         for &face in &faces {
-            let Ok(cone @ Surface::Cone { .. }) = body.face_surface(face) else {
+            let Ok(cone @ Surface::Cone(_)) = body.face_surface(face) else {
                 continue;
             };
             let place = |p, band| match curved_face_containment(body, face, p, band) {
@@ -811,6 +813,31 @@ fn two_cones_united_at_one_apex_are_embedded_across_their_section_ellipse() {
             Embedding::Embedded,
             "{alpha1} and {alpha2}, turned {turn}: {:?}",
             report.receipt
+        );
+    }
+}
+
+/// **Two parts of a cone glued along their half-planes refuse by name at
+/// the apex**, in both orders: the edges of the glued half-planes that the
+/// record puts on the other part bound the cone's fans, which have no
+/// tangent plane to read them in.
+#[test]
+fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
+    let quarter = |turn: f64| {
+        let profile = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)];
+        let part = revolved_about_y(
+            profile.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+            Revolution::Partial(turn),
+            tol(),
+        );
+        finished("a cone's quarter", part, tol())
+    };
+    let (a, b) = (quarter(PI / 2.0), quarter(-PI / 2.0));
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        let refused = union(a, b, tol()).unwrap_err();
+        assert!(
+            matches!(refused.kind(), topo::BooleanErrorKind::VertexPairAtConeApex),
+            "{refused:?}"
         );
     }
 }

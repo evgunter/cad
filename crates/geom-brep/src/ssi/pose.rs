@@ -392,10 +392,15 @@ fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f6
     match &mut placed {
         Surface::Plane { frame, .. }
         | Surface::Cylinder { frame, .. }
+        | Surface::EllipticCylinder { frame, .. }
         | Surface::Sphere { frame, .. }
-        | Surface::Cone { frame, .. }
+        | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => *frame = frame.with_origin(origin),
+        Surface::Cone(cone) => {
+            let frame = cone.held_frame_mut();
+            *frame = frame.with_origin(origin);
+        }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
     }
     Some(placed)
@@ -646,14 +651,13 @@ mod tests {
             .map_err(|refused| refused.error)
             .unwrap();
         assert!(marched.chart_proof_moved(anchor, world.clone()).is_none());
-        let pair = [&upright, &rod];
-        let stood = |limbs| {
-            LocusCertificate::stand_in(ruling.clone(), marched.span(), pair, band(), limbs)
-                .chart_proof_moved(anchor, world.clone())
-        };
-        assert!(stood(None).is_none(), "an edge door's");
+        let (pair, span) = ([&upright, &rod], marched.span());
+        let door = LocusCertificate::stand_in(ruling.clone(), span, pair, band(), None);
+        assert!(door.chart_proof_moved(anchor, world.clone()).is_none());
         // The same numbers under a chart search's proof do move.
-        assert!(stood(Some(*marched.limbs().unwrap())).is_some());
+        let limbs = *marched.limbs().unwrap();
+        let chart = LocusCertificate::chart_stand_in(ruling, span, pair, band(), limbs);
+        assert!(chart.chart_proof_moved(anchor, world).is_some());
     }
 
     /// The unsnapped point of [`a_point_on_the_grid_writes_back_exactly`]

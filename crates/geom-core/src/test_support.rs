@@ -1,9 +1,11 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+pub mod members;
+
 use crate::k_stats::Kept;
 use crate::{
-    Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
-    Told,
+    Affine3, Band, Decide, ErrorTextReading, Indeterminate, Margin, MarginDiag, MotionPart, Point3,
+    Real, RigidMotion, Sign, Tol, Told, Vec3,
 };
 
 /// **A value's two ends as a row reads them**, whether or not the value
@@ -143,7 +145,7 @@ pub fn escalated(
     (lo, hi): (f64, f64),
 ) -> bool {
     let m = upper(cause.margin);
-    cause.predicate == Some(predicate.predicate()) && m > lo && m <= hi
+    cause.predicate == predicate.predicate() && m > lo && m <= hi
 }
 
 /// The lower end of a reporting margin: the point margin, or the
@@ -270,18 +272,61 @@ pub fn fixture<T: Real>(x: f64) -> T {
     T::from_f64(x)
 }
 
-/// **A matrix a suite holds, admitted as the rigid motion it is** at
+crate::decisions! {
+    /// **The seven rigidity margins** of a matrix, in the order the
+    /// suites' door ([`rigid`]) asks them.
+    pub enum RigidCheck {
+        /// The first column's squared length less one.
+        Col0Unit,
+        /// The second column's squared length less one.
+        Col1Unit,
+        /// The third column's squared length less one.
+        Col2Unit,
+        /// The first two columns' dot product.
+        Col01Orth,
+        /// The last two columns' dot product.
+        Col12Orth,
+        /// The first and third columns' dot product.
+        Col02Orth,
+        /// The determinant less one.
+        DetPlusOne,
+    }
+}
+
+/// Why the suites' door ([`try_rigid`]) refuses a matrix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NotAdmitted {
+    /// An entry is not a finite number, or its square overflows.
+    NonFinite(MotionPart),
+    /// A margin decided nonzero: the map scales an axis, shears or
+    /// mirrors.
+    NotRigid(RigidCheck),
+    /// A margin the band does not decide.
+    Undecided(RigidCheck, Indeterminate),
+}
+
+/// **A matrix a suite holds, taken as the rigid motion it states** at
 /// `tol`'s linear band: the question a suite that builds its map as
-/// twelve numbers, at any scalar, asks before it moves a body by it. Its
-/// columns are kept as given when each rigidity margin is within its own
-/// rounding ([`RigidMotion::check_rigid`]'s rule) or, beyond it, levered
-/// by the session box and decided `Zero` at the band. A test door: no
-/// production door re-derives rigidity from entries at a box scalar.
-/// Panics, naming the refusal, when the map is not admitted.
+/// twelve numbers, at any scalar, asks before it moves a body by it. Each
+/// rigidity margin is read as the distance it moves a point a metre from
+/// the map's origin, and must be `Zero` at the band; what is stored is
+/// the rotation nearest the columns, as every mint stores one, so the
+/// motion is rigid however far inside the band the numbers stood.
+///
+/// **The lever is one metre and not the session box**, since the question
+/// is whether the suite meant a rigid motion, and not how far its numbers
+/// may carry a body: the numbers carry nothing, the rotation stored in
+/// their place does. Over the box's reach the least ε is a defect of
+/// about `1e-15`, a few roundings, so the door would refuse an ordinary
+/// rotation for how a suite rounded it.
+///
+/// A test door: production makes a motion by a construction. Panics,
+/// naming the refusal, when the map is not admitted.
 #[must_use]
 #[allow(clippy::panic)]
 pub fn rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> RigidMotion<T> {
-    admitted(map, tol).unwrap_or_else(|e| panic!("the map is not admitted as a rigid motion: {e}"))
+    try_rigid(map, tol)
+        .unwrap_or_else(|e| panic!("the map is not admitted as a rigid motion: {e:?}"))
 }
 
 /// [`rigid`]'s answer, the refusal returned rather than panicked on: for
@@ -291,13 +336,77 @@ pub fn rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> RigidMotion<T> {
 ///
 /// The refusal, naming the margin.
 #[allow(clippy::panic)]
-pub fn admitted<T: Decide>(
-    map: &Affine3<T>,
-    tol: Tol,
-) -> Result<RigidMotion<T>, crate::RigidMotionError> {
+pub fn try_rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> Result<RigidMotion<T>, NotAdmitted> {
     let band =
         Band::linear(tol).unwrap_or_else(|e| panic!("the run's tolerance forms no band: {e}"));
-    RigidMotion::admitted_for_a_suite(map, band)
+    try_rigid_at(map, band)
+}
+
+/// [`try_rigid`] at a band the suite states.
+///
+/// At `f64` what is stored is the rotation nearest the columns. At a box
+/// scalar it is the columns stepped once as computed, so a suite that
+/// hands in a matrix off rigid there holds one that is off rigid.
+///
+/// # Errors
+///
+/// The refusal, naming the margin.
+pub fn try_rigid_at<T: Decide>(
+    map: &Affine3<T>,
+    band: Band,
+) -> Result<RigidMotion<T>, NotAdmitted> {
+    let finite = |v: Vec3<T>, part| {
+        if v.to_array().iter().all(|x| x.is_bounded()) {
+            Ok(())
+        } else {
+            Err(NotAdmitted::NonFinite(part))
+        }
+    };
+    let l = map.linear;
+    let one = T::one();
+    let margins = [
+        (RigidCheck::Col0Unit, l.c0.dot(l.c0) - one),
+        (RigidCheck::Col1Unit, l.c1.dot(l.c1) - one),
+        (RigidCheck::Col2Unit, l.c2.dot(l.c2) - one),
+        (RigidCheck::Col01Orth, l.c0.dot(l.c1)),
+        (RigidCheck::Col12Orth, l.c1.dot(l.c2)),
+        (RigidCheck::Col02Orth, l.c0.dot(l.c2)),
+        (RigidCheck::DetPlusOne, l.determinant() - one),
+    ];
+    for column in [l.c0, l.c1, l.c2] {
+        finite(column, MotionPart::Linear)?;
+    }
+    for (check, margin) in margins {
+        if !margin.is_bounded() {
+            return Err(NotAdmitted::NonFinite(MotionPart::Linear));
+        }
+        let at_a_metre = Margin::levered(margin, crate::predicate::fixture_lever(one));
+        match crate::k_stats::decide(check, at_a_metre, band) {
+            Ok(Sign::Zero) => {}
+            Ok(Sign::Positive | Sign::Negative) => return Err(NotAdmitted::NotRigid(check)),
+            Err(source) => return Err(NotAdmitted::Undecided(check, source.erased())),
+        }
+    }
+    finite(map.translation, MotionPart::Translation)?;
+    Ok(RigidMotion::decided_for_a_suite(
+        l,
+        Point3::origin() + map.translation,
+    ))
+}
+
+/// **The frame a mint could have stored with these very bits**: `map`'s
+/// columns kept as given where each stands within the mint invariant
+/// (`linalg::rigid_motion`'s `MINT_UNITS`) of the rotation nearest them,
+/// and `None` where one does not. For a row whose reading is pinned to a
+/// stored frame's last places, which no choice of a mint's inputs gives.
+#[must_use]
+pub fn stated(map: &Affine3<f64>) -> Option<RigidMotion<f64>> {
+    let motion = RigidMotion::as_given(map.linear, Point3::origin() + map.translation);
+    let reach = f64::from(crate::linalg::MINT_UNITS) * crate::UNIT_ROUNDOFF;
+    polar_distances(&motion)
+        .iter()
+        .all(|&off| off <= reach)
+        .then_some(motion)
 }
 
 /// The Bernstein row on `[a, b] ⊆ [0, 1]` of a `[0, 1]` row, by the
@@ -341,7 +450,7 @@ pub use crate::predicate::fixture_lever;
 /// suites' one spelling of the edge.
 #[must_use]
 pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
-    2.0 * arm / tol.rounding_reach()
+    2.0 * arm / tol.rounding_reach().get()
 }
 
 /// **The reading of a scale twin's margin streams**: one body at two
@@ -592,6 +701,59 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
     crate::exact::Dyadic::of(x).unwrap_or_else(|| panic!("a fixture's value is finite: {x}"))
 }
 
+/// **How the line through `p` along `a` passes the one through `q` along
+/// `b`**, by the stored numbers in exact arithmetic: `f64` bounds, signed, on
+/// the lines' gap along `a × b`, on how far `p` stands off the second line
+/// and on how far the second's point at `t` stands off the first, each across
+/// the common normal and positive on the crossing's side of a line that runs
+/// away from it.
+///
+/// It is the oracle where an enclosure is none: a stored direction read at
+/// [`Interval`](crate::Interval) is every unit vector within a roundoff of
+/// it, and near parallel their gaps spread by a roundoff over the sine.
+///
+/// # Panics
+///
+/// Where a number is not finite or the directions are parallel.
+#[must_use]
+#[allow(clippy::expect_used)]
+pub fn exact_pass(
+    (p, a): ([f64; 3], [f64; 3]),
+    (q, b): ([f64; 3], [f64; 3]),
+    t: f64,
+) -> [(f64, f64); 3] {
+    use crate::exact::Dyadic;
+    type W = [Dyadic; 3];
+    let cross = |a: &W, b: &W| -> W {
+        [(1, 2), (2, 0), (0, 1)].map(|(i, j)| a[i].times(&b[j]).minus(&a[j].times(&b[i])))
+    };
+    let dot = |a: &W, b: &W| {
+        let [x, y, z] = [0, 1, 2].map(|i| a[i].times(&b[i]));
+        x.plus(&y).plus(&z)
+    };
+    // `w`'s part along `m`, in metres.
+    let along = |w: &W, m: &W| {
+        let part = dot(w, m);
+        let (lo, hi) = Dyadic::ratio_bounds(&part.times(&part), &dot(m, m)).expect("not parallel");
+        let (lo, hi) = (lo.sqrt().next_down().max(0.0), hi.sqrt().next_up());
+        if part.sign().is_lt() {
+            (-hi, -lo)
+        } else {
+            (lo, hi)
+        }
+    };
+    let (p, a, q, b) = (p.map(exact), a.map(exact), q.map(exact), b.map(exact));
+    let t = exact(t);
+    let w = [0, 1, 2].map(|i| q[i].minus(&p[i]));
+    let end = [0, 1, 2].map(|i| w[i].plus(&b[i].times(&t)));
+    let n = cross(&a, &b);
+    [
+        along(&w, &n),
+        along(&w, &cross(&b, &n)),
+        along(&end, &cross(&a, &n)),
+    ]
+}
+
 /// **The belly of a stored first harmonic across a plane, decided
 /// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The terms are
 /// formed here from the stored data alone, and not by the body that both
@@ -692,7 +854,7 @@ pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
 #[must_use]
 pub fn polar_distances(m: &RigidMotion<f64>) -> [f64; 3] {
     use crate::exact::Expansion;
-    let columns = [m.u().get(), m.v().get(), m.w().get()];
+    let columns = [m.linear().c0, m.linear().c1, m.linear().c2];
     let gram = |i: usize, j: usize| {
         let (x, y) = (columns[i], columns[j]);
         let mut e = Expansion::product(x.x, y.x);
@@ -823,9 +985,17 @@ impl crate::solved::Encloses for Stated {
         self.over
     }
 
-    fn length(&self) -> f64 {
-        self.length
+    fn length(&self) -> Option<f64> {
+        Some(self.length)
     }
+}
+
+/// **A reach's metres, for a row to compare**: zero where there is no
+/// other candidate. Production has no such door
+/// ([`Reach`](crate::solved::Reach)).
+#[must_use]
+pub fn metres_of(reach: Option<crate::solved::Reach>) -> f64 {
+    reach.map_or(0.0, crate::solved::Reach::get)
 }
 
 /// **A test's certificate for [`crate::solved::admit_net`]**: a bound a
@@ -900,4 +1070,27 @@ impl Placed {
     pub fn point(self, p: crate::Point3<f64>) -> crate::Point3<f64> {
         crate::Point3::origin() + self.vec(p - crate::Point3::origin()) + self.by
     }
+}
+
+/// **Whether a change between any two of `answers` turns a verdict**
+/// ([`crate::k_stats::Answer`]'s second duty): the first verdict two of
+/// them state differently is one name with two signs. The first pair whose
+/// records part instead, and so also any two that state the same.
+#[must_use]
+pub fn first_parting<A: crate::k_stats::Answer>(answers: &[A]) -> Option<(A, A)> {
+    let said = |a: A| {
+        let says = a.says();
+        core::iter::once((None, says.sign))
+            .chain(says.beside.into_iter().flatten().map(|(p, s)| (Some(p), s)))
+            .collect::<Vec<_>>()
+    };
+    let turns = |a: A, b: A| {
+        let (a, b) = (said(a), said(b));
+        let first = a.iter().zip(&b).find(|(x, y)| x != y);
+        first.is_some_and(|(x, y)| x.0 == y.0)
+    };
+    answers.iter().enumerate().find_map(|(i, &a)| {
+        let later = answers[i + 1..].iter();
+        later.copied().find(|&b| !turns(a, b)).map(|b| (a, b))
+    })
 }

@@ -27,6 +27,7 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId, VarId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = doc.output(block, 1).expect("an extrude defines its space");
@@ -236,6 +237,7 @@ fn review_b_a_profile_drawn_on_a_datums_frame_stands_there() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let zs: Vec<f64> = corners(&doc, boss).into_iter().map(|p| p[2]).collect();

@@ -7,18 +7,15 @@
 //! - **Where a crease closes** ([`geom_brep::contact::CreaseCloses`]): the
 //!   ends of its edge its two faces close at, as the same fold decided
 //!   them.
-//! - **A face's run from each edge and vertex of its boundary**
-//!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
-//!   cell, measured across it and from below. Two faces that share the
-//!   cell part over the lesser of their two runs. An edge's are read by
-//!   check 2, which reads every certified edge; a vertex's where more
-//!   than three edges meet, the only vertices two faces can share
-//!   without an edge on them.
 //! - **A face's singular vertices**: each pole or apex of its chart that
 //!   check 6 placed on a vertex of its boundary.
 //! - **A vertex's ties** ([`TiedVertex`]): each pair of its edges that
 //!   leave it along one ray, decided apart one order down
 //!   ([`crate::tied_vertex`]).
+//! - **A vertex's edges into a corner** ([`IntoCorner`]): each edge that
+//!   leaves it tangent to another face, inside that face's corner, and
+//!   the side of that face it bends to, read one order down
+//!   ([`crate::tied_vertex::into_corner_errors`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
 //! - **A plane face's vertices on its plane**: each that check 3 read
@@ -72,6 +69,42 @@ impl EdgeClass {
             V::Lamina | V::Mixed(_) | V::InBand(_) => None,
         }
     }
+
+    /// **Which way an edge of this class turns.**
+    #[must_use]
+    pub const fn turn(self) -> EdgeTurn {
+        let side = match self {
+            Self::Crease(side) => side,
+            Self::Seam => return EdgeTurn::Smooth,
+            Self::End(end) => end.side(),
+        };
+        match side {
+            geom_brep::Convexity::Convex => EdgeTurn::Convex,
+            geom_brep::Convexity::Concave => EdgeTurn::Concave,
+        }
+    }
+}
+
+/// **Which way an edge turns**, by the angle its material fills there
+/// (`docs/SELECT-DESIGN.md` §1): an [`EdgeClass`] with the contact
+/// erased ([`EdgeClass::turn`]).
+///
+/// The word is about the angle alone, so [`Self::Convex`] holds a cusp
+/// and [`Self::Concave`] a slit, though the two faces are tangent there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EdgeTurn {
+    /// Less than a half turn: the outside of a box, a drilled hole's rim.
+    Convex,
+    /// A half turn: the two faces share a tangent plane and carry on past
+    /// each other, as a fillet does into the wall beside it.
+    Smooth,
+    /// More than a half turn: the foot of a boss, a pocket's floor.
+    Concave,
+}
+
+impl EdgeTurn {
+    /// Every one of them, in declaration order.
+    pub const ALL: [Self; 3] = [Self::Convex, Self::Smooth, Self::Concave];
 }
 
 /// **Two sides that leave a vertex along one ray, decided apart one
@@ -95,6 +128,59 @@ pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) parting_dir: geom_core::Vec3<T>,
     pub(crate) arm: Lever<T>,
     pub(crate) horn: Option<Horn<T>>,
+}
+
+/// **An edge that leaves a vertex tangent into another face's corner**
+/// (Ev's ruling, PR 9070, `work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`):
+/// the edge leaves the vertex in the face's tangent plane there, strictly
+/// inside the face's corner and along neither of its sides, and bends off
+/// the face to [`Self::side`] one order down, that bend decided past the
+/// band. A fact of the vertex, kept as a tie is: it holds no arm and no
+/// run, and the reader that needs the side reads it here and never
+/// decides it again ([`crate::injective`]).
+///
+/// It names no direction, so a rigid motion or a reflection keeps it as
+/// it stands: the face's outward normal and the edge's bend move
+/// together, and the edge's end at the vertex is its curve's, which the
+/// image keeps ([`Tier3Facts::moved`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IntoCorner {
+    pub(crate) edge: EdgeKey,
+    /// Whether the edge leaves the vertex at its start, else at its end.
+    pub(crate) from_start: bool,
+    pub(crate) face: FaceKey,
+    /// The side of the face the edge bends to, about the face's outward
+    /// normal: `Negative` into the solid's material beside the face,
+    /// `Positive` out of it. Never `Zero`.
+    pub(crate) side: geom_core::Sign,
+}
+
+impl IntoCorner {
+    /// The edge that leaves the vertex into the corner.
+    #[must_use]
+    pub fn edge(&self) -> EdgeKey {
+        self.edge
+    }
+
+    /// Whether [`Self::edge`] leaves the vertex at its start, else at its
+    /// end: which end of a closed edge it is.
+    #[must_use]
+    pub fn from_start(&self) -> bool {
+        self.from_start
+    }
+
+    /// The face whose corner the edge leaves into.
+    #[must_use]
+    pub fn face(&self) -> FaceKey {
+        self.face
+    }
+
+    /// The side of [`Self::face`] the edge bends to, about its outward
+    /// normal: `Negative` into the material beside it.
+    #[must_use]
+    pub fn side(&self) -> geom_core::Sign {
+        self.side
+    }
 }
 
 /// **A tie that is one face's corner**: the face, whether it is the horn
@@ -187,15 +273,16 @@ impl<T: geom_core::Real> TiedVertex<T> {
 }
 
 /// Tier 3's kept facts on one body (module docs), at the body's scalar:
-/// a run is a length as the body states it, a value at a point scalar
-/// and the family's enclosure at a box scalar.
+/// a tie's arm is a length as the body states it, a value at a point
+/// scalar and the family's enclosure at a box scalar.
 #[derive(Clone, Debug)]
 pub struct Tier3Facts<T: geom_core::Real> {
     classes: SecondaryMap<EdgeKey, EdgeClass>,
-    edge_runs: SecondaryMap<FaceKey, BTreeMap<EdgeKey, Lever<T>>>,
-    vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    /// **Each vertex's edges that leave it tangent into another face's
+    /// corner** ([`IntoCorner`]).
+    into_corners: SecondaryMap<VertexKey, Vec<IntoCorner>>,
     /// **Each plane face's line edges check 5 read on its plane**
     /// (`crate::validate::edge_on_plane`): each within ε of the plane over
     /// its span, at every member at the body's scalar, with the residual
@@ -254,6 +341,14 @@ impl Coincidences {
         }
     }
 
+    /// Whether edges `a` and `b` are handed on as overlapping along a
+    /// length.
+    pub(crate) fn overlap(&self, a: EdgeKey, b: EdgeKey) -> bool {
+        let [a, b] = crate::census::ordered(a, b);
+        let run = crate::CensusContact::EdgeEdgeOverlap { a, b };
+        self.0.iter().any(|t| t.contact == run)
+    }
+
     /// The meetings, for the gate that reads them.
     pub(crate) fn into_touches(self) -> Vec<SelfTouch> {
         self.0
@@ -269,10 +364,9 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
     fn default() -> Self {
         Self {
             classes: SecondaryMap::new(),
-            edge_runs: SecondaryMap::new(),
-            vertex_runs: SecondaryMap::new(),
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
+            into_corners: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
@@ -295,57 +389,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         } = verdict
         {
             self.closes.insert(edge, closes);
-        }
-    }
-
-    pub(crate) fn keep_edge_run(&mut self, face: FaceKey, edge: EdgeKey, run: Lever<T>) {
-        if !self.edge_runs.contains_key(face) {
-            self.edge_runs.insert(face, BTreeMap::new());
-        }
-        self.edge_runs[face].insert(edge, run);
-    }
-
-    pub(crate) fn keep_vertex_run(&mut self, face: FaceKey, vertex: VertexKey, run: Lever<T>) {
-        if !self.vertex_runs.contains_key(face) {
-            self.vertex_runs.insert(face, BTreeMap::new());
-        }
-        self.vertex_runs[face].insert(vertex, run);
-    }
-
-    /// **Keep each face's run from every vertex two faces can share
-    /// with no edge on them**: those more than three face corners meet
-    /// at. The corners about a vertex of a closed two-manifold form one
-    /// cycle, each next to the two it shares an edge with, so two faces
-    /// that share the vertex and no edge at it are not neighbours in a
-    /// cycle of at least four. A vertex the rule misses keeps no run.
-    /// No production reading reads these runs: the embedding question
-    /// levers nothing at a run (PR 8634), and only the test meters
-    /// beside the facts read them
-    /// (`work/embed/tier-3-computes-face-runs-no-production-code-reads.md`).
-    pub(crate) fn keep_fan_runs(&mut self, body: &Body<T>, wedges: &crate::WedgeReach<'_, T>)
-    where
-        T: geom_core::Decide,
-    {
-        let mut fans: SecondaryMap<VertexKey, Vec<FaceKey>> = SecondaryMap::new();
-        for (he_key, he) in body.half_edges.iter() {
-            if let Some(face) = body.face_of_half_edge(he_key) {
-                if !fans.contains_key(he.start) {
-                    fans.insert(he.start, Vec::new());
-                }
-                fans[he.start].push(face);
-            }
-        }
-        for (vertex, faces) in fans.iter().filter(|(_, faces)| faces.len() > 3) {
-            let Some(&at) = body
-                .vertices
-                .get(vertex)
-                .and_then(|v| body.points.get(v.point))
-            else {
-                continue; // unreachable on tier-1 input
-            };
-            for &face in faces {
-                self.keep_vertex_run(face, vertex, wedges.run_from_vertex(face, at));
-            }
         }
     }
 
@@ -379,6 +422,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             self.ties.insert(vertex, Vec::new());
         }
         self.ties[vertex].push(tie);
+    }
+
+    pub(crate) fn keep_into_corner(&mut self, vertex: VertexKey, fact: IntoCorner) {
+        if !self.into_corners.contains_key(vertex) {
+            self.into_corners.insert(vertex, Vec::new());
+        }
+        self.into_corners[vertex].push(fact);
     }
 
     /// **`arrival`'s facts, on `src`, written into these**, the facts of
@@ -438,10 +488,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         };
         let Self {
             classes,
-            edge_runs,
-            vertex_runs,
             singular,
             ties,
+            into_corners,
             on_plane,
             vertices_on_plane,
             end_pins,
@@ -449,20 +498,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         } = arrival;
         for (e, class) in classes {
             keep_fresh(&mut self.classes, edge(e), *class);
-        }
-        for (f, runs) in edge_runs {
-            keep_fresh(
-                &mut self.edge_runs,
-                face(f),
-                runs.iter().map(|(&e, &run)| (edge(e), run)).collect(),
-            );
-        }
-        for (f, runs) in vertex_runs {
-            keep_fresh(
-                &mut self.vertex_runs,
-                face(f),
-                runs.iter().map(|(&v, &run)| (vertex(v), run)).collect(),
-            );
         }
         for (f, at) in singular {
             keep_fresh(
@@ -511,6 +546,17 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 .collect();
             keep_fresh(&mut self.ties, vertex(v), ties);
         }
+        for (v, at) in into_corners {
+            let at = at
+                .iter()
+                .map(|fact| IntoCorner {
+                    edge: edge(fact.edge),
+                    face: face(fact.face),
+                    ..*fact
+                })
+                .collect();
+            keep_fresh(&mut self.into_corners, vertex(v), at);
+        }
     }
 
     /// **These facts on `body`'s image under `map`**, an isometry's
@@ -525,8 +571,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// an edge's start and end (its end pins, where its faces close) is of
     /// its curve's ends, and holds as it stands: the image's curve keeps its
     /// parameter ([`crate::mirror`]), whichever half-edge walks it forward.
-    /// Every other fact is a length, a class or a key of an edge, a face or
-    /// a vertex, the same on the image.
+    /// An edge into a corner ([`IntoCorner`]) names its edge's end and a
+    /// side about the face's outward normal, which the image keeps. Every
+    /// other fact is a length, a class or a key of an edge, a face or a
+    /// vertex, the same on the image.
     ///
     /// # Errors
     ///
@@ -599,6 +647,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties.get(vertex).map_or(&[], Vec::as_slice)
     }
 
+    /// `vertex`'s edges that leave it tangent into another face's corner;
+    /// empty where none does.
+    #[must_use]
+    pub fn into_corners(&self, vertex: VertexKey) -> &[IntoCorner] {
+        self.into_corners.get(vertex).map_or(&[], Vec::as_slice)
+    }
+
     /// The line edges check 5 read within ε of `face`'s plane, each with
     /// its held residual; empty for a face that is no plane.
     pub fn on_plane(&self, face: FaceKey) -> impl Iterator<Item = (EdgeKey, &HeldResidual<T>)> {
@@ -641,24 +696,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     #[must_use]
     pub fn class(&self, edge: EdgeKey) -> Option<EdgeClass> {
         self.classes.get(edge).copied()
-    }
-
-    /// How far `face` runs from its `edge` as its boundary STATIONS read
-    /// it; `None` for an edge off its boundary. For a face that spans
-    /// the closed curve the edge lies on (a disc on its rim) this is a
-    /// rounding: the embedding question raises it where it reads it
-    /// (`injective::Facts::of`), the one place the raise is made, and
-    /// no other reader should lever at this value for such a face.
-    #[must_use]
-    pub fn edge_run(&self, face: FaceKey, edge: EdgeKey) -> Option<Lever<T>> {
-        self.edge_runs.get(face)?.get(&edge).copied()
-    }
-
-    /// How far `face` runs from its `vertex`; `None` for a vertex off
-    /// its boundary, or one no two faces share alone.
-    #[must_use]
-    pub fn vertex_run(&self, face: FaceKey, vertex: VertexKey) -> Option<Lever<T>> {
-        self.vertex_runs.get(face)?.get(&vertex).copied()
     }
 
     /// `face`'s poles and apexes, as vertices of its boundary.
@@ -722,32 +759,13 @@ pub struct Geometric<'b, T: geom_core::Real> {
     facts: Arc<Tier3Facts<T>>,
 }
 
-/// One run tier 3 kept, beside what it is read from
-/// ([`Geometric::edge_runs_beside_their_stations`]).
-#[cfg(any(test, feature = "test-support"))]
-#[derive(Clone, Debug)]
-pub struct KeptRun<T: geom_core::Real> {
-    /// The edge's carrier.
-    pub carrier: geom::Curve3<T>,
-    /// The edge's span on it.
-    pub span: (T, T),
-    /// The run kept.
-    pub kept: Lever<T>,
-    /// The face's stations.
-    pub stations: Vec<geom_core::Point3<T>>,
-}
-
 impl<'b, T: geom_core::Real> Geometric<'b, T> {
     pub(crate) fn new(body: &'b Body<T>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self { body, facts }
     }
 
-    /// **A hand-built body with the runs tier 3 would keep on it, and
-    /// nothing check 4 or check 6 decides**: each face's run from each
-    /// edge of its boundary and from each vertex more than three edges
-    /// meet at, through the doors tier 3 keeps them by
-    /// ([`crate::WedgeReach`], [`Tier3Facts::keep_fan_runs`]); no class
-    /// and no singular vertex. For a row that asks the question of
+    /// **A hand-built body with none of tier 3's facts on it**: no class,
+    /// no singular vertex, no tie. For a row that asks the question of
     /// construction state tier 3 refuses (two open sheets, a lamina) to
     /// exercise a reading on it.
     ///
@@ -759,98 +777,8 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     /// class: a mitre's edge tier 3 refuses `MixedDihedral` is read so.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn fixture(body: &'b Body<T>) -> Self
-    where
-        T: geom_core::Decide,
-    {
-        let wedges = crate::WedgeReach::for_runs(body);
-        let mut facts = Tier3Facts::default();
-        for (edge, record) in body.edges() {
-            let Some(curve) = body
-                .curves
-                .get(record.curve)
-                .and_then(crate::null::CurveGeom::certified)
-            else {
-                continue;
-            };
-            let faces = crate::edge_faces(body, edge);
-            let runs = wedges.runs_from_edge(faces, curve.carrier(), curve.params());
-            for (face, run) in faces.into_iter().zip(runs) {
-                facts.keep_edge_run(face, edge, run);
-            }
-        }
-        facts.keep_fan_runs(body, &wedges);
-        Self::new(body, Arc::new(facts))
-    }
-
-    /// **Every kept edge run beside its reference**: for each face
-    /// beside each certified edge, the edge's carrier's kind, the run
-    /// tier 3 kept, and the run read with every station against each
-    /// piece's whole cover
-    /// ([`crate::WedgeReach::run_from_edge_by_covers`]). A slot tier 3
-    /// kept no run on is not listed.
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn edge_runs_beside_their_reference(&self) -> Vec<(geom::CurveKind, Lever<T>, Lever<T>)>
-    where
-        T: geom_core::Decide,
-    {
-        let body = self.body;
-        let wedges = crate::WedgeReach::for_runs(body);
-        let mut runs = Vec::new();
-        for (edge, record) in body.edges() {
-            let Some(curve) = body
-                .curves
-                .get(record.curve)
-                .and_then(crate::null::CurveGeom::certified)
-            else {
-                continue;
-            };
-            for face in crate::edge_faces(body, edge) {
-                if let Some(kept) = self.facts.edge_run(face, edge) {
-                    let reference =
-                        wedges.run_from_edge_by_covers(face, curve.carrier(), curve.params());
-                    runs.push((curve.carrier().kind(), kept, reference));
-                }
-            }
-        }
-        runs
-    }
-
-    /// **Every kept edge run beside what it is read from**: for each
-    /// face beside each certified edge, the edge's carrier and span, the
-    /// run tier 3 kept, and the face's stations
-    /// ([`crate::WedgeReach::stations_of`]). A slot tier 3 kept no run
-    /// on is not listed.
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn edge_runs_beside_their_stations(&self) -> Vec<KeptRun<T>>
-    where
-        T: geom_core::Decide,
-    {
-        let body = self.body;
-        let wedges = crate::WedgeReach::for_runs(body);
-        let mut runs = Vec::new();
-        for (edge, record) in body.edges() {
-            let Some(curve) = body
-                .curves
-                .get(record.curve)
-                .and_then(crate::null::CurveGeom::certified)
-            else {
-                continue;
-            };
-            for face in crate::edge_faces(body, edge) {
-                if let Some(kept) = self.facts.edge_run(face, edge) {
-                    runs.push(KeptRun {
-                        carrier: curve.carrier().clone(),
-                        span: curve.params(),
-                        kept,
-                        stations: wedges.stations_of(face),
-                    });
-                }
-            }
-        }
-        runs
+    pub fn fixture(body: &'b Body<T>) -> Self {
+        Self::new(body, Arc::new(Tier3Facts::default()))
     }
 
     /// The body.
@@ -872,52 +800,42 @@ mod rows {
     use geom_core::Tol;
 
     /// **Tier 3 keeps what it decided on a brick.** Every edge of a
-    /// `2 × 3 × 5` brick is a convex crease; each face runs from each of
-    /// its edges the face's own width across it, so of the 24 face-edge
-    /// pairs eight read each of 2, 3 and 5; no vertex has more than
-    /// three edges, so no vertex run is kept, and no face has a singular
-    /// vertex. Red if a class or run is dropped, if a run is the
-    /// farther face's or read from the edge's middle, or if a fact is
-    /// invented.
+    /// `2 × 3 × 5` brick is a convex crease, and no face has a singular
+    /// vertex. Red if a class is dropped or a singular vertex invented.
     #[test]
-    fn tier_3_keeps_a_bricks_classes_and_runs() {
+    fn tier_3_keeps_a_bricks_classes() {
         let tol = Tol::witness();
         let brick: crate::Body<f64> =
             crate::test_support_fixtures::brick((0.0, 2.0), (0.0, 3.0), (0.0, 5.0), tol);
         let geometric = crate::geometric(&brick, tol).expect("a brick passes tier 3");
         let facts = geometric.facts();
-        let mut runs = Vec::new();
         for (edge, _) in brick.edges() {
             assert_eq!(
                 facts.class(edge),
                 Some(crate::EdgeClass::Crease(geom_brep::Convexity::Convex)),
                 "{edge:?}"
             );
-            for face in crate::edge_faces(&brick, edge) {
-                runs.push(facts.edge_run(face, edge).expect("a run").length());
-            }
-        }
-        for width in [2.0, 3.0, 5.0] {
-            let count = runs.iter().filter(|r| (**r - width).abs() < 1e-12).count();
-            assert_eq!(count, 8, "runs of {width}: {runs:?}");
         }
         for (face, _) in brick.faces() {
             assert!(facts.singular(face).is_empty(), "{face:?}");
-            for (vertex, _) in brick.vertices() {
-                assert!(
-                    facts.vertex_run(face, vertex).is_none(),
-                    "{face:?} {vertex:?}"
-                );
-            }
         }
-        // A run from an edge off the face is not kept.
-        let (edge, _) = brick.edges().next().unwrap();
-        let off = brick
-            .faces()
-            .map(|(f, _)| f)
-            .find(|f| !crate::edge_faces(&brick, edge).contains(f))
-            .unwrap();
-        assert!(facts.edge_run(off, edge).is_none());
+    }
+
+    /// **Every class turns one of the three ways, by its angle alone**: a
+    /// cusp with the convex creases, a slit with the concave ones.
+    #[test]
+    fn a_class_turns_by_its_angle_and_not_by_its_contact() {
+        use crate::{EdgeClass, EdgeTurn};
+        use geom_brep::{Convexity, WedgeEnd};
+        for (class, turn) in [
+            (EdgeClass::Crease(Convexity::Convex), EdgeTurn::Convex),
+            (EdgeClass::Crease(Convexity::Concave), EdgeTurn::Concave),
+            (EdgeClass::Seam, EdgeTurn::Smooth),
+            (EdgeClass::End(WedgeEnd::Cusp), EdgeTurn::Convex),
+            (EdgeClass::End(WedgeEnd::Slit), EdgeTurn::Concave),
+        ] {
+            assert_eq!(class.turn(), turn, "{class:?}");
+        }
     }
 
     /// A slot's first key and the key minted in it once that one is gone.

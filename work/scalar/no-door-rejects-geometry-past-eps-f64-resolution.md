@@ -90,7 +90,7 @@ citation:
 - `work/encl/no-tighten-offer-quotes-a-value-below-the-runs-resolution.md`
   needs the same floor from the other side: a resolution below which no
   ε decides anything. The two should share one definition.
-- `work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`
+- `work/curve/revolved-point-eval-levers-angle-width-by-the-coordinates.md`
   (closed) measured the `RevolvedPoint` lever at a far placement.
 
 ## 2026-10-13: the box now has one home (ENCL, PR 4925)
@@ -113,7 +113,7 @@ D4 ¶4 (`docs/DESIGN.md`) reads: "the session box is 1 km, no coordinate larger 
 
 ### Repair shape
 
-There are two candidate homes for the check: a construction-time check at the doors that mint geometry (sketch/profile, builders, import placement), or a validator check at rest (`topo::validate`). D4 ¶4 says "at construction". The box's lever arm (`Band::angular_at`'s conservative universal arm) and the SSI scale levers (`work/ssiarith/ssi-scale-levers-cite-a-size-range-with-no-number.md`) then have a refusal to cite. Weigh where the check lives and what a box-crossing refusal names before implementing.
+There are two candidate homes for the check: a construction-time check at the doors that mint geometry (sketch/profile, builders, import placement), or a validator check at rest (`topo::validate`). D4 ¶4 says "at construction". The box's lever arm (`Band::angular_at`'s conservative universal arm) and the SSI scale levers (`work/ssi/ssi-scale-levers-cite-a-size-range-with-no-number.md`) then have a refusal to cite. Weigh where the check lives and what a box-crossing refusal names before implementing.
 
 ## 2026-10-14: seam note from GERM (`germ/pt-section-gaps`)
 

@@ -74,7 +74,7 @@ absorbs there is a proven certificate escape (+3.07e-16 relative), not
 sampler rounding. TESS-2 (`docs/TESS-2-SPEC.md`) fixes the certificate
 and measures the sampler error over a bilinear census so this row can
 size the allowance from data; the falsifier-side consequence is
-`work/chord/soundness-sweep-allowance-is-fifty-times-the-measured-
+`work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-
 sampler-error.md`.
 
 ## A measured number for the rule, from TESS-2 (2026-09-22)
@@ -86,7 +86,7 @@ against the exact rational truth at the sampler's own argmax,
 `|sampled − truth|` in ulps of the certified figure: median 0.13–0.30,
 p99 1.07–1.47, max 1.39–2.75 across three independent draws (the full
 table and the draws are on
-`work/chord/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
+`work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
 The house 64 is 23x to 43x that — the same order as the factor the
 rehearsal site measured by a different route, which is the sharper form
 of this row's point: two independent measurements of the same obligation

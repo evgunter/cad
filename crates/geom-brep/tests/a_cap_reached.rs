@@ -46,7 +46,7 @@ fn a_retry_on_the_reached_cap_alone_gets_the_never_finite_fit() {
         "{said}"
     );
     let (_, record) = ask(2).unwrap();
-    assert_eq!(record.rounds, 7);
+    assert_eq!((record.rounds, record.need.factor().get()), (7, 2));
     assert!(record.certificate.hull_sup < 4e-8);
 }
 
@@ -98,7 +98,8 @@ fn a_real_seed_over_the_cap_starts_at_twice_it() {
         at_1.err()
     );
     let at_2 = fit_offset_at(&base, 0.05, 1e-2, band(), times(2));
-    assert!(at_2.is_ok(), "{:?}", at_2.err());
+    let (_, record) = at_2.unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(record.need.factor().get(), 2);
 }
 
 /// **A refusal that claims no reached cap can still be answered by more

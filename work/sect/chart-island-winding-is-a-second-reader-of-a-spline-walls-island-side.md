@@ -35,3 +35,11 @@ walls the path reader cannot offer a path on (`SplineWall::of` returns
 The chart reader also refuses what the path reader reads. `boolean::join::ring_run_turn` winds a wall face's island closed by a planar chord (`IslandClosing::Wall`) with `chart_island_winding`, which walks the run through a closed-form azimuth box per edge. A spline edge has none, so a run holding one refuses `EdgeCarrierUnsupported { site: RingRun }`. This holds for a cylinder wall as well as a spline wall. A wall that a carried chord divided earlier in the join (a ball piercing it), and that a planar chord then closes an island on (a box piercing it too, in the same operation), would reach it. No body is known to.
 
 Done when a wall face's island closed by a plane section winds by the path, as `IslandClosing::Carried` does (`path_island_winding_closed_by` with the plane section as the closing curve), the spline guard narrows to the closings that cannot read one, and a row closes a wall island by a planar chord across a run holding a spline chord. The guard's `Quadric` half is `work/orbit/a-ring-on-a-torus-face-bounded-by-a-marched-edge-has-no-ring-run-winding.md`.
+
+## What the chart reader is now (2026-12-24)
+
+`chart_island_winding` is replaced by `chord_join::chart_island_region`,
+which hands the island to the one planar reader of a loop's turn on the
+wall unrolled (`crates/topo/src/loop_winding/wall.rs`), with that
+reader's refusal. It is still asked beside the island paths, and a run
+that holds a spline edge still refuses before it, so this row stands.

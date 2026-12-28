@@ -46,11 +46,16 @@ fn copied(
 }
 
 /// A square block drawn at `x`.
-fn block(doc: &Doc<ProfileProgram>, x: f64, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+pub(crate) fn block(
+    doc: &Doc<ProfileProgram>,
+    x: f64,
+    tol: Tol,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let (doc, profile) = inserted(doc, rectangle([x, 0.0], 0.01, 0.01), tol);
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: len(0.01),
+        slide: pncad::document::straight(),
     };
     inserted(&doc, extrude, tol)
 }
@@ -83,7 +88,7 @@ fn copies(n: u8, tol: Tol) -> Doc<ProfileProgram> {
 
 /// One family of `n` bodies, and `n` unions each reading a member of it
 /// by an index spelled for it, placed once.
-fn members(n: u8, tol: Tol) -> Doc<ProfileProgram> {
+pub(crate) fn members(n: u8, tol: Tol) -> Doc<ProfileProgram> {
     let (doc, body) = block(&Doc::empty_derived("frame-steps", tol), 0.0, tol);
     let along = (TargetAxis::X, 0.02);
     let (mut doc, row) = row_of_copies(&doc, body, i64::from(n), along, tol);

@@ -340,7 +340,7 @@ fn door_spec(
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         },

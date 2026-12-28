@@ -114,3 +114,16 @@ piece of a line edge a cylinder's or a cone's face holds, and
 `census::confirm_edge_face` confirms it. So for lines the design's order
 waits on no lane any more; a curved edge waits on
 `work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`.
+
+## 2026-12-26: still not safe to build (re-measured)
+
+Reading records only is right for every body that a door built, and wrong
+for a solid imported from STEP, which holds no record of a touch with
+itself: the result has one edge and one face too few, at the exact volume,
+and tier 3 passes it. The measurement is on
+`an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded`,
+which now waits on `work/embedgate/the-at-rest-gate-certifies-embedding.md`.
+Until that gate refuses such a body, the geometric reading is the only
+thing that parts it, so it stays. When it goes, `divide` has to carry the
+edge's own edge-on-face record to each piece the face holds, as
+`parting/parting-reads-records-wip` does: it still drops it.

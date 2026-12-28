@@ -106,7 +106,7 @@ fn r1_arcs_ending_past_a_pole_across_the_whole_band() {
         matches!(
             &indeterminate,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(geom_brep::MeridianRead::Pole.erased())
+                if cause.predicate == geom_brep::MeridianRead::Pole.erased()
         ),
         "an indeterminate membership margin escalates under the pole's name: \
          {indeterminate:?}"
@@ -198,10 +198,10 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
 /// would redden if the guard were removed again.
 #[test]
 fn r1_the_cone_arm_does_not_read_a_stray_line_as_a_generator() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     // A line NOWHERE near the cone, whose foot-point parameter happens
     // to fall inside its stored span.
     let stray = vec![edge(

@@ -90,7 +90,10 @@ pub fn eq_bits<T: crate::Real>(a: &T, b: &T) -> Option<bool> {
 /// `[extensibility]`: a boundary iso whose control points are all one
 /// stored point is a chart singularity), which the singular set's home
 /// reads, and which the knot algebra keeps by carrying such a pair's
-/// blend as the point itself.
+/// blend as the point itself. At an enclosure it reads that the side is
+/// STORED as one point, not that the two hold one: a bound that divides by
+/// the pair's difference asks for an exact point besides
+/// ([`crate::spline::cell_second_quotients_and_ruled`]).
 pub fn one_stored_point<T: crate::Real>(a: &crate::Point3<T>, b: &crate::Point3<T>) -> bool {
     let zero =
         |x: &T| eq_bits(x, &T::zero()) == Some(true) || eq_bits(x, &-T::zero()) == Some(true);

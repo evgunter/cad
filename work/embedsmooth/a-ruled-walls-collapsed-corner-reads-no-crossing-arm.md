@@ -2,11 +2,13 @@
 id: a-ruled-walls-collapsed-corner-reads-no-crossing-arm
 kind: issue
 title: A ruled wall's collapsed corner bounds no curvature in its chart's cells, so its rims' crossings are unread
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: M
 branch: embedsmooth/corner-arms
+closed: 2026-12-24
+pr: 10554
 ---
 
 
@@ -76,3 +78,19 @@ with its crossing arm unread.
 **Done when** a ruled wall's collapsed corner bounds its curvature off
 the divided normal, an end on a collapsed side is conceded by the side
 and not by its coefficients' exactness, and the rows above build.
+
+## Closed
+
+A wall ruled along a side that is one point is read with the vanishing
+factor divided out of the ruling, to whatever order it vanishes
+(`geom_core::spline::cell_second_quotients_and_ruled`, `PatchCell::divided`), so
+the cells at the corner bound their curvature. The lune rows and the
+loft past a full turn build with an unread edge refused at rest, and the
+first corner of the full turn's pinned vertex reads its arm.
+
+What is left went to rows of its own:
+
+- the end on a collapsed side:
+  `an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side`;
+- the sub-arc joints, whose stored control points part by an ulp beside
+  the corner: `a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`.

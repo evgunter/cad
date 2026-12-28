@@ -16,6 +16,8 @@ struct Cut {
     n: Vec3<f64>,
     q: Point3<f64>,
     size: f64,
+    /// The row's constant slant, from the apex wherever the cone is held.
+    slant: f64,
 }
 
 fn lift(v: Vec3<f64>) -> Vec3<Interval> {
@@ -29,11 +31,22 @@ fn lift_point(p: Point3<f64>) -> Point3<Interval> {
 /// The section of the cone of half-angle `alpha` about `axis` by the plane
 /// whose normal is `axis` tilted `tilt` toward the azimuth `u0`, `size` along
 /// the axis from the apex, the row's parameter begun at `t0`. An ellipse
-/// where `tan alpha · tan tilt < 1`.
+/// where `tan alpha · tan tilt < 1`. The cone is held at its apex.
 fn cut(
+    world: (Point3<f64>, Vec3<f64>, Vec3<f64>),
+    plane: (f64, f64, f64),
+    start: (f64, f64, f64),
+) -> Cut {
+    cut_held(world, plane, start, 0.0)
+}
+
+/// [`cut`] of the cone held at its circle of radius `held`, its row's slants
+/// from there, or at its apex where that is zero.
+fn cut_held(
     (apex, axis, u_ref): (Point3<f64>, Vec3<f64>, Vec3<f64>),
     (alpha, tilt, size): (f64, f64, f64),
     (u0, t0, sense): (f64, f64, f64),
+    held: f64,
 ) -> Cut {
     let e = alpha.tan() * tilt.tan();
     // `n·p = size·cos tilt` on the ruling at `u`: `v·(cos α·cos tilt + sin
@@ -42,9 +55,19 @@ fn cut(
     let (s0, c0) = t0.sin_cos();
     let v_ref = axis.cross(u_ref);
     let toward = u_ref * u0.cos() + v_ref * u0.sin();
-    let frame = geom::Frame::new(lift_point(apex), lift(axis), lift(u_ref));
-    let half_angle = geom::HalfAngle::fixture(iv0(alpha));
-    let (sin, cos) = half_angle.sin_cos();
+    let about = |o: Point3<f64>| geom::Frame::new(lift_point(o), lift(axis), lift(u_ref));
+    let frame = about(apex);
+    let slope = geom::ConeSlope::fixture_half_angle(iv0(alpha));
+    let (sin, cos) = slope.sin_cos();
+    let cone = if held == 0.0 {
+        geom::Cone::at_apex(frame, slope)
+    } else {
+        geom::Cone::at_circle(
+            about(apex + axis * (held / alpha.tan())),
+            geom::Radius::fixture(iv0(held), Tol::witness()),
+            slope,
+        )
+    };
     Cut {
         own: Psi::Carrier(Implicit::Cone {
             apex: frame.origin(),
@@ -53,12 +76,12 @@ fn cut(
             sin,
             nappe: iv0(1.0),
         }),
-        cone: Surface::Cone { frame, half_angle },
+        cone: Surface::Cone(cone),
         image: FocalImage {
             u0,
             t0,
             second: geom_brep::Channel::Free {
-                c,
+                c: c - held / alpha.sin(),
                 a: -e * c * c0,
                 b: -e * c * s0,
                 l: 0.0,
@@ -69,11 +92,13 @@ fn cut(
         n: axis * tilt.cos() + toward * tilt.sin(),
         q: apex + axis * size,
         size,
+        slant: c,
     }
 }
 
 /// [`cut`] in a random frame, of eccentricity to `0.98`, from a thousandth to
-/// a thousand in size.
+/// a thousand in size, half of them held at a circle a tenth to ten times as
+/// far from the apex as the plane.
 fn random_cut(rng: &mut Rng) -> Cut {
     let mut unit = || {
         Vec3::new(
@@ -94,10 +119,16 @@ fn random_cut(rng: &mut Rng) -> Cut {
         rng.range(-1.0, 1.0),
     );
     let sense = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
-    cut(
+    let held = if rng.unit() < 0.5 {
+        size * alpha.tan() * rng.log_uniform(0.1, 10.0)
+    } else {
+        0.0
+    };
+    cut_held(
         (apex, axis, u_ref),
         (alpha, (e / alpha.tan()).atan(), size),
         (rng.range(-7.0, 7.0), rng.range(-7.0, 7.0), sense),
+        held,
     )
 }
 
@@ -147,7 +178,7 @@ fn a_section_rows_ellipse_is_the_faces_image_points_and_rates() {
     for case in 0..scaled(400) {
         let cut = random_cut(&mut rng);
         let image = image_of(&cut, &cut.image);
-        let scale = cut.image.second.coefficients()[0].abs() + 1.0;
+        let scale = cut.slant + 1.0;
         let chart = focal(&cut.image);
         for _ in 0..8 {
             cases += 1;
@@ -176,6 +207,28 @@ fn a_section_rows_ellipse_is_the_faces_image_points_and_rates() {
     );
 }
 
+/// **A slender cone's section is read off its circle, and not off its far
+/// apex**: a millionth of a radian, held at a circle of radius 1, its apex a
+/// thousand kilometres off, cut 0.3 off square. The ellipse, its bound and the
+/// face's own points agree to a few roundings of the figure, and not of the
+/// apex's distance. Red if any term is formed from the apex.
+#[test]
+fn a_slender_cones_section_is_read_off_its_circle() {
+    let world = (
+        Point3::new(0.0, 0.0, -1e6),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let cut = cut_held(world, (1e-6, 0.3, 1e6), (0.4, 0.2, 1.0), 1.0);
+    let image = image_of(&cut, &cut.image);
+    assert!(image.off.hi() < 1e-14, "off by {:?}", image.off);
+    for k in 0..16 {
+        let t = TURN * f64::from(k) / 16.0;
+        let gap = (on_face(&cut, &cut.image, t) - image.trig.point(iv0(t))).norm();
+        assert!(gap.hi() < 1e-13, "at {t}: {gap:?}");
+    }
+}
+
 /// **A row that misses its section is off the ellipse by no more than `off`,
 /// whichever ways its two relations miss**: its cosine and sine terms moved
 /// each way, together and apart, the face's point is within `off` of the
@@ -187,10 +240,10 @@ fn a_row_that_misses_its_section_is_off_the_ellipse_by_no_more_than_its_bound() 
     let mut rng = start("section_ellipse_misses");
     for case in 0..scaled(60) {
         let cut = random_cut(&mut rng);
-        let Surface::Cone { half_angle, .. } = &cut.cone else {
+        let Surface::Cone(cone) = &cut.cone else {
             unreachable!()
         };
-        let sin = half_angle.sin_cos().0.hi();
+        let sin = cone.slope().sin().hi();
         let by = cut.size * rng.log_uniform(1e-9, 1e-2);
         for (a, b) in [(1, 0), (0, 1), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, -1)] {
             let (a, b) = (f64::from(a) * by, f64::from(b) * by);
@@ -285,7 +338,7 @@ fn a_separators_value_along_the_ellipse_holds_its_value_on_the_face() {
                 read[k] += 1;
                 if k < 2 && off == 0.0 && width < 0.01 {
                     let most = value.lo().abs().max(value.hi().abs());
-                    let scale = cut.image.second.coefficients()[0].abs() + 1.0;
+                    let scale = cut.slant + 1.0;
                     assert!(most <= 1e-10 * scale, "rounding: {value:?} at {scale}");
                 }
                 for i in 0..=8 {
@@ -766,14 +819,14 @@ fn wall_across(
     let across = Vec3::new(-u.sin(), u.cos(), 0.0);
     let out = Vec3::new(c * u.cos(), c * u.sin(), -s);
     let (sin, cos) = half.sin_cos();
-    let surface = Surface::Cone {
-        frame: geom::Frame::new(
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             lift_point(Point3::origin() + out * by),
             lift(ruling * cos - across * sin),
             lift(ruling * sin + across * cos),
         ),
-        half_angle: geom::HalfAngle::fixture(iv0(half)),
-    };
+        geom::ConeSlope::fixture_half_angle(iv0(half)),
+    ));
     // The face lies left of its loop: to the low side of a ruling run up.
     let along = |n: u64, ends: [u64; 2], (lo, hi): (f64, f64)| {
         let mut rim = line_rim(n, ends, Axis::U, (u, lo), (u, hi));

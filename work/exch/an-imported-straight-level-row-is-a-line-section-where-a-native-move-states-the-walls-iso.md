@@ -47,3 +47,12 @@ the walls' isos.
 carrier the row, or the line with a `Chord` map, as `cap_row` carries
 a straight rim; which carrier is not a selector question). Re-pin
 `imported_loft_rim_offset`'s import-side assertion with it.
+
+## Read 2026-12-26 (nothing run)
+
+Still so on main: `level_iso` (`crates/step-import/src/build.rs`) returns `None`
+where `recognize_curve::straight_map` answers for the row, and its doc says "the
+line rung below states it". Everything after that test (`column_carrier`,
+`on_description`, the `IsoMap`) reads the row as a spline and does not ask whether
+it is straight, so carrying the row itself needs only the test and the doc
+removed; carrying the line with a `Chord` map needs a second arm.
