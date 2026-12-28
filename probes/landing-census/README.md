@@ -92,6 +92,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   decision, whose tests pin the refusal. They are in no count of reds: count them from here.
   ARC-RETURN's shared arc of 64 eps was one: it builds on merge 5 (`139efb1dead`) at
   1e-9, 1e-6 and 1e-12.
+- `slow-set-m5-1of2-part.tsv`: half 1 of 2 of topo's and sweep's slow set on merge 5
+  (`139efb1dead`), the first 682 of 1,286: the machine was paused on 2026-12-24 at 21:10Z.
 - `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
   A red with no refused body in it that main's nightly has too is MAIN; one with a refused
   body stays at its cause.

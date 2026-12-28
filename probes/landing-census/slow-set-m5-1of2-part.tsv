@@ -1,0 +1,683 @@
+test	head	eps	verdict	seconds	refusal	refused_inside
+sweep blend::open::end_face::poly_rows::a_centre_held_conic_at_interval_keeps_its_small_distances	139efb1dead	default	pass	1.8		
+sweep blend::open::end_face::poly_rows::an_arc_held_ellipses_distance_at_interval_keeps_its_digits	139efb1dead	default	pass	0.5		
+sweep blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit	139efb1dead	default	pass	0.2		
+sweep blend::reach::tests::a_clip_holds_its_face_at_every_pose	139efb1dead	default	pass	4.0		
+sweep offer_rows::every_sphere_offer_passes_just_below_it	139efb1dead	default	red	1.1		
+sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep	139efb1dead	default	pass	14.5		
+sweep::all a_ball_cut_from_a_cone_beside_its_apex::a_cone_less_a_ball_a_millimetre_from_its_apex	139efb1dead	default	red	306.0	Budget/Pairs Sphere/Cone x1	
+sweep::all a_ball_cut_from_a_cone_beside_its_apex::a_cone_less_a_ball_ten_microns_from_its_apex	139efb1dead	default	pass	2.8		
+sweep::all a_ball_with_no_room_at_its_rim_refuses_typed::a_plane_sphere_rim_refuses_its_ball_past_half_the_sphere	139efb1dead	default	pass	2.1		
+sweep::all a_ball_with_no_room_at_its_rim_refuses_typed::the_zones_bottom_rim_refuses_its_ball_where_its_cap_runs_out	139efb1dead	default	pass	0.7		
+sweep::all a_bar_tangent_to_a_pipe_is_read_at_its_horns::a_bar_tangent_to_a_pipe_is_read_at_its_horns_at_interval	139efb1dead	default	pass	7.6		
+sweep::all a_blend_names_a_line_contact_as_its_site::a_ball_on_the_seam_a_fillet_merges_away_holds_the_blend	139efb1dead	default	pass	0.1		
+sweep::all a_blend_names_a_line_contact_as_its_site::a_contact_fillet_keeps_the_other_touch_on_its_support	139efb1dead	default	pass	0.5		
+sweep::all a_blend_names_a_line_contact_as_its_site::a_seam_inside_the_crescent_changes_nothing	139efb1dead	default	pass	2.2		
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact	139efb1dead	default	red	0.1	BoundaryCrossesItselfUndecided  x1	
+sweep::all a_body_on_a_rods_cap_glues_as_its_rim_reads::every_junction_on_the_rim_parts_under_subtract_and_intersect	139efb1dead	default	pass	1.3		
+sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_a_tangent_wall_beside_a_falling_side	139efb1dead	default	pass	5.3		
+sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_the_junction_at_rest	139efb1dead	default	pass	4.0		
+sweep::all a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes	139efb1dead	default	pass	6.6		
+sweep::all a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease	139efb1dead	default	pass	3.8		
+sweep::all a_circle_of_one_radius_elsewhere_is_no_rim::a_frustum_through_a_plate_with_a_hole_of_its_top_radius_builds	139efb1dead	default	pass	0.5		
+sweep::all a_claim_on_a_volume_states_its_tolerance::a_join_is_held_to_its_volume_in_either_order	139efb1dead	default	pass	0.2		
+sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	139efb1dead	default	red	8.4	Budget/Pairs Plane/Cylinder x1	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_on_a_plate_at_interval	139efb1dead	default	pass	0.3		
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_tangent_to_it_turned	139efb1dead	default	red	0.3	Departure at Vertex Plane/Plane x2	
+sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op	139efb1dead	default	pass	1.0		
+sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_on_a_walls_wrap_edge_holds_every_op	139efb1dead	default	pass	4.1		
+sweep::all a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent	139efb1dead	default	pass	1.5		
+sweep::all a_closed_conic_in_the_partners_face::a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections	139efb1dead	default	pass	1.2		
+sweep::all a_closed_conic_in_the_partners_face::a_puck_on_a_torus_parallel_holds_every_op	139efb1dead	default	pass	2.2		
+sweep::all a_closed_conic_in_the_partners_face::a_rim_inside_a_ball_face	139efb1dead	default	pass	2.3		
+sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_balls_centre_closes_both_sections_at_its_wrap_edge	139efb1dead	default	pass	1.0		
+sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	139efb1dead	default	red	89.8	Departure at Vertex Cylinder/Cylinder x2	
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	139efb1dead	default	red	8.8	Budget/Pairs Plane/Cylinder x1	
+sweep::all a_closed_cut_leaves_each_ball_one_face::the_dies_pips_run_together_keep_one_face_each_under_union	139efb1dead	default	pass	1.4		
+sweep::all a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face	139efb1dead	default	pass	3.8		
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it	139efb1dead	default	pass	4.6		
+sweep::all a_closed_spline_wall_cut_across_its_seam::a_half_space_beside_the_seam_leaves_its_closed_form	139efb1dead	default	red	1.3	BoundaryMeetsItself Nurbs x1	
+sweep::all a_coaxial_kiss_along_a_circle::a_ball_with_its_poles_on_the_circle_refuses_typed	139efb1dead	default	pass	0.3		
+sweep::all a_coaxial_kiss_along_a_circle::a_coaxial_cylinder_and_torus_refuse_typed	139efb1dead	default	pass	1.6		
+sweep::all a_coaxial_kiss_along_a_circle::a_hair_off_the_circle_answers_one_kind_in_both_orders	139efb1dead	default	pass	1.1		
+sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_balls_equator_answers_typed_or_at_its_closed_form	139efb1dead	default	pass	8.3		
+sweep::all a_coaxial_kiss_along_a_circle::a_notch_across_the_balls_equator_answers_typed_or_at_its_closed_form	139efb1dead	default	pass	0.6		
+sweep::all a_coaxial_kiss_along_a_circle::a_torus_edge_on_the_circle_refuses_its_parting_typed	139efb1dead	default	pass	1.3		
+sweep::all a_coaxial_kiss_along_a_circle::a_touch_along_the_circle_unions_through_the_nary_fold	139efb1dead	default	pass	2.8		
+sweep::all a_coaxial_kiss_along_a_circle::an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form	139efb1dead	default	pass	19.6		
+sweep::all a_coaxial_kiss_along_a_circle::an_upright_hole_across_the_torus_circle_answers_typed_or_at_its_closed_form	139efb1dead	default	pass	1.4		
+sweep::all a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation	139efb1dead	default	pass	41.8		
+sweep::all a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_whose_far_nappe_alone_meets_a_wall_is_nested	139efb1dead	default	pass	1.3		
+sweep::all a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	139efb1dead	default	pass	1.8		
+sweep::all a_cone_apex_meets_a_vertex::a_cone_against_its_copy_builds_every_op	139efb1dead	default	pass	0.3		
+sweep::all a_cone_apex_meets_a_vertex::a_small_box_whose_side_holds_the_wrap_seam_builds_every_op	139efb1dead	default	pass	1.4		
+sweep::all a_cone_apex_meets_a_vertex::an_hourglass_touches_at_the_apex_alone	139efb1dead	default	red	0.0		
+sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	139efb1dead	default	red	107.8	Departure at Vertex Cone/Cone x1; Departure at Edge Cone/Cone x1	
+sweep::all a_cone_apex_on_a_plane_through_it::a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face	139efb1dead	default	pass	5.6		
+sweep::all a_cone_apex_on_a_plane_through_it::a_plane_holding_the_axis_cuts_each_tipped_cone_at_its_closed_form	139efb1dead	default	pass	9.4		
+sweep::all a_cone_apex_on_a_plane_through_it::a_tilted_plane_through_the_apex_cuts_each_revolved_cone_at_its_closed_form	139efb1dead	default	pass	9.3		
+sweep::all a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	139efb1dead	default	red	1.5	Departure at Edge Cone/Plane x1	
+sweep::all a_cone_apex_on_an_edge::an_80_degree_cones_top_against_a_box_clear_of_its_rim_builds	139efb1dead	default	pass	8.6		
+sweep::all a_cone_apex_on_an_edge::an_edge_along_the_axis_holds_a_quarter_of_the_cones_top	139efb1dead	default	pass	26.9		
+sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings	139efb1dead	default	red	251.6	Budget/Decisions Cylinder/Cone x1	
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	139efb1dead	default	pass	6.7		
+sweep::all a_cone_on_a_torus_meridian_in_every_order::the_meridian_triangle_and_its_torus_build_in_every_order	139efb1dead	default	pass	85.0		
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order	139efb1dead	default	red	804.6	Budget/Pairs Sphere/Cone x2; Budget/Decisions Cone/Sphere x2; Budget/Pairs Cone/Sphere x1; Budget/Decisions Sphere/Cone x1	
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order	139efb1dead	default	no-verdict	900.0	Budget/Decisions Sphere/Cone x2; Budget/Decisions Cone/Sphere x1	
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order	139efb1dead	default	pass	0.1		
+sweep::all a_cone_with_a_tilted_seam::a_cone_with_a_tilted_seam_builds_its_true_body_or_refuses_typed	139efb1dead	default	pass	0.5		
+sweep::all a_conical_ended_football_revolves::the_near_horn_band_pair_is_embedded_within_a_small_budget	139efb1dead	default	pass	0.3		
+sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_box_in_every_turn_blocks_escalates_or_builds_as_its_offset_reads	139efb1dead	default	pass	8.1		
+sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loop_and_a_circle_cut_in_on_one_face_refuse_at_the_guard	139efb1dead	default	pass	14.7		
+sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_rod_crossing_the_cut_face_is_no_section_a_meridian_turns_off	139efb1dead	default	pass	7.7		
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring	139efb1dead	default	pass	5.4		
+sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads	139efb1dead	default	pass	9.1		
+sweep::all a_curved_keel_in_the_plane::a_round_keel_in_the_plane_reads_the_side_it_is_read_from	139efb1dead	default	pass	2.6		
+sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor	139efb1dead	default	pass	0.4		
+sweep::all a_curved_pair_parting_beside_a_shared_arc::the_difference_holds_in_every_pose_at_interval	139efb1dead	default	pass	119.6		
+sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut	139efb1dead	default	red	18.4	Departure at Edge Plane/Nurbs x1	
+sweep::all a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_past_both_rims_builds_every_op_at_its_closed_form	139efb1dead	default	pass	0.3		
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	139efb1dead	default	red	160.6	Budget/Pairs Cylinder/Cylinder x1	
+sweep::all a_drafted_edge_trimmed_past_its_touch::a_drafted_edge_touching_on_the_wall_refuses_at_the_touch	139efb1dead	default	pass	0.4		
+sweep::all a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume	139efb1dead	default	pass	7.0		
+sweep::all a_form_names_the_zero_it_was_chosen_on::a_continued_turns_walls_rest_on_the_two_axes_being_one	139efb1dead	default	pass	0.1		
+sweep::all a_form_names_the_zero_it_was_chosen_on::a_half_turns_kept_plane_rests_on_its_angle	139efb1dead	default	pass	0.1		
+sweep::all a_form_names_the_zero_it_was_chosen_on::an_offset_apex_rests_on_its_being_on_the_axis	139efb1dead	default	pass	0.2		
+sweep::all a_keel_on_a_bores_ruling::a_keel_with_a_wall_near_tangent_to_the_bore_refuses_typed	139efb1dead	default	pass	12.3		
+sweep::all a_keel_ring_in_an_elliptic_section::a_keel_ring_nests_inside_an_elliptic_section	139efb1dead	default	pass	0.4		
+sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::a_cylinder_plane_cusp_loses_its_horn_in_every_pose	139efb1dead	default	pass	0.9		
+sweep::all a_knife_edge_fillet_builds_where_its_ball_is_defined::the_valley_between_two_touching_tubes_fills	139efb1dead	default	pass	0.5		
+sweep::all a_lens_cell_wide_past_its_ball::a_lens_cell_wide_past_its_ball_is_embedded_in_every_pose_at_interval	139efb1dead	default	pass	15.7		
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::a_plate_top_split_inside_the_crescent_builds	139efb1dead	default	pass	0.2		
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::a_seam_at_the_foot_refuses_typed	139efb1dead	default	pass	0.7		
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::a_support_face_wholly_inside_one_crescent_is_removed	139efb1dead	default	pass	0.3		
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::both_line_faces_wholly_inside_build	139efb1dead	default	pass	0.7		
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::no_band_face_wears_a_source_faces_key	139efb1dead	default	pass	0.8		
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::the_face_holding_the_line_wholly_inside_the_annulus_is_removed	139efb1dead	default	pass	0.3		
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_kiss_records_one_line_whichever_seams_lie_on_it	139efb1dead	default	pass	8.5		
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_running_on_past_an_end_refuses_typed	139efb1dead	default	pass	0.1		
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_on_a_long_plate_fillets_over_its_length	139efb1dead	default	pass	2.4		
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across_a_running_wall_builds_past_a_quarter_turn	139efb1dead	default	pass	8.7		
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length	139efb1dead	default	pass	2.3		
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_foot_on_the_quadrant_seam_refuses_typed	139efb1dead	default	pass	0.7		
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_requested_kiss_edge_is_still_an_edge_and_its_contact_still_builds	139efb1dead	default	pass	0.3		
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_in_a_bore_builds_alike_over_pairs_of_seams	139efb1dead	default	pass	2.6		
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_on_a_plate_builds_alike_over_its_seams	139efb1dead	default	pass	1.9		
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_touch_on_the_face_beyond_a_seam_is_kept	139efb1dead	default	pass	2.9		
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_at_every_scale	139efb1dead	default	red	0.2	BoundaryCrossesItselfUndecided  x1	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::three_mutual_touches_each_consume_their_own_records	139efb1dead	default	red	1.9	BoundaryCrossesItselfUndecided  x12	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::two_rods_close_on_one_plate_build_or_refuse_typed	139efb1dead	default	pass	1.6		
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_bore_builds_in_either_operand_order	139efb1dead	default	pass	1.5		
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_on_a_pocketed_plate_builds_in_either_order	139efb1dead	default	pass	0.8		
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::caps_not_one_plane_over_both_extents_refuse_caps	139efb1dead	default	pass	0.8		
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::several_rings_on_both_caps_all_cross_the_fusion	139efb1dead	default	pass	2.3		
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	139efb1dead	default	red	1.4	BoundaryCrossesItselfUndecided  x4	
+sweep::all a_loft_computes_its_walls_in_t::a_lofted_arc_wall_is_a_function_of_the_sections_bulge	139efb1dead	default	pass	2.2		
+sweep::all a_loft_computes_its_walls_in_t::a_placement_in_t_stays_a_function_of_its_parameter	139efb1dead	default	pass	1.6		
+sweep::all a_loft_says_what_its_sections_differ_in::the_advised_points_build_a_loft_that_does_not_twist	139efb1dead	default	pass	0.4		
+sweep::all a_lofted_lens_blade_certifies_its_sign::a_lofted_lens_blade_certifies_its_sign_and_its_number	139efb1dead	default	pass	14.4		
+sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent	139efb1dead	default	pass	0.9		
+sweep::all a_lofts_chart_ends_read_as_placed::a_split_rims_cut_is_never_read_as_a_chart_end	139efb1dead	default	pass	0.3		
+sweep::all a_lone_flipped_spline_face_is_refused_at_it::every_spline_face_reads_its_side_and_a_lone_flip_is_refused_at_it	139efb1dead	default	pass	1.4		
+sweep::all a_long_bound_beside_a_short_arm::two_slabs_beside_a_short_arm	139efb1dead	default	pass	0.9		
+sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	139efb1dead	default	red	268.5	Departure at Edge Plane/Cylinder x1	
+sweep::all a_minted_vertex_on_a_curved_face::two_wedges_sharing_the_tangent_plane_face_answer_every_op	139efb1dead	default	pass	0.4		
+sweep::all a_moved_body_keeps_its_verdict::a_moved_body_measures_as_its_source_does	139efb1dead	default	pass	2.6		
+sweep::all a_moved_body_keeps_its_verdict::every_surface_class_keeps_its_verdict_under_a_move	139efb1dead	default	pass	15.4		
+sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	139efb1dead	default	pass	71.0		
+sweep::all a_near_right_angle_drum_pair::the_unions_solid_is_embedded_where_a_seam_pierces_its_wall	139efb1dead	default	pass	57.1		
+sweep::all a_notched_plate_over_a_family_ends_at_its_pairs::a_notched_plate_over_a_tenth_is_refused_at_its_pairs	139efb1dead	default	pass	2.9		
+sweep::all a_parted_edge_keeps_its_tangent::a_parted_edges_crossing_moves_with_the_model	139efb1dead	default	red	2.2	Departure at Edge Cylinder/Cylinder x1	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join	139efb1dead	default	red	29.2	Departure at Edge Nurbs/Sphere x1; Departure at Edge Sphere/Nurbs x1	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall	139efb1dead	default	pass	108.8		Budget/Pairs Plane/Nurbs x2
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_name	139efb1dead	default	pass	0.7		
+sweep::all a_peg_in_a_two_segment_bore_moves_only_its_wall::a_peg_in_one_segment_of_a_bore_moves_only_its_wall_in_both_orders	139efb1dead	default	pass	0.1		
+sweep::all a_pierce_held_in_a_curved_face::a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order	139efb1dead	default	pass	42.7		
+sweep::all a_pierce_held_in_a_curved_face::a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wrong_body	139efb1dead	default	red	6.7		
+sweep::all a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes	139efb1dead	default	pass	0.5		
+sweep::all a_pin_through_a_countersink_reads_both_nappes::a_region_ending_at_the_mirror_circle_refuses_nothing	139efb1dead	default	pass	0.5		
+sweep::all a_pins_gate_decides_over_a_box::a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided	139efb1dead	default	pass	2.3		
+sweep::all a_pits_apex_in_the_cut::a_pits_apex_on_its_sides_section_face_is_recorded	139efb1dead	default	pass	1.6		
+sweep::all a_plane_across_a_one_face_wall::a_circle_edge_in_the_partners_face_builds	139efb1dead	default	pass	0.6		
+sweep::all a_plane_across_a_one_face_wall::a_plane_close_by_the_wrap_edges_end	139efb1dead	default	pass	1.0		
+sweep::all a_plane_holding_a_conic_tangent_at_a_vertex::a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend	139efb1dead	default	pass	0.9		
+sweep::all a_plane_moved_to_a_cone_apex::a_box_face_through_a_virtual_apex_builds_every_op	139efb1dead	default	pass	31.6		
+sweep::all a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op	139efb1dead	default	pass	90.1		
+sweep::all a_plane_moved_to_a_cone_apex::the_ops_of_a_box_face_within_eps_of_a_virtual_apex_are_embedded	139efb1dead	default	pass	0.6		
+sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size	139efb1dead	default	pass	19.4		
+sweep::all a_plane_through_a_cones_apex::a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms	139efb1dead	default	red	101.8	Budget/Pairs Cone/Plane x1	
+sweep::all a_plane_through_a_pole_cuts_a_cap::a_cap_cut_again_through_its_pole_halves	139efb1dead	default	pass	0.6		
+sweep::all a_point_past_a_spline_solids_reach::a_point_past_the_prisms_reach_is_outside_and_one_within_it_is_read_by_its_rays	139efb1dead	default	pass	0.1		
+sweep::all a_pyramid_apex_touching_a_spline_wall::every_op_builds_with_the_apex_record_citing_its_foot	139efb1dead	default	pass	0.6		
+sweep::all a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk::a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk	139efb1dead	default	pass	1.1		
+sweep::all a_ray_meets_a_curved_edge_once_for_both_faces::a_root_two_half_walls_share_is_counted_once	139efb1dead	default	pass	0.6		
+sweep::all a_ray_meets_a_curved_edge_once_for_both_faces::every_crossing_of_a_ray_about_the_corpuss_edges_counts_right	139efb1dead	default	pass	4.2		
+sweep::all a_recorded_line_in_a_face_is_confirmed_with_its_sides::a_cut_dividing_a_rods_wall_carries_the_line	139efb1dead	default	pass	0.1		
+sweep::all a_recorded_line_in_a_face_is_confirmed_with_its_sides::a_run_ending_at_a_ring_is_bounded_by_that_crossings_record	139efb1dead	default	pass	0.2		
+sweep::all a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_f64	139efb1dead	default	pass	11.3		
+sweep::all a_reflex_corner_on_a_cells_side::the_coaxial_seam_at_interval	139efb1dead	default	pass	7.3		
+sweep::all a_reflex_corner_on_a_cells_side::the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex	139efb1dead	default	pass	18.9		
+sweep::all a_reflex_corner_on_a_cells_side::the_vertex_on_the_box_face_at_interval	139efb1dead	default	pass	13.1		
+sweep::all a_rest_on_a_cut_in_piece_lands_on_it::a_rest_on_either_piece_of_a_cut_in_face_lands_on_that_piece	139efb1dead	default	pass	0.8		
+sweep::all a_reversed_bodys_stated_images_are_its_own::a_boolean_takes_a_shared_row_on_a_plane_reversed_or_mirrored	139efb1dead	default	pass	0.7		
+sweep::all a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own	139efb1dead	default	pass	0.2		
+sweep::all a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike	139efb1dead	default	pass	1.3		
+sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width	139efb1dead	default	pass	0.8		
+sweep::all a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width	139efb1dead	default	red	195.5	Budget/Pairs Cylinder/Plane x2; Departure at Vertex Cylinder/Plane x1	
+sweep::all a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tube_walls_sub_arc_joints_are_smooth_edges	139efb1dead	default	pass	3.7		
+sweep::all a_rim_covering_part_of_its_row_re_mints_the_rows_arc::a_line_piece_the_closed_form_crosses_at_its_quarter_point_takes_its_row	139efb1dead	default	pass	0.0		
+sweep::all a_rim_covering_part_of_its_row_re_mints_the_rows_arc::a_whole_rim_re_mints_the_closed_form	139efb1dead	default	pass	0.5		
+sweep::all a_rim_covering_part_of_its_row_re_mints_the_rows_arc::both_halves_of_a_split_rim_re_mint_the_parents_row	139efb1dead	default	pass	1.1		
+sweep::all a_rim_in_a_face_beside_a_resting_ridge::edges_in_a_face_run_into_a_walls_foot_build_every_op	139efb1dead	default	pass	8.1		
+sweep::all a_ring_on_a_cone_face::the_overlap_is_its_grid_integral	139efb1dead	default	pass	0.1		
+sweep::all a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps	139efb1dead	default	pass	1.5		
+sweep::all a_ring_on_a_sphere_face::a_ring_beside_an_outer_loop_on_the_run_is_read_from_an_edge_midpoint	139efb1dead	default	pass	6.8		
+sweep::all a_ring_on_a_sphere_face::an_island_holding_the_far_caps_pole_winds	139efb1dead	default	pass	42.7		
+sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord	139efb1dead	default	no-verdict	900.0	Budget/Decisions Sphere/Cylinder x2	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_ball_on_the_cones_axis_builds_in_every_order	139efb1dead	default	pass	3.6		
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order	139efb1dead	default	red	55.6	Departure at Vertex Cylinder/Cylinder x1; Departure at Vertex Cone/Cone x1; BoundaryCrossesItself  x1	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_second	139efb1dead	default	red	61.5	Departure at Vertex Cone/Cone x2; SecondOrder at Vertex Cone/Cone x2	
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order	139efb1dead	default	pass	13.3		
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order	139efb1dead	default	red	42.6	Departure at Vertex Cylinder/Cylinder x1; Departure at Vertex Cone/Cone x1; BoundaryCrossesItself  x1	
+sweep::all a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does	139efb1dead	default	red	50.5	Departure at Edge Torus/Plane x3; Departure at Edge Plane/Torus x1	
+sweep::all a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes	139efb1dead	default	pass	1.2		
+sweep::all a_ruling_lying_on_a_wall::a_cut_rod_and_its_band_copy_are_one_body	139efb1dead	default	pass	0.3		
+sweep::all a_ruling_lying_on_a_wall::a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders	139efb1dead	default	pass	11.3		
+sweep::all a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on	139efb1dead	default	pass	5.4		
+sweep::all a_ruling_lying_on_a_wall::two_slanted_bottoms_crossing_on_one_wall_build_every_op	139efb1dead	default	pass	5.1		
+sweep::all a_ruling_through_a_box_corner_edge::a_wall_through_a_box_edge_builds_every_op_but_the_ring	139efb1dead	default	pass	4.3		
+sweep::all a_seam_inside_a_face_is_no_boundary_of_it::a_turned_tube_reads_its_side_in_its_seam_plane	139efb1dead	default	pass	1.4		
+sweep::all a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval	139efb1dead	default	pass	0.6		
+sweep::all a_sheath_grafted_on_its_blade::the_guard_reads_the_walls_with_their_shared_rims_handed_in	139efb1dead	default	pass	6.0		
+sweep::all a_slab_over_a_box_is_embedded::a_slab_whose_depth_is_the_box_is_embedded	139efb1dead	default	pass	0.2		
+sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::a_box_whose_bottom_holds_the_slits_tip_cuts_the_bore	139efb1dead	default	pass	0.5		
+sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::a_keel_closed_at_both_ends_on_the_bore_meshes_as_two_edges	139efb1dead	default	pass	0.2		
+sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::a_slab_topped_through_the_slits_tip_on_the_bore_cuts_it	139efb1dead	default	pass	0.6		
+sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::the_box_less_the_block_refuses_the_four_sheets_at_the_keel	139efb1dead	default	pass	0.3		
+sweep::all a_sphere_or_spindle_cover_holds_its_face::every_cut_face_lies_in_its_cover	139efb1dead	default	pass	0.9		
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::a_carried_region_at_the_certified_scalar_holds_its_volume	139efb1dead	default	pass	1.8		
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::a_region_near_its_shells_point_is_read_about_it_bit_for_bit	139efb1dead	default	pass	1.8		
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_joined_along_a_long_face_reads_alike_whichever_face_it_stores_first	139efb1dead	default	pass	56.8		
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region	139efb1dead	default	pass	39.1		
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::every_door_reads_a_carried_region_about_its_own_point	139efb1dead	default	pass	4.6		
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::every_op_far_off_and_turned_measures_its_volume_at_home	139efb1dead	default	pass	9.9		
+sweep::all a_spiric_cut_far_off_and_turned_reads_as_at_home::one_solid_in_two_face_orders_carries_nearly_one_pad	139efb1dead	default	pass	3.5		
+sweep::all a_split_edge_joins_back_on_its_carrier::each_analytic_kind_joins_back_exactly_across_a_grid_of_splits	139efb1dead	default	pass	0.2		
+sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round	139efb1dead	default	pass	40.4		
+sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_hole_walls_strut_vertex_keeps_one_face_where_the_piece_goes_round	139efb1dead	default	pass	21.3		
+sweep::all a_split_through_a_wrap_edges_vertex::the_strut_unions_are_embedded_through_their_seam_vertex	139efb1dead	default	pass	1.8		
+sweep::all a_sweep_keeps_the_frame_it_is_handed::a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts	139efb1dead	default	pass	0.5		
+sweep::all a_sweep_keeps_the_frame_it_is_handed::a_revolved_circles_latitude_over_a_centre_box_is_exact	139efb1dead	default	pass	0.7		
+sweep::all a_sweep_keeps_the_frame_it_is_handed::an_arc_verbs_loop_read_as_a_table_over_a_box_reaches_its_pinned_stage	139efb1dead	default	pass	1.3		
+sweep::all a_sweep_keeps_the_frame_it_is_handed::each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage	139efb1dead	default	red	106.5		
+sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	139efb1dead	default	pass	0.5		
+sweep::all a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall	139efb1dead	default	pass	5.5		
+sweep::all a_thin_plate_off_a_lofted_wall_settles_its_questions::a_thin_plate_wound_against_its_senses_is_refused	139efb1dead	default	red	242.2	Budget/Pairs Nurbs/Plane x1	
+sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose	139efb1dead	default	pass	3.1		
+sweep::all a_thin_wall_bounds_the_band::a_band_past_a_thin_walls_far_face_refuses_at_the_reach_meter	139efb1dead	default	pass	0.8		
+sweep::all a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices	139efb1dead	default	pass	0.4		
+sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order	139efb1dead	default	pass	7.3		
+sweep::all a_torus_wall_corner_against_its_cutting_plane::the_fat_rings_narrow_bar_notch_is_embedded_in_every_pose	139efb1dead	default	pass	27.7		
+sweep::all a_torus_wall_corner_against_its_cutting_plane::the_lens_holds_in_every_pose	139efb1dead	default	pass	29.8		
+sweep::all a_torus_wall_corner_against_its_cutting_plane::the_tie_bar_turned_is_embedded	139efb1dead	default	pass	7.8		
+sweep::all a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_cylinder_through_a_hole_tangent_along_a_ruling_with_no_vertex_there_answers_every_op	139efb1dead	default	pass	3.5		
+sweep::all a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_flat_cap_tangent_to_a_wall_touches_at_every_op	139efb1dead	default	pass	0.3		
+sweep::all a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_material_crescent_the_reading_reaches_refuses_typed	139efb1dead	default	pass	0.3		
+sweep::all a_tube_ending_on_a_ball::a_tilted_tube_builds_at_its_closed_form	139efb1dead	default	pass	0.9		
+sweep::all a_tube_ending_on_a_ball::every_op_builds_at_its_closed_form	139efb1dead	default	pass	2.1		
+sweep::all a_tube_ending_on_a_ball::the_witness_brackets_its_closed_forms_at_the_certified_scalar	139efb1dead	default	pass	0.6		
+sweep::all a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_a_micron	139efb1dead	default	red	100.0	Budget/Pairs Plane/Torus x1	
+sweep::all a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_ten_microns	139efb1dead	default	red	87.0	Budget/Pairs Plane/Torus x1	
+sweep::all a_tube_over_a_box_leaves_no_reading_undecided::a_turned_pins_rim_runs_decide_over_its_radius	139efb1dead	default	red	48.5	Budget/Pairs Plane/Cylinder x1	
+sweep::all a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_barrel_joins_back	139efb1dead	default	pass	0.4		
+sweep::all a_vertex_on_a_grazing_plane::a_far_stated_planes_section_reading_is_the_stored_planes	139efb1dead	default	red	2.7	Departure at Vertex Cylinder/Plane x1	
+sweep::all a_vertex_on_a_grazing_plane::a_supporting_slab_at_a_rim_vertex_keeps_the_solid	139efb1dead	default	pass	0.3		
+sweep::all a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section	139efb1dead	default	pass	4.7		
+sweep::all a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself	139efb1dead	default	red	1.6	EmbeddingUncertified WitnessUnverified Plane/Nurbs x1	
+sweep::all a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64	139efb1dead	default	pass	1.9		
+sweep::all a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval	139efb1dead	default	pass	0.2		
+sweep::all a_wall_row_read_in_band_takes_the_lane_a_miss_takes::a_rim_in_the_band_takes_its_general_image_at_interval	139efb1dead	default	pass	0.2		
+sweep::all a_wrap_tip_reads_its_full_turn_in_the_boolean::a_quarter_through_the_tip_cuts_each_tipped_body	139efb1dead	default	pass	6.0		
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_a_hair_off_tangency_reads_no_side_inside_out	139efb1dead	default	red	28.1	Budget/Pairs Cylinder/Plane x1	
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_side_readers_reach_bounds_a_section_arc_not_its_ellipse	139efb1dead	default	red	2.2	Departure at Vertex Cylinder/Plane x1	
+sweep::all an_aimed_ray_over_boxed_door_bodies::a_boxed_slab_less_a_tilted_rod_reads_its_side_by_a_ray	139efb1dead	default	red	0.1	Departure at Edge Plane/Plane x1	
+sweep::all an_aimed_ray_over_boxed_door_bodies::a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box	139efb1dead	default	pass	0.1		
+sweep::all an_aimed_ray_over_boxed_door_bodies::a_ray_given_further_along_its_line_reads_a_curved_body_the_same	139efb1dead	default	pass	0.6		
+sweep::all an_aimed_ray_over_boxed_door_bodies::no_aim_of_a_boxed_door_body_reads_in	139efb1dead	default	pass	23.6		
+sweep::all an_aimed_ray_over_boxed_door_bodies::the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read	139efb1dead	default	pass	7.0		
+sweep::all an_annular_tube_through_a_plate::the_annulus_builds_at_random_azimuth_pairs	139efb1dead	default	pass	1.5		
+sweep::all an_annular_tube_through_a_plate::two_arc_circles_agree_with_one_segment_ones	139efb1dead	default	pass	1.1		
+sweep::all an_arc_loft_seams_its_rational_wall_at_every_spacing::every_spacing_lofts_at_degree_two_and_three	139efb1dead	default	pass	24.9		
+sweep::all an_arc_loft_seams_its_rational_wall_at_every_spacing::the_carve_spacings_validate_at_tier_three	139efb1dead	default	pass	1.8		
+sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime	139efb1dead	default	red	0.1	SelfContactUnread Plane x1	
+sweep::all an_edge_running_past_a_face_reads_its_crossings::a_crossing_at_a_shallow_angle_builds_or_refuses_typed	139efb1dead	default	pass	2.6		
+sweep::all an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed::a_ball_and_a_slab_whose_far_circle_misses_the_seam	139efb1dead	default	pass	2.6		
+sweep::all an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed::a_trimmed_ball_and_a_far_half_space	139efb1dead	default	pass	1.6		
+sweep::all an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed::a_trimmed_ball_and_a_slab_cutting_an_annulus_off_its_seam	139efb1dead	default	pass	3.5		
+sweep::all axis_lap::an_engraved_one_arc_c_builds_at_every_sweep	139efb1dead	default	pass	6.0		
+sweep::all band_chamfer_frustum::a_counterbores_step_chamfers_both_rings_in_sequence	139efb1dead	default	pass	0.6		
+sweep::all band_chamfer_frustum::ladder_and_seam_split_rims_chamfer_at_their_frustum_rings	139efb1dead	default	pass	1.4		
+sweep::all band_closed_mixed_chain::a_rounded_plate_chamfers_all_round_at_pappuss_volume	139efb1dead	default	pass	1.4		
+sweep::all band_closed_mixed_chain::a_rounded_plate_filleted_all_round_removes_pappuss_volume	139efb1dead	default	pass	2.2		
+sweep::all band_closed_mixed_chain::a_rounded_pockets_floor_and_mouth_chamfer_whole	139efb1dead	default	pass	1.8		
+sweep::all band_closed_mixed_chain::a_rounded_pockets_mouth_fillets_whole_removing_pappuss_volume	139efb1dead	default	pass	1.5		
+sweep::all band_closed_mixed_chain_shapes::a_four_arc_barrel_fillets_whole	139efb1dead	default	pass	8.4		
+sweep::all band_closed_mixed_chain_shapes::a_hole_beside_the_rim_builds_where_it_clears_the_strips	139efb1dead	default	pass	3.4		
+sweep::all band_closed_mixed_chain_shapes::a_lattice_drawn_rounded_plate_fillets_whole	139efb1dead	default	pass	9.6		
+sweep::all band_closed_mixed_chain_shapes::a_setback_beside_the_arcs_radius_builds_below_it_and_refuses_past_it	139efb1dead	default	pass	1.1		
+sweep::all band_closed_mixed_chain_shapes::adversarial_outlines_build_where_their_bands_fit_and_refuse_where_they_overlap	139efb1dead	default	pass	38.9		
+sweep::all band_closed_mixed_chain_shapes::holes_at_an_arcs_wedge_build_clear_and_refuse_overlapping	139efb1dead	default	pass	6.0		
+sweep::all band_closed_mixed_chain_shapes::rounded_outlines_at_their_limits_chamfer_whole	139efb1dead	default	red	17.0	Budget/Pairs Cone/Cone x1	
+sweep::all band_closed_mixed_chain_shapes::rounded_outlines_of_other_shapes_chamfer_whole	139efb1dead	default	pass	22.4		
+sweep::all band_closed_mixed_chain_shapes::turned_and_moved_rounded_rectangles_chamfer_whole	139efb1dead	default	pass	15.1		
+sweep::all band_co_requested_boundary::a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm	139efb1dead	default	pass	0.9		
+sweep::all band_co_requested_boundary::the_co_requested_rod_refuses_and_carves_on_its_closed_form_clearance	139efb1dead	default	pass	2.9		
+sweep::all band_concave_bar::a_bar_an_escalate_width_past_the_arc_is_never_absorbed	139efb1dead	default	pass	0.9		
+sweep::all band_concave_bar::a_bar_inside_a_concave_bands_fill_is_absorbed_at_every_scale	139efb1dead	default	pass	0.9		
+sweep::all band_concave_bar::a_bar_run_out_through_the_outer_faces_is_absorbed_between_the_walls	139efb1dead	default	pass	0.5		
+sweep::all band_concave_bar::a_square_bar_inside_a_concave_bands_fill_is_absorbed	139efb1dead	default	pass	0.5		
+sweep::all band_concave_bar::a_tilted_bar_inside_the_chamfers_fill_is_absorbed	139efb1dead	default	pass	1.7		
+sweep::all band_concave_bar::two_bars_inside_a_concave_bands_fill_are_both_absorbed	139efb1dead	default	pass	0.5		
+sweep::all band_dihedral_cups::a_cup_reaching_into_the_cusp_at_60_degrees_refuses_and_a_shallow_one_goes	139efb1dead	default	pass	0.9		
+sweep::all band_dihedral_cups::cap_cups_go_at_acute_and_obtuse_dihedrals	139efb1dead	default	pass	2.6		
+sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face	139efb1dead	default	pass	8.5		
+sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face	139efb1dead	default	pass	16.6		
+sweep::all band_mixed_corner::a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows	139efb1dead	default	pass	2.1		
+sweep::all band_mixed_corner::a_bore_wholly_behind_a_pair_edges_line_clears_its_ring_meter	139efb1dead	default	pass	0.6		
+sweep::all band_mixed_corner::the_bracket_fillets_all_round_at_its_closed_form	139efb1dead	default	pass	2.8		
+sweep::all band_mixed_corner_odd_plus_one::the_bracket_chamfers_with_the_odd_edge_and_one_other_at_every_mixed_corner	139efb1dead	default	pass	0.4		
+sweep::all band_mixed_corner_odd_plus_one::the_odd_edge_with_one_other_refuses_the_fillet_and_an_oblique_shared_face	139efb1dead	default	pass	0.1		
+sweep::all band_mixed_corner_odd_plus_one::the_odd_edge_with_one_pair_edge_chamfers_at_its_closed_form	139efb1dead	default	pass	0.6		
+sweep::all band_mixed_corner_reach::a_feature_entering_the_flush_corners_patch_refuses_and_one_clear_of_it_builds	139efb1dead	default	pass	2.1		
+sweep::all band_mixed_corner_reach::a_feature_entering_the_patch_at_a_non_right_plan_angle_refuses	139efb1dead	default	pass	1.4		
+sweep::all band_mixed_corner_reach::a_turned_and_moved_mixed_corner_reads_as_it_does_in_place	139efb1dead	default	pass	1.1		
+sweep::all band_mixed_corner_reach::an_island_entering_the_inset_patch_at_a_non_right_plan_angle_refuses	139efb1dead	default	pass	1.7		
+sweep::all band_mixed_corner_reach::the_odd_plus_one_turn_meters_its_pair_strip_from_the_odd_strips_plane	139efb1dead	default	pass	0.3		
+sweep::all band_mixed_corner_reach::the_short_and_close_witnesses_build_at_their_closed_forms_at_interval	139efb1dead	default	pass	3.0		
+sweep::all band_mixed_rim_shared_supports::a_cross_drilled_plates_top_rim_fillets_with_the_bore_on_its_mates	139efb1dead	default	pass	4.8		
+sweep::all band_mixed_rim_shared_supports::a_hole_reaching_a_links_strip_refuses_at_the_meter	139efb1dead	default	pass	3.1		
+sweep::all band_mixed_rim_shared_supports::a_rounded_plate_with_a_round_hole_fillets_every_edge_in_one_call	139efb1dead	default	pass	11.9		
+sweep::all band_mixed_rim_shared_supports::an_outline_through_a_disc_of_a_few_arcs_fillets_at_pappus	139efb1dead	default	pass	15.7		
+sweep::all band_mixed_rim_shared_supports::rectangular_holes_ending_at_a_corners_window_build_at_pappus	139efb1dead	default	pass	33.8		
+sweep::all band_one_cycle_members::a_blind_bore_and_a_pin_go_with_the_band_at_every_scale	139efb1dead	default	pass	1.6		
+sweep::all band_one_cycle_members::a_blind_bore_from_a_leaning_end_wall_goes_with_the_band	139efb1dead	default	pass	1.4		
+sweep::all band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside	139efb1dead	default	red	2.1	Departure at Vertex Plane/Plane x1	
+sweep::all band_one_cycle_members::a_cups_mouth_a_hair_across_the_sliver_crosses_and_one_inside_goes	139efb1dead	default	pass	1.2		
+sweep::all band_one_cycle_members::a_leaning_blind_bore_goes_where_its_lean_is_paid	139efb1dead	default	pass	0.9		
+sweep::all band_one_cycle_members::cups_beside_a_bore_under_two_bands_and_by_a_mitre_go	139efb1dead	default	pass	1.9		
+sweep::all band_open_mixed_chain::a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run	139efb1dead	default	pass	1.9		
+sweep::all band_open_mixed_chain::an_l_plates_rounded_corner_run_fillets_whole_at_interval	139efb1dead	default	pass	0.9		
+sweep::all band_open_mixed_chain_shapes::a_compound_corner_of_two_arcs_builds	139efb1dead	default	pass	2.1		
+sweep::all band_open_mixed_chain_shapes::an_s_run_of_a_convex_and_a_reflex_arc_builds	139efb1dead	default	pass	3.6		
+sweep::all band_open_mixed_chain_shapes::arcs_of_a_half_turn_or_more_build	139efb1dead	default	pass	2.3		
+sweep::all band_open_mixed_chain_shapes::two_arcs_in_one_run_build	139efb1dead	default	pass	4.4		
+sweep::all band_planar_consume::a_bore_a_hair_across_the_chord_at_interval_crosses_and_one_inside_goes	139efb1dead	default	pass	0.3		
+sweep::all band_planar_consume::a_bore_inside_the_planar_bands_sliver_goes_with_it_at_every_lean	139efb1dead	default	pass	2.5		
+sweep::all band_planar_consume::a_bore_inside_the_planar_bands_sliver_goes_with_it_at_interval	139efb1dead	default	pass	2.1		
+sweep::all band_planar_consume::a_tilted_bore_leaving_the_chamfers_prism_refuses	139efb1dead	default	pass	1.4		
+sweep::all band_planar_cut_off_interval::a_fillet_foot_line_carries_the_bands_axis	139efb1dead	default	pass	0.7		
+sweep::all band_planar_cut_off_interval::a_sheared_fillets_foot_lines_certify_with_headroom	139efb1dead	default	pass	1.7		
+sweep::all band_planar_cut_off_meters::a_far_side_arc_with_no_vertex_in_the_tube_is_clear_of_the_strip	139efb1dead	default	pass	2.9		
+sweep::all band_planar_cut_off_meters::a_feature_across_a_requested_edges_line_is_clear_of_its_strip	139efb1dead	default	pass	2.2		
+sweep::all band_planar_cut_off_meters::a_ruled_links_strip_on_a_planar_support_refuses_a_feature_inside_it	139efb1dead	default	pass	1.1		
+sweep::all band_planar_mitre::a_frustum_top_rim_mitres_at_leaning_walls	139efb1dead	default	pass	0.6		
+sweep::all band_planar_oblique_fillet::a_brick_through_a_steep_elliptic_end_is_embedded_in_every_pose	139efb1dead	default	pass	6.9		
+sweep::all band_planar_oblique_fillet::within_a_brick_the_steep_end_plane_is_embedded_beside_its_arc_in_every_pose	139efb1dead	default	pass	0.7		
+sweep::all band_reads_three_ways::box_voids_in_the_bands_corner_read_true	139efb1dead	default	pass	4.4		
+sweep::all band_ruled_cap_ring::a_bore_inside_the_d_rods_removed_sliver_goes_with_it_at_interval	139efb1dead	default	pass	0.9		
+sweep::all band_ruled_cap_ring::a_hole_whose_edge_leaves_the_slivers_enclosure_by_two_faces_carves_at_interval	139efb1dead	default	pass	0.7		
+sweep::all band_strip_mouth_cups::a_cups_floor_a_hair_across_the_band_surface_crosses_and_one_inside_goes	139efb1dead	default	pass	1.2		
+sweep::all band_strip_mouth_cups::a_cups_mouth_a_hair_from_the_edge_and_an_end_wall_goes_and_one_across_the_end_refuses	139efb1dead	default	pass	3.3		
+sweep::all band_strip_mouth_cups::a_dimple_and_a_boss_go_with_the_band_on_either_support_at_every_scale	139efb1dead	default	pass	3.0		
+sweep::all band_strip_mouth_cups::cups_on_both_supports_beside_a_cap_cup_and_beside_a_convex_band_go	139efb1dead	default	pass	1.2		
+sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	139efb1dead	default	red	6.7	Departure at Edge Nurbs/Plane x1	
+sweep::all band_turn_overrun_chamfer::the_sweep_fills_concave_overruns	139efb1dead	default	pass	2.0		
+sweep::all band_turn_overrun_fillet::a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too	139efb1dead	default	pass	2.9		
+sweep::all band_turn_overrun_fillet::features_in_and_around_the_overrun_refuse_or_build_as_their_regions_say	139efb1dead	default	pass	2.0		
+sweep::all band_turn_overrun_fillet::leaning_prisms_build_at_the_oracle_over_leans_radii_and_scales	139efb1dead	default	pass	19.7		
+sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds	139efb1dead	default	pass	2.1		
+sweep::all band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_at_the_probes_closed_forms	139efb1dead	default	pass	93.5		
+sweep::all band_turn_overrun_fillet::the_witnesses_build_at_every_pose	139efb1dead	default	pass	10.6		
+sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear	139efb1dead	default	pass	0.5		
+sweep::all band_turn_overrun_fillet_model::the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two	139efb1dead	default	pass	0.5		
+sweep::all band_turn_overrun_fillet_model::the_concave_skewed_box_fills_the_model	139efb1dead	default	pass	0.6		
+sweep::all band_turn_overrun_fillet_model::the_model_reads_the_box_corner_by_hand_and_every_witness	139efb1dead	default	pass	4.7		
+sweep::all band_turn_overrun_oracles::generic_hexahedra_build_and_fill_at_the_clip_oracle	139efb1dead	default	pass	1.0		
+sweep::all band_turn_overrun_oracles::two_turns_on_one_l_match_the_slab_oracle	139efb1dead	default	pass	5.7		
+sweep::all band_turn_overrun_verdict::the_verdict_escalates_only_in_a_narrow_band_around_a_coincidence	139efb1dead	default	pass	1.7		
+sweep::all bisector_lane_stubs::a_right_angle_stub_builds_every_operation_at_its_closed_form	139efb1dead	default	pass	13.7		
+sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	139efb1dead	default	red	122.6	Departure at Edge Cylinder/Cylinder x2	
+sweep::all bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order	139efb1dead	default	red	35.7	Departure at Edge Cylinder/Cylinder x1	
+sweep::all bisector_nodes::a_rod_against_a_bore_builds_every_operation	139efb1dead	default	pass	54.9		
+sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	139efb1dead	default	red	0.2	BoundaryCrossesItselfUndecided  x1	
+sweep::all bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order	139efb1dead	default	red	23.6	SecondOrder at Vertex Cylinder/Cylinder x32	
+sweep::all bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself	139efb1dead	default	red	58.4	Departure at Edge Cylinder/Cylinder x1	
+sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	139efb1dead	default	red	1.4	SecondOrder at Vertex Cylinder/Cylinder x2	
+sweep::all bisector_nodes::at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders	139efb1dead	default	pass	0.0		
+sweep::all bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself	139efb1dead	default	pass	66.6		
+sweep::all bisector_nodes::the_near_node_poses_at_the_witness_band	139efb1dead	default	pass	1.2		
+sweep::all bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes	139efb1dead	default	red	33.6	Departure at Edge Cylinder/Cylinder x1	
+sweep::all blend2_r2_probes::r2_p1_zone_pair_equality_off_the_fixture_radius	139efb1dead	default	pass	0.8		
+sweep::all blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call	139efb1dead	default	pass	2.8		
+sweep::all blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form	139efb1dead	default	pass	0.6		
+sweep::all blend_band_reach::a_circular_band_meters_a_washer_through_its_ring_round_or_square	139efb1dead	default	pass	1.1		
+sweep::all blend_band_reach::the_reach_replays_at_the_interval_scalar	139efb1dead	default	pass	1.4		
+sweep::all blend_band_reach_oracle::a_concave_cavity_meets_a_ball_island_where_the_oracle_says	139efb1dead	default	pass	1.9		
+sweep::all blend_band_reach_oracle::an_oblique_cavity_s_corners_meet_a_ball_island_where_the_oracle_says	139efb1dead	default	pass	1.4		
+sweep::all blend_band_reach_rows::a_convex_rim_refuses_a_void_in_its_material_and_builds_beside_one_just_clear	139efb1dead	default	pass	0.6		
+sweep::all blend_band_reach_rows::an_open_arc_link_s_reach_is_its_whole_turn	139efb1dead	default	pass	0.6		
+sweep::all blend_bore_two_rims::both_rims_of_a_bore_fillet_in_one_call_and_remove_two_corner_tori	139efb1dead	default	pass	2.4		
+sweep::all blend_bore_two_rims::the_one_call_bore_is_the_sequential_composition_in_both_orders	139efb1dead	default	pass	9.0		
+sweep::all blend_dual_tangent::the_blend_size_tangent_matches_central_differences	139efb1dead	default	pass	8.3		
+sweep::all blend_junction_verdict::a_rim_on_one_support_pair_across_its_period_cuts_carves_whole	139efb1dead	default	pass	0.4		
+sweep::all blend_per_shell_carry::a_carried_shell_is_byte_identical_down_to_its_pcurves	139efb1dead	default	pass	2.0		
+sweep::all blend_per_shell_carry::an_outer_blend_carries_the_void_shell	139efb1dead	default	pass	1.0		
+sweep::all blend_recourse_followability::the_assembly_recourse_names_four_doors_that_all_carve	139efb1dead	default	pass	1.7		
+sweep::all blend_recourse_followability::the_foot_inside_a_face_recourse_names_a_request_that_builds	139efb1dead	default	pass	1.9		
+sweep::all blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band	139efb1dead	default	pass	17.1		
+sweep::all blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names	139efb1dead	default	pass	1.6		
+sweep::all blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid	139efb1dead	default	pass	1.9		
+sweep::all blend_tworims::three_chained_shared_wall_rims_carve_in_one_call	139efb1dead	default	pass	2.7		
+sweep::all bool1_r1_probes::near_coplanar_notch_floor_outcome_table	139efb1dead	default	pass	0.9		
+sweep::all bool3_r1_probes::r1_oracle_sweep_prints_its_own_numbers	139efb1dead	default	pass	1.0		
+sweep::all bool3_torus_doors::an_uncertain_root_count_sets_its_ray_aside	139efb1dead	default	pass	0.2		
+sweep::all bool6_per_slab_stacking::a_curl_past_a_full_turn_refuses_where_the_spine_revisits_itself	139efb1dead	default	pass	1.9		BoundaryMeetsItself Nurbs x1
+sweep::all bool6_per_slab_stacking::a_spine_curled_past_pi_still_faces_out_everywhere	139efb1dead	default	pass	2.3		
+sweep::all bool6_r2_probes::r2_a_spine_past_a_full_turn_refuses_its_self_overlap	139efb1dead	default	pass	1.3		BoundaryMeetsItself Nurbs x1
+sweep::all bool6r1_probes::the_straddle_set_builds_to_a_full_turn_and_the_sampling_wall_refuses	139efb1dead	default	pass	8.3		BoundaryMeetsItself Nurbs x2
+sweep::all cell_region_bodies::a_ball_is_sound_and_its_sphere_decides_its_cells	139efb1dead	default	pass	0.4		
+sweep::all cell_region_bodies::a_cell_off_a_face_a_spline_section_bounds_is_dropped	139efb1dead	default	pass	41.2		
+sweep::all cell_region_bodies::a_disc_is_sound	139efb1dead	default	pass	1.0		
+sweep::all cell_region_bodies::a_notched_block_is_sound_on_every_face	139efb1dead	default	pass	0.5		
+sweep::all cell_region_bodies::a_quarter_annulus_revolved_either_way_is_sound	139efb1dead	default	pass	2.6		
+sweep::all cell_region_bodies::a_sphere_octant_touching_the_pole_is_sound	139efb1dead	default	pass	0.5		
+sweep::all cell_region_bodies::an_oblique_cylinder_section_decides_beside_its_ellipse	139efb1dead	default	pass	3.1		
+sweep::all cert5_offgrid_knot_rational::six_stations_with_offgrid_knots_certify	139efb1dead	default	pass	3.5		
+sweep::all check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role	139efb1dead	default	pass	0.8		
+sweep::all clearance_reads_an_iso_bounded_wall::curved_walls_are_violated_just_above_their_separation	139efb1dead	default	pass	0.9		
+sweep::all closed_chain_junctions::n_arc_discs_carve_the_annulus_at_the_convex_closed_form	139efb1dead	default	pass	1.5		
+sweep::all coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it	139efb1dead	default	pass	1.6		
+sweep::all completion_refuses_a_stale_row::a_fill_matches_the_whole_derivation	139efb1dead	default	pass	1.6		
+sweep::all cone_operand_rows::a_pin_through_the_base_and_a_coaxial_pin_build_their_closed_forms	139efb1dead	default	pass	0.5		
+sweep::all cone_operand_rows::nested_inside_and_clear_poses_build_their_closed_forms	139efb1dead	default	pass	1.5		
+sweep::all cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section	139efb1dead	default	pass	7.8		
+sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op	139efb1dead	default	red	9.9	Departure at Edge Sphere/Cylinder x1	
+sweep::all contact11_torus_chart_l::a_notched_half_donut_answers_its_volume	139efb1dead	default	pass	0.6		
+sweep::all contact_edge_must_carry::every_contact_edge_on_the_corpus_is_jet_determinate	139efb1dead	default	pass	4.9		
+sweep::all contact_edge_must_carry::the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval	139efb1dead	default	pass	4.9		
+sweep::all continuation_pose::a_plug_clear_of_a_brick_on_its_planes_reads_alike_at_every_pose	139efb1dead	default	pass	4.3		
+sweep::all continuation_pose::a_proud_tilted_plug_unites_to_the_slab_and_its_stub	139efb1dead	default	pass	0.5		
+sweep::all continuation_pose::a_tilted_plug_in_its_hole_reads_alike_at_every_pose	139efb1dead	default	pass	12.0		
+sweep::all corner_patch_chart_poles::every_corner_patch_encodes_its_side_and_holds_no_pole_off_a_vertex	139efb1dead	default	pass	11.4		
+sweep::all cross_solid_apart::a_block_over_a_plates_top_still_refuses	139efb1dead	default	pass	0.8		
+sweep::all cross_solid_apart::a_cube_on_its_corner_inside_a_plates_top_refuses	139efb1dead	default	pass	0.4		
+sweep::all crossing_equal_rods::crossing_rods_build_past_the_ellipse_edge_copy	139efb1dead	default	pass	1.9		
+sweep::all curved_coincident_fates::a_hemisphere_base_and_a_brick_bottom_are_cut_alike_in_either_order	139efb1dead	default	pass	3.3		
+sweep::all curved_coincident_fates::a_slanted_rod_and_a_coaxial_rod_are_cut_alike_in_either_order	139efb1dead	default	pass	1.0		
+sweep::all curved_copies_filling_one_volume::halves_off_by_a_few_eps_are_decided_past_the_band_only	139efb1dead	default	pass	0.3		
+sweep::all curved_copies_filling_one_volume::pins_stacked_end_to_end_reach_no_witness_search	139efb1dead	default	pass	0.1		
+sweep::all curved_copy_against_itself::a_curved_body_against_its_copy_in_another_chart_is_one_body	139efb1dead	default	pass	0.6		
+sweep::all curved_copy_review_probes::a_partly_shared_or_scaled_curved_operand_builds_right_or_refuses	139efb1dead	default	pass	1.4		
+sweep::all curved_copy_review_probes::a_section_circle_touched_by_a_notch_tip_is_cut_or_refused	139efb1dead	default	pass	0.9		
+sweep::all curved_notch_pinch::a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet	139efb1dead	default	red	4.5	Departure at Vertex Plane/Plane x2	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_inside	139efb1dead	default	red	363.7	Budget/Decisions Sphere/Cylinder x1	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside	139efb1dead	default	red	858.7	Budget/Decisions Cylinder/Sphere x2; Budget/Decisions Sphere/Cylinder x1	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	139efb1dead	default	pass	284.7		
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	139efb1dead	default	red	58.8	Departure at Edge Sphere/Cylinder x4; Departure at Edge Cylinder/Sphere x2	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	139efb1dead	default	red	718.1	Budget/Decisions Cylinder/Sphere x2; Budget/Decisions Sphere/Cylinder x1	
+sweep::all cylinder_sphere_frame::a_rod_through_a_ball_pairs_both_loops_alike	139efb1dead	default	pass	3.1		
+sweep::all degree1_loft_slabs::a_degree_one_loft_that_changes_scale_is_its_frusta	139efb1dead	default	pass	5.7		
+sweep::all degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams	139efb1dead	default	pass	0.4		
+sweep::all degree1_loft_slabs::every_circle_loft_the_row_measured_meshes	139efb1dead	default	pass	38.6		
+sweep::all degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall	139efb1dead	default	red	16.0	Departure at Edge Plane/Nurbs x1	
+sweep::all each_face_pair_alone_agrees_with_the_whole_ask::a_boolean_chain_and_a_cut_curved_body_agree_pair_by_pair	139efb1dead	default	pass	0.5		
+sweep::all edges_lying_in_a_face_part_wherever_they_lie::a_keel_along_a_cylinder_floors_ruling_divides_its_face	139efb1dead	default	pass	2.2		
+sweep::all edges_lying_in_a_face_part_wherever_they_lie::an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_slit	139efb1dead	default	pass	1.9		
+sweep::all ellipse_torus::a_torus_crossing_the_rim_builds_every_op	139efb1dead	default	red	184.6	Departure at Edge Torus/Plane x2; Departure at Edge Cylinder/Torus x1; Departure at Edge Plane/Torus x1	
+sweep::all encl_curved_loft_shell::a_moved_curved_fitted_cap_builds_where_its_fit_certifies	139efb1dead	default	red	27.7	Departure at Edge Approx/Plane x1	
+sweep::all encl_curved_loft_shell::a_moved_plane_meets_a_fitted_cap_along_their_certified_section	139efb1dead	default	pass	0.1		
+sweep::all encl_curved_loft_shell::a_tilted_caps_marched_rim_certifies_and_the_cap_moves	139efb1dead	default	pass	0.3		
+sweep::all encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row	139efb1dead	default	pass	9.0		
+sweep::all encl_curved_loft_shell::the_shelled_lofts_wall_seams_derive_where_its_fits_certify	139efb1dead	default	pass	0.0		
+sweep::all extent_scan_off_face_tangency::the_off_face_touches_build_in_a_tilted_frame	139efb1dead	default	pass	2.1		
+sweep::all face_face_touch::a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line	139efb1dead	default	pass	0.8		
+sweep::all far_thin_disc_sign::far_tilted_cut_discs_are_read_by_their_exact_volume	139efb1dead	default	pass	20.0		
+sweep::all fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour	139efb1dead	default	pass	3.2		
+sweep::all fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides	139efb1dead	default	pass	0.9		
+sweep::all fillet_h7_transverse_cap::an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse	139efb1dead	default	pass	3.8		
+sweep::all full_turn_bore_mate::a_blind_shaft_unions_on_and_off_the_bores_seam	139efb1dead	default	pass	14.3		
+sweep::all full_turn_bore_mate::a_bore_split_on_its_own_carrier_unions_off_the_seam_at_every_span	139efb1dead	default	pass	7.7		
+sweep::all full_turn_bore_mate::a_shaft_off_the_bores_seam_unions	139efb1dead	default	pass	6.5		
+sweep::all full_turn_bore_mate::intersect_and_differences_answer_the_closed_form	139efb1dead	default	pass	25.8		
+sweep::all germ_circle_torus::a_coaxial_seam_on_the_torus_is_placed_by_its_arc	139efb1dead	default	pass	1.5		
+sweep::all germ_cone_apex_closure::a_half_cone_agrees_with_the_closed_form	139efb1dead	default	pass	0.4		
+sweep::all germ_cone_apex_closure::a_three_quarter_cone_agrees_with_the_closed_form	139efb1dead	default	pass	0.4		
+sweep::all germ_cone_section_rows::a_ball_across_a_generator_edge_clears_by_w4_through_the_door	139efb1dead	default	pass	0.6		
+sweep::all germ_cone_section_rows::an_oblique_rod_bites_one_loop_interior_to_both_faces	139efb1dead	default	pass	0.9		
+sweep::all germ_conic_plane_roots::every_op_answers_its_closed_form_when_the_outside_root_comes_first	139efb1dead	default	pass	1.5		
+sweep::all germ_interior_oval::a_nurbs_graze_behind_crossings_is_refused_on_every_op	139efb1dead	default	pass	1.6		
+sweep::all germ_interior_oval::the_corner_bar_builds_its_lenses	139efb1dead	default	red	54.4	Departure at Edge Plane/Torus x3; Departure at Edge Torus/Plane x2	
+sweep::all germ_plane_torus_chord::a_bar_on_the_donuts_meridian_plane_builds_its_true_body	139efb1dead	default	pass	5.5		
+sweep::all germ_plane_torus_chord::a_comb_across_a_torus_of_one_face_pair_builds_its_true_body	139efb1dead	default	pass	126.5		
+sweep::all germ_plane_torus_chord::a_slab_across_a_torus_of_one_face_pair_builds_its_true_body	139efb1dead	default	pass	39.7		
+sweep::all germ_plane_torus_chord::tangs_tube_on_a_latitude_builds_its_true_body	139efb1dead	default	pass	2.4		
+sweep::all germ_plane_torus_chord::the_donuts_meridian_and_concentric_poses_build_their_true_bodies	139efb1dead	default	pass	56.0		
+sweep::all germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door	139efb1dead	default	red	434.2	Budget/Pairs Torus/Plane x8; Budget/Pairs Plane/Torus x2	
+sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume	139efb1dead	default	no-verdict	900.0		
+sweep::all germ_plane_torus_frame::a_tie_between_pairs_that_share_no_germ_orders_them_alone	139efb1dead	default	pass	2.9		
+sweep::all germ_plane_torus_frame::the_tie_bars_every_op_is_embedded	139efb1dead	default	pass	6.1		
+sweep::all germ_plane_torus_spiric::a_plane_near_the_inner_equator_builds_its_true_bodies	139efb1dead	default	pass	51.9		
+sweep::all germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies	139efb1dead	default	pass	69.9		
+sweep::all germ_plane_torus_spiric::the_fat_torus_less_its_wide_corner_bar_is_embedded	139efb1dead	default	pass	6.0		
+sweep::all germ_radial_hole::a_radial_hole_through_the_tube_builds_at_its_volume	139efb1dead	default	pass	88.4		
+sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	139efb1dead	default	red	239.3	Budget/Decisions Torus/Sphere x1	
+sweep::all germ_sphere_torus_placements::a_ball_and_a_half_wall_sharing_one_half_of_their_section_are_embedded	139efb1dead	default	pass	16.2		
+sweep::all germ_sphere_torus_placements::a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded	139efb1dead	default	pass	61.9		
+sweep::all germ_sphere_torus_placements::the_donut_in_the_moved_ball_is_embedded_whole	139efb1dead	default	pass	84.6		
+sweep::all germ_sphere_torus_placements::the_spline_edge_placement_under_every_op	139efb1dead	default	pass	335.0		
+sweep::all germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs	139efb1dead	default	red	319.5		
+sweep::all germ_tilted_rod::the_steeper_tilts_union_stops_by_identity	139efb1dead	default	pass	18.6		
+sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	139efb1dead	default	red	511.9	Departure at Edge Torus/Cylinder x1; Departure at Edge Cylinder/Torus x1	
+sweep::all germ_torus_doors::a_near_perpendicular_bar_through_the_tube_never_comes_back_disjoint	139efb1dead	default	pass	17.0		Departure at Edge Plane/Plane x1; Departure at Edge Plane/Torus x1
+sweep::all germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	139efb1dead	default	red	51.1	Departure at Edge Torus/Plane x4	
+sweep::all holdings_of_a_sunk_boss::a_bar_over_a_sunk_boss_holds_both_wall_halves_in_every_order	139efb1dead	default	pass	2.8		
+sweep::all issue93_az_intersect::az_plain_interval_refuses_or_encloses	139efb1dead	default	pass	0.2		
+sweep::all join1_r1_rows::a_pole_struts_halves_face_their_own_meridians	139efb1dead	default	pass	4.7		
+sweep::all join1_r2_rand::r2_random_zprism_pairs	139efb1dead	default	pass	10.7		
+sweep::all join2_r2_probes::a_like_far_ends_tie_is_decided_by_the_partner_faces_trim	139efb1dead	default	pass	3.1		
+sweep::all join_pierce_runs_sweep::a_four_and_a_two_crossing_pair_at_the_notchs_corner_build_every_op	139efb1dead	default	pass	1.1		
+sweep::all join_pierce_runs_sweep::a_pinched_operands_pierces_of_one_point_mint_one_ring	139efb1dead	default	pass	1.9		
+sweep::all join_pierce_runs_sweep::a_pinchs_unions_from_every_root_of_the_ring	139efb1dead	default	pass	6.4		
+sweep::all join_pierce_runs_sweep::a_six_crossing_pair_at_the_notchs_shared_corner_builds_in_both_orders	139efb1dead	default	pass	0.9		
+sweep::all join_pierce_runs_sweep::an_edge_in_the_partners_face_plane_records_its_rests_where_the_result_keeps_them	139efb1dead	default	pass	2.2		
+sweep::all join_pierce_runs_sweep::an_eight_crossing_pair_at_a_shared_vertex_builds_in_both_orders	139efb1dead	default	pass	3.4		
+sweep::all join_pierce_runs_sweep::eight_crossing_corners_nest_two_deep_and_build_every_op	139efb1dead	default	pass	2.5		
+sweep::all join_pierce_runs_sweep::six_crossing_corners_build_every_op	139efb1dead	default	pass	1.9		
+sweep::all join_pierce_runs_sweep::the_sweep_subset_ships_no_bad_body	139efb1dead	default	pass	27.6		
+sweep::all join_pierce_strut_facing::a_wide_run_builds_in_every_op	139efb1dead	default	pass	0.9		
+sweep::all join_pierce_strut_facing::two_out_runs_at_the_corner_build_in_every_op	139efb1dead	default	pass	1.8		
+sweep::all join_rc_probes::reflex_corner_edge_in_face_poses_build_every_op_undeclared	139efb1dead	default	pass	2.0		
+sweep::all join_reflex_wedge_probes::edge_edge_sites_at_a_reflex_wedge_build_sound	139efb1dead	default	pass	4.0		
+sweep::all lamina_annulus::a_notched_bore_ring_is_metered_edge_by_edge_against_the_outer_rims_trim	139efb1dead	default	pass	1.7		
+sweep::all lamina_annulus::a_second_ring_beside_a_ring_hosted_rim_is_metered_at_its_deepest_edge	139efb1dead	default	pass	4.0		
+sweep::all lamina_annulus::each_flange_rim_carves_at_the_pappus_closed_form	139efb1dead	default	pass	6.5		
+sweep::all lane1_r2_probes::the_certified_doors_form_at_the_symbolic_tier_and_answer_the_base_bits	139efb1dead	default	pass	5.0		
+sweep::all letterform_intersects_in_every_order::h_t_c_intersect_in_every_nesting	139efb1dead	default	pass	1.0		
+sweep::all m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form	139efb1dead	default	pass	0.4		
+sweep::all m5_pr12_die::the_pip_caps_measure_through_the_closed_form	139efb1dead	default	pass	1.1		
+sweep::all m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon	139efb1dead	default	pass	1.2		
+sweep::all m5_pr12_fix_pass::f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid	139efb1dead	default	pass	0.4		
+sweep::all m5_pr12_fix_pass::the_oblique_corners_mesh	139efb1dead	default	pass	3.4		
+sweep::all m5_pr9c_sphere_doors::the_die_slab_above_the_ball_builds_at_its_closed_form	139efb1dead	default	pass	0.6		
+sweep::all m5_s10_face_sense::a_convex_arc_c_shape_extrude_and_loft_caps_point_out_and_certify	139efb1dead	default	pass	0.5		
+sweep::all m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn	139efb1dead	default	pass	0.4		
+sweep::all m5_s11_concave_sense::a_three_section_curved_v_loft_faces_out_at_every_level	139efb1dead	default	pass	0.4		
+sweep::all m5_s11_concave_sense::the_level_set_oracle_agrees_with_the_extruded_twin	139efb1dead	default	pass	0.6		
+sweep::all m5_s13_review_probes::every_spin_of_the_nonparallel_escapes_builds_or_meets_the_guard	139efb1dead	default	pass	30.8		
+sweep::all m6_loft_body::certified::the_loft_body_certifies_and_encloses_nine_at_interval	139efb1dead	default	pass	0.2		
+sweep::all m6_loft_body::the_cut_loft_builds_and_takes_the_cutters_part	139efb1dead	default	pass	1.3		
+sweep::all m6_surgery::the_composed_die_certifies_and_tessellates_watertight	139efb1dead	default	pass	8.5		
+sweep::all m6_surgery::the_pipped_cube_fillets_in_place_with_rings_carried	139efb1dead	default	pass	2.3		
+sweep::all m6_surgery::the_surgery_front_door_refuses_its_named_gaps	139efb1dead	default	pass	2.4		
+sweep::all m7_skin_integral::a_rational_quarter_torus_answers_a_bracket_at_the_wall_not_a_refusal	139efb1dead	default	pass	12.8		
+sweep::all m7_skin_integral::a_rational_section_on_a_curved_path_meters_at_the_span_meter	139efb1dead	default	pass	4.9		
+sweep::all m8_14_long_turn_sweep::a_full_turn_helical_sweep_builds_and_certifies	139efb1dead	default	pass	11.2		
+sweep::all m8_14_long_turn_sweep::a_half_turn_helical_sweep_builds_and_certifies	139efb1dead	default	pass	4.5		
+sweep::all m8_14_long_turn_sweep::a_two_turn_helical_sweeps_walls_face_out	139efb1dead	default	pass	10.9		
+sweep::all m8_4_intersection_iso::a_boundary_column_intersection_mints_its_iso_image	139efb1dead	default	pass	0.1		
+sweep::all m8_4_intersection_iso::a_degree_two_widening_measures_against_the_oracle	139efb1dead	default	pass	2.3		
+sweep::all m8_4_intersection_iso::the_operand_order_is_not_a_fact_about_the_locus	139efb1dead	default	pass	0.1		
+sweep::all mass_props_are_thread_count_invariant::the_walk_matches_the_serial_walk_at_one_and_four_threads	139efb1dead	default	pass	105.3		
+sweep::all mate7a_r1_probes::an_arch_started_inside_the_stem_glues_to_the_same_volume	139efb1dead	default	pass	0.6		
+sweep::all mate7a_r1_probes::the_lilys_tori_exhaust_the_doors_cell_budget	139efb1dead	default	pass	2.2		
+sweep::all n3r1_prune::n3r1_prune_corpus_examines_154_pairs_and_loses_no_accepted_one	139efb1dead	default	pass	2.0		
+sweep::all near_circular_sections::a_near_square_plane_cuts_a_cylinder_in_its_exact_ellipse	139efb1dead	default	pass	0.2		
+sweep::all near_circular_sections::a_near_square_rod_minus_a_box_builds	139efb1dead	default	pass	0.6		
+sweep::all near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves	139efb1dead	default	pass	1.2		
+sweep::all near_circular_sections::a_turned_near_square_split_of_a_rod_validates_its_halves	139efb1dead	default	pass	6.4		
+sweep::all near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses	139efb1dead	default	pass	87.8		BoundaryCrossesItselfUndecided  x2; Budget/Pairs Plane/Plane x2
+sweep::all near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face	139efb1dead	default	pass	0.5		
+sweep::all nurbs_plane_guard::a_plane_cutting_the_blades_loft_clears	139efb1dead	default	pass	1.9		
+sweep::all nurbs_plane_guard::lilys_cap_pairs_and_the_blades_cuts_are_proved_loop_free	139efb1dead	default	pass	2.0		
+sweep::all offb_r1_loft_probes::r1_skinned_loft_offset_certificate_contains_dense_sample	139efb1dead	default	pass	0.9		
+sweep::all offc_r1_probes::a_curved_approx_walled_body_validates_at_tier_three	139efb1dead	default	pass	0.5		
+sweep::all offc_r1_probes::a_split_clears_or_refuses_a_finished_approx_walled_body	139efb1dead	default	pass	0.6		
+sweep::all one_region_rows::a_torus_face_refuses_a_ring_off_it_or_inside_another_at_the_certified_scalar	139efb1dead	default	pass	0.4		
+sweep::all one_segment_loop::a_lofted_one_segment_wall_measures_as_the_two_arc_wall	139efb1dead	default	pass	3.8		
+sweep::all one_segment_loop::a_split_through_the_seam_builds_as_the_two_arc_form_does	139efb1dead	default	pass	3.5		
+sweep::all one_segment_loop::one_segment_circles_extrude_at_interval	139efb1dead	default	pass	0.4		
+sweep::all operand_gate_pose::a_bar_through_the_cone_wall_refuses_at_every_pose	139efb1dead	default	pass	3.7		
+sweep::all operand_gate_pose::a_cone_wall_clear_of_a_bar_builds_at_every_pose_and_scale	139efb1dead	default	pass	4.8		
+sweep::all operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op	139efb1dead	default	pass	24.9		
+sweep::all pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches	139efb1dead	default	pass	0.6		
+sweep::all pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them	139efb1dead	default	pass	1.3		
+sweep::all parallel_cylinder_join::a_seam_lying_on_the_other_wall_joins_along_the_carried_ruling	139efb1dead	default	pass	0.6		
+sweep::all parallel_cylinder_join::a_tipped_rod_reads_alike_in_both_operand_orders	139efb1dead	default	pass	0.9		
+sweep::all parallel_cylinder_join::an_island_and_a_turned_pose_join_along_their_rulings	139efb1dead	default	pass	2.1		
+sweep::all parallel_cylinder_join::one_face_walls_read_their_axes_as_an_angle	139efb1dead	default	pass	1.3		
+sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region	139efb1dead	default	red	16.4	Departure at Vertex Cylinder/Plane x5; Departure at Vertex Plane/Cylinder x5; Departure at Vertex Cylinder/Cylinder x4; Departure at Edge Cylinder/Plane x1	
+sweep::all parallel_cylinder_join::the_walls_join_along_their_carried_rulings	139efb1dead	default	pass	2.4		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_ball_seated_in_its_own_bore_touches_along_its_equator	139efb1dead	default	pass	0.3		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_dome_sunk_across_the_tubes_seam_rulings_builds_every_op_undeclared	139efb1dead	default	pass	16.6		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_lens_turned_by_any_angle_builds_or_refuses_where_its_rim_vertices_read	139efb1dead	default	pass	3.5		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling	139efb1dead	default	pass	3.0		
+sweep::all pi_seam_and_kiss_through_the_boolean::a_tube_through_the_domes_base_builds_every_op_undeclared	139efb1dead	default	pass	0.4		
+sweep::all pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_builds_as_a_seam	139efb1dead	default	pass	0.5		
+sweep::all pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_turned_within_a_hair_of_aligned	139efb1dead	default	pass	1.4		
+sweep::all pierce_tangent_off_face::a_brick_edge_grazing_a_torus_in_its_mouth_builds	139efb1dead	default	pass	1.6		
+sweep::all pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates	139efb1dead	default	red	2.0	Departure at Edge Plane/Cylinder x1	
+sweep::all pinned_corners_at_the_loft_door::a_d_turned_about_its_carriers_tangent_off_the_arc_builds	139efb1dead	default	pass	8.4		
+sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one	139efb1dead	default	pass	0.7		
+sweep::all pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver	139efb1dead	default	pass	5.8		EmbeddingUncertified Sliver Plane/Plane x2
+sweep::all pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns	139efb1dead	default	pass	15.1		
+sweep::all pinned_corners_at_the_loft_door::an_elbow_reads_alike_from_every_spelling	139efb1dead	default	pass	129.6		
+sweep::all pinned_corners_build::a_half_disc_turned_about_its_chord_builds_a_lune	139efb1dead	default	pass	0.8		
+sweep::all pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds	139efb1dead	default	pass	0.5		
+sweep::all pis_arc_capped_poses::a_spiric_bounded_face_answers_off_its_spiric_edge	139efb1dead	default	pass	0.4		
+sweep::all pis_arc_capped_poses::every_tilted_cut_section_face_is_counter_clockwise	139efb1dead	default	pass	6.9		
+sweep::all pis_arc_capped_poses::the_cut_cylinder_reads_its_truth	139efb1dead	default	pass	1.1		
+sweep::all pis_cut_cavity::every_cut_through_a_bore_reads_its_truth_at_every_pose	139efb1dead	default	pass	84.7		
+sweep::all planar_ring_arc_closure::a_prism_with_a_station_on_its_arc_rims_through_a_slab_builds_every_op	139efb1dead	default	pass	7.5		
+sweep::all pocket_ring_steep_ellipse::steep_ellipse_poses_build_sound	139efb1dead	default	pass	41.8		
+sweep::all r1_area_gauge_probes::r1_e2e_gauge_is_silent_on_an_honest_body_through_the_public_door	139efb1dead	default	pass	2.8		
+sweep::all r1_p2_probes::r1_cap_rim_measured_map_certifies	139efb1dead	default	pass	0.1		
+sweep::all r1_p2_probes::r1_general_image_is_the_measured_column_among_many	139efb1dead	default	pass	0.1		
+sweep::all r2_probe_cert8::probe_random_charts_never_break_the_certified_arms	139efb1dead	default	pass	4.8		
+sweep::all reach_aligned_half_rods::a_half_rod_stack_takes_a_third_rod	139efb1dead	default	pass	1.0		
+sweep::all reach_cone_root_lane::arcs_crossing_a_cone_wall_split_where_the_oracle_crosses	139efb1dead	default	pass	0.2		
+sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed	139efb1dead	default	pass	9.2		
+sweep::all reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces	139efb1dead	default	pass	91.8		
+sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt	139efb1dead	default	pass	5.3		
+sweep::all reach_continuation::a_covered_touch_no_vertex_splits_answers_in_both_orders	139efb1dead	default	red	0.8	SelfContactUnread Cylinder/Plane x1; SelfContactUnread Plane/Cylinder x1	
+sweep::all reach_continuation::a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order	139efb1dead	default	pass	6.1		
+sweep::all reach_continuation::rounded_continuations_inside_a_wall_build_every_op	139efb1dead	default	pass	1.7		
+sweep::all reach_continuation::three_bricks_with_a_reflex_step_fold_in_every_order	139efb1dead	default	pass	0.4		
+sweep::all reach_split_gate_azimuth::every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate	139efb1dead	default	pass	1.0		
+sweep::all reach_split_gate_pose::a_cut_clear_of_the_face_splits_in_every_pose	139efb1dead	default	pass	7.1		
+sweep::all reach_split_gate_window::a_cut_into_the_faces_window_refuses_at_the_gate	139efb1dead	default	pass	29.4		
+sweep::all reach_wall_chord_rows::a_diagonal_bar_sunk_into_a_cylinder_cap_answers_its_closed_form	139efb1dead	default	pass	16.2		
+sweep::all reach_wall_chord_rows::an_x_bar_sunk_into_either_cap_answers_its_closed_form	139efb1dead	default	pass	3.5		
+sweep::all rehome_rings_lune::a_split_carries_a_lune_bore_with_its_half	139efb1dead	default	pass	2.3		
+sweep::all rest_mate_every_op::a_pebble_buried_in_the_collar_beside_the_mate_is_its_own_shell	139efb1dead	default	pass	1.6		
+sweep::all rest_mate_every_op::arc_split_bore_intersect_and_differences_are_the_closed_form	139efb1dead	default	pass	30.8		
+sweep::all rest_mate_every_op::full_turn_bore_intersect_and_differences_are_the_closed_form	139efb1dead	default	pass	19.6		
+sweep::all rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose	139efb1dead	default	pass	7.0		
+sweep::all rest_zip_admission::a_line_kiss_beside_a_tangent_site_records_its_contact	139efb1dead	default	pass	8.4		
+sweep::all rest_zip_admission::a_tangent_sites_controls_build_sound	139efb1dead	default	pass	4.1		
+sweep::all rest_zip_admission::the_tangent_site_keeps_building_pure_contacts	139efb1dead	default	red	7.5	Departure at Vertex Cylinder/Cylinder x2	
+sweep::all review_3701_probes::a_joint_anywhere_in_a_corners_reach_is_construction_state_and_builds_joined	139efb1dead	default	pass	1.6		
+sweep::all review_4704_flush_round_oracle::the_rims_half_turn_postures_answer_against_the_oracle	139efb1dead	default	pass	1.3		
+sweep::all review_4781_r1_probes::review_4781_near_tangent_box_on_seam	139efb1dead	default	pass	25.6		Budget/Pairs Cylinder/Plane x2
+sweep::all review_4781_r1_probes::review_4781_touch_pairs_every_op	139efb1dead	default	red	7.7		
+sweep::all review_4831_probes::p10_the_sliver_family	139efb1dead	default	red	0.4	SecondOrder at Edge Cylinder/Cylinder x1	
+sweep::all review_4831_probes::p12_a_plane_tangent_to_the_middle_of_a_hole	139efb1dead	default	pass	0.3		
+sweep::all review_4831_probes::p13_two_discs_touching_outside_one_long	139efb1dead	default	pass	0.4		
+sweep::all review_4831_probes::p1_a_bore_inside_a_disc_touching_its_wall	139efb1dead	default	red	0.5	SecondOrder at Edge Cylinder/Cylinder x1	
+sweep::all review_4831_probes::p2_a_bore_inside_a_bigger_bore	139efb1dead	default	red	0.4	SecondOrder at Edge Cylinder/Cylinder x1	
+sweep::all review_4831_probes::p6_the_nested_aligned_touch_by_membership	139efb1dead	default	red	0.3	SecondOrder at Edge Cylinder/Cylinder x1	
+sweep::all review_4831_probes::p9_a_rod_seated_in_a_plates_bore	139efb1dead	default	pass	0.5		
+sweep::all review_5956_r1_probes::r1_a_frustum_through_its_virtual_apex	139efb1dead	default	pass	13.0		
+sweep::all review_5956_r1_probes::r3_seeded_random_apex_poses_never_panic_or_mislead	139efb1dead	default	pass	5.1		
+sweep::all review_5956_r2_probes::r2_cones_apex_down	139efb1dead	default	pass	3.4		
+sweep::all review_5956_r2_probes::r2_frustum_through_its_virtual_apex	139efb1dead	default	pass	3.0		
+sweep::all review_5956_r2_probes::r2_partial_over_a_half_turn_never_panics	139efb1dead	default	pass	11.3		
+sweep::all review_6020_seam_probes::a_plane_touching_a_counterbores_floor_rim_splits_at_tier_three_prime	139efb1dead	default	pass	30.9		
+sweep::all review_6020_seam_probes::review_6020_seam_poses	139efb1dead	default	pass	267.7		
+sweep::all review_arm_vs_reach_probes::review_curved	139efb1dead	default	pass	157.7		Budget/Pairs Cylinder/Plane x4; Departure at Edge Cylinder/Plane x2; Departure at Edge Plane/Cylinder x2
+sweep::all review_arm_vs_reach_probes::review_curved_unions_are_one_embedded_solid_past_the_shared_corner	139efb1dead	default	pass	5.9		
+sweep::all review_arm_vs_reach_probes::review_reflex	139efb1dead	default	pass	2.4		
+sweep::all review_blend3_r1_probes::r1_one_fillet_request_carries_both_convexity_signs	139efb1dead	default	pass	1.3		
+sweep::all review_blend4_r2_probes::r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path	139efb1dead	default	pass	28.2		
+sweep::all review_blend4_r2_probes::r2_the_octant_charts_seam_and_quarter_turn_are_feet_on_both_sides	139efb1dead	default	pass	1.2		
+sweep::all review_cleave_wrongarc::a_keyed_cylinder_from_subtract_splits_into_counter_clockwise_sections	139efb1dead	default	pass	24.8		
+sweep::all review_cleave_wrongarc::planes_through_a_seam_cap_corner_chord_inside_each_wall_face	139efb1dead	default	pass	41.3		
+sweep::all review_cleave_wrongarc::steep_cuts_of_tubes_chord_inside_each_bore_face	139efb1dead	default	pass	25.8		
+sweep::all review_closed_chain_junctions_r1_probes::r1_every_junction_pairs_exactly_the_two_requested_edges_the_body_has_at_its_vertex	139efb1dead	default	pass	1.5		
+sweep::all review_closed_chain_junctions_r1_probes::r1_fixture_volumes_and_convexities_are_the_bodys	139efb1dead	default	pass	2.3		
+sweep::all review_closed_chain_junctions_r2_probes::r2_rims_one_n_past_the_suite_carve_at_the_homed_oracle	139efb1dead	default	pass	1.9		
+sweep::all review_fillet_e2_probes::a_ring_of_arcs_of_two_circles_is_metered_arc_by_arc	139efb1dead	default	pass	1.8		
+sweep::all review_fillet_e2_probes::the_ring_refusal_beside_a_concave_band_says_the_band_buries_the_ring	139efb1dead	default	pass	2.9		
+sweep::all review_fillet_split_r2_probes::the_seam_and_the_open_bands_export_one_public_item_and_widen_nothing_else	139efb1dead	default	pass	0.1		
+sweep::all review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door	139efb1dead	default	pass	2.8		
+sweep::all review_m6_surgery_probes::p5_seam_azimuth_rotation_certifies_identically	139efb1dead	default	pass	5.2		
+sweep::all review_m6_surgery_probes::p7_dev1_radius_sweep_margin_is_structurally_zero	139efb1dead	default	pass	1.6		
+sweep::all review_pr12_probes::probe_e_hexagon_tier3_error	139efb1dead	default	pass	0.5		
+sweep::all review_pr12_probes::probe_g_door_a_fields	139efb1dead	default	pass	0.9		
+sweep::all review_pr12_probes::probe_i_door_a_full_tool	139efb1dead	default	pass	2.3		
+sweep::all review_r1_roots_split::review_r1_a_bar_square_to_the_torus_axis_is_no_kernel_defect	139efb1dead	default	pass	8.2		Departure at Edge Plane/Torus x1
+sweep::all review_ring2_r1_e2e::ring2_r1_end_to_end_certificate_bits	139efb1dead	default	pass	0.2		
+sweep::all review_volume_tolerance::a_containment_holds_with_the_range_it_is_told_and_no_narrower	139efb1dead	default	pass	32.7		
+sweep::all review_volume_tolerance::told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget	139efb1dead	default	pass	1.9		
+sweep::all rim_of_structural_review_probes::every_circle_edge_of_the_public_door_corpus_answers_against_the_oracle	139efb1dead	default	pass	6.0		
+sweep::all rim_star_nodes::a_corner_at_a_node_refuses_by_name	139efb1dead	default	pass	0.2		
+sweep::all rim_star_nodes::a_rim_through_one_node_touching_itself_is_read_off_the_seams	139efb1dead	default	red	1.9	SecondOrder at Vertex Cylinder/Cylinder x1	
+sweep::all spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_less_o	139efb1dead	default	pass	0.0		
+sweep::all spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_union_o	139efb1dead	default	pass	0.0		
+sweep::all spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::o_meet_b	139efb1dead	default	pass	0.0		
+sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall_at_1e_12::b_less_o	139efb1dead	default	pass	0.0		
+sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall_at_1e_12::b_union_o	139efb1dead	default	pass	0.0		
+sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall_at_1e_12::o_meet_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_brick_across_the_lofted_cylinders_wall_at_1e_12::b_meet_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_brick_across_the_lofted_cylinders_wall_at_1e_12::o_less_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_brick_across_the_lofted_cylinders_wall_at_1e_12::o_union_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_brick_across_the_wavy_lofts_wall_at_1e_12::b_meet_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_brick_across_the_wavy_lofts_wall_at_1e_12::o_less_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_brick_across_the_wavy_lofts_wall_at_1e_12::o_union_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_lofted_cylinder_across_the_lofted_cylinders_wall_at_1e_12::b_less_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_lofted_cylinder_across_the_lofted_cylinders_wall_at_1e_12::b_union_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_lofted_cylinder_across_the_lofted_cylinders_wall_at_1e_12::o_meet_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall_at_1e_12::b_less_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall_at_1e_12::b_union_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_rod_across_the_lofted_cylinders_wall_at_1e_12::o_meet_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_loft_prisms_walls_at_1e_12::b_meet_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_loft_prisms_walls_at_1e_12::o_less_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_loft_prisms_walls_at_1e_12::o_union_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall_at_1e_12::b_meet_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall_at_1e_12::o_less_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall_at_1e_12::o_union_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_wavy_lofts_walls_at_1e_12::b_meet_o	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_wavy_lofts_walls_at_1e_12::o_less_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::a_slab_through_the_wavy_lofts_walls_at_1e_12::o_union_b	139efb1dead	default	pass	0.0		
+sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right	139efb1dead	default	no-verdict	900.0	Budget/Pairs Plane/Nurbs x8; Departure at Edge Nurbs/Cone x3; Departure at Edge Plane/Nurbs x1; Budget/Pairs Nurbs/Plane x1	
+sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	139efb1dead	default	red	469.3	Budget/Decisions Cylinder/Cylinder x1	
+sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	139efb1dead	default	pass	199.2		
