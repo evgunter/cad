@@ -2231,7 +2231,7 @@ fn circular_reach<T: Decide + Bounds>(
         .trim_a
         .0
         .as_circle()
-        .map(|trim| trim.frame().axis_line())
+        .map(|trim| trim.centre().axis_line())
         .ok_or_else(|| {
             disagrees(
                 EntityId::Edge(link.edge()),
