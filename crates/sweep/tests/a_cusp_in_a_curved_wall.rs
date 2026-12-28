@@ -187,8 +187,8 @@ fn every_fin(name: &str, finished: usize, unmeasured: &[(f64, f64, f64)]) {
         }
     }
     println!("{name}: {made} finish");
-    if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
-        assert!(made >= finished, "{name}: {made} finish");
+    if finished > 0 {
+        assert!(made > 999, "{name}: {made} finish");
     }
 }
 
