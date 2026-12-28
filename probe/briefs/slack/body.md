@@ -10,6 +10,8 @@
 | it does not, and the height alone does | the slack hides the side (`BendOver::Hidden`) | nothing where no member may be shown the side; the open reading where some member may be, so the leaf splits |
 | the height alone does not | the refusal there is over no slack | the same as over no slack |
 
+The slack is taken off only where the band made the tie. A tie that the slack made reads no side whatever the lift, as on main, so nothing is asked of the slack there.
+
 A slack of 0 leaves a member's answer and record as they are on main, and the box about it now reads the same.
 
 **What each caller does with a hidden side** (all go through `Tie::descend`): `sectors::measured_read` codes the bound `On`; `sectors::given_side_read` hands `Zero` or nothing, by its `Unparted`; `bound_side::read_plane_side` passes no slack, so never meets it. None of this changes.
@@ -21,7 +23,9 @@ A slack of 0 leaves a member's answer and record as they are on main, and the bo
 - **Box against three members, drawn, main and branch**: 115 seeds of 1600 to 2000 as drawn, 338 with the moved operand. Closed boxes that part: 2 on main, 1 here, and no seed got worse. The one left (1685) refuses `GermSectionUnbuilt` on both, since a march runs at `f64` alone (`crates/geom-brep/README.md`). The runs were cut by time.
 - **Poses**, `conic_bend`: slacks 0, 1e-17, 1e-15, and 0.5, 0.9, 1.1 and 3 of both the zero and the escalation band; arcs bending to either side; heights just past the band (1.02 and 1.2) up to 0.1; each with boxes from 0 and about the slack against members' whole records. The box is open exactly where its members differ.
 - **An independent sign**, `bound_side`: the arc's own far end against the plane moved by the slack to either side.
+- **A tie the slack made**, `bound_side`: the lift less the slack straddles the band over the box, nothing is left open, and the box's verdicts equal its members'. Red on the commit before (one reading open).
 - **Mutants**: nine, each red in a new row: slack dropped, added, taken twice; the open reading dropped, or always recorded; the side's reading off the record; the height alone not asked; the old peek; no slack passed.
+- **Measured before the slack's own tie was set apart** (`8aa983841ec`): the drawn counts above and the three tolerances. That last change puts such a tie's record back as main has it and touches no answer (READ).
 - **Not finished**: the whole suites of `geom-brep` and `topo` on the merged tree; no result is claimed. Before that merge, the 631 rows of theirs that match conic_bend, bound_side, sectors, link, vtxfac or star pass at the three ε.
 - **Gates** (86, with `GATE_BASE`), clippy on geom-brep and topo, fmt and the tracker's lint pass, on the commit before the last merge of main (`1f24470c457`).
 
