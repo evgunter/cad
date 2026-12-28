@@ -138,7 +138,7 @@ fn dump_rows(label: &str, body: &Body<f64>) {
 }
 
 fn dump_shelled(label: &str, body: &Body<f64>, t: f64, open: &[FaceKey]) -> Option<Body<f64>> {
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), tol()),
         t,
         open,
@@ -353,7 +353,7 @@ fn r1_end_to_end() {
         outer - zone(big - tv, h / 2.0, tv, h - tv),
         1e-11,
     );
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", vase.clone(), tol()),
         tv,
         &cap_at_y(&vase, h),
@@ -387,7 +387,7 @@ fn r1_end_to_end() {
     let (_, void) = outer_and_void_of(&pair, vessel_solid);
     let ceiling = cap(&pair, void, Vec3::new(0.0, 1.0, 0.0), 1.9);
     let t8 = 0.02;
-    let out8 = topo::shell_open(
+    let out8 = crate::common::shell_flat(
         &finished("the operand", pair.clone(), tol()),
         t8,
         &ceiling,

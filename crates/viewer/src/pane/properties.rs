@@ -759,13 +759,19 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A feature's slot rows**: its bound shape, for an assertion,
-    /// then one row per value ([`Self::slot_row_ui`]).
+    /// **A feature's slot rows**: its bound shape, for an assertion, and
+    /// how its walls end, for a shell that opens faces, then one row per value ([`Self::slot_row_ui`]).
     fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
         if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
             && let Some(shape) = bound_shape_row(ui, claim)
         {
             self.ops.push(SessionOp::SetBoundShape { node, shape });
+        }
+        if let Some(Node::Shell { open, .. }) = self.session.committed_doc().node(node)
+            && let Some(opening) = open.opening()
+            && let Some(mode) = super::create::opening_mode_row(ui, opening.mode)
+        {
+            self.ops.push(SessionOp::SetOpeningMode { node, mode });
         }
         for row in rows {
             self.slot_row_ui(ui, node, row);

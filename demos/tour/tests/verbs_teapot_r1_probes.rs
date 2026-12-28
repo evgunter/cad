@@ -169,7 +169,7 @@ fn p1_shell_open_is_a_disjoint_ring_on_my_own_revolve() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &mouth,
+        &pncad::topo::Opening::of_list(mouth.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )

@@ -315,7 +315,7 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
     let cube = sweep::test_support::cube::<f64>(1.0, tol());
     let out = Shell {
         thickness: 0.1,
-        open: Vec::new(),
+        open: None,
     }
     .run_shell(
         &finished("the cube", cube, tol()),

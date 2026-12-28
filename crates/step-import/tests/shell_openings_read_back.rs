@@ -113,8 +113,14 @@ fn an_opening_beside_a_risen_wall_survives_a_step_file() {
     ] {
         let open = |body: &AtRestBody<f64>| {
             let at = face(body, way, height);
-            let made = topo::shell_open(body, 0.2, &[at], tol, WorkAllowance::ONE)
-                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            let made = topo::shell_open(
+                body,
+                0.2,
+                &topo::Opening::of([at], topo::OpeningMode::Flat),
+                tol,
+                WorkAllowance::ONE,
+            )
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
             let of = |side| {
                 let parts = &made.naming.rims[0].parts;
                 parts.iter().filter(|part| part.of == side).count()

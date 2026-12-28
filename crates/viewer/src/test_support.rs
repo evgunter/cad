@@ -83,6 +83,15 @@ pub fn held_frame(
     frame.map(|frame| (*frame.borrow()).into())
 }
 
+/// What a shell opens: `names` of the body `of`, flat.
+pub fn flat(
+    of: pncad::document::RecipeNodeId,
+    names: Vec<pncad::prelude::StableName>,
+) -> pncad::document::ShellOpen<Formula> {
+    let open = pncad::topo::Opening::of_list(names, pncad::topo::OpeningMode::Flat);
+    pncad::document::ShellOpen::authored(of, open)
+}
+
 /// A length literal that remembers it was WRITTEN in millimetres —
 /// `len` lowers canonically and carries no notation, which is what a
 /// row about the unit a literal keeps cannot use.

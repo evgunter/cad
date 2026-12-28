@@ -51,6 +51,7 @@ pub mod meta;
 pub mod mint;
 pub mod names;
 pub mod node;
+mod opening;
 pub mod operand;
 pub mod param_source;
 pub mod parse;
@@ -270,6 +271,7 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
+pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,
     pen_run, shape_of_recorded, step_kernel,

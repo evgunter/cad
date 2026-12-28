@@ -5192,7 +5192,11 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
                 self.var(*selection)
             }
-            Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => self.var(*faces),
+            Node::Shell { open, .. } => match open {
+                crate::ShellOpen::Closed { target } => self.var(target.read),
+                crate::ShellOpen::Faces(opening) => self.var(opening.faces),
+            },
+            Node::Draft { walls: faces, .. } => self.var(*faces),
             // A profile drawn on a frame is in the frame's space; a free
             // profile is in none.
             Node::Profile(_) => {

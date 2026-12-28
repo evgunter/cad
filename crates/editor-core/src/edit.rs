@@ -301,6 +301,29 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The frame and the traced faces, or `None` for a free profile.
         on: Option<crate::DrawnOn<crate::Operand>>,
     },
+    /// **Write what a live shell opens, whole** ([`crate::ShellOpen`]):
+    /// the faces with the mode its walls end in beside them, or the body
+    /// of a closed shell. The one door that changes the mode, and the one
+    /// that opens a closed shell or closes an opened one; the faces alone
+    /// are re-pointed by [`DocEdit::SetParam`] at
+    /// [`crate::OperandSlot::Open`], which keeps the mode. An edit that
+    /// changes the mode alone reads the selection the shell holds.
+    ///
+    /// The rewritten node passes every check the insert door makes of a
+    /// node ([`check_written_node`]). A mode that is not built is no fault
+    /// of the document, and evaluation refuses it by name
+    /// ([`topo::ShellError::ModeNotBuilt`]). The write reports the payload
+    /// names it strands, as an operand write does.
+    SetShellOpen {
+        /// The shell node.
+        node: RecipeNodeId,
+        /// The faces and their mode, or the body of a closed shell.
+        open: crate::ShellOpen<Formula>,
+        /// The edit's fresh table (VR6), as [`DocEdit::SetLoftSections`]'s:
+        /// the variables the indices of a closed shell's member read read.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        fresh: Vec<FreshEntry>,
+    },
     /// **The slot door**: replace a CONTINUOUS slot's value
     /// (Length/Angle/Scalar slots; spec D3's continuous parameters) or
     /// write an operand (DM6, "no edit infers a re-point").
@@ -876,6 +899,7 @@ impl<P: crate::program::ProfilePayload> DocEdit<P> {
             | Self::SetMembers { .. }
             | Self::SetLoftSections { .. }
             | Self::SetDrawnOn { .. }
+            | Self::SetShellOpen { .. }
             | Self::Rebind { .. }
             | Self::RemoveConstraint { .. }
             | Self::RemoveConstraints { .. }
@@ -3281,6 +3305,11 @@ pub enum EditError {
         /// The node that is no profile.
         node: SpokenNode,
     },
+    /// `SetShellOpen` aimed at a node that is no shell.
+    SetShellOpenOnNonShell {
+        /// The node that is no shell.
+        node: SpokenNode,
+    },
     /// A program's step ids were refused (`names/README.md`, "N1, the
     /// profile pieces"): an `InsertNode` program carrying ids of its
     /// own, or a `SetProgram` whose ids do not have the new program's
@@ -4465,6 +4494,7 @@ impl EditError {
             }
             | Self::SetProgramOnNonProfile { node }
             | Self::SetDrawnOnNonProfile { node }
+            | Self::SetShellOpenOnNonShell { node }
             | Self::StepIdsRefused { node, fault: _ }
             | Self::SectionIdsRefused { node, fault: _ }
             | Self::StrutIdsRefused { node, fault: _ }
@@ -4816,6 +4846,10 @@ impl EditError {
                     " is no profile, so it is drawn on nothing"
                 )?;
                 tail.recourse(f, format_args!("aim the edit at a profile node"))
+            }
+            Self::SetShellOpenOnNonShell { node } => {
+                say!(f, by.mention(node), " is no shell, so it opens no faces")?;
+                tail.recourse(f, format_args!("aim the edit at a shell node"))
             }
             // The fault owns its sentence, shared with the load door;
             // the door adds which node's program the ids were about,
@@ -8616,7 +8650,7 @@ enum Writes {
 /// function, called by `InsertNode` of the node it mints and by the
 /// doors that rewrite a node's reads ([`DocEdit::SetParam`] at an
 /// operand, [`DocEdit::SetMembers`], [`DocEdit::SetLoftSections`],
-/// [`DocEdit::SetDrawnOn`]), so no door admits a node another refuses:
+/// [`DocEdit::SetDrawnOn`], [`DocEdit::SetShellOpen`]), so no door admits a node another refuses:
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
@@ -9186,14 +9220,15 @@ pub fn reading_refusal<P: crate::program::ProfilePayload>(
 
 /// **The node an edit writes in place**, whose refusals it names
 /// first: the node of a [`DocEdit::SetParam`] (a re-target too), a
-/// [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`] or a
-/// [`DocEdit::SetDrawnOn`]. Every other edit names none.
+/// [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`], a
+/// [`DocEdit::SetDrawnOn`] or a [`DocEdit::SetShellOpen`]. Every other edit names none.
 fn edited_node<P: crate::program::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
     match edit {
         DocEdit::SetParam { node, .. }
         | DocEdit::SetMembers { node, .. }
         | DocEdit::SetLoftSections { node, .. }
-        | DocEdit::SetDrawnOn { node, .. } => Some(*node),
+        | DocEdit::SetDrawnOn { node, .. }
+        | DocEdit::SetShellOpen { node, .. } => Some(*node),
         _ => None,
     }
 }
@@ -9938,8 +9973,8 @@ fn apply_with<P: Clone + crate::program::ProfilePayload>(
 
 /// **The node `edit` re-points**, whose reads it rewrites in place:
 /// a [`DocEdit::SetParam`] at an operand but a placement's `target`,
-/// a [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`], or a
-/// [`DocEdit::SetDrawnOn`]. Such
+/// a [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`], a
+/// [`DocEdit::SetDrawnOn`], or a [`DocEdit::SetShellOpen`]. Such
 /// a node is held to D10
 /// `[placement.spaces]` as one written whole is. A re-target is not:
 /// it is the one write that may leave reads in two spaces, reported
@@ -9953,7 +9988,8 @@ fn repointed<P: crate::program::ProfilePayload>(edit: &DocEdit<P>) -> Option<Rec
         } if *slot != crate::OperandSlot::Space => Some(*node),
         DocEdit::SetMembers { node, .. }
         | DocEdit::SetLoftSections { node, .. }
-        | DocEdit::SetDrawnOn { node, .. } => Some(*node),
+        | DocEdit::SetDrawnOn { node, .. }
+        | DocEdit::SetShellOpen { node, .. } => Some(*node),
         _ => None,
     }
 }
@@ -11185,6 +11221,32 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 .transpose()?;
             let rewritten = payload.with_drawn_on(on).ok_or_else(refused)?;
             write_reads(doc, new, reported, *node, Node::Profile(rewritten))?
+        }
+        DocEdit::SetShellOpen { node, open, fresh } => {
+            let thickness = match new.nodes.get(node) {
+                None => {
+                    return Err(EditError::UnknownNode {
+                        id: SpokenNode::absent(*node),
+                    });
+                }
+                Some(Node::Shell { thickness, .. }) => *thickness,
+                Some(_) => {
+                    return Err(EditError::SetShellOpenOnNonShell {
+                        node: doc.spoken(*node),
+                    });
+                }
+            };
+            let authored: Node<P::Authored, Formula> = Node::Shell {
+                thickness: Formula::var(thickness, SlotId::ShellThickness.expr_dimension()),
+                open: open.clone(),
+            };
+            let (rewritten, lowering) =
+                lower_authored(new, &authored, fresh, || doc.spoken(*node))?;
+            let record = write_reads(doc, new, reported, *node, rewritten)?;
+            EditRecord {
+                fresh: lowering.finish(new)?,
+                ..record
+            }
         }
         DocEdit::SetParam {
             node,

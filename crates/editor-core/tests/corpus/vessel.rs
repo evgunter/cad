@@ -109,7 +109,7 @@ pub fn document_with_open(open: fn(&ProfileDoc, RecipeNodeId) -> Vec<StableName>
     let vessel = r.insert(Node::shell(
         editor_core::Operand::output(pot, 0),
         len(WALL),
-        open,
+        crate::fixture::flat(open),
     ));
     // In the world, the radius along +X and the axis along +Z.
     r.in_world_by(vessel, crate::fixture::upright_at([0.0; 3]));
@@ -191,7 +191,7 @@ pub fn capped_document() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let shell = r.insert(Node::shell(
         editor_core::Operand::output(pot, 0),
         len(WALL),
-        open,
+        crate::fixture::flat(open),
     ));
     (r.doc, shell, pot)
 }

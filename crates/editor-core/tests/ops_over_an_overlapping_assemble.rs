@@ -406,13 +406,7 @@ fn fillet(
 
 /// `of` hollowed to walls 0.1 thick, sealed.
 fn shell(doc: ProfileDoc, of: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
-    insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(of, Vec::new()),
-        },
-    )
+    insert(doc, Node::shell(of, len(0.1), None))
 }
 
 /// **The crossed bars' `⊔` keeps both bars, with one interference
@@ -622,10 +616,7 @@ fn a_shell_of_a_split_side_carries_the_touch_the_split_made() {
     );
     let (doc, s) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.05),
-            open: Operand::select(Operand::Output { node: cut, port: 0 }, Vec::new()),
-        },
+        Node::shell(Operand::Output { node: cut, port: 0 }, len(0.05), None),
     );
     let built = at_f64(&doc, s, 0).unwrap_or_else(|why| panic!("the shell: refused: {why}"));
     assert_eq!(built.solids, 2, "the shell of each stub");

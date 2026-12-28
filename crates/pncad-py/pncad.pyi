@@ -2628,6 +2628,29 @@ class AssertionRelation:
     def symbol(self) -> str:
         """The relation as a report reads it: `">="`, `"<="` or `"="`."""
 
+class OpeningMode:
+    """How a shell's walls end beside a face it opens. Every `Opening`
+    states one. `Flat` puts every rim in the opened face, and is the one
+    built today; `Square` (straight in from the edge, square to the wall)
+    and `Mitred` (where the wall meets the opened face moved in as well)
+    refuse at `evaluate`."""
+
+    Flat: Final[OpeningMode]
+    Square: Final[OpeningMode]
+    Mitred: Final[OpeningMode]
+
+class Opening:
+    """The faces a shell opens, by name in designation order, and how its
+    walls end beside them: what `Node.shell` takes. Raises `ValueError`
+    for no faces, since a closed shell takes `None`."""
+
+    def __init__(self, faces: list[str], mode: OpeningMode) -> None: ...
+    @property
+    def faces(self) -> list[str]: ...
+    @property
+    def mode(self) -> OpeningMode: ...
+    def __eq__(self, other: object) -> bool: ...
+
 class Node:
     """A recipe node, before insertion."""
 
@@ -2772,15 +2795,18 @@ class Node:
         """
 
     @staticmethod
-    def shell(target: _BodyArg, thickness: _LengthArg, open: list[str]) -> Node:
-        """Hollow `target` to a wall of `thickness`, opening the faces in
-        `open` into rims.
+    def shell(target: _BodyArg, thickness: _LengthArg, open: Opening | None) -> Node:
+        """Hollow `target` to a wall of `thickness`, opening the faces of
+        `open` into rims, or none of them for `None`, the SEALED hollow.
 
-        `open` is face names as TEXT — materialized or minted — IN
-        THE ORDER GIVEN: a chart's
+        An `Opening` is the faces and the `OpeningMode` the walls end in
+        beside them, which has no default. The faces are names as TEXT —
+        materialized or minted — IN THE ORDER GIVEN: a chart's
         rim is its FIRST designated face, so name first the face that
         should carry the rim's identity. A repeat keeps its first
-        occurrence; an EMPTY list is the SEALED hollow, which is legal.
+        occurrence. A mode that is not built yet refuses at `evaluate`
+        (`shell`, inner `mode_not_built`), and `DocEdit.set_shell_open`
+        changes the mode of a live shell.
         Every face of one solid on a chart is named together (naming
         only some of them refuses). An unresolvable name, a name that is not a
         face, a non-positive or unaffordable wall, or a curved
@@ -4467,6 +4493,16 @@ class DocEdit:
         A node that is no profile refuses
         `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
         with no frame."""
+
+    @staticmethod
+    def set_shell_open(node: NodeId, target: _BodyArg, open: Opening | None) -> DocEdit:
+        """Write what a live shell opens, whole: the body hollowed and the
+        `Opening`, or `None` for a closed shell, as `Node.shell` takes
+        them. The edit that changes how the walls end beside the open
+        faces, opens a closed shell, or closes an opened one; the
+        thickness is kept. Every check `Doc.insert` makes of a shell is
+        remade. A node that is no shell refuses
+        `set_shell_open_on_non_shell`."""
 
     @staticmethod
     def set_loft_sections(

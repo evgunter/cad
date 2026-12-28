@@ -46,7 +46,7 @@ use core::fmt;
 
 use geom_core::Real;
 use sweep::{Revolution, RevolveAxis};
-use topo::{BooleanOp, EdgeKey, FaceKey, NaryOp, SplitPlane};
+use topo::{BooleanOp, EdgeKey, FaceKey, NaryOp, Opening, SplitPlane};
 
 /// **The blend pair** — the verbs [`Blend::run`] answers.
 #[derive(Clone, Debug)]
@@ -163,13 +163,10 @@ pub struct Split<T: Real> {
 /// [`Shell::run_shell`] answers.
 ///
 /// **One verb, not two.** The kernel spells the sealed hollow and the
-/// opened one as two functions (`topo::shell`, `topo::shell_open`), and
-/// the second's own contract says an empty designation IS the first —
-/// so a shell with an empty `open` is `shell`, and a second verb would
-/// be a name for a value of this one's payload. That is the boolean's
-/// rule read the other way: three kernel doors that differ in WHAT THEY
-/// DO are three names, while one door reached with an empty list is one
-/// name.
+/// opened one as two functions (`topo::shell`, `topo::shell_open`) over
+/// one construction, which an `open` of `None` or of an [`Opening`] picks
+/// between: a second verb would be a name for a value of this one's
+/// payload.
 ///
 /// The designation is arena keys, resolved by whoever built the value,
 /// exactly as the blends' edges are.
@@ -178,8 +175,9 @@ pub struct Shell<T: Real> {
     /// The wall thickness in metres — a magnitude; each face's inward
     /// direction is its own orientation's.
     pub thickness: T,
-    /// The operand faces to open into rims. Empty is the sealed hollow.
-    pub open: Vec<FaceKey>,
+    /// The operand faces to open into rims, and how the walls end beside
+    /// them. `None` is the sealed hollow.
+    pub open: Option<Opening>,
 }
 
 /// **Turns selected plane walls of the operand body to one angle with a

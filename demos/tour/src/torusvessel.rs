@@ -675,7 +675,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let cup = pncad::topo::shell_open(
         &body,
         WALL,
-        &mouth,
+        &pncad::topo::Opening::of([mouth[0]], pncad::topo::OpeningMode::Flat),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )

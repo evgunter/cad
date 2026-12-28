@@ -255,7 +255,7 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
     // it. Each operand reads a live output of the kind its slot
     // admits, so the refusal is the formula's.
     let edges: Vec<AuthoredNode> = vec![
-        Node::shell(b, len(0.01), Vec::new()),
+        Node::shell(b, len(0.01), None),
         editor_core::test_support::straight_path(1.0),
         Node::Tube {
             major_radius: len(0.5),

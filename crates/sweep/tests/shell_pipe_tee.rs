@@ -66,7 +66,7 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
 /// volume `want` within a relative `rel`.
 fn shells(label: &str, body: &AtRestBody<f64>, t: f64, open: &[FaceKey], want: f64, rel: f64) {
     let tol = Tol::witness();
-    let out = topo::shell_open(body, t, open, tol, geom_core::WorkAllowance::ONE)
+    let out = crate::common::shell_flat(body, t, open, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
         .body;
     assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "{label}");
@@ -700,9 +700,10 @@ fn shells_and_meshes(
     (t, open): (f64, &[FaceKey]),
     (want, good): (f64, f64),
 ) {
-    let out = topo::shell_open(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
-        .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
-        .body;
+    let out =
+        crate::common::shell_flat(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
+            .body;
     let (before, after) = holds(label, (body, &out), (want, good));
     assert_eq!(after, 2 * before, "{label}: bent records on both skins");
 }

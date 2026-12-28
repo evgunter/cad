@@ -460,7 +460,7 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
         faces.len()
     );
     let any = *faces.first().expect("a face");
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", solid.clone(), tol()),
         t,
         &[any],

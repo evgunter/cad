@@ -748,6 +748,7 @@ test_utils::f6_variants! {
         WrongNodeKind,
         NoSteps,
         PickedMember,
+        NothingOpened,
         SeveralBodies,
         NotABodyRead,
         StepClear,

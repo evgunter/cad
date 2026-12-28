@@ -1003,9 +1003,9 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ShellError`'s arms, for the `Shell/` rows.
         pub(super) const SHELL_ERROR: ShellError = [
-            Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
+            ModeNotBuilt, Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
             CavityCrosses, CavityUncertified,
-            ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
+            ChartSenseMixed, Face, NoFlatEnd, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
             Insert, OpenFaceRimNotExpressible, OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
@@ -1272,7 +1272,11 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             let mut levels = vec![level("ShellError", e)];
             match &**e {
                 S::Face { error, .. } => levels.push(level("ReplaceFaceError", error)),
-                S::Band { .. }
+                // It says where the wall has no end in its own words, and
+                // the cavity's refusal is evidence it does not repeat.
+                S::NoFlatEnd { .. }
+                | S::ModeNotBuilt { .. }
+                | S::Band { .. }
                 | S::Thickness { .. }
                 | S::NoSolid
                 | S::Roles { .. }
@@ -7587,6 +7591,36 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             ("ChartSenseMixed", S::ChartSenseMixed { face, other }),
+            (
+                "ModeNotBuilt(square)",
+                S::ModeNotBuilt {
+                    mode: topo::OpeningMode::Square,
+                },
+            ),
+            (
+                "ModeNotBuilt(mitred)",
+                S::ModeNotBuilt {
+                    mode: topo::OpeningMode::Mitred,
+                },
+            ),
+            (
+                "NoFlatEnd(smooth)",
+                S::NoFlatEnd {
+                    face,
+                    wall: other,
+                    why: topo::NoFlatEnd::Smooth,
+                    error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
+                },
+            ),
+            (
+                "NoFlatEnd(short)",
+                S::NoFlatEnd {
+                    face,
+                    wall: other,
+                    why: topo::NoFlatEnd::Short,
+                    error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
+                },
+            ),
             ("OpenFaceStale", S::OpenFaceStale { face }),
             ("OpenFaceRepeated", S::OpenFaceRepeated { face }),
             ("OpenFacesExhaustShell", S::OpenFacesExhaustShell { shell }),

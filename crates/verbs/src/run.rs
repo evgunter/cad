@@ -528,9 +528,9 @@ impl<T: DoorScalar> Shell<T> {
     /// stands, so there is no run-time arm here for the absence.
     ///
     /// The operand comes in borrowed, never in the payload, and finished
-    /// ([`topo::AtRestPolicy::Finished`]). An EMPTY `open` is the sealed
-    /// hollow, which is the kernel door's own contract and not a case
-    /// decided here.
+    /// ([`topo::AtRestPolicy::Finished`]). An `open` of `None` is the
+    /// sealed hollow, which is the kernel door's own contract and not a
+    /// case decided here.
     /// Every check, every refusal and every minted entity is the
     /// door's — this dispatches and re-wraps, and adds no decision of
     /// its own; the tolerance witness travels down unaltered and no
@@ -561,7 +561,7 @@ impl<T: DoorScalar> Shell<T> {
             need,
             made,
         } = door
-            .open(operand, *thickness, open, tol, allowance)
+            .open(operand, *thickness, open.as_ref(), tol, allowance)
             .map_err(|error| VerbError::Shell(Box::new(error)))?;
         Ok(VerbOut {
             body,

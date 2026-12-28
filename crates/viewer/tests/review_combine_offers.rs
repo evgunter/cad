@@ -175,7 +175,7 @@ fn grown(seed: u64, tol: Tol) -> (DocSession, Vec<String>) {
                 SessionOp::AddShell {
                     target: b,
                     thickness: common::len([0.001, 0.5][dice.roll(2)]),
-                    open: Vec::new(),
+                    open: None,
                 },
             ),
             8 => tried(s, SessionOp::AddDatum { space, seat: None }),
@@ -871,7 +871,7 @@ mod driven {
             SessionOp::AddShell {
                 target: one,
                 thickness: common::len(0.002),
-                open: Vec::new(),
+                open: None,
             },
         )
         .expect("a shell");

@@ -31,7 +31,7 @@ pub(crate) fn shelled_volume(
     chord: f64,
     tol: Tol,
 ) -> Result<(f64, f64), String> {
-    let shelled = topo::shell_open(body, t, open, tol, geom_core::WorkAllowance::ONE)
+    let shelled = crate::common::shell_flat(body, t, open, tol, geom_core::WorkAllowance::ONE)
         .map_err(|e| e.to_string())?
         .body;
     topo::validate_geometric(&shelled, tol).map_err(|e| format!("{e:?}"))?;

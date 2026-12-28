@@ -8646,7 +8646,17 @@ mod the_hollowed_box_through_the_facade {
             node: blank,
             path: vec![RoleSeg::Cap(CapEnd::End)],
         };
-        let (doc, cup) = super::insert(doc, Node::shell(blank, super::len(0.125), vec![top]));
+        let (doc, cup) = super::insert(
+            doc,
+            Node::shell(
+                blank,
+                super::len(0.125),
+                Some(pncad::topo::Opening::of(
+                    [top],
+                    pncad::topo::OpeningMode::Flat,
+                )),
+            ),
+        );
         (doc, cup)
     }
 

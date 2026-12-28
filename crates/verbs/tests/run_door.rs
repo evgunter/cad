@@ -620,31 +620,32 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
 
 /// **The shell dispatch is the shell door**, in both of its spellings:
 /// the sealed hollow and the opened one. `Shell` is one verb
-/// for both, so the row that matters is that an EMPTY designation
-/// reaches `topo::shell` — which is `shell_open`'s own contract — and a
-/// nonempty one reaches the rim surgery, with the body and every field
-/// of the birth record identical either way.
+/// for both, so the row that matters is that no opening reaches
+/// `topo::shell` and one reaches the rim surgery, with the body and every
+/// field of the birth record identical either way.
 #[test]
 fn the_shell_dispatch_is_the_shell_door() {
     let cube = sweep::test_support::cube::<f64>(1.0, tol());
-    let designated: Vec<topo::FaceKey> = cube.faces().map(|(k, _)| k).take(1).collect();
+    let (face, _) = cube.faces().next().expect("a cube has faces");
 
-    for open in [Vec::new(), designated] {
-        let door = if open.is_empty() {
-            topo::shell(
+    for open in [
+        None,
+        Some(topo::Opening::of([face], topo::OpeningMode::Flat)),
+    ] {
+        let door = match &open {
+            None => topo::shell(
                 &finished("the operand", cube.clone(), tol()),
                 0.1,
                 tol(),
                 geom_core::WorkAllowance::ONE,
-            )
-        } else {
-            topo::shell_open(
+            ),
+            Some(opening) => topo::shell_open(
                 &finished("the operand", cube.clone(), tol()),
                 0.1,
-                &open,
+                opening,
                 tol(),
                 geom_core::WorkAllowance::ONE,
-            )
+            ),
         }
         .unwrap_or_else(|e| {
             panic!(
@@ -685,7 +686,7 @@ fn the_shell_dispatch_is_the_shell_door() {
             "the birth record is carried across, not rebuilt"
         );
         assert_eq!(
-            !open.is_empty(),
+            open.is_some(),
             !carried.rims.is_empty(),
             "an empty designation rims nothing and a nonempty one rims something"
         );
@@ -709,7 +710,7 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
     .unwrap_err();
     let via = Shell {
         thickness: 0.0,
-        open: Vec::new(),
+        open: None,
     }
     .run_shell(
         &finished("the operand", cube.clone(), tol()),

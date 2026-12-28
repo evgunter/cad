@@ -2,9 +2,11 @@
 //!
 //! `Node::Shell` has one input and one slot: a `target` whose evaluated
 //! body AND name table the lowering reads, and a `thickness`. Its
-//! payload is a frozen, ORDERED list of face names — the faces opened
-//! into rims — resolved through the target's table exactly as a blend's
-//! selection is, with the kind check demanding a FACE. The lowering
+//! payload is what it opens (`crate::ShellOpen`): nothing, or a frozen,
+//! ORDERED list of face names — the faces opened into rims — with the mode
+//! its walls end in beside them. The names are resolved through the target's
+//! table exactly as a blend's selection is, with the kind check demanding a
+//! FACE, once the mode is found built. The lowering
 //! (`crate::eval`'s `wire_shell`) builds the [`verbs::Shell`] and calls
 //! its door and the shell's emitter directly. The order of the
 //! designation crosses to the kernel untouched: the record says the
@@ -97,6 +99,7 @@ pub(crate) fn fold_shell_error<T: Real>(
     use BracketEnd::{Infimum, Supremum};
     use ShellError as E;
     match error {
+        E::ModeNotBuilt { mode } => E::ModeNotBuilt { mode },
         E::Band { error } => E::Band { error },
         // The wall at its thinnest is what failed to clear zero.
         E::Thickness { thickness, refusal } => E::Thickness {
@@ -146,6 +149,17 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::ChartSenseMixed { face, other } => E::ChartSenseMixed { face, other },
         E::Face { face, error } => E::Face {
             face,
+            error: Box::new(fold_replace_face_error(*error, end)),
+        },
+        E::NoFlatEnd {
+            face,
+            wall,
+            why,
+            error,
+        } => E::NoFlatEnd {
+            face,
+            wall,
+            why,
             error: Box::new(fold_replace_face_error(*error, end)),
         },
         E::OpenFaceStale { face } => E::OpenFaceStale { face },

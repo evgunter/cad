@@ -888,7 +888,7 @@ fn a_node_made_on_a_drawn_body_is_waited_for_and_is_no_failure() {
         let shell = SessionOp::AddShell {
             target: bench.cut,
             thickness: len(0.001),
-            open: Vec::new(),
+            open: None,
         };
         let before = bench.driver.session().doc().ids();
         bench.driver.app.perform_batch(vec![shell]);

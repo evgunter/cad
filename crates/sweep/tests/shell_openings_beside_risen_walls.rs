@@ -109,7 +109,7 @@ fn open(
     t: f64,
 ) -> Result<Shelled<f64>, topo::ShellError<f64>> {
     let budget = geom_core::WorkAllowance::ONE;
-    topo::shell_open(body, t * 1e-3, faces, Tol::witness(), budget)
+    crate::common::shell_flat(body, t * 1e-3, faces, Tol::witness(), budget)
 }
 
 /// `body` opens at `faces`: valid at rest, `shells` shells of volume `want`,

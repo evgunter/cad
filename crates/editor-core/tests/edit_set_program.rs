@@ -191,7 +191,10 @@ fn selection_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> Vec<Stable
 /// A shell opening `face` — the payload carrier the rows that need a
 /// face name on a node use.
 fn shell_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileDoc, RecipeNodeId) {
-    insert(doc, Node::shell(at, fixture::len(0.01), vec![face]))
+    insert(
+        doc,
+        Node::shell(at, fixture::len(0.01), crate::fixture::flat(vec![face])),
+    )
 }
 
 /// An angle measured from `face` of `at` to `at`'s start cap — a
@@ -211,7 +214,10 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
 /// The face a shell opens, as the document holds it.
 fn opened_face(doc: &editor_core::ProfileDoc, shell: RecipeNodeId) -> StableName {
     match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => fixture::selected(doc, *open)[0].clone(),
+        Some(Node::Shell { open, .. }) => {
+            let opening = open.opening().expect("the shell is opened");
+            fixture::selected(doc, opening.faces)[0].clone()
+        }
         other => panic!("a shell, got {other:?}"),
     }
 }
@@ -673,7 +679,7 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
         node: Box::new(Node::shell(
             r.rod,
             fixture::len(0.01),
-            vec![unminted.clone()],
+            crate::fixture::flat(vec![unminted.clone()]),
         )),
         fresh: Vec::new(),
     });

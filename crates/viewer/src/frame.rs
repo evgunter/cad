@@ -923,6 +923,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetBoundShape { .. }
         | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }

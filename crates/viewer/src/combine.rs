@@ -1413,13 +1413,28 @@ impl RepickTool {
         // A free profile reads no frame, and is put on one all the same.
         let drawn = slot == pncad::document::OperandSlot::Frame
             && matches!(held, pncad::document::Node::Profile(_));
+        // A shell's faces are picked on the body it reads, whichever of the
+        // two it holds: the faces it opens, or the body of a closed one.
+        let slot = match held {
+            pncad::document::Node::Shell { open, .. } => match open.opening() {
+                Some(_) => pncad::document::OperandSlot::Open,
+                None => pncad::document::OperandSlot::Target,
+            },
+            _ => slot,
+        };
         if !drawn && !held.operand_rows().iter().any(|(at, _)| *at == slot) {
             return None;
         }
+        let held = match held {
+            pncad::document::Node::Shell { .. } => {
+                Repicking::of(pncad::document::OperandSlot::Open)
+            }
+            _ => Repicking::of(slot),
+        }?;
         Some(Self {
             node: doc.spoken(node),
             slot,
-            held: Repicking::of(slot)?,
+            held,
             followed: None,
             set_on: None,
             tol,
@@ -1557,8 +1572,16 @@ impl RepickTool {
                 }
             }
             Repicking::Faces(tool) => {
-                if let Some((body, names)) = crate::session::read_selection(doc, eval, reader, var)
-                {
+                let read = match self.slot {
+                    // A closed shell's body, with no face of it.
+                    pncad::document::OperandSlot::Target => match node.body_read(self.slot) {
+                        Some(read) if read.is_indexed() => drawn_member(doc, reader, var, &read.at),
+                        _ => crate::world::read_body(doc, var),
+                    }
+                    .map(|body| (body, Vec::new())),
+                    _ => crate::session::read_selection(doc, eval, reader, var),
+                };
+                if let Some((body, names)) = read {
                     *tool = crate::facelist::FaceList::holding(tool.seat(), doc, body, names);
                     self.set_on = Some(body);
                 }
@@ -1588,7 +1611,10 @@ impl RepickTool {
     pub(crate) fn holds_its_read(&self) -> bool {
         match &self.followed {
             Some(read) => self.pick().is_ok_and(|pick| same_read(&pick, read)),
-            None => Repicking::of(self.slot).as_ref() == Some(&self.held),
+            None => match &self.held {
+                Repicking::Faces(tool) => *tool == crate::facelist::FaceList::new(tool.seat()),
+                held => Repicking::of(self.slot).as_ref() == Some(held),
+            },
         }
     }
 
@@ -1605,6 +1631,7 @@ impl RepickTool {
         if self.holds_its_read() {
             *self = now;
         } else {
+            self.slot = now.slot;
             self.followed = now.followed;
             self.set_on = now.set_on;
         }

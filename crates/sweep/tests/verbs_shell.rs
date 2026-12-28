@@ -228,7 +228,7 @@ fn an_opened_shelled_box_is_a_closed_thin_solid_with_a_rim() {
     let (w, d, h, t) = (2.0, 3.0, 4.0, 0.25);
     let body = block(w, d, h, Tol::witness());
     let top = plane_face_at(&body, h);
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top],
@@ -276,7 +276,7 @@ fn opening_two_faces_gives_two_rims_and_one_shell() {
     let (w, d, h, t) = (2.0, 3.0, 4.0, 0.25);
     let body = block(w, d, h, Tol::witness());
     let (top, bottom) = (plane_face_at(&body, h), plane_face_at(&body, 0.0));
-    let tubey = topo::shell_open(
+    let tubey = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, bottom],
@@ -1288,7 +1288,7 @@ fn opening_the_hollow_boxs_outer_top_cups_the_outer_wall_only() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("sealed");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.clone(), tol),
         t,
         &[top],
@@ -1371,7 +1371,7 @@ fn opening_the_hollow_boxs_void_ceiling_cups_the_inner_wall_only() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("sealed");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.clone(), tol),
         t,
         &[ceiling],
@@ -1668,7 +1668,7 @@ fn the_open_face_designation_gates_refuse_typed() {
     let bottom = plane_face_at(&body, 0.0);
     let t = 0.25;
 
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, top],
@@ -1683,7 +1683,7 @@ fn the_open_face_designation_gates_refuse_typed() {
     );
 
     let all: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &all,
@@ -1704,7 +1704,7 @@ fn the_open_face_designation_gates_refuse_typed() {
         .copied()
         .filter(|f| *f != top && *f != bottom)
         .collect();
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &walls,
@@ -1871,7 +1871,7 @@ fn the_shell_cost_is_measured_not_asserted() {
             k.len()
         };
         let start = Instant::now();
-        let hollow = topo::shell_open(
+        let hollow = crate::common::shell_flat(
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             &open,
@@ -2012,7 +2012,7 @@ fn the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_
 
     // The opened arm SHELLS: its caps stay on the meridian planes, and the
     // rims there are the section's meridian circles, not spirics.
-    let open = topo::shell_open(
+    let open = crate::common::shell_flat(
         &finished("the operand", solid.clone(), Tol::witness()),
         KLEIN_WALL,
         &caps,
@@ -2086,7 +2086,7 @@ fn the_klein_elbow_opens_at_one_cap_to_its_measured_volume() {
         .find(|(fk, _)| matches!(solid.face_surface(*fk), Ok(geom::Surface::Plane { .. })))
         .map(|(k, _)| k)
         .expect("a partial revolve has a meridian end cap");
-    let open = topo::shell_open(
+    let open = crate::common::shell_flat(
         &finished("the operand", solid, Tol::witness()),
         KLEIN_WALL,
         &[cap],
@@ -2316,7 +2316,7 @@ fn a_revolved_cap_opens_to_one_annular_rim() {
     let body = vessel(r, h);
     let chart = plane_chart_at_y(&body, h);
     assert_eq!(chart.len(), 1, "a full revolve builds its cap whole");
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &chart,
@@ -2370,7 +2370,7 @@ fn an_annular_cap_opens_to_two_disjoint_rims() {
         1,
         "a full revolve builds its annular cap whole, so this cap is ONE face"
     );
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &chart,
@@ -2734,7 +2734,7 @@ fn oblique_planar_prisms_open_at_their_cap() {
     ] {
         let body = prism(corners(&pts), 0.25, tol);
         let cap = plane_face_at(&body, 0.25);
-        match topo::shell_open(
+        match crate::common::shell_flat(
             &finished("the operand", body.clone(), tol),
             t,
             &[cap],
@@ -3815,7 +3815,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
 fn the_record_reads_against_the_body_on_every_arm() {
     let tol = Tol::witness();
     for (what, source, chart, t) in audit_cases() {
-        let shelled = topo::shell_open(
+        let shelled = crate::common::shell_flat(
             &finished("the operand", source.clone(), tol),
             t,
             &chart,
@@ -3893,7 +3893,7 @@ fn the_revolved_cups_surgery_retires_the_counterpart_and_the_cavity_shell() {
     let source = vessel(r, h);
     let chart = plane_chart_at_y(&source, h);
     assert_eq!(chart.len(), 1, "a full revolve builds its cap whole");
-    let shelled = topo::shell_open(
+    let shelled = crate::common::shell_flat(
         &finished("the operand", source.clone(), tol),
         t,
         &chart,
@@ -3958,7 +3958,7 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
         ("the annular cap", annular, annular_chart, t),
         ("the holed square", seamless, seamless_chart, 0.05),
     ] {
-        let shelled = topo::shell_open(
+        let shelled = crate::common::shell_flat(
             &finished("the operand", source.clone(), tol),
             t,
             &chart,
@@ -3997,7 +3997,7 @@ fn the_record_is_a_function_of_the_construction() {
     let tol = Tol::witness();
     for (what, source, chart, t) in audit_cases() {
         let build = || {
-            topo::shell_open(
+            crate::common::shell_flat(
                 &finished("the operand", source.clone(), tol),
                 t,
                 &chart,

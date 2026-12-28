@@ -151,7 +151,7 @@ fn an_empty_open_list_is_the_sealed_hollow() {
     let blank = blank_of(&d.doc);
     let (doc, sealed) = fixture::insert(
         d.doc.clone(),
-        Node::shell(blank, fixture::len(cup::T), Vec::new()),
+        Node::shell(blank, fixture::len(cup::T), None),
     );
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -416,7 +416,7 @@ fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
 /// a second `Inner` row for the same face.
 #[test]
 fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
-    let (doc, sealed) = cup_with(|blank| Node::shell(blank, fixture::len(cup::T), vec![]));
+    let (doc, sealed) = cup_with(|blank| Node::shell(blank, fixture::len(cup::T), None));
     let blank = blank_of(&doc);
     let ceiling = shelled(
         sealed,
@@ -425,7 +425,11 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
     );
     let (doc, opened) = fixture::insert(
         doc,
-        Node::shell(sealed, fixture::len(cup::T / 4.0), vec![ceiling.clone()]),
+        Node::shell(
+            sealed,
+            fixture::len(cup::T / 4.0),
+            crate::fixture::flat(vec![ceiling.clone()]),
+        ),
     );
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -482,7 +486,13 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     // (a) a name the target never minted — Vanished through N5.
     let piece = fixture::no_piece_of(&cup::document().doc);
     let ghost = |blank| fixture::fname(blank, RoleSeg::Lateral(piece.clone().into()));
-    let (doc, n) = cup_with(|blank| Node::shell(blank, fixture::len(cup::T), vec![ghost(blank)]));
+    let (doc, n) = cup_with(|blank| {
+        Node::shell(
+            blank,
+            fixture::len(cup::T),
+            crate::fixture::flat(vec![ghost(blank)]),
+        )
+    });
     let e = refusal(&doc, n);
     let blank = test_utils::refusal::tag(blank_of(&doc).0.digest());
     let step = fixture::step_of(&piece);
@@ -503,7 +513,14 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     let d = cup::document();
     let blank = blank_of(&d.doc);
     let open = fixture::prism_edges(&d.doc, blank, 4)[0].clone();
-    let err = fixture::insert_refused(&d.doc, Node::shell(blank, fixture::len(cup::T), vec![open]));
+    let err = fixture::insert_refused(
+        &d.doc,
+        Node::shell(
+            blank,
+            fixture::len(cup::T),
+            crate::fixture::flat(vec![open]),
+        ),
+    );
     assert!(
         matches!(
             &err,
@@ -520,8 +537,13 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     // (c) a non-positive thickness: the kernel's gate, carried WITH its
     // number — at f64 the fold is the identity, so the value comes
     // back bit for bit.
-    let (doc, n) =
-        cup_with(|blank| Node::shell(blank, fixture::len(-0.125), vec![cup::top(blank)]));
+    let (doc, n) = cup_with(|blank| {
+        Node::shell(
+            blank,
+            fixture::len(-0.125),
+            crate::fixture::flat(vec![cup::top(blank)]),
+        )
+    });
     let e = refusal(&doc, n);
     match &e {
         NodeErrorKind::Shell(inner) => match **inner {
@@ -572,7 +594,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
         Node::shell(
             editor_core::Operand::output(drum, 0),
             fixture::len(0.1),
-            vec![wall],
+            crate::fixture::flat(vec![wall]),
         ),
     );
     let e = refusal(&doc, shell);
@@ -601,13 +623,13 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
     let node: AuthoredNode = Node::shell(
         RecipeNodeId::new(0, 1),
         fixture::len(0.1),
-        vec![b.clone(), a.clone(), b.clone(), a.clone()],
+        crate::fixture::flat(vec![b.clone(), a.clone(), b.clone(), a.clone()]),
     );
     let Node::Shell { open, .. } = &node else {
         panic!("the door builds a shell");
     };
     assert_eq!(
-        fixture::authored_names(open),
+        fixture::authored_names(&open.opening().expect("an opened shell").faces),
         vec![b.clone(), a.clone()],
         "order kept, first occurrence kept"
     );
@@ -761,11 +783,7 @@ fn a_sealed_shell_over_a_revolved_ball_is_the_difference_of_two_balls() {
     let t = 0.01;
     let (doc, sealed) = fixture::insert(
         d.doc,
-        Node::shell(
-            editor_core::Operand::output(ball, 0),
-            fixture::len(t),
-            Vec::new(),
-        ),
+        Node::shell(editor_core::Operand::output(ball, 0), fixture::len(t), None),
     );
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -832,7 +850,7 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     let shell = r.insert(Node::shell(
         editor_core::Operand::output(tube, 0),
         fixture::len(0.0625),
-        vec![wall.clone()],
+        crate::fixture::flat(vec![wall.clone()]),
     ));
     let ev = eval::<f64>(&r.doc);
     let bad = failures(&ev);
@@ -917,7 +935,11 @@ fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, Re
         slide: editor_core::straight(),
     });
     let open = fixture::fname(prism, fixture::wall(&r.doc, prism, side));
-    let shell = r.insert(Node::shell(prism, fixture::len(0.125), vec![open.clone()]));
+    let shell = r.insert(Node::shell(
+        prism,
+        fixture::len(0.125),
+        crate::fixture::flat(vec![open.clone()]),
+    ));
     (r.doc, open, shell)
 }
 
@@ -1084,7 +1106,7 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
         ("a pocket broken out", -1.0, [1, 0, 1, 2]),
     ] {
         let mut r = corpus::Recorder::new();
-        let mut prism = |r: &mut corpus::Recorder, node, high| {
+        let prism = |r: &mut corpus::Recorder, node, high| {
             let profile = r.insert(node);
             r.insert(Node::Extrude {
                 profile: profile.into(),
@@ -1094,7 +1116,8 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
         };
         let block = prism(&mut r, rect((0.0, 6.0), (0.0, 4.0)), 3.0);
         let tool = prism(&mut r, rect((2.0, 4.0), (from, 3.0)), 1.5);
-        let down = editor_core::Frame::translation([0.0, 0.0, -0.5]);
+        let down = geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, -0.5))
+            .expect("a finite shift");
         let tool = r.against(block, tool, &down);
         let cut = r.insert(Node::Subtract {
             from: block.into(),
@@ -1116,7 +1139,11 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
         };
         let operand = ev.table_at(cut).unwrap().clone();
         let floor = operand.name_of(&floor).unwrap().clone();
-        let shell = r.insert(Node::shell(cut, fixture::len(0.125), vec![floor.clone()]));
+        let shell = r.insert(Node::shell(
+            cut,
+            fixture::len(0.125),
+            crate::fixture::flat(vec![floor.clone()]),
+        ));
         let ev = eval::<f64>(&r.doc);
         let bad = failures(&ev);
         assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));

@@ -1679,7 +1679,7 @@ fn reshaped_component(
             Node::shell(
                 e2,
                 len(0.01),
-                vec![fixture::fname(e2, RoleSeg::Lateral(dropped.into()))],
+                crate::fixture::flat(vec![fixture::fname(e2, RoleSeg::Lateral(dropped.into()))]),
             ),
         );
         (doc, Some(id))
@@ -1789,9 +1789,11 @@ fn a_name_on_a_dropped_step_refuses_a_split_and_an_inline() {
     let doc = labelled(doc, e2, "walled block");
     let shell = shell.expect("the stranded shell");
     let dropped = match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => {
-            doc.selection(*open).expect("a face selection").names[0].clone()
-        }
+        Some(Node::Shell { open, .. }) => doc
+            .selection(open.opening().expect("an opened shell").faces)
+            .expect("a face selection")
+            .names[0]
+            .clone(),
         other => panic!("a shell, got {other:?}"),
     };
     let dropped_step = match dropped.path.as_slice() {
@@ -2396,7 +2398,10 @@ fn lofted_component(
             _ => false,
         })
         .expect("a wall over the last two sections");
-    let (doc, shell) = insert(doc, Node::shell(loft, len(0.01), vec![wall.clone()]));
+    let (doc, shell) = insert(
+        doc,
+        Node::shell(loft, len(0.01), crate::fixture::flat(vec![wall.clone()])),
+    );
     let doc = if drop_last {
         step(
             doc,
@@ -2421,7 +2426,7 @@ fn lofted_component(
 fn opened(doc: &ProfileDoc, shell: RecipeNodeId) -> Vec<StableName> {
     match doc.node(shell) {
         Some(Node::Shell { open, .. }) => doc
-            .selection(*open)
+            .selection(open.opening().expect("an opened shell").faces)
             .expect("a face selection")
             .names
             .clone(),

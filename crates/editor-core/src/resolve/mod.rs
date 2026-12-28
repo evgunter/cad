@@ -2976,6 +2976,11 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
                 names.extend(face.selected_names().into_iter().map(sited));
             }
         }
+        DocEdit::SetShellOpen { open, .. } => {
+            if let Some(opening) = open.opening() {
+                names.extend(opening.faces.selected_names().into_iter().map(sited));
+            }
+        }
         DocEdit::Rebind { body, to, .. } => {
             names.push((body.map_or(nowhere, |body| doc.read_in(body)), to));
         }

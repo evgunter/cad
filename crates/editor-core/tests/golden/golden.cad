@@ -1050,7 +1050,12 @@ id: 7ddec231df0049f879136a2f7624647d
       "144:dc44afde05a9d878": {
         "Shell": {
           "thickness": "143:7019b7dca3f7f9de",
-          "open": "142:0b17ccd9f4ee8b2d"
+          "open": {
+            "Faces": {
+              "faces": "142:0b17ccd9f4ee8b2d",
+              "mode": "flat"
+            }
+          }
         }
       },
       "153:61dff2a1b62cfafe": {

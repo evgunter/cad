@@ -112,7 +112,7 @@ fn again_and_again(kind: &str) {
         },
         _ => SessionOp::AddShell {
             target: pattern,
-            open: selection,
+            open: crate::common::flat(selection),
             thickness: size,
         },
     };

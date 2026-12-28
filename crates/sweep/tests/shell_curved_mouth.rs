@@ -35,7 +35,7 @@ fn open(
     t: f64,
 ) -> Result<topo::Shelled<f64>, ShellError<f64>> {
     let tol = Tol::witness();
-    topo::shell_open(
+    crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         faces,

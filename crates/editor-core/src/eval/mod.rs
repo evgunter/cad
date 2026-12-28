@@ -9773,6 +9773,13 @@ mod tag {
         slide {
             STATED = 1,
         }
+        /// The mode of a shell's opening ([`topo::OpeningMode`]), written
+        /// only by an opened one.
+        opening_mode {
+            FLAT = 1,
+            SQUARE = 2,
+            MITRED = 3,
+        }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
         /// each index and value; a family's is `FAMILY`, then each
@@ -10515,6 +10522,9 @@ where
                 crate::verbs::blend::CHAMFER_SLOTS,
             );
         }
+        // A closed shell feeds no name, and an opened one its names, at
+        // least one, and then its mode.
+        //
         // The open list feeds IN ORDER, because the order is meaning:
         // the first designated face of a chart carries the rim, so two
         // shells naming the same faces in different orders mint
@@ -10530,9 +10540,17 @@ where
                 &mut h,
                 node,
                 defs,
-                selected(selections, *open),
+                open.opening()
+                    .map_or(&[], |opening| selected(selections, opening.faces)),
                 crate::verbs::shell::SHELL_SLOTS,
             );
+            if let Some(opening) = open.opening() {
+                h.write_tag(match opening.mode {
+                    topo::OpeningMode::Flat => tag::opening_mode::FLAT,
+                    topo::OpeningMode::Square => tag::opening_mode::SQUARE,
+                    topo::OpeningMode::Mitred => tag::opening_mode::MITRED,
+                });
+            }
         }
         // The walls, as the shell's open faces; the plane and the pull
         // are pose reads, fed as a split's tool is.

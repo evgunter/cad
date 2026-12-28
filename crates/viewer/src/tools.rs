@@ -59,6 +59,7 @@ use crate::pickindex::{PickIndex, PickKinds};
 use crate::placement::{PlacementEditor, PlacementEvent};
 use crate::seats::SeatEvent;
 use crate::session::{PlaceTarget, Selection, SessionOp};
+use crate::shelltool::ShellTool;
 use crate::vocab::vocabulary;
 
 vocabulary! {
@@ -373,6 +374,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::ProductIntoWorld
@@ -701,7 +703,7 @@ pub enum OpenTool {
     /// The sweep tool.
     Sweep(SweepTool),
     /// The shell tool, open.
-    Shell(FaceList),
+    Shell(ShellTool),
     /// The draft tool.
     Draft(DraftTool),
     /// The re-pick tool, opened on one slot of a live node.
@@ -818,7 +820,7 @@ impl OpenTool {
                 })
                 .into_iter()
                 .collect(),
-            Self::Shell(tool) => tool
+            Self::Shell(ShellTool { faces: tool, .. }) => tool
                 .spoken_target()
                 .map(|target| {
                     let body = body(target);
@@ -888,7 +890,7 @@ impl OpenTool {
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
             ToolKind::Loft => Self::Loft(LoftTool::default()),
             ToolKind::Sweep => Self::Sweep(SweepTool::default()),
-            ToolKind::Shell => Self::Shell(FaceList::new(crate::seats::Seat::ShelledBody)),
+            ToolKind::Shell => Self::Shell(ShellTool::new()),
             ToolKind::Draft => Self::Draft(DraftTool::default()),
             ToolKind::ProfileOnFace => Self::ProfileOnFace(OnFaceTool::default()),
             ToolKind::Repick | ToolKind::RevolveAxis => return None,
@@ -1004,7 +1006,7 @@ impl OpenTool {
         };
         match self {
             Self::Blend(tool) => edges(tool),
-            Self::Shell(tool) => faces(tool),
+            Self::Shell(tool) => faces(&tool.faces),
             Self::Draft(tool) => {
                 let mut held = faces(tool.walls());
                 held.extend(tool.neutral_face().cloned().map(Selection::Face));
@@ -1300,7 +1302,7 @@ impl Tools {
             Some(OpenTool::Boolean(tool)) => tool.clear(),
             Some(OpenTool::Loft(tool)) => tool.clear(),
             Some(OpenTool::Blend(tool)) => tool.clear(),
-            Some(OpenTool::Shell(tool)) => tool.clear(),
+            Some(OpenTool::Shell(tool)) => tool.faces.clear(),
             Some(OpenTool::Draft(tool)) => tool.clear(),
             Some(OpenTool::Repick(tool)) => {
                 if !tool.clear() {
@@ -1802,6 +1804,7 @@ impl Tools {
     /// tool's walls, or the re-pick tool's at a slot that reads a list.
     pub fn faces(&self) -> Option<&FaceList> {
         self.shell()
+            .map(|tool| &tool.faces)
             .or_else(|| self.draft().map(DraftTool::walls))
             .or_else(|| self.repick().and_then(RepickTool::faces))
     }
@@ -1819,8 +1822,16 @@ impl Tools {
 
     /// The open shell tool, by reference (the read-door rule on
     /// [`Tools`]: it holds a list).
-    pub fn shell(&self) -> Option<&FaceList> {
+    pub fn shell(&self) -> Option<&ShellTool> {
         match &self.open {
+            Some(OpenTool::Shell(tool)) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The open shell tool, for the panel's choice of how its walls end.
+    pub(crate) fn shell_mut(&mut self) -> Option<&mut ShellTool> {
+        match &mut self.open {
             Some(OpenTool::Shell(tool)) => Some(tool),
             _ => None,
         }
@@ -2315,7 +2326,7 @@ impl Tools {
             }
             // A face opens; a graph pick is the body alone, for the
             // sealed hollow.
-            Some(OpenTool::Shell(tool)) => match selection {
+            Some(OpenTool::Shell(ShellTool { faces: tool, .. })) => match selection {
                 Selection::Face(face) => {
                     notices.extend(tool.pick(doc, face).map(ToolNotice::Shell));
                 }
@@ -2381,7 +2392,7 @@ impl Tools {
             Some(OpenTool::Assertion(tool)) => tool.respeak(doc),
             Some(OpenTool::Loft(tool)) => tool.respeak(doc),
             Some(OpenTool::Sweep(tool)) => tool.respeak(doc),
-            Some(OpenTool::Shell(tool)) => tool.respeak(doc),
+            Some(OpenTool::Shell(tool)) => tool.faces.respeak(doc),
             Some(OpenTool::Draft(tool)) => tool.respeak(doc),
             Some(OpenTool::Repick(tool)) => tool.respeak(doc),
             Some(OpenTool::RevolveAxis(tool)) => tool.respeak(doc),
@@ -2401,7 +2412,7 @@ impl Tools {
             Some(OpenTool::Mirror(tool)) => tool.held(),
             Some(OpenTool::Split(tool)) => tool.held(),
             Some(OpenTool::Assertion(tool)) => tool.held(),
-            Some(OpenTool::Shell(tool)) => tool.held(),
+            Some(OpenTool::Shell(tool)) => tool.faces.held(),
             Some(OpenTool::Draft(tool)) => tool.held(),
             Some(OpenTool::Repick(tool)) => tool.held(),
             Some(OpenTool::ProfileOnFace(tool)) => tool.held(),
@@ -2726,6 +2737,7 @@ impl Tools {
             }
             OpenTool::Shell(tool) => {
                 return tool
+                    .faces
                     .reconcile(doc, landed)
                     .into_iter()
                     .map(ToolNotice::Shell)

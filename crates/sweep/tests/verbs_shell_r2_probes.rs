@@ -158,7 +158,7 @@ fn r2_partial_revolve_axis_touching_cap() {
         };
         let chart = plane_chart_at_y(&body, h);
         println!("theta={theta}: cap chart has {} face(s)", chart.len());
-        let opened = topo::shell_open(
+        let opened = crate::common::shell_flat(
             &finished("the operand", body.clone(), tol),
             t,
             &chart,
@@ -219,7 +219,7 @@ fn r2_partial_revolve_annular_cap() {
     );
     let chart = plane_chart_at_y(&body, h);
     println!("partial annular: cap chart has {} face(s)", chart.len());
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &chart,
@@ -258,7 +258,7 @@ fn r2_axis_at_one_end_only() {
         if chart.is_empty() {
             continue;
         }
-        let opened = topo::shell_open(
+        let opened = crate::common::shell_flat(
             &finished("the operand", body.clone(), tol),
             t,
             &chart,
@@ -298,7 +298,7 @@ fn r2_stepped_meridian_vase_mints_one_annular_rim() {
     );
     let chart = plane_chart_at_y(&body, h);
     println!("vase: mouth chart has {} face(s)", chart.len());
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &chart,
@@ -360,7 +360,7 @@ fn r2_my_own_annulus_splits_into_two_rims() {
         1,
         "a full revolve builds its annular cap whole"
     );
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &chart,
@@ -416,7 +416,7 @@ fn r2_two_holed_designation_opens() {
     .expect("a twice-holed rectangle extrudes");
     let top = plane_chart_at_z(&body, 0.6);
     println!("two-holed: top chart {} face(s)", top.len());
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         0.05,
         &top,
@@ -447,7 +447,7 @@ fn r2_one_holed_extrusion_opens() {
     let body =
         extruded(vec![outer, circle_loop(0.5, 0.5, 0.2)], 0.6).expect("a holed rectangle extrudes");
     let top = plane_chart_at_z(&body, 0.6);
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         0.05,
         &top,
@@ -676,7 +676,7 @@ fn r2_box_control_fingerprint() {
         v
     };
     for (name, body, chart) in cases {
-        let cup = topo::shell_open(
+        let cup = crate::common::shell_flat(
             &finished("the operand", body.clone(), tol),
             0.05,
             &chart,

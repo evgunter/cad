@@ -336,7 +336,7 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
     let (_, void) = outer_and_void(&hv);
     let ceiling = cap(&hv, void, y, 2.0 - t1);
 
-    let alone = topo::shell_open(
+    let alone = crate::common::shell_flat(
         &finished("the operand", hv.clone(), tol()),
         t,
         &ceiling,
@@ -386,7 +386,7 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("sealed");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", pair.clone(), tol()),
         t,
         &ceiling,
@@ -444,10 +444,9 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
 #[test]
 fn r2_no_solid_is_only_the_empty_operand() {
     let empty: Body<f64> = Body::new();
-    let e = topo::shell_open(
+    let e = topo::shell(
         &finished("the operand", empty.clone(), tol()),
         0.05,
-        &[],
         tol(),
         geom_core::WorkAllowance::ONE,
     )
@@ -655,7 +654,7 @@ fn r2_e2e_consumer_seat() {
         "[r2] e2e 2: the inner ceiling {inner_ceiling:?} sits in thin solid {owner:?} of {:?}",
         second.body.solids().map(|(k, _)| k).collect::<Vec<_>>()
     );
-    let third = topo::shell_open(
+    let third = crate::common::shell_flat(
         &finished("the operand", second.body.clone(), tol()),
         0.01,
         &[inner_ceiling],
@@ -680,7 +679,7 @@ fn r2_e2e_consumer_seat() {
     // The OTHER way to say "inner wall": the dilated twin of that
     // ceiling — the OUTER face of the innermost thin solid.
     let outer_of_innermost = twin_of(&second.naming, inner_ceiling);
-    let alt = topo::shell_open(
+    let alt = crate::common::shell_flat(
         &finished("the operand", second.body.clone(), tol()),
         0.01,
         &[outer_of_innermost],
@@ -710,7 +709,7 @@ fn r2_e2e_consumer_seat() {
         .map(|k| twin_of(&hollowed.naming, k))
         .collect();
     assert_eq!(b_inner_ceiling.len(), 1, "the cap's chart is one face");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollowed.body.clone(), tol()),
         0.02,
         &b_inner_ceiling,
@@ -1101,7 +1100,7 @@ fn r2_open_on_a_chart_two_solids_share_opens_only_the_named_solids() {
         (vec![top, bottom], 2.0 * open),
         (vec![bottom, top], 2.0 * open),
     ] {
-        let s = topo::shell_open(
+        let s = crate::common::shell_flat(
             &finished("the operand", pair.clone(), tol()),
             t,
             &faces,
@@ -1134,7 +1133,7 @@ fn r2_open_on_a_chart_two_solids_share_opens_only_the_named_solids() {
         ([&b[..], &a[..]].concat(), 2.0 * open),
         ([&a[..], &b_bottom[..]].concat(), 2.0 * open),
     ] {
-        let s = topo::shell_open(
+        let s = crate::common::shell_flat(
             &finished("the operand", slab.clone(), tol()),
             t,
             &faces,
@@ -1237,7 +1236,7 @@ fn r2_three_solids_on_one_sphere_chart_open_additively() {
     assert_eq!(topo::validate_geometric(&closed.body, tol), Ok(()));
     let closed = volume(&closed.body);
     let delta = |faces: &[FaceKey]| -> f64 {
-        let s = topo::shell_open(&body, t, faces, tol, geom_core::WorkAllowance::ONE)
+        let s = crate::common::shell_flat(&body, t, faces, tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| {
                 panic!(
                     "opened at {faces:?}: {e_at}",

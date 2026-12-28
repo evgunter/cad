@@ -1677,7 +1677,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
             &[SessionOp::Select(Selection::Face(face))],
         )
     };
-    let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces();
+    let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces.faces();
     let (end, start) = (cap(block, CapEnd::End), cap(block, CapEnd::Start));
     assert!(
         end.name < start.name,
@@ -1734,7 +1734,9 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
     let Some(Node::Shell { open, .. }) = doc.node(made) else {
         panic!("a shell: {:?}", doc.node(made))
     };
-    let stored = doc.selection(*open).expect("the shell reads a selection");
+    let stored = doc
+        .selection(open.opening().expect("an opened shell").faces)
+        .expect("the shell reads a selection");
     assert_eq!(
         stored.names,
         [start.name, end.name],
@@ -1796,7 +1798,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
         other => panic!("one FacesLost: {other:?}"),
     }
     assert_eq!(
-        tools.shell().expect("the shell tool is open").faces(),
+        tools.shell().expect("the shell tool is open").faces.faces(),
         [start.name.clone(), end.name.clone()],
         "the survivors in pick order"
     );
@@ -1814,7 +1816,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
         "a graph pick with faces held is refused, typed: {notices:?}"
     );
     assert_eq!(
-        tools.shell().expect("the shell tool is open").faces(),
+        tools.shell().expect("the shell tool is open").faces.faces(),
         [start.name, end.name],
         "and the faces stand"
     );
@@ -1858,14 +1860,18 @@ fn a_tree_pick_shells_the_body_sealed() {
     let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("the body is held");
     assert_eq!(
-        tools.shell().expect("the shell tool is open").target(),
+        tools
+            .shell()
+            .expect("the shell tool is open")
+            .faces
+            .target(),
         Some(viewer::facelist::FacesOn::Whole(block)),
         "a graph pick holds the node whole, not a body of it"
     );
     let SessionOp::AddShell { target, open, .. } = &op else {
         panic!("the shell op: {op:?}")
     };
-    assert_eq!((*target, open.len()), (block, 0), "the body, no face");
+    assert_eq!((*target, open), (block, &None), "the body, no face");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let made = outcome.made.expect("the shell");
@@ -1909,7 +1915,7 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
         ),
         "the body and its one face dropped, said: {notices:?}"
     );
-    let shell = tools.shell().expect("the shell tool is open");
+    let shell = &tools.shell().expect("the shell tool is open").faces;
     assert_eq!(shell.target(), None);
     assert!(shell.faces().is_empty());
 }

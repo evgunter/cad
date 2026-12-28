@@ -165,10 +165,7 @@ fn wired() -> (
         &mut rows,
         "a body operand over a plane (Shell)",
         Owes::EditDoor(VarKind::Plane, SlotKind::Is(VarKind::Body)),
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(plane.clone(), vec![]),
-        },
+        Node::shell(plane.clone(), len(0.1), None),
         body,
     );
     doc = add(

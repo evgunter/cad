@@ -729,7 +729,7 @@ fn r1h_widened_bit_identity_dump() {
         ),
         (
             "box_cup",
-            topo::shell_open(
+            crate::common::shell_flat(
                 &finished("the operand", body.clone(), tol),
                 t,
                 &[top],
@@ -741,7 +741,7 @@ fn r1h_widened_bit_identity_dump() {
         ),
         (
             "box_tube",
-            topo::shell_open(
+            crate::common::shell_flat(
                 &finished("the operand", body.clone(), tol),
                 t,
                 &[top, bottom],

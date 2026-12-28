@@ -3197,6 +3197,93 @@ fn loops_on_face(
         .collect()
 }
 
+/// How a shell's walls end beside a face it opens. Every opening states
+/// one, and only `Flat` is built today: the others refuse at `evaluate`.
+#[pyclass(eq, eq_int, frozen, hash, module = "pncad", from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum OpeningMode {
+    /// Each rim lies in the opened face.
+    Flat,
+    /// Straight in from the edge, square to the wall.
+    Square,
+    /// Where the wall meets the opened face moved in as well.
+    Mitred,
+}
+
+impl OpeningMode {
+    const fn to_kernel(self) -> pncad::topo::OpeningMode {
+        match self {
+            Self::Flat => pncad::topo::OpeningMode::Flat,
+            Self::Square => pncad::topo::OpeningMode::Square,
+            Self::Mitred => pncad::topo::OpeningMode::Mitred,
+        }
+    }
+
+    /// Over the kernel's enum with no wildcard, so a mode added there
+    /// breaks this build.
+    const fn of_kernel(mode: pncad::topo::OpeningMode) -> Self {
+        match mode {
+            pncad::topo::OpeningMode::Flat => Self::Flat,
+            pncad::topo::OpeningMode::Square => Self::Square,
+            pncad::topo::OpeningMode::Mitred => Self::Mitred,
+        }
+    }
+}
+
+/// The faces a shell opens, by name, and how its walls end beside them:
+/// what `Node.shell` takes. A closed shell takes `None`.
+#[pyclass(eq, frozen, module = "pncad")]
+#[derive(Clone, PartialEq)]
+pub(crate) struct Opening {
+    inner: pncad::topo::Opening<pncad::topo::OpenFaces<d::StableName>>,
+}
+
+#[pymethods]
+impl Opening {
+    /// `faces` as text, in designation order, opened in `mode`. Raises
+    /// `ValueError` for no faces: a closed shell has no opening.
+    #[new]
+    fn new(faces: Vec<String>, mode: OpeningMode) -> PyResult<Self> {
+        let faces = faces
+            .iter()
+            .map(|text| name_from_text(text))
+            .collect::<PyResult<Vec<_>>>()?;
+        pncad::topo::Opening::of_list(faces, mode.to_kernel())
+            .map(|inner| Self { inner })
+            .ok_or_else(|| {
+                pyo3::exceptions::PyValueError::new_err(
+                    "an opening opens at least one face: a closed shell takes None",
+                )
+            })
+    }
+
+    /// The faces' names, in designation order.
+    #[getter]
+    fn faces(&self, py: Python<'_>) -> PyResult<Vec<String>> {
+        (self.inner.faces.iter())
+            .map(|name| name_text(py, name))
+            .collect()
+    }
+
+    /// How the walls end beside the faces.
+    #[getter]
+    const fn mode(&self) -> OpeningMode {
+        OpeningMode::of_kernel(self.inner.mode)
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "Opening({:?}, OpeningMode.{})",
+            self.faces(py)?,
+            match self.mode() {
+                OpeningMode::Flat => "Flat",
+                OpeningMode::Square => "Square",
+                OpeningMode::Mitred => "Mitred",
+            }
+        ))
+    }
+}
+
 /// A recipe node, before it is inserted into a document.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
@@ -3685,9 +3772,14 @@ impl Node {
     /// carry the rim's identity. A curved chart that wraps round its
     /// axis — a dome's cap — keeps every face as a branch of a seamed
     /// band, each named for its own designation. A repeated name keeps its first
-    /// occurrence. An EMPTY
-    /// list is the SEALED hollow — every face offset inward, a cavity
-    /// and no rim — which is legal and not a refusal.
+    /// occurrence.
+    ///
+    /// `open` is an [`Opening`]: the faces, at least one, and the
+    /// [`OpeningMode`] their walls end in beside them, which no caller may
+    /// leave out. `None` is the SEALED hollow — every face offset inward, a
+    /// cavity and no rim — which has no mode. A mode that is not built yet
+    /// refuses at `evaluate` (`shell`, inner `mode_not_built`).
+    /// `DocEdit.set_shell_open` changes the mode of a live shell.
     ///
     /// Every face of one solid on a chart must be named together:
     /// naming only some of the faces one solid has on one chart refuses
@@ -3713,13 +3805,10 @@ impl Node {
         py: Python<'_>,
         target: BodyArg,
         thickness: super::expr::SlotArg,
-        open: Vec<String>,
+        open: Option<PyRef<'_, Opening>>,
     ) -> PyResult<Self> {
         let thickness = slot_expr(py, d::SlotId::ShellThickness, &thickness)?;
-        let open = open
-            .iter()
-            .map(|text| name_from_text(text))
-            .collect::<PyResult<Vec<_>>>()?;
+        let open = open.map(|open| open.inner.clone());
         Ok(Self {
             inner: d::Node::shell(target.read(), thickness, open),
         })
@@ -5169,6 +5258,25 @@ impl DocEdit {
         })
     }
 
+    /// **Write what a live shell opens, whole**: the body hollowed and the
+    /// [`Opening`], or `None` for a closed shell, as `Node.shell` takes
+    /// them. The edit that changes how the walls end beside the open faces
+    /// (`Opening.mode`), and the one that opens a closed shell or closes an
+    /// opened one. The thickness is kept.
+    ///
+    /// Every check `Doc.insert` makes of a shell is remade of the rewritten
+    /// one. A node that is no shell refuses `set_shell_open_on_non_shell`.
+    #[staticmethod]
+    fn set_shell_open(node: &NodeId, target: BodyArg, open: Option<PyRef<'_, Opening>>) -> Self {
+        Self {
+            inner: d::DocEdit::SetShellOpen {
+                node: node.0,
+                open: d::ShellOpen::authored(target.read(), open.map(|open| open.inner.clone())),
+                fresh: Vec::new(),
+            },
+        }
+    }
+
     /// **Write a `Node.loft`'s sections whole, each with its
     /// station**: `first`'s profile, then each later section as
     /// `(profile, station)`, `Node.loft`'s own shape. The edit that
@@ -6056,6 +6164,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DEFINITION_NODE_BOUND", d::DEFINITION_NODE_BOUND)?;
     m.add_class::<FreeValue>()?;
     m.add_class::<Node>()?;
+    m.add_class::<OpeningMode>()?;
+    m.add_class::<Opening>()?;
     m.add_class::<Recognised>()?;
     m.add_class::<TubeWindow>()?;
     m.add_class::<ScrewStance>()?;

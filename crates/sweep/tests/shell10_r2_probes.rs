@@ -177,7 +177,7 @@ fn r2_e2e_box_beside_vessel_opened_on_the_vessels_void_ceiling() {
         .expect("the vessel top's void twin");
     let chart = chart_of(&hollow.body, ceiling);
     let started = Instant::now();
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.body.clone(), tol()),
         t2,
         &chart,
@@ -251,7 +251,7 @@ fn r2_e2e_four_solids_hollowed_once_then_one_opened() {
     // The second box's outer lid: the only plane at z = 2 in the body.
     let lid = z_chart(&hollow.body, 2.0);
     let started = Instant::now();
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.body.clone(), tol()),
         t2,
         &lid,
@@ -454,7 +454,7 @@ fn r2_subset_pass_leaves_a_retired_half_edges_row_and_the_whole_pass_drops_it() 
     let ves = vessel(1.0, 2.0);
     let shell = ves.shells().next().unwrap().0;
     let top = cap(&ves, shell, Vec3::new(0.0, 1.0, 0.0), 2.0);
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", ves.clone(), tol()),
         0.2,
         &top,

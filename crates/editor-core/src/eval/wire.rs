@@ -765,15 +765,31 @@ where
             )
         }
         Node::Shell { open, .. } => {
-            let results = &seat_view(O::Open)?;
-            wire_shell(
-                id,
-                &select(doc, results, O::Open, *open, env.lane.params)?,
-                (doc, results),
-                vals,
-                tol,
-                env.allowance,
-            )
+            let allowance = env.allowance;
+            match open {
+                crate::ShellOpen::Closed { target } => {
+                    let each = project_each(&[(O::Target, target.read)])?;
+                    let of = (target.read, at(O::Target, target.read)?);
+                    wire_shell(id, of, None, (doc, &each[0].0), vals, tol, allowance)
+                }
+                // A mode that is not built refuses before anything of the
+                // body is read, as at the kernel's own door.
+                &crate::ShellOpen::Faces(topo::Opening { mode, .. }) if !mode.is_built() => Err(
+                    NodeErrorKind::Shell(Box::new(topo::ShellError::ModeNotBuilt { mode })),
+                ),
+                &crate::ShellOpen::Faces(topo::Opening { faces, mode }) => {
+                    let results = &seat_view(O::Open)?;
+                    let open = select(doc, results, O::Open, faces, env.lane.params)?;
+                    let faces = open.ents.iter().map(|&(_, face)| face).collect();
+                    // Designation order: the first designated face of a
+                    // chart carries its rim.
+                    let opening = topo::Opening::of_list(faces, mode).unwrap_or_else(|| {
+                        unreachable!("the doors admit no `Faces` selection of no names")
+                    });
+                    let of = (open.read, open.at);
+                    wire_shell(id, of, Some(opening), (doc, results), vals, tol, allowance)
+                }
+            }
         }
         Node::Draft {
             walls,
@@ -3330,16 +3346,16 @@ fn grouped_past<T: topo::AtRestPolicy + Decide>(
     super::framed::groups_past(&read.descent, &decided).map(Arc::new)
 }
 
-/// **The shell's lowering**: read the open faces in designation order,
-/// build the kernel verb, run it through the seat's shell door, emit
-/// names from the birth record under THIS node's id. The thickness slot
-/// is the one its join names ([`crate::verbs::shell::SHELL_SLOTS`]).
+/// **The shell's lowering**: build the kernel verb over the body `target`
+/// reads and `open`, the resolved faces and their mode or `None` for the
+/// sealed hollow; run it through the seat's shell door; emit names from
+/// the birth record under THIS node's id. The thickness slot is the one its
+/// join names ([`crate::verbs::shell::SHELL_SLOTS`]).
 ///
 /// # Refusals
 ///
-/// The open faces are resolved before this runs ([`select`]). An EMPTY
-/// selection is the sealed hollow, not a refusal. Failure of the op itself is
-/// [`NodeErrorKind::Shell`]; the input body is never passed through. A
+/// The open faces are resolved before this runs ([`select`]). Failure of
+/// the op itself is [`NodeErrorKind::Shell`]; the input body is never passed through. A
 /// scalar that cannot form the door's call at all — a dual — refuses
 /// [`NodeErrorKind::ShellLaneUnsupported`]. The operand is taken through
 /// the one taker door ([`super::Held::finished`]): a finished body as it
@@ -3355,13 +3371,13 @@ fn grouped_past<T: topo::AtRestPolicy + Decide>(
 // bound of its own
 fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    open: &Selected<topo::FaceKey>,
+    (target_read, target): (crate::VarId, RecipeNodeId),
+    open: Option<topo::Opening>,
     (doc, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
     allowance: geom_core::WorkAllowance,
 ) -> OpResult<T> {
-    let (target_read, target) = (open.read, open.at);
     // It computes in its operand's frame.
     let operand = read_body(results, target)?;
     let body = operand
@@ -3371,13 +3387,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let thickness = slot_scalar(vals, crate::verbs::shell::SHELL_SLOTS.size_slot);
     let target_value = value_as(results, target, super::family::BODY)?;
     let target_table = read_table(target_value);
-    // Designation order: the first designated face of a chart carries
-    // its rim.
-    let faces: Vec<topo::FaceKey> = open.ents.iter().map(|&(_, face)| face).collect();
-    let built = verbs::Shell {
-        thickness,
-        open: faces,
-    };
+    let built = verbs::Shell { thickness, open };
     // A scalar that may not certify has no shell door and refuses here
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()

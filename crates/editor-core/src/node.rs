@@ -2466,28 +2466,30 @@ pub enum Node<P, S: Slot = crate::VarId> {
         selection: S::Read,
     },
     /// **Hollow a body into a thin solid** of wall `thickness`, with the
-    /// faces `open` selects re-authored as annular rims.
+    /// faces `open` holds, if any, re-authored as annular rims.
     ///
-    /// The op is the verb seat's `verbs::Shell` over `topo::shell_open`:
+    /// The op is the verb seat's `verbs::Shell` over `topo::shell` and
+    /// `topo::shell_open`:
     /// every boundary face is replaced by its inward offset and the
     /// offset boundary inserted as a cavity, then each designated chart
     /// is lifted into a rim. Every check is the kernel's, carried
     /// unaltered as [`crate::eval::NodeErrorKind::Shell`]; the node
     /// never passes its input body through.
     ///
-    /// `open` reads one `Faces` variable ([`crate::VarDef::Select`]),
-    /// whose body is the one hollowed. Its faces are in designation
-    /// order, because the kernel's `RimNaming::sources` preserves it and
-    /// a chart's rim is its first designated face. An empty selection is
-    /// the sealed hollow (`topo::shell`), not a refusal: a shell of
-    /// nothing opened is a closed thin solid.
+    /// An opened shell reads one `Faces` variable
+    /// ([`crate::VarDef::Select`]), whose body is the one hollowed. Its
+    /// faces are in designation order, because the kernel's
+    /// `RimNaming::sources` preserves it and a chart's rim is its first
+    /// designated face. It holds its mode beside them, and a closed one
+    /// reads its body and has none ([`crate::ShellOpen`]).
+    /// [`crate::DocEdit::SetShellOpen`] writes either whole.
     Shell {
         /// The wall thickness — a magnitude
         /// ([`SlotId::ShellThickness`], Length).
         thickness: S,
-        /// The faces opened into rims: one `Faces` read
-        /// ([`crate::OperandSlot::Open`]).
-        open: S::Read,
+        /// The faces opened into rims and how the walls end beside them,
+        /// or the body of a closed shell.
+        open: crate::ShellOpen<S>,
     },
     /// **Tilt plane walls of a body away from a pull direction**
     /// (`docs/DRAFT-DESIGN.md`): each wall turns about the line it meets
@@ -2875,7 +2877,12 @@ macro_rules! node_rows {
                 distance,
                 selection: _,
             } => $out.push((S::ChamferDistance, distance)),
-            Node::Shell { thickness, open: _ } => $out.push((S::ShellThickness, thickness)),
+            Node::Shell { thickness, open } => {
+                $out.push((S::ShellThickness, thickness));
+                if let crate::ShellOpen::Closed { target } = open {
+                    index_rows!(O::Target, target, $rows, $out);
+                }
+            }
             Node::Draft {
                 walls: _,
                 neutral: _,
@@ -3171,7 +3178,9 @@ impl<P> Node<P> {
                 distance: _,
                 selection,
             } => vec![(O::Selection, *selection)],
-            Node::Shell { thickness: _, open } => vec![(O::Open, *open)],
+            Node::Shell { thickness: _, open } => {
+                (open.opening().into_iter().map(|opening| (O::Open, opening.faces))).collect()
+            }
             Node::Draft {
                 walls,
                 neutral,
@@ -3285,7 +3294,10 @@ impl<P> Node<P> {
                 distance: _,
                 selection,
             } => vec![(O::Selection, selection)],
-            Node::Shell { thickness: _, open } => vec![(O::Open, open)],
+            Node::Shell { thickness: _, open } => match open {
+                crate::ShellOpen::Closed { target } => vec![(O::Target, &mut target.read)],
+                crate::ShellOpen::Faces(opening) => vec![(O::Open, &mut opening.faces)],
+            },
             Node::Draft {
                 walls,
                 neutral,
@@ -3988,7 +4000,7 @@ impl<P, S: Slot> Node<P, S> {
             },
             Node::Shell { thickness, open } => Node::Shell {
                 thickness: f(thickness)?,
-                open: read(O::Open, open)?,
+                open: open.try_map(f, read)?,
             },
             Node::Draft {
                 walls,
@@ -4075,6 +4087,9 @@ impl<P, S: Slot> Node<P, S> {
         use crate::OperandSlot as O;
         match self {
             Node::Split { target, .. } => vec![(O::Target, target)],
+            Node::Shell { open, .. } => {
+                (open.target().into_iter().map(|target| (O::Target, target))).collect()
+            }
             Node::Mirror { body, .. } => vec![(O::Body, body)],
             Node::Subtract { from, tool, .. } => core::iter::once((O::From, from))
                 .chain(tool.seated_in(crate::operand::Seats::CUTS))
@@ -4093,7 +4108,6 @@ impl<P, S: Slot> Node<P, S> {
             | Node::Sweep { .. }
             | Node::Fillet { .. }
             | Node::Chamfer { .. }
-            | Node::Shell { .. }
             | Node::Draft { .. }
             | Node::InstantiatePart { .. }
             | Node::Datum { .. }
@@ -4139,7 +4153,14 @@ impl<P, S: Slot> Node<P, S> {
     pub fn body_read_mut(&mut self, seat: crate::OperandSlot) -> Option<&mut crate::BodyRead<S>> {
         use crate::OperandSlot as O;
         match (self, seat) {
-            (Node::Split { target, .. }, O::Target) => Some(target),
+            (
+                Node::Split { target, .. }
+                | Node::Shell {
+                    open: crate::ShellOpen::Closed { target },
+                    ..
+                },
+                O::Target,
+            ) => Some(target),
             (Node::Mirror { body, .. }, O::Body) => Some(body),
             (Node::Subtract { from, .. }, O::From) => Some(from),
             (Node::Subtract { tool, .. }, _) => tool
@@ -4718,7 +4739,9 @@ impl<P> Node<P, crate::Formula> {
     {
         let seats: Vec<&crate::Operand> = match self {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => vec![selection],
-            Node::Shell { open, .. } => vec![open],
+            Node::Shell { open, .. } => {
+                (open.opening().into_iter().map(|opening| &opening.faces)).collect()
+            }
             Node::Draft { walls, .. } => vec![walls],
             Node::Measure { primitive } => primitive.refs(),
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![a, b],
@@ -4780,22 +4803,19 @@ impl<P> Node<P, crate::Formula> {
         }
     }
 
-    /// Builds a [`Node::Shell`] over the selection of `open` in the body
-    /// `target` reads, in designation order with each name's first
-    /// occurrence kept ([`crate::var::Select::canonical`]): the first
-    /// designated face of a chart carries the rim's identity, so the
-    /// order is authored data.
+    /// Builds a [`Node::Shell`] of the body `target` reads: closed, or with
+    /// the faces `open` names opened in its mode, in designation order with
+    /// each name's first occurrence kept
+    /// ([`crate::var::Select::canonical`]): the first designated face of a
+    /// chart carries the rim's identity, so the order is authored data.
     pub fn shell(
         target: impl Into<crate::BodyRead<crate::Formula>>,
         thickness: crate::Formula,
-        open: Vec<StableName>,
+        open: Option<topo::Opening<topo::OpenFaces<StableName>>>,
     ) -> Self {
         Node::Shell {
             thickness,
-            open: crate::Operand::select(
-                target,
-                crate::var::Select::canonical(crate::VarKind::Faces, open),
-            ),
+            open: crate::ShellOpen::authored(target, open),
         }
     }
 

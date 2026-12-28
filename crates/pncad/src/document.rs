@@ -91,6 +91,9 @@
 // `EditError::SectionIdsRefused`, and `StrutId` and `StrutIdFault` for
 // its match's struts; `BoundShapeFault` for
 // `EditError::BoundShape`.
+// `ShellOpen` is what `Node::Shell` and `DocEdit::SetShellOpen` hold, and
+// the kernel's `Opening`, `OpenFaces` and `OpeningMode` are what it is
+// written with.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
 // keeps it across a reshaping (`keep_grid`); `StepHandleRefusal` is
@@ -99,8 +102,8 @@
 pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
     LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
-    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
-    StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
+    ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, ShellOpen,
+    SlotValue, StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
     slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
@@ -666,6 +669,7 @@ pub use editor_core::{
 // name. A module, so its arms keep their names (`pose::PoseDef::Plane`).
 pub use editor_core::pose;
 pub use topo::coincidence;
+pub use topo::{OpenFaces, Opening, OpeningMode};
 
 // The profile description node type and its document alias, plus the
 // refusal of the door that reads a step's profile edges — matchable

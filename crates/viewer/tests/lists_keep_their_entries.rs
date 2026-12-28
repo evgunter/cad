@@ -654,7 +654,7 @@ fn on_member(
             SessionOp::AddShell {
                 target: family,
                 thickness: len(wall),
-                open: vec![cap],
+                open: crate::common::flat(vec![cap]),
             },
             volume(A) - hollow,
         ),
@@ -945,7 +945,7 @@ fn deleting_a_feature_puts_its_entry_back_alone() {
     let shell = SessionOp::AddShell {
         target: stage.beside,
         thickness: len(0.001),
-        open: Vec::new(),
+        open: None,
     };
     let shell = session_insert(&mut session, shell);
     session.pump();
@@ -976,7 +976,7 @@ fn a_member_taken_out_of_a_group_leaves_its_other_entries() {
     let hollow = SessionOp::AddShell {
         target: a,
         thickness: len(0.002),
-        open: Vec::new(),
+        open: None,
     };
     let hollow = session_insert(&mut session, hollow);
     let entries = vec![Spell::One(member(across, 1)), all(up), one(hollow)];
@@ -1716,7 +1716,11 @@ fn a_name_on_one_member_of_a_group_holds_no_other() {
             viewer::group::body_picked(&doc, copy, Some(0), Some(name)) == (across, Some(2))
         })
         .expect("a face of member 2");
-    let shell = Node::shell(BodyRead::plain(copy), len(0.001), vec![open]);
+    let shell = Node::shell(
+        BodyRead::plain(copy),
+        len(0.001),
+        crate::common::flat(vec![open]),
+    );
     let doc = common::inserted(session.committed_doc(), shell, tol).0;
     let mut session = making(&doc, copy.into());
     let take = |body| SessionOp::TakeFromProduct {
@@ -2295,7 +2299,7 @@ fn members_brought_into_the_world_come_alone() {
     );
     let mut session = making(&doc, list.into());
     // A shell of member 0 reads the family where it stands.
-    let shell = Node::shell(member(family, 0), len(0.002), Vec::new());
+    let shell = Node::shell(member(family, 0), len(0.002), None);
     let (doc, _) = common::inserted(session.committed_doc(), shell, tol);
     let (doc, space) = common::inserted(&doc, Node::Space, tol);
     let away = DocEdit::SetParam {
@@ -3616,7 +3620,7 @@ fn a_combine_keeps_what_the_product_holds() {
     let (next, inner) = minus(&with_d, plain(l), plain(c));
     let (next, x) = minus(&next, plain(a), plain(inner));
     check("a - (l - c)", &next, x, c, None);
-    let shell = Node::shell(plain(l), common::len(0.001), Vec::new());
+    let shell = Node::shell(plain(l), common::len(0.001), None);
     let (next, shell) = common::inserted(&with_d, shell, tol);
     let (next, x) = minus(&next, plain(a), plain(shell));
     check("a - shell(l)", &next, x, c, None);
@@ -3851,7 +3855,7 @@ fn an_operand_listed_itself_gives_its_place_before_one_in_a_shell() {
     let far = Spell::One(member(stage.family, 2));
     let (doc, group) = listing(&stage.doc, Bodies::Spelled(vec![one(d), far]));
     let of_group = BodyRead::plain(Operand::Node(group));
-    let shell = Node::shell(of_group, common::len(0.001), Vec::new());
+    let shell = Node::shell(of_group, common::len(0.001), None);
     let (doc, shell) = common::inserted(&doc, shell, tol);
     let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(shell), one(b)]));
     let mut session = making(&doc, top.into());
@@ -4152,7 +4156,7 @@ fn a_cut_stands_where_the_body_cut_stood() {
         (drawn::pinned(doc, copy, &drawn::translated(by)), copy)
     };
     let of_group = BodyRead::plain(Operand::Node(group));
-    let shell = Node::shell(of_group.clone(), common::len(0.001), Vec::new());
+    let shell = Node::shell(of_group.clone(), common::len(0.001), None);
     // A drill that takes half of `d`.
     let mut session = common::inline_without_door(doc.clone(), tol);
     let raw = common::xy_box_in(&mut session, D);

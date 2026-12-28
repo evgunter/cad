@@ -565,7 +565,7 @@ fn the_opened_rim_is_right_on_a_box() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         0.02,
-        &top,
+        &pncad::topo::Opening::of_list(top.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -653,7 +653,7 @@ fn the_opened_rim_is_an_annulus_on_every_revolve() {
             &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
                 .expect("a finished operand"),
             t,
-            &chart,
+            &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
             tol,
             pncad::geom_core::WorkAllowance::ONE,
         )
@@ -784,7 +784,7 @@ fn the_annular_mouth_opens_to_two_disjoint_rims() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &chart,
+        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )

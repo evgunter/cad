@@ -262,10 +262,7 @@ fn every_one_body_seat_refuses_a_family_at_the_door() {
         ),
         (
             "shell open",
-            Box::new(|r| Node::Shell {
-                open: sel(r, cap.clone()),
-                thickness: len(0.1),
-            }),
+            Box::new(|r| Node::shell(r, len(0.1), fixture::flat(vec![cap.clone()]))),
         ),
     ];
     let mut leaks = Vec::new();
@@ -357,10 +354,7 @@ fn every_one_body_seat_refuses_a_family_at_load() {
         ),
         (
             "shell open",
-            Box::new(|r| Node::Shell {
-                open: sel(r, cap.clone()),
-                thickness: len(0.1),
-            }),
+            Box::new(|r| Node::shell(r, len(0.1), fixture::flat(vec![cap.clone()]))),
         ),
     ];
     let split = |text: String| {

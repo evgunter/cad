@@ -21,6 +21,7 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
+use pncad::topo::{OpenFaces, Opening, OpeningMode};
 
 use crate::display::PruneReport;
 use crate::layout::LayoutReport;
@@ -1299,11 +1300,11 @@ pub enum SessionOp {
     },
     /// Insert one shell of an existing body: the body hollowed to a wall
     /// of `thickness`, the faces of `open` opened into rims, in the
-    /// order given (`Node::shell`; a chart's rim is its first designated
-    /// face). The shell tool's one committed edit.
+    /// order given, with the walls ending in its mode (`Node::shell`; a
+    /// chart's rim is its first designated face). The shell tool's one
+    /// committed edit.
     ///
-    /// **An empty `open` is the sealed hollow**, not a refusal: the node
-    /// admits it. As with [`SessionOp::AddFillet`], the target's KIND
+    /// `open` is `None` for the sealed hollow. As with [`SessionOp::AddFillet`], the target's KIND
     /// refuses here ([`Refusal::WrongNodeKind`]), the names freeze at
     /// the insert (#217), and whether each still resolves, and whether
     /// the body takes the wall, are the node's own refusals at
@@ -1314,8 +1315,9 @@ pub enum SessionOp {
         target: RecipeNodeId,
         /// The wall's thickness (`Length`).
         thickness: Formula,
-        /// The faces opened, by stable name, in designation order.
-        open: Vec<StableName>,
+        /// The faces opened, by stable name, in designation order, and how
+        /// the walls end beside them.
+        open: Option<Opening<OpenFaces<StableName>>>,
     },
     /// Insert one draft of an existing body's walls
     /// (`docs/DRAFT-DESIGN.md`): each wall of `walls` turned about the line
@@ -1442,6 +1444,16 @@ pub enum SessionOp {
         /// The profile.
         node: RecipeNodeId,
     },
+    /// **Write how an opened shell's walls end beside the faces it
+    /// opens**: one `DocEdit::SetShellOpen` that keeps the faces, one
+    /// undo. A closed shell has none to write
+    /// ([`Refusal::NothingOpened`]).
+    SetOpeningMode {
+        /// The shell.
+        node: RecipeNodeId,
+        /// How its walls are to end.
+        mode: OpeningMode,
+    },
     /// **Re-pick what a live node reads at one operand slot** — the
     /// re-pick tool's one committed action (`crate::combine::RepickTool`):
     /// one `DocEdit::SetParam` with a read, the slot door (DM6,
@@ -1449,6 +1461,9 @@ pub enum SessionOp {
     /// read as the tool inserting the node reads it ([`Repicked`]): a
     /// split's plane as [`SessionOp::AddSplit`] reads its plane, a
     /// fillet's edges as [`SessionOp::AddFillet`] reads its edges.
+    /// A shell's faces are written with the mode it has
+    /// (`DocEdit::SetShellOpen`): with none picked it is closed, and a
+    /// closed one opened starts at [`crate::shelltool::STARTS_AT`].
     ///
     /// A body seat of the wrong kind refuses [`Refusal::WrongNodeKind`],
     /// as at the insert; the door refuses the rest in its own words: a
@@ -1954,6 +1969,7 @@ impl SessionOp {
             | Self::SetBoundShape { .. }
             | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
+            | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2068,6 +2084,7 @@ impl SessionOp {
             | Self::SetBoundShape { .. }
             | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
+            | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2327,6 +2344,7 @@ impl SessionOp {
             | Self::SetBoundShape { .. }
             | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
+            | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2489,6 +2507,7 @@ impl SessionOp {
             | Self::SetBoundShape { .. }
             | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
+            | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2611,6 +2630,7 @@ impl SessionOp {
             | Self::SetBoundShape { .. }
             | Self::SetLoftMatch { .. }
             | Self::DrawFree { .. }
+            | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }

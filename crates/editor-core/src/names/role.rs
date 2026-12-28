@@ -2120,7 +2120,12 @@ pub fn verbatim_edge<'n, P>(
         Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
             Some(continued(doc, *selection))
         }
-        Node::Shell { open, .. } => Some(continued(doc, *open)),
+        Node::Shell { open, .. } => Some(match open {
+            crate::ShellOpen::Closed { target } => VerbatimEdge::Continued {
+                body: Some(target.read),
+            },
+            crate::ShellOpen::Faces(opening) => continued(doc, opening.faces),
+        }),
         Node::Subtract { from, .. } => Some(VerbatimEdge::Continued {
             body: Some(from.read),
         }),

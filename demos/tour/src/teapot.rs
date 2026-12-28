@@ -33,6 +33,7 @@ use pncad::document::{
     evaluate, parse_formula,
 };
 use pncad::geom_core::{Point3, Tol, Vec3};
+use pncad::topo::{Opening, OpeningMode};
 use pncad::prelude::{AuthoredNode, StableName, Start, p2, start};
 use pncad::profile::{ArcSweep, Center, ClosedLoop};
 use pncad::select::{ProfilePieces, band, band_rim};
@@ -400,10 +401,10 @@ pub fn build_doc(tol: Tol) -> Recipe {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("teapot", tol);
 
     let solid_pot = revolved(&mut doc, &pot_meridian(tol), tol);
-    let open = vec![mouth(&doc, solid_pot, tol)];
+    let open = Opening::of([mouth(&doc, solid_pot, tol)], OpeningMode::Flat);
     let pot = insert(
         &mut doc,
-        Node::shell(Operand::output(solid_pot, 0), len(WALL), open),
+        Node::shell(Operand::output(solid_pot, 0), len(WALL), Some(open)),
         tol,
     );
 

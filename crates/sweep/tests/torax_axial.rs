@@ -887,7 +887,7 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
         .collect();
     assert_eq!(caps.len(), 2, "a partial revolve has two meridian caps");
     let open = |designated: &[FaceKey]| {
-        topo::shell_open(
+        crate::common::shell_flat(
             &finished("the operand", body.clone(), tol()),
             t,
             designated,

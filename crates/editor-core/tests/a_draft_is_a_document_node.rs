@@ -560,7 +560,11 @@ fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
     );
     let (doc, shell) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![top]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![top]),
+        ),
     );
     let gone = apply(&doc, &DocEdit::DeleteNode { id: block }, Tol::witness());
     let doc = gone.expect("the kernel's delete strands").doc;
@@ -610,7 +614,11 @@ fn a_box_too_thin_for_the_angle_refuses_of_no_one_wall() {
     let open = caps(block)[1].clone();
     let (doc, part) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![open]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![open]),
+        ),
     );
     let walls = upright(&eval::<f64>(&doc), part);
     assert_eq!(walls.len(), 8);

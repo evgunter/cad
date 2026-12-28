@@ -474,7 +474,7 @@ fn the_other_doors_keep_two_pieces_that_touch_two_solids() {
 
     let round = fillet_edges(&of, &[edge], 0.1, tol()).unwrap();
     two("a fillet", &round.body);
-    let hollow = topo::shell_open(&of, 0.05, &[far], tol(), WorkAllowance::ONE);
+    let hollow = crate::common::shell_flat(&of, 0.05, &[far], tol(), WorkAllowance::ONE);
     two("a shell", &hollow.unwrap().body);
     let mut pushed = Body::clone(&of);
     topo::replace_face_offset(&mut pushed, far, 0.1, tol(), WorkAllowance::ONE).unwrap();

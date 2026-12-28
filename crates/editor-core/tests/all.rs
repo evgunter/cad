@@ -157,6 +157,8 @@ mod a_round_ellipses_circle_answers_for_its_zero;
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_shell_certifies_over_a_box.rs"]
 mod a_shell_certifies_over_a_box;
+#[path = "a_shell_says_how_its_walls_end.rs"]
+mod a_shell_says_how_its_walls_end;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
 mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_sweep_follows_a_path_whose_joints_are_checked.rs"]

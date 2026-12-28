@@ -247,7 +247,7 @@ fn a_group_with_a_row_takes_in_one_members_shell() {
         let shell = Node::shell(
             viewer::combine::member_read(grid, &[1, 0]),
             len(0.002),
-            Vec::new(),
+            None,
         );
         let (doc, shell) = common::inserted(&in_the_slot(&doc, copy), shell, tol);
         let mut session = landed(doc);
@@ -535,7 +535,7 @@ fn a_shell_of_each(
     let own = own.map(|i| Formula::var(i, Dimension::Count)).collect();
     let each = BodyRead::indexed(Operand::Var(read), own);
     let tol = Tol::witness();
-    let (doc, shells) = common::inserted(doc, Node::shell(each, len(0.002), Vec::new()), tol);
+    let (doc, shells) = common::inserted(doc, Node::shell(each, len(0.002), None), tol);
     let yields = DocEdit::yielding_more(&doc, binder, &doc.outputs(shells));
     let applied = pncad::document::apply(&doc, &yields, tol);
     (applied.expect("yields").doc, shells)
@@ -646,5 +646,5 @@ fn what_was_mended_since_takes_its_bodys_place_in_the_group() {
 }
 
 fn a_shell(of: BodyRead<Formula>) -> pncad::document::AuthoredNode {
-    Node::shell(of, len(0.002), Vec::new())
+    Node::shell(of, len(0.002), None)
 }

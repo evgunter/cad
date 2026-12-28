@@ -380,10 +380,7 @@ fn a_strand_names_the_deleted_minting_node_with_the_label_it_had() {
     let named = fixture::fname(victim, fixture::wall(&doc, victim, 0));
     let (doc, carrier) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(kept, vec![named.clone()]),
-        },
+        Node::shell(kept, len(0.1), crate::fixture::flat(vec![named.clone()])),
     );
     let doc = set_label(doc, victim, Some("base plate"));
     let doc = set_label(doc, carrier, Some("mount"));
@@ -586,10 +583,7 @@ fn forward_reference(id: &str) -> (ProfileDoc, editor_core::StableName, RecipeNo
     let early = fixture::fname(b, fixture::wall(&doc, b, 0));
     let (doc, _shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(a, vec![early.clone()]),
-        },
+        Node::shell(a, len(0.1), crate::fixture::flat(vec![early.clone()])),
     );
     let (doc, [_, c]) = block(doc, 0.5);
     let late = fixture::fname(c, fixture::wall(&doc, c, 0));

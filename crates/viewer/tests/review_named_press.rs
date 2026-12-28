@@ -135,7 +135,7 @@ fn grow(session: &mut DocSession, rng: &mut Rng, log: &mut Vec<String>) {
             SessionOp::AddShell {
                 target: b,
                 thickness: common::len(0.001),
-                open: Vec::new(),
+                open: None,
             },
             log,
             format!("shell {b:?}"),
@@ -1188,7 +1188,7 @@ fn read_through_a_shell(tag: &str, reads: bool) -> (DocSession, [RecipeNodeId; 3
     let own = session.committed_doc().node_space(pin).expect("a space");
     let (doc, shell) = common::inserted(
         session.committed_doc(),
-        Node::shell(Operand::Node(read), common::len(0.001), Vec::new()),
+        Node::shell(Operand::Node(read), common::len(0.001), None),
         session.tol(),
     );
     let doc = [free, read]
@@ -1276,7 +1276,7 @@ fn what_is_said_to_be_in_the_product_is_in_it() {
         .doc;
     let (doc, shell) = common::inserted(
         &world,
-        Node::shell(Operand::Node(copy), common::len(0.001), Vec::new()),
+        Node::shell(Operand::Node(copy), common::len(0.001), None),
         session.tol(),
     );
     let mut session = common::inline_without_door(doc, session.tol());

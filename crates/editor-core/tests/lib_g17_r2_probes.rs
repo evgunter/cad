@@ -53,7 +53,7 @@ fn p1b_order_on_distinct_charts_moves_the_key_but_nothing_else() {
         Node::shell(
             blank,
             fixture::len(cup::T),
-            vec![cup::top(blank), cup::bottom(blank)],
+            crate::fixture::flat(vec![cup::top(blank), cup::bottom(blank)]),
         ),
     );
     let (db, sb) = fixture::insert(
@@ -61,7 +61,7 @@ fn p1b_order_on_distinct_charts_moves_the_key_but_nothing_else() {
         Node::shell(
             blank,
             fixture::len(cup::T),
-            vec![cup::bottom(blank), cup::top(blank)],
+            crate::fixture::flat(vec![cup::bottom(blank), cup::top(blank)]),
         ),
     );
     let (ea, eb) = (eval::<f64>(&da), eval::<f64>(&db));
@@ -116,10 +116,13 @@ fn p2_raw_variant_with_a_repeat_is_refused_at_the_insert_door() {
     let blank = blank_of(&d.doc);
     let raw = Node::Shell {
         thickness: fixture::len(cup::T),
-        open: editor_core::Operand::select(
-            blank,
-            vec![cup::top(blank), cup::bottom(blank), cup::top(blank)],
-        ),
+        open: editor_core::ShellOpen::Faces(topo::Opening {
+            faces: editor_core::Operand::select(
+                blank,
+                vec![cup::top(blank), cup::bottom(blank), cup::top(blank)],
+            ),
+            mode: topo::OpeningMode::Flat,
+        }),
     };
     match apply(
         &d.doc,
@@ -140,12 +143,12 @@ fn p2_raw_variant_with_a_repeat_is_refused_at_the_insert_door() {
     let Node::Shell { open, .. }: AuthoredNode = Node::shell(
         blank,
         fixture::len(cup::T),
-        vec![cup::top(blank), cup::bottom(blank), cup::top(blank)],
+        crate::fixture::flat(vec![cup::top(blank), cup::bottom(blank), cup::top(blank)]),
     ) else {
         panic!("the door builds a shell")
     };
     assert_eq!(
-        fixture::authored_names(&open),
+        fixture::authored_names(&open.opening().expect("an opened shell").faces),
         vec![cup::top(blank), cup::bottom(blank)]
     );
 }
@@ -165,11 +168,13 @@ fn p3_rebind_keeps_the_earlier_position() {
         Node::shell(
             blank,
             fixture::len(cup::T),
-            vec![a.clone(), b.clone(), c.clone()],
+            crate::fixture::flat(vec![a.clone(), b.clone(), c.clone()]),
         ),
     );
     let open_of = |doc: &ProfileDoc| match doc.node(id) {
-        Some(Node::Shell { open, .. }) => fixture::selected(doc, *open),
+        Some(Node::Shell { open, .. }) => {
+            fixture::selected(doc, open.opening().expect("an opened shell").faces)
+        }
         other => panic!("{other:?}"),
     };
     // c → a: a is earlier, so [a, b].
@@ -275,7 +280,7 @@ fn p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_wi
             Node::shell(
                 blank,
                 Formula::named(VarName::from_static("t"), Dimension::Length),
-                vec![cup::top(blank)],
+                crate::fixture::flat(vec![cup::top(blank)]),
             ),
         )
     };
@@ -416,7 +421,7 @@ fn p7_a_holed_designated_face_mints_a_hole_rim() {
     let shell = r.insert(Node::shell(
         blank,
         fixture::len(0.0625),
-        vec![cup::top(blank)],
+        crate::fixture::flat(vec![cup::top(blank)]),
     ));
     let ev = eval::<f64>(&r.doc);
     let bad = failures(&ev);

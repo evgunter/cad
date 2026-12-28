@@ -532,9 +532,16 @@ fn an_l_read_back_opens_at_its_inner_sides() {
         let want = 9.75 * 2.0 - hollow * (2.0 - 2.0 * t);
         for (what, side) in [("the low side", inner(1)), ("the high side", inner(0))] {
             assert_eq!(side.len(), 1, "{what} is one face");
-            let cup = topo::shell_open(&back, t, &side, tol, geom_core::WorkAllowance::ONE)
-                .unwrap_or_else(|e| panic!("{what} at {t}: {e}"))
-                .body;
+            let cup = topo::shell_open(
+                &back,
+                t,
+                &topo::Opening::of_list(side.to_vec(), topo::OpeningMode::Flat)
+                    .expect("a face to open"),
+                tol,
+                geom_core::WorkAllowance::ONE,
+            )
+            .unwrap_or_else(|e| panic!("{what} at {t}: {e}"))
+            .body;
             assert_eq!(
                 topo::validate_geometric(&cup, tol),
                 Ok(()),

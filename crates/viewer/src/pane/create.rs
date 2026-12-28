@@ -140,6 +140,32 @@ pub(crate) fn assertion_claim_rows(
     });
 }
 
+/// **How a shell's walls end beside the faces it opens**, `walls end:
+/// flat`, each choice saying on hover what it does to them. One that is
+/// not built is disabled, and says so there. Answers the mode a click
+/// chose, where it is another.
+pub(super) fn opening_mode_row(
+    ui: &mut egui::Ui,
+    held: pncad::topo::OpeningMode,
+) -> Option<pncad::topo::OpeningMode> {
+    use crate::shelltool::mode_says;
+    let mut chosen = None;
+    crate::widgets::row(ui, |ui| {
+        ui.label("walls end");
+        for mode in pncad::topo::OpeningMode::ALL {
+            let radio = egui::RadioButton::new(held == mode, mode.word());
+            let radio = ui
+                .add_enabled(mode.is_built(), radio)
+                .on_hover_text(mode_says(mode))
+                .on_disabled_hover_text(format!("not built yet: {}", mode_says(mode)));
+            if radio.clicked() && mode != held {
+                chosen = Some(mode);
+            }
+        }
+    });
+    chosen
+}
+
 /// **A radio row whose every choice says on hover what a person would
 /// use it for** (`meaning`), each drawn as `label`.
 pub(super) fn radio_row<T: Copy + PartialEq>(
@@ -3739,7 +3765,8 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The shell tool's panel**: the body held and the faces it opens
-    /// in their order ([`crate::facelist::FaceList::line`]), the freeze
+    /// in their order ([`crate::facelist::FaceList::line`]), how its walls
+    /// end beside them where there are any ([`opening_mode_row`]), the freeze
     /// sentence, and the one committed edit, withheld while no body is
     /// held. The shell is inserted at
     /// [`crate::shelltool::default_thickness`], and its thickness is then
@@ -3748,10 +3775,12 @@ impl ViewerBehavior<'_> {
         let Some(tool) = self.tools.shell() else {
             return;
         };
-        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
-        let count = tool.count();
+        let faces = &tool.faces;
+        let line = faces.line(frame::landed_speaker(self.session.landed_pair()));
+        let count = faces.count();
+        let (opens, held) = (!faces.picks().is_empty(), tool.mode);
         let work = self
-            .shortest_edge(tool.target().map(|target| (target.node(), target.body())))
+            .shortest_edge(faces.target().map(|target| (target.node(), target.body())))
             .and_then(|shortest| {
                 Ok(crate::shelltool::default_thickness(
                     self.notation.length,
@@ -3768,6 +3797,14 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
+        super::hold::block(ui, "shell walls end", |ui| {
+            if opens
+                && let Some(mode) = opening_mode_row(ui, held)
+                && let Some(tool) = self.tools.shell_mut()
+            {
+                tool.mode = mode;
+            }
+        });
         if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work) {
             self.tools.clear_picks();
         }

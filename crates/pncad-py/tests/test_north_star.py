@@ -20,6 +20,8 @@ from pathlib import Path
 from typing import ClassVar
 
 from pncad import (
+    Opening,
+    OpeningMode,
     ArcSide,
     ArcSweep,
     AssertionRelation,
@@ -3183,8 +3185,8 @@ class TestTeapot(unittest.TestCase):
             "the mouth disc is the meridian's fourth segment in program order",
         )
         mouth = [bands[seg_mouth]]
-        sealed = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), []))
-        cup = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), mouth))
+        sealed = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), None))
+        cup = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), Opening(mouth, OpeningMode.Flat)))
 
         # ---- the lid: three rims, by name ----
         lid_profile = doc.insert(Node.profile(self.lid_meridian()))
@@ -3298,7 +3300,7 @@ class TestTeapot(unittest.TestCase):
         seg = self.mouth_segment(ev, pot, bands)
         mouth = bands[seg]
 
-        node = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), [mouth]))
+        node = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), Opening([mouth], OpeningMode.Flat)))
         ev = evaluate(doc)
         body = ev.value(node).body()
         body.validate()
@@ -3696,7 +3698,7 @@ class TestTorusvessel(unittest.TestCase):
         """The meridian revolved, then the sealed hollow, which is
         `Node.shell` with nothing designated open."""
         operand = fully_revolved(doc, teapot_axis(), self.meridian())
-        return operand, doc.insert(Node.shell(doc.output(operand, 0), Formula.length_in(self.WALL, m), []))
+        return operand, doc.insert(Node.shell(doc.output(operand, 0), Formula.length_in(self.WALL, m), None))
 
     def test_a_torus_walled_vessel_hollows_through_the_document(self):
         doc = Doc()
@@ -3768,7 +3770,7 @@ class TestTorusvessel(unittest.TestCase):
         profile = doc.insert(Node.profile(self.meridian()))
         quarter = doc.insert(Node.revolve(profile, teapot_axis(), Formula.angle_in(90, deg)))
         hollow = doc.insert(
-            Node.shell(doc.output(quarter, 0), Formula.length_in(self.WALL, m), [])
+            Node.shell(doc.output(quarter, 0), Formula.length_in(self.WALL, m), None)
         )
         ev = evaluate(doc)
         body = ev.value(hollow).body()

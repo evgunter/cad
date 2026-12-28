@@ -1162,3 +1162,21 @@ pub fn in_the_box(reach: f64, unit: f64) -> bool {
 pub fn unit_resolution<T: geom_core::Real>(unit: f64) -> topo::Question<T> {
     topo::test_support::resolution(1024.0 * unit)
 }
+
+/// `body` hollowed to a wall of `t` with `open` opened flat, or closed
+/// where `open` is empty.
+pub fn shell_flat<F: topo::FinishedBody>(
+    body: &F,
+    t: F::Scalar,
+    open: &[topo::FaceKey],
+    tol: Tol,
+    allowance: geom_core::WorkAllowance,
+) -> Result<topo::Shelled<F::Scalar>, topo::ShellError<F::Scalar>>
+where
+    F::Scalar: topo::CertifiedPolicy + geom_core::CertifiedBounds,
+{
+    match topo::Opening::of_list(open.to_vec(), topo::OpeningMode::Flat) {
+        None => topo::shell(body, t, tol, allowance),
+        Some(opening) => topo::shell_open(body, t, &opening, tol, allowance),
+    }
+}

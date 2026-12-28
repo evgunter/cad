@@ -273,7 +273,7 @@ fn a_rim_around_a_hole_lands_a_resting_corners_record_on_the_holes_rim() {
     let opened = topo::shell_open(
         &base.body,
         0.1,
-        &[top],
+        &topo::Opening::of([top], topo::OpeningMode::Flat),
         tol(),
         geom_core::WorkAllowance::ONE,
     )

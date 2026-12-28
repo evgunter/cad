@@ -51,7 +51,11 @@ fn profile(r: &mut Recorder, loops: Vec<LoopProgram<Formula>>) -> RecipeNodeId {
 }
 
 fn shelled(r: &mut Recorder, body: RecipeNodeId, wall: Formula, open: Vec<StableName>) {
-    r.insert(Node::shell(Operand::output(body, 0), wall, open));
+    r.insert(Node::shell(
+        Operand::output(body, 0),
+        wall,
+        crate::fixture::flat(open),
+    ));
 }
 
 /// One leaf holds `r`'s whole box.

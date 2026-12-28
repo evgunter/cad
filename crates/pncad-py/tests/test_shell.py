@@ -22,6 +22,8 @@ across documents does. Both land on the closed form.
 import unittest
 
 from pncad import (
+    Opening,
+    OpeningMode,
     CapEnd,
     Doc,
     DocEdit,
@@ -83,7 +85,7 @@ def top_of(doc, box):
 
 def cup(doc, side=L, h=H, t=T):
     box = blank(doc, side, h)
-    return box, doc.insert(Node.shell(box, Formula.length_in(t, m), [top_of(doc, box)]))
+    return box, doc.insert(Node.shell(box, Formula.length_in(t, m), Opening([top_of(doc, box)], OpeningMode.Flat)))
 
 
 def mass(doc, node):
@@ -103,10 +105,10 @@ class TestCup(unittest.TestCase):
         # Five outer faces, the rim annulus, five cavity faces.
         self.assertEqual(len(evaluate(doc).all_faces(hollow)), 11)
 
-    def test_an_empty_open_list_is_the_sealed_hollow(self):
+    def test_no_opening_is_the_sealed_hollow(self):
         doc = Doc()
         box = blank(doc, L, H)
-        sealed = doc.insert(Node.shell(box, Formula.length_in(T, m), []))
+        sealed = doc.insert(Node.shell(box, Formula.length_in(T, m), None))
         body = evaluate(doc).value(sealed).body()
         body.validate()
         inner = L - 2 * T
@@ -228,7 +230,7 @@ class TestRefusals(unittest.TestCase):
         gone = set(walls) - set(evaluate(doc).all_faces(box))
         self.assertEqual(len(gone), 1, "one wall the box lacks")
         (ghost,) = gone
-        node = doc.insert(Node.shell(box, Formula.length_in(T, m), [ghost]))
+        node = doc.insert(Node.shell(box, Formula.length_in(T, m), Opening([ghost], OpeningMode.Flat)))
         self.assertEqual(self.refusal(doc, node).kind, "select_resolve")
 
     def test_an_edge_in_the_open_list_refuses_at_the_insert(self):
@@ -236,7 +238,7 @@ class TestRefusals(unittest.TestCase):
         box = blank(doc, L, H)
         edge = evaluate(doc).all_edges(box)[0]
         with self.assertRaises(EditError) as caught:
-            doc.insert(Node.shell(box, Formula.length_in(T, m), [edge]))
+            doc.insert(Node.shell(box, Formula.length_in(T, m), Opening([edge], OpeningMode.Flat)))
         refused = caught.exception
         self.assertEqual(refused.variant, "selection_name_kind")
         self.assertIsNone(refused.inner_variant)
@@ -249,7 +251,7 @@ class TestRefusals(unittest.TestCase):
     def test_a_non_positive_wall_is_the_kernels_refusal(self):
         doc = Doc()
         box = blank(doc, L, H)
-        node = doc.insert(Node.shell(box, Formula.length_in(-0.125, m), [top_of(doc, box)]))
+        node = doc.insert(Node.shell(box, Formula.length_in(-0.125, m), Opening([top_of(doc, box)], OpeningMode.Flat)))
         refusal = self.refusal(doc, node)
         self.assertEqual(refusal.kind, "shell")
         self.assertIn("is negative. Recourse: supply a positive thickness", str(refusal))
@@ -258,7 +260,7 @@ class TestRefusals(unittest.TestCase):
         doc = Doc()
         box = blank(doc, L, H)
         with self.assertRaises(ValueError):
-            Node.shell(box, Formula.length_in(T, m), ["the top face"])
+            Node.shell(box, Formula.length_in(T, m), Opening(["the top face"], OpeningMode.Flat))
 
     def test_the_designation_order_is_kept_and_a_repeat_keeps_its_first(self):
         doc = Doc()
@@ -279,12 +281,53 @@ class TestRefusals(unittest.TestCase):
             (backward, [bottom, top]),
             (doubled, [top, bottom, top]),
         ):
-            target.insert(Node.shell(blank(target, L, H), Formula.length_in(T, m), order))
+            target.insert(Node.shell(blank(target, L, H), Formula.length_in(T, m), Opening(order, OpeningMode.Flat)))
         # Order is meaning, so the two orders are two documents; a
         # repeat keeps its first occurrence, so the doubled list is the
         # forward one bit for bit.
         self.assertFalse(forward.bit_eq(backward))
         self.assertTrue(forward.bit_eq(doubled))
+
+    def test_an_opening_states_its_faces_and_its_mode(self):
+        doc = Doc()
+        top = top_of(doc, blank(doc, L, H))
+        opening = Opening([top], OpeningMode.Flat)
+        self.assertEqual(opening.faces, [top])
+        self.assertEqual(opening.mode, OpeningMode.Flat)
+        self.assertNotEqual(opening, Opening([top], OpeningMode.Square))
+        with self.assertRaises(TypeError):
+            Opening([top])
+        with self.assertRaisesRegex(ValueError, "at least one face"):
+            Opening([], OpeningMode.Flat)
+        with self.assertRaises(TypeError):
+            Node.shell(0, Formula.length_in(T, m))
+
+    def test_a_mode_not_built_refuses_by_name_and_an_edit_puts_it_back(self):
+        doc = Doc()
+        box, hollow = cup(doc)
+        top = top_of(doc, box)
+        names = evaluate(doc).all_faces(hollow)
+        for mode, word in ((OpeningMode.Square, "square"), (OpeningMode.Mitred, "mitred")):
+            doc.apply(DocEdit.set_shell_open(hollow, box, Opening([top], mode)))
+            refusal = self.refusal(doc, hollow)
+            self.assertEqual((refusal.kind, refusal.inner_kind), ("shell", "mode_not_built"))
+            self.assertIn(word, str(refusal))
+            self.assertIn("flat", str(refusal))
+        doc.apply(DocEdit.set_shell_open(hollow, box, Opening([top], OpeningMode.Flat)))
+        self.assertEqual(evaluate(doc).all_faces(hollow), names)
+
+    def test_an_edit_closes_an_opened_shell(self):
+        doc = Doc()
+        box, hollow = cup(doc)
+        doc.apply(DocEdit.set_shell_open(hollow, box, None))
+        self.assertEqual(len(evaluate(doc).all_faces(hollow)), 12)
+
+    def test_only_a_shell_takes_an_opening(self):
+        doc = Doc()
+        box = blank(doc, L, H)
+        with self.assertRaises(EditError) as caught:
+            doc.apply(DocEdit.set_shell_open(box, box, None))
+        self.assertEqual(caught.exception.kind, "set_shell_open_on_non_shell")
 
 
 if __name__ == "__main__":
