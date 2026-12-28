@@ -8622,3 +8622,22 @@ are inside, now none.
   green at 6b53964ef2c and red at 5140e61fb87. It is being bisected.
 - **The discs that overlap**: the roots come from `geom::crest_roots` as it stands, once the signs of its
   extremes are handed on; whole rims and rims split from 0 certify, 6 of 6 each. (BOXFINISH)
+
+**2026-12-28T04:56Z.**
+
+- **PR 11964 is merged** (e76e242cf10): a shelled or offset corner that slides past the middle of a shallow
+  groove is kept. Every job of its gate was read. A slow run on its head is still queued, and its reds go on
+  the PR.
+- **PR 11965 (names of a tool that touches itself)**: the fix pass is read whole, no fault. It is in its
+  gate, and **PR 11963** (a conic's run on a plane) in its own beside the lane's slow rows.
+- **PR 11981 is opened** (a cut's tool is joined wherever the target stands): read whole, single, FULL. It
+  merges after BORDERS' 11316 and 11337, since without them it gives one more target position a wrong name
+  in three documents of eight. Both programs' PRs were told.
+- **PR 11980**: the change asked for is in; the review runs. 20,655 hosted fast rows pass on the commit before.
+- **The records' other readers** (PR 11966's follow-up): of 14,609 fast rows 14,477 leave the same record on
+  main and here; the rest draw at random and are run again at one seed. The escalations that are dropped come
+  through `meet_unlogged_past`, which gets a P1 row; `line_overlap` drops none.
+- **A slit's tip**: the first form refused a lump that main builds, so it was stopped. The rule now: the tip
+  wraps where the rest of the loop leaves the face on both sides of the stretch.
+- **The discs that overlap**: a closed root is taken only where it is shown within ε of the true one. Ellipses
+  keep the search. (BOXFINISH)
