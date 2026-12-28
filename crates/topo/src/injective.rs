@@ -80857,6 +80857,56 @@ mod contact_depth_rows {
         }
     }
 
+    /// **A side on a straight edge has a value under that edge's graph,
+    /// whatever its face** ([`off_graph`]): a cylinder's ruling, a plane's side
+    /// and a spline sheet's, each lying three fifths of the zero off the graph,
+    /// read there to a rounding. The spline's only where the edge is told to be
+    /// straight: on a curved one its control points stand off the graph by the
+    /// curve's own depth. A cylinder's other side, a circle, has none. Red if a
+    /// wall's ruling is not read as a plane's side is, or a spline's is read on a
+    /// curved edge.
+    #[test]
+    fn a_side_on_a_straight_edge_has_a_value_under_its_graph() {
+        let off = 0.6 * band().zero();
+        let graph = |m: Vec3<Interval>, t: Vec3<Interval>| Psi::Graph {
+            m,
+            t,
+            slope: iv0(0.0),
+            piece: (0.0, 1.0),
+            root: Point3::origin() + m * iv0(-off),
+            run: None,
+        };
+        let is_off = |got: Result<Interval, Unread>| {
+            got.is_ok_and(|v| v.lo() <= off && off <= v.hi() && v.hi() - v.lo() < 1e-14)
+        };
+        let (x, y, z) = (v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0));
+        let wall = tilted(1.0, 0.3, &still);
+        let flat = Surface::Plane {
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), y, x),
+        };
+        let sheet = sheet(&|_| 0.5);
+        let ruling = piece(&wall, 0.01);
+        let circle = Presented {
+            zero: Zero::Side(Side::YLo, Along::default()),
+            ..piece(&wall, 0.01)
+        };
+        for straight in [true, false] {
+            let read = |psi: &Psi, p: &Presented<'_>| zero_off(psi, p, straight);
+            assert!(is_off(read(&graph(y, z), &ruling)), "a ruling, {straight}");
+            let side = piece(&flat, 1.0);
+            assert!(is_off(read(&graph(y, z), &side)), "a plane, {straight}");
+            let spline = read(&graph(z, x), &sheet_cell(&sheet, (0.25, 0.75), 0.1));
+            let round = read(&graph(z, x), &circle);
+            if straight {
+                assert!(is_off(spline), "a spline: {spline:?}");
+                assert_eq!(round.err(), Some(Unread::NoForm), "a circle");
+            } else {
+                assert_eq!(spline.err(), Some(Unread::CurvedGraph), "a spline");
+                assert_eq!(round.err(), Some(Unread::CurvedGraph), "a circle");
+            }
+        }
+    }
+
     /// **On a spline chart the contact's point is read at the point**:
     /// the trough `(u, v, v²/2)`, exactly tangent to `z = 0` along
     /// `v = 0`, curvature 1, rate zero. Over the cell `u ∈ [¼, ¾]`,

@@ -51,7 +51,8 @@ fn band() -> Band {
 }
 
 type Corners = Vec<(&'static str, P)>;
-type Faces = &'static [(&'static str, &'static [&'static str])];
+type Face = (&'static str, &'static [&'static str]);
+type Faces = &'static [Face];
 
 /// A wedge on a hinge a metre long, a metre wide, its top rising `rise`.
 fn wedge(rise: f64) -> (Corners, Faces) {
@@ -112,7 +113,7 @@ fn grooved(w: f64, lean: f64) -> (Corners, Faces) {
 /// the unit vector given, and what the question says of that pair on a budget of
 /// `pairs` pairs of cells.
 fn asked<T: Scalar>(
-    (corners, faces): (Corners, Faces),
+    (corners, faces): (Corners, &[Face]),
     pair: [(&'static str, P, f64); 2],
     pairs: usize,
 ) -> Embedding {
@@ -235,8 +236,9 @@ fn two_planes_slipped_at_every_slope_are_held_to_one_eps_at_interval() {
 
 /// A slab with a boss on its top whose front `Y` climbs out over the top `X`
 /// from their shared edge, a metre long, `rise` for each unit it runs. `X` goes
-/// on past both ends of that edge, round its own reflex corners there.
-fn overhung(rise: f64) -> (Corners, Faces) {
+/// on past both ends of that edge, round its own reflex corners there. The faces
+/// are listed, and so built and asked, with `X` before `Y`, or `turned` about.
+fn overhung(rise: f64, turned: bool) -> (Corners, Vec<Face>) {
     let corners = vec![
         ("B0", [-2.0, -1.0, -1.0]),
         ("B1", [3.0, -1.0, -1.0]),
@@ -267,6 +269,10 @@ fn overhung(rise: f64) -> (Corners, Faces) {
         ("boss right", &["K1", "E1", "T1", "U1"]),
         ("boss top", &["U0", "U1", "T1", "T0"]),
     ];
+    let mut faces = faces.to_vec();
+    if turned {
+        faces.reverse();
+    }
     (corners, faces)
 }
 
@@ -274,39 +280,40 @@ fn overhung(rise: f64) -> (Corners, Faces) {
 /// the way it is least, and not by which of the two slipped the further**
 /// ([`overhung`]): the overlap is how far the one lies past the other along
 /// either one's normal, the less of the two, and each of these pairs is within ε
-/// so, though past it along the normal between them. Both ways about. Past ε
-/// along both normals the pair is refused, as with 0.95 ε each. Red if no plane that leans onto a face is
-/// asked ([`crate::injective`]'s `leaning_planes`), or one is asked for one face
-/// alone.
+/// so, though past it along the normal between them. Both ways about, and with
+/// either face the pair's first. Past ε along both normals the pair is refused,
+/// as with 0.95 ε each. Red if no plane that leans onto a face is asked
+/// ([`crate::injective`]'s `leaning_planes`), or one is asked for one face alone.
 fn unlike_slips<T: Scalar>() {
-    let of = |rise: f64, x: f64, y: f64| {
+    let of = |turned: bool, rise: f64, x: f64, y: f64| {
         let n = f64::hypot(rise, 1.0);
         let into = [
             ("X", [0.0, 0.0, 1.0], x),
             ("Y", [0.0, rise / n, -1.0 / n], y),
         ];
-        asked::<T>(overhung(rise), into, 4096)
+        let (corners, faces) = overhung(rise, turned);
+        asked::<T>((corners, &faces), into, 4096)
     };
-    for (rise, a, b) in [
-        (1.0, 0.95, 0.3),
-        (4.0, 0.95, 0.5),
-        (0.5, 0.8, 0.27),
-        (1.0, -0.95, -0.95),
-    ] {
-        for (x, y) in [(a, b), (b, a)] {
-            let got = of(rise, x, y);
-            assert!(
-                matches!(got, Embedding::Embedded),
-                "rising {rise}, {x} and {y}: {got:?}"
-            );
+    for turned in [false, true] {
+        for (rise, a, b) in [
+            (1.0, 0.95, 0.3),
+            (4.0, 0.95, 0.5),
+            (0.5, 0.8, 0.27),
+            (1.0, -0.95, -0.95),
+        ] {
+            for (x, y) in [(a, b), (b, a)] {
+                let got = of(turned, rise, x, y);
+                assert!(
+                    matches!(got, Embedding::Embedded),
+                    "rising {rise}, {x} and {y}, turned {turned}: {got:?}"
+                );
+            }
         }
-    }
-    for rise in [0.5, 1.0] {
-        let got = of(rise, 0.95, 0.95);
-        assert!(
-            matches!(got, Embedding::Refused(_)),
-            "rising {rise}: {got:?}"
-        );
+        for rise in [0.5, 1.0] {
+            let got = of(turned, rise, 0.95, 0.95);
+            let refused = matches!(got, Embedding::Refused(_));
+            assert!(refused, "rising {rise}, turned {turned}: {got:?}");
+        }
     }
 }
 
