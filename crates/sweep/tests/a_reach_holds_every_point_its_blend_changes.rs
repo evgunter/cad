@@ -130,6 +130,12 @@ impl Tally {
         let after = match built {
             Ok(out) => out.body,
             Err(why) => {
+                if what.starts_with("up ") {
+                    self.bad.push(format!(
+                        "SAID {what} {kind:?}: {} || {:?}",
+                        why.error, why.error
+                    ));
+                }
                 let why = format!("{:?}", why.error);
                 let name = why.split([' ', '(']).next().unwrap_or("?").to_owned();
                 *self.outcomes.entry(name).or_default() += 1;
