@@ -513,3 +513,9 @@ e9e0ec42f40, all of it read, and is in its gate. Its room decision is now
 `ChamferRoom`, beside growth's `SetbackRoom`. PR 10641's bench on today's
 main: a 1 mm fillet's volume and area 12.4 s to 0.63 s (release). Main did not
 get slower on that face, so 9cb6f23da7c is cleared of the carve's slow rows.
+
+14:04Z. PR 10488 (reach) is ready at 409a6dbcbdb and in its gate. Its
+`grown.rs` moved onto main's `clearance` after the approval of 17d7b3fc7da, so
+it was read again whole: nothing against. Its seven planted faults were last
+put in before that move, and its author is asked to put them in again before
+the merge. It meets coaxial in `.config/nextest.toml` alone.
