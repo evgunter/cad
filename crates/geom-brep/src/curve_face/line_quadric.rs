@@ -1383,7 +1383,7 @@ pub(super) fn cone_stand_off<T: Decide>(
 
 /// **The one root of a run shown to go one way across the cone**
 /// ([`one_way`]), as [`cone_roots_read`] reads its two: the root nearer the
-/// foot, `−C/(B ± √disc)` with `B`'s sign ([`quadratic_near_root`]), which
+/// foot, `−C/(B ± √disc)` with `B`'s sign ([`crate::quartic::quadratic_near_root`]), which
 /// divides by no `A`.
 ///
 /// `√disc` is `|A s + B|` at a root `s`, so at least the run's `least` slope
