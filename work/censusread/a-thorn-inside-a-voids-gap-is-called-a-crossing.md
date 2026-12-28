@@ -99,6 +99,9 @@ computes `reaches`.
 
 ## 2026-12-28: fixed (EMBEDGATE)
 
+Main at `405b44efc9d` still reads the posts and the connected solid as crossings,
+at ε 1e-9, 1e-6 and 1.37e-12. The loose thorn in the cavity was not run there.
+
 `rest::lensed` leaves a ring of horns whose ray reaches a closed `W` out of
 the remainder and refuses in band, unless the rest is a crossing without it.
 The argument is in `crates/topo/src/link/README.md`, "A ring of horns on `W`".

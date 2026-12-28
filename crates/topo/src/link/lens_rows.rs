@@ -785,7 +785,8 @@ fn ring_at<T: Decide>(
 /// them, in the void, shares no point with the solid; one through either
 /// sheet, or with an edge on one, does, and nothing tells them apart. The same of a needle of
 /// void in a sliver. A thorn in the material off the wedge is a crossing,
-/// alone or beside one on it, and so are two planes that cross beside one.
+/// alone or beside one on it, and so are two planes that cross beside one,
+/// or a plane through the lune itself.
 /// Red where the ring is read against the link without the lune, is
 /// dropped unread, or takes with it a crossing decided elsewhere.
 fn a_ring_of_horns_on_a_lunes_wedge_is_no_crossing<T: Decide>() {
@@ -835,6 +836,17 @@ fn a_ring_of_horns_on_a_lunes_wedge_is_no_crossing<T: Decide>() {
             read(p, link),
             TouchVerdict::Crossing,
             "void {void}: two planes"
+        );
+        // A plane through the lune, which nothing but its wedge shows to
+        // cross it, beside a ring at 60°.
+        let (s, c) = 30f64.to_radians().sin_cos();
+        let mut link = lune(p, [1.0, 2.0], 1.0, void, one);
+        link.extend(ring_at(p, on, 60.0, -0.1875, !void));
+        link.push(whole(p, v::<T>(0.0, -s, c)));
+        assert_eq!(
+            read(p, link),
+            TouchVerdict::Crossing,
+            "void {void}: through"
         );
     }
 }
