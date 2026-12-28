@@ -213,6 +213,43 @@ fn a_short_side_reads_alike_on_either_side_of_another_cut() {
     }
 }
 
+/// **A short side that lies along the plane's own line is taken along it.** An L whose
+/// inner corner has a side a millimetre long, cut by the plane of the wall there,
+/// turned about the corner's upright edge by some of the band's zeros a metre: at
+/// the top's reach the side's direction is well off the plane, and its end a
+/// thousandth of that off the line that the plane cuts the top along.
+#[test]
+fn a_short_side_along_the_planes_line_is_taken_along_it() {
+    let tol = Tol::witness();
+    let corners = [
+        [0.0, 0.0],
+        [2.001, 0.0],
+        [2.001, 3.0],
+        [0.001, 3.0],
+        [0.001, 1.0],
+        [0.0, 1.0],
+    ];
+    let (body, _) = posed::<f64>(&corners, [0.0, 0.0], 1.0);
+    for turn in [-30.0, -9.0, 9.0, 30.0] {
+        for sign in [1.0, -1.0] {
+            let normal = Vec3::new(turn * tol.eps(), 1.0, 0.0).normalize() * sign;
+            let plane = fx::split_plane(Point3::new(0.001, 1.0, 0.0), normal, tol);
+            let split = topo::split(&body, &plane, tol);
+            let split = split.unwrap_or_else(|e| panic!("turned {turn}, {sign}: {e:?}"));
+            let (above, below) = (volume(&split.above), volume(&split.below));
+            let want = if sign > 0.0 {
+                [4.0, 2.001]
+            } else {
+                [2.001, 4.0]
+            };
+            assert!(
+                (above - want[0]).abs() < 1e-4 && (below - want[1]).abs() < 1e-4,
+                "turned {turn}, {sign}: {above} and {below}"
+            );
+        }
+    }
+}
+
 /// What the split of `corners` under `lean` records, and whether it built.
 fn recorded<T: Decide + AtRestPolicy>(corners: &[[T; 2]], lean: [T; 2]) -> (bool, Recorded) {
     let (body, plane) = posed(corners, lean, 1.0);

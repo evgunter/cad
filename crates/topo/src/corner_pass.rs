@@ -24,8 +24,11 @@
 //! corner's farther points are. A corner under half a turn between such an edge
 //! and one off the plane passes nothing: the plane's line leaves by the edge, and
 //! its other ray is outside. Only the corner's turn is asked. Anywhere else the
-//! edge's *bearing* is read again at the reach that the sweep is read at, and the
-//! table takes the side that it says.
+//! table takes the edge's *bearing*. The split's edge is along the plane's line where
+//! its end is on that line, which a short one off the line is not, however near to the
+//! plane; and otherwise it is on the side that its direction is on at the reach that
+//! the sweep is read at. A section reads the corner at its own arm, no longer than
+//! either edge.
 
 use geom_brep::sector_shape::CornerTurn;
 use geom_core::Sign;

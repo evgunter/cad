@@ -648,6 +648,9 @@ geom_core::decisions! {
         Extent,
         /// A tangent corner parts from the plane at second order.
         Osculation,
+        /// An edge that reads along the plane at its own length ends on the
+        /// line that the plane cuts its face along.
+        Aside,
         /// Which side of the plane an edge that reads along it at its own
         /// length is on at its face's reach.
         Bearing,
