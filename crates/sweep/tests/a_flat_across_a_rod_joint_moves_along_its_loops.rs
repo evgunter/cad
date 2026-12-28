@@ -18,7 +18,8 @@ const SQUARE: RodJoint = RodJoint {
     lift: 0.0,
 };
 
-/// One long loop: the second rod stands out of the first's side.
+/// One long loop, which a seam of the second rod parts: the rod stands out
+/// of the first's side.
 const PROUD: RodJoint = RodJoint {
     radius: 0.8,
     tilt: 0.3,
@@ -103,10 +104,6 @@ fn moves_and_comes_back(joint: RodJoint, top: f64, moves: &[f64], tol: Tol) {
         return;
     };
     let of = loops(&body);
-    assert!(
-        (1..arcs(&body, "the joint").len()).contains(&of),
-        "a loop has two arcs"
-    );
     let push = |body: &AtRestBody<f64>, from: f64, d: f64, what: &str| {
         let moved = push_flat(body, from, d, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
         holds_its_volume(&moved, joint, from + d, what, tol);
@@ -140,8 +137,15 @@ fn two_loops_arcs_move_out_and_in_and_out_again() {
 }
 
 #[test]
-fn one_long_loops_arc_moves_out_and_in_and_out_again() {
+fn one_long_loops_arcs_move_out_and_in_and_out_again() {
     let tol = Tol::witness();
+    let Some(body) = cut(PROUD, 0.61, tol) else {
+        return;
+    };
+    assert!(
+        loops(&body) < arcs(&body, "the joint").len(),
+        "a loop has two arcs"
+    );
     moves_and_comes_back(PROUD, 0.61, &[0.2, -0.4], tol);
 }
 

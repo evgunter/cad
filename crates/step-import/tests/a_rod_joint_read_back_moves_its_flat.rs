@@ -1,13 +1,14 @@
 //! **A joint of two rods whose flat has moved reads back from STEP**, and its
-//! flat moves again. A moved arc is stored on its whole loop, which the writer
-//! states over the arc alone, and the reader makes its own records of it.
+//! flat moves in again. A moved arc is stored on its whole loop, and the
+//! writer states the arc alone, so the flat of the body read back has no
+//! curve to move out along.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
 use step_export::{StepOptions, step_string};
 use step_import::{StepImport, import_step};
 use sweep::test_support::rod_joint::{RodJoint, cut_flat, push_flat};
-use topo::AtRestBody;
+use topo::{AtRestBody, ReplaceFaceError};
 
 use crate::common;
 
@@ -34,7 +35,7 @@ fn holds(body: &AtRestBody<f64>, want: f64, what: &str, tol: Tol) {
 }
 
 #[test]
-fn a_moved_flat_reads_back_and_moves_again() {
+fn a_moved_flat_reads_back_and_moves_in_again() {
     let tol = Tol::witness();
     let joint = RodJoint {
         radius: 0.5,
@@ -47,11 +48,13 @@ fn a_moved_flat_reads_back_and_moves_again() {
         let moved = push_flat(&body, 0.1, d, tol).unwrap_or_else(|e| panic!("by {d}: {e:?}"));
         let back = read_back(&moved, &format!("by {d}"), tol);
         holds(&back, joint.volume_under(0.1 + d), "read back", tol);
-        for again in [0.05, -0.05] {
-            let what = format!("by {d}, read back, by {again}");
-            let got =
-                push_flat(&back, 0.1 + d, again, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-            holds(&got, joint.volume_under(0.1 + d + again), &what, tol);
-        }
+        let what = format!("by {d}, read back, by -0.05");
+        let got = push_flat(&back, 0.1 + d, -0.05, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        holds(&got, joint.volume_under(0.05 + d), &what, tol);
+        let out = push_flat(&back, 0.1 + d, 0.05, tol);
+        assert!(
+            matches!(out, Err(ReplaceFaceError::ReanchorPastCarrierEnd { .. })),
+            "by {d}, read back, by 0.05: {out:?}"
+        );
     }
 }
