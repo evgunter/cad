@@ -2,8 +2,10 @@
 id: a-transverse-pairs-shared-strip-inside-the-band-reads-a-same-side-interference
 kind: issue
 title: a transverse declared pair's side faces, sharing a strip thinner than the band, read as a same-side interference
-status: open
+status: closed
 opened: 2026-12-04
+closed: 2026-12-25
+branch: atrest/corner-in-a-touchs-arc
 priority: P3
 cost: M
 ---
@@ -18,3 +20,12 @@ The reviewer's arithmetic: the two faces lie in `x = −1` (the two blocks' end 
 Wanted: whether the strip the region door reads is the one the reviewer computed, and if so the pair read `ThinInBand` (or undecided), with the row's expectation moved by the change that fixes it.
 
 - 2026-12-24 (tracker clean-up) — P3 M, unbanded before: a false refusal, on a strip thinner than the band.
+
+## Closed
+
+By PR 10814. Two edges that never part by more than the zero while both run
+leave their point together (`topo::ray_order`, `validate::side_beside`), so what
+is between them is no shared material. The strip is `ε/2` deep, and the two side
+faces share nothing. What the pose reports there now is what is so: their edges
+overlap, each with an end on the other, and no record names it. The row's
+expectation moved with it.

@@ -70,6 +70,44 @@ pub(crate) enum FaceUnread {
     Fault(&'static str),
 }
 
+impl FaceUnread {
+    /// [`Self::reading`], where it may find a member of a box inside the face.
+    /// A station from the zero of the face's boundary into its gap is inside at
+    /// no member: on the boundary at some and in band of it at the others. At
+    /// any other question a zero goes on, and may find it inside.
+    pub(crate) fn may_be_inside(self) -> Option<geom_core::Indeterminate> {
+        use crate::contain::{ContainDecision, ContainError};
+        let on_the_boundary = matches!(
+            self,
+            Self::Placement(ContainError::Escalated {
+                decision: Some(ContainDecision::Loop(
+                    crate::containment::LoopDecision::Boundary
+                )),
+                ..
+            })
+        );
+        (self.reading()).filter(|left| !(on_the_boundary && left.edge_reach().inside()))
+    }
+
+    /// The reading in band that left the run unread: a station placed in band
+    /// of the face's boundary, or the boundary pass meeting the line in band;
+    /// `None` for any other. Some of the others are undecided too, and carry no
+    /// reading to hand on: a trim with no verdict, a schedule of rays that ran
+    /// out, and a boundary that the pass could not read.
+    pub(crate) fn reading(self) -> Option<geom_core::Indeterminate> {
+        use geom_brep::curve_face::BoundaryRefusal;
+        use geom_brep::curve_pair::MeetKind;
+        match self {
+            Self::Placement(crate::contain::ContainError::Escalated { diag, .. })
+            | Self::Boundary(
+                BoundaryRefusal::Escalated(diag)
+                | BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)),
+            ) => Some(diag),
+            _ => None,
+        }
+    }
+}
+
 /// **Whether a tangent line runs through two faces' interiors**
 /// ([`line_runs_through_faces`], the one reading): some run of it
 /// over `overlap` lies strictly inside both faces.
@@ -119,7 +157,7 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// locus is a tangent line of the pair, on both faces' carriers to
 /// within the band: the op's touch verified within ε, a given pair's
 /// line its deciding operation's, the rest pair's derived line. So each
-/// station is held on them in band ([`crate::held::Held::in_band`]) and
+/// station is settled on them ([`crate::held::Held::settled`]) and
 /// placed with no on-plane decision ([`crate::contain::placement_on_carrier`]);
 /// a station read definitely off a curved face's carrier breaks that
 /// premise ([`station_place`], [`FaceUnread::Fault`]). The
@@ -138,7 +176,7 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// A run inside the zero band is one cut met twice and is not read; a
 /// run in band is read, and may hold.
 ///
-/// Each station is read by both faces, as [`crate::census::in_both`]
+/// Each station is read by both faces, as `census::in_both`
 /// reads a point: either face deciding it out settles it (a face whose
 /// cuts are known), both in answers `true`. A station neither decides
 /// out but one leaves unread is held, and only where no station answers
@@ -146,7 +184,10 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// one face's boundary does not stop the line answering at the next.
 ///
 /// `unread(i, why, held)` pushes face `i`'s refusal, at a station or of
-/// its boundary. With `all`, every run must be read: a run left unread
+/// its boundary. It is called for each run left unread beside one that
+/// answers, though what it pushes is then dropped: a caller for which the
+/// other run is another answer notes it there
+/// (`census::wall_comes_back`). With `all`, every run must be read: a run left unread
 /// refuses even where another answers, as a touch's ends read off the
 /// runs need (`boolean::touch_reach_of`); without it, one run inside both faces
 /// answers ([`line_through_both_faces`]).
@@ -166,7 +207,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
 ) -> Result<Vec<LineRun<T>>, Vec<E>> {
     let place = |i: usize, p, held: &mut Vec<E>| {
         let (body, face) = faces[i];
-        let station = crate::held::Held::in_band(p);
+        let station = crate::held::Held::settled(p);
         let read =
             crate::contain::placement_on_carrier(body, face, station, band).map(|(at, ..)| at);
         match station_place(read) {
@@ -203,13 +244,13 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
             cuts[j] = hi;
         }
     }
-    let speed = geom::carrier_speed::speed_at_any(locus, geom::mid_param(overlap.0, overlap.1));
+    let swept = geom_brep::curve_pair::Span::new(locus, overlap);
     // The first of face `i`'s undecided windows the run reaches into.
     let undecided_over = |i: usize, run: &[T]| {
         read[i]
             .as_ref()
             .ok()
-            .and_then(|l| l.undecided_over((run[0], run[1]), speed, band))
+            .and_then(|l| l.undecided_over(&swept, (run[0], run[1]), band))
             .map(|u| u.why)
     };
     // A face's out at a station settles the run only where its cuts are
@@ -283,11 +324,10 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         }
     }
     let interior = runs.iter().any(|r| r.interior);
-    if interior && !all {
-        return Ok(runs);
-    }
+    // Handed on before a run answers too: a caller that reads which runs there
+    // are, and not that there is one, went without these.
+    let mut why = Vec::new();
     if open_unknown || !open.is_empty() || unknown {
-        let mut why = Vec::new();
         for (i, face_read) in read.into_iter().enumerate() {
             if let Err(u) = face_read {
                 unread(i, u, &mut why);
@@ -296,7 +336,12 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         for (i, refusal) in open {
             unread(i, FaceUnread::Boundary(refusal), &mut why);
         }
-        return Err(why);
+        if all || !interior {
+            return Err(why);
+        }
+    }
+    if interior && !all {
+        return Ok(runs);
     }
     match held {
         Some(why) if all || !interior => Err(why),
@@ -357,5 +402,90 @@ fn boundary_cuts<T: geom::StoresFoot>(
     match located.fault() {
         Some(fault) => Err(FaceUnread::Boundary(fault)),
         None => Ok(located),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use geom::{Curve3, NurbsCurve3};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **A locus that stops at its middle leaves an unread corner
+    /// unread**: the curve `(s³, s²)` in a brick's top plane stops at its
+    /// cusp, outside the face, and passes the face's one near corner in
+    /// the band's gap at `s = -1/2`. The face holds none of it that was
+    /// read, and the corner is refused rather than settled by the
+    /// middle's out. Red where a run's gap to a window is metred at the
+    /// middle's speed, which is zero.
+    #[test]
+    fn a_locus_stopping_at_its_middle_refuses_past_a_corner_in_band() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let net = [
+            (-1.0, 1.0),
+            (1.0, -1.0 / 3.0),
+            (-1.0, -1.0 / 3.0),
+            (1.0, 1.0),
+        ]
+        .map(|(x, y)| Point3::new(x, y, 0.0));
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let cusp = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap(),
+        ));
+        let corner = cusp.eval(0.25) + Vec3::new(-1.0, -0.75, 0.0) * (3.0 * tol.eps() / 1.25);
+        let body = crate::test_support::brick((-1.0, corner.x), (-1.0, corner.y), (-1.0, 0.0), tol);
+        let top = crate::test_support::face_facing(&body, 1.0);
+        let read = super::line_runs_in_face(
+            (&body, top),
+            &cusp,
+            (0.0, 1.0),
+            (band, false),
+            |_, why, out: &mut Vec<bool>| out.push(matches!(why, super::FaceUnread::Boundary(_))),
+        );
+        assert_eq!(read, Err(vec![true]), "refused on its boundary");
+    }
+
+    /// **A run left unread beside one that answers is handed on**: a line along
+    /// a plate, inside it at first, and then out of it past the apex of a tooth in
+    /// the band's gap below the line. The first run answers; each side of the
+    /// tooth leaves its own window of the line undecided, whose middle is well off
+    /// the plate. Red where a run that answers drops what the others were not
+    /// read for.
+    #[test]
+    fn a_run_left_unread_beside_one_that_answers_is_handed_on() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let profile = [
+            (0.0, -1.0),
+            (3.0, -1.0),
+            (3.0, -0.5),
+            (2.1, -0.5),
+            (2.0, -5.0 * tol.eps()),
+            (1.9, -0.5),
+            (1.0, -0.5),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ];
+        let plate = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+        let line = Curve3::line(Point3::new(0.0, 0.0, 1.0), geom_core::UnitVec3::exact_x());
+        let handed = std::cell::Cell::new(0);
+        let read = super::line_runs_in_face(
+            (&plate.body, plate.top_face),
+            &line,
+            (0.2, 2.8),
+            (band, false),
+            |_, why, _: &mut Vec<()>| {
+                handed
+                    .set(handed.get() + usize::from(matches!(why, super::FaceUnread::Boundary(_))));
+            },
+        );
+        let runs = read.unwrap();
+        assert!(
+            matches!(runs[..], [(a, b)] if a == 0.2 && (b - 1.0).abs() < 1e-9),
+            "{runs:?}"
+        );
+        assert!(handed.get() > 0, "nothing handed on");
     }
 }

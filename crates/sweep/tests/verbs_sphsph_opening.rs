@@ -82,6 +82,12 @@ fn ball_at_tol(r: f64, centre: Vec3<f64>, tol: Tol) -> AtRestBody<f64> {
 ///   which builds.
 #[test]
 fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
+    // At the least ε the in-band depth short of tangency offers none too;
+    // the routing, the lever and the decided arms still run.
+    let tightens = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it",
+    );
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     const LEVER: &str = "Recourse: move the spheres so they clearly stand apart, or so one lies \
@@ -104,10 +110,8 @@ fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
     let delta = (band.zero() + band.escalate()) / 2.0;
     for (d, offered) in [(-delta, true), (delta, false)] {
         let err = union(d);
-        let BooleanError::Escalated {
-            decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::Nested),
-            diag,
-        } = &err
+        let Some((topo::BooleanDecision::Sphere(topo::SphereQuestion::Nested), diag)) =
+            err.escalated()
         else {
             panic!("{d:e}: the nesting question escalates: {err:?}");
         };
@@ -115,7 +119,7 @@ fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert_eq!(
             offers(&text, m),
-            offered,
+            offered && tightens,
             "{d:e}: a tolerance only where a smaller one passes: {text}"
         );
         assert!(offered || text.ends_with(LEVER), "{d:e}: {text}");

@@ -299,6 +299,9 @@ fn fixture_walk<T: profile::ArcCarrierScalar>(seen: &mut impl FnMut(Seen<'_, T>)
                     let sweep = match s.segment() {
                         profile::Segment::Line => T::zero(),
                         profile::Segment::Arc(arc) => arc.sweep,
+                        profile::Segment::Ellipse(_) => {
+                            panic!("no fixture here holds an ellipse arc")
+                        }
                     };
                     seen(Seen::FixtureVertex {
                         i,
@@ -349,7 +352,7 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// to one unit in the last place.
 ///
 /// `path_sweeps`'s nodes 72, 97 and 105 are compared on their own, and
-/// that comparison is pinned red at 1e-12: node 72 (leg 2's turn) fails
+/// that comparison is pinned red at the least ε: node 72 (leg 2's turn) fails
 /// at Interval there and the two after it are poisoned through it
 /// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
 /// Every other node, and every point's enclosure, is read as written at
@@ -403,15 +406,15 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
     );
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "path_sweeps's nodes 72, 97 and 105 at Interval",
         &[
             "path_sweeps's held nodes come out differently at Interval than at f64",
-            "left: [\"path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }: failed\", \
-             \"path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }: poisoned through \
-             MintId { ordinal: 72, digest: 10180033093565514270 }\", \"path_sweeps MintId { \
-             ordinal: 105, digest: 3403357163317757330 }: poisoned through MintId { ordinal: 72, \
-             digest: 10180033093565514270 }\"]",
+            "left: [\"path_sweeps MintId { ordinal: 72, digest: 17242681269523787111 }: failed\", \
+             \"path_sweeps MintId { ordinal: 97, digest: 216679140039769298 }: poisoned through \
+             MintId { ordinal: 72, digest: 17242681269523787111 }\", \"path_sweeps MintId { \
+             ordinal: 105, digest: 1534458114266868701 }: poisoned through MintId { ordinal: 72, \
+             digest: 17242681269523787111 }\"]",
         ],
         std::panic::AssertUnwindSafe(|| {
             assert!(
@@ -430,9 +433,9 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
 /// compares on their own, under its pin: node 72 and the two read
 /// through it.
 const PATH_SWEEPS_HELD: [&str; 3] = [
-    "path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }:",
-    "path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }:",
-    "path_sweeps MintId { ordinal: 105, digest: 3403357163317757330 }:",
+    "path_sweeps MintId { ordinal: 72, digest: 17242681269523787111 }:",
+    "path_sweeps MintId { ordinal: 97, digest: 216679140039769298 }:",
+    "path_sweeps MintId { ordinal: 105, digest: 1534458114266868701 }:",
 ];
 
 /// **The `Interval` corpus with ids masked, pinned** — the witness of
@@ -487,8 +490,13 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
         // (0x62e4_51b6_adec_f164, 0x9bff_69d8_10ac_6870), and on main's
         // at `64470cfeb7` the value below (main's own pin above held in
         // its nightly at `819bd42a26`, between the two). Which reader
-        // moves it is not measured.
-        (0xd062_b52e_53a0_b0e2, 0xcda0_b9ee_cd8a_9636),
+        // moves it is not measured. Then BOXFINISH PR 10738 read a line's
+        // end on a plane by one shared height: three of `boss_union`'s 34
+        // points on its top plane (`z = 0.8`) narrowed, each `z`
+        // enclosure's low end two ulps up, inside the one it had, and no
+        // outcome moved. Main's pin before it:
+        // (0xd062_b52e_53a0_b0e2, 0xcda0_b9ee_cd8a_9636).
+        (0xba9f_bf0b_7e2e_6b2c, 0xa26d_afd3_becd_a778),
         "the corpus's Interval geometry moved"
     );
 }

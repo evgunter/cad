@@ -31,7 +31,7 @@ fn a3_cone_trunc_all_tiers_green_at_1e7_landing_retired() {
         return;
     }
     let imp = import_step(
-        &fixture("cone_trunc"),
+        fixture("cone_trunc"),
         &ImportOptions::default(),
         Tol::witness(),
     )
@@ -66,7 +66,7 @@ fn a3_sweep_all_tiers() {
         "twobody_importexport",
     ];
     for name in names {
-        match import_step(&fixture(name), &ImportOptions::default(), Tol::witness()) {
+        match import_step(fixture(name), &ImportOptions::default(), Tol::witness()) {
             Ok(StepImport::Solid { body, .. }) => {
                 let t1 = topo::validate(&*body).is_ok();
                 let t2 = topo::validate_closed(&*body).is_ok();
@@ -221,7 +221,7 @@ fn a1_double_flipped_torus() {
 #[test]
 fn a1_flipped_torus_body_sense() {
     let Ok(StepImport::Solid { body, .. }) =
-        import_step(&fixture("torus"), &ImportOptions::default(), Tol::witness())
+        import_step(fixture("torus"), &ImportOptions::default(), Tol::witness())
     else {
         panic!("the stated torus imports")
     };
@@ -427,21 +427,32 @@ fn own_fixture(name: &str) -> String {
 /// cross-check must refuse typed.
 #[test]
 fn a4_wrong_outer_designation_refuses() {
-    let text = own_fixture("die_pips")
-        .replace(
+    let mut text = own_fixture("die_pips");
+    for (stated, planted) in [
+        (
             "#39 = FACE_OUTER_BOUND('', #38, .T.);",
             "#39 = FACE_BOUND('', #38, .T.);",
-        )
-        .replace(
-            "#59 = FACE_BOUND('', #58, .T.);",
-            "#59 = FACE_OUTER_BOUND('', #58, .T.);",
+        ),
+        (
+            "#50 = FACE_BOUND('', #49, .T.);",
+            "#50 = FACE_OUTER_BOUND('', #49, .T.);",
+        ),
+    ] {
+        assert!(
+            text.contains(stated),
+            "the fixture no longer states {stated}"
         );
+        text = text.replace(stated, planted);
+    }
     match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-        Ok(_) => println!("a4wo LAUNDERED: imported with wrong outer designation"),
-        Err(e) => {
-            let s = e.render();
-            println!("a4wo refused: {}", &s[..s.len().min(180)]);
+        Err(StepImportError::Topology { id, what }) => {
+            assert_eq!(id, 51, "the refusal names the face");
+            assert!(
+                what.contains("stated FACE_OUTER_BOUND is not the bound"),
+                "{what}"
+            );
         }
+        other => panic!("a wrong outer designation must refuse typed, got {other:?}"),
     }
 }
 
@@ -469,21 +480,31 @@ fn a4_inference_on_demoted_bounds() {
     }
 }
 
-/// A6: prefixed ANGLE refuses end-to-end; other length prefixes scale
+/// A6: prefixed ANGLE refuses where an angle is stated; other length prefixes scale
 /// (the "prefix is data" claim); a second, different length scale
 /// refuses.
 #[test]
 fn a6_unit_edges() {
     let orig = fixture("box");
-    // (a) prefixed radian
-    let t = orig.replace("SI_UNIT($,.RADIAN.)", "SI_UNIT(.MILLI.,.RADIAN.)");
-    assert_ne!(t, orig);
-    match import_step(&t, &ImportOptions::default(), Tol::witness()) {
-        Err(e) => {
-            let s = e.render();
-            println!("a6 angle refused: {}", &s[..s.len().min(110)]);
+    // (a) prefixed radian: the block states no angle, so nothing asks
+    // for the unit; a cone does, and names it.
+    let prefixed = |text: &str| {
+        let t = text.replace("SI_UNIT($,.RADIAN.)", "SI_UNIT(.MILLI.,.RADIAN.)");
+        assert_ne!(t, text);
+        import_step(&t, &ImportOptions::default(), Tol::witness())
+    };
+    if let Err(e) = prefixed(&orig) {
+        panic!("a unit that nothing is stated in refuses: {}", e.render());
+    }
+    match prefixed(&fixture("cone_trunc")) {
+        Err(StepImportError::UnsupportedUnit { id, .. }) => {
+            assert_eq!(id, 70, "the refusal names the prefixed radian");
         }
-        Ok(_) => println!("a6 angle LAUNDERED"),
+        Err(e) => panic!(
+            "a prefixed radian must refuse as a unit, got {}",
+            e.render()
+        ),
+        Ok(_) => panic!("a cone in a prefixed radian must refuse"),
     }
     // (b) MICRO length: volume must scale by 1e-18 vs MILLI's 1e-9.
     let t = orig.replace("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT(.MICRO.,.METRE.)");
@@ -517,11 +538,11 @@ fn a6_two_length_scales_refuse() {
     );
     assert_ne!(t, orig);
     match import_step(&t, &ImportOptions::default(), Tol::witness()) {
-        Err(e) => {
-            let s = e.render();
-            println!("a6two refused: {}", &s[..s.len().min(120)]);
+        Err(StepImportError::UnsupportedUnit { id, found }) => {
+            assert_eq!(id, 167, "the refusal names the second length unit");
+            assert!(found.contains("second, different length unit"), "{found}");
         }
-        Ok(_) => println!("a6two LAUNDERED: two length scales accepted"),
+        other => panic!("two length scales in one file must refuse, got {other:?}"),
     }
 }
 
@@ -536,7 +557,7 @@ fn review_f5_cylinder_refusal_predicate() {
         return;
     }
     let got = import_step(
-        &fixture("cylinder"),
+        fixture("cylinder"),
         &ImportOptions::default(),
         Tol::witness(),
     );

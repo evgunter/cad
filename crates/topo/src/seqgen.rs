@@ -142,7 +142,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Decide, Point3, Sign, Tol};
+use geom_core::k_stats::decide;
+use geom_core::{Band, Margin, Point3, Sign, Tol};
 
 use crate::body::Body;
 use crate::entity::{
@@ -198,6 +199,14 @@ pub(crate) enum OpChoice {
     /// needs: `mvfs` mints one shell per solid, and `mfkrh`'s
     /// component split leaves the single shell ENTITY in place.
     Movefac(ShellKey),
+}
+
+geom_core::decisions! {
+    /// What the generator asks of an edge split's minted point.
+    enum SplitPointRead {
+        /// The point stands clear of a vertex the body already has.
+        ApartFromVertex,
+    }
 }
 
 /// Which of an operator's two doors a choice runs: the
@@ -1088,20 +1097,13 @@ fn split_site(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> Option<(f64, EdgeCur
     // the counter — the policy [`mev_fan_candidates`] reads to know
     // its run sites refuse, and the irreversible-`kev` taxonomy reads
     // to know its fan merges have no re-make.
-    //
-    // Raw `Decide::sign_within` rather than the `k_stats` funnel, and
-    // the rule genuinely does not bite here (`boolean/ops.rs` records
-    // why the bypass was retired in kernel code): this is a
-    // TEST-SUPPORT generator over `Body<f64>` only, never instantiated
-    // at the recording scalar, so there is no K row to misattribute —
-    // and the decision is a candidate filter, not a kernel predicate
-    // any output depends on.
     let minted = curve.carrier().eval(t);
     if body.vertex_points().map(|(_, p)| p).any(|p| {
-        !matches!(
-            p.distance(minted).sign_within(band).map(|d| d.sign),
-            Ok(Sign::Positive)
-        )
+        decide(
+            SplitPointRead::ApartFromVertex,
+            Margin::of(p.distance(minted)),
+            band,
+        ) != Ok(Sign::Positive)
     }) {
         return None;
     }
@@ -1124,7 +1126,7 @@ fn kev_candidates(body: &Body<f64>, _tol: Tol) -> Vec<OpChoice> {
 }
 
 /// A describing kill's list: each merged member with its spec.
-type Redescriptions = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
+type MemberSpecs = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
 
 /// What this walk hands [`Body::kev_describing`](crate::construction::Construct::kev_describing) when it kills `he`:
 /// every merged member ([`Body::kev_merged_members`](crate::construction::Construct::kev_merged_members)), re-described as
@@ -1147,7 +1149,7 @@ type Redescriptions = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
 fn chord_redescriptions(
     body: &Body<f64>,
     he: HalfEdgeKey,
-) -> (Vec<MergedMember<f64>>, Redescriptions) {
+) -> (Vec<MergedMember<f64>>, MemberSpecs) {
     let members = body
         .kev_merged_members(he)
         .expect("valid body: a kev site's merged fan resolves");
@@ -1158,10 +1160,7 @@ fn chord_redescriptions(
 /// [`chord_redescriptions`] over a body that need not be valid: `None`
 /// where [`Body::kev_merged_members`](crate::construction::Construct::kev_merged_members) refuses. Its caller is
 /// `review_d18`'s kill through either door.
-pub(crate) fn try_chord_redescriptions(
-    body: &Body<f64>,
-    he: HalfEdgeKey,
-) -> Option<Redescriptions> {
+pub(crate) fn try_chord_redescriptions(body: &Body<f64>, he: HalfEdgeKey) -> Option<MemberSpecs> {
     let members = body.kev_merged_members(he).ok()?;
     Some(members.iter().map(chord_of).collect())
 }

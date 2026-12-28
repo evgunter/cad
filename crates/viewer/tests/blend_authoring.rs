@@ -582,6 +582,10 @@ fn a_pattern_targets_lost_member_drops_its_picks() {
     assert_eq!(names.len(), BOX_EDGES, "the lost member's twelve edges");
     assert_eq!(*kept, 0);
     assert_eq!(blend(&tools).count(), 0, "no name no body has is held");
+    assert!(
+        blend(&tools).fillet_op(len(BLEND)).is_err(),
+        "and nothing is left to commit"
+    );
 }
 
 /// **A body with no edges loads nothing and says so**, rather than
@@ -595,7 +599,7 @@ fn the_all_edges_door_refuses_a_target_with_no_edges() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE, SIDE)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE, SIDE).into()],
         },
     );
     session.pump();
@@ -1021,14 +1025,15 @@ fn the_blend_tool_takes_its_place_among_the_modal_tools() {
     assert_eq!(tools.pick_kinds(), PickKinds::EdgesOnly);
     for kind in ToolKind::ALL {
         tools.open(kind);
-        if kind == ToolKind::Repick {
+        if matches!(kind, ToolKind::Repick | ToolKind::RevolveAxis) {
             // The re-pick tool opens aimed at a node's slot
-            // (`Tools::open_repick`); opened by kind it is nothing, and
+            // (`Tools::open_repick`), and the axis tool on a node
+            // (`Tools::open_axis`); opened by kind each is nothing, and
             // still closes whatever was open.
             assert_eq!(
                 tools.open_kind(),
                 None,
-                "a re-pick with no slot opens nothing"
+                "{kind:?} with no aim opens nothing"
             );
             continue;
         }
@@ -1528,7 +1533,7 @@ fn axis_cylinder(session: &mut DocSession) -> RecipeNodeId {
     let profile = session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE * 0.5, SIDE)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE * 0.5, SIDE).into()],
         },
     );
     session_insert(

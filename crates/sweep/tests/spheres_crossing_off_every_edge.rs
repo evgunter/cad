@@ -182,45 +182,6 @@ fn against_the_unit_ball(pose: &str, small: &AtRestBody<f64>, r: f64, d: f64, wa
     );
 }
 
-/// The SPLICE item that rules the refusal at the `10⁻⁵` pose.
-const DEPARTURE_ITEM: &str =
-    "work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md";
-
-/// **Each op of `a` and `b` in `ops` refuses its departure**, at the
-/// default band: the small ball's section edge lies within the band of its
-/// partner over its whole span, and the boolean refuses `Escalated` on
-/// `geom_brep::WallRead::Departure` ([`DEPARTURE_ITEM`]). Then the meshing the pose
-/// would have read stands down, saying so.
-fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, ops: &[&str]) {
-    let tol = Tol::witness();
-    for &op in ops {
-        let out = match op {
-            "a ∪ b" => topo::union(a, b, tol),
-            "b ∪ a" => topo::union(b, a, tol),
-            "a ∩ b" => topo::intersect(a, b, tol),
-            "b ∩ a" => topo::intersect(b, a, tol),
-            "a ∖ b" => topo::subtract(a, b, tol),
-            "b ∖ a" => topo::subtract(b, a, tol),
-            _ => unreachable!("an op of the six"),
-        };
-        let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
-            && format!("{out:?}").contains(geom_brep::WallRead::Departure.key());
-        assert!(
-            refused,
-            "{pose}, {op}: pinned to refuse Escalated on geom_brep::WallRead::Departure ({DEPARTURE_ITEM}), \
-             got {:?}",
-            out.map(|r| r.body().is_some())
-        );
-    }
-    test_utils::vacuity::stood_down(
-        pose,
-        &format!(
-            "the meshing of {ops:?} at this pose: each refuses its departure at the default \
-             band ({DEPARTURE_ITEM})"
-        ),
-    );
-}
-
 /// The item's two witnesses. The plain pair cuts both balls in and
 /// meshes. In the lens union the small ball crosses one trimmed sphere
 /// face of the union (and clears its other sphere, so the two share the
@@ -259,8 +220,9 @@ fn both_witnesses_build_under_every_boolean() {
 /// sphere roots' phase is the first-harmonic door's degenerate case. The
 /// phase is read within half a turn of the span's middle
 /// (`geom::Azimuth::near`), so an enclosure of it stays as narrow as its
-/// inputs and each op builds, its volume bracketing the oracle's. At
-/// ε 1e-12 every op refuses instead ([`PLAIN_ENVELOPE`]).
+/// inputs and each op builds, its volume bracketing the oracle's. Only
+/// `b ∖ a` refuses, where ε is under its crossed seam's end residual
+/// ([`SEAM_END`]).
 #[test]
 fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
     use crate::common::interval::iv;
@@ -281,23 +243,28 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
         ("b ∖ a", topo::subtract(&b, &a, tol), vb - l),
         ("a ∩ b", topo::intersect(&a, &b, tol), l),
     ] {
-        if crate::common::frame_cost::at_the_least_band() {
+        if op == "b ∖ a" && tol.eps() < SEAM_END.1 {
             assert!(
                 matches!(
                     &out,
-                    Err(BooleanError::ResultInvalid { findings })
-                        if findings.as_slice().iter().any(|f| matches!(
-                            f,
-                            topo::ValidationError::Pcurve { finding }
-                                if crate::common::frame_cost::pcurve_escalates(
-                                    finding,
-                                    geom_brep::EnvelopeRead::Envelope.erased(),
-                                    PLAIN_ENVELOPE,
-                                )
-                        ))
+                    Err(BooleanError::CrossingInsertion {
+                        source: topo::EulerOpError::DescriptionUncertified {
+                            error: geom_brep::CertifyError::Escalated {
+                                check: geom_brep::CertCheck::EndpointEnd,
+                                cause,
+                                ..
+                            },
+                            ..
+                        },
+                        ..
+                    }) if crate::common::frame_cost::escalated(
+                        cause,
+                        geom_brep::CertifyRead::EndpointEnd.erased(),
+                        SEAM_END,
+                    )
                 ),
-                "Interval {op}: pinned to escalate the cut's pcurve envelope in {PLAIN_ENVELOPE:?} \
-                 at ε 1e-12 ({PLAIN_ENVELOPE_ROW}): {:?}",
+                "Interval {op}: pinned to escalate the crossed seam's end in {SEAM_END:?} \
+                 ({SEAM_END_ROW}): {:?}",
                 out.as_ref().map(|_| "a result")
             );
             continue;
@@ -310,33 +277,26 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
         };
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let (lo, hi) = (
-            m.enclosure.volume.lo() - m.enclosure.volume_pad,
-            m.enclosure.volume.hi() + m.enclosure.volume_pad,
-        );
+        let bracket = m.enclosure.volume_bracket();
+        let (lo, hi) = (bracket.lo(), bracket.hi());
         assert!(
-            lo <= want
-                && want <= hi
-                && m.enclosure.volume.hi() - m.enclosure.volume.lo() <= 1e-9 * want.abs().max(1.0),
-            "Interval {op}: volume {:?} ± {} brackets {want}, its enclosure (less the pad) no wider than 1e-9 of it",
+            lo <= want && want <= hi && hi - lo <= 1e-9 * want.abs().max(1.0),
+            "Interval {op}: volume {:?} ± {} brackets {want}, no wider than 1e-9 of it",
             m.enclosure.volume,
             m.enclosure.volume_pad
         );
     }
 }
 
-/// Where every op of
+/// The upper end of the enclosure `b ∖ a` of
 /// [`the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar`]
-/// refuses at ε 1e-12 (`crate::common::frame_cost::at_the_least_band`):
-/// the pcurve pass escalates the envelope's radius term on the meridian
-/// the cut-in mints (`EnvelopeTerm(Radius)`, `geom_brep::EnvelopeRead::Envelope`, measured
-/// 2.990e-12), before the seam jet PR 7131's frame cost stops `b ∖ a`
-/// at. Its cause is [`PLAIN_ENVELOPE_ROW`]'s to read; it is not measured
-/// under PR 7131's mutants.
-const PLAIN_ENVELOPE: (f64, f64) = (2.9e-12, 3.1e-12);
+/// reads its crossed seam's end residual in, measured `2.139e-12`: where ε
+/// is under it the crossing's insertion escalates
+/// (`geom_brep::CertifyRead::EndpointEnd`).
+const SEAM_END: (f64, f64) = (2.0e-12, 2.3e-12);
 
-/// The row the plain witness's 1e-12 envelope is pinned under.
-const PLAIN_ENVELOPE_ROW: &str = "work/onehome/the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion.md";
+/// The row [`SEAM_END`] is pinned under.
+const SEAM_END_ROW: &str = "work/onehome/the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion.md";
 
 /// The small ball's radius, from a pebble to one larger than the unit
 /// ball, against its centre's height across the whole crossing range
@@ -390,8 +350,8 @@ fn a_depth_in_band_of_a_tangency_escalates() {
         let out = topo::union(&unit(), &ball(0.3, Vec3::new(0.0, 0.0, d)), Tol::witness());
         assert!(
             matches!(
-                out,
-                Err(BooleanError::Escalated { decision: BooleanDecision::Sphere(q), .. })
+                out.as_ref().err().and_then(BooleanError::escalated),
+                Some((BooleanDecision::Sphere(q), _))
                     if q == question
             ),
             "d {d}: wanted {question:?} escalated, got {:?}",
@@ -420,8 +380,7 @@ fn tilted_and_spun_charts_build() {
 /// `10⁻³` ball centred on the unit sphere (its circle passes about
 /// `5·10⁻⁷` from its own poles): each builds every op at its closed form.
 /// The cut keeps each ball's own chart, so the circle stays beside the
-/// unit ball's pole. At `10⁻⁵` every op refuses its departure at the
-/// default band ([`refuses_its_departure`]); at `10⁻⁷` a triangle
+/// unit ball's pole. At `10⁻⁵` every op draws; at `10⁻⁷` a triangle
 /// folds beside the pole in each union and `a ∖ b` ([`Want::Folds`])
 /// (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`).
 /// A face that keeps such a circle as a ring beside its chart pole (the
@@ -447,12 +406,7 @@ fn a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole() {
         let a = theta + delta;
         toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0)
     };
-    refuses_its_departure(
-        "δ 1e-5",
-        &unit(),
-        &beside(1e-5),
-        &["a ∪ b", "b ∪ a", "a ∩ b", "b ∩ a", "a ∖ b", "b ∖ a"],
-    );
+    against_the_unit_ball("δ 1e-5", &beside(1e-5), r, 1.0, [Draws; 6]);
     against_the_unit_ball(
         "δ 1e-7",
         &beside(1e-7),
@@ -468,8 +422,7 @@ fn a_circle_beside_a_pole_builds_and_draws_but_folds_nearest_the_pole() {
 /// fold cure converges.** The unit ball against the radius-`0.01` ball
 /// whose circle passes `10⁻³`, `10⁻⁵` and `10⁻⁷` rad from the unit
 /// ball's pole, each union and `a ∖ b`, at δ from `2·10⁻¹` to `2·10⁻⁴`.
-/// At `10⁻⁵` each op refuses its departure at the default band
-/// ([`refuses_its_departure`]). At `10⁻³` every cell meshes, closed, wound outward and
+/// At `10⁻³` and `10⁻⁵` every cell meshes, closed, wound outward and
 /// enclosing the body's volume within its chordal deficit: a fold beside
 /// the pole is split, and the splits converge on one limit point, the
 /// longest cell taking 12 rounds (`10⁻³`, δ `5·10⁻²`), inside the fold
@@ -497,16 +450,6 @@ fn a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_conv
     for off in [1e-3, 1e-5, 1e-7] {
         let a = theta + off;
         let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
-        #[allow(clippy::float_cmp)]
-        if off == 1e-5 {
-            refuses_its_departure(
-                "1e-5 from the pole",
-                &unit(),
-                &small,
-                &["a ∪ b", "b ∪ a", "a ∖ b"],
-            );
-            continue;
-        }
         for (op, out) in [
             ("a ∪ b", topo::union(&unit(), &small, tol)),
             ("b ∪ a", topo::union(&small, &unit(), tol)),
@@ -571,9 +514,8 @@ fn two_trimmed_spheres_build() {
 /// `δ` builds, `10⁻⁷` included: the arc's pcurve beside the pole is the
 /// projected image (C4), whose sector pieces refine toward the pole and
 /// certify while the arc stays clear of it, and every op's volume holds.
-/// At `10⁻³` the mesher draws every op, the ring reader placing the
-/// circle where a face keeps it as a ring. At `10⁻⁵` every op refuses its
-/// departure at the default band ([`refuses_its_departure`]). At `10⁻⁷`
+/// At `10⁻³` and `10⁻⁵` the mesher draws every op, the ring reader placing
+/// the circle where a face keeps it as a ring. At `10⁻⁷`
 /// a triangle folds over the chord beside the pole in each union and
 /// `a ∖ b`, which refuses typed ([`Want::Folds`]); the others draw.
 /// The distances are band-relative (at `ε = 10⁻⁶` the `10⁻⁵` circle's
@@ -599,16 +541,6 @@ fn a_trimmed_face_cut_beside_its_pole_builds() {
     for delta in [1e-3, 1e-5, 1e-7] {
         let a = theta + delta;
         let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
-        #[allow(clippy::float_cmp)]
-        if delta == 1e-5 {
-            refuses_its_departure(
-                "trimmed, δ 1e-5",
-                &trimmed,
-                &small,
-                &["a ∪ b", "b ∪ a", "a ∩ b", "b ∩ a", "a ∖ b", "b ∖ a"],
-            );
-            continue;
-        }
         assert_six(
             &format!("trimmed, δ {delta:e}"),
             &trimmed,
@@ -734,12 +666,10 @@ fn a_ball_escaping_through_a_plane_and_a_sphere() {
 /// ball's kept face by Gauss–Bonnet and asks no rim level, where the
 /// iso arm read that level in band and refused it at the result gate.
 /// The two lens-shaped differences build. The
-/// intersection builds a sliver `2·10⁻⁶` thick, sound: its two caps
-/// are small regions the sphere arm reads by the fan form, so its
-/// volume lands within a few roundings of its flux's cancelling
-/// `R·Area` of the lens in either order (it
-/// read `−54%` and `−86%` before) and its at-infinity side decides, so
-/// it is a legal operand (`work/heldrecords/a-built-sliver-is-not-a-legal-operand.md`).
+/// intersection builds a sliver `2·10⁻⁶` thick, sound: each of its caps
+/// is read about its own anchor, so its volume lands on the lens in
+/// either order and its at-infinity side decides, and it is a legal
+/// operand (`work/heldrecords/a-built-sliver-is-not-a-legal-operand.md`).
 #[test]
 fn a_large_ball_near_external_tangency_is_pinned() {
     if Tol::witness().get().eps != 1e-9 {
@@ -791,20 +721,11 @@ fn a_large_ball_near_external_tangency_is_pinned() {
     }
     // `outcome`'s volume test is absolute (`1e-7`), which a lens of
     // `1.2e-11` passes whatever it reads, so the sliver's volume is held
-    // here RELATIVE to the exact lens, per order and per gap, to what the
-    // flux form can resolve. A sphere face's flux is `R·Area` against
-    // `c·A⃗` (FLUXTAIL's
-    // `a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area`):
-    // the big ball's cap carries `R·Area = 50·2π·50·h₂` (`6.2e-4` m³ at a
-    // `2e-6` gap, `h₂` its cap height), which cancels down to a lens of
-    // `1.2e-11`, so one rounding of that term is already `8.8e-9` of the
-    // lens. The bound is four such roundings, `4ε·R·Area / V`: `4.4e-8`
-    // at `2e-6`, `8.9e-9` at `1e-5`. Measured inside it in either order
-    // (`7.7e-9` at `a ∩ b`, `2e-6`). The `b ∩ a` sliver at a `1e-5` gap
-    // reads `2.5e-3` off, far past rounding: that is the same cancellation
-    // with the face read about a vertex `51` from the big ball's centre
-    // (`work/heldrecords/a-built-sliver-is-not-a-legal-operand.md` has the
-    // table), held at its measured size so it cannot grow unseen.
+    // here relative to the exact lens, per order and per gap. Each cap's
+    // flux is read at the cap (`props::curved::sphere_face`), so nothing of
+    // the big ball's `R·Area` (`6.2e-4` m³ at a `2e-6` gap) is in it: the
+    // worst of the eight reads `5.7e-15` off, where that product's own
+    // rounding was `8.8e-9` of the lens and one order read `2.5e-3` off.
     for gap in [2e-6, 3e-6, 5e-6, 1e-5] {
         let d = 51.0 - gap;
         let (a, b) = (unit(), ball(50.0, Vec3::new(0.0, 0.0, d)));
@@ -819,18 +740,8 @@ fn a_large_ball_near_external_tangency_is_pinned() {
                 .unwrap_or_else(|| panic!("gap {gap:e}, {op}: the sliver builds"));
             let v = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
             let rel = (v - want).abs() / want;
-            // The big ball's cap: its height above the radical plane,
-            // and the `R·Area` its flux cancels.
-            let a1 = (d * d + 1.0 - 50.0 * 50.0) / (2.0 * d);
-            let h2 = 50.0 - (d - a1);
-            let flux = 50.0 * core::f64::consts::TAU * 50.0 * h2;
-            let bound = if gap == 1e-5 && op == "b ∩ a" {
-                3e-3
-            } else {
-                4.0 * f64::EPSILON * flux / want
-            };
             assert!(
-                rel <= bound,
+                rel <= 3e-14,
                 "gap {gap:e}, {op}: volume {v:e} against the lens {want:e}, {rel:e} relative"
             );
         }

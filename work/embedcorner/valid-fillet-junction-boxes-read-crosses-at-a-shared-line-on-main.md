@@ -2,12 +2,13 @@
 id: valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main
 kind: issue
 title: The verdict door reads Crosses at d below 3e-15 on valid bodies (the fillet line-arc junction boxes, row 3's six plane pairs), where main of 12-10 refused them Uncertified
-status: parked
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
-branch: embedcorner/crosses-trace
-blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
+branch: embedcorner/line-arc-tangent
+closed: 2026-12-28
+pr: 11495
 ---
 
 
@@ -141,3 +142,32 @@ PR 8408 landed (`a2e32723fa`). Its successor unit's lane re-ran the three tests 
 - `a_box_along_an_inflection_ruling`: 434 `Embedded` and 20 `Uncertified Departure` at `6v1`.
 
 No `Crosses` is left at ε 1e-9 or 1e-12. By the paragraph above, that is this row's close condition; closing it is EMBEDCORNER's call. It still names the rest-of-an-edge unit.
+
+## Open again (2026-12-24, EMBED orchestrator)
+
+The unit this row still named has landed (PR 10220). By the re-run above its
+close condition was met before that: no `Crosses` is left. It is open so that
+EMBEDCORNER can close it, or say what is left of it.
+
+## Measured on main (2026-12-26, lane `line-arc-tangent`)
+
+Main `2c82a2e543b` with EMBEDWALK's gate-log instrument, on the MEASUREMENT ONLY branches `embedcorner/line-arc-tangent-measure` and `…-measure-least` (head `e16b2255445`), hosted `probe.yml`, f64: run 51923193800 at ε 1e-9 and run 51923195664 at the least ε. Both read the same:
+
+| test | asks | Embedded | Crosses | Departure at an edge | Departure at a vertex | Budget | TangentContact |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `a_box_along_the_junction_at_rest` | 352 | 346 | 0 | 0 | 0 | 0 | 6 |
+| `a_box_along_the_junction_turned` | 352 | 346 | 0 | 0 | 0 | 0 | 6 |
+| `a_box_along_an_inflection_ruling` | 454 | 414 | 0 | 0 | 20 | 0 | 20 |
+
+No `Crosses` is left at either ε, so this row's close condition holds. The 20 at a vertex are this lane's other row's forms 2 and 3. The `TangentContact { failed: NotOneSign }` refusals at shared edges are new since the 12-20 reading, and are filed as `work/embed/the-fillet-junction-boxes-refuse-tangent-contact-not-one-sign-at-shared-edges-on-main.md`.
+
+## Closed (2026-12-28)
+
+PR 11495 merged as `2ff978d5abe`. On main at 2c82a2e the three fillet junction box tests read no `Crosses`, so the
+fillet row's close condition already held. The PR adds tier 3's `IntoCorner` fact (Ev's ruling on PR 9070) and the
+departure's `into_corner` reader: the inflection ruling's 20 `Departure` asks read `Embedded` (27 s, from 335 s).
+A side whose edge has a face on the corner face's own carrier keeps no fact (fitted NURBS edges read a false bend
+there). Left open: the Zero-bend reading is Ev's question
+(`a-zero-bend-into-a-corner-that-leaves-the-face-at-third-order-keeps-no-fact`); `bend_off` takes a fitted edge's
+second derivative as exact, written in the PR body; the pinned 12 pairs against the census door's 20 asks are not
+reconciled.

@@ -322,9 +322,9 @@ impl AppearanceResolution {
 /// the interval lane's tests).
 ///
 /// A node's tables are its outputs' (NAMES N1, the scope), each with the
-/// output body its entities' body 0 is in the node's value (a split's
-/// halves at their ports, every other node's one output at 0).
-pub(crate) type NodeState<'a> = Result<Vec<(u32, &'a NameTable)>, NodeStanding>;
+/// port it is at. Which body of the node's value an entity of one is in is
+/// the caller's to say ([`resolve`]'s `index_of`).
+pub(crate) type NodeState<'a> = Result<Vec<(u8, &'a NameTable)>, NodeStanding>;
 
 /// **The reads appearance resolution walks**: each output read's node
 /// and port, and the output reads each read feeds — those of every live
@@ -335,10 +335,9 @@ pub(crate) struct Reads {
     pub(crate) ports: BTreeMap<crate::VarId, (RecipeNodeId, u8)>,
     /// Each read and the output reads of the operations that read it.
     pub(crate) feeds: BTreeMap<crate::VarId, Vec<crate::VarId>>,
-    /// The body reads that reach an instance, whose tables may carry
-    /// its part's names, spelled in the part's ids
-    /// ([`crate::Doc::reaches_instance`]).
-    pub(crate) parted: std::collections::BTreeSet<crate::VarId>,
+    /// The keys whose name is a part's where it is read, spelled in the
+    /// part's ids ([`crate::doc::ReadIn`]).
+    pub(crate) parted: std::collections::BTreeSet<AppearanceKey>,
 }
 
 impl Reads {
@@ -382,18 +381,23 @@ impl Reads {
 /// unevaluated suffix with its standing like any other — so a name
 /// whose node it does not hold names a node the document no longer
 /// has. `order` is the evaluation's order over those nodes.
+///
+/// `index_of` is the evaluation's one answer to which output body of a
+/// node the body of a port's table is
+/// ([`crate::Evaluation::output_index`]).
 pub(crate) fn resolve(
     appearance: &AppearanceMap,
     order: &[RecipeNodeId],
     states: &BTreeMap<RecipeNodeId, NodeState<'_>>,
     reads: &Reads,
+    index_of: &dyn Fn(RecipeNodeId, u8, u32) -> Option<u32>,
 ) -> AppearanceResolution {
     let in_order = || order.iter().filter_map(|id| Some((*id, states.get(id)?)));
     let table_of = |read: &crate::VarId| {
         let &(node, port) = reads.ports.get(read)?;
         let tables = states.get(&node)?.as_ref().ok()?;
-        let &(base, table) = tables.iter().find(|(p, _)| *p == u32::from(port))?;
-        Some((node, base, table))
+        let &(_, table) = tables.iter().find(|(at, _)| *at == port)?;
+        Some((node, port, table))
     };
     let mut resolution = AppearanceResolution::default();
     for (key, rec) in appearance {
@@ -417,13 +421,13 @@ pub(crate) fn resolve(
         };
         // A part's name is no node of this document: its node is the
         // part's, and the body read is the one rung it has.
-        let target = match states.get(&name.node) {
-            Some(target) => target,
-            None if reads.parted.contains(&body) => at,
-            None => {
-                resolution.losses.push(loss(AppearanceLossCause::NodeGone));
-                continue;
-            }
+        let target = if reads.parted.contains(key) {
+            at
+        } else if let Some(target) = states.get(&name.node) {
+            target
+        } else {
+            resolution.losses.push(loss(AppearanceLossCause::NodeGone));
+            continue;
         };
         if let Err(standing) = target.as_ref().and(at.as_ref()) {
             resolution
@@ -441,17 +445,19 @@ pub(crate) fn resolve(
         // the first table in evaluation order.
         let mut tie: Option<(RecipeNodeId, usize)> = None;
         for read in reads.downstream(body, order) {
-            let Some((node, base, table)) = table_of(&read) else {
+            let Some((node, port, table)) = table_of(&read) else {
                 if read == body {
                     break;
                 }
                 continue;
             };
-            match table.lookup(name) {
+            match table.denotes(name) {
                 Some(Entry::Unique(ent)) => {
                     hit = true;
                     let ent = EntityRef {
-                        body: base + ent.body,
+                        body: index_of(node, port, ent.body).unwrap_or_else(|| {
+                            unreachable!("{node:?} has a table at port {port}, so it evaluated")
+                        }),
                         key: ent.key,
                     };
                     resolution
@@ -588,6 +594,7 @@ mod tests {
             &states.keys().copied().collect::<Vec<_>>(),
             &states,
             &reads(&states),
+            &|_, _, body| Some(body),
         );
         assert!(r.resolved.is_empty());
         assert_eq!(r.losses.len(), 1);
@@ -619,6 +626,7 @@ mod tests {
             &states.keys().copied().collect::<Vec<_>>(),
             &states,
             &reads(&states),
+            &|_, _, body| Some(body),
         );
         assert_eq!(r.losses.len(), 1);
         assert_eq!(
@@ -643,6 +651,7 @@ mod tests {
             &states.keys().copied().collect::<Vec<_>>(),
             &states,
             &reads(&states),
+            &|_, _, body| Some(body),
         );
         assert!(r.resolved.is_empty(), "a tie must never be painted");
         assert_eq!(r.losses.len(), 1);

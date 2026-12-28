@@ -10,9 +10,10 @@
 use crate::fixture;
 use editor_core::Formula;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName, ValuePayload, evaluate,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName, ValuePayload,
 };
 use fixture::{ang, insert, len, len2, scl, table};
 use geom_core::Tol;
@@ -40,7 +41,7 @@ fn revolve_chain(steps: Vec<ProgramStep<Formula>>, angle: f64) -> (ProfileDoc, R
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -66,16 +67,19 @@ fn subdivided_axis_run_is_representable_through_the_program_layer() {
     // same-carrier refusal, and a profile naming a plane the document
     // does not have would be turned away for that instead.
     let node = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 1.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
-            ProgramStep::Tangent,
-            ProgramStep::Line(len(1.0)),
-            ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Start,
-                b: scl(1.0),
-            }),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start(len2([0.0, 1.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
+                ProgramStep::Tangent,
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: ProgramTarget::Start,
+                    b: scl(1.0),
+                }),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -99,7 +103,7 @@ fn full_mixed_profile_names_poles_and_anchors_the_off_axis_vertex() {
     let b = (core::f64::consts::FRAC_PI_8).tan();
     let (doc, rev) = revolve_chain(
         vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([0.0, 1.0])),
@@ -129,7 +133,7 @@ fn full_mixed_profile_names_poles_and_anchors_the_off_axis_vertex() {
 fn subdivided_axis_run(angle: f64) -> (ProfileDoc, RecipeNodeId) {
     revolve_chain(
         vec![
-            ProgramStep::At(len2([0.0, 1.0])),
+            ProgramStep::Start(len2([0.0, 1.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 0.0]))),
             ProgramStep::Tangent,
             ProgramStep::Line(len(1.0)),

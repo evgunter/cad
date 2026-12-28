@@ -1,25 +1,28 @@
-//! **The parallel node map records the serial walk's `probe` samples, at
-//! any thread count.**
+//! **The parallel schedule records the serial walk's `probe` samples, at
+//! any thread count and whatever finishes first.**
 //!
-//! `EvalOptions::parallel` runs each level's nodes as an indexed map on
-//! rayon workers. The `probe` sample sink is a thread-local installed on
-//! the CALLER's thread, so a node decided on a worker records into that
-//! worker's sink unless the map hands its recording back and the fold
-//! splices it. The margin population `docs/K-REPORT.md` and
+//! `EvalOptions::parallel` runs nodes at once, each as soon as what it
+//! reads has settled. The `probe` sample sink is a thread-local installed
+//! on the CALLER's thread, so a node decided on another thread records
+//! into that thread's sink unless the schedule hands its recording back
+//! and the end of the run splices it. The margin population `docs/K-REPORT.md` and
 //! `tools/k-lint` are computed from is then a property of the document,
 //! not of the schedule: element for element the serial walk's, in the
 //! serial walk's order, at one thread and at four.
 //!
-//! The document is `fixture::two_blocks_and_their_union`, whose serial
-//! order and level schedule disagree, so a fold that spliced level by
-//! level — the same population in a schedule-shaped order — reds here as
-//! surely as one that dropped a worker's samples.
+//! The document is `fixture::two_blocks_and_their_union`, and besides the
+//! schedule that time makes, several are drawn by a seed
+//! ([`editor_core::Rehearsal`]), which leave the serial order on one
+//! thread too. So a splice in the order nodes finish (the same population
+//! in a schedule-shaped order) reds here as surely as a dropped sample,
+//! and on every run.
 #![cfg(feature = "probe")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{on_pool, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, Rehearsal};
 use geom_core::Tol;
 use geom_core::k_stats::{self, MarginSample, Probe};
 
@@ -36,12 +39,17 @@ fn bits(s: &MarginSample) -> (geom_core::Predicate, u64, u64, u64, String) {
     )
 }
 
-/// The document evaluated at `Probe` under `parallel`, and every sample
-/// the caller's sink received.
-fn recorded(parallel: bool) -> (Evaluation<Probe>, Vec<MarginSample>) {
+/// The document evaluated at `Probe` under `parallel`, in the order that
+/// `draw` draws where it is one, and every sample the caller's sink
+/// received.
+fn recorded(parallel: bool, draw: Option<u64>) -> (Evaluation<Probe>, Vec<MarginSample>) {
     let (doc, _) = two_blocks_and_their_union("parallel-node-map-probe");
     let opts = EvalOptions {
         parallel,
+        rehearsal: draw.map(|seed| Rehearsal {
+            draw: Some(seed),
+            before: None,
+        }),
         ..EvalOptions::default()
     };
     k_stats::start_recording();
@@ -51,7 +59,7 @@ fn recorded(parallel: bool) -> (Evaluation<Probe>, Vec<MarginSample>) {
 
 #[test]
 fn the_sample_population_is_the_serial_walks_at_one_and_four_threads() {
-    let (serial_ev, serial) = recorded(false);
+    let (serial_ev, serial) = recorded(false, None);
     for (id, result) in serial_ev.stands() {
         assert!(
             matches!(result, Ok(editor_core::Stand::Value(_))),
@@ -64,20 +72,24 @@ fn the_sample_population_is_the_serial_walks_at_one_and_four_threads() {
         "the serial walk recorded no sample: this row compares nothing"
     );
     let serial: Vec<_> = serial.iter().map(bits).collect();
-    for threads in [1, 4] {
-        let (_, parallel) = on_pool(threads, || recorded(true));
+    let draws = || core::iter::once(None).chain((0..6).map(Some));
+    for (threads, draw) in [1, 4]
+        .into_iter()
+        .flat_map(|n| draws().map(move |d| (n, d)))
+    {
+        let (_, parallel) = on_pool(threads, || recorded(true, draw));
         let parallel: Vec<_> = parallel.iter().map(bits).collect();
         assert_eq!(
             parallel.len(),
             serial.len(),
-            "{threads} thread(s): the parallel schedule recorded {} samples against the serial \
+            "{threads} thread(s), draw {draw:?}: the parallel schedule recorded {} samples against the serial \
              walk's {}",
             parallel.len(),
             serial.len()
         );
         assert!(
             parallel == serial,
-            "{threads} thread(s): the parallel schedule recorded the serial walk's samples in \
+            "{threads} thread(s), draw {draw:?}: the parallel schedule recorded the serial walk's samples in \
              another order (first difference at {:?})",
             parallel.iter().zip(&serial).position(|(a, b)| a != b)
         );

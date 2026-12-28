@@ -52,9 +52,7 @@ fn cone(nappe: Nappe, r: f64, h: f64, pose: Affine3<f64>, t: Tol) -> AtRestBody<
     let held = placed
         .faces()
         .find_map(|(f, _)| match placed.face_surface(f) {
-            Ok(topo::Surface::Cone { frame, .. }) => {
-                Some((base - frame.origin()).dot(frame.axis()))
-            }
+            Ok(topo::Surface::Cone(cone)) => Some((base - cone.apex()).dot(cone.axis())),
             _ => None,
         });
     assert_eq!(
@@ -148,10 +146,11 @@ fn every_operation_builds(
         topo::test_support::assert_volume_near(&what, volume, pad, want, 1e-9);
         // Met is the target: `1024·ε` of mean displacement over the
         // body's boundary. The kernel's constant can run out first at
-        // 1e-12, on a certified width of its own.
+        // the least ε, on a certified width of its own: the widest
+        // measured there is `1.1e-7`.
         let widest = match measured.stop {
             topo::Stop::Met => 1024.0 * t.eps() * measured.enclosure.surface_area,
-            topo::Stop::Wall if t.eps() == 1e-12 => 1.5e-7,
+            topo::Stop::Wall if t.eps() == test_utils::least_eps() => 1.5e-7,
             stop => panic!("{what}: stops at {stop:?}"),
         };
         assert!(

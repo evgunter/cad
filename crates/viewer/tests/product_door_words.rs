@@ -277,7 +277,7 @@ pub(crate) mod driven {
                     // A sweep waits for a profile with a loop. The plate's
                     // own Extrude is in the graph, so that entry is not
                     // told apart by its text; Revolve is its twin.
-                    if entry == "Revolve" {
+                    if entry == "Revolve…" {
                         driver.click("Add", 0).expect("the menu");
                         driver.click("New profile", 0).expect("the entry");
                         driver.settle().expect("settles");
@@ -296,7 +296,7 @@ pub(crate) mod driven {
         let twice = |entry: &str| pressed.iter().filter(|run| *run == entry).count() == 2;
         for entry in [
             "New profile",
-            "Revolve",
+            "Revolve…",
             "New plane",
             "New ring tube",
             "New elbow tube",

@@ -29,6 +29,7 @@ fn extruded(seed: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -97,7 +98,7 @@ fn a_labelled_creation_is_the_insert_and_its_label_as_one_undo() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("viewer-node-labels-create", tol);
     let mut session = DocSession::inline(doc, tol);
     let creation = Creation::of(SessionOp::AddProfile {
-        loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+        loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
     })
     .expect("adding a profile creates a node");
     let outcome = session.perform(SessionOp::CreateLabelled {
@@ -179,6 +180,7 @@ fn a_create_form_proposes_kind_n_counted_among_that_kinds_nodes() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.02),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -307,7 +309,7 @@ fn a_refused_creation_applies_no_label() {
             distance: common::len(0.01),
         },
         SessionOp::AddProfile {
-            loops: vec![common::one_arc_circle()],
+            loops: vec![common::one_arc_circle().into()],
         },
     ];
     for op in refused {
@@ -349,7 +351,7 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("viewer-node-labels-takeover", tol);
     let mut session = DocSession::inline(doc, tol);
     let made = session.perform(SessionOp::AddProfile {
-        loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+        loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
     });
     let [profile] = made.minted[..] else {
         panic!("one profile minted: {:?}", made.minted);
@@ -389,6 +391,7 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
 fn sampled_creation(op: &SessionOp) -> bool {
     match op {
         SessionOp::AddProfile { .. }
+        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
@@ -397,6 +400,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
+        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -409,6 +413,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddShell { .. }
+        | SessionOp::AddDraft { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. } => true,
@@ -427,6 +432,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
@@ -462,10 +468,11 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::CommitFreeMove { .. }
         | SessionOp::CancelFreeMove
         | SessionOp::NewDocument { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
@@ -532,7 +539,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let profile = run(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
         },
         "profile",
     );
@@ -595,7 +602,11 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let disc = run(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![pncad::document::LoopProgram::circle(0.1, 0.0, 0.01).expect("a disc")],
+            loops: vec![
+                pncad::document::LoopProgram::circle(0.1, 0.0, 0.01)
+                    .expect("a disc")
+                    .into(),
+            ],
         },
         "disc",
     );
@@ -633,7 +644,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             }),
             traced: vec![pick(wall)],
             chains: vec![
-                pncad::trace::Chain::at(len(0.0), len(-0.005))
+                pncad::trace::Chain::start(len(0.0), len(-0.005))
                     .toward(
                         Formula::scalar(0.0).expect("finite"),
                         Formula::scalar(1.0).expect("finite"),
@@ -821,6 +832,26 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "hollowed",
     );
+    // One side leaned about the box's top.
+    let faces = pncad::select::all_faces(session.evaluation().expect("landed"), block);
+    let (caps, sides): (Vec<_>, Vec<_>) = faces
+        .into_iter()
+        .partition(|name| matches!(name.path[..], [pncad::select::RoleSeg::Cap(_)]));
+    run(
+        &mut session,
+        SessionOp::AddDraft {
+            target: block,
+            walls: vec![sides[0].clone()],
+            neutral: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: caps[0].clone(),
+                node: block,
+                body: 0,
+            }),
+            pull: viewer::session::PullSense::AgainstTheNormal,
+            angle: ang(0.03),
+        },
+        "leaned",
+    );
     run(
         &mut session,
         SessionOp::AddInstance { id: bench.post.id },
@@ -875,9 +906,32 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                     by: len(0.01),
                 }],
             )],
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
         "skin",
+    );
+    // A path of one leg, and the profile swept along it.
+    let path = run(
+        &mut session,
+        SessionOp::AddPath {
+            chain: common::shape(&[
+                pncad::profile::Step::Start(pncad::geom_core::Point2::origin()),
+                pncad::profile::Step::LineTo(pncad::profile::Target::Point(
+                    pncad::geom_core::Point2::new(0.03, 0.0),
+                )),
+            ]),
+        },
+        "spine",
+    );
+    run(
+        &mut session,
+        SessionOp::AddSweep {
+            profile,
+            path,
+            heading: ang(0.0),
+        },
+        "rail",
     );
     // A mate is a constraint in a placement's bundle and makes no node,
     // so it is no creation and takes no label.
@@ -1158,6 +1212,7 @@ fn an_undo_then_a_different_insert_mints_a_different_id() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.03),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1166,6 +1221,7 @@ fn an_undo_then_a_different_insert_mints_a_different_id() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1185,7 +1241,7 @@ fn the_path_editors_refusal_speaks_its_node() {
     let (doc, extrude) = extruded("viewer-node-labels-held", tol);
     let doc = relabelled(&doc, extrude, "plate", tol);
     let refused = viewer::sketch::held_loops(&doc, extrude).expect_err("an extrude is no profile");
-    assert_eq!(refused.to_string(), "plate is not a profile");
+    assert_eq!(refused.to_string(), "plate is not a profile or a path");
 }
 
 /// **The gather's refusal speaks its nodes**, on the toolbar badge and
@@ -1249,7 +1305,7 @@ fn the_checks_window_speaks_from_the_landed_document() {
     let rows = viewer::frame::check_rows(
         report,
         session.landed_pair().expect("landed"),
-        session.current(),
+        session.whole_run(),
     );
     let row = rows
         .iter()
@@ -1293,7 +1349,7 @@ fn an_unused_variables_row_selects_the_variable() {
         tol,
     );
     let spare = doc.var_named("spare").expect("declared");
-    let ev = pncad::document::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         &doc,
         None,
         &pncad::document::CancelToken::new(),

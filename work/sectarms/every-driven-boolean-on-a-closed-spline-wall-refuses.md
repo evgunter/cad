@@ -1,7 +1,7 @@
 ---
 id: every-driven-boolean-on-a-closed-spline-wall-refuses
 kind: issue
-title: Every driven boolean on a closed spline wall refuses typed: tilted planes at the join, balls and steep planes at the pads, a crossing cylinder at a chart loop
+title: Most driven booleans on a closed spline wall refuse typed: tilted planes at the join, balls and steep planes at the pads, a crossing cylinder at a chart loop
 status: open
 opened: 2026-12-23
 priority: P1
@@ -28,13 +28,23 @@ poses (`tiltxy`, 1e-12, barrel) ran past 100 s.
 | a ball of radius 1.5, and one of radius 0.3 on the seam edge | `GermSectionUnbuilt`, `Carry(PadsMeet { stop: Work })`, pads about 1e-5 |
 | a ball of radius 0.3 inside one face | `FallbackExtentUnsupported`: a closed loop interior to both faces (`work/germ/interior-loop-cut-in.md` is the kind) |
 | a cylinder of radius 0.2 crossing the axis | `GermSectionUnbuilt`, `Carry(Unminted(ChartLoop))` |
-| a half space through the seam, within ε | `SplineCrossingUnsettled { why: Tangency }`, or `PadsMeet` |
+| a half space through the seam | the seam inside a face: builds, both halves with half the volume (`a_half_space_through_the_seam_leaves_half`). The seam on an edge (cuts at 0 and 0.5): `ConicBend` at margin 0 |
 | a half space 20ε off the seam | `Escalated`, `bool_spline_region_carrier`, margin 4.74e-6 |
 | a half space across the axis, level | the section comes back with a branch of no length |
 
-The two poses that reach a section across the seam (a cylinder of radius
-0.3 parallel to the axis, a half space 1e-3 off the seam) were stopped by
-the image, and are its item's.
+Two partners build under all three operations, since a wall's image crosses
+its seam, a face past the seam has its volume, and an edge may span part of
+its stored image: a cylinder of radius 0.3 parallel to the axis, and a half
+space 1e-3 off the seam. They were driven on three walls (a sixteen-sided
+barrel besides) at three pairs of cuts each at ε = 1e-6, 54 operations, and
+their volumes agree with a second path
+(`crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs` keeps two).
+At 1e-12 a curved wall's pieces refuse their volume there for the number of
+knot spans in a trim image, whether or not a seam is crossed; a straight
+wall's build.
+
+The rest of the table was driven again on those walls cut at 0.05 and 0.95:
+the same refusals, on the seam's face or beside it.
 
 **Which stage raises each**, read off the source by the refusal's name and
 not by following each pose in it:
@@ -64,3 +74,33 @@ normal geometry, and has to build.
 Each pose of the table builds with its volume against a second path, or
 has a row of its own that says what stops it; the tilted half spaces
 build.
+
+## 2026-12-24: the plane split refuses across such a wall too
+
+`topo::split` of the smooth barrel (its two faces cut at `u` 0 and 0.5) by a
+level plane refuses `Reduce(WallSection { why: Unpaired })`
+(`splitting::wall_runs`), where the boolean's level half space refuses
+`UnpairedLooseEnds`: the section is listed as one open component whose two
+ends meet at the seam, so the arc that arrives at the seam finds its site at
+the component's start. Along the wall (y = 0.3) the split reduces, joins and
+then refuses the halves' volume for a trim image read over a sub-range. A
+loft reaches neither: it cuts its walls at every joint.
+
+## 2026-12-26 — a level cut of a one-wall solid of revolution (SPLINEWALL)
+
+Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall. A solid of revolution clear of its axis whose side is one closed wall,
+C¹ across its seam, refuses every level cut: the split as
+`WallSectionFault::Unpaired`, and the Boolean less a slab as
+`SectionInvariant` ("a carried chord would cross its component's seat"). The
+second reads as a defect and not a limit. The weights are not the cause: an
+unweighted meridian refuses the split alike. In two walls or four the same
+cuts build.
+
+Traced: the section lists the ring as open, its two ends at one point. SPLINEWALL
+has taken that as
+`work/splinewall/a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open.md`,
+and the level cut above of the smooth barrel is likely the same.
+
+**One pose more, not in the table:** a brick taken out across the seam of such a
+wall (one closed wall, unweighted, `splinewall/ovoid-probe` at `613f38050d`)
+refuses `RingIslandUnread`. Clear of the seam the same brick builds.

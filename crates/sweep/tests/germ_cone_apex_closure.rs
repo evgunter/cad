@@ -70,7 +70,7 @@ fn cone(theta: Option<f64>) -> Body<f64> {
 
 fn cone_faces(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect()
 }
@@ -355,13 +355,10 @@ fn a_cone_face_that_wraps_alone_holds_its_slant_window_beside_a_shared_chart() {
             }
             _ => continue,
         };
-        let spec = geom_brep::EdgeCurveSpec {
-            description,
-            carrier: curve.carrier().clone(),
-            param_start: curve.params().0,
-            param_end: curve.params().1,
-        };
-        specs.push((edge, spec));
+        specs.push((
+            edge,
+            topo::construction::Redescription::KeepsCurve(description),
+        ));
     }
     let sense = |f: FaceKey| body.get_face(f).unwrap().sense;
     let chart = bands[1..].iter().fold(

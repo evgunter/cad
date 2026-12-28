@@ -33,13 +33,14 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, prism};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::boolean::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::clearance::{
     BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
+use topo::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::{Body, FaceKey, ShellError, Shelled};
 
 use crate::common::shell_operands::{tube_at, vessel_at};
+use crate::self_intersection_proves_injectivity::one_face_torus_cut;
 use sweep::test_support::revolved_about_y_at;
 
 fn tol() -> Tol {
@@ -50,7 +51,12 @@ fn shell<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
     body: Body<T>,
     t: f64,
 ) -> Result<Shelled<T>, ShellError<T>> {
-    topo::shell(&finished("the operand", body, tol()), T::from_f64(t), tol())
+    topo::shell(
+        &finished("the operand", body, tol()),
+        T::from_f64(t),
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
 }
 
 /// **The planar dumbbell** (`offd2_r1_probes`): two 2×2 blobs joined
@@ -256,6 +262,7 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
                     &joined.body,
                     <Interval as geom_core::Real>::from_f64(0.1),
                     tol(),
+                    geom_core::WorkAllowance::ONE,
                 ),
             );
             let carried = |f: FaceKey| keys.face(f).expect("a vessel face is grafted");
@@ -272,37 +279,22 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
 /// `Interval` in the general offset door before the cavity is built, an
 /// escalation at `topo::OffsetDeriveRead::CornerOnSurface`. It waits on
 /// `work/shell/offset-corner-on-surface-escalates-at-interval-on-an-arc-necked-extrude.md`,
-/// whose fix turns this row into a `CavityCrosses` row. At ε = 1e-6 it
-/// is that row already, since the extrude's caps and walls are its
-/// sketch frame: the door reaches the cavity gate, which refuses the
-/// neck, typed.
+/// whose fix turns this row into one on the neck. At ε = 1e-6 it is that
+/// row already: every corner is placed, and the door refuses the neck's
+/// two arcs, eroded toward each other, since they cross.
 #[test]
 fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
     let at_1e6 = Tol::witness().eps() == 1e-6;
     let operand: Body<Interval> = dumbbell(-0.2);
     match shell(operand.clone(), 0.15) {
-        Err(ShellError::CavityCrosses {
-            face,
-            other,
-            crossing:
-                topo::clearance::Crossing::Coincidence {
-                    stations, distance, ..
-                },
-        }) if at_1e6 => {
-            // The neck: its two arc walls, eroded toward each other, meet.
-            assert!(
-                is_cylinder(&operand, face) && is_cylinder(&operand, other) && face != other,
-                "the witness is the neck's two arc walls: {face:?} {other:?}"
-            );
-            println!("[dumbbell 1e-6] stations {stations:?} distance {distance:e}");
-            assert!(distance <= 1e-6, "the witness pair coincides: {distance}");
-        }
+        Err(ShellError::Face { error, .. })
+            if at_1e6 && matches!(&*error, topo::ReplaceFaceError::MovedEdgesMeet { .. }) => {}
         Err(ShellError::Face { error, .. })
             if !at_1e6
                 && matches!(
                     &*error,
                     topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
+                        if source.predicate == topo::OffsetDeriveRead::CornerOnSurface.erased()
                 ) => {}
         other => panic!(
             "the general offset door refuses the curved twin at Interval, typed; got {:?}",
@@ -321,11 +313,14 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
 /// refuses as at `f64`.
 #[test]
 fn the_box_with_a_cylindrical_void_refuses_at_the_moved_walls_read() {
-    let at_f64 = shell(box_with_void::<f64>(), 0.1);
+    let Err(ShellError::OffsetsCross { overlap, .. }) = shell(box_with_void::<f64>(), 0.1) else {
+        panic!("at f64: the walls cross")
+    };
+    // The void's end, a disc of radius 0.75 about x = 3.2, on x = 3.9.
+    let chord = 2.0 * (0.75_f64.powi(2) - 0.7_f64.powi(2)).sqrt();
     assert!(
-        matches!(at_f64, Err(ShellError::OffsetsCross { .. })),
-        "at f64: {:?}",
-        at_f64.err()
+        (overlap - chord).abs() < 1e-9,
+        "the overlap is the disc's chord {chord}, got {overlap}"
     );
     let at_interval = shell(box_with_void::<Interval>(), 0.1);
     assert!(
@@ -444,6 +439,58 @@ fn the_vessel_holds() {
     );
 }
 
+/// What `shell(operand, t)` answers at `T`, whether it is `Ok`, and what it
+/// records.
+fn recorded<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
+    operand: Body<T>,
+    t: f64,
+) -> (bool, geom_core::k_stats::Recorded) {
+    let bracket = Bracket::open();
+    let shelled = shell(operand, t).is_ok();
+    (shelled, bracket.finish())
+}
+
+/// **A cavity that passes the gate leaves nothing on the record, and one
+/// that is refused leaves the battery it was asked through.** `f64` does not
+/// ask, so its record is what the shell holds without the gate: a tube's and
+/// a block's at `Interval` are equal to it. The vessel whose void's cavity
+/// crosses its wall is inserted at `f64` and refused at `Interval`: there the
+/// record goes on with tier 3's battery, whose first reading is the session
+/// box's reach. Red where a pass leaves its readings (every shell over a box
+/// parts from its nominal), and where a refusal leaves none.
+#[test]
+fn a_cavity_that_passes_leaves_nothing_and_a_refused_one_its_battery() {
+    let side = (0.0, 1.0);
+    for (what, at_f64, at_interval) in [
+        (
+            "the tube",
+            recorded(tube_at::<f64>(0.4, 0.8, 0.6), 0.1),
+            recorded(tube_at::<Interval>(0.4, 0.8, 0.6), 0.1),
+        ),
+        (
+            "the block",
+            recorded(brick::<f64>(side, side, side, tol()), 0.05),
+            recorded(brick::<Interval>(side, side, side, tol()), 0.05),
+        ),
+    ] {
+        assert!(at_f64.0 && at_interval.0, "{what} shells at both");
+        assert_eq!(at_interval.1.verdicts, at_f64.1.verdicts, "{what}");
+        assert!(at_interval.1.escalations.is_empty(), "{what}");
+    }
+
+    let (inserted, at_f64) = recorded(vessel_with_void::<f64>(), 0.1);
+    let (passed, at_interval) = recorded(vessel_with_void::<Interval>(), 0.1);
+    assert!(inserted && !passed);
+    let mut pairs = at_f64.verdicts.iter().zip(&at_interval.verdicts);
+    let before = pairs.by_ref().take_while(|(a, b)| a == b).count();
+    let first = at_interval.verdicts[before].predicate;
+    assert_eq!(
+        first,
+        geom_brep::SessionBoxRead::Reach.erased(),
+        "the gate's first reading, after {before} that both take"
+    );
+}
+
 /// **The corpus pot**: a revolved meridian of a foot, a spherical belly
 /// and a mouth (`editor-core`'s `corpus/vessel.rs`, sealed here).
 fn corpus_pot<T: Decide + topo::AtRestPolicy>() -> Body<T> {
@@ -532,76 +579,48 @@ fn valid_bodies_shell_at_both_certifying_scalars() {
     shells("the klein elbow", klein_elbow::<Sym<Interval>>(), 0.05);
 }
 
-/// **The one-face torus cut** (`self_intersection_proves_injectivity`'s
-/// `one_face_torus_cut`): the torus `(2, 0.5)` about `y`, its profile one
-/// circle from angle 0.3, less the half-space `x < 0.3`.
-fn one_face_torus_cut() -> topo::AtRestBody<Interval> {
-    use core::f64::consts::{FRAC_PI_2, TAU};
-    use geom_core::{Affine3, Vec3};
-    let at = <Interval as geom_core::Real>::from_f64;
-    let phase = 0.3f64;
-    let lp: profile::ProfileLoop<Interval> = profile::RawLoop::new([(
-        Point2::new(2.0 + 0.5 * phase.cos(), 0.5 * phase.sin()).map(at),
-        profile::Segment::Arc(geom_core::Arc2 {
-            centre: Point2::new(2.0, 0.0).map(at),
-            radius: at(0.5),
-            sweep: at(TAU),
-        }),
-    )]);
-    let profile = Profile::new(SketchPlane::<Interval>::xy(), vec![lp])
-        .validate(tol())
-        .expect("the circle validates");
-    let axis = RevolveAxis {
-        origin: Point2::new(0.0, 0.0).map(at),
-        dir: Vec2::new(0.0, 1.0).map(at),
-    };
-    let ring = revolve(&profile, axis, Revolution::Full, tol())
-        .expect("the circle revolves")
-        .body;
-    let ring = finished("the one-face torus", ring, tol());
-    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
-    let rigid = geom_core::test_support::rigid(&turn.map(at), tol());
-    let slab = finished(
-        "the slab",
-        brick::<Interval>((-50.0, 50.0), (-50.0, 50.0), (-100.0, 0.3), tol()),
+/// **A one-face torus cut's cavity holds at `Interval`**
+/// ([`one_face_torus_cut`]): its two torus faces meet along the whole
+/// meridian, each closed on itself round the tube. Red if a face whose
+/// loop goes round the tube has an unknown sheet; it holds with the ring
+/// left free, so it does not say that the loop bounds it.
+#[test]
+fn a_one_face_torus_cuts_cavity_holds_across_its_meridian() {
+    topo::shell(
+        &one_face_torus_cut::<Interval>(),
+        Interval::from_bounds(0.1, 0.1),
         tol(),
-    );
-    let slab = finished(
-        "the turned slab",
-        topo::transform_rigid(&slab, &rigid).expect("a rigid turn"),
-        tol(),
-    );
-    match topo::subtract(&ring, &slab, tol()) {
-        Ok(topo::BooleanResult::Body(b)) => b.body,
-        other => panic!("the cut builds: {other:?}"),
-    }
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cavity shells at Interval");
 }
 
 /// **A cavity the engine cannot certify refuses `CavityUncertified`**,
-/// never Ok: the one-face torus cut's cavity keeps its two torus faces
-/// meeting along the full meridian, and the departure certificate does
-/// not discharge that pair, the refusal the operand itself has at both
-/// scalars. The row waits on
-/// `work/embed/one-face-torus-cut-refuses-across-its-meridian.md`; when
-/// that row is fixed this cavity certifies and the row moves to a body
-/// the engine still refuses.
+/// never Ok and never with a witness: a cube of side 2 holding a ball of
+/// radius 0.3 whose centre is 0.6 off the middle, dilated until the ball
+/// stands off the eroded wall, at one point, by the middle of the run's
+/// band. The gap is in the band whatever the certificate learns to read.
+/// Red if a cavity left undecided is inserted.
 #[test]
 fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
-    match topo::shell(
-        &one_face_torus_cut(),
-        Interval::from_bounds(0.1, 0.1),
-        tol(),
-    ) {
-        Err(ShellError::CavityUncertified {
-            refusal:
-                topo::clearance::EngineRefusal::Uncertified {
-                    arm: topo::clearance::CertificateArm::Departure,
-                    ..
-                },
-        }) => {}
-        other => panic!(
-            "the one-face torus cut's cavity refuses uncertified at Interval: {:?}",
-            other.map(|_| ())
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let centre = geom_core::Vec3::new(at(0.1), at(0.07), at(0.6));
+    let ball = sweep::test_support::ball_poled_y(at(0.3), centre, tol());
+    let side = (-1.0, 1.0);
+    let got = shell(
+        with_void(brick(side, side, side, tol()), ball),
+        0.5 * (0.1 - gap),
+    );
+    assert!(
+        matches!(
+            got,
+            Err(ShellError::CavityUncertified {
+                refusal: topo::clearance::EngineRefusal::BandGap { .. },
+            })
         ),
-    }
+        "a gap of {gap:e} m, in the band: {:?}",
+        got.map(|_| ())
+    );
 }

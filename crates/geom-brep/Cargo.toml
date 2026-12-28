@@ -26,12 +26,12 @@ test-support = ["dep:strum", "dep:num-bigint", "geom/test-support", "geom-core/t
 # monomorphizes every generic-over-`Real` body, and only the K
 # experiment consumes it).
 probe = ["geom-core/probe", "geom/probe"]
-# Turns on the agreement pin of every certificate read by its support
-# (`locus_certificate::read_or_derive`): a read is derived again and must
-# agree. On in every workspace crate's tests through its dev-dependency
+# Turns on the agreement pin of every value held from its derivation
+# (`geom_core::k_stats::replay_or_derive`), a certificate read by its
+# support among them: a read is derived again and must agree. On in every workspace crate's tests through its dev-dependency
 # on this crate, and off in every normal build, release included, where
 # a read costs its comparison alone.
-read-pins-testing = []
+read-pins-testing = ["geom-core/read-pins-testing"]
 
 [dependencies]
 # D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
@@ -40,6 +40,8 @@ libm = { workspace = true }
 # `curve_face::composite::test_support_end_window`).
 strum = { version = "0.28", features = ["derive"], optional = true }
 num-bigint = { workspace = true, optional = true }
+# The box that a sketch's span is passed over by (C10); below the geometry crates.
+bvh = { path = "../bvh" }
 geom-core = { path = "../geom-core" }
 geom = { path = "../geom" }
 # The geometry-arena key types live here (typed slotmap keys): the

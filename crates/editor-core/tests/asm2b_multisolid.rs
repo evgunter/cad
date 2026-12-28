@@ -15,7 +15,7 @@
 use crate::fixture;
 
 use editor_core::{
-    DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Frame, Node, ProfileDoc,
+    DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, content_pin, load, product, save,
 };
 use fixture::resolver::{PartStore, with_resolver};
@@ -40,6 +40,7 @@ fn part(label: &str, cx: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -61,7 +62,12 @@ fn assembly(
         #[allow(clippy::cast_precision_loss)]
         let dx = spacing * i as f64;
         let (next, id) = insert(doc, fixture::mated_instance(*r));
-        doc = fixture::pin(next, id, &Frame::translation([dx, 0.0, 0.0]), &o);
+        doc = fixture::pin(
+            next,
+            id,
+            &editor_core::test_support::shift([dx, 0.0, 0.0]),
+            &o,
+        );
         ids.push(id);
     }
     (fixture::assemble_world_copies(doc), ids)
@@ -75,7 +81,12 @@ fn repinned(
     o: &EvalOptions,
 ) -> ProfileDoc {
     let doc = fixture::stand_again(doc, placement);
-    fixture::pin(doc, placement, &Frame::translation(translation), o)
+    fixture::pin(
+        doc,
+        placement,
+        &editor_core::test_support::shift(translation),
+        o,
+    )
 }
 
 fn volume(body: &topo::Body<f64>) -> f64 {
@@ -385,55 +396,18 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// the mint gives the part's nodes or steps other ids; the VOLUME bits
 /// and the solid count beside it are id-free, which is the half of this
 /// row that is about geometry.
-/// INTENT-LITERALS PR C moved it — a node's id is minted from slots
-/// holding variable ids — and only it. INTENT stage 2 C moved it again
-/// (the world placements are nodes of their own, and a part's names
-/// reach an instance under its placement's copy) with the volume bits
-/// and the solid count held. INTENT stage 3 B moved it once more — an
-/// instance is its own placement, so a part's names reach it with no
-/// copy wrapper of the assembly's, and the world is scheduled nowhere,
-/// so every node's position in the order is one earlier — again
-/// holding both. INTENT stage 3 C moved both: each instance is pinned
-/// by a mate whose frame is read off its own edge and vertex, so its
-/// bundle's selections are names of the evaluation, and the second
-/// copy's pose at x = 5 is re-composed from the world read's lengths
-/// and angles, which rounds — the volume lands one ulp above 2.
-/// INTENT stage 3 D moved the digest alone: the part's extrude has no
-/// side and its profile no frame, and its copy stands by `mate::stand`'s
-/// plane mate where C's world pin held it, so their mint preimages, and every id and
-/// name drawn after them, moved; the volume bits and the solid count
-/// held.
-///
-/// FLUX's spiric-budget unit moved the volume back to exactly 2, the
-/// digest held: each face is read about a vertex of its own shell
-/// rather than the world origin, so the second copy's faces at x = 5
-/// carry no lever of 5 m into the sum. Measured merging main at
-/// `be82e5ad6b` into D, the two moves add: D's digest, main's volume.
-///
-/// D′1 moved the digest alone: each construction defines its space
-/// beside its body, so every id and name drawn after one moved; the
-/// volume bits and the solid count held.
-///
-/// D′2 moved the digest alone: each instance is pinned by values on the
-/// world's axes rather than a mate read off its geometry, so its
-/// bundle's constraints, and every id and name drawn after them, moved;
-/// the volume bits and the solid count held.
-///
-/// D′3 moved the digest alone: an instance's copy carries its part's
-/// names verbatim, with no layer naming the instance, and the document's product
-/// is a `⊔` of its two copies, a node the ids after it count; the
-/// volume bits and the solid count held.
 ///
 /// The digest is pinned per ε: a document's tolerance is part of what
 /// its ids are minted from, so each eps row mints its own (the
 /// msolve14 posture), and every row's volume bits are the same.
-// Re-measured when a placement came to read its body through a source
-// it mints (VARIABLES VR4): one more minted variable per placement moves
-// every id the digest feeds; the volume did not move.
-const SINGLE_SOLID_NAMES_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 10_035_309_867_779_659_901),
-    (1e-6, 18_201_326_034_985_066_997),
-    (1e-12, 10_243_350_270_111_689_349),
+///
+/// To take it again: run the row at each of the three ε and copy the
+/// digest its failure prints, with the volume bits and the solid count
+/// unmoved.
+const SINGLE_SOLID_NAMES_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 18_223_444_494_988_548_415),
+    ("1e-6", 3_256_382_493_039_611_447),
+    ("least", 7_655_283_629_187_921_715),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 
@@ -453,7 +427,7 @@ fn row5_the_single_solid_path_is_bit_identical_across_the_lift() {
     let eps = Tol::witness().eps();
     let (_, names) = SINGLE_SOLID_NAMES_DIGEST
         .into_iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
+        .find(|(e, _)| *e == test_utils::eps_row(eps))
         .unwrap_or_else(|| panic!("no digest was measured at ε = {eps:e}"));
     assert_eq!(
         (digest(&ev), volume(&body).to_bits(), body.solids().count()),

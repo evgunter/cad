@@ -45,3 +45,28 @@ so it ends as a defect, although restating the parameter repairs it. Decide
 whether it takes the carrier-domain lever (`Lever::CarrierDomain` in
 `PcurveCertifyError::decided`), and say why the arm's other refusals stay
 a defect.
+
+## Read 2026-12-26 (nothing run)
+
+What "undecided" is, check by check, since it differs:
+
+- **`ChartWinding`**: never a mark in band. `Placement::turns`
+  (`pcurve_cache.rs`) takes the lower copy wherever the walk stops with two
+  branches either side (`WalkStop::astride`), in band or on the mark. It
+  escalates only with `astride: None`, which `geom-core`'s `period.rs`
+  documents as a gap that names no mark (no finite number) or one past
+  `i32`. So the lever ending has no band to offer here.
+- **`ImageIdentity`**: real band reads of stored numbers, in the
+  focal-section identity: the stored sense and the tube rate against ±1,
+  metered at their arms. The `|β| < 1` read is taken at
+  `Band::enclosure_sign()`, so by sign alone.
+- **`Sector`**: a freshly minted image's undecided sector does not reach
+  this ending: `general_lane_refusal` renames it `GeneralLane`, which is
+  "not yet". A stored row keeps `Sector`.
+
+On `PlacementTurnsExceeded`: it is raised for the narrow case of a midpoint
+that sits ON a mark whose upper branch passes `i32::MAX`. By the `BranchMiss`
+docs a midpoint further out than that decides no mark and so ends as the
+undecided `ChartWinding` escalation. A lever for "parameterized too far from
+zero" put on `PlacementTurnsExceeded` alone would likely miss most of that
+case.

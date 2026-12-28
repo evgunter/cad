@@ -82,9 +82,14 @@ fn spiric_hollows() -> Vec<Named> {
     ]
     .into_iter()
     .map(|(what, operand, t)| {
-        let hollow = topo::shell(&finished("the operand", operand, tol()), t, tol())
-            .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", operand, tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
+        .body;
         (what.to_owned(), Body::clone(&hollow))
     })
     .collect()
@@ -259,15 +264,21 @@ fn lofts() -> Vec<Named> {
         )]
     };
     let sections: Vec<Section> = [0.0, 1.0, 0.0].into_iter().map(section).collect();
-    let creased = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 1, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "the creased loft: {}",
-                e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body
-        .into_body();
+    let creased = loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "the creased loft: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body
+    .into_body();
     vec![
         ("the creased loft [0, 1, 0]".to_owned(), creased),
         (

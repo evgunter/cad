@@ -2,8 +2,9 @@
 id: sphere-operand-box-is-the-whole-ball
 kind: issue
 title: A sphere face's operand box is the whole ball - the same per-kind box class the cone, cylinder and torus arms have left
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 refs: [1907]
 priority: P1
 cost: H
@@ -116,3 +117,14 @@ Left is a boundary circle **tilted to the chart**:
 The shape of a fix for the first: a bound on the area between a projected
 image's piece and its chord, as `curved_piece_slack` gives a harmonic one,
 which `Pcurve::chart_box` over the piece already implies.
+
+## Closed
+
+By `boxes/tilted-circle`: a loop's side is read off its images' rates, so a
+ball cut tilted to its poles, or beside them, reads its window, and a
+tilted rim's latitudes are read until each stretch stands within a 64th of a
+radian of the image's own places, or has been halved eight times. Three
+shapes still cover the ball, each on a row of its own:
+`a-face-bounded-by-a-nets-image-covers-its-whole-carrier`,
+`a-sphere-face-whose-circle-passes-through-a-pole-covers-its-ball` and
+`a-face-a-few-ten-thousandths-wide-covers-its-ball`.

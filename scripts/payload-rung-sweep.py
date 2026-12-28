@@ -156,6 +156,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                        "declaration in crates/topo/src/validate.rs; the carry "
                        "is the facade crate's row and owes the CUR3 property "
                        "row plus a Python word"),
+    "BuildQuestion": ("argued", "non-carriage with its falsifier, beside the "
+                      "declaration in crates/step-import/src/error.rs; the carry "
+                      "is the facade crate's row and owes the CUR3 property "
+                      "row plus a Python word"),
     "BuiltEntity": ("argued", "non-carriage with its falsifier, beside the "
                     "declaration in crates/step-import/src/error.rs; the carry "
                     "is the facade crate's row and owes the CUR3 property "
@@ -168,6 +172,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                  "declaration in crates/editor-core/src/names/emit.rs; the carry "
                  "is the facade crate's row and owes the CUR3 property "
                  "row plus a Python word"),
+    "MeasureUnsupported": ("argued", "non-carriage with its falsifier, beside the "
+                           "declaration in crates/editor-core/src/eval/measure.rs; the "
+                           "carry is the facade crate's row and owes the CUR3 property "
+                           "row plus a Python word"),
     "ArmSize": ("argued", "non-carriage with its falsifier, beside the "
                 "declaration in crates/sweep/src/blend/arms.rs; the carry "
                 "is the facade crate's row and owes the CUR3 property "
@@ -176,6 +184,14 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "
                    "row plus a Python word"),
+    "Leaning": ("argued", "non-carriage with its falsifier, beside the "
+                "declaration in crates/sweep/src/extrude.rs; the carry "
+                "is the facade crate's row and owes the CUR3 property "
+                "row plus a Python word"),
+    "WallsMeet": ("argued", "non-carriage with its falsifier, beside the "
+                  "declaration in crates/sweep/src/strut.rs; the carry "
+                  "is the facade crate's row and owes the CUR3 property "
+                  "row plus a Python word"),
     "ClassReading": ("argued", "non-carriage with its falsifier, beside the "
                      "declaration in crates/topo/src/one_record.rs; the carry "
                      "is the facade crate's row and owes the CUR3 property "
@@ -188,10 +204,6 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                       "declaration in crates/topo/src/boolean/mod.rs; the carry "
                       "is the facade crate's row and owes the CUR3 property "
                       "row plus a Python word"),
-    "SetAsideWhy": ("argued", "non-carriage with its falsifier, beside the "
-                    "declaration in crates/topo/src/side_reader.rs; the carry "
-                    "is the facade crate's row and owes the CUR3 property "
-                    "row plus a Python word"),
     "SignLimit": ("argued", "non-carriage with its falsifier, beside the "
                   "declaration in crates/topo/src/props.rs; the carry "
                   "is the facade crate's row and owes the CUR3 property "
@@ -255,6 +267,14 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # reading against the other solid's faces about a shared line.
     "LineUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/boolean/mod.rs"),
+    # `BooleanError::JoinedRestUnread`'s `why`: what stopped the reading of
+    # whether two joined pieces rest on each other over an area.
+    "RestUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
+                   "in crates/topo/src/boolean/mod.rs"),
+    # `BooleanError::ShellWitnessExhausted`'s `open`: what left a shell's
+    # side unread.
+    "ShellOpen": ("argued", "non-carriage with its falsifier, beside the declaration "
+                  "in crates/topo/src/boolean/shell_witness.rs"),
     # `BooleanError::SlitFaceGlued`'s gap: which construction along a
     # glued slit is not built.
     "SlitFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "
@@ -262,15 +282,13 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # `BooleanError::CarryRefused`'s `row`: whose record the carry refused.
     "RefusedRow": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/boolean/mod.rs"),
-    # `BooleanError::Escalated`'s closed decision type. The row also holds
-    # the two types nested one rung
-    # further down (`SectorRung`, `CrossingDecision`), which this sweep
-    # does not reach.
     # `RevolveError::SliverAxisClearance`'s and `TubeError::Escalated`'s
     # closed decision types (PR 4766).
     "ClearanceDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
+    # `RevolveError::EllipseUnbuilt`'s why (PR 11541): the same carrier,
+    # the same row.
+    "EllipseOffAxis": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TubeDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
-    "BooleanDecision": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
     # `BooleanError::VertexReadTwice`'s two reads (PR 4234): the same
     # carrier, the same row.
     "SectorRead": ("filed", "work/bind/payload-rungs-behind-struct-payloads.md"),
@@ -288,8 +306,6 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "Minted": ("argued", "interior to editor-core (off its root), the mint family: a "
                          "consumer holds ids, never the mint log, and a snapshot refusal "
                          "crosses as its tag word"),
-    "ParamValue": ("argued", "interior to editor-core (off its root), a curated face "
-                             "of a different shape"),
     "Qualifier": ("argued", "interior to editor-core (off its root), the naming interior"),
     "RecipeEditRef": ("argued", "the telemetry half, deliberately interior, "
                                 "crates/pncad/src/select.rs"),
@@ -308,7 +324,19 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # and the same carry row as `ContactVerdict`, whose `Tangent` arm it is.
     "TangentRuling": ("argued", "non-carriage with its falsifier, beside the declaration "
                       "of ContactVerdict in crates/topo/src/contact.rs; the carry is "
+                       "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "LoopTurnWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+                    "in crates/topo/src/loop_winding/turn.rs; the carry is "
+                    "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "CurvedSideWhy": ("argued", "non-carriage with its falsifier, beside the declaration "
+                      "in crates/topo/src/spline_trim.rs; the carry is "
                       "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
+                          "in crates/topo/src/loop_crossing.rs; the carry is "
+                          "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "IntoCornerRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
+                          "in crates/topo/src/tied_vertex.rs; the carry is "
+                          "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/tied_vertex.rs; the carry is "
                    "work/bind/payload-rungs-behind-struct-payloads.md"),

@@ -46,7 +46,7 @@
 use crate::common::rounded_rect;
 use geom_core::{Arc2, Point2, Real, Tol};
 use profile::{
-    Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Segment, Start, lift_checked,
+    Fidelity, LiftOutcome, ProfileLoop, RawLoop, Segment, Start, lift_checked, start,
     test_support::bulge_loop,
 };
 
@@ -78,6 +78,7 @@ fn loft_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
             let segment = match *segment {
                 Segment::Line => Segment::Line,
                 Segment::Arc(arc) => Segment::Arc(arc.fixture_at(T::from_f64)),
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             (v.map(T::from_f64), segment)
         },
@@ -98,6 +99,7 @@ fn anchor_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
                     radius: T::from_f64(arc.radius),
                     sweep: T::from_f64(arc.sweep),
                 }),
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             (Point2::new(T::from_f64(vx.x), T::from_f64(vx.y)), segment)
         },
@@ -305,14 +307,14 @@ fn rung(off: f64) -> ProfileLoop<f64> {
 
 /// **The widening, swept.**
 ///
-/// `DeclaredJointBeforeClosingLine` and `AllJointsDeclared` both
-/// retired, so a tangent closing joint now spells `continue_to`, whose
-/// target the DRIVER measures against the departing ray. Over a ladder
-/// of offsets from the closing side's exact subdivision point, every
-/// rung must be a faithful lift, the driver's refusal, or a `Mismatch`
-/// that SAYS the table moved: a `Lifted` whose table does not match is
-/// the state `lift_checked`'s differential exists to make impossible,
-/// and the widening opened exactly this family.
+/// `DeclaredJointBeforeClosingLine` and `AllJointsDeclared` both retired,
+/// so a tangent closing joint now spells `.tangent().line_to`, whose target
+/// the DRIVER measures against the departing ray. Over a ladder of offsets
+/// from the closing side's exact subdivision point, every rung must be a
+/// faithful lift, the driver's refusal, or a `Mismatch` that SAYS the table
+/// moved: a `Lifted` whose table does not match is the state
+/// `lift_checked`'s differential exists to make impossible, and the
+/// widening opened exactly this family.
 ///
 /// The lift reads validation's tangent joints, so which rungs spell a
 /// continuation is an eps question; the counts are printed. The
@@ -375,8 +377,7 @@ fn r2_the_lattice_square_is_the_retired_polygon_sugars_table() {
         Point2::new(1.0, 1.0),
         Point2::new(0.0, 1.0),
     ];
-    let authored: ProfileLoop<f64> = Open
-        .at(pts[0])
+    let authored: ProfileLoop<f64> = start(pts[0])
         .line_to(pts[1], tol)
         .unwrap()
         .line_to(pts[2], tol)

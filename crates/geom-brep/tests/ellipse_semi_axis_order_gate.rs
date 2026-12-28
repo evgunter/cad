@@ -47,7 +47,7 @@ fn the_gate_meters_either_order() {
                 pair: SurfacePair::new(plane, cyl),
                 selector: geom_brep::CurveSelector::Witness(e.eval(core::f64::consts::FRAC_PI_4)),
             },
-            carrier: e.clone(),
+            carrier: geom_brep::StatedCurve::new(e.clone()),
             param_start: 0.0,
             param_end: core::f64::consts::FRAC_PI_2,
         };

@@ -2,8 +2,11 @@
 id: a-blend-refusals-search-can-cost-fifty-builds
 kind: issue
 title: A blend refusal's search for a size that builds can cost fifty builds
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-24
+pr: 10309
+branch: ux/blend-size
 priority: P2
 cost: M
 refs: [a-failure-reads-in-kernel-vocabulary]
@@ -12,7 +15,7 @@ refs: [a-failure-reads-in-kernel-vocabulary]
 ## Finding
 
 PR 9168 (round 4) has a blend's clearance refusal state a size the door
-built in the refused one's place (`bound_that_holds`,
+built in the refused one's place (in
 `crates/sweep/src/blend/build.rs`): up to 8 whole blends of the request,
 5 steps down from the screen's candidate (1, 0.85, 0.7, 0.5, 0.25 of it)
 and 3 halvings, each a try whose record is dropped. Every
@@ -42,3 +45,46 @@ reads, without the carve), which the surgery's interleaving does not
 allow today; or fewer, better-placed tries, from where the screen's
 pairs and the rings sit rather than from fixed fractions.
 
+## Measured again (2026-12-23)
+
+The search now runs for every clearance refusal, a hole's whole rim and
+two chains on one face included, which had none, and takes one more step
+down (0.1 of the size tried first): at most 9 tries. Release, on the
+plates above and with pairs of edges as well as single ones, 719
+refusals:
+
+| | before | after |
+|---|---|---|
+| state a size | 217, median 11 ms, worst 374 ms (8 tries) | 391, median 13 ms, worst 416 ms (8 tries) |
+| state none | 502, median 0.13 ms, worst 329 ms | 328, median 1.1 ms, worst 10 ms (6 tries) |
+
+The worst is still tens of builds of the size stated: a failing try runs
+until the decision that refuses it, so the count of tries does not bound
+the cost.
+
+## Closed (2026-12-24, PR 10309)
+
+The search is no longer part of a blend. The blend door refuses, and
+`sweep::blend::build::what_builds` is asked separately, by an evaluation
+whose refusals a person reads (`EvalOptions::remedies`) and not by a
+drive's leaves or any run a door makes for itself. Three things hold its
+cost down:
+
+- a try stops at the first reading that refuses it, where the door reads
+  every pair of bands to name the worst;
+- one count, `MOST_EDGES` = 24 edges blended, holds every build it makes,
+  the split's included, and none is started that would pass it;
+- a cancel is read before every build.
+
+Release, `f64`, 268 clearance refusals (plates with 0, 1 and 9 holes, a
+boss, a cone, a cup, prisms of 6, 16 and 24 sides; one edge up to every
+edge; 3 to 101 mm; both verbs), what the search adds to the refusal:
+
+| | before the three | now |
+|---|---|---|
+| median | 32 ms | 16 ms |
+| nine in ten under | 592 ms | 67 ms |
+| worst | 14.4 s (a 24-gon's cap, 101 mm) | 0.38 s (22 edges of a plate with 9 holes) |
+
+What it gives up: a request of more than 24 edges states no size, since
+one build of it already takes 0.4 to 0.8 s.

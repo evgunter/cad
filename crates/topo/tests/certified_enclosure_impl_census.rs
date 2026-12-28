@@ -158,7 +158,7 @@ struct Roster {
 }
 
 /// The rosters, one per door value in the tree.
-const ROSTERS: [Roster; 11] = [
+const ROSTERS: [Roster; 13] = [
     Roster {
         door: "AnchorPlace",
         file: "crates/geom-brep/src/extent.rs",
@@ -194,6 +194,12 @@ const ROSTERS: [Roster; 11] = [
         ),
     },
     Roster {
+        door: "DraftDoor",
+        file: "crates/topo/src/props.rs",
+        helper: "holds_the_certified_draft_door",
+        formed: Formed::CertifyingScalars,
+    },
+    Roster {
         door: "QuadLane",
         file: "crates/topo/src/props.rs",
         helper: "holds_the_certified_quadrature",
@@ -203,6 +209,12 @@ const ROSTERS: [Roster; 11] = [
         door: "RegionLane",
         file: "crates/topo/src/chart_region.rs",
         helper: "holds_the_certified_region_doors",
+        formed: Formed::CertifyingScalars,
+    },
+    Roster {
+        door: "ScrewLane",
+        file: "crates/geom/src/surfaces/screw_fit.rs",
+        helper: "holds_the_certified_screw_lane",
         formed: Formed::CertifyingScalars,
     },
     Roster {

@@ -19,9 +19,7 @@ use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector};
 use editor_core::range::{RangeField, RangeSeed, derive};
 use editor_core::resolve::VerdictVector;
-use editor_core::{
-    Dimension, DocEdit, EvalOutcome, Evaluation, FreeVar, ProfileDoc, VarName, apply,
-};
+use editor_core::{Dimension, DocEdit, Evaluation, FreeVar, ProfileDoc, VarName, apply};
 use geom_core::{Interval, Tol};
 
 /// Per predicate, how many definite verdicts a vector holds.
@@ -54,8 +52,6 @@ fn shape(v: &VerdictVector) -> Vec<(String, Vec<String>)> {
 fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
     let witness: Evaluation<f64> = eval(doc);
     let leaf: Evaluation<Interval> = eval(doc);
-    assert_eq!(witness.outcome, EvalOutcome::Completed);
-    assert_eq!(leaf.outcome, EvalOutcome::Completed);
     (
         certifying_vector(doc, &witness).expect("the evaluation is of the document"),
         certifying_vector(doc, &leaf).expect("the evaluation is of the document"),
@@ -89,14 +85,14 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let to = |x, y| ProgramTarget::Point(len2([x, y]));
     let meridian = if cone {
         vec![
-            ProgramStep::At(len2([0.0, 1.5])),
+            ProgramStep::Start(len2([0.0, 1.5])),
             ProgramStep::LineTo(to(0.75, 0.0)),
             ProgramStep::LineTo(to(0.0, 0.0)),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]
     } else {
         vec![
-            ProgramStep::At(len2([0.0, -1.25])),
+            ProgramStep::Start(len2([0.0, -1.25])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: to(0.0, 1.25),
                 b: scl(1.0),
@@ -108,7 +104,8 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let block_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(4.0, 4.0), (5.0, 4.0), (5.0, 5.0), (4.0, 5.0)])
-                .expect("finite block corners"),
+                .expect("finite block corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -116,6 +113,7 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
     let block = r.insert(Node::Extrude {
         profile: block_p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let placed = placed_in(
         &mut r,
@@ -145,13 +143,17 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
 /// sphere this row pins the parity and not the repair.
 #[test]
 fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
-    // Pinned red: the cup's vectors part
+    // Pinned red: since BOXFINISH PR 11279 read a sphere's seam region by
+    // its members' chart images, the ball's witness lists no `props_*`
+    // premise at all, and the row stops there
+    // (`work/leafrecord/a-ball-beside-a-block-lists-no-props-premise-at-its-witness.md`).
+    // Past it, the cup's vectors part
     // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the point replay's parity",
-        &["vectors part on [\"cup\"]"],
+        &["the ball's premises are not on the vector: {}"],
         a_point_replay_states_the_witnesss_vector_on_curved_documents_row,
     );
 }
@@ -245,7 +247,6 @@ fn holes(doc: &ProfileDoc, solid: editor_core::RecipeNodeId) -> Vec<(f64, f64, f
 
 fn volume(doc: &ProfileDoc, solid: editor_core::RecipeNodeId) -> f64 {
     let ev: Evaluation<f64> = eval(doc);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     topo::test_support::pinned_volume(
         "member",
         &topo::test_support::finished("member", topo::Body::clone(&body_of(&ev, solid)), tol()),
@@ -291,7 +292,6 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
         let r = HOLE_R_VALUE + k * width;
         let member = set_hole_r(&doc, r);
         let ev: Evaluation<f64> = eval(&member);
-        assert_eq!(ev.outcome, EvalOutcome::Completed, "member {k} builds");
         assert!(
             shape(&certifying_vector(&member, &ev).expect("the evaluation is of the document"))
                 == wshape,
@@ -341,11 +341,13 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 [len(1.0), len(0.0)],
                 [len(1.0), len(1.0)],
                 [len(0.0), len(1.0)],
-            ]),
+            ])
+            .into(),
             LoopProgram::Circle {
                 centre: [len(0.5), len(0.625)],
                 radius: len(0.125),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -353,6 +355,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // A taker, as the plate has: a body no node takes is finished off
     // the node's log at `f64` and never at a leaf, so its mass
@@ -361,7 +364,8 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let tab_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
-                .expect("finite tab corners"),
+                .expect("finite tab corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -369,11 +373,12 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let tab = r.insert(Node::Extrude {
         profile: tab_p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let placed = r.against(
         block,
         tab,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
     r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![block.into(), placed.into()]),

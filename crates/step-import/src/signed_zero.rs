@@ -7,19 +7,16 @@
 //! (`DIRECTION('',(1.,0.,-0.))` on nearly every FreeCAD placement) and
 //! is minted in-tree wherever an exact zero is negated or cancelled.
 //! It denotes the same real number as `0.`, but it is a different f64
-//! bit pattern, and bit patterns are read:
+//! bit pattern, and the importer compares floats **bitwise** in several
+//! places (its `to_bits` uses) — among them `on_built::bitwise_twin`,
+//! which reads a printed spline carrier as the wall column it repeats
+//! bit for bit (`build`'s `column_match`), so a carrier identical to its
+//! column as geometry would fail to match it on a printed sign alone.
 //!
-//! * the importer compares floats **bitwise** in several places (its
-//!   `to_bits` uses) — among them `on_built::bitwise_twin`, which reads
-//!   a printed spline carrier as the wall column it repeats bit for bit
-//!   (`build`'s `column_match`), so a carrier identical to its column as
-//!   geometry would fail to match it on a printed sign alone; and
-//! * the writer prints `-0.0` verbatim while a re-import normalizes it
-//!   back, so an unflushed mint makes the adoption pass fail to be a
-//!   fixed point of the writer over that one printed sign.
-//!
-//! Every such reading is a reason. Stating one representative at the
-//! mint answers all of them and moves no value (`-0.0 == 0.0`).
+//! Stating one representative at the mint answers every such reading and
+//! moves no value (`-0.0 == 0.0`). The writer's printer does the same on
+//! the way out (`step_export::fmt_real`), so no STEP file of ours carries
+//! a signed zero.
 //!
 //! **Where it is called, and where it is not.** On the reader's numeric
 //! path, per parsed literal (`entities::as_real`), and wherever the
@@ -28,7 +25,7 @@
 //! since that arithmetic can negate or cancel an exact zero. The
 //! crate's references to `signed_zero` lead to every call site.
 //!
-//! `Resolver::placement` and `Resolver::direction` DO arithmetic —
+//! `Within::placement` and `Within::direction` DO arithmetic —
 //! `candidate - axis * along`, then `perpendicular / norm` and
 //! `ratios / norm` — and still do not call it, for a stronger reason
 //! than "they only copy". Under round-to-nearest a difference of zeros
@@ -110,7 +107,7 @@ mod tests {
         [o.x, o.y, o.z]
             .into_iter()
             .chain(
-                [m.u().get(), m.v().get(), m.w().get()]
+                [m.linear().c0, m.linear().c1, m.linear().c2]
                     .into_iter()
                     .flat_map(|c| [c.x, c.y, c.z]),
             )

@@ -79,7 +79,7 @@ fn sweep(
         Tol::witness(),
     )
     .expect("the sweep runs");
-    let (records, pending) = acc.finish();
+    let (records, pending) = acc.finish().unwrap();
     ([x, y], records, pending)
 }
 
@@ -280,13 +280,14 @@ fn an_end_resting_in_the_face_holds_its_piece() {
         );
     }
     acc.in_face.push(InFace {
+        place: [0, 0],
         x_is: Operand::A,
         fragment: edge,
         mark: acc.splits.mark(Operand::A),
         face: top,
     });
     settle_in_face([&lid, &u], &mut acc, band()).expect("the settle reads no midpoint");
-    let (records, _) = acc.finish();
+    let (records, _) = acc.finish().unwrap();
     assert_eq!(
         records
             .lying_in(Operand::A)
@@ -313,7 +314,7 @@ fn an_end_resting_in_the_face_holds_its_piece() {
 ///
 /// Mutants: reading every piece by its midpoint refuses
 /// `ContainRead::Vertex` `w/2` from a corner; splicing the corner read
-/// with its escalations logs that `w/2`.
+/// with its escalations logs `ReduceUnraisedRead::PieceMidpointAtEnd` at `w/2`.
 #[test]
 fn a_short_piece_reads_at_its_corner() {
     let tol = Tol::witness();
@@ -421,6 +422,39 @@ fn a_reflex_corner_holds_a_germ_one_bound_alone_reads_inside() {
             super::held_at_corners(&body, top, [(Some(corner), at, to), (None, to, at)], band())
                 .expect("the face resolves");
         assert_eq!(got, Some(want), "a germ toward ({dx}, {dy})");
+    }
+}
+
+/// **A straight corner holds a germ whatever its angle to square.** A
+/// side of a square with a vertex at its middle, and germs `100ε` and
+/// `12ε` long into the square, square to the side and off that by `1` to
+/// `30ε` at their tips either way; one along the side is not held.
+///
+/// Mutant: reading the corner in two halves cut square to the side
+/// leaves the germs `2` to `9ε` off square unread.
+#[test]
+fn a_straight_corner_holds_a_germ_near_square_to_it() {
+    let eps = Tol::witness().eps();
+    let square = [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
+    let (body, top, corner) = top_corner(&square, (1.0, 0.0));
+    let at = Point3::new(1.0, 0.0, 0.0);
+    let held = |dx: f64, dy: f64| {
+        let to = at + geom_core::Vec3::new(dx, dy, 0.0);
+        super::held_at_corners(&body, top, [(Some(corner), at, to), (None, to, at)], band())
+            .expect("the face resolves")
+    };
+    for long in [12.0, 100.0] {
+        for off in [0.0, 1.0, 2.0, 5.0, 9.0, 30.0] {
+            for off in [off * eps, -off * eps] {
+                assert_eq!(held(off, long * eps), Some(true), "{long} ε, {off} off");
+                assert_eq!(
+                    held(off, -long * eps),
+                    Some(false),
+                    "{long} ε out, {off} off"
+                );
+            }
+        }
+        assert_eq!(held(long * eps, 0.0), Some(false), "along the side");
     }
 }
 

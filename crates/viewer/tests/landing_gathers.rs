@@ -1,16 +1,16 @@
-//! **One gather per landing**, and the landing's observables around it.
+//! **One gather per landing, and none of it in the landing itself**, and
+//! the landing's observables around it.
 //!
-//! `DocSession::land` has four consumers of the document's product —
-//! the product's own verdict, the advisory registry, the at-rest badge, and
-//! the session itself, which KEEPS the body for the display fit — and
-//! each of the first three used to derive it for itself. What replaced
-//! that is one gather read in order: the fault reads its refusal, the
-//! registry borrows the product, the badge reads the registry's report,
-//! and the session's kept body is the one consumer that takes the
-//! product (`scene::product_in_world`). An order is not a thing
-//! a reader can see holding, so it is counted: the gather carries a
-//! debug-only counter and these rows read the DIFFERENCE across one
-//! `land`, or across a read that must not gather at all.
+//! The document's product has four readers: its own verdict reads the
+//! gather's refusal, the advisory registry borrows the product, the
+//! at-rest badge reads the registry's report, and the session keeps the
+//! body for the display fit. One job of the check seam
+//! (`evalseam::CheckService`) gathers for all four, after
+//! `DocSession::land`, which runs on the window's thread and gathers
+//! nothing. An order is not a thing a reader can see holding, so it is
+//! counted: the gather carries a debug-only counter and these rows read
+//! the DIFFERENCE across one `land`, across the job that follows it, or
+//! across a read that must not gather at all.
 //!
 //! The counter is `cfg(debug_assertions)` and so is this suite, so
 //! these rows are evidence only where assertions are on. That is every
@@ -34,19 +34,17 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
-use viewer::evalseam::EvalDone;
+use viewer::evalseam::EvalSeen;
 use viewer::nodes::RowStatus;
 use viewer::session::{AtRestBadge, DocSession, Landing, SessionOp};
 
-/// Re-land the result a session already holds, and answer how many
-/// times the gather ran while it did.
+/// Re-land the result a session already holds, which gathers nothing,
+/// and answer how many times the gather ran in the check that follows.
 ///
 /// Landing a result the session has already landed is the same call on
-/// the same inputs — `land` is a pure fold of a finished evaluation
-/// into the session — so the count is `land`'s alone. Counting across
-/// `pump` instead would fold in the EVALUATION's gathers, and the
-/// evaluation of a document of instances gathers each part's own product
-/// at the seam, which is a different document's and not this claim.
+/// the same inputs, and no evaluation is outstanding, so the pump after
+/// it runs the inline check seam and no evaluation: a run's own gathers,
+/// of each part's product, are a different document's and not this claim.
 fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
     let evaluation = Arc::clone(
         session
@@ -58,14 +56,20 @@ fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
         .expect("and the session knows its generation");
     let before = gathers_on_this_thread();
     assert_eq!(
-        session.land(EvalDone {
+        session.land(EvalSeen::last(
             generation,
-            evaluation,
-        }),
+            Arc::new(session.committed_doc().clone()),
+            Ok(evaluation)
+        )),
         Landing::Landed,
         "the re-land is a landing"
     );
-    gathers_on_this_thread() - before
+    let landed = gathers_on_this_thread();
+    assert_eq!(landed, before, "the landing gathers nothing");
+    assert!(session.checking(), "and owes its checks");
+    assert_eq!(session.pump(), Vec::new(), "no run is outstanding");
+    assert!(!session.checking(), "the check settled");
+    gathers_on_this_thread() - landed
 }
 
 /// **A1 — a part document lands on one gather**, and carries all three
@@ -243,6 +247,7 @@ fn a_stranded_product_lands_with_a_fault_and_no_report() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -389,6 +394,7 @@ fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
             profile: profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );

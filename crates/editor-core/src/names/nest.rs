@@ -1,10 +1,11 @@
 //! **Every walk over a [`StableName`] carries its own stack.**
 //!
-//! A name nests one whole name per derivation level: a boolean's
-//! survivor holds its operand's name ([`RoleSeg::From`]), a pattern
-//! copy its master's ([`RoleSeg::Member`]), and so on down the chain.
-//! Nothing bounds the depth: a document of a thousand booleans nests
-//! its survivors a thousand deep.
+//! A name nests one whole name per derivation level: what a union
+//! keeps holds its member's name ([`RoleSeg::From`]), a pattern
+//! copy its master's ([`RoleSeg::Member`]), a wall that a cut makes its
+//! tool's, and so on down the chain. A body that a cut, a blend or a
+//! shell continues adds no level. Nothing bounds the depth all the same:
+//! a chain of a thousand unions nests its survivors a thousand deep.
 //! A walk that recursed once per level would need a stack proportional
 //! to that depth, and the smallest stack a door runs on (the wasm32
 //! build's one mebibyte) holds a few hundred levels at most.
@@ -358,7 +359,8 @@ impl RoleSeg {
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
+            | RoleSeg::ConventionalVertex(n)
+            | RoleSeg::Copy(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names(sense, f);
@@ -419,7 +421,8 @@ impl RoleSeg {
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
+            | RoleSeg::ConventionalVertex(n)
+            | RoleSeg::Copy(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names_mut(sense, f);
@@ -483,6 +486,7 @@ fn sense_names_mut(sense: &mut Sense, f: &mut impl FnMut(HoldMut<'_>)) {
 impl StableName {
     /// The role path, owned (a name's fields cannot be moved out of
     /// it: its `Drop` is its own).
+    #[cfg(test)]
     pub(crate) fn into_path(mut self) -> super::RolePath {
         core::mem::take(&mut self.path)
     }
@@ -1864,14 +1868,25 @@ pub(super) mod tests {
                 R::LateralEdge(v()),
                 R::CapVertex(CapEnd::Start, v()),
                 R::LoftWall(vec![
-                    (SectionId::new(1, 1), e()),
-                    (SectionId::new(2, 2), e2()),
+                    (SectionId::new(1, 1), LoftRim::Side(e())),
+                    (SectionId::new(2, 2), LoftRim::Side(e2())),
+                    (SectionId::new(3, 3), LoftRim::Corner(v())),
+                    (SectionId::new(4, 4), LoftRim::Within(e())),
                 ]),
                 R::LoftSeam(vec![(SectionId::new(1, 1), v())]),
                 R::LoftSectionEdge(SectionId::new(2, 2), e()),
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
                 R::SubArc(1),
                 R::SubArcJoint(2),
+                R::Between(PartEnd::Vertex, PartEnd::Strut(StrutId::new(5, 5))),
+                R::Turn(crate::names::EdgeTurnTo::Convex),
+                R::AtStrut(StrutId::new(6, 6)),
+                R::Between(
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::Side(e())),
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::ArcStart(e())),
+                ),
+                R::AtFacing(SectionId::new(2, 2), LoftFacing::ArcEnd(e2())),
+                R::AtFacing(SectionId::new(3, 3), LoftFacing::Vertex(v())),
                 R::Leg(3),
                 R::LegJoint(4),
                 R::Band(e().into()),
@@ -1980,6 +1995,7 @@ pub(super) mod tests {
                 },
                 R::BandCut(r(a)),
                 R::ConventionalVertex(r(b)),
+                R::Copy(r(a)),
                 R::BandSlit {
                     edge: r(b),
                     band: vec![a.clone(), b.clone()],
@@ -2054,11 +2070,11 @@ pub(super) mod tests {
     /// The names under test, built by the corpus.
     mod ours {
         pub(super) use super::super::super::role::{
-            CapEnd, EntityKind, MeridianEnd, NameRef, PieceRole, PieceRun, ProfileEdgeRef,
-            ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine, SectionCircle, Sense,
-            StableName,
+            CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRole,
+            PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine,
+            SectionCircle, Sense, StableName,
         };
-        use crate::node::{RecipeNodeId, SectionId, StepId};
+        use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
         fn stamp_in_order(low: &NameRef, high: &NameRef) {
             let epoch = super::super::super::role::next_epoch().expect("an epoch");
@@ -2397,7 +2413,7 @@ pub(super) mod tests {
             assert_eq!(
                 wrapped(piece, DEEP, 8, copy)
                     .spelled_outside(&|_| false)
-                    .steps,
+                    .steps(),
                 [StepId::new(0, 7)].into(),
                 "the step at the foot of a chain of members"
             );
@@ -2468,7 +2484,7 @@ pub(super) mod tests {
             3,
             vec![RoleSeg::Merged((0..WIDE).map(member).collect())],
         );
-        let (steps, asked, levels) = counted(|| wide.spelled_outside(&|_| false).steps);
+        let (steps, asked, levels) = counted(|| wide.spelled_outside(&|_| false).steps());
         assert_eq!(steps.len(), WIDE, "every member's step");
         assert_eq!(
             levels,

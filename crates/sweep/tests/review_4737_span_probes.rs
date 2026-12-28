@@ -26,10 +26,7 @@ fn zprism(pts: &[(f64, f64, f64)], z: (f64, f64)) -> topo::Body<f64> {
     let p = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     extrude(
         &p,
-        Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z.1 - z.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

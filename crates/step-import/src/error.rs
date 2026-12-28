@@ -33,13 +33,13 @@ pub enum AdoptionCandidate {
     /// A wrap edge: the edge both of whose uses bound one face, across
     /// which that face's periodic chart closes (D1).
     Wrap,
-    /// A NURBS wall's own `u ∈ {0, 1}` boundary iso-curve (M7-3): the
-    /// loft/sweep wall–wall seam class, offered when the parsed
-    /// carrier bitwise-matches an adjacent wall's boundary column.
+    /// A NURBS wall's own iso-curve: a boundary column or row of it that
+    /// the printed carrier lies along at the file's band, or the row of it
+    /// that an adjacent plane holds.
     IsoCurve,
-    /// A conventional mapped-curve self-description (the locus the
-    /// surfaces under-determine).
-    MappedCurve,
+    /// A curve in one surface's chart, its image derived from the carrier:
+    /// the edge between two faces of one surface.
+    Chart,
 }
 
 impl fmt::Display for AdoptionCandidate {
@@ -49,14 +49,44 @@ impl fmt::Display for AdoptionCandidate {
             Self::TangentIntersection => "tangent intersection",
             Self::Wrap => "wrap edge",
             Self::IsoCurve => "boundary iso-curve",
-            Self::MappedCurve => "mapped curve",
+            Self::Chart => "curve in one surface's chart",
         })
     }
 }
 
-/// What [`StepImportError::BuildEscalated`] asks.
+/// **Rendered refusals as a numbered list, one to a line**, each line
+/// opened by a line break: `"\n  1. …\n  2. …"`. An item is another
+/// type's sentence and may hold any mark, so no separator between items
+/// would tell them apart. Here an item's own line breaks are indented past
+/// the numbers, so a line that opens with a number is always an item.
+fn listed<D: fmt::Display>(items: impl Iterator<Item = D> + Clone) -> impl fmt::Display {
+    fmt::from_fn(move |f| {
+        for (i, item) in items.clone().enumerate() {
+            let text = item.to_string().replace('\n', "\n     ");
+            write!(f, "\n  {}. {text}", i + 1)?;
+        }
+        Ok(())
+    })
+}
+
+/// What [`BuildQuestion::Meeting`] asks.
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
+
+/// What [`BuildQuestion::SectionExit`] asks.
+pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
+     edge's own end";
+
+/// **Whether a section's march has left the edge's own ball, read at the
+/// run's band**. Where a step of the march lands is the march's own, no size
+/// of the geometry, and it moves with the band: another tolerance usually
+/// decides it, and no tolerance is known to, a smaller one included. So it
+/// ends in that and in no value.
+const SECTION_EXIT_READING: LeverOnly = LeverOnly {
+    lever: "import at another tolerance: where the march's steps land beside the edge's end \
+            moves with it, so most decide this and neither a smaller nor a larger one is sure \
+            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
+};
 
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
@@ -70,6 +100,83 @@ pub(crate) const BUILD_READING: SizedDecision = SizedDecision {
     side: geom_brep::recourse::RefusedSide::Lever,
     no_size: None,
 };
+
+/// What [`BuildQuestion::Tangency`] asks.
+pub(crate) const TANGENCY_SUBJECT: &str = "whether an edge's surfaces touch along it";
+
+/// **Whether an edge's surfaces touch along it**, read at the run's band:
+/// it passes only where they do, so no tolerance keeps a distance between
+/// them, and it ends in its lever alone ([tolerance.recourse]).
+pub(crate) const TANGENCY_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they touch along it, or clearly cross there",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::Zero,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
+/// What [`BuildQuestion::SharedCircle`] asks.
+pub(crate) const SHARED_CIRCLE_SUBJECT: &str =
+    "whether an edge's surfaces meet along the circle that the edge is an arc of";
+
+/// **Whether an edge's surfaces meet along its circle**, read at the run's
+/// band: as [`TANGENCY_READING`], it passes only where they do.
+pub(crate) const SHARED_CIRCLE_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they meet along it",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::Zero,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **Which question a [`StepImportError::BuildEscalated`] could not
+/// decide**, and so how it ends.
+///
+/// **Not carried by the `pncad` façade, argued.** It picks the refusal's
+/// sentence and its ending, and that is the whole of what it changes for
+/// a caller, who routes on the variant (and Python on its word,
+/// `build_escalated`). The falsifier: a caller that offers a smaller
+/// tolerance itself, without reading the message, and so must know
+/// whether one helps — then the carry is `pncad::prelude`'s export, the
+/// façade's matchability row, and a Python attribute beside `variant`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildQuestion {
+    /// Where the surfaces meet: a smaller tolerance that calls the
+    /// reading answers it.
+    Meeting,
+    /// Whether an edge's surfaces touch along it: only their touching
+    /// answers it.
+    Tangency,
+    /// Whether the march of the section of the edge's surfaces has left the
+    /// ball it is marched in, which ends at the edge's own ends: another
+    /// tolerance may answer it, and none is sure to.
+    SectionExit,
+    /// Whether an edge's surfaces meet along the circle it is an arc of, to
+    /// cross or to touch there: only their meeting answers it.
+    SharedCircle,
+}
+
+impl BuildQuestion {
+    /// What it asks.
+    const fn subject(self) -> &'static str {
+        match self {
+            Self::Meeting => BUILD_SUBJECT,
+            Self::Tangency => TANGENCY_SUBJECT,
+            Self::SharedCircle => SHARED_CIRCLE_SUBJECT,
+            Self::SectionExit => SECTION_EXIT_SUBJECT,
+        }
+    }
+
+    /// How its undecided reading `arm` ends, read at the door `at`.
+    fn recourse(self, arm: RefusedArm<'_>, at: geom_brep::recourse::ReadAt) -> String {
+        match self {
+            Self::Meeting => BUILD_READING.recourse(arm, at),
+            Self::Tangency => TANGENCY_READING.recourse(arm, at),
+            Self::SharedCircle => SHARED_CIRCLE_READING.recourse(arm, at),
+            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
+        }
+    }
+}
 
 /// What [`StepImportError::SingularityUndecided`] asks.
 pub(crate) const SINGULARITY_SUBJECT: &str = "whether a sphere pole or cone apex, or where a meridian minted from one meets a face's \
@@ -144,6 +251,8 @@ pub enum BuiltEntity {
     Edge,
     /// A `VERTEX_POINT`.
     Vertex,
+    /// An `ADVANCED_FACE`.
+    Face,
 }
 
 impl core::fmt::Display for BuiltEntity {
@@ -151,6 +260,7 @@ impl core::fmt::Display for BuiltEntity {
         f.write_str(match self {
             Self::Edge => "edge",
             Self::Vertex => "vertex",
+            Self::Face => "face",
         })
     }
 }
@@ -197,9 +307,8 @@ pub enum StepImportError {
     },
     /// An entity type outside the imported subset appears where the
     /// reader must interpret it. The subset is what the kernel's own
-    /// writer emits — since M7-3 that includes both
-    /// `B_SPLINE_SURFACE_WITH_KNOTS` arms (the old named M7 frontier,
-    /// retired by the S9 flip exactly as this doc predicted) — plus
+    /// writer emits, both `B_SPLINE_SURFACE_WITH_KNOTS` arms
+    /// (polynomial and rational) included, plus
     /// the knots-implied `QUASI_UNIFORM_CURVE`/`_SURFACE` sub-types,
     /// whose clamped knot vectors are synthesized closed-form (D7
     /// stage 1). Other spline sub-types (`UNIFORM_CURVE`, Bézier
@@ -293,9 +402,9 @@ pub enum StepImportError {
     Adoption {
         /// The `EDGE_CURVE` entity instance.
         id: u64,
-        /// The description stated and its refusal (one attempt: the build
-        /// chooses one description per edge).
-        attempts: Vec<AdoptionAttempt>,
+        /// The description stated and its refusal: one, since the build
+        /// chooses one description per edge.
+        attempt: Box<AdoptionAttempt>,
         /// The file's ε_in, which picks the words of each refusal's
         /// ending (D4 ¶1).
         file: FileCoincidence,
@@ -313,7 +422,7 @@ pub enum StepImportError {
     /// It is **not** a "this edge is not that shape" answer. The
     /// recognizers state their negatives some other way — a wall that
     /// is not a described NURBS, a column the parsed carrier does not
-    /// match bitwise, a rim whose metered deviation exceeds the
+    /// lie along at the file's band, a rim whose metered deviation exceeds the
     /// ambient tolerance — and each of those returns a candidate list
     /// or a residual, never this.
     WallColumnStructure {
@@ -459,7 +568,7 @@ pub enum StepImportError {
         file: FileCoincidence,
     },
     /// A placed assembly instance refused to graft into the result
-    /// body at the kernel's own [`topo::graft_disjoint`] door — the
+    /// body at the kernel's own [`topo::graft_disjoint_all_keyed`] door — the
     /// transplant found the placed component ill-formed. That is a
     /// kernel-side refusal about a body this reader had already built
     /// and gated, and it is not silently absorbed.
@@ -514,10 +623,74 @@ pub enum StepImportError {
         entity: BuiltEntity,
         /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
         id: u64,
+        /// What the reading was to decide.
+        question: BuildQuestion,
         /// The escalated reading.
         source: Indeterminate,
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
+    },
+    /// **A cap of the kernel's was reached before a construction of the
+    /// build's was read**: the kernel constructs what `what` names, and
+    /// how much work it spends reading it decided that there is no
+    /// answer. Neither a lane not written ([`Self::NotYetSupported`]) nor
+    /// a reading in the band ([`Self::BuildEscalated`]).
+    BuildSpent {
+        /// Which kind of entity `id` is.
+        entity: BuiltEntity,
+        /// The entity's instance.
+        id: u64,
+        /// What was being read.
+        what: String,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
+        /// The file's ε_in, the import door the refusal is read at.
+        file: FileCoincidence,
+    },
+    /// **An assembly transform whose two placements the representations
+    /// list the other way round, where the two ways to read it place a part
+    /// apart.** Its first placement belongs to the
+    /// representation placed and its second to the one it is placed into
+    /// (ISO 10303-43), and the lists have them crosswise. The two readings
+    /// are inverse motions, told apart at the file's band or not settled
+    /// there, and nothing in the file says which it means.
+    PlacementsCrossed {
+        /// The `ITEM_DEFINED_TRANSFORMATION`.
+        id: u64,
+        /// The placement it names first, an item of `holder`.
+        first: u64,
+        /// The placement it names second, an item of `placed`.
+        second: u64,
+        /// The representation the relationship places.
+        placed: u64,
+        /// The representation it is placed into.
+        holder: u64,
+    },
+    /// **The file uses a part more often than it places it.** Each
+    /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE` is one use, or as many as the
+    /// quantity that it states, and one that no
+    /// placement is stated for has nowhere to stand. A placement that the
+    /// file links to another use is that one's, however many it has.
+    UsesUnplaced {
+        /// The first occurrence that no placement answers for.
+        id: u64,
+        /// The product definition that it uses.
+        part: u64,
+        /// The uses that the file's occurrences make of the part.
+        uses: usize,
+        /// Those of them that no placement answers for.
+        unplaced: usize,
+    },
+    /// **A cap of the kernel's was reached before the file's assembly was
+    /// laid out**: it asks for more copies than one import makes, or for
+    /// more placements composed on the way to them. Placements multiply, so
+    /// a short file can ask for any number; they are counted, and no copy
+    /// is made.
+    AssemblySpent {
+        /// The representation whose copies did not fit under the cap.
+        id: u64,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
     },
     /// The adopted body failed the kernel's shared at-rest validation
     /// gate (M7-7, the #260 ruling (a)): `topo::validate_geometric` —
@@ -666,26 +839,14 @@ impl StepImportError {
                 "step import: assembling entity #{id}: {}",
                 read_at(source, door(file))
             ),
-            Self::Adoption { id, attempts, file } => {
-                write!(
-                    f,
-                    "step import: edge #{id}: no intensional description certifies (a lever \
-                     applies to the model the file was exported from, which is then \
-                     re-exported) — "
-                )?;
-                for (i, attempt) in attempts.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, "; ")?;
-                    }
-                    write!(
-                        f,
-                        "{}: {}",
-                        attempt.candidate,
-                        read_at(&attempt.refusal, door(file))
-                    )?;
-                }
-                Ok(())
-            }
+            Self::Adoption { id, attempt, file } => write!(
+                f,
+                "step import: edge #{id}: its intensional description does not certify (a \
+                 lever applies to the model the file was exported from, which is then \
+                 re-exported) — {}: {}",
+                attempt.candidate,
+                read_at(&attempt.refusal, door(file))
+            ),
             Self::WallColumnStructure { id, source } => write!(
                 f,
                 "step import: edge #{id}: an adjacent NURBS wall's control net, or the \
@@ -731,34 +892,82 @@ impl StepImportError {
             Self::BuildEscalated {
                 entity,
                 id,
+                question,
                 source,
                 file,
             } => {
                 let ending =
-                    door(file).map(|at| BUILD_READING.recourse(RefusedArm::Undecided(source), at));
+                    door(file).map(|at| question.recourse(RefusedArm::Undecided(source), at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",
-                    geom_brep::recourse::undecided_at(source, BUILD_SUBJECT, ending)
+                    geom_brep::recourse::undecided_at(source, question.subject(), ending)
                 )
+            }
+            Self::BuildSpent {
+                entity,
+                id,
+                what,
+                out,
+                file,
+            } => {
+                write!(
+                    f,
+                    "step import: {entity} #{id}: {what} was not read whole: {out} with the \
+                     reading unfinished"
+                )?;
+                if door(file).is_some() {
+                    write!(f, ". {}", geom_core::KERNEL_LIMIT_RECOURSE)?;
+                }
+                Ok(())
+            }
+            Self::PlacementsCrossed {
+                id,
+                first,
+                second,
+                placed,
+                holder,
+            } => write!(
+                f,
+                "step import: the assembly transform #{id} names #{first} as the placement in \
+                 #{placed}, the representation placed, and #{second} as the one in #{holder}, \
+                 which holds it, but #{holder} lists #{first} and #{placed} lists #{second} — \
+                 read each way the pair places the part at another place, and nothing in the file \
+                 says which it means"
+            ),
+            Self::UsesUnplaced {
+                id,
+                part,
+                uses,
+                unplaced,
+            } => write!(
+                f,
+                "step import: the assembly uses part #{part} {uses} times, and {unplaced} of \
+                 those uses have no place, the first being occurrence #{id} — each needs a \
+                 placement of its own, and one that is linked to another use is that one's"
+            ),
+            Self::AssemblySpent { id, out } => {
+                write!(
+                    f,
+                    "step import: the copies of representation #{id} that the file's assembly \
+                     places were not laid out: {out} with the copies still being counted"
+                )?;
+                if ended {
+                    f.write_str(
+                        ". Recourse: export the assembly as several files that each place \
+                         fewer copies or nest them less deeply",
+                    )?;
+                }
+                Ok(())
             }
             Self::TierInvalid {
                 solid,
                 errors,
                 file,
             } => {
-                // Both forms of each verdict: the Debug shape names
-                // the failing CHECK and its entity keys structurally
-                // (greppable, and what a caller matching on
-                // `errors` sees); the Display prose says what the
-                // check means and carries the margins the measured
-                // checks report.
                 // The gate's findings are over a body built from the file
                 // alone, so each ends at the file's door (D4 ¶1 (iv)).
-                let verdicts: Vec<String> = errors
-                    .iter()
-                    .map(|e| read_at(e, door(file)).to_string())
-                    .collect();
+                let verdicts = errors.iter().map(|e| read_at(e, door(file)));
                 let subject = match solid {
                     Some(id) => format!("solid #{id}, asked about on its own,"),
                     None => "the assembled body".to_owned(),
@@ -766,13 +975,13 @@ impl StepImportError {
                 write!(
                     f,
                     "step import: {subject} is a body the kernel's shared at-rest \
-                     validation gate refuses ({} verdict{}): {} — every imported solid is \
-                     held to the same tiers, by the same function, as a natively \
-                     constructed one, so a body that is invalid at rest refuses at \
-                     import rather than shipping the failure downstream",
+                     validation gate refuses: every imported solid is held to the same \
+                     tiers, by the same function, as a natively constructed one, so a \
+                     body that is invalid at rest refuses at import rather than shipping \
+                     the failure downstream. {} verdict{}:{}",
                     errors.len(),
                     if errors.len() == 1 { "" } else { "s" },
-                    verdicts.join("; ")
+                    listed(verdicts)
                 )
             }
             Self::Join {
@@ -933,7 +1142,7 @@ mod join_text {
         let diag = Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let error = StepImportError::Join {
@@ -1035,12 +1244,9 @@ mod nested_at_the_door {
     /// file, whoever declared the curve, with no ε_in offer: its margin
     /// is no reading of the miss. An undecided reading ends on the file's
     /// door as rest reads it (the last resort, not the damaged file).
-    /// Each ending stands at the end of its verdict, just before
-    /// `TierInvalid`'s own fixed tail.
+    /// Each ending stands at the end of its verdict, which ends the text.
     #[test]
     fn a_pcurve_finding_at_the_gate_names_the_file() {
-        // `TierInvalid`'s sentence after its verdicts.
-        const TAIL: &str = " — every imported solid is held to the same tiers";
         let tier = |finding| {
             StepImportError::TierInvalid {
                 solid: None,
@@ -1048,12 +1254,6 @@ mod nested_at_the_door {
                 file: FileCoincidence::new(1e-6),
             }
             .render()
-        };
-        // The one verdict's text, the fixed tail cut off.
-        let verdict = |text: &str| -> String {
-            let at = text.rfind(TAIL);
-            assert!(at.is_some(), "TierInvalid's tail: {text}");
-            text[..at.unwrap_or(text.len())].to_owned()
         };
         for margin in [
             None,
@@ -1072,10 +1272,7 @@ mod nested_at_the_door {
                     ),
                 ),
             });
-            assert!(
-                verdict(&off).ends_with(DAMAGED_FILE_ENDING),
-                "{margin:?}: {off}"
-            );
+            assert!(off.ends_with(DAMAGED_FILE_ENDING), "{margin:?}: {off}");
             for word in ["ε_in", "declared", "kernel defect"] {
                 assert!(!off.contains(word), "{margin:?}: {word}: {off}");
             }
@@ -1088,13 +1285,13 @@ mod nested_at_the_door {
                 cause: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: None,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             },
         });
         assert!(
-            verdict(&undecided).ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+            undecided.ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
             "{undecided}"
         );
     }
@@ -1126,6 +1323,21 @@ mod nested_at_the_door {
             !plain.contains("kernel defect") && !plain.contains("damaged"),
             "{plain}"
         );
+    }
+
+    /// **An item of a refusal's list is never read as two**, whatever its
+    /// own text holds: a `"; "`, a line break, a list of its own. Its lines
+    /// after the first are indented past the numbers, so the lines that open
+    /// with a number are the items, one each.
+    #[test]
+    fn a_listed_refusal_cannot_be_mistaken_for_two() {
+        let items = ["a; b", "c\n  2. d\n\n  3. e", "f"];
+        let text = super::listed(items.iter()).to_string();
+        let opened: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("  ") && l[2..].starts_with(|c: char| c.is_ascii_digit()))
+            .collect();
+        assert_eq!(opened, ["  1. a; b", "  2. c", "  3. f"], "{text}");
     }
 
     /// **An instance the graft refuses is the file's too**: the body

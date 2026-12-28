@@ -311,7 +311,7 @@ fn far_tilted_cut_discs_are_read_by_their_exact_volume() {
     // places at all four positions, at 1e-12 at half of them; at 1e-6
     // none is a body.
     let floor = match tol.eps() {
-        e if e <= 1e-12 => 4,
+        e if e <= test_utils::least_eps() => 4,
         e if e <= 1e-9 => 8,
         _ => 0,
     };

@@ -53,11 +53,11 @@ The descent's own limit: a struct inside the struct is not followed.
 
 ## Merged from `boolean-decision-and-contradiction-are-rungs-under-boolean-error` (2026-12-24)
 
-Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one rung further down; `SectorRead` (`VertexReadTwice`); `AlongFace` (`PartnerAlongFace`); `SharedStarts` (`SharedVertexCrossings`). `Contradiction` went with declared pairs. Run the sweep for the live list. Python publishes the boolean kind only.
+Under `BooleanError`: `BooleanDecision`, which a caller reads by `AskedReading::decision` (a struct payload, so the sweep does not see it), with `SectorRung` and `CrossingDecision` one rung further down; `SectorRead` (`VertexReadTwice`); `AlongFace` (`PartnerAlongFace`); `SharedStarts` (`SharedVertexCrossings`). `Contradiction` went with declared pairs. Run the sweep for the live list. Python publishes the boolean kind only.
 
 ## Merged from `clearance-and-tube-decisions-are-rungs-under-revolve-and-tube-errors` (2026-12-24)
 
-`sweep::ClearanceDecision` under `RevolveError::SliverAxisClearance`, and `sweep::TubeDecision` under `TubeError::Escalated`. Carrying them owes the carried-payloads row in `crates/pncad/tests/all.rs` and a decision on the Python tags (`revolve_error_tag`, `tube_error_tag`).
+`sweep::ClearanceDecision` under `RevolveError::SliverAxisClearance`, and `sweep::TubeDecision` under `TubeError::Escalated`. Carrying them owes the carried-payloads row in `crates/pncad/tests/all.rs` and a decision on the Python tags (`revolve_error_tag`, `tube_error_tag`). `sweep::EllipseOffAxis` under `RevolveError::EllipseUnbuilt` (what puts an ellipse arc off its axis) owes the same.
 
 ## Merged from `wedge-check-is-a-rung-under-sliver-dihedral` (2026-12-24)
 
@@ -71,3 +71,16 @@ Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one
 
 `topo::TieRefused` under `ValidationError::TiedVertexUnread { cause }`: `InBand`, with a lever, or `Unbounded`, a defect. Non-carriage is argued beside the declaration (`crates/topo/src/tied_vertex.rs`). To carry it, do as for `WedgeCheck`.
 `topo::TiedFacesRefused` under `ValidationError::TiedFacesUnparted { cause }` is a second of the same kind, argued beside its declaration (`crates/topo/src/tied_faces.rs`): `Cross` (two faces pass through each other at a vertex) or `Narrow` (they stand within the tolerance of each other there).
+
+## `SelfMeetingUnread`, under `LoopSelfMeetingUndecided` (2026-12-24, PR 9830)
+
+`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `NoParts` (with `geom_brep::curve_pair::PartsUnread`), `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+
+## `LoopTurnWhy`, under `LoopTurnUndecided` (2026-12-24)
+
+`topo::LoopTurnWhy` under `ValidationError::LoopTurnUndecided { unread }`, one struct down (`LoopTurnUnread::why`): `Together`, `Thin` or `Crosses`, of which the last is a defect. Non-carriage is argued beside the declaration (`crates/topo/src/loop_winding/turn.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+
+## `SplineSideWhy`, under `SplineSideUnread` (2026-12-25)
+
+`topo::SplineSideWhy` under `ValidationError::SplineSideUnread { why }`: `NotFound`, `NoOneRegion`, `RanOut`, `Unlifted` or `Chain`, of which `NoOneRegion` is a defect. Non-carriage is argued beside the declaration (`crates/topo/src/spline_trim.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
+`topo::IntoCornerRefused` under `ValidationError::EdgeIntoCornerUnparted { cause }` is another of the same kind, argued beside its declaration (`crates/topo/src/tied_vertex.rs`): `Cross` (a face of an edge into another face's corner passes through that face) or `InBand` (the edge's bend off the face is not decided past the band).

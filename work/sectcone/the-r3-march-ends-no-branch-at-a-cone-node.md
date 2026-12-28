@@ -44,7 +44,7 @@ ending in the node's box, for the apex node and for a crossing
 tangency. Witnesses: `crates/geom-brep/tests/cone_pair_section.rs`
 `a_nodes_arcs_refuse_the_carry_by_name` flips to a carry (now
 `a_nodes_arcs_are_carried_to_the_apex`). The tube's half
-of the same gap is `work/ssiedge/an-r3-tube-chain-has-no-node-end.md`.
+of the same gap is `work/ssi/an-r3-tube-chain-has-no-node-end.md`.
 
 ## The apex node's march half (built on `sectcone/r3-node-exit`)
 

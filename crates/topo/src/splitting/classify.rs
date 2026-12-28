@@ -6,16 +6,17 @@
 
 use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{MeetFault, Span};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol};
+use geom_core::{Band, BandWidth, Decide, DistanceFloor, Margin, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
-use super::{PlaneSide, SplitPlane, SplitReduceError};
+use super::{SplitPlane, SplitReduceError};
+use crate::PlaneSide;
 use crate::body::Body;
-use crate::entity::{EdgeKey, VertexKey};
+use crate::entity::{FaceKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::null::CurveGeom;
-use crate::validate::decide;
+use crate::validate::{decide, shown_apart};
 use crate::vertex_section::VertexRefusal;
 
 geom_core::decisions! {
@@ -34,12 +35,12 @@ geom_core::decisions! {
 /// the gate retires per arm, never wholesale).
 ///
 /// A face passes if the split pipeline executes its `(kind × plane)`
-/// arm — `Plane`, `Cylinder` and `Cone` ([`armed`]). A face of any other kind
-/// (`Sphere`, `Torus`, `Nurbs`, `Approx`) refuses typed only when the
-/// plane MAY meet it: when its padded reach along the plane's normal
-/// (`census::face_reach_toward`, the face's cover at this body's
-/// scalar, met with the face's own support along the normal) is not
-/// definitely on one side of the plane
+/// arm — `Plane`, `Cylinder`, `EllipticCylinder`, `Cone` and `Nurbs`
+/// ([`armed`]). A face of any other kind (`Sphere`, `Torus`, `Spindle`,
+/// `Approx`) refuses typed only when the plane MAY meet it: when its reach
+/// along the plane's normal (`census::face_reach_toward`, the face's cover at this body's
+/// scalar, met with the face's own support along the normal), less that
+/// reading's own error, is not definitely on one side of the plane
 /// ([`reach_clears`]). Behind a reach that clears, the face has no
 /// vertex on or across the plane, no edge crossing it and no section
 /// through it, so every later stage carries it through whole. The
@@ -52,10 +53,9 @@ geom_core::decisions! {
 /// axes, so whether a cut clears a face is a fact about the two of
 /// them and not about how the body is turned.
 ///
-/// Edge carriers: `Line`, `Circle`, `Ellipse` and `Spiric` pass. A
-/// spline carrier refuses typed only when the plane may meet it
-/// ([`edge_clears`]). A face whose surface key, or an edge whose curve
-/// key, does not resolve is a torn body and panics (the operand is a
+/// Every edge carrier passes: the crossing reading answers for each. A
+/// face whose surface key, or an edge whose curve key, does not resolve is
+/// a torn body and panics (the operand is a
 /// public body, at rest), and so does a null edge: every door that
 /// reaches here holds its body tier-2 clean first (a finished operand,
 /// or a test-support door's own read), and tier 2 refuses one.
@@ -72,13 +72,7 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
             .surface()
             .map_err(|crate::Pending| SplitReduceError::PendingFace { face: face_key })?;
         let kind = surface.kind();
-        if !armed(kind)
-            && !reach_clears(
-                crate::census::face_reach_toward(body, face_key, band, plane.normal),
-                plane,
-                band,
-            )
-        {
+        if !armed(kind) && !reach_clears(body, face_key, plane, band) {
             return Err(SplitReduceError::CurvedBooleanUnsupported {
                 face: face_key,
                 kind,
@@ -87,136 +81,155 @@ pub(super) fn carrier_gate<T: geom_brep::ScalarLanes>(
     }
     for view in body.edge_views() {
         let edge_key = view.key();
-        match view.curve() {
-            CurveGeom::Certified(curve) => match curve.carrier() {
-                geom::Curve3::Line(_)
-                | geom::Curve3::Circle(..)
-                | geom::Curve3::Ellipse(..)
-                | geom::Curve3::Spiric { .. } => {}
-                // No crossing-root arm reads a spline.
-                geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                    if !edge_clears(body, edge_key, plane, band) {
-                        return Err(SplitReduceError::CurvedEdgeUnsupported { edge: edge_key });
-                    }
-                }
-            },
-            CurveGeom::NoCarrier(_) => unreachable!(
+        if let CurveGeom::NoCarrier(_) = view.curve() {
+            unreachable!(
                 "{edge_key:?} is a null edge, and every door reaching here holds its body tier-2 \
                  clean, which refuses a null edge at rest"
-            ),
+            );
         }
     }
     Ok(())
 }
 
 /// **Whether the split executes a face's `(kind × plane)` arm**: a
-/// plane, a cylinder or a cone, which [`carrier_gate`] lets the plane
-/// cut. Every other kind passes the gate only clear of the plane.
+/// plane, a cylinder of either section, a cone or a spline wall, which [`carrier_gate`]
+/// lets the plane cut. Every other kind passes the gate only clear of the
+/// plane.
 ///
-/// The finish's half-space postcondition reads the same set
-/// (`super::finish::held_in_half_space`): each armed kind is ruled, its
-/// offset from a plane affine along each ruling, so a face of it is read
-/// by its edges, and a face of any other kind by its reach. A kind armed
-/// here must therefore be ruled, or that read reads it wrongly.
+/// The finish's half-space postcondition
+/// (`super::finish::held_in_half_space`) reads a face of each armed kind
+/// by its boundary, so a kind armed here owes that read its reason.
 pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
     match kind {
-        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Nurbs => true,
         geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
-        | geom::SurfaceKind::Nurbs
         | geom::SurfaceKind::Approx => false,
     }
 }
 
-/// Whether the plane certainly misses an edge: behind its own reach
-/// (its cover's, `boolean::crate::cover::edge_cover`) or behind the reach of
-/// either face it
-/// bounds, since an edge lies on both its faces. A spline edge's own
-/// reach is its control net's hull (its cover), which its faces'
-/// reaches may beat. Each reach is read along the plane's normal.
+/// Whether the plane certainly misses `face`: the gap between the plane and
+/// the face's reach along its normal, less what the reading may be off by
+/// ([`face_error`]), decided definitely positive. A face the reach lane cannot
+/// bound answers `false`.
 ///
-/// `edge` is one the gate's arena walk read out of the at-rest operand,
-/// so it is proven, and its halves and their faces are links, which
-/// panic on a miss ([`crate::live::OPERATORS_KEEP_LINKS`]).
-fn edge_clears<T: geom_brep::ScalarLanes>(
+/// # Panics
+///
+/// As [`crate::census::face_reach_toward`].
+pub(super) fn reach_clears<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    edge: EdgeKey,
+    face: FaceKey,
     plane: &SplitPlane<T>,
     band: Band,
 ) -> bool {
-    let e = crate::live::proven(&body.edges, edge, crate::entity::EntityId::Edge);
-    // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
-    let reach = crate::cover::edge_cover(body, edge)
-        .ok()
-        .map(|cover| cover.range_along(plane.normal.get()));
-    reach_clears(reach, plane, band)
-        || [e.he_plus, e.he_minus].into_iter().any(|he| {
-            let face = body.face_of_linked(he);
-            reach_clears(
-                crate::census::face_reach_toward(body, face, band, plane.normal),
-                plane,
-                band,
-            )
-        })
-}
-
-/// Whether the plane certainly misses a reach along its normal, bounds
-/// on `n·p`: the reach's gap from the plane's own offset along that
-/// normal, less the boolean sweep's pad, decided definitely positive.
-/// No reach (an entity the reach lane cannot bound) answers `false`.
-fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
-    reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
-        matches!(
-            decide(
-                SplitClassifyRead::GateBoxSide,
-                Margin::of(above.max(below)),
-                band
-            ),
-            Ok(Sign::Positive)
+    face_gaps(body, face, plane, band).is_some_and(|(above, below)| {
+        shown_apart(
+            SplitClassifyRead::GateBoxSide,
+            DistanceFloor::of(above.max(below)),
+            band,
         )
     })
 }
 
-/// Whether the plane certainly misses a reach on `side`, the reach lying
+/// Whether the plane certainly misses `face` on `side`, the face lying
 /// wholly there: [`reach_clears`] read toward that side alone. `On`
 /// clears nothing.
-pub(super) fn reach_clears_on<T: Decide>(
-    reach: Option<(T, T)>,
+///
+/// # Panics
+///
+/// As [`reach_clears`].
+pub(super) fn reach_clears_on<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
     plane: &SplitPlane<T>,
     side: PlaneSide,
     band: Band,
 ) -> bool {
-    let gap = reach_gaps(reach, plane, band).and_then(|(above, below)| match side {
+    let gap = face_gaps(body, face, plane, band).and_then(|(above, below)| match side {
         PlaneSide::Above => Some(above),
         PlaneSide::Below => Some(below),
         PlaneSide::On => None,
     });
     gap.is_some_and(|gap| {
-        matches!(
-            decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
-            Ok(Sign::Positive)
+        shown_apart(
+            SplitClassifyRead::SideFaceReach,
+            DistanceFloor::of(gap),
+            band,
         )
     })
 }
 
-/// A reach's gaps from the plane above and below it, each less the
-/// boolean sweep's pad.
-fn reach_gaps<T: Decide>(
-    reach: Option<(T, T)>,
+/// `face`'s gaps from the plane above and below it, each less
+/// [`face_error`].
+fn face_gaps<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
     plane: &SplitPlane<T>,
     band: Band,
 ) -> Option<(T, T)> {
-    let (lo, hi) = reach?;
-    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
-    // The reach is `n·p`, and the world origin's own offset from the
-    // plane turns it into `n·(p − q)`.
-    let origin = geom::plane_offset(
-        plane.origin,
-        plane.normal.get(),
-        Point3::new(T::zero(), T::zero(), T::zero()),
-    );
-    Some((lo + origin - pad, T::zero() - (hi + origin) - pad))
+    let reach = crate::census::face_reach_toward(body, face, plane.origin, plane.normal, band)?;
+    Some(reach_gaps(reach, face_error(body, face, band)))
+}
+
+/// **How far a face's gap from the split plane may differ from what its reach
+/// says** (`docs/DESIGN.md` `[verdicts.apart]`): the face's own error, 2ε where
+/// it is derived ([`crate::census::face_own_error`]), and nothing for the plane.
+///
+/// - **The face.** A reach is a bound on the distance along the plane's normal,
+///   a coordinate along a unit direction, which is what that error is argued
+///   for. It rests on tier 3's local checks. The gate's operand is a finished
+///   body, and a sphere or a torus face that the finish reads is one the gate
+///   cleared, which the split carries whole with its certificates.
+/// - **The plane.** It is the caller's own and stands for nothing else, so it
+///   has no true position to be off from. Every later reading, which side a
+///   vertex is on, where an edge crosses and which half is kept, is taken
+///   against the same origin and normal.
+///
+/// A kind of which the error is not derived keeps the boolean sweep's pad
+/// (`work/ciw/the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds.md`).
+fn face_error<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey, band: Band) -> BandWidth {
+    crate::census::face_own_error(body, face, band)
+        .unwrap_or_else(|| crate::boxes::sweep_pad_width(band))
+}
+
+/// Whether a reach is decided not to run across the plane from `side`,
+/// wholly there or on the plane. No reach, or a poison one, answers
+/// `false`.
+///
+/// # Errors
+///
+/// The reading's own escalation, where the band cannot tell.
+pub(super) fn reach_not_across<T: Decide>(
+    reach: Option<(T, T)>,
+    side: PlaneSide,
+    band: Band,
+) -> Result<bool, geom_core::Escalation<SplitClassifyRead>> {
+    let width = crate::boxes::sweep_pad_width(band);
+    let pad = width.at::<T>();
+    let gap = reach
+        .map(|reach| reach_gaps(reach, width))
+        .and_then(|(above, below)| match side {
+            PlaneSide::Above => Some(above + pad),
+            PlaneSide::Below => Some(below + pad),
+            PlaneSide::On => None,
+        });
+    let Some(gap) = gap.filter(|gap| !gap.is_poison()) else {
+        return Ok(false);
+    };
+    let sign = decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band)?;
+    Ok(sign != Sign::Negative)
+}
+
+/// A reach's gaps from the plane above and below it, each less `width`.
+fn reach_gaps<T: Decide>((lo, hi): (T, T), width: BandWidth) -> (T, T) {
+    let width = width.at::<T>();
+    (lo - width, T::zero() - hi - width)
 }
 
 /// F6: classify every vertex against the plane through the
@@ -303,7 +316,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                     SplitReduceError::UnrecordedSide { vertex: far },
                 ))
             };
-        let decided = crate::vertex_section::read_sections(
+        let decided = crate::vertex_section::read_sections::<SplitClassifyRead, _>(
             (body, tips),
             (vertex_key, p),
             section_plane,
@@ -320,11 +333,11 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         .map_err(|refusal| match refusal {
             VertexRefusal::Offset(diag) => SplitReduceError::SliverVertex {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Section(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Walk(e) => e,
             VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
@@ -333,7 +346,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             },
             VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
@@ -353,6 +366,18 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         sides.insert(vertex_key, side_of(decided.sign));
     }
     Ok((sides, on_vertices, on_margins, on_plane))
+}
+
+/// What [`insert_crossings`] split, and what it found in the plane.
+#[derive(Debug)]
+pub(super) struct CrossingSplits {
+    /// Each edge a crossing split, with the vertex and the piece it minted,
+    /// in mint order, checked as each was minted.
+    pub(super) pieces: crate::lineage::EdgeSplits,
+    /// Each edge the reading found lying in the plane, with the margin
+    /// that decided it (`Pose::Lies`), which the split's row of the edge
+    /// carries (`super::edge_in_plane`).
+    pub(super) lies: BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
 }
 
 /// **Crossing insertion**: every edge's carrier read against the plane
@@ -393,13 +418,8 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// the parameter and the children's re-certification). New vertices are
 /// ON by the decision that placed them: a crossing root lies on the
 /// plane, and a touch within the band of it by the pose's `Tangent`.
-/// Their verdicts are cached without re-measuring. Returns each piece a
-/// split minted with the edge it was split from, `(new edge,
-/// divided-from edge)` in mint order, each checked as it was minted
-/// ([`SplitReduceError::LineageRow`] where an earlier row names it), and
-/// each edge the reading found lying in the plane with the margin that
-/// decided it (`Pose::Lies`), which the split's row of the edge carries
-/// (`super::edge_in_plane`).
+/// Their verdicts are cached without re-measuring. A piece that an
+/// earlier split names refuses [`SplitReduceError::LineageRow`].
 pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     plane: &SplitPlane<T>,
@@ -409,16 +429,10 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         &SecondaryMap<VertexKey, ()>,
     ),
     tol: Tol,
-) -> Result<
-    (
-        crate::lineage::SplitEdgeDivisions,
-        BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
-    ),
-    SplitReduceError,
-> {
+) -> Result<CrossingSplits, SplitReduceError> {
     let mut lies = BTreeMap::new();
     let mut pieces =
-        crate::lineage::SplitEdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(None));
+        crate::lineage::EdgeSplits::new(crate::lineage::LineageRows::EdgeDivisions(None));
     let band = geom_core::Band::linear(tol)?;
     let surface = plane.surface();
     // Snapshot: splitting adds edges; only operand edges can cross (a
@@ -453,9 +467,19 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             ),
         };
         let params = curve.params();
-        let refused = |fault| SplitReduceError::CrossingEscalated {
-            edge: edge_key,
-            fault,
+        // An end of the edge in the band's gap is its vertex's question.
+        let refused = |fault| match fault {
+            CrossWhy::End { end, diag, .. } => SplitReduceError::SliverVertex {
+                vertex: match end {
+                    geom_brep::curve_pair::SpanEnd::Start => u,
+                    geom_brep::curve_pair::SpanEnd::Stop => v,
+                },
+                diag,
+            },
+            fault => SplitReduceError::CrossingEscalated {
+                edge: edge_key,
+                fault,
+            },
         };
         // Whether each end's vertex is recorded on the plane, the start's
         // first, and whether either is.
@@ -529,12 +553,12 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             sides.insert(created.vertex, PlaneSide::On);
             on_vertices.push(created.vertex);
             pieces
-                .push((created.new_edge, target))
+                .push((target, created.vertex, created.new_edge))
                 .map_err(SplitReduceError::LineageRow)?;
             target = created.new_edge;
         }
     }
-    Ok((pieces, lies))
+    Ok(CrossingSplits { pieces, lies })
 }
 
 /// **A crossing the split stores**: a solved root as the table read it,
@@ -627,11 +651,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
         &answer,
         ([!ends_recorded.0, !ends_recorded.1], one_vertex),
         band,
-    )
-    .map_err(|fault| CrossWhy::Method {
-        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-        fault,
-    })?;
+    )?;
     let found = answer.map_err(|refusal| refusal.leading().why)?;
     if let Pose::Lies(margin) = found.pose {
         return Ok(Err(margin));
@@ -669,7 +689,7 @@ mod tests {
         let sin = 0.5 * zero / along;
         let line = geom::Curve3::line(
             Point3::new(0.0, 0.0, 0.5 * zero),
-            geom_core::UnitVec3::squared(Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin)),
+            geom_core::UnitVec3::along(Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin)),
         );
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -706,7 +726,10 @@ mod tests {
     fn the_composites_in_band_meeting_asks_the_graze_at_the_split() {
         use geom_core::Decide;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let diag = 3e-9_f64.sign_within(band).unwrap_err();
+        let diag = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let render = |door| {
             super::SplitReduceError::CrossingEscalated {
                 edge: crate::entity::EdgeKey::default(),
@@ -870,7 +893,7 @@ mod tests {
             );
             let got =
                 super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol);
-            let Ok((_, lies)) = &got else {
+            let Ok(super::CrossingSplits { lies, .. }) = &got else {
                 panic!("{k} zeros: the split inserts its crossings: {got:?}")
             };
             assert_eq!(
@@ -1010,7 +1033,7 @@ mod tests {
                 Err(CrossWhy::Pose(PoseRefusal::InBand {
                     rung: PoseRung::Kappa,
                     diag,
-                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+                })) if diag.predicate == geom_brep::EndRunRead::Off.erased()
             ),
             "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
         );
@@ -1069,7 +1092,7 @@ mod tests {
                 geom_core::Size::fixture(radius),
             ))
         };
-        for e in [1e-3, 1e-6, 1e-9, 1e-11] {
+        for e in [1e-3, 1e-6, 1e-9, 2e-11] {
             let band = Band::new(e, 2.1 * e).unwrap();
             for (off, nz) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
                 let label = format!("ε = {e:e}, centre {off}·ε, normal {nz}·z");
@@ -1113,9 +1136,10 @@ mod tests {
                 else {
                     panic!("{label}: {got:?}");
                 };
+                let diag = diag.reading();
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
+                    geom_brep::EdgeFacePose::BellyGraze.erased(),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =
@@ -1138,18 +1162,23 @@ mod tests {
                             .ends_with(&format!(". Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE)),
                     "{label}: the split's lever: {split}"
                 );
-                let boolean = crate::BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                let boolean = crate::BooleanError::escalated_on(
+                    BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,
-                }
+                )
                 .render(geom_brep::recourse::Reading::Build);
                 assert!(
                     boolean.contains("if this gap is intended, tighten the tolerance below")
                         && !boolean.contains("unreadable"),
                     "{label}: the Boolean's sized ending: {boolean}"
                 );
-                let census = crate::ValidationError::CensusEscalated { cause: diag }
-                    .render(geom_brep::recourse::Reading::AtRest);
+                let null = crate::EntityId::Face(crate::FaceKey::default());
+                let census = crate::ValidationError::CensusEscalated {
+                    a: null,
+                    b: null,
+                    cause: diag,
+                }
+                .render(geom_brep::recourse::Reading::AtRest);
                 assert!(
                     census.ends_with(&format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE))
                         && !census.contains("defect"),
@@ -1222,7 +1251,7 @@ mod thin_ellipse_rows {
                         pair: SurfacePair::new(wall, plane),
                         selector: CurveSelector::Witness(carrier.eval(2.0 * half)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
                 },
@@ -1250,14 +1279,14 @@ mod thin_ellipse_rows {
         splits_at_this_runs_band();
     }
 
-    /// The row at ε 1e-12 and 1e-6 whatever ε this run reads: each in a
+    /// The row at the least ε and at 1e-6 whatever ε this run reads: each in a
     /// child process of this test binary at that ε (the child row
     /// [`a_crossing_at_a_thin_ellipses_fast_end_splits_child`]), so a run
     /// at the default ε holds the band's two ends too.
     #[test]
     fn a_crossing_at_a_thin_ellipses_fast_end_splits_at_the_bands_ends() {
         let row = "splitting::classify::thin_ellipse_rows::a_crossing_at_a_thin_ellipses_fast_end_splits_child";
-        for eps in [1e-12, 1e-6] {
+        for eps in [test_utils::least_eps(), 1e-6] {
             let exe = std::env::current_exe().expect("a running test binary has a path");
             let out = std::process::Command::new(&exe)
                 .args([row, "--exact", "--ignored", "--test-threads=1"])
@@ -1314,6 +1343,33 @@ mod thin_ellipse_rows {
     }
 }
 
+/// **A level plane under `face`**, the gap that the gate reads between the
+/// two, less the face's error, standing at `gap`; and the gap as read.
+///
+/// # Panics
+///
+/// Where the face has no reach.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(super) fn plane_under(
+    body: &Body<f64>,
+    face: crate::entity::FaceKey,
+    gap: f64,
+    tol: Tol,
+) -> (SplitPlane<f64>, f64) {
+    let band = Band::linear(tol).unwrap();
+    let at = |z: f64| {
+        let origin = geom_core::Point3::new(0.0, 0.0, z);
+        let up = geom_core::Vec3::unit_z();
+        let plane = crate::test_support_fixtures::split_plane(origin, up, tol);
+        let reach =
+            crate::census::face_reach_toward(body, face, plane.origin, plane.normal, band).unwrap();
+        (plane, reach.0 - face_error(body, face, band).get())
+    };
+    let (_, from) = at(-2.0);
+    at(-2.0 + from - gap)
+}
+
 /// **A torn curve panics at the split gate and at the crossing
 /// insertion**: the miss is a kernel defect, never an operand's
 /// scaffolding.
@@ -1347,15 +1403,41 @@ mod torn_rows {
         });
     }
 
+    /// **A ball's gap from the plane in the band does not clear the gate.**
+    /// The unit ball's south cap over a level plane, its reach's gap from the
+    /// plane less its error between ε and Kε: the gate refuses the cap by its
+    /// kind, and no escalation is left. Past the band it clears. Red where a
+    /// gap in the band clears a face.
+    #[test]
+    fn a_gap_in_the_band_does_not_clear_the_gate() {
+        use crate::splitting::SplitReduceError;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (eps, far) = (band.zero(), band.escalate());
+        let (body, cap) = crate::test_support_fixtures::sphere_cap(0.3, tol);
+        for (gap, clears) in [((eps * far).sqrt(), false), (4.0 * far, true)] {
+            let (plane, read) = super::plane_under(&body, cap, gap, tol);
+            assert!((read - gap).abs() < 0.1 * gap, "a gap of {gap:e}: {read:e}");
+            let run = geom_core::k_stats::Bracket::open();
+            let got = super::carrier_gate(&body, &plane, band);
+            let left = run.finish();
+            assert!(left.escalations.is_empty(), "{:?}", left.escalations);
+            match got {
+                Ok(()) => assert!(clears, "a gap of {gap:e} clears"),
+                Err(SplitReduceError::CurvedBooleanUnsupported { face, .. }) => {
+                    assert!(!clears && face == cap, "a gap of {gap:e} refuses {face:?}");
+                }
+                other => panic!("a gap of {gap:e}: {other:?}"),
+            }
+        }
+    }
+
     /// **The gate's reads past a face it walked panic on a torn link.**
-    /// `edge_clears` reads both faces of an edge the plane crosses, and a
-    /// half whose loop was dropped panics naming it, where a read of the
-    /// miss as no face would clear the edge on its other face alone.
     /// The gate's face reach (`census::face_reach_toward`) reads the
     /// face's surface, and a dropped one panics naming it, where a read
     /// of the miss as no claim to make would clear the face.
     #[test]
-    fn the_gate_panics_on_a_torn_face_of_an_edge_and_a_torn_surface() {
+    fn the_gate_panics_on_a_torn_surface() {
         use crate::live::OPERATORS_KEEP_LINKS;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -1366,38 +1448,10 @@ mod torn_rows {
             tol,
         );
         let mut body = fresh();
-        let crosses = |b: &crate::body::Body<f64>, e| {
-            let (u, v) = b.edge_vertices(e).unwrap();
-            let z = |w| b.get_point(b.get_vertex(w).unwrap().point).unwrap().z;
-            (z(u) - 0.5) * (z(v) - 0.5) < 0.0
-        };
-        let (edge, data) = body
-            .edges()
-            .find(|&(k, _)| crosses(&body, k))
-            .map(|(k, e)| (k, e.clone()))
-            .unwrap();
-        assert!(
-            !super::edge_clears(&body, edge, &plane, band),
-            "the plane meets an edge it crosses"
-        );
-        let lost = body.get_half_edge(data.he_plus).unwrap().parent_loop;
-        body.loops.remove(lost);
-        let named = format!(
-            "{}'s parent_loop names {}",
-            EntityId::HalfEdge(data.he_plus),
-            EntityId::Loop(lost)
-        );
-        assert_torn_op_panics(
-            "edge_clears",
-            &mut body,
-            &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| super::edge_clears(b, edge, &plane, band),
-        );
-
-        let mut body = fresh();
         let (face, surface) = body.faces().next().map(|(k, f)| (k, f.surface)).unwrap();
         assert!(
-            crate::census::face_reach_toward(&body, face, band, plane.normal).is_some(),
+            crate::census::face_reach_toward(&body, face, plane.origin, plane.normal, band)
+                .is_some(),
             "a sound face has a reach"
         );
         body.surfaces.remove(surface);
@@ -1406,7 +1460,7 @@ mod torn_rows {
             "face_reach_toward",
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| crate::census::face_reach_toward(b, face, band, plane.normal),
+            |b| crate::census::face_reach_toward(b, face, plane.origin, plane.normal, band),
         );
     }
 }
@@ -1439,7 +1493,7 @@ mod end_window_rows {
         let Place::Proposed(found) = place else {
             return false;
         };
-        let reach = found.along().metres();
+        let reach = found.along().metres().unwrap_or(0.0);
         let t = found.candidate();
         (root.0 - t).abs() * len <= reach && (root.1 - t).abs() * len <= reach
     }

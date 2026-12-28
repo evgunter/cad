@@ -94,6 +94,5 @@ Residue, each its own file:
   `a-seam-along-the-partners-trace-at-a-node-is-unbuilt` (P1);
 - a seam in band of the node beside a rim escalates by sweep order: on
   `a-seam-near-a-node-on-a-rim-refuses-by-sweep-order`;
-- the mouth `∪` rod's and the steep foot `∖` rod's self-touches with the
-  seams at the nodes, unread at tier 3′: on
-  `censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable`.
+- the mouth `∪` rod's and the steep foot `∖` rod's self-touches with the seams
+  at the nodes: read at tier 3′ since 2026-12-23 and 2026-12-24.

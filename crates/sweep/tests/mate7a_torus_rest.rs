@@ -435,30 +435,26 @@ fn subtract_and_intersect_on_the_torus_rest_fixtures() {
             // enclosure (about ±8.2e-12, measured) straddles zero inside
             // the band, wider than the zero band.
             let contact_touch_in_band = |diag: &geom_core::Indeterminate| {
-                diag.predicate == Some(topo::ContactVerifyRead::Touch.erased())
+                diag.predicate == topo::ContactVerifyRead::Touch.erased()
                     && geom_core::test_support::lower(diag.margin) < 0.0
                     && geom_core::test_support::upper(diag.margin) > 0.0
                     && geom_core::test_support::upper(diag.margin) < diag.band.escalate()
             };
             assert!(
-                matches!(
-                    err,
-                    BooleanError::CurvedPierceUnsupported { .. }
-                        | BooleanError::CurvedPierceEscalated {
-                            decision: topo::BooleanDecision::ArcTorusRoots,
-                            ..
-                        }
-                ) || (Tol::witness().eps() <= 1e-12
-                    && matches!(
-                        &err,
-                        BooleanError::Escalated {
-                            decision: topo::BooleanDecision::Coincidence(
-                                topo::Coincide::Contact,
-                                _
-                            ),
-                            diag,
-                        } if contact_touch_in_band(diag)
-                    )),
+                matches!(err, BooleanError::CurvedPierceUnsupported { .. })
+                    || matches!(
+                        err,
+                        BooleanError::CurvedPierceEscalated { asked, .. }
+                            if matches!(asked.decision(), topo::BooleanDecision::ArcTorusRoots)
+                    )
+                    || (Tol::witness().eps() <= test_utils::least_eps()
+                        && matches!(
+                            err.escalated(),
+                            Some((
+                                topo::BooleanDecision::Coincidence(topo::Coincide::Contact, _),
+                                diag,
+                            )) if contact_touch_in_band(&diag)
+                        )),
                 "{name}, {op}: the crossing layer's refusal: {err:?}"
             );
         }

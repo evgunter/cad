@@ -123,11 +123,12 @@ mod tests {
                 doc: demo_tour::impeller::gallery_document(tol),
                 placements: 1,
                 at_rest: 0,
-                // The 24-gon hub's 26 faces, and each blade's three
+                // The hub's two caps and its wall in two seam halves (a
+                // `Circle` loop is two arcs), and each blade's three
                 // outer walls plus its top and bottom.
                 product: Some(Product {
                     solids: 1,
-                    faces: 26 + 6 * 5,
+                    faces: 4 + 6 * 5,
                 }),
                 why: "the union of the hub and the blade group, at the scene's first count; \
                       the union fuses the blade family, so its six blades are one body",
@@ -135,20 +136,64 @@ mod tests {
             Shape {
                 name: "clevis",
                 doc: demo_tour::clevis::gallery_document(tol),
-                placements: 1,
+                placements: 2,
                 at_rest: 0,
                 // The foot's six, each merged across the mirror plane;
                 // on each side the ear's five planes (its two faces,
                 // its two flanks, the hub's end) and its arc top, and
                 // the hub's wall and the bore's each in two seam halves
-                // (a `Circle` loop is two arcs).
+                // (a `Circle` loop is two arcs). The pin's two ends and its
+                // wall's two halves.
+                product: Some(Product {
+                    solids: 2,
+                    faces: 6 + 2 * (5 + 1 + 2 + 2) + 4,
+                }),
+                why: "two placements, the bored part and its pin, which touch nowhere: the ear \
+                      and the hub are drawn, and the bore and the pin placed, in the foot's \
+                      space, not the world, and the mirror image is unioned into the half \
+                      before the bore",
+            },
+            Shape {
+                name: "soapdish",
+                doc: demo_tour::soapdish::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // The plate's six, four walls to each of four slots, and
+                // to each of ten pegs its top and its wall's two halves.
                 product: Some(Product {
                     solids: 1,
-                    faces: 6 + 2 * (5 + 1 + 2 + 2),
+                    faces: 6 + 4 * 4 + 10 * 3,
                 }),
-                why: "one placement, the bored part: the ear, the hub and the bore are placed \
-                      in the foot's space, not the world, and the mirror image is unioned \
-                      into the half before the bore",
+                why: "one placement, the plate and its grid of pegs in one union, at the \
+                      scene's first counts",
+            },
+            Shape {
+                name: "s_duct",
+                doc: demo_tour::skinned::s_duct_gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // Two caps; the square's four sides on each arc, two of
+                // them planes that run on across the joint.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 2 + 2 + 2 * 2,
+                }),
+                why: "one placement, the sweep",
+            },
+            Shape {
+                name: "duct_adapter",
+                doc: demo_tour::adapter::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // Two ringed caps; outside and in the bore, four walls to
+                // the square collar, a triangle and a cone piece for each
+                // of its corners, and four to the round one, whose circle
+                // is cut where the triangles reach it.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 2 + 2 * (4 + 8 + 4),
+                }),
+                why: "one placement, the loft, its bore a hole in every section",
             },
             Shape {
                 name: "plate",
@@ -217,7 +262,8 @@ mod tests {
                 &CancelToken::new(),
                 &EvalOptions::default(),
                 tol,
-            );
+            )
+            .expect("nothing stops the run");
             assert_eq!(
                 world_placements(&shape.doc, &evaluation).len(),
                 shape.placements,
@@ -316,11 +362,13 @@ mod tests {
                   coincidences, which are not at rest, are pinned below",
         };
         let (coincidences, why) = (
-            40,
+            8,
             "the union's unproven coincidences, each read twice, once by the pair's \
-             judgement and once by the fold: 32 where the spout's loft seams meet the \
-             belly's sphere face, 8 where the handle's section circle meets the \
-             belly's revolve seam meridian, each a vertex the join fused by value",
+             judgement and once by the fold: 4 where the handle's section circle \
+             meets the belly's revolve seam meridian, edge on edge, each a vertex the \
+             join fused by value. The spout's 8 loft seams (4 outside, 4 in the bore) \
+             each pass through the belly's outer and inner spheres, and those 16 \
+             crossings are none",
         );
         assert_eq!(
             holds(&shape, tol),
@@ -344,7 +392,8 @@ mod tests {
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        );
+        )
+        .expect("nothing stops the run");
         let [placement] = world_placements(&cut.doc, &evaluation)[..] else {
             panic!(
                 "the cut plate places one body in the world, the cut part: {:?}",
@@ -423,7 +472,8 @@ mod tests {
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        );
+        )
+        .expect("nothing stops the run");
         let product =
             pncad::document::product(&doc, &evaluation, tol).expect("the die document gathers");
         assert_eq!(

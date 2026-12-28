@@ -39,7 +39,7 @@ fn tube_at<T: geom_core::Decide + topo::AtRestPolicy>(a: T, z0: T, len: T) -> to
         .validate(tol)
         .unwrap();
     let side = ExtrudeSide::Along;
-    extrude(&p, Extrusion::Distance { depth: len, side }, tol)
+    extrude(&p, Extrusion::straight(len, side), tol)
         .unwrap()
         .body
         .into_body()
@@ -392,7 +392,7 @@ fn the_witness_brackets_its_closed_forms_at_the_certified_scalar() {
             .expect("the measured body")
             .met()
             .expect("the measured body")
-            .volume;
+            .volume_bracket();
         assert!(
             v.lo() <= want && want <= v.hi() && v.hi() - v.lo() < 1e-9,
             "{op}: [{}, {}] against {want}",

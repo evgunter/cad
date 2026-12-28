@@ -81,14 +81,13 @@ fn a_box_sunk_on_an_edge_is_a_placement_finding() {
 /// **A pair a standing finding decides leaves nothing undecided beside
 /// it.** The box sunk on an edge over [`ESCALATING_DIPS`]: its walls
 /// pierce the cube's top, and at some dips and poses the sweep also
-/// escalates there, an escalation that leaves any pair it might be about
-/// uncleared. Wherever the census decides this pair (from 300 ε, at
-/// every ε row), the pierces and a touch on the top read as a crossing
-/// decide it, so arm 2 refuses it neither for the escalation nor for
-/// the probe's orderings, which find no vertex strictly inside. Red, a
-/// `CensusUndecidable` beside a decided pair. (A pair only its standing
-/// findings decide is
-/// `coincident_line_wedges::a_pinwheel_beside_an_escalation_refuses_nothing_undecidable`.)
+/// escalates there, on cells of the same two. Wherever the census decides
+/// this pair (from 300 ε, at every ε row), the pierces and a touch on the
+/// top read as a crossing decide it, so arm 2 refuses it neither for the
+/// escalation nor for the probe's orderings, which find no vertex
+/// strictly inside. Red, a `CensusUndecidable` beside a decided pair. (A
+/// pair only its standing findings decide is
+/// `coincident_line_wedges::a_pinwheel_beside_its_own_escalation_refuses_nothing_undecidable`.)
 #[test]
 fn a_box_sunk_past_the_band_refuses_nothing_undecidable_beside_its_pierces() {
     let mut escalated = 0;
@@ -134,8 +133,14 @@ fn solids(body: &Body<f64>) -> Vec<SolidKey> {
 /// corners four of the cube's, its edges diagonals of the cube's faces,
 /// none of its faces on a plane of the cube's.
 fn inscribed(pose: &Pose) -> Body<f64> {
+    inscribed_in(pose, 1.0)
+}
+
+/// [`inscribed`], the cube `height` tall.
+fn inscribed_in(pose: &Pose, height: f64) -> Body<f64> {
     let tol = Tol::witness();
-    let cube = posed_box("the cube", [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)], pose, tol);
+    let sides = [(0.0, 1.0), (0.0, 1.0), (0.0, height)];
+    let cube = posed_box("the cube", sides, pose, tol);
     let tet = posed_pyramid(
         &[[1.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0]],
         [0.0, 0.0, 0.0],
@@ -213,59 +218,56 @@ fn recorded(body: &Body<f64>) -> ContactRecords {
     }))
 }
 
-/// **A crossing touch decides its pair over an undecided reading
-/// standing before it.** The inscribed tetrahedron, its touches with
-/// the cube recorded, and far off the box sunk on an edge into a second
-/// cube, at the dips and poses where the sweep escalates there
-/// ([`ESCALATING_DIPS`]). An
-/// escalation names no entity, so it leaves every pair uncleared, the
-/// tetrahedron's included, and arm 2 reads it among the standing
-/// findings, before the tetrahedron's records; a recorded touch read as
-/// a crossing still decides that pair. Red, the tetrahedron's pair
-/// refused undecidable, where the first undecided reading ends the
-/// pair's read.
+/// **A crossing touch decides its pair over an undecided reading of the
+/// same pair standing before it.** The inscribed tetrahedron, in a cube
+/// `kε` short of it at the top: the tetrahedron's two upper corners stand
+/// in the sliver band of the cube's, so readings of the two escalate, and
+/// at the corner the two share at the cube's foot the touch still crosses.
+/// With the touches recorded, arm 2 reads each escalation among the pair's
+/// standing findings, before the records. Red, the pair refused
+/// undecidable, where the first undecided reading ends the pair's read.
 #[test]
-fn a_crossing_touch_outranks_an_escalation_read_before_it() {
+fn a_crossing_touch_outranks_its_own_pairs_escalation() {
+    let tol = Tol::witness();
     let mut read = 0;
-    for (k, pose) in ESCALATING_DIPS
+    for (k, pose) in [3.0, 5.0]
         .into_iter()
         .flat_map(|k| every_pose().into_iter().map(move |p| (k, p)))
     {
-        let dip = k * Tol::witness().eps();
-        let what = pose.label;
-        let far = Pose::turn(what, [0.0, 0.0, 1.0], 0.0, [10.0, 0.0, 0.0]).after(&pose);
-        let mut body = inscribed(&pose);
+        let what = format!("{k} ε, {}", pose.label);
+        let short = 1.0 - k * tol.eps();
+        let body = inscribed_in(&pose, short);
         let records = recorded(&body);
         let [cube, tet] = solids(&body)[..] else {
             panic!("{what}: two solids");
         };
-        topo::graft_disjoint_all(&mut body, &sunk_on_an_edge(&far, dip, Tol::witness())).unwrap();
-        let errors = validate_pseudomanifold(&body, &records, Tol::witness())
-            .expect_err("the overlaps refuse");
-        if !errors
-            .iter()
-            .any(|e| matches!(e, ValidationError::CensusEscalated { .. }))
-        {
+        let ours = |pair: Option<(SolidKey, SolidKey)>| {
+            pair.is_some_and(|(x, y)| [x, y].contains(&cube) && [x, y].contains(&tet))
+        };
+        let errors =
+            validate_pseudomanifold(&body, &records, tol).expect_err("the overlap refuses");
+        let escalated = errors.iter().any(|e| {
+            matches!(e, ValidationError::CensusEscalated { .. })
+                && ours(topo::census_finding_solids(&body, e))
+        });
+        let at_a_touch = errors.iter().any(|e| {
+            matches!(e, ValidationError::TouchInterference { .. })
+                && ours(topo::census_interference_solids(&body, e))
+        });
+        if !escalated {
             continue;
         }
         read += 1;
-        let ours = |x: SolidKey, y: SolidKey| [x, y].contains(&cube) && [x, y].contains(&tet);
+        assert!(at_a_touch, "{what}: a touch decides the pair: {errors:?}");
         assert!(
-            errors
+            !undecidable(&errors)
                 .iter()
-                .any(|e| matches!(e, ValidationError::TouchInterference { .. })
-                    && topo::census_interference_solids(&body, e).is_some_and(|(x, y)| ours(x, y))),
-            "{what}: the tetrahedron's touch decides its pair: {errors:?}"
-        );
-        assert!(
-            !undecidable(&errors).iter().any(|e| {
-                topo::census_uncleared_solids(&body, e).is_some_and(|(x, y)| ours(x, y))
-            }),
-            "{what}: nothing undecidable on the tetrahedron's pair: {errors:?}"
+                .any(|e| ours(topo::census_uncleared_solids(&body, e))),
+            "{what}: nothing undecidable on the pair: {errors:?}"
         );
     }
     assert!(
         read > 0,
-        "the witness: an escalation stands at some dip and pose"
+        "the witness: the pair escalates at some height and pose"
     );
 }

@@ -1,20 +1,22 @@
 //! **The cap-rim dihedral is transverse at the shipped K** — the
-//! executable form of the bound `extrude`'s two direction gates put on
+//! executable form of the bound `extrude`'s height gate puts on
 //! the cap–wall wedge, and of what happens below it.
 //!
-//! `extrude` admits only an extrusion vector trilean-parallel to the
-//! sketch plane's normal `n` (a definite in-plane component is
-//! `ObliqueExtrusion`, an in-band one escalates), so every cap is a
-//! plane of normal `±n`, an arc leg's wall is a cylinder ruled in `n`
-//! exactly, and a line leg's wall is a plane ruled in `w`, which the
-//! gates hold within a tilt of `1/K` of `n`. The cap–wall dihedral is
-//! therefore a right angle at every arc rim point and within `1/K` of
-//! one at every line rim point. The wedge is levered at the faces'
-//! extent (`topo::wedge_reach`), at least the wall's distance to its
-//! far rim, and that distance times the dihedral's sine is the
-//! extrusion's height, which the gate decides past `K·ε`: so
-//! `classify_dihedral` decides a corner at every rim and every admitted
-//! K, and the last row measures that end to end at a K near the floor.
+//! Every cap is a plane of normal `±n`, `n` the sketch plane's, and every
+//! wall, a line leg's plane or an arc leg's cylinder, is ruled in the
+//! vector `w`, however far it leans. The wedge is levered at the faces'
+//! extent (`topo::wedge_reach`), from the rim's middle to the farthest
+//! vertex of either face. Off a line rim that is at least the wall's
+//! distance to its far rim, and that distance times the dihedral's sine is
+//! the extrusion's height, which the gate decides past `K·ε`: so
+//! `classify_dihedral` decides a corner at every line rim and every
+//! admitted K, and the last row measures that end to end at a K near the
+//! floor. Off an arc rim it is at least half of `w`'s length, so at each
+//! station a corner is decided from twice the least height. The rim's
+//! whole-edge reading asks more: it refuses where the arc's radius by the
+//! square of the sine of `w`'s angle to the plane is short of `K·ε`
+//! (`an_arc_extrudes_along_any_lean`,
+//! `a_vector_that_flattens_an_arcs_wall_refuses_by_name`).
 //!
 //! Each row builds a body through the public door and reads BOTH
 //! instruments at every cap rim: the description the arm actually
@@ -215,18 +217,12 @@ fn every_extruded_cap_rim_is_transverse() {
         (
             "square/along",
             validated(plane, vec![square()]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             "square/against",
             validated(plane, vec![square()]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Against,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Against),
         ),
         (
             "square/vector",
@@ -236,50 +232,32 @@ fn every_extruded_cap_rim_is_transverse() {
         (
             "L (concave corner)",
             validated(plane, vec![l_loop()]),
-            Extrusion::Distance {
-                depth: 0.75,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(0.75, ExtrudeSide::Along),
         ),
         (
             "circle (two semicircle arcs)",
             validated(plane, vec![circle_loop(0.0, 0.0, 1.5)]),
-            Extrusion::Distance {
-                depth: 2.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(2.0, ExtrudeSide::Along),
         ),
         (
             "obround (tangent line-arc joins)",
             validated(plane, vec![obround_loop()]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             "rounded square (quarter-arc fillets)",
             validated(plane, vec![stadium_corners_loop()]),
-            Extrusion::Distance {
-                depth: 0.5,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(0.5, ExtrudeSide::Along),
         ),
         (
             "concave arc leg",
             validated(plane, vec![concave_arc_loop()]),
-            Extrusion::Distance {
-                depth: 1.25,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.25, ExtrudeSide::Along),
         ),
         (
             "holed (square with a circular ring)",
             validated(plane, vec![square(), circle_loop(1.0, 1.0, 0.5)]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             // A tilted sketch plane moves the whole configuration
@@ -295,32 +273,32 @@ fn every_extruded_cap_rim_is_transverse() {
                 ),
                 vec![obround_loop()],
             ),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
-            // The direction gates admit an in-plane component up to
-            // the coincidence threshold against a normal component at
-            // the escalation one, so the WORST tilt any admitted
-            // extrusion can give the walls is 1/K — independent of ε.
-            // This row pairs that worst tilt with a COMFORTABLE lever
-            // arm (a 2 m square), which is not the worst admitted
-            // BODY: the wedge margin is `sin θ · arm`, so the tight
-            // case pairs the worst tilt with the shortest admitted rim
-            // — `review_fillet_h6_r1_probes` and
-            // `review_fillet_h6_r2_probes` carry those, and they do
-            // NOT all land transverse. Kept because it isolates the
-            // tilt from the arm.
-            "worst admitted tilt, comfortable arm (in-plane eps, height K*eps)",
+            // A tilt of 1/K at the least height any profile may take. The
+            // lever arm here is a COMFORTABLE one (a 2 m square), which
+            // isolates the tilt from the arm: `review_fillet_h6_r1_probes`
+            // pairs the same vector with the shortest rim the profile door
+            // passes.
+            "a tilt of 1/K at the least height (in-plane eps, height K*eps)",
             validated(plane, vec![square()]),
             Extrusion::Vector(Vec3::new(tol.eps(), 0.0, tol.k() * tol.eps())),
         ),
         (
-            "admitted obliquity at unit height",
+            "an in-plane part of eps at unit height",
             validated(plane, vec![square()]),
             Extrusion::Vector(Vec3::new(tol.eps(), 0.0, 1.0)),
+        ),
+        (
+            "a far lean at a height of 2K*eps",
+            validated(plane, vec![square()]),
+            Extrusion::Vector(Vec3::new(1.0, 0.0, 2.0 * tol.k() * tol.eps())),
+        ),
+        (
+            "a far lean at unit height",
+            validated(plane, vec![square()]),
+            Extrusion::Vector(Vec3::new(-2.0, 1.5, 1.0)),
         ),
         (
             // A wall cylinder whose radius is four decades above ε —
@@ -334,10 +312,7 @@ fn every_extruded_cap_rim_is_transverse() {
             // small-arm case it is written for.
             "tiny-radius arc leg (r = 1e4 eps)",
             validated(plane, vec![circle_loop(0.0, 0.0, 1e4 * tol.eps())]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
         (
             // A near-closed arc rim, whose CHORD collapses: the meter
@@ -350,10 +325,7 @@ fn every_extruded_cap_rim_is_transverse() {
                     (Point2::new(1e4 * tol.eps(), 0.0), 0.0),
                 ])],
             ),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
         ),
     ];
 
@@ -363,118 +335,92 @@ fn every_extruded_cap_rim_is_transverse() {
     }
 }
 
-/// The two direction gates are what bound the cap–wall wedge, so their
-/// refusals are asserted beside the rows that rest on them: a definite
-/// in-plane
-/// component is `ObliqueExtrusion`, an in-band one escalates typed
-/// under its own predicate, and a sliver height escalates under the
-/// other. Neither builds a body, so neither reaches the rim upgrade.
+/// The height gate is what bounds the cap–wall wedge, so its refusal is
+/// asserted beside the rows that rest on it: a sliver height escalates,
+/// under a depth and under a vector however far it leans. None builds a
+/// body, so none reaches the rim upgrade.
 #[test]
-fn the_direction_gates_refuse_before_the_arm() {
+fn the_height_gate_refuses_before_the_arm() {
     let tol = Tol::witness();
-    let profile = || validated(SketchPlane::xy(), vec![square()]);
-    let err = extrude(&profile(), Extrusion::Vector(Vec3::new(0.5, 0.0, 1.0)), tol)
-        .expect_err("a definitely oblique extrusion vector is refused");
-    assert!(
-        matches!(err, ExtrudeError::ObliqueExtrusion),
-        "expected the oblique refusal, got {err:?}",
-    );
-
-    let err = extrude(
-        &profile(),
-        Extrusion::Vector(Vec3::new(5.0 * tol.eps(), 0.0, 1.0)),
-        tol,
-    )
-    .expect_err("an in-band in-plane component escalates");
-    assert!(
-        matches!(
-            &err,
-            ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())
-        ),
-        "expected the obliquity escalation, got {err:?}",
-    );
-
-    let err = extrude(
-        &profile(),
-        Extrusion::Distance {
-            depth: 5.0 * tol.eps(),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .expect_err("a sliver height escalates");
-    assert!(
-        matches!(
-            &err,
-            ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())
-        ),
-        "expected the normal-component escalation, got {err:?}",
-    );
+    let sliver = 5.0 * tol.eps();
+    for extrusion in [
+        Extrusion::straight(sliver, ExtrudeSide::Along),
+        Extrusion::Vector(Vec3::new(0.0, 0.0, sliver)),
+        Extrusion::Vector(Vec3::new(0.5, 2.0, sliver)),
+    ] {
+        let err = extrude(
+            &validated(SketchPlane::xy(), vec![obround_loop()]),
+            extrusion,
+            tol,
+        )
+        .expect_err("a sliver height escalates");
+        assert!(
+            matches!(
+                &err,
+                ExtrudeError::ExtrusionEscalated { source }
+                    if source.predicate == sweep::ExtrusionRead::NormalComponent.erased()
+            ),
+            "expected the normal-component escalation, got {err:?}",
+        );
+    }
 }
 
-/// **Only a LINE leg's wall carries the admitted tilt** — the premise
-/// `upgrade_rim`'s smooth arm states for which pairs can reach it.
-/// Under a tilted admitted `w`, a line leg's wall is the plane through
-/// its quad swept along `w`, so its normal leans off the cap by the
-/// tilt; an arc leg's wall is a cylinder whose axis is the sketch
-/// normal `n` EXACTLY, not `w`, so its normal is perpendicular to the
-/// cap at every rim point and the cap–cylinder pair never reads smooth
-/// at any K. The obround carries both kinds, and the tilt runs ACROSS
-/// its straight legs so their walls do lean.
-///
-/// The tilt is half the worst the gates admit, at unit height: at the
-/// full `ε` in-plane the obround's arc walls do not build at all
-/// (`work/lathe/extrude-arc-walls-are-ruled-in-n-not-w.md`).
+/// **Every wall is ruled in the vector**, a line leg's plane and an arc
+/// leg's cylinder alike, from the slightest lean to a far one, and every
+/// cap rim is a corner. The obround carries both kinds of leg, and the
+/// vector leans across its straight ones, so their planes lean too.
 #[test]
-fn only_line_walls_carry_the_admitted_tilt() {
+fn every_wall_is_ruled_in_the_vector() {
     let tol = Tol::witness();
-    let n = Vec3::new(0.0, 0.0, 1.0);
-    let w = Vec3::new(0.0, 0.5 * tol.eps(), 1.0);
-    let built = extrude(
-        &validated(SketchPlane::xy(), vec![obround_loop()]),
-        Extrusion::Vector(w),
-        tol,
-    )
-    .expect("an admitted tilt extrudes");
-    let (mut cylinders, mut tilted_planes) = (0usize, 0usize);
-    for &face in built.side_faces().iter().flatten() {
-        let surface = built.body.face_surface(face).unwrap();
-        match surface {
-            geom::Surface::Cylinder { frame, .. } => {
-                let axis = frame.axis();
-                cylinders += 1;
-                assert!(
-                    axis.cross(n).norm() == 0.0,
-                    "an arc leg's wall must be ruled in the sketch normal, not in w: \
-                     axis {axis:?}",
-                );
+    for lean in [0.5 * tol.eps(), tol.eps(), 5.0 * tol.eps(), 1e-3, 1.5] {
+        let w = Vec3::new(0.0, lean, 1.0);
+        let built = extrude(
+            &validated(SketchPlane::xy(), vec![obround_loop()]),
+            Extrusion::Vector(w),
+            tol,
+        )
+        .expect("a leaned obround extrudes");
+        let dir = w.normalize();
+        let (mut cylinders, mut leaned) = (0usize, 0usize);
+        for &face in built.side_faces().iter().flatten() {
+            let surface = built.body.face_surface(face).unwrap();
+            let axis = surface.frame().unwrap().axis();
+            match surface {
+                geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => {
+                    cylinders += 1;
+                    assert!(
+                        axis.cross(dir).norm() < 1e-15,
+                        "{lean}: ruled along {axis:?}"
+                    );
+                }
+                geom::Surface::Plane { .. } => {
+                    assert!(
+                        axis.dot(dir).abs() < 1e-15,
+                        "{lean}: a plane holds the vector"
+                    );
+                    leaned += usize::from(axis.z != 0.0);
+                }
+                other => panic!("unexpected side-wall surface {other:?}"),
             }
-            geom::Surface::Plane { frame, .. } => {
-                let normal = frame.axis();
-                tilted_planes += usize::from(normal.dot(n) != 0.0);
-            }
-            other => panic!("unexpected side-wall surface {other:?}"),
         }
+        assert_eq!(
+            (cylinders, leaned),
+            (2, 2),
+            "two arc legs and two leaned planes"
+        );
+        assert_every_cap_rim_transverse(&format!("an obround leaned {lean}"), &built);
     }
-    assert_eq!(cylinders, 2, "the obround has two arc legs");
-    assert_eq!(
-        tilted_planes, 2,
-        "both straight legs' walls must lean with the admitted tilt, or the row \
-         does not exercise the contrast",
-    );
-    assert_every_cap_rim_transverse("obround under an admitted tilt", &built);
 }
 
 // ---------------------------------------------------------------------
 // The arm near K's floor: unreachable.
 // ---------------------------------------------------------------------
 
-/// The rectangle whose SHORT rim is the lever arm, extruded by the
-/// worst vector both direction gates admit: in-plane exactly ε against
-/// a height of exactly `K·ε`. Every quantity is at a threshold the
-/// doors call definite — nothing here is degenerate or in band.
+/// The rectangle whose SHORT rim is the lever arm, extruded by an
+/// in-plane part of exactly ε against a height of exactly `K·ε`: a tilt
+/// of `1/K` at the least height the height gate passes. Every quantity is
+/// at a threshold the doors call definite — nothing here is degenerate or
+/// in band.
 ///
 /// Printed rather than asserted, because the caller re-execs this
 /// binary with `CAD_AMBIGUITY_K` set and reads the lines back: K
@@ -578,15 +524,15 @@ fn at_k(k: &str, arm_factor: &str) -> String {
 
 /// **Every cap rim is transverse near K's floor.**
 ///
-/// The gates bound the cap–wall tilt by `sin θ ≥ K/√(K² + 1)`, so
-/// levered at its own length the shortest admitted rim under the worst
-/// admitted tilt reads in band at every admitted K. Levered at the faces'
-/// extent, at least the wall's distance to its far rim, the wedge is at
-/// least the extrusion's height, which the gate decides past `K·ε`: at
-/// K = 2.1 and at K = 3 this body — the worst admitted tilt on the
-/// shortest admitted arm — builds with every cap rim `Intersection` and
-/// is valid at rest. (At ε = 1e-12 the K = 2.1 child lacks the headroom
-/// and runs at the default ε.)
+/// A tilt of `1/K` leaves the cap–wall dihedral `sin θ = K/√(K² + 1)`,
+/// so levered at its own length the shortest admitted rim under it reads
+/// in band at every admitted K. Levered at the faces' extent, at least
+/// the wall's distance to its far rim, the wedge is at least the
+/// extrusion's height, which the gate decides past `K·ε`: at K = 2.1 and
+/// at K = 3 this body — that tilt at the least height, on the shortest
+/// admitted arm — builds with every cap rim `Intersection` and is valid
+/// at rest. (At the least ε the K = 2.1 child lacks the headroom and runs
+/// at the default ε.)
 #[test]
 fn every_cap_rim_is_transverse_near_ks_floor() {
     for k in ["2.1", "3"] {

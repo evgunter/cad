@@ -53,7 +53,7 @@
 //! ```compile_fail,E0423
 //! use geom_core::period::{Exact, Headroom, TurnRate as _, TurnRows};
 //! let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-//! let _ = Exact::new(1.0_f64).read(TurnRows::exact("t"), Headroom(7.0), band);
+//! let _ = Exact::new(1.0_f64).read(TurnRows::exact(geom_core::LeastTurn::Conditioning), Headroom(7.0), band);
 //! ```
 //!
 //! Their twins, through the doors, compile:
@@ -63,12 +63,12 @@
 //! let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
 //! let extent = Extent::hull([1.0_f64, 0.0]).unwrap();
 //! assert_eq!(extent.get(), 1.0);
-//! let _ = Period::new(7.0_f64).turn(TurnRows::exact("t"), extent, Exact::new(1.0), band);
+//! let _ = Period::new(7.0_f64).turn(TurnRows::exact(geom_core::LeastTurn::Conditioning), extent, Exact::new(1.0), band);
 //! ```
 
 use crate::NonzeroSign;
 use crate::decision::Names;
-use crate::k_stats::{decide, decide_nonzero_reported, decide_reported, straddle};
+use crate::k_stats::{decide_nonzero_reported, decide_reported, straddle};
 use crate::predicate::{
     Band, Decide, Decided, Indeterminate, InfSpeed, Margin, MarginDiag, Sign, SupSpeed,
 };
@@ -76,12 +76,12 @@ use crate::real::Real;
 
 /// Why a [`Period`] decided no branch.
 #[derive(Clone, Debug)]
-pub enum BranchMiss {
+pub enum BranchMiss<E = Indeterminate> {
     /// A half-period mark is undecided: the gap is not resolved to one
     /// branch at this width (D4 ¶3, escalate-never-guess). A gap that is
     /// not a finite number, or whose branch no `i32` names, decides no
     /// mark either, and reads here with an invalid margin.
-    Undecided(Indeterminate),
+    Undecided(E),
     /// The gap sits ON a half-period mark (the mark decided Zero): it
     /// is half a period from two branches and is the gap of neither — a
     /// stored image half a period off (`topo::pcurves` reads a sphere's
@@ -95,11 +95,24 @@ pub enum BranchMiss {
 /// for a gap that names no mark at all, or where `j + 1` is past
 /// `i32::MAX`).
 #[derive(Clone, Debug)]
-pub struct WalkStop {
+pub struct WalkStop<E = Indeterminate> {
     /// Why no branch was decided.
-    pub miss: BranchMiss,
+    pub miss: BranchMiss<E>,
     /// The branches either side of the mark the walk stopped on.
     pub astride: Option<[i32; 2]>,
+}
+
+impl<E> WalkStop<E> {
+    /// The stop with an undecided mark's escalation read through `f`.
+    fn map<F>(self, f: impl FnOnce(E) -> F) -> WalkStop<F> {
+        WalkStop {
+            miss: match self.miss {
+                BranchMiss::Undecided(cause) => BranchMiss::Undecided(f(cause)),
+                BranchMiss::OnMark(zero) => BranchMiss::OnMark(zero),
+            },
+            astride: self.astride,
+        }
+    }
 }
 
 /// Which end of a one-period window holds its own copy
@@ -331,7 +344,9 @@ impl<T: Real> Period<T> {
     /// A `t` inside the span reads its own distance from either end on its
     /// own copy, and the copy's reading is never above it. A reader
     /// takes the period from its carrier (`geom::Curve3::period`), never
-    /// one of its own, and meters the margins itself.
+    /// one of its own, and meters the margins itself. One that has named `t` in
+    /// the turn from the start and wants the two copies that a box so named holds,
+    /// and no margin, reads [`Period::copies_from`].
     pub fn span_margins(self, t: T, (lo, hi): (T, T)) -> (T, T) {
         let p = self.length();
         ((t - lo).max(hi - (t + p)), (hi - t).max((t - p) - lo))
@@ -348,6 +363,37 @@ impl<T: Real> Period<T> {
     }
 }
 
+/// A step of [`last_and_first`]: the `i` asked, and what was answered.
+type Asked<A> = (i32, A);
+
+/// **The last `i` that holds and the first that does not**, each with what
+/// was answered there, for an `ask` that holds (`Ok`) at 0, where it
+/// answered `at_zero`, and is monotone (`Ok` below some `i*`, `Err` from it
+/// on). It gallops out 1, 2, 4, ... to the first `Err`, then bisects between
+/// it and the last `Ok`, asking O(log i*). `None` where `ask` holds through
+/// `i32::MAX`.
+fn last_and_first<A>(
+    at_zero: A,
+    mut ask: impl FnMut(i32) -> Result<A, A>,
+) -> Option<(Asked<A>, Asked<A>)> {
+    let (mut held, mut next) = ((0, at_zero), 1);
+    let mut failed = loop {
+        match ask(next) {
+            Err(a) => break (next, a),
+            Ok(_) if next == i32::MAX => return None,
+            Ok(a) => (held, next) = ((next, a), next.saturating_mul(2)),
+        }
+    };
+    while failed.0 - held.0 > 1 {
+        let mid = held.0 + (failed.0 - held.0) / 2;
+        match ask(mid) {
+            Ok(a) => held = (mid, a),
+            Err(a) => failed = (mid, a),
+        }
+    }
+    Some((held, failed))
+}
+
 impl<T: Decide> Period<T> {
     /// **Whether the stop's margin of [`Period::span_margins`] was read
     /// against the start**, on `t`'s copy a period back: whether that copy
@@ -356,9 +402,9 @@ impl<T: Decide> Period<T> {
     /// stop**: the two distances are then one, so the margin is as much the
     /// stop's.
     pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, steer};
         let by = ((t - self.length()) - lo) - (hi - t);
-        choose(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+        steer(PeriodRow::NearerEnd, Margin::of(by), "F76") == Pick::Positive
     }
 
     /// **A branch, decided as structure**: the whole number of periods
@@ -398,18 +444,39 @@ impl<T: Decide> Period<T> {
         meter: impl Fn(T) -> Margin<T>,
         band: Band,
     ) -> Result<i32, WalkStop> {
+        self.asked(name, gap, meter, band)
+            .map_err(|stop| stop.map(N::erase))
+    }
+
+    /// [`Period::decide`], keeping an undecided mark as `name`'s own
+    /// escalation, so the stop still says which decision it was.
+    ///
+    /// # Errors
+    ///
+    /// As [`Period::decide`].
+    pub fn asked<N: Names>(
+        self,
+        name: N,
+        gap: T,
+        meter: impl Fn(T) -> Margin<T>,
+        band: Band,
+    ) -> Result<i32, WalkStop<N::Escalation>> {
+        self.walk(gap, |past| decide_reported(name, meter(past), band))
+    }
+
+    /// The walk of [`Period::decide`], `read` classifying how far the gap is
+    /// past a mark.
+    fn walk<E>(self, gap: T, read: impl Fn(T) -> Result<Decided, E>) -> Result<i32, WalkStop<E>> {
         // A gap that names no branch reads as an unreadable margin, and
         // the funnel records it as it records any. Two paths reach it: a
         // gap that is not finite, which decided no mark, and a gap that
         // clears the mark past `i32::MAX`, whose branch no `i32` names.
         // A stop ON a mark keeps that mark's own miss (`across` below).
         let unnamed = || WalkStop {
-            miss: BranchMiss::Undecided(
-                match decide(name, Margin::of(T::from_f64(f64::NAN)), band) {
-                    Err(cause) => N::erase(cause),
-                    Ok(sign) => unreachable!("an unreadable margin classified {sign:?}"),
-                },
-            ),
+            miss: BranchMiss::Undecided(match read(T::from_f64(f64::NAN)) {
+                Err(cause) => cause,
+                Ok(decided) => unreachable!("an unreadable margin classified {decided:?}"),
+            }),
             astride: None,
         };
         if !crate::real::is_finite_length(gap) {
@@ -418,6 +485,7 @@ impl<T: Decide> Period<T> {
         let half = T::from_f64(0.5);
         // The mark `i + ½` periods up (`up`), or `i + ½` down, and
         // whether the gap clears it: decided past it, away from zero.
+        // Answered `Ok` where it clears it, `Err` where it does not.
         // Spelled `k + side` with `k` the branch below or above it, as
         // a step-by-step walk spells it, so the forms a decision builds
         // are that walk's.
@@ -427,30 +495,17 @@ impl<T: Decide> Period<T> {
             } else {
                 T::integer(-i) + (T::zero() - half)
             };
-            let sign =
-                decide_reported(name, meter(gap - at * self.length()), band).map_err(N::erase);
-            let cleared = matches!(
-                (&sign, up),
-                (
-                    Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    }),
-                    true
-                ) | (
-                    Ok(Decided {
-                        sign: Sign::Negative,
-                        ..
-                    }),
-                    false
-                )
-            );
-            (sign, cleared)
+            let said = read(gap - at * self.length());
+            let past = if up { Sign::Positive } else { Sign::Negative };
+            match said {
+                Ok(at) if at.sign == past => Ok(said),
+                Ok(_) | Err(_) => Err(said),
+            }
         };
         // The branch across the first mark, from zero, the gap does not
         // clear: `i` periods out where the gap is decided short of it,
         // else the stop on it with the branches astride it.
-        let across = |i: i32, up: bool, sign: Result<Decided, Indeterminate>| {
+        let across = |i: i32, up: bool, sign: Result<Decided, E>| {
             // The branch is `±i`, which an `i32` always names; the pair
             // astride the mark is named only where both of its ends are
             // (not past `i32::MAX`), and the stop keeps the mark's own
@@ -476,45 +531,25 @@ impl<T: Decide> Period<T> {
                 }),
             }
         };
-        let up = match mark(0, true) {
-            (_, true) => true,
-            (
+        let (up, at_zero) = match mark(0, true) {
+            Ok(past) => (true, past),
+            Err(
                 sign @ (Ok(Decided {
                     sign: Sign::Zero, ..
                 })
                 | Err(_)),
-                false,
             ) => return across(0, true, sign),
-            (_, false) => match mark(0, false) {
-                (_, true) => false,
-                (sign, false) => return across(0, false, sign),
+            Err(Ok(_)) => match mark(0, false) {
+                Ok(past) => (false, past),
+                Err(sign) => return across(0, false, sign),
             },
         };
-        // Mark 0 is cleared. Gallop out (marks 1, 2, 4, 8, ...) to the
-        // first the gap does not clear, then bisect between it and the
-        // last it clears: the marks it clears are those nearer zero, so
-        // the mark found is the first uncleared from zero, and the walk
-        // asks O(log k) marks however far out the gap lies.
-        let (mut cleared, mut probe) = (0, 1);
-        let mut stop = loop {
-            let (sign, past) = mark(probe, up);
-            if !past {
-                break (probe, sign);
-            }
-            if probe == i32::MAX {
-                return Err(unnamed());
-            }
-            cleared = probe;
-            probe = probe.saturating_mul(2);
-        };
-        while stop.0 - cleared > 1 {
-            let mid = cleared + (stop.0 - cleared) / 2;
-            match mark(mid, up) {
-                (_, true) => cleared = mid,
-                (sign, false) => stop = (mid, sign),
-            }
+        // Mark 0 is cleared. The marks the gap clears are those nearer
+        // zero, so the mark found is the first uncleared from zero.
+        match last_and_first(at_zero, |i| mark(i, up)) {
+            Some((_, (i, sign))) => across(i, up, sign),
+            None => Err(unnamed()),
         }
-        across(stop.0, up, stop.1)
     }
 
     /// **`t` renamed by whole periods to within half a period of
@@ -532,6 +567,14 @@ impl<T: Decide> Period<T> {
     /// no outcome of a mark is a reading, and the marks are decided
     /// outside the log (`docs/predicate-dimension-audit.md` row F31, a
     /// renaming between copies equal modulo a period).
+    ///
+    /// **Over an enclosure the answer is a name, and not every member's own
+    /// copy.** One `k` renames the whole box, so where the box is astride the
+    /// mark, part of it lies more than half a period from `reference`: the
+    /// bound above holds of a point, and of a box clear of the marks. A run
+    /// or a length read off the difference is then one that a member may not
+    /// have. Where the shorter way round is what is asked, it ends at
+    /// [`Period::beside`].
     ///
     /// **A span's middle as the reference** (the argument the sites that
     /// rename a parameter onto a span and read it only against the span's
@@ -577,12 +620,11 @@ impl<T: Decide> Period<T> {
     )]
     pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
         crate::k_stats::unlogged("F31", || {
-            match self.decide(
-                PeriodRow::NearMark,
-                reference - t,
-                Margin::of,
-                Band::least(),
-            ) {
+            // A mark proved and a mark left undecided stop the walk with the
+            // same two copies, so no proof is asked for.
+            match self.walk(reference - t, |past| {
+                crate::k_stats::side_of_a_pick(PeriodRow::NearMark, Margin::of(past))
+            }) {
                 Ok(k) => Some(k),
                 Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
             }
@@ -626,39 +668,152 @@ impl<T: Decide> Period<T> {
         self.in_window(t, a, Closed::Lower)
     }
 
+    /// **Every copy in `[a, a + length)` that a `t` named by
+    /// [`Period::at_or_above`] stands for**. A point is its own. A box named so
+    /// may run past `a + length`, and its members there are named a turn back:
+    /// where `t` is not shown at or short of `a + length`, this holds both
+    /// copies. **It holds no copy a turn on**: a box astride `a` has members
+    /// before it, which that window names near its top, and whoever reads a
+    /// place against the top reads it against `a` too. A margin that says how far
+    /// inside a span a place is, on whichever copy it is, is
+    /// [`Period::span_margins`]'s.
+    #[must_use]
+    pub fn copies_from(self, t: T, a: T) -> T {
+        let turn = self.length();
+        (t - (a + turn)).select_le_zero(t, t - turn)
+    }
+
     /// **The raw run from `from` to `to`**, forward round the turn, in
-    /// `[0, length]`: `to`'s copy [`Period::near`] `from`, lifted a period
-    /// where it lies behind `from`, less `from`. A `to` equal to `from`
-    /// runs nothing, never a whole turn: a caller whose two ends may name
-    /// one point and mean a whole turn says so itself. A `to` a hair
-    /// behind `from` runs a hair short of a whole turn, which may round to
-    /// `length` itself, never to nothing ([`Period::at_or_above`]'s point
-    /// fold onto `from` is the window's, not the run's). **A tie** (the
-    /// copy's side of `from` decided zero or undecided): a point on
-    /// `from` runs nothing; an enclosure astride `from` runs the hull of
-    /// both readings, nothing and a whole turn, so it encloses every run
-    /// of its points. A run is a raw
-    /// extent, read against a period only by the turn rule
-    /// ([`Period::turn`]); a sketch's own forward turn is
+    /// `[0, length]`: the run from `from` to the least copy `to + k·length`
+    /// not behind it. A point's run is held to `length` where its rounding
+    /// passes it. A run is a raw extent, read against a period only by the
+    /// turn rule ([`Period::turn`]); a sketch's own forward turn is
     /// `profile::sugar::swept`, which folds a turn's fraction instead.
+    ///
+    /// **About `from`.** A `to` equal to `from` runs nothing, never a whole
+    /// turn: a caller whose two ends may name one point and mean a whole
+    /// turn says so itself. A `to` a hair behind `from` runs a hair short
+    /// of a whole turn, which may round to `length` itself, never to
+    /// nothing ([`Period::at_or_above`]'s point fold onto `from` is the
+    /// window's, not the run's). An enclosure with a copy astride `from`
+    /// holds runs of nothing and of nearly a whole turn at once, and runs
+    /// `[0, length]`, where every run lies.
+    ///
+    /// **`k` is decided only where the run jumps**, on the sides of `from`
+    /// that copies of `to` lie: two sides from a turn behind `from` to short
+    /// of a turn ahead, on `from` and either side of it alike, and O(log k)
+    /// past that. A side that ties (decided zero, or undecided) counts as
+    /// ahead. `k = 0` runs `to − from`.
+    ///
+    /// A `to` or `from` that is not finite, or a `to` that is, or over an
+    /// enclosure may be, `i32::MAX` periods or more from `from`, reads NaN.
     #[must_use]
     pub fn run_from(self, from: T, to: T) -> T {
-        use crate::k_stats::{Pick, choose};
-        let n = self.near(to, from);
-        let (ahead, behind) = (n - from, n + self.length() - from);
-        match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
-            Pick::Positive => ahead,
-            Pick::Negative => behind,
-            // A point on `from` runs nothing. An enclosure astride it holds
-            // runs of nothing and of nearly a whole turn at once, so its
-            // run is the hull of both readings, held to `[0, length]`,
-            // where every run lies: the whole span, as the fold into
-            // `[0, τ)` gave.
-            Pick::Tie if ahead.point_value().is_some() => ahead,
-            Pick::Tie => ahead
-                .enclosure_hull(behind)
-                .max(T::zero())
-                .min(self.length()),
+        self.run(from, to).0
+    }
+
+    /// **Where the run from `from` to `to` ends** ([`Period::run_from`]):
+    /// `to`'s own copy, never `from` and a rounded run past it. Which copy is
+    /// the run's one choice, so the two agree to a rounding: the least copy of
+    /// `to` not behind `from`, `to` itself, bit for bit, where that moves it by
+    /// no period. At a run of nothing, a point on `from` ends there and one a
+    /// hair behind it ends a hair short of a period on. An enclosure with a
+    /// copy astride `from` ends anywhere from `from` to a period past it, since
+    /// its members may end on any copy that meets that stretch.
+    #[must_use]
+    pub fn run_end(self, from: T, to: T) -> T {
+        self.run(from, to).1
+    }
+
+    /// The run from `from` to `to` and where it ends: the one choice behind
+    /// [`Period::run_from`] and [`Period::run_end`].
+    fn run(self, from: T, to: T) -> (T, T) {
+        use crate::k_stats::{Pick, respell};
+        // Copy `k`'s run and where it ends, both rising in `k`.
+        let run = |k: i32| {
+            let end = match k {
+                0 => to,
+                k => to + self.times(k),
+            };
+            (end - from, end)
+        };
+        // `Ok` where copy `k` is ahead of `from` or ties with it.
+        let ahead = |k: i32| match respell(PeriodRow::RunBehind, Margin::of(run(k).0), "F31") {
+            Pick::Negative => Err(Pick::Negative),
+            at @ (Pick::Positive | Pick::Tie) => Ok(at),
+        };
+        // The least copy not behind `from`: the last ahead going down from
+        // copy 0, or the first going up. It ties if any copy does.
+        let least = match ahead(0) {
+            Ok(at) => last_and_first(at, |i| ahead(-i)).map(|((i, at), _)| (-i, at)),
+            Err(at) => last_and_first(at, |i| match ahead(i) {
+                Ok(at) => Err(at),
+                Err(at) => Ok(at),
+            })
+            .map(|(_, first)| first),
+        };
+        let Some((k, at)) = least else {
+            let nan = T::from_f64(f64::NAN);
+            return (nan, nan);
+        };
+        let (gone, end) = run(k);
+        match (gone.point_value(), at) {
+            // The difference rounded past the period. The copy before this
+            // one is not ahead, so a period less its gap is not past it.
+            (Some(at), _) if self.length().point_value().is_some_and(|p| at > p) => {
+                (self.length() + run(k - 1).0, end)
+            }
+            (Some(_), _) => (gone, end),
+            (None, Pick::Positive | Pick::Negative) => (gone, end),
+            // Hulled before it is held, so that a tangent of the hull has
+            // the run's own in it, and the end's has `to`'s: members run at
+            // `to`'s rate less `from`'s whichever copy they end on, the period
+            // being a constant.
+            (None, Pick::Tie) => {
+                let turn = gone
+                    .enclosure_hull(T::zero())
+                    .enclosure_hull(self.length())
+                    .max(T::zero())
+                    .min(self.length());
+                (turn, from + turn)
+            }
+        }
+    }
+
+    /// **Where the shorter way round from `from` to `t` ends**: the far end
+    /// of a step between two places, which a member may take either way, so
+    /// `beside − from` is a run where a difference of two names is not one.
+    ///
+    /// Short of half a turn, and at a tie decided on it, this is
+    /// [`Period::near`]'s copy, bit for bit; at `f64` that is every value.
+    /// Where an enclosure does not say which side of half a turn the run is,
+    /// it is all from half a turn before `from` to half a turn past it, which
+    /// holds the end of every member's run, both ways round. The run is read
+    /// off the two enclosures alone, so two that move together by nearly half
+    /// a turn read both ways too.
+    ///
+    /// **A place that is only named takes [`Period::near`]**: this is no safer
+    /// a name. What it gives over an enclosure is a whole turn wide, and no
+    /// reference to name by: `near` ties about it, and takes one copy.
+    ///
+    /// **`t` is named once**, here: a copy that [`Period::near`] has already
+    /// named about `from` is not handed on to be named again. At half a turn
+    /// that copy rounds to either side of the mark, and a second naming takes
+    /// it a whole turn back.
+    ///
+    /// [`Period::run_from`] is the run one way round, cut at `from`, where
+    /// this is cut half a turn away. Neither reads the other's cut narrow.
+    #[must_use]
+    pub fn beside(self, t: T, from: T) -> T {
+        use crate::k_stats::{Pick, respell};
+        let at = self.near(t, from);
+        let half = self.length() / T::from_f64(2.0);
+        let short = half - (at - from).abs();
+        match respell(PeriodRow::StepShort, Margin::of(short), "F31") {
+            Pick::Positive => at,
+            // The tie decided, or no copy at all.
+            _ if short.point_value().is_some() || short.is_poison() => at,
+            Pick::Negative | Pick::Tie => (from - half).enclosure_hull(from + half),
         }
     }
 
@@ -668,11 +823,11 @@ impl<T: Decide> Period<T> {
     /// lifts to a value that rounds onto `a + length`; closed at `a`, that
     /// is the excluded end, and a point copy reads `a` instead.
     fn in_window(self, t: T, a: T, closed: Closed) -> T {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, respell};
         let n = self.near(t, a);
         let lift = match (
             closed,
-            choose(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
+            respell(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
         ) {
             (Closed::Upper, Pick::Positive) | (Closed::Lower, Pick::Positive | Pick::Tie) => false,
             (Closed::Upper, Pick::Negative | Pick::Tie) | (Closed::Lower, Pick::Negative) => true,
@@ -687,7 +842,7 @@ impl<T: Decide> Period<T> {
         match closed {
             Closed::Lower
                 if lifted.point_value().is_some()
-                    && choose(
+                    && respell(
                         PeriodRow::WindowOpenEnd,
                         Margin::of(lifted - open_end),
                         "F31",
@@ -735,17 +890,13 @@ impl<T: Decide> Period<T> {
         rate: R,
         band: Band,
     ) -> Result<bool, TurnUndecided<N::Escalation>> {
-        let (turn, recording) = crate::k_stats::detached(|| self.turn(rows, extent, rate, band));
-        match turn {
-            Err(undecided) if undecided.not_over_at_sup() => {
-                crate::k_stats::splice_superseded(recording);
-                Ok(true)
-            }
-            turn => {
-                crate::k_stats::splice(recording);
-                turn.map(|turn| !matches!(turn, Turn::Over(_)))
-            }
+        let settled = |turn: &Result<_, TurnUndecided<N::Escalation>>| matches!(turn, Err(undecided) if undecided.not_over_at_sup());
+        let turn = crate::k_stats::sealed(|| self.turn(rows, extent, rate, band))
+            .splice_where(|turn| !settled(turn));
+        if settled(&turn) {
+            return Ok(true);
         }
+        turn.map(|turn| !matches!(turn, Turn::Over(_)))
     }
 
     /// **"Strictly partial"** (module docs): whether `extent` is
@@ -795,13 +946,19 @@ pub enum NotForward<E = Indeterminate> {
     /// The span is in the band: the escalation of the decision it was
     /// read under ([`Names::Escalation`]).
     Undecided(E),
-    /// The span is within the zero band: no extent.
-    Zero(MarginDiag),
+    /// The span is within the zero band, as this decided: no extent.
+    Zero(Decided),
     /// The span runs definitely backwards.
     Reversed(MarginDiag),
 }
 
 impl<T: Real> Extent<T> {
+    /// The extent on the value channel, where its sign was decided.
+    #[must_use]
+    pub fn without_tangent(self) -> Extent<T::Value> {
+        Extent(self.0.without_tangent())
+    }
+
     /// The width of the hull of `values`: their greatest less their
     /// least, folded here so that no caller hands in a pair in the wrong
     /// order. `None` for no values. Poison propagates
@@ -860,13 +1017,15 @@ impl<T: Decide> Extent<T> {
                 sign: Sign::Positive,
                 ..
             }) => Ok(Self(span)),
-            Ok(Decided {
-                sign: Sign::Zero,
-                margin,
-            }) => Err(NotForward::Zero(margin)),
+            Ok(
+                zero @ Decided {
+                    sign: Sign::Zero, ..
+                },
+            ) => Err(NotForward::Zero(zero)),
             Ok(Decided {
                 sign: Sign::Negative,
                 margin,
+                ..
             }) => Err(NotForward::Reversed(margin)),
             Err(cause) => Err(NotForward::Undecided(cause)),
         }
@@ -924,6 +1083,7 @@ impl<T: Decide> Extent<T> {
             Ok(Decided {
                 sign: Sign::Negative,
                 margin,
+                ..
             }) => Err(NotForward::Reversed(margin)),
             _ => Err(short),
         }
@@ -1009,13 +1169,16 @@ impl Turn {
 
 crate::decisions! {
     /// **What a period decides of its own** (all at the least band, under
-    /// ledger row F31): which copy of a parameter is nearest, and which
-    /// side of a window's ends a copy lies.
+    /// ledger row F31, [`Self::NearerEnd`] under F76): which copy of a
+    /// parameter is nearest, and which side of a window's ends a copy lies.
     pub enum PeriodRow {
         /// [`Period::near_turns`]'s mark walk.
         NearMark,
-        /// [`Period::run_from`]'s choice of the run ahead or behind.
+        /// [`Period::run_from`]'s walk: which side of its start a copy
+        /// lies.
         RunBehind,
+        /// Whether the run of [`Period::beside`] is short of half a turn.
+        StepShort,
         /// Which side of a window's start a copy lies.
         WindowEnd,
         /// Whether a lifted copy lands on a window's excluded end.
@@ -1143,12 +1306,13 @@ pub struct Bounded<T> {
 impl<T: Real> Bounded<T> {
     /// A lower bound `inf` and an upper bound `sup` on the speed over the
     /// headroom's stretch — the caller's premise, which the rule's
-    /// soundness rests on. Both are read as speeds: the
-    /// inf's magnitude, and the sup never below it (the larger of an
-    /// upper and a lower bound on one speed is still an upper bound), so
-    /// a pair with `sup < inf` is not representable.
+    /// soundness rests on. Both are read as speeds: an inf below zero
+    /// bounds nothing and is zero, at which the headroom's least length
+    /// decides neither `Short` nor `Over`, and the sup is never below the
+    /// inf (the larger of an upper and a lower bound on one speed is still
+    /// an upper bound), so a pair with `sup < inf` is not representable.
     pub fn new(inf: InfSpeed<T>, sup: SupSpeed<T>) -> Self {
-        let inf = inf.get().abs();
+        let inf = inf.get().max(T::zero());
         Self {
             inf: InfSpeed::new(inf),
             sup: SupSpeed::new(sup.get().max(inf)),
@@ -1502,6 +1666,376 @@ mod period_rows {
         }
     }
 
+    /// **`run_from` asks alike on either side of `from`'s antipode**, and
+    /// asks no `near` mark: the run is continuous there. A `to` on the
+    /// antipode, and one a rounding either side of it, ask one sequence of
+    /// sides and run half a turn. Named by `near` about `from`, the
+    /// antipode is a mark: on it the walk stops at once, and a rounding off
+    /// it asks the next mark, so two builds a rounding apart take different
+    /// steps there.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn run_from_asks_alike_about_the_antipode() {
+        use super::PeriodRow;
+        use crate::k_stats::{self, Probe};
+        let period = Period::new(Probe(f64::tau()));
+        let from = Probe(core::f64::consts::PI);
+        let asked = |to: f64| {
+            k_stats::start_recording();
+            let run = period.run_from(from, Probe(to)).0;
+            let names: Vec<_> = k_stats::take_samples()
+                .iter()
+                .map(|s| s.predicate)
+                .collect();
+            (run, names)
+        };
+        let (on, on_names) = asked(0.0);
+        assert_eq!(
+            on_names,
+            [PeriodRow::RunBehind.erased(), PeriodRow::RunBehind.erased()],
+            "on the antipode: one side of copy 0, one of copy 1"
+        );
+        assert_eq!(on, core::f64::consts::PI, "on the antipode: half a turn");
+        for to in [4.0 * f64::EPSILON, -4.0 * f64::EPSILON] {
+            let (run, names) = asked(to);
+            assert_eq!(names, on_names, "{to:e} off the antipode: the same sides");
+            assert!(
+                (run - core::f64::consts::PI).abs() < 1e-14,
+                "{to:e} off the antipode: half a turn, {run}"
+            );
+        }
+    }
+
+    /// The run and the signs of the sides a probed `run_from` asks, each
+    /// a `RunBehind`.
+    #[cfg(feature = "probe")]
+    fn probed_run_from(from: f64, to: f64) -> (f64, Vec<i8>) {
+        use super::PeriodRow;
+        use crate::k_stats::{self, Probe};
+        k_stats::start_recording();
+        let run = Period::new(Probe(f64::tau()))
+            .run_from(Probe(from), Probe(to))
+            .0;
+        let samples = k_stats::take_samples();
+        assert!(
+            samples
+                .iter()
+                .all(|s| s.predicate == PeriodRow::RunBehind.erased()),
+            "{from} → {to}: only sides of `from` are asked"
+        );
+        let signs = samples
+            .iter()
+            .map(|s| match s.margin {
+                m if m > 0.0 => 1,
+                m if m < 0.0 => -1,
+                _ => 0,
+            })
+            .collect();
+        (run, signs)
+    }
+
+    /// **`run_from` asks by the copy it reads, and a tie as the `to` just
+    /// above it.** Two sides from a turn behind `from` to short of a turn
+    /// ahead, on `from` itself and a rounding either side of it alike, so
+    /// two builds a rounding apart with an exact zero there record alike.
+    /// A turn ahead the count steps from two to three at `from + P`, which
+    /// asks as the `to` above it; a turn behind it steps from three to two
+    /// at `from − P`, which asks as the `to` above it. Each exact tie is
+    /// built so that the copy's run is exactly zero.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn run_from_asks_by_the_copy_it_reads() {
+        let tau = f64::tau();
+        let from = 1.0_f64;
+        let turn_on = 1.0 + tau;
+        let from_a_turn_back = turn_on - tau;
+        let turn_back = -5.0_f64;
+        let from_a_turn_on = turn_back + tau;
+        for (what, from, to, signs) in [
+            ("on from", from, from, &[0, -1][..]),
+            ("an ulp above from", from, from.next_up(), &[1, -1]),
+            ("an ulp below from", from, from.next_down(), &[-1, 1]),
+            (
+                "an ulp short of from + P",
+                from_a_turn_back,
+                turn_on.next_down(),
+                &[1, -1],
+            ),
+            ("on from + P", from_a_turn_back, turn_on, &[1, 0, -1]),
+            (
+                "an ulp past from + P",
+                from_a_turn_back,
+                turn_on.next_up(),
+                &[1, 1, -1],
+            ),
+            (
+                "an ulp past from − P",
+                from_a_turn_on,
+                turn_back.next_down(),
+                &[-1, -1, 1],
+            ),
+            ("on from − P", from_a_turn_on, turn_back, &[-1, 0]),
+            (
+                "an ulp short of from − P",
+                from_a_turn_on,
+                turn_back.next_up(),
+                &[-1, 1],
+            ),
+        ] {
+            let (run, asked) = probed_run_from(from, to);
+            assert_eq!(asked, signs, "{what}: the sides asked");
+            assert!((0.0..=tau).contains(&run), "{what}: in [0, P], {run}");
+        }
+        for (what, from, to) in [
+            ("on from", from, from),
+            ("on from + P", from_a_turn_back, turn_on),
+            ("on from − P", from_a_turn_on, turn_back),
+        ] {
+            assert_eq!(
+                probed_run_from(from, to).0.to_bits(),
+                0.0_f64.to_bits(),
+                "{what}: a point on a copy of from runs nothing"
+            );
+        }
+    }
+
+    /// **`run_from` gallops and bisects to a far copy, and a tie inside
+    /// the walk asks on as a copy ahead does and runs nothing.** From 0:
+    /// five and a half turns ahead gallops to copy −8 and bisects back to
+    /// −5, whose run it returns exactly; five turns ahead ties inside the
+    /// bisection, four ahead in the gallop down, four behind in the gallop
+    /// up.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn run_from_walks_to_a_far_copy_and_through_a_tie() {
+        let tau = f64::tau();
+        let far = 5.5 * tau;
+        let (run, asked) = probed_run_from(0.0, far);
+        assert_eq!(
+            asked,
+            [1, 1, 1, 1, -1, -1, 1],
+            "5.5 turns ahead: the sides asked"
+        );
+        assert_eq!(
+            run.to_bits(),
+            (far + (-5.0) * tau).to_bits(),
+            "5.5 turns ahead: copy −5's run, {run}"
+        );
+        for (what, to, signs) in [
+            (
+                "a tie inside the bisection",
+                5.0 * tau,
+                &[1, 1, 1, 1, -1, -1, 0][..],
+            ),
+            (
+                "a tie in the gallop down",
+                4.0 * tau,
+                &[1, 1, 1, 0, -1, -1, -1],
+            ),
+            ("a tie in the gallop up", -4.0 * tau, &[-1, -1, -1, 0, -1]),
+        ] {
+            let (run, asked) = probed_run_from(0.0, to);
+            assert_eq!(asked, signs, "{what}: the sides asked");
+            assert_eq!(
+                run.to_bits(),
+                0.0_f64.to_bits(),
+                "{what}: runs nothing, {run}"
+            );
+        }
+    }
+
+    /// **`run_from` reads NaN where there is no copy**: an end that is not
+    /// finite, or a `to` past `i32::MAX` turns either way. Two billion
+    /// turns either way is inside, and runs its copy exactly.
+    #[test]
+    fn run_from_reads_nan_where_there_is_no_copy() {
+        let tau = f64::tau();
+        let period = Period::new(tau);
+        for (from, to) in [
+            (f64::NAN, 0.0),
+            (0.0, f64::NAN),
+            (f64::INFINITY, 0.0),
+            (0.0, f64::NEG_INFINITY),
+            (0.0, 2.2e9 * tau),
+            (0.0, -2.2e9 * tau),
+        ] {
+            assert!(period.run_from(from, to).is_nan(), "{from} → {to}: NaN");
+        }
+        for (to, k) in [(2.0e9 * tau + 1.0, -2.0e9), (1.0 - 2.0e9 * tau, 2.0e9)] {
+            let run = period.run_from(0.0, to);
+            assert_eq!(
+                run.to_bits(),
+                (to + k * tau).to_bits(),
+                "{to:e}: copy {k:e}'s run, {run}"
+            );
+        }
+    }
+
+    /// **An enclosure wider than half a turn, whose least copy ahead of
+    /// `from` reaches past `from + P`, runs `[0, P]`**: it ties on the
+    /// copy below, so the run encloses every run of its points, the near
+    /// nothing of those just past a turn among them. The run of the copy
+    /// ahead alone, `[0.97, 8.63]`, holds neither those nor `[0, P]`.
+    #[test]
+    fn run_from_at_an_enclosure_past_a_turn_runs_the_whole_turn() {
+        use crate::test_support::RawEnds as _;
+        let tau = f64::tau();
+        let to = Interval::from_bounds(0.97, 8.63);
+        let r = Period::new(Interval::tau()).run_from(Interval::from_f64(0.0), to);
+        assert!(
+            r.lo() == 0.0 && tau <= r.hi() && r.hi() <= tau + 1e-12,
+            "the run is [0, P], {r:?}"
+        );
+    }
+
+    /// **Over an enclosure, a run and its end hold every member's**, with
+    /// `from` and `to` each a point to two periods wide, and copies out to
+    /// three periods off. The period is 1 and every number a multiple of a
+    /// quarter, so a member's run is exactly `(to − from).rem_euclid(1)` and
+    /// its end exactly `from` and that.
+    ///
+    /// Red with an enclosure astride `from` ended at two copies of `to`,
+    /// where members of one wider than the rest of the turn end on others.
+    #[test]
+    fn a_run_and_its_end_hold_every_members_over_wide_enclosures() {
+        use crate::test_support::RawEnds as _;
+        let at = |k: i32| f64::from(k) / 4.0;
+        let period = Period::new(Interval::from_f64(1.0));
+        let point = Period::new(1.0);
+        let mut narrow = 0;
+        for (f0, fw) in (0..4).flat_map(|f0| (0..=8).map(move |w| (f0, w))) {
+            for (t0, tw) in (-12..=12).flat_map(|t0| (0..=8).map(move |w| (t0, w))) {
+                let from = Interval::from_bounds(at(f0), at(f0 + fw));
+                let to = Interval::from_bounds(at(t0), at(t0 + tw));
+                let (run, end) = (period.run_from(from, to), period.run_end(from, to));
+                assert!(
+                    run.lo() >= 0.0 && run.hi() <= 1.0,
+                    "{from:?} → {to:?}: {run:?}"
+                );
+                narrow += i32::from(run.hi() - run.lo() < 1.0);
+                for (f, t) in (f0..=f0 + fw).flat_map(|f| (t0..=t0 + tw).map(move |t| (f, t))) {
+                    let gone = at(t - f).rem_euclid(1.0);
+                    assert!(
+                        run.lo() <= gone && gone <= run.hi(),
+                        "{from:?} → {to:?}: {run:?} misses {gone}, from {} to {}",
+                        at(f),
+                        at(t)
+                    );
+                    assert!(
+                        end.lo() <= at(f) + gone && at(f) + gone <= end.hi(),
+                        "{from:?} → {to:?}: {end:?} misses {}, from {} to {}",
+                        at(f) + gone,
+                        at(f),
+                        at(t)
+                    );
+                }
+                if fw + tw == 0 {
+                    let (f, t) = (at(f0), at(t0));
+                    let gone = (t - f).rem_euclid(1.0);
+                    assert_eq!(point.run_from(f, t), gone, "{f} → {t}");
+                    assert_eq!(point.run_end(f, t), f + gone, "{f} → {t}");
+                    assert_eq!((run.lo(), run.hi()), (gone, gone), "{f} → {t}");
+                }
+            }
+        }
+        assert!(
+            narrow > 100,
+            "{narrow} of them run less than a turn's width"
+        );
+    }
+
+    /// **Over an enclosure astride `from`, a run turns at `to`'s rate less
+    /// `from`'s and its end at `to`'s**, whichever copies its members end
+    /// on: the tangents hold both, where the end is formed on `from`. `to`
+    /// is astride `from`, wholly at or behind it, and two turns wide.
+    #[test]
+    fn a_run_astride_its_start_keeps_its_tangent() {
+        use crate::Dual;
+        use crate::test_support::RawEnds as _;
+        let dual = |(lo, hi), d| Dual {
+            value: Interval::from_bounds(lo, hi),
+            deriv: Interval::from_f64(d),
+        };
+        let period = Period::new(Dual::<Interval>::from_f64(1.0));
+        for to in [(-0.25, 0.25), (-0.5, 0.0), (0.0, 0.5), (-1.0, 1.0)] {
+            let (from, to) = (dual((0.0, 0.0), 3.0), dual(to, 7.0));
+            let run = period.run_from(from, to);
+            let end = period.run_end(from, to);
+            assert_eq!((run.value.lo(), run.value.hi()), (0.0, 1.0), "{to:?}");
+            assert_eq!((end.value.lo(), end.value.hi()), (0.0, 1.0), "{to:?}");
+            let holds = |d: Interval, x: f64| d.lo() <= x && x <= d.hi();
+            assert!(holds(run.deriv, 4.0), "{to:?}: {run:?}");
+            assert!(holds(end.deriv, 7.0), "{to:?}: {end:?}");
+        }
+    }
+
+    /// **A point's run never passes the period**, where its copy's
+    /// difference rounds past it, and keeps its tangent there.
+    #[test]
+    fn a_points_run_is_held_to_the_period() {
+        use crate::Dual;
+        let (from, to) = (-0.060_582_586_743_915_77, 0.239_417_413_256_084_26);
+        let length = 0.1;
+        let run = Period::new(length).run_from(from, to);
+        assert!(run <= length && run > length - 1e-15, "{run}");
+        let dual = |value, deriv| Dual { value, deriv };
+        let run =
+            Period::new(Dual::<f64>::from_f64(length)).run_from(dual(from, 3.0), dual(to, 7.0));
+        assert!(run.value <= length, "{run:?}");
+        assert_eq!(run.deriv, 4.0);
+    }
+
+    /// **A run ends at its end's own copy**, on both sides of each of its
+    /// choices: ahead, `to` itself bit for bit; behind, or half a period off
+    /// on the lower copy, `to` lifted; on `from`, `from`. An enclosure ends as
+    /// narrow as it came, and one astride `from` holds both ends.
+    #[test]
+    fn a_run_ends_at_its_ends_own_copy() {
+        use crate::test_support::RawEnds as _;
+        let tau = f64::tau();
+        let period = Period::new(tau);
+        for (from, to, want) in [
+            (0.3, 2.9, 2.9),
+            (
+                -0.007_634_418_659_672_917,
+                -0.003_162_278_977_760_808,
+                -0.003_162_278_977_760_808,
+            ),
+            (2.0, -3.0, -3.0 + tau),
+            (0.5, 0.25, 0.25 + tau),
+            (0.89, 0.89, 0.89),
+            (0.89, 0.89_f64.next_up(), 0.89_f64.next_up()),
+            (0.89, 0.89_f64.next_down(), 0.89_f64.next_down() + tau),
+        ] {
+            let end = period.run_end(from, to);
+            assert_eq!(end.to_bits(), f64::to_bits(want), "{from} → {to}: {end}");
+            let run = period.run_from(from, to);
+            assert!(
+                (end - from - run).abs() < 1e-15 * 8.0,
+                "{from} → {to}: {run}"
+            );
+        }
+        // Either side of the mark half a period off, and on it.
+        let half = tau / 2.0;
+        for to in [half.next_down(), half, half.next_up(), -half] {
+            let end = period.run_end(0.0, to);
+            assert!((end - half).abs() < 1e-15, "0 → {to}: {end}");
+        }
+        let period = Period::new(Interval::tau());
+        let at = |lo, hi| Interval::from_bounds(lo, hi);
+        let end = period.run_end(at(0.1, 0.2), at(1.0, 1.1));
+        assert_eq!(
+            (end.lo(), end.hi()),
+            (1.0, 1.1),
+            "ahead, as narrow as it came"
+        );
+        let end = period.run_end(at(0.1, 0.2), at(0.15, 0.25));
+        assert!(
+            end.lo() <= 0.15 && end.hi() >= 0.15 + tau && end.hi() <= 0.2 + tau + 1e-14,
+            "astride: {end:?}"
+        );
+    }
+
     /// **`forward_by_arc` reads the chord where the floor under-reads.**
     /// Rates 1 and 1000 m per unit (a 1000 × 1 ellipse's): a span of
     /// `5·10⁻¹¹` reads `5·10⁻¹¹` m at the floor, in the zero, but its
@@ -1577,6 +2111,87 @@ mod period_rows {
         );
     }
 
+    /// **`beside` holds the end of every point's run.** Astride half a turn,
+    /// points a little short run forward and points a little past run back,
+    /// and the box holds both. Red where the box takes `near`'s one copy.
+    #[test]
+    fn beside_at_an_enclosure_astride_half_a_turn_holds_both_ways() {
+        use crate::test_support::RawEnds as _;
+        let pi = core::f64::consts::PI;
+        let point = Period::new(f64::tau());
+        let period = Period::new(Interval::tau());
+        let about = |mid: f64, w: f64| Interval::from_bounds(mid - w, mid + w);
+        // How wide the end and the reference are, and how far apart.
+        for (to, from) in [(0.01, 0.0), (0.0, 0.01), (0.01, 0.01), (0.0, 0.0)] {
+            let astride = period.beside(about(1.0 + pi, to), about(1.0, from));
+            for way in [-0.5, 0.5] {
+                let start = 1.0 - way * from;
+                let own = point.beside(1.0 + pi + way * to, start);
+                assert!(
+                    astride.lo() <= own && own <= astride.hi(),
+                    "±{to} about ±{from}: a member's run ends at {own}, the box's {astride:?}"
+                );
+            }
+            let short = period.beside(about(3.0, to), about(1.0, from));
+            let width = short.hi() - short.lo();
+            assert!(width < 0.021, "narrow short of it: {short:?}");
+        }
+        // A point a hair past half a turn, whose tie the box leaves open: the
+        // run back that its one member takes is held as well.
+        let past = pi.next_up();
+        let own = point.beside(past, 0.0);
+        let boxed = period.beside(Interval::from_f64(past), Interval::from_f64(0.0));
+        assert!(
+            boxed.lo() <= own && own <= boxed.hi(),
+            "{own} is in {boxed:?}"
+        );
+    }
+
+    /// **Two ends that move together read by their boxes alone**: each member
+    /// runs one way by one length, and both ways are held where that length is
+    /// within the boxes' width of half a turn.
+    #[test]
+    fn beside_holds_the_run_of_two_ends_that_move_together() {
+        use crate::test_support::RawEnds as _;
+        let pi = core::f64::consts::PI;
+        let (point, period) = (Period::new(f64::tau()), Period::new(Interval::tau()));
+        let from = Interval::from_bounds(0.9, 1.1);
+        for (run, narrow) in [(1.0, true), (pi - 0.05, false), (pi + 0.05, false)] {
+            let boxed = period.beside(from + Interval::from_f64(run), from);
+            for start in [0.9, 1.0, 1.1] {
+                let own = point.beside(start + run, start);
+                assert!(
+                    boxed.lo() <= own && own <= boxed.hi(),
+                    "{run} from {start}: {own} is in {boxed:?}"
+                );
+            }
+            assert_eq!(boxed.hi() - boxed.lo() < 0.21, narrow, "{run}: {boxed:?}");
+        }
+    }
+
+    /// **At a point `beside` is `near` bit for bit**, on exact half turns and
+    /// a few ulps to either side of them, whole turns off as well. Red where
+    /// `near`'s own answer is named again.
+    #[test]
+    fn beside_at_a_point_is_near_on_half_turns_too() {
+        let pi = core::f64::consts::PI;
+        let point = Period::new(f64::tau());
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a1f);
+        for _ in 0..20_000 {
+            let from = rng.range(-7.0, 7.0);
+            let way = if rng.below(2) == 0 { pi } else { -pi };
+            let turns = [0.0, 1.0, 2.0][rng.below(3)] * f64::tau();
+            let ulps = [-3, -2, -1, 0, 1, 2, 3][rng.below(7)];
+            let mark = from + way + turns;
+            let t = f64::from_bits(mark.to_bits().wrapping_add_signed(ulps));
+            assert_eq!(
+                point.beside(t, from).to_bits(),
+                point.near(t, from).to_bits(),
+                "{t} about {from}"
+            );
+        }
+    }
+
     /// **A `t` that has no copy reads NaN**, rather than answering.
     #[test]
     fn near_reads_nan_where_there_is_no_copy() {
@@ -1629,6 +2244,89 @@ mod period_rows {
             }) => {}
             other => panic!("the walk stops on the mark at 40.5 periods: {other:?}"),
         }
+    }
+
+    /// **A mark proved and a mark left open stop the walk alike**, astride
+    /// the same two branches, so [`Period::near`]'s copy is the same with a
+    /// proof and without. Gaps in periods: on a mark near zero and far out,
+    /// on either side, on the seam, just astride one, and wide enough to
+    /// reach two or more. Red where the two arms of the walk's stop part.
+    #[test]
+    fn a_mark_proved_and_a_mark_left_open_stop_the_walk_alike() {
+        use crate::test_support::RawEnds;
+        let sign =
+            |past: f64| crate::k_stats::decide_reported(PeriodAsked::T, Margin::of(past), band());
+        let [below, on, above] = [-1.0, 0.0, 1.0].map(|past| sign(past).expect("a point's side"));
+        let period = Period::new(Interval::from_f64(1.0));
+        for ((lo, hi), astride) in [
+            ((0.5, 0.5), [0, 1]),
+            ((-0.5, -0.5), [-1, 0]),
+            ((2.5, 2.5), [2, 3]),
+            ((-6.5, -6.5), [-7, -6]),
+            ((40.5, 40.5), [40, 41]),
+            ((0.5 - 1e-12, 0.5 + 1e-12), [0, 1]),
+            ((-0.6, 0.6), [0, 1]),
+            ((0.4, 1.6), [0, 1]),
+            ((0.6, 2.6), [1, 2]),
+            ((-3.6, -1.4), [-2, -1]),
+        ] {
+            let gap = Interval::from_bounds(lo, hi);
+            for proved in [false, true] {
+                let stop = period.walk(gap, |past: Interval| {
+                    if past.lo() > 0.0 {
+                        Ok(above)
+                    } else if past.hi() < 0.0 {
+                        Ok(below)
+                    } else if proved {
+                        Ok(on)
+                    } else {
+                        Err(())
+                    }
+                });
+                let stop = stop.map_err(|stop| stop.astride);
+                assert_eq!(stop, Err(Some(astride)), "[{lo}, {hi}], proved: {proved}");
+            }
+        }
+    }
+
+    /// **Naming a copy asks for no proof**
+    /// ([`Asks::Pick`](crate::sym::Asks::Pick)): `x − τ/2` is on the mark
+    /// about `x` as an expression, which an ordinary walk has proved, and
+    /// `near` names the upper copy with nothing proved. Red with the marks
+    /// asked as decisions are.
+    #[test]
+    fn naming_a_copy_asks_for_no_proof() {
+        use crate::{ParamSymbol, Sym, SymBudget};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let at_the_mark = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("named_copy_x"));
+            let x = Sym::param(symbol, Interval::from_f64(0.7));
+            let period = Period::new(Sym::tau());
+            (period, x - Sym::from_f64(0.5) * period.length(), x)
+        };
+        let (stop, counts) = crate::sym::with_session(budget, || {
+            let (period, t, x) = at_the_mark();
+            period.decide(PeriodAsked::T, x - t, Margin::of, Band::least())
+        });
+        assert!(
+            matches!(
+                stop,
+                Err(WalkStop {
+                    miss: BranchMiss::OnMark(_),
+                    ..
+                })
+            ),
+            "{stop:?}"
+        );
+        assert_eq!(counts.symbolic, 1, "the gap is on the mark by identity");
+        let (turns, counts) = crate::sym::with_session(budget, || {
+            let (period, t, x) = at_the_mark();
+            period.near_turns(t, x)
+        });
+        assert_eq!((turns, counts.symbolic), (Some(1), 0));
     }
 
     /// The step-by-step walk the gallop stands for: each mark from zero
@@ -2001,7 +2699,7 @@ mod turn_rows {
             assert_eq!(undecided.over_at_sup(), over, "{h:e}");
             assert_eq!(undecided.not_over_at_sup(), !over, "{h:e}");
             let diag = diag.erased();
-            assert_eq!(diag.predicate, Some(TurnAsked::Straddle.erased()), "{h:e}");
+            assert_eq!(diag.predicate, TurnAsked::Straddle.erased(), "{h:e}");
             // The headroom the rule read: `τ − (τ − h)`, rounded.
             let read = f64::tau() - (f64::tau() - h);
             let (lo, hi) = if over {
@@ -2124,6 +2822,26 @@ mod turn_rows {
         assert_eq!(odd.sup().get(), 2.0, "the sup is lifted to the inf");
         let whole = one_turn().turn(ROWS, past(0.25 * EPS), odd, band());
         assert!(matches!(whole, Ok(Turn::Whole(_))), "{whole:?}");
+    }
+
+    /// **A floor below zero bounds nothing**: a headroom past the band at
+    /// its magnitude is undecided, on either side of a turn, as at a floor
+    /// of zero, and the sup alone says which side it lies on.
+    #[test]
+    fn a_floor_below_zero_decides_no_side_of_a_turn() {
+        for (h, side) in [
+            (20.0 * EPS, crate::Sign::Positive),
+            (-20.0 * EPS, crate::Sign::Negative),
+        ] {
+            for floor in [0.0, -20.0] {
+                let rate = Bounded::new(InfSpeed::new(floor), SupSpeed::new(20.0));
+                let got = one_turn().turn(ROWS, past(h), rate, band());
+                assert!(
+                    matches!(&got, Err(undecided) if undecided.sup == Some(side)),
+                    "short by {h:e} at a floor of {floor}: {got:?}"
+                );
+            }
+        }
     }
 
     /// `Turn::within` is the turn a certificate keeps, and `Over` keeps none.

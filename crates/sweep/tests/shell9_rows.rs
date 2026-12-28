@@ -35,6 +35,7 @@ fn shelled(label: &str, body: &Body<f64>, t: f64, open: &[topo::FaceKey]) {
         t,
         open,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| {
         panic!(
@@ -57,8 +58,13 @@ fn shell9_rows_verbs_shell_corpus() {
     let u = tube(0.6, 1.0, 2.0);
     shelled("tube sealed", &u, 0.1, &[]);
     shelled("tube opened top", &u, 0.1, &top(&u, 2.0));
-    let hollow = topo::shell(&finished("the operand", v.clone(), tol()), 0.2, tol())
-        .expect("hollows")
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", v.clone(), tol()),
+        0.2,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("hollows")
+    .body;
     shelled("hollow vessel shelled again", &hollow, 0.05, &[]);
 }

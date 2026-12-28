@@ -40,3 +40,5 @@ build an uncut-shell instance to pin it.
 Moved from `work/issues/` to `work/flush/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from FLUSH to HONEJOIN on 2026-11-20, by `git mv`, when FLUSH merged into HONEJOIN: FLUSH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+- 2026-12-25 — A planar face of lines and circle arcs could offer a point beside each edge of its outer loop in turn, found by evaluation as the side reader's aim is (`side_reader::loop_aim`), with no search. Built and not tested, at `732c9e3b2e` on `boxfinish/a-square-hole-that-slides-certifies-once-cut`. It moves which point decides at `f64`, so it is a unit of its own, for when this row or the search's price asks for it. (BOXFINISH)

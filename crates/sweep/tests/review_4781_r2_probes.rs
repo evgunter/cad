@@ -133,17 +133,10 @@ impl Shape {
         let profile = Profile::new(sketch_at(z0), vec![lp])
             .validate(tol())
             .unwrap();
-        extrude(
-            &profile,
-            Extrusion::Distance {
-                depth: h,
-                side: ExtrudeSide::Along,
-            },
-            tol(),
-        )
-        .unwrap()
-        .body
-        .into_body()
+        extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+            .unwrap()
+            .body
+            .into_body()
     }
 }
 
@@ -669,7 +662,7 @@ fn r2_every_same_side_touch_pose_answers_as_a_touch() {
     // limb 2's kernel limit on that edge.
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the review 4781 touch rows",
         &[
             "cc unequal ×1.5e2, A ∪ B",

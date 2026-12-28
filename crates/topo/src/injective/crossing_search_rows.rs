@@ -6,9 +6,7 @@
 //! `sweep`'s `a_notched_plate_over_a_family_ends_at_its_pairs`.
 
 use super::*;
-use crate::clearance::{
-    Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, Side, Which, embedded,
-};
+use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Side, Which, embedded};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{ParamSymbol, Sym, SymBudget, Tol};
 use std::cell::Cell;
@@ -451,8 +449,8 @@ fn readings(of: &crate::Geometric<'_, Boxed>) -> Vec<usize> {
 }
 
 /// **A plate the crossing proof is asked of over a family ends**, at its
-/// verdict: the tip over `t ∈ [0.3, 0.31]` over the base, embedded; and
-/// `t ∈ [0.8, 0.81]` toward the right edge, refused at its pairs. The
+/// verdict: the tip over `t ∈ [0.3, 0.31]` over the base, and
+/// `t ∈ [0.8, 0.81]` toward the right edge, embedded as its members are. The
 /// notch walls' planes are held a hundredth wide, so the proof is asked
 /// where no halving of a path narrows the value to the band; over any
 /// pair of faces it decides no more than 120 readings, nine of them its
@@ -473,17 +471,19 @@ fn a_notched_plate_over_a_family_ends_at_its_verdict() {
         bounded(plate);
     });
     notched(Tip::Right, (0.8, 0.81), |plate| {
-        let got = embedding(plate, 256);
-        assert!(
-            matches!(
-                got,
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Pairs { .. },
-                    ..
-                })
-            ),
-            "toward the edge: refused at its pairs, {got:?}"
-        );
+        assert_eq!(embedding(plate, 256), Embedding::Embedded, "to the right");
         bounded(plate);
     });
+    // The members the two verdicts speak for, each a plate of its own.
+    for (tip, lo, hi) in [(Tip::Down, 0.3, 0.31), (Tip::Right, 0.8, 0.81)] {
+        for t in [lo, f64::midpoint(lo, hi), hi] {
+            notched(tip, (t, t), |plate| {
+                assert_eq!(
+                    embedding(plate, 65_536),
+                    Embedding::Embedded,
+                    "{tip:?} at {t}"
+                );
+            });
+        }
+    }
 }

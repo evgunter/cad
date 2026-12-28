@@ -142,6 +142,123 @@ fn a_crossing_union_emits_no_vertex_fusion() {
     );
 }
 
+/// **A glued face's corners stay in the result, a row each and no
+/// touch**: a tool of two solids set on a slab, a brick whose bottom is
+/// glued to the slab's top and a cube balanced on one corner on it. The
+/// glue puts the brick's four corners on the top, and each is a row that
+/// quotes its own offset, so one there by its values alone has a finding.
+/// They bound what is left of the top, and are no touch. The balanced
+/// corner is one: the one record, citing its own row. Red where the glue's
+/// row is gone, or a glued corner's.
+#[test]
+fn a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest() {
+    let slab = box_of((0.0, 4.0), (0.0, 4.0), (0.0, 1.0), "the slab");
+    let brick = box_of((0.5, 1.5), (0.5, 1.5), (1.0, 2.0), "the brick");
+    let tip = [3.0, 3.0, 1.0];
+    let tilted = common::mapped_cube(
+        |u, v, w| {
+            geom_core::Point3::new(
+                tip[0] + 0.9 * u - 0.2 * v - 0.3 * w,
+                tip[1] + 0.1 * u + 0.8 * v - 0.4 * w,
+                tip[2] + 0.3 * u + 0.45 * v + 0.85 * w,
+            )
+        },
+        tol(),
+    );
+    let tilted = finished("the balanced cube", tilted, tol());
+    let tool = finished("the tool", united(&brick, &tilted).body.into_body(), tol());
+    for (a, b, at) in [(&slab, &tool, Operand::B), (&tool, &slab, Operand::A)] {
+        let r = united(a, b);
+        for (x, y) in [(0.5, 0.5), (1.5, 0.5), (1.5, 1.5), (0.5, 1.5)] {
+            vertex_at(&r.body, [x, y, 1.0]);
+        }
+        assert_eq!(r.contacts().len(), 1, "one rest: {:?}", r.contacts());
+        let rows = cited_rows(&r);
+        let [row] = rows[0][..] else {
+            panic!("the rest cites one decision: {:?}", rows[0]);
+        };
+        let corner = |p| RowCell::Input {
+            input: at,
+            cell: Cell::Vertex(vertex_at(&tool, p)),
+        };
+        assert!(
+            row.cells.contains(&corner(tip)),
+            "the balanced corner: {row:?}"
+        );
+        let rested = fusions(&r);
+        assert_eq!(rested.len(), 5, "a row per corner on the top: {rested:?}");
+        for (x, y) in [(0.5, 0.5), (1.5, 0.5), (1.5, 1.5), (0.5, 1.5)] {
+            let glued = corner([x, y, 1.0]);
+            let of = |c: &&&Coincidence| c.cells.contains(&glued);
+            assert_eq!(rested.iter().filter(of).count(), 1, "{glued:?}");
+        }
+        let glued = r
+            .coincidences
+            .iter()
+            .filter(|c| c.relation == Relation::SameOpposite)
+            .count();
+        assert_eq!(glued, 1, "the glue's row: {:?}", r.coincidences);
+    }
+}
+
+/// `r`'s `VertexFusion` rows.
+fn fusions(r: &BooleanBody<f64>) -> Vec<&Coincidence> {
+    r.coincidences
+        .iter()
+        .filter(|c| c.site == DecisionSite::VertexFusion)
+        .collect()
+}
+
+/// `drum` less `tool`, which must build a body.
+fn drum_less(tool: &AtRestBody<f64>) -> BooleanBody<f64> {
+    let drum = topo::test_support::seamless_drum::<f64>(1.0, 1.0, tol());
+    let drum = finished("drum", drum, tol());
+    built(
+        "the drum less the tool",
+        topo::boolean_op_with(
+            topo::BooleanOp::Subtract,
+            &drum,
+            tool,
+            topo::SweepStrategy::Realized,
+            tol(),
+        ),
+    )
+}
+
+/// **A crossing of a curved edge is no vertex identity either**: the piece
+/// past it is read against the same face again, for the edge's other
+/// crossing, and starts at the vertex the crossing minted. A brick side at
+/// `x = 0.6` crosses each rim of the unit drum twice, at `y = ±0.8`. Red
+/// where the piece's end is decided against the face that minted it: one row
+/// for each crossing.
+#[test]
+fn a_curved_edges_crossing_emits_no_vertex_fusion() {
+    let side = box_of(
+        (0.6, 2.0),
+        (-2.0, 2.0),
+        (-1.0, 2.0),
+        "a side across the rims",
+    );
+    let r = drum_less(&side);
+    assert!(fusions(&r).is_empty(), "{:?}", r.coincidences);
+    for (y, z) in [(-0.8, 0.0), (0.8, 0.0), (-0.8, 1.0), (0.8, 1.0)] {
+        vertex_at(&r.body, [0.6, y, z]);
+    }
+}
+
+/// [`a_curved_edges_crossing_emits_no_vertex_fusion`], of a curved face: a
+/// brick inside the drum's height sends four straight edges through its
+/// wall.
+#[test]
+fn a_curved_faces_crossing_emits_no_vertex_fusion() {
+    let slot = box_of((0.0, 2.0), (-0.6, 0.6), (0.25, 0.75), "a slot in the wall");
+    let r = drum_less(&slot);
+    assert!(fusions(&r).is_empty(), "{:?}", r.coincidences);
+    for (y, z) in [(-0.6, 0.25), (0.6, 0.25), (-0.6, 0.75), (0.6, 0.75)] {
+        vertex_at(&r.body, [0.8, y, z]);
+    }
+}
+
 /// **A record carried in cites the operand's record**: the kiss's vertex
 /// pair, carried into a union with a far box, comes out citing record 0
 /// of operand A's list, and no decision of the second union's. Red if a

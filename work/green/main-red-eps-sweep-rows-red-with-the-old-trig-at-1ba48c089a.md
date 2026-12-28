@@ -22,7 +22,7 @@ listed at the end, not here.
 |---|---|---|---|
 | `review_4781_r1_probes::review_4781_touch_pairs_every_op` | 1e-12 | a different refusal: the pin wants `DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), … KernelLimit { operand: Cylinder, bound: 1.333925562600302e-12 … extent: 670.8203932499385`; it stops on an unwrap of `Op { source: DescriptionUncertified { edge: Keyed(EdgeKey(5v1)), error: AnalyticRung3(KernelLimit …` (`review_4781_r1_probes.rs:33`). The class is `work/shell/main-red-two-review-4781-rows-refuse-at-limb-2s-kernel-limit-since-5728.md`; the pin's text no longer matches | yes |
 | `review_4781_r2_probes::r2_every_same_side_touch_pose_answers_as_a_touch` | 1e-12 | the same as r1 | yes |
-| `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded` | 1e-12 | red: `the frustum splits: Reduce(SectionGermsEscalated { vertex: VertexKey(1v1), reading: Line, … margin 1.0441193944279751e-12 …` | yes |
+| `self_intersection_proves_injectivity::a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded` | 1e-12 | red: `the frustum splits: Reduce(SectionGermsEscalated { vertex: VertexKey(1v1), reading: Line, … margin 1.0441193944279751e-12 …` | yes |
 | the same | 1e-6 | red: `the frustum splits: Reduce(CrossingEscalated { edge: EdgeKey(3v1), fault: Pose(InBand { rung: BellyGraze, … margin 1.414213562339976e-6 …` | yes |
 | `self_intersection_proves_injectivity::a_folded_oblique_cut_reads_violated_off_its_corners` | 1e-12 | a pin that now passes (`["…the Interval body reads the f64 body's verdict class", "left: \"Violated\"", "right: \"Budget\""]`); see `work/germ/main-red-the-folded-oblique-cut-spends-its-f64-budget-at-1e-12-since-the-posed-belly.md` | yes |
 | `self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal` | 1e-12 | a pin that now passes (`["a refusal is met, and the walk ends after the violation", "refused: 0"]`); see `work/embedwalk/a-metric-bound-meets-no-refusal-on-its-body-at-1e-12.md` | yes |
@@ -36,7 +36,8 @@ that ε:
 
 - `verbs_germarms2::the_fenced_poses_keep_their_own_outcomes`, 1e-12, past 20 min;
 - `verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly`, 1e-12, past 24 min;
-- `self_intersection_proves_injectivity::a_cone_cut_a_thousandth_past_a_graze_is_embedded…`, 1e-6, past 50 min.
+- `self_intersection_proves_injectivity::a_cone_cut_a_thousandth_past_a_graze_is_embedded…`, 1e-6, past 50 min in debug;
+  it finishes at opt-level 1 (2026-12-26, below).
 
 At 1e-6 the sweep also left out `cylinder_sphere_frame`, `germ_plane_torus_frame`,
 `verbs_germarms2` and `verbs_cylcyl_r1_review_probes`, and at 1e-12
@@ -51,3 +52,14 @@ At 1e-6 the sweep also left out `cylinder_sphere_frame`, `germ_plane_torus_frame
 - `self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`, 1e-6 (`ArcDiameterClearance`): `work/embedwalk/the-narrow-sector-rods-profile-does-not-validate-at-1e-6.md`. This one was not run against the old trig: it fails in the `profile` crate's loop validation, and `profile` depends on `geom-core` alone.
 - The others R2 named (`a_rod_glued_in_its_bore`, `a_seam_near_a_node`, `parallel_cylinder_join`, the section-end torus row) are held where R2 reported.
 
+## 2026-12-26: the cone cut a thousandth past a graze, at 1e-6
+
+`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose` is red
+at 1e-6 on main `bbff9690f1`, and takes more than ten minutes: 821 s at
+opt-level 1, and 859 s on PR 11711 beside other rows, red alike. Each of
+its ten poses reads
+`Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v3), b: FaceKey(4v5) })`
+where the row wants `Embedded`
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs:8900`), so
+the time is ten pair budgets spent in full. At the default ε it passes
+in under 1 s. (ONEROUND)

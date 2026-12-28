@@ -2,8 +2,9 @@
 id: a-decided-zero-loop-winding-refuses-without-its-margin
 kind: issue
 title: loop_holds_outer refuses a decided zero winding as an invariant with no margin, and two spellings of the winding's pass set
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -32,3 +33,14 @@ the sibling class of that row's fix.
   `merge_faces`'s `LOOP_WINDING.passes` (`SizedDecision`) names the same
   set. One constant beside `WINDING_PREDICATE` in `crate::loop_winding`
   would keep them from drifting.
+
+## Closed
+
+- `loop_holds_outer` answers a turn that is not read with the reader's own
+  refusal (`JoinError::LoopTurn`), which carries its distance; the
+  invariant is left for a loop with nothing to wind.
+- Check 6 refuses a loop whose turn it does not read
+  (`ValidationError::LoopTurnUndecided`), with the same distance. A slit is
+  the at-rest gate's.
+- The pass set is spelled once, in `crates/topo/src/loop_winding/turn.rs`,
+  and no reader names one of its own.

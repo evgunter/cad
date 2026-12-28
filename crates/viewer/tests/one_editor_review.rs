@@ -86,17 +86,19 @@ mod driven {
     /// Open `kind` by the door a person opens it by.
     fn open(d: &mut Driver, kind: ToolKind) {
         let menu = match kind {
-            ToolKind::ProfileOnFace | ToolKind::Loft => "Add",
+            ToolKind::ProfileOnFace | ToolKind::Loft | ToolKind::Sweep => "Add",
             ToolKind::Boolean
             | ToolKind::Split
             | ToolKind::Pattern
             | ToolKind::Part
             | ToolKind::Mirror => "Combine",
-            ToolKind::Blend | ToolKind::Shell => "Reshape",
+            ToolKind::Blend | ToolKind::Shell | ToolKind::Draft => "Reshape",
             ToolKind::Place => "Assemble",
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.
             ToolKind::Repick => READS,
+            // Opened on a selected profile, and not on this block.
+            ToolKind::RevolveAxis => unreachable!("{kind:?} has no door here"),
         };
         // The fold stays as it was left.
         if !d.shows(&kind.button()) {
@@ -236,6 +238,7 @@ mod driven {
             ToolKind::Mirror,
             ToolKind::Assertion,
             ToolKind::Shell,
+            ToolKind::Draft,
             ToolKind::ProfileOnFace,
         ] {
             let held = &format!("{}: ", kind.name());
@@ -258,6 +261,8 @@ mod driven {
                 !keeps,
                 "{kind:?} says after: {went}"
             );
+            // Not opened on the face, which the click would then let go of.
+            click(&mut d, "Extrude 1");
             open(&mut d, kind);
             if !keeps {
                 click_at(&mut d, at);
@@ -301,6 +306,9 @@ mod driven {
         let mut taken = Vec::new();
         let mut d = a_block("one-editor-review-tap");
         for kind in ToolKind::ALL {
+            if kind == ToolKind::RevolveAxis {
+                continue;
+            }
             for down in [-7.0_f32, 7.0] {
                 open(&mut d, kind);
                 let at = d.find(way_out(kind), 0).expect("a way out") + egui::vec2(0.0, down);

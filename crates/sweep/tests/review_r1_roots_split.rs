@@ -20,10 +20,10 @@ fn donut() -> AtRestBody<f64> {
 fn kind(r: &Result<topo::BooleanResult<f64>, BooleanError>) -> String {
     match r {
         Ok(_) => "built".into(),
-        Err(BooleanError::Escalated { decision, diag }) => {
-            format!("Escalated {decision:?} {:?}", diag.predicate)
-        }
         Err(e) => {
+            if let Some((decision, diag)) = e.escalated() {
+                return format!("Escalated {decision:?} {:?}", diag.predicate);
+            }
             let s = format!("{e:?}");
             s.chars().take(110).collect()
         }
@@ -97,10 +97,7 @@ fn cyl_spun(spin: f64, about_x: bool) -> topo::Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 4.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(4.0, sweep::ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -182,7 +179,7 @@ fn review_r1_a_seam_touch_is_not_the_users_lever() {
         tol,
     );
     assert!(
-        !matches!(seamed, Err(BooleanError::Escalated { .. })),
+        !matches!(seamed, Err(BooleanError::Escalated(..))),
         "the seam's touch offers the user a lever: {}",
         kind(&seamed)
     );
@@ -202,8 +199,7 @@ pub(crate) fn review3_locate(
         operand,
         face,
         edge,
-        decision,
-        diag,
+        asked,
     } = err
     else {
         println!("{label}: not located: {err:?}");
@@ -218,8 +214,9 @@ pub(crate) fn review3_locate(
     let s = y.face_surface(*face).expect("its surface");
     let short = |s: String| s.chars().take(90).collect::<String>();
     println!(
-        "{label}: {operand:?} {decision:?} {:?}\n  edge {edge:?}: {}\n  face {face:?}: {}",
-        diag.predicate,
+        "{label}: {operand:?} {:?} {:?}\n  edge {edge:?}: {}\n  face {face:?}: {}",
+        asked.decision(),
+        asked.predicate,
         short(format!("{c:?}")),
         short(format!("{s:?}"))
     );

@@ -95,10 +95,10 @@
 //!   it (over `1.0e-3..1.0e3`, so 0, −0, inf and subnormals are argued
 //!   rather than sampled). The one gap is NaN, whose payload
 //!   propagation is not specified bitwise: the rungs take unit
-//!   directions ([`UnitVec3`], squared at their construction), whose
+//!   directions ([`UnitVec3`]), whose
 //!   components are not NaN where the direction was built from a finite
 //!   vector, and a reach that is not a finite length fails rung 0
-//!   ([`SectorFault::NonFiniteChord`]); a direction squared from a NaN
+//!   ([`SectorFault::NonFiniteChord`]); a direction along a NaN
 //!   vector is not ruled out here.
 //! - **`geom_core::Interval`: NOT proven.** It is also a [`Decide`]
 //!   scalar, and its `Add`/`Mul` delegate to the enclosure backend,
@@ -322,7 +322,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
-    ) -> Result<Decided, Indeterminate> {
+    ) -> Result<Decided, N::Escalation> {
         crate::decide_at_lever_off(names, self.bounds, self.gap, margin, band)
     }
 
@@ -337,7 +337,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Decided, Indeterminate> {
+    ) -> Result<Decided, N::Escalation> {
         self.decide(names, |arm| Margin::levered(x, arm), band)
     }
 
@@ -352,7 +352,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         self.decide_levered_reading(names, x, band).map(|d| d.sign)
     }
 
@@ -368,7 +368,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         (bend, u): (Vec3<T>, Vec3<T>),
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         self.decide(names, |l| crate::parting(bend, u, l), band)
             .map(|d| d.sign)
     }
@@ -507,7 +507,7 @@ pub fn sector_shape<T: Decide>(
         // Definite reflex, θ ∈ (π, 2π): symmetric in the two bounds at
         // the scalars the module docs name. The collapse â + b̂ → 0
         // happens only at θ → π, which lands in the Zero band below.
-        Ok(Sign::Negative) => Some(UnitVec3::squared(-(a + b))),
+        Ok(Sign::Negative) => Some(UnitVec3::along(-(a + b))),
         Ok(Sign::Zero) | Err(_) => {
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
@@ -522,13 +522,15 @@ pub fn sector_shape<T: Decide>(
             // two distinct edges only θ ≈ π (a negative `cos θ`) is a
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
-                return Err(refused(rung)(
-                    gate_rejection(SectorRead::Straight, straight, band, SizedPass::Negative)
-                        .erased(),
-                ));
+                return Err(refused(rung)(gate_rejection(
+                    SectorRead::Straight,
+                    straight,
+                    band,
+                    SizedPass::Negative,
+                )));
             }
             // 90° into the interior, valid throughout the band.
-            Some(UnitVec3::squared(n.cross(b)))
+            Some(UnitVec3::along(n.cross(b)))
         }
     };
     Ok(SectorShape {
@@ -561,9 +563,12 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     if decided.sign == Sign::Positive {
         Ok(())
     } else {
-        Err(refused(SectorRung::Arm)(
-            gate_rejection(SectorRead::Arm, decided, band, SizedPass::Positive).erased(),
-        ))
+        Err(refused(SectorRung::Arm)(gate_rejection(
+            SectorRead::Arm,
+            decided,
+            band,
+            SizedPass::Positive,
+        )))
     }
 }
 
@@ -594,8 +599,13 @@ pub fn edge_wedge_shape<T: Decide>(
 /// A rung's escalation, as the fault naming that rung. The escalation
 /// is the funnel's (an in-band margin, a straddle, or a definite verdict
 /// the rung's gate does not admit), so it is on the frame's log already.
-fn refused(rung: SectorRung) -> impl FnOnce(Indeterminate) -> SectorFault {
-    move |diag| SectorFault::Rung { rung, diag }
+fn refused<D: geom_core::Decision>(
+    rung: SectorRung,
+) -> impl FnOnce(geom_core::Escalation<D>) -> SectorFault {
+    move |raised| SectorFault::Rung {
+        rung,
+        diag: raised.erased(),
+    }
 }
 
 /// What the caller's structure says about a corner's two bounds, which
@@ -770,7 +780,7 @@ mod tests {
         fault: Option<SectorFault>,
     ) -> Option<(
         SectorRung,
-        Option<geom_core::Predicate>,
+        geom_core::Predicate,
         ErrorTextReading,
         Option<Sign>,
     )> {
@@ -907,7 +917,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Straight.erased()));
+        assert_eq!(e.predicate, SectorRead::Straight.erased());
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -940,7 +950,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SectorRead::Arm.erased()),
+                    SectorRead::Arm.erased(),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1015,12 +1025,12 @@ mod tests {
             above: geom_core::test_support::fixture_lever(10.0),
         });
         let dirs = (
-            UnitVec3::squared(Vec3::new(
+            UnitVec3::along(Vec3::new(
                 (core::f64::consts::PI - t).cos(),
                 (core::f64::consts::PI - t).sin(),
                 0.0,
             )),
-            UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+            UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
         );
         let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let shape = sector_shape(dirs, arm, n, false, band).unwrap();
@@ -1031,8 +1041,8 @@ mod tests {
         assert_eq!(
             arm.decide_levered((SectorRead::Reflex, SectorRead::ReflexStraddle), t, band)
                 .expect_err("Zero at 1, Positive at 10")
-                .predicate,
-            Some(SectorRead::ReflexStraddle.erased())
+                .decision(),
+            SectorRead::ReflexStraddle
         );
     }
 
@@ -1182,11 +1192,7 @@ mod tests {
         .placed_at(o);
         for sine in [5e-10, -5e-10] {
             let got = CornerArm::of(side, side).decide_levered(names, sine, band);
-            assert_eq!(
-                got.unwrap_err().predicate,
-                Some(StandIn::Another.erased()),
-                "{sine:e}"
-            );
+            assert_eq!(got.unwrap_err().decision(), StandIn::Another, "{sine:e}");
         }
     }
 
@@ -1333,7 +1339,7 @@ mod tests {
             let end = carrier.eval(2.0 * half);
             assert!((end - w).norm() < 1e-12, "the arc ends at W: {end:?}");
             let reach = EdgeReach::of_chord(v, w);
-            (UnitVec3::squared(axis.cross(v - c)), reach, carrier, half)
+            (UnitVec3::along(axis.cross(v - c)), reach, carrier, half)
         };
         let ((a, ra, ca, ha), (b, rb, _, _)) = (arc(1.0), arc(-1.0));
         let cb_centre = Point3::new(chord / 2.0, -(h - r), 0.0);
@@ -1397,7 +1403,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some(SectorRead::Arm.erased()));
+        assert_eq!(e.predicate, SectorRead::Arm.erased());
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1428,7 +1434,7 @@ mod tests {
             let Err(SectorFault::Rung { diag, .. }) = got else {
                 panic!("{rung}: a gate refusal, not {got:?}");
             };
-            assert_eq!(diag.predicate, Some(rung), "{rung}: named by its rung");
+            assert_eq!(diag.predicate, rung, "{rung}: named by its rung");
             let logged: Vec<Indeterminate> =
                 recorded.escalations.iter().map(|e| e.source).collect();
             assert_eq!(

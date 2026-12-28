@@ -76,11 +76,11 @@ fn split_row(row: &str) -> String {
 }
 
 fn escalated_on<T: std::fmt::Debug>(got: &Result<T, SectionError>, row: &str) -> bool {
-    matches!(got, Err(SectionError::Escalated(d)) if d.predicate == Some(row))
+    matches!(got, Err(SectionError::Escalated(d)) if d.predicate.name() == row)
 }
 
 fn witness_escalated_on(got: &Result<TangentLocus<f64>, TangentLocusError>, row: &str) -> bool {
-    matches!(got, Err(TangentLocusError::Escalated(d)) if d.predicate == Some(row))
+    matches!(got, Err(TangentLocusError::Escalated(d)) if d.predicate.name() == row)
 }
 
 /// The unit vector `cos θ·from + sin θ·toward` (both unit, ⊥).
@@ -333,10 +333,10 @@ fn the_witness_reads_the_internal_gap_and_the_tilt_as_one_sum() {
 /// cylinder turned toward `y` by the tilt that reads `tilt` over a unit
 /// extent, its axis passing `off` from the apex along `y`.
 fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, SectionError> {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        half_angle: geom::HalfAngle::fixture((R / 0.9).atan()),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
+        geom::ConeSlope::fixture(R / 0.9),
+    ));
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(
             Point3::new(0.0, off, 0.0),
@@ -594,10 +594,10 @@ fn plane_torus_reads_the_cap_where_the_plane_crosses_the_axis() {
 fn plane_cone_decides_the_apex_gap_and_the_discriminant_as_one_sum() {
     let z = zero();
     let alpha: f64 = 0.5;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let at = |gap: f64, lean: f64| {
         let beta = core::f64::consts::FRAC_PI_2 - alpha + lean;
         let normal = turned(Vec3::unit_z(), Vec3::unit_x(), beta);

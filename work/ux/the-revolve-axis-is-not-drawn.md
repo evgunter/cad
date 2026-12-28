@@ -2,12 +2,14 @@
 id: the-revolve-axis-is-not-drawn
 kind: issue
 title: a revolve's axis is only numbers in Properties - not drawn, not pickable, and not re-pointable at a datum once made
-status: dispatched
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: H
 branch: ux/axis-pick
 refs: [a-profile-cannot-be-re-seated-on-a-datum]
+closed: 2026-12-24
+pr: 10292
 ---
 
 ## Finding
@@ -175,3 +177,7 @@ That click is this row's `Along { piece }`.
 
 The kernel half no longer waits for the whole SELFREF chain: U7 is
 worked first (its row says why). The viewer's pick follows it.
+
+## Closed (2026-12-24)
+
+PR 10323 (the document) and PR 10292 (the window). A revolve turns about a line of its profile, which it follows. Revolve asks for the line: a click on a straight side or on the x or y axis of the profile makes it, and a line that will not do says why on its hover. A revolve that is there has its axis as a row, with Re-pick… and Flip. A datum is taken by seating the profile on it, whose axes are then the datum's.

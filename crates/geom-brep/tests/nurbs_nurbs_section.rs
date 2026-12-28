@@ -95,11 +95,11 @@ fn two_bilinear_patches_cross_at_their_closed_form() {
         .expect("the branch through the crease's middle")
         .clone();
     assert!(
-        matches!(at.certificate.tube, SsiTube::TwoChart { .. }),
+        matches!(at.certificate().tube, SsiTube::TwoChart { .. }),
         "limb 3 is the two-chart tube: {:?}",
-        at.certificate.tube
+        at.certificate().tube
     );
-    let off = off_crease(&at.carrier, at.params);
+    let off = off_crease(at.carrier(), at.params());
     assert!(
         off <= 2.0 * eps(),
         "the carrier is {off:e} m off the closed form"
@@ -129,7 +129,8 @@ fn two_bilinear_patches_cross_at_their_closed_form() {
     let whole = section.all().expect("every branch");
     assert_eq!(whole.branches.len(), 1, "one crease");
     assert_eq!(
-        whole.branches[0].params, at.params,
+        whole.branches[0].params(),
+        at.params(),
         "`all` keeps the branch `branch_at` certified"
     );
     assert!(
@@ -157,15 +158,15 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
     let mut section = Section::of(&s1, &s2, domain(), band()).expect("the section");
     let at = section.branch_at(crease(0.5)).expect("the branch").clone();
     let rest = geom_brep::nurbs_pair_limbs(
-        &at.carrier,
-        at.params,
+        at.carrier(),
+        at.params(),
         &s1,
         &s2,
         geom_core::test_support::fixture_lever(domain().extent),
         band(),
     )
     .unwrap_or_else(|e| panic!("the branch certifies at rest: {e:?}"));
-    let cert = &at.certificate;
+    let cert = &at.certificate();
     assert_eq!(
         (
             cert.on_locus_max.to_bits(),
@@ -190,8 +191,8 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
     ] {
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                &at.carrier,
-                at.params,
+                at.carrier(),
+                at.params(),
                 &geom::Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
             )
@@ -201,7 +202,7 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
             fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
             _ => panic!("{name}: the mint's row is an admitted fit"),
         };
-        let (t0, t1) = at.params;
+        let (t0, t1) = at.params();
         let apart = (0..=64)
             .map(|i| {
                 let t = t0 + (t1 - t0) * f64::from(i) / 64.0;
@@ -275,8 +276,8 @@ fn all_finds_both_branches_of_a_trough_cut_twice() {
         let off = (0..=200)
             .map(|i| {
                 let p = b
-                    .carrier
-                    .eval(b.params.0 + (b.params.1 - b.params.0) * f64::from(i) / 200.0);
+                    .carrier()
+                    .eval(b.params().0 + (b.params().1 - b.params().0) * f64::from(i) / 200.0);
                 let [lo, hi] = branches_at(p.y);
                 p.distance(lo).min(p.distance(hi))
             })
@@ -289,7 +290,7 @@ fn all_finds_both_branches_of_a_trough_cut_twice() {
     let sides: Vec<f64> = whole
         .branches
         .iter()
-        .map(|b| b.carrier.eval(b.params.0).x)
+        .map(|b| b.carrier().eval(b.params().0).x)
         .collect();
     assert!(
         (sides[0] - 0.5) * (sides[1] - 0.5) < 0.0,
@@ -318,7 +319,7 @@ fn branch_at_answers_the_branch_its_seed_settles_on() {
         let b = section
             .branch_at(seed)
             .expect("the branch through the seed");
-        let p = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
+        let p = b.carrier().eval(0.5 * (b.params().0 + b.params().1));
         let [lo, hi] = branches_at(p.y);
         let near = if k == 0 { lo } else { hi };
         assert!(
@@ -328,9 +329,9 @@ fn branch_at_answers_the_branch_its_seed_settles_on() {
     }
     let between = Point3::new(0.6, 0.5, H + G * 0.5);
     let b = section.branch_at(between).expect("a branch").clone();
-    let q = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
+    let q = b.carrier().eval(0.5 * (b.params().0 + b.params().1));
     let one = whole.branches.iter().any(|w| {
-        let p = w.carrier.eval(0.5 * (w.params.0 + w.params.1));
+        let p = w.carrier().eval(0.5 * (w.params().0 + w.params().1));
         (p.x - 0.5).signum() == (q.x - 0.5).signum()
     });
     assert!(one, "the seed between them answered no branch `all` found");
@@ -342,7 +343,7 @@ fn branch_at_answers_the_branch_its_seed_settles_on() {
         "the seed between them answered the high branch: its middle is at {q:?}"
     );
     assert!(
-        matches!(b.certificate.tube, SsiTube::TwoChart { .. }),
+        matches!(b.certificate().tube, SsiTube::TwoChart { .. }),
         "the answer is certified by the two-chart tube"
     );
 }
@@ -360,7 +361,7 @@ fn a_far_seed_returns_the_branch_newton_reaches() {
     let b = section
         .branch_at(far)
         .expect("a branch, however far the seed");
-    let q = b.carrier.eval(0.5 * (b.params.0 + b.params.1));
+    let q = b.carrier().eval(0.5 * (b.params().0 + b.params().1));
     // Measured: Newton reaches the high branch, its middle on the
     // closed form, about 0.44 m from the seed.
     let [_, hi] = branches_at(q.y);
@@ -449,15 +450,15 @@ fn two_fits_cross_at_their_offset_crease() {
     let branch = section
         .branch_at(Point3::new(0.0, 0.0, 0.5))
         .expect("the branch through the old crease's middle");
-    let (t0, t1) = branch.params;
+    let (t0, t1) = branch.params();
     let off = (0..=100)
         .map(|i| {
-            let p = branch.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 100.0);
+            let p = branch.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 100.0);
             (p.x - d).abs().max((p.y - d).abs())
         })
         .fold(0.0, f64::max);
     assert!(off <= 2.0 * eps(), "the carrier is {off:e} m off x = y = d");
-    let (z0, z1) = (branch.carrier.eval(t0).z, branch.carrier.eval(t1).z);
+    let (z0, z1) = (branch.carrier().eval(t0).z, branch.carrier().eval(t1).z);
     assert!(
         z0.min(z1).abs() <= eps() && (z0.max(z1) - 1.0).abs() <= eps(),
         "it spans the first fit's height: z from {z0} to {z1}"
@@ -546,4 +547,67 @@ fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
         "the loop's reading examined {} cells",
         whole.exhaustiveness.examined
     );
+}
+
+/// **The seven rows read through the spline pair's doors certify where
+/// the pair is.** The two patches moved by `d` along `y` and `z`, at the
+/// far rows' ε and distances (`crate::shared::tol::FAR_ROWS`).
+/// [`Section::branch_about`] and `pair_section`'s spline-pair arm
+/// each read the pair about its own point and write back exactly: the
+/// branch through the crease's middle lies on the moved closed form, and
+/// the section's one arc has a witness there within its pad. Read in
+/// world coordinates `branch_about` refuses from 520 m at the least ε (the
+/// one-arc ladder, undecided). Red under
+/// `SSI_MARCH_MUTANT=world-coordinates`.
+#[test]
+fn the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is() {
+    use geom::Surface;
+    use geom_brep::{ChartedNurbs, Components, SectionRead, SsiLane};
+    use geom_core::Vec3;
+    use std::sync::Arc;
+    let moved = |s: &NurbsSurface<f64>, d: f64| s.map_points(|p| p + Vec3::new(0.0, d, d));
+    for (e, d) in crate::shared::tol::FAR_ROWS {
+        let band = geom_core::Band::linear_at(geom_core::Tol::witness(), e).unwrap();
+        let shift = Vec3::new(0.0, d, d);
+        let off = |p: Point3<f64>| p.distance(crease(p.y - d) + shift);
+        let (s1, s2) = (moved(&saddle(), d), moved(&upright(), d));
+        let dom = SsiDomain {
+            center: Point3::new(0.5, 0.5 + d, 0.5 + d),
+            ..domain()
+        };
+        let branch = Section::branch_about(
+            (&s1, ChartedNurbs::mint),
+            (&s2, ChartedNurbs::mint),
+            dom,
+            band,
+            crease(0.5) + shift,
+        )
+        .unwrap_or_else(|err| panic!("ε {e:e} at {d} m: the section, got {err:?}"))
+        .unwrap_or_else(|err| panic!("ε {e:e} at {d} m: the branch, got {err:?}"));
+        let at = branch
+            .carrier()
+            .eval(0.5 * (branch.params().0 + branch.params().1));
+        assert!(
+            off(at) <= 2.0 * e,
+            "ε {e:e} at {d} m: the branch is {:e} m off the moved crease",
+            off(at)
+        );
+        let (a, b) = (Surface::Nurbs(Arc::new(s1)), Surface::Nurbs(Arc::new(s2)));
+        let Ok(SectionRead::Built(section)) =
+            geom_brep::pair_section(&a, &b, None, Some(SsiLane::marched()), band)
+        else {
+            panic!("ε {e:e} at {d} m: the spline-pair arm builds the section")
+        };
+        let Components::Counted(listed) = section.components() else {
+            panic!("ε {e:e} at {d} m: the spline pair lists its components")
+        };
+        assert_eq!(listed.len(), 1, "ε {e:e} at {d} m: one arc");
+        let witness = listed[0].witness.expect("the arc has a witness");
+        assert!(
+            off(witness) <= listed[0].pad + 2.0 * e,
+            "ε {e:e} at {d} m: the witness is {:e} m off the moved crease, its pad {:e}",
+            off(witness),
+            listed[0].pad
+        );
+    }
 }

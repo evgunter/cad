@@ -178,7 +178,7 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
         };
         let admitted = V::store_foot(&found, q, &jet, &jet, band());
         assert!(
-            matches!(admitted, Ok((_, reach)) if reach.along() == found.reach()),
+            matches!(admitted, Ok((_, reach)) if reach.along() == Some(geom_core::solved::Reach::metres(found.reach()))),
             "{} at {scalar}: admitted with the enclosure's reach: {admitted:?}",
             case.what
         );
@@ -334,7 +334,8 @@ fn periodic(centre: f64) -> Curve3<f64> {
 
 /// **Many feet on one spline read its net no more than one does**: from
 /// a fresh carrier each, eight feet along it take the restrictions the
-/// first takes and cut its speed pieces as often, at `f64`, at
+/// first takes, and the same eight again cut no knot span into its speed
+/// pieces that the first eight cut, at `f64`, at
 /// `Interval` and at a dual over each, on a clamped spline of uneven
 /// weights and on a periodic one. Over `f64` the first takes its
 /// carrier's one cover, which its rounding scale is read off; over
@@ -351,7 +352,7 @@ fn many_feet_on_a_spline_read_its_net_no_more_than_one() {
         let (lo, hi) = stated.domain();
         let feet = |count: u32| {
             let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
-            let on = |k: u32| lo + (hi - lo) * (f64::from(k) + 0.5) / 8.0;
+            let on = |k: u32| lo + (hi - lo) * (f64::from(k % 8) + 0.5) / 8.0;
             let (restricted, (cut, ())) = restrictions::taken_by(|| {
                 speed_cuts::taken_by(|| {
                     for k in 0..count {
@@ -365,7 +366,7 @@ fn many_feet_on_a_spline_read_its_net_no_more_than_one() {
                             geom_core::tolerance::SESSION_BOX_EXTENT,
                         );
                         assert!(
-                            matches!(foot, super::Settled::Admitted { .. }),
+                            matches!(foot, Ok(super::Settled::Admitted { .. })),
                             "{what}, foot {k}: {foot:?}"
                         );
                     }
@@ -373,10 +374,14 @@ fn many_feet_on_a_spline_read_its_net_no_more_than_one() {
             });
             (restricted, cut)
         };
-        let (one, many) = (feet(1), feet(8));
+        let (one, many, again) = (feet(1), feet(8), feet(16));
         assert_eq!(
-            many, one,
-            "{what}: the restrictions and the speed cuts of eight feet, and of one"
+            many.0, one.0,
+            "{what}: the restrictions of eight feet, and of one"
+        );
+        assert_eq!(
+            again, many,
+            "{what}: the restrictions and the speed cuts of eight feet read twice, and once"
         );
         assert!(one.1 > 0, "{what}: the count sees a foot's speed bound");
         let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
@@ -490,4 +495,77 @@ fn a_light_far_control_point_leaves_its_curves_feet_steep() {
     assert_eq!(found.posed(), super::Posed::Steep, "{found:?}");
     let (lo, hi) = found.bracket();
     assert_eq!(hi, lo.next_up(), "two adjacent floats");
+}
+
+/// **A searched place is drawn anew on a smaller box, so a box is final only
+/// where no part of it decides.** A point 9 to 10.6 ε past a feature on a
+/// line, its foot drawn from the middle of its box, 9.8 ε past, within 1.9 ε.
+/// The part from 10.4 to 10.6 ε draws its own, at 10.5 ε, and decides. A box
+/// cut in halves until each part decides or is final then decides every part
+/// that stands clear past the band, ends within a few cuts of each edge, and
+/// calls no part final that holds a member past it. Before the feature it is
+/// the mirror, and the claim that the place stays short of the feature fails
+/// where the sign is past it.
+///
+/// Red where the length drawn is taken to stay as the box shrinks: the whole
+/// box is final at both signs and under the claim.
+#[test]
+fn a_searched_place_is_final_only_where_no_part_of_its_box_decides() {
+    use geom_core::k_stats::decide_bound_reaching;
+    use geom_core::solved::decide_reaching_signed;
+    use geom_core::test_support::StandIn;
+    use geom_core::{Margin, Real as _, UnitVec3};
+
+    let line = Curve3::<Interval>::Line(crate::Line {
+        origin: Point3::origin(),
+        dir: UnitVec3::exact_x(),
+    });
+    // The two answers about a point `lo` to `hi` ε past the feature at 0.5, up
+    // the line or down it: `Ok` where decided, and else whether it is final.
+    let read = |side: f64, lo: f64, hi: f64| {
+        let ends = [lo, hi].map(|e| 0.5 + side * e * ZERO);
+        let q = Point3::new(
+            Interval::from_bounds(ends[0].min(ends[1]), ends[0].max(ends[1])),
+            Interval::from_f64(0.3),
+            Interval::zero(),
+        );
+        let found = super::with_reads(&line, |reads| search(reads, q, 0.5, None, band(), 1e3));
+        let FootSearch::Root(found) = found else {
+            panic!("a line has a foot: {found:?}");
+        };
+        let at = |s| (line.ders1(s).0, line.ders1(s).1, line.deriv2(s));
+        let (t, bound) = super::admit::<Interval>(&found, q, &at, band()).unwrap();
+        let past = t - Interval::from_f64(0.5);
+        let sign = decide_reaching_signed(StandIn::Reading, past, bound.along(), band())
+            .map(|_| ())
+            .map_err(|e| e.terminal_sliver);
+        let short = if side > 0.0 { -past } else { past };
+        let claim =
+            decide_bound_reaching(StandIn::Reading, Margin::of(short), bound.along(), band())
+                .map(|_| ())
+                .map_err(|e| e.erased().terminal_sliver);
+        [sign, claim]
+    };
+    for side in [1.0, -1.0] {
+        assert_eq!(read(side, 9.0, 10.6), [Err(false); 2], "the whole");
+        assert_eq!(read(side, 10.4, 10.6), [Ok(()); 2], "a part of it");
+        for asked in 0..2 {
+            let (mut parts, mut leaves, mut decided) = (vec![(9.0, 10.6, 0)], 0, 0.0);
+            while let Some((lo, hi, cuts)) = parts.pop() {
+                match read(side, lo, hi)[asked] {
+                    Ok(()) => decided += hi - lo,
+                    Err(true) => assert!(hi < 10.0, "[{lo}, {hi}] is final past the band"),
+                    Err(false) if cuts < 8 => {
+                        let mid = f64::midpoint(lo, hi);
+                        parts.extend([(lo, mid, cuts + 1), (mid, hi, cuts + 1)]);
+                        continue;
+                    }
+                    Err(false) => {}
+                }
+                leaves += 1;
+            }
+            assert!(decided > 0.58, "{decided} of the 0.6 ε past the band");
+            assert!(leaves < 24, "{leaves} leaves");
+        }
+    }
 }

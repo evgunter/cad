@@ -17,9 +17,10 @@ use crate::p2_gauges::{
     BASE_HEIGHT, BASE_WIDTH, Parts, TOP_HEIGHT, block, body_of, parts, pinned, seat,
 };
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, ParamBox, ProfileDoc, RecipeNodeId, VarName, evaluate,
+    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, FreeValue, FreeVar,
+    ParamBox, ProfileDoc, RecipeNodeId, VarName,
 };
 use fixture::resolver::with_resolver;
 use fixture::{ang, head, insert, len, run, solve, step};
@@ -79,10 +80,16 @@ impl M {
         }
         out
     }
-    fn of(f: &Frame) -> M {
+    fn of(f: &geom_core::RigidMotion<f64>) -> M {
         M {
-            r: [0, 1, 2].map(|i| [f.columns[0][i], f.columns[1][i], f.columns[2][i]]),
-            t: f.translation,
+            r: [0, 1, 2].map(|i| {
+                [
+                    f.linear().to_cols_array()[0][i],
+                    f.linear().to_cols_array()[1][i],
+                    f.linear().to_cols_array()[2][i],
+                ]
+            }),
+            t: f.origin().to_array(),
         }
     }
     fn dist(&self, o: &M) -> f64 {
@@ -487,7 +494,7 @@ fn inline_of_a_verbatim_split_returns_every_world_pose() {
     let (doc, b2) = pinned(
         doc,
         p.base,
-        Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.7, [-9.0, 2.0, 0.0], fixture::band())
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.7, [-9.0, 2.0, 0.0], fixture::band())
             .unwrap(),
         &o,
     );

@@ -8,7 +8,8 @@
 //!   eighths off a seam stand `r·sin(π/4)` off the plane through the
 //!   seams, inside the band. Cut `3π/8` of turn from the seam, the part
 //!   off it stands `r·sin(3π/8)`, about `0.92 r`, off the plane: past the
-//!   band for a bore over about `1.08` bands, and short of it below.
+//!   band for a bore over about `1.08` bands. Below that the parts are read
+//!   apart round the tube.
 //! - a needle funnel cut `10⁻⁵` from its apex, whose cut disc, bounded
 //!   by one closed edge, is read only in cells many times smaller than
 //!   the cone's: the walk halves the disc's cells past the lean bound.
@@ -97,30 +98,52 @@ fn a_bore_a_band_or_two_wide_is_embedded() {
     }
 }
 
-/// **A bore just over one band wide still spends the pair budget**,
-/// pinned so a move is seen: [`bore`] at `1.04` bands, whose halves' part
-/// off a seam, cut `3π/8` from it, stands `1.04·sin(3π/8)`, about `0.96`
-/// bands, off the seams' plane, inside the band. It refuses
-/// `Budget(Pairs)` between the two halves
-/// (`work/embedwalk/a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget.md`).
+/// **A bore just over one band wide is embedded**: [`bore`] at `1.01`, `1.04` and
+/// `1.07` bands. The halves' part off a seam, cut `3π/8` from it, stands
+/// `r·sin(3π/8)`, inside the band, off the plane through the seams, so the
+/// departure parts it from the partner's part on a seam at no cut. The two are read
+/// apart round the tube instead (`topo::clearance`'s `one_torus`), at the chord
+/// between their angles.
+///
+/// That the body is valid is measured here apart from the kernel: two points of the
+/// halves, off the seam by the walk's own cuts, are sampled on the bore's circle,
+/// and no two parts that meet at no seam stand closer than `1.11` radii, past the
+/// band at each of these widths and at every width a tube is built at. Red where
+/// the parts off the seams are read by the seams' plane alone: the walk spends the
+/// pair budget between the two halves.
 #[test]
-fn a_bore_just_over_a_band_wide_refuses_on_pairs() {
-    use topo::clearance::{CellBudget, EngineRefusal};
-    let band = Band::linear(tol()).unwrap().escalate();
-    let gap = 1.04 * band;
-    let report = report(&bore(gap));
-    assert!(
-        matches!(
-            report.verdict,
-            Embedding::Refused(EngineRefusal::Budget {
-                stop: CellBudget::Pairs { .. },
-                ..
+fn a_bore_just_over_a_band_wide_is_embedded() {
+    use core::f64::consts::PI;
+    // Each half's parts across the tube, on the bore's circle of radius 1: the
+    // upper half's, and the lower's their mirror.
+    let cuts = [0.0, 3.0 * PI / 8.0, PI / 2.0, 5.0 * PI / 8.0, PI];
+    let parts = || cuts.windows(2).map(|w| (w[0], w[1]));
+    let nearest = |(a, b): (f64, f64), (c, d): (f64, f64)| {
+        let on = |lo: f64, hi: f64, k: u32| lo + (hi - lo) * f64::from(k) / 64.0;
+        (0..=64)
+            .flat_map(|i| (0..=64).map(move |j| (i, j)))
+            .map(|(i, j)| {
+                let (p, q) = (on(a, b, i), -on(c, d, j));
+                (p.cos() - q.cos()).hypot(p.sin() - q.sin())
             })
-        ),
-        "the bore of minor radius {gap:e}, band {band:e}, refuses on pairs: {:?} {:?}",
-        report.verdict,
-        report.receipt
+            .fold(f64::INFINITY, f64::min)
+    };
+    let least = parts()
+        .flat_map(|a| parts().map(move |b| (a, b)))
+        .filter(|&(a, b)| !((a.0 == 0.0 && b.0 == 0.0) || (a.1 == PI && b.1 == PI)))
+        .map(|(a, b)| nearest(a, b))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        (1.11..1.12).contains(&least),
+        "parts that meet at no seam stand {least} radii apart"
     );
+    let band = Band::linear(tol()).unwrap().escalate();
+    for bands in [1.01, 1.04, 1.07] {
+        let gap = bands * band;
+        assert!(gap * least > band && gap * cuts[1].sin() < band, "{bands}");
+        let what = format!("the bore of minor radius {gap:e}, band {band:e}");
+        embedding(&what, &bore(gap));
+    }
 }
 
 /// **A needle funnel cut `10⁻⁵` from its apex is embedded, both
@@ -189,7 +212,8 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
 /// apex, so the walk cuts it by its metres at its centre, down the
 /// ruling, not by its fraction of the window round its turn.
 ///
-/// At ε `1e-12` spin `0` is pinned at its refusal, `Uncertified` at the
+/// At ε `1e-12` (the least ε until PR 9580 moved it to `1.37e-12`,
+/// where it is `Embedded`) spin `0` is pinned at its refusal, `Uncertified` at the
 /// departure, so a move either way is seen: the cone's cells reach the
 /// depth floor about ten bands across, still unparted from the ellipse's
 /// (`work/embedcone/a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across.md`).
@@ -211,7 +235,10 @@ fn a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut() {
             .below
             .body()
             .unwrap_or_else(|| panic!("{what}: a body"));
-        if spin == 0.0 && tol().eps() == 1e-12 {
+        // Keyed on 1e-12, where it refuses, and not on the least ε: since
+        // PR 9580 moved the least ε to 1.37e-12, spin `0` is `Embedded`
+        // there, as at the larger ε.
+        if spin == 0.0 && tol().eps() <= 1e-12 {
             let report = report(below);
             assert!(
                 matches!(

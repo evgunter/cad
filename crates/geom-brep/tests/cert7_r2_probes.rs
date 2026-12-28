@@ -92,6 +92,7 @@ fn r2_ellipse_of_revolution_wall_through_the_storage_door() {
     });
     let approx = s;
     let cert = recertify_approx_at(&approx, tol, band()).unwrap();
+    let cert = cert.offset().unwrap();
     let worst = sampled_residual(&wall, approx.fit(), d);
     assert!(
         worst <= cert.hull_sup,
@@ -146,7 +147,7 @@ fn r2_hostile_uniform_weight_scales_contain_or_refuse() {
 fn r2_hostile_alternating_weights_contain_or_refuse() {
     let base = quarter_cylinder(1.0, 1.0);
     let d = 0.25;
-    let (fit, _) = fit_offset_at(&base, d, 1e-3, band()).unwrap();
+    let (fit, _) = fit_offset_at(&base, d, 1e-3, band(), geom_core::WorkAllowance::ONE).unwrap();
     let n = fit.weights().len();
     let weights: Vec<f64> = (0..n)
         .map(|i| if i % 2 == 0 { 0.1 } else { 10.0 })

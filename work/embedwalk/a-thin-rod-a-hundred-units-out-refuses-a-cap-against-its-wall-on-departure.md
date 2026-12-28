@@ -2,10 +2,11 @@
 id: a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure
 kind: issue
 title: A rod of radius 1e-6 a hundred units out refuses a cap against its wall on Departure at the default ε, whole or as a 100° or 170° sector
-status: open
+status: closed
 opened: 2026-12-10
 priority: P2
 refs: [a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9]
+closed: 2026-12-24
 ---
 
 
@@ -48,3 +49,14 @@ Pinned, so a move is seen, by
 ## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
 
 Evidence only; the status is EMBEDWALK's. With the walk's depth floor read per cell on area (`clearance::at_floor`), `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`'s 100° rod of radius `1e-6` a hundred units out no longer refuses its cap against its wall on `Departure`. It spends the pair budget on that cap and wall, at both scalars: 65,527 splits at the default ε (hosted probes 48719401928 and 48724574109) and at `1e-12` (48719039110). PR 8930 re-pins the leg so.
+
+## 2026-12-13 — the 100° sector certifies once no run gates a cell (EMBED no-run-gate)
+
+Evidence only; the status is EMBEDWALK's. On `embed/no-run-gate` with main `7adcfa85a9` and near-run `7698d5dab5` merged, the 100° sector of radius `1e-6` a hundred units out is `Embedded` at both scalars at the default ε: 9 candidate pairs, 7 splits, 6 cells certified, 4 by kind. That is the as-built sector's receipt. `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned` re-pins it `Embedded`. The whole rod a hundred units out was not read here, and neither was the sector at `1e-12`.
+
+## Closed (2026-12-24): every rod of the table holds
+
+On main as of `5ab24b01fe`, with `embedgate/side-names-its-graph`'s change off
+and on alike: the whole rod, the 100° sector and the 170° sector, of radius
+`1e-5` and `1e-6`, a hundred units out, are each `Embedded` in 7 splits, at both
+scalars, at ε 1e-9 and at 1.37e-12.

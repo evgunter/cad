@@ -31,3 +31,19 @@ section pair asked (then the drop is sound and wants a sentence at the
 site naming why), or carry `held` to the scan's result as its refusal
 where it does not. A row with a sphere whose section pair refuses while
 its circle misses the face.
+
+## Read 2026-12-26 (nothing run)
+
+
+Does the circle read's `Out` decide what the refused pair asked? Likely yes,
+in `sphere_extent_scan` as it stands. The arm is reached only after
+`ball_against_plane` answers `Positive` and `face_boundary_meets` answers false,
+which clears the whole section circle of every boundary edge of `yf`. The
+circle therefore lies wholly in or wholly out of `yf`, and `contfp` on one
+witness decides which. The sphere's carrier meets `yf`'s plane in that circle
+alone, so on `Out` no face on the sphere meets `yf`, whatever `held` refused.
+That covers disjointness, which is all this scan asks of the pair.
+Not checked: whether `face_boundary_meets` skipping a lone-vertex loop (its
+`BoundaryMember::Edge` arm only) matters; `contfp` refuses an empty loop
+(`extent_scan_refusal`).
+Next step: the sentence at the `FaceContainment::Out` arm, and the row's test.

@@ -1,6 +1,7 @@
 //! A request's identity across the three seams, a monotone counter, and
-//! the memos the session keys by it: [`GenerationMemo`], one slot, and
-//! [`RunMemo`], every key asked of one document and one run.
+//! the memos the session keeps: [`GenerationMemo`], one slot, and
+//! [`RunMemo`], every key asked of one document and one run, both keyed
+//! by it, and [`KeyedMemo`], whose key alone says when to ask again.
 //!
 //! **This module depends on nothing** — not the kernel, not another
 //! module of this crate — and that is the whole reason it is a module
@@ -47,21 +48,32 @@ impl Generation {
     }
 }
 
+/// **Which landing an answer was read off**: the run, and which landing of
+/// it. A run that is shown as it goes lands once for each state shown, and
+/// what is read off one of them is not read off the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Landed {
+    /// The run's generation.
+    pub run: Generation,
+    /// Which of its landings.
+    pub part: u32,
+}
+
 /// **A value derived once per generation and key, and kept**: one slot,
 /// answered while both still match and derived again otherwise — what
 /// the session keeps for a question the panes ask every frame of the
 /// committed document alone (one that reads the landed run too is a
-/// [`RunMemo`]'s). Behind a mutex because the panes ask through a
+/// [`RunMemo`]'s), or, by [`Landed`], of the run landed alone. Behind a mutex because the panes ask through a
 /// shared borrow.
-pub struct GenerationMemo<K, V>(std::sync::Mutex<Option<(Generation, K, V)>>);
+pub struct GenerationMemo<K, V, G = Generation>(std::sync::Mutex<Option<(G, K, V)>>);
 
-impl<K, V> Default for GenerationMemo<K, V> {
+impl<K, V, G> Default for GenerationMemo<K, V, G> {
     fn default() -> Self {
         Self(std::sync::Mutex::new(None))
     }
 }
 
-impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
+impl<K: PartialEq + Clone, V: Clone, G: PartialEq> GenerationMemo<K, V, G> {
     /// The value last kept, of any generation, where `admits` its key:
     /// what a surface goes on showing until the next is derived, or
     /// while the document moves under a drag.
@@ -75,7 +87,7 @@ impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
     }
 
     /// The value kept for `generation` and `key`, or `derive`'s, kept.
-    pub fn get_or(&self, generation: Generation, key: &K, derive: impl FnOnce() -> V) -> V {
+    pub fn get_or(&self, generation: G, key: &K, derive: impl FnOnce() -> V) -> V {
         let mut memo = self
             .0
             .lock()
@@ -92,6 +104,33 @@ impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
     }
 }
 
+/// **A value derived once per key, and kept**: one slot, for a question
+/// whose key says all it reads, so neither a document edited elsewhere nor
+/// a run landing asks it again.
+pub struct KeyedMemo<K, V>(std::sync::Mutex<Option<(K, V)>>);
+
+impl<K, V> Default for KeyedMemo<K, V> {
+    fn default() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+}
+
+impl<K: PartialEq, V: Clone> KeyedMemo<K, V> {
+    /// The value kept for `key`, or `derive`'s, kept.
+    pub fn get_or(&self, key: K, derive: impl FnOnce() -> V) -> V {
+        let mut memo = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, value)) = memo.as_ref().filter(|(kept, _)| *kept == key) {
+            return value.clone();
+        }
+        let value = derive();
+        *memo = Some((key, value.clone()));
+        value
+    }
+}
+
 /// **When a question was asked**: the document it was asked of, and the
 /// run that had landed. A run lands generations after the document that
 /// asked for it, so an answer read off both is told by both.
@@ -99,8 +138,8 @@ impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
 pub struct Moment {
     /// The shown document's generation.
     pub document: Generation,
-    /// The landed run's, where one has landed.
-    pub run: Option<Generation>,
+    /// The landed run, where one has landed.
+    pub run: Option<Landed>,
 }
 
 /// What one moment answered, each value beside its key.
@@ -112,7 +151,8 @@ type Answers<K, V> = Vec<(K, V)>;
 /// while its question has no answer yet ([`Self::last`]).
 ///
 /// Keys are found by equality, and one moment holds them all: a key that
-/// is a draft moving each frame belongs in a [`GenerationMemo`].
+/// is a draft moving each frame belongs in a [`GenerationMemo`]. One that
+/// moves by a click holds an answer a click.
 pub struct RunMemo<K, V>(std::sync::Mutex<Kept<K, V>>);
 
 struct Kept<K, V> {
@@ -177,34 +217,5 @@ impl<K: PartialEq + Clone, V: Clone> RunMemo<K, V> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
-
-/// **An answer, and what it waits for**: a control draws it either way,
-/// live only where it waits for nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Settled<V> {
-    /// The answer: this moment's, or the last there was.
-    pub answer: V,
-    /// What this moment's answer waits for; `None` where `answer` is it.
-    pub waits: Option<Waits>,
-}
-
-/// **What an answer read off a run waits for.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Waits {
-    /// The run: the one landed is of an earlier document.
-    Run,
-    /// The trial of the act, which is running or queued.
-    Trial,
-}
-
-impl Waits {
-    /// The words a greyed control says it in.
-    pub fn words(self) -> &'static str {
-        match self {
-            Self::Run => "the last change has not been evaluated yet",
-            Self::Trial => "checking what this would do",
-        }
     }
 }

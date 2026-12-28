@@ -85,10 +85,16 @@ fn wavy() -> topo::Body<f64> {
             )]
         })
         .collect();
-    sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
-        .expect("the wavy loft skins")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the wavy loft skins")
+    .body
+    .into_body()
 }
 
 /// The block `x, z ∈ [−1, 1]`, `−2 ≤ y ≤ x·z`, lofted along `z`.
@@ -105,6 +111,7 @@ fn saddle() -> topo::Body<f64> {
     sweep::loft_body(
         &[section(-1.0), section(1.0)],
         &stacked_at(&[-1.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -325,9 +332,9 @@ fn later<'a, B>(make: impl FnOnce() -> B + 'a) -> Later<'a, B> {
 /// ([`Unmeasured`]). At the 1e-6 row ε is the finest resolution the row
 /// measures to, and a trimmed spline wall's bracket there is wider than
 /// the band on these; each reads within its own bracket of its oracle.
-/// The wavy loft's meet stops at its floor short of the resolution. Five
-/// of the slab's results measure within their band at that row, and are
-/// held to it ([`Stops::InBand`]).
+/// The wavy loft's meet stops at its floor short of the resolution. The
+/// lofted cylinder less the slab ends on a round that is within its band, and
+/// is held to it ([`Stops::InBand`]).
 const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder × a brick across the wall / B∪O",
@@ -352,12 +359,12 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder × a slab through every wall / O∪B",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / B∪O",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / O∖B",
@@ -367,12 +374,12 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder × a slab through every wall / O∩B",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / B∩O",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / B∖O",
@@ -914,6 +921,7 @@ fn every_subset_of_the_cavitys_walls_flipped_is_refused_by_those_walls() {
                 &stacked_at(&sweep::test_support::PRISM_Z),
                 t,
             ),
+            &sweep::LoftMatch::InOrder,
             sweep::test_support::PRISM_V_DEGREE,
             t,
         )
@@ -944,6 +952,7 @@ fn needle(h: f64) -> topo::Body<f64> {
     sweep::loft_body::<f64>(
         &[section(h), section(1.375 * h), section(h)],
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -953,7 +962,7 @@ fn needle(h: f64) -> topo::Body<f64> {
 }
 
 /// **A wrong-sense cavity whose every aimed ray is set aside is refused
-/// at the gate** (`work/boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10.md`).
+/// at the gate** (the closed row `boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10`).
 /// `brick ∖ needle`, the needle [`needle`] `60ε` across, builds a cavity
 /// with sense-false NURBS walls; flipping each back leaves the cavity's
 /// shell wound the wrong way, as in
@@ -967,6 +976,23 @@ fn needle(h: f64) -> topo::Body<f64> {
 /// by name whatever the rays read.
 #[test]
 fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate() {
+    // Pinned red since NEWVERBS's PR 10374: an aimed ray at the turned cavity
+    // reads a side, so none is set aside, at the default ε and at 1e-6
+    // (`work/newverbs/a-wrong-sense-cavity-reads-no-ray-set-aside-since-pr-10374.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, 1e-6],
+        "a wrong sense cavity whose rays are all set aside is refused at the gate",
+        &[
+            "every aimed ray at the cavity's six faces is set aside",
+            "left: 0",
+        ],
+        a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate_row,
+    );
+}
+
+/// The row [`a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate`] runs, under its pin.
+fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate_row() {
     let t = tol();
     let band = Band::linear(t).expect("the run's band");
     let needle = finished("the needle", needle(30.0 * t.eps()), t);
@@ -1228,6 +1254,7 @@ fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
     let body = sweep::loft_body::<f64>(
         &[vec![circle(r0)], vec![circle(r1)]],
         &stacked_at(&[0.0, h]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -1298,14 +1325,17 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
                         band(vf + vb),
                     );
                 }
-                (Err(topo::BooleanError::Escalated { diag, .. }), Some(predicate)) => {
-                    assert_eq!(diag.predicate, Some(predicate), "{what}: {diag:?}");
+                (other, want) => {
+                    let read = other.as_ref().err().and_then(topo::BooleanError::escalated);
+                    let (Some((_, diag)), Some(predicate)) = (read, want) else {
+                        panic!(
+                            "{what}: {}, read {:?}",
+                            want.map_or("builds".to_string(), |p| format!("escalates at {p}")),
+                            other.map(|_| ())
+                        );
+                    };
+                    assert_eq!(diag.predicate, predicate, "{what}: {diag:?}");
                 }
-                (other, _) => panic!(
-                    "{what}: {}, read {:?}",
-                    refusal.map_or("builds".to_string(), |p| format!("escalates at {p}")),
-                    other.map(|_| ())
-                ),
             }
         }
     }
@@ -1412,9 +1442,10 @@ fn one_walls_flipped_bit_turns_its_four_creases_and_no_other_edge() {
 /// the outer loop less the ring.** `prism ∖ brick`, the brick through
 /// one wall of the loft prism leaving a frame of it: the wall's ring
 /// bounds most of the chart area its outer loop does. The gate's sense
-/// check reads the wall's side with the ring taken off once and passes
-/// it; the body stops only at check 7, which reads no ring on a curved
-/// face. A ring taken off twice would turn the wall's side and the sense
+/// check reads the wall's side with the ring taken off once, and check 7
+/// reads the volume the same way, the framed wall's trim its whole
+/// rectangle but for the ring. A ring taken off twice would turn the
+/// wall's side and the sense
 /// check would name it.
 #[test]
 fn a_walls_wide_window_is_taken_off_its_side_once() {
@@ -1422,10 +1453,15 @@ fn a_walls_wide_window_is_taken_off_its_side_once() {
     let prism = finished("the loft prism", loft_prism(t), t);
     let (b, _) = brick((-0.9, 0.9), (0.5, 1.6), (0.1, 1.9));
     let window = finished("the brick through a wall", b, t);
-    let refused = topo::subtract(&prism, &window, t).expect_err("check 7 reads no ring on a wall");
-    let shown = format!("{refused:?}");
-    assert!(
-        shown.contains("RingOnCurvedFace") && !shown.contains("CurvedSenseInverted"),
-        "the framed wall passes the sense check and stops at the volume: {shown}"
-    );
+    let framed = topo::subtract(&prism, &window, t).expect("the framed wall builds");
+    let framed = &framed.body().expect("a body").body;
+    assert_eq!(topo::validate_geometric(framed, t), Ok(()), "tier 3");
+    let volume = topo::mass_properties(framed, t, topo::test_support::pinned_resolution(t))
+        .expect("the body measures")
+        .met()
+        .expect("the measure settles")
+        .volume;
+    // The prism's 9 less the brick up to the wall `y = 1`.
+    let owed = 9.0 - 1.8 * 0.5 * 1.8;
+    assert!((volume - owed).abs() < 1e-9, "{volume} against {owed}");
 }

@@ -84,14 +84,15 @@
 //! (`work/lathe/self-overlapping-spines-build-and-validate.md` owns the
 //! gap); the suite's row of such a chain is pinned at that.
 
+use crate::swept::SweptKind;
 use geom_brep::WedgeRefusal;
 use geom_core::{Band, BandError, Decide, Indeterminate, Point3, Real, RigidMotion, Tol};
-use profile::{SegmentKind, ValidatedProfile};
+use profile::ValidatedProfile;
 use topo::construction::{Construct, FaceSurface, MevCreated};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey};
 
 use crate::extrude::{self, ExtrudeError, LineLeg, WallSeg};
-use crate::revolve::leg::{Heading, TurnLeg};
+use crate::revolve::leg::{Heading, Section, TurnLeg};
 use crate::revolve::{self, RevolveAxis, RevolveError};
 use crate::swept::{self, CapEnd, Collapsed, cap_plane};
 
@@ -438,7 +439,7 @@ impl PathSweepError {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation)
+                swept::sliver_text(f, &rim, *escalation, None, at)
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
@@ -508,7 +509,7 @@ impl<T: Decide + topo::AtRestPolicy> Slab<T> {
         match &self.sweep {
             SlabSweep::Line { .. } => PathSweepError::Line {
                 leg,
-                source: extrude::join_refused(edge, loop_index, vertex_index, refusal),
+                source: extrude::join_refused(edge, (loop_index, vertex_index), None, refusal),
             },
             SlabSweep::Turn(_) => PathSweepError::Turn {
                 leg,
@@ -522,13 +523,13 @@ impl<T: Decide + topo::AtRestPolicy> Slab<T> {
 /// leg classified on its own at the station the chain carries the
 /// section to.
 fn slabs_of<T: Decide + topo::AtRestPolicy>(
-    profile: &ValidatedProfile<T>,
+    section: Section<'_, T>,
     legs: &[PathLeg<T>],
     band: Band,
     tol: Tol,
 ) -> Result<Vec<Slab<T>>, PathSweepError> {
     let mut slabs: Vec<Slab<T>> = Vec::with_capacity(legs.len());
-    let mut station = profile.plane().frame();
+    let mut station = section.0.plane().frame();
     let mut plane: Option<Heading<T>> = None;
     for (leg, &authored) in legs.iter().enumerate() {
         match authored {
@@ -562,7 +563,7 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
             }
             PathLeg::Turn { axis, angle } => {
                 let turn = |at, axis: &RevolveAxis<T>, angle| {
-                    TurnLeg::new(profile, at, axis, angle, band)
+                    TurnLeg::new(section, at, axis, angle, band)
                         .map_err(|source| PathSweepError::Turn { leg, source })
                 };
                 let own = turn(station, &axis, angle)?;
@@ -601,7 +602,7 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
                 match continues {
                     Some((legs, run, coaxial)) => {
                         *run = run
-                            .continued(&own, coaxial, profile, band)
+                            .continued(&own, coaxial, section, band)
                             .map_err(|source| PathSweepError::Turn { leg, source })?;
                         legs.push(leg);
                     }
@@ -666,7 +667,14 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     {
         return Err(PathSweepError::FullTurnLoop { loop_index });
     }
-    let slabs = slabs_of(profile, legs, band, tol)?;
+    let loops = (profile.loops().iter().enumerate())
+        .map(|(li, lp)| {
+            swept::swept_segments(lp, false).map_err(|arc| PathSweepError::Section {
+                source: extrude::ellipse_unbuilt(li)(arc),
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let slabs = slabs_of((profile, &loops), legs, band, tol)?;
     for slab in &slabs {
         if let SlabSweep::Turn(turn) = &slab.sweep {
             for (li, run) in runs.iter().enumerate() {
@@ -922,7 +930,7 @@ fn plane_walls<T: Decide + topo::AtRestPolicy>(
                     (0..run.segs.len())
                         .map(|j| match &slab.sweep {
                             SlabSweep::Line { .. } => {
-                                matches!(run.segs[j].chord.kind.get(), SegmentKind::Line { .. })
+                                matches!(run.segs[j].chord.kind.get(), SweptKind::Line { .. })
                             }
                             SlabSweep::Turn(turn) => turn.plane_wall(li, j),
                         })

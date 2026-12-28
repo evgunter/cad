@@ -77,20 +77,88 @@ mod driven {
         );
     }
 
-    /// **A rectangle lofted to a circle refuses in its author's words**:
-    /// Properties and the pane's own reads rows name the two profiles
-    /// alike, the circle is given no vertices to count, and nothing is
-    /// offered that would build a twisted loft. Red where a section is
-    /// said by the kernel's index, or the circle's two arcs are counted.
+    /// **A rectangle and a circle do not match in order, and the loft tool
+    /// says so where that is chosen**, naming the two profiles as their
+    /// author does. Red where the refusing match can be committed, or a
+    /// section is said by the kernel's index.
     #[test]
     fn a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names() {
+        let mut driver = lofting("drive-loft-mismatch", "Add circle loop");
+        let nodes = driver.session().node_rows().len();
+        driver.click("In order", 0).expect("the match row");
+        driver.settle().expect("settles");
+        let withheld = driver.click("Commit loft", 0);
+        assert!(withheld.is_err(), "they do not match so");
+        assert_eq!(driver.session().node_rows().len(), nodes);
+        let sentences: Vec<&str> = driver
+            .screen()
+            .iter()
+            .filter(|landed| landed.text.contains("one to one"))
+            .map(|landed| landed.text.as_str())
+            .collect();
+        assert_eq!(
+            sentences,
+            [MISMATCHED],
+            "the kernel's account, under the match row"
+        );
+    }
+
+    /// **A loft whose section is drawn again refuses in its author's
+    /// words**: Properties and the viewport's card name the two profiles
+    /// alike. Red where either says a section by the kernel's index.
+    #[test]
+    fn a_loft_whose_section_became_a_circle_names_its_profiles_where_it_is_read() {
+        let mut driver = lofting("drive-loft-replaced", "Add rectangle loop");
+        driver.click("Commit loft", 0).expect("the loft lands");
+        driver.settle().expect("settles");
+        let Selection::Node(loft) = driver.session().selection().clone() else {
+            panic!("the loft is selected")
+        };
+        in_the_graph(&mut driver, "Profile 2");
+        for press in ["Remove loop", "Add circle loop"] {
+            driver.click(press, 0).expect("the profile's editor");
+            driver.settle().expect("settles");
+        }
+        driver.select(loft).expect("selected");
+        driver.settle().expect("settles");
+        // The viewport's card paints the same sentence, so each surface
+        // is told by where it stands.
+        let viewport = driver.viewport().expect("the viewport is drawn");
+        let sentences: Vec<(bool, &str)> = driver
+            .screen()
+            .iter()
+            .filter(|landed| landed.text.contains("one to one"))
+            .map(|landed| {
+                let at = landed.visible().expect("the sentence is on screen");
+                (viewport.contains_rect(at), landed.text.as_str())
+            })
+            .collect();
+        let in_properties = format!("Loft 1 failed: {MISMATCHED}");
+        assert_eq!(
+            sentences,
+            [(false, in_properties.as_str()), (true, MISMATCHED)],
+            "Properties, then the card"
+        );
+    }
+
+    /// What a loft of a rectangle, `Profile 1`, to a circle, `Profile 2`,
+    /// matched in order is refused with.
+    const MISMATCHED: &str = "the match `in_order` joins the vertices of a loft's sections one to \
+         one, but Profile 1 has 4 vertices and Profile 2 (a circle, read as two arcs) has 2. \
+         Recourse: match them with `wrap`, where they face the same way, or with `struts`, one \
+         through every vertex of each, ending part way along a side where the other has no \
+         vertex to join";
+
+    /// The loft tool on a rectangle and then the profile `second` adds,
+    /// both picked in the graph.
+    fn lofting(name: &str, second: &str) -> Driver {
         let mut driver = Driver::start(
-            common::tempdir("drive-loft-mismatch").join("prefs.toml"),
+            common::tempdir(name).join("prefs.toml"),
             pncad::tolerance::witness(),
         )
         .expect("the app starts");
         driver.resize(egui::vec2(2400.0, 1600.0));
-        for shape in ["Add rectangle loop", "Add circle loop"] {
+        for shape in ["Add rectangle loop", second] {
             driver.click("Add", 0).expect("the menu opens");
             driver
                 .click("New profile", 0)
@@ -102,81 +170,30 @@ mod driven {
         driver.click("Add", 0).expect("the menu opens");
         driver.click("Loft tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
-        let boxes: Vec<egui::Pos2> = ["Profile 1", "Profile 2"]
-            .into_iter()
-            .map(|label| {
-                driver
-                    .screen()
-                    .iter()
-                    .filter(|landed| landed.text == label)
-                    .find_map(|landed| landed.visible().map(|rect| rect.center()))
-                    .expect("the profile's graph box is on screen")
-            })
-            .collect();
-        for at in boxes {
-            driver
-                .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
-                .expect("the profile is picked");
-            driver.settle().expect("settles");
+        for profile in ["Profile 1", "Profile 2"] {
+            in_the_graph(&mut driver, profile);
         }
-        driver.click("Commit loft", 0).expect("the loft lands");
+        driver
+    }
+
+    /// The recipe graph's box labelled `label`, clicked.
+    fn in_the_graph(driver: &mut Driver, label: &str) {
+        let at = (driver.screen().iter())
+            .filter(|landed| landed.text == label)
+            .find_map(|landed| landed.visible().map(|rect| rect.center()))
+            .expect("the box is on screen");
+        driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
         driver.settle().expect("settles");
-        let session = driver.session();
-        let Selection::Node(loft) = session.selection() else {
-            panic!("the loft is selected: {:?}", session.selection())
-        };
-        let evaluation = session.evaluation().expect("a landed run");
-        let error = evaluation.node_error(*loft).expect("the loft refuses");
-        let doc = session.doc();
-        let headline: String = error
-            .failure(doc, pncad::document::Speaker::of(doc))
-            .headline(pncad::geom_core::Notation::CANONICAL)
-            .runs()
-            .iter()
-            .map(|run| match run {
-                pncad::document::Run::Mention(mention) => mention
-                    .node()
-                    .and_then(|node| node.label())
-                    .expect("a labelled profile")
-                    .to_string(),
-                pncad::document::Run::Words(words) => words.clone(),
-                other => panic!("a run by tag or told: {other:?}"),
-            })
-            .collect();
-        assert_eq!(
-            headline,
-            "a loft joins its sections vertex by vertex, in order from where each outline \
-             starts, but Profile 1 has 4 vertices and Profile 2 is a circle, with no vertices \
-             of its own to join them to. Recourse: write Profile 2 as a split circle of 4 \
-             arcs, turned to start where it should join the start of Profile 1"
-        );
-        // The viewport's card paints the same sentence, so each surface
-        // is told by where it stands.
-        let viewport = driver.viewport().expect("the viewport is drawn");
-        let sentences: Vec<(bool, &str)> = driver
-            .screen()
-            .iter()
-            .filter(|landed| landed.text.contains("vertex by vertex"))
-            .map(|landed| {
-                let at = landed.visible().expect("the sentence is on screen");
-                (viewport.contains_rect(at), landed.text.as_str())
-            })
-            .collect();
-        let in_properties = format!("Loft 1 failed: {headline}");
-        assert_eq!(
-            sentences,
-            [(false, in_properties.as_str()), (true, headline.as_str())],
-            "Properties, then the card"
-        );
     }
 
     /// **A failed feature takes away its own picture and no other's**
     /// — the replay of `work/chrome/a-failed-feature-hides-every-later-edit.md`.
-    /// A revolve that refuses (its axis point's x written 0, so the axis
-    /// is the profile's own y axis, across the semicircle) leaves its
-    /// copy undrawn; a second revolve of the same profile, its heading
-    /// written 0, so the axis runs along the semicircle's diameter, is
-    /// the sphere, and it is drawn and picked. Before, the first
+    /// A revolve that refuses (about the profile's x axis, spun a quarter
+    /// turn, so it is across the semicircle) leaves its copy undrawn; a
+    /// second revolve of the same profile, about its straight side, is the
+    /// sphere, and it is drawn and picked. Before, the first
     /// failure refused the whole index and the sphere never reached the
     /// picture.
     ///
@@ -235,10 +252,8 @@ mod driven {
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
-        for (slot, typed) in [
-            (SlotId::AxisLine(pncad::document::LineMove::SlideX), "0"),
-            (SlotId::AxisLine(pncad::document::LineMove::Spin), "90deg"),
-        ] {
+        let spun = SlotId::AxisLine(pncad::document::LineMove::Spin);
+        for written in [Some((spun, "90deg")), None] {
             // The strip has the last node made in view; all of it, then.
             driver.click("Fit", 0).expect("the graph's Fit");
             driver.settle().expect("settles");
@@ -258,8 +273,14 @@ mod driven {
                 other => panic!("a node is selected: {other:?}"),
             };
             selected(&driver);
-            driver.click("Revolve", 0).expect("the profile is revolved");
-            driver.settle().expect("settles");
+            let Some((slot, typed)) = written else {
+                common::revolve_about_a_side(&mut driver);
+                continue;
+            };
+            common::revolve_about(
+                &mut driver,
+                &viewer::axispick::ProfileLine::Axis(pncad::document::SketchAxis::X),
+            );
             let revolve = selected(&driver);
             let row = viewer::props::slot_rows(driver.session().doc(), revolve)
                 .into_iter()
@@ -354,9 +375,6 @@ mod driven {
             None,
             "the graph's FAILED row is the notice; the toolbar adds none"
         );
-        // The document's first body was the first revolve at its
-        // default axis, which the camera was fitted to before its axis
-        // was written across the profile.
         driver.click("Zoom to fit", 0).expect("the sphere framed");
         driver.settle().expect("settles");
         let centre = driver.in_viewport(0.5, 0.5).expect("the viewport");
@@ -630,54 +648,34 @@ mod inspector_surfaces {
         d.settle().expect("settles");
         d.click("Add rectangle loop", 0).expect("a loop");
         d.settle().expect("settles");
-        d.click("Revolve", 0).expect("Revolve");
-        d.settle().expect("settles");
+        common::revolve_about_a_side(d);
         match d.session().selection() {
             Selection::Node(node) => *node,
             other => panic!("the revolve is selected: {other:?}"),
         }
     }
 
-    /// **Revolve inserts the profile's y axis slid clear of the profile**,
-    /// and Properties lists the line's numbers before the angle, as the
-    /// rows a person edits it by. A slide of nothing leaves the axis in
-    /// the profile, where the revolve refuses.
+    /// **A revolve about a side of its profile has no number but its
+    /// angle**: the axis is the side, said in its row, so there is nothing
+    /// to slide or spin.
     #[test]
-    fn revolve_turns_about_the_y_axis_slid_clear_and_lists_its_numbers() {
-        use pncad::document::{LineMove, Pose2Def, SketchAxis, SlotId};
+    fn a_revolve_about_a_side_lists_its_angle_alone() {
+        use pncad::document::{Pose2Def, SlotId};
         let mut d = empty("inspector-revolve-axis");
         let revolve = revolved(&mut d);
         let doc = d.session().doc();
         let (_, line) = doc
             .axis_line(doc.node(revolve).expect("the revolve"))
             .expect("a revolve reads a line");
-        assert!(
-            matches!(
-                line,
-                Pose2Def::Moved {
-                    axis: SketchAxis::Y,
-                    ..
-                }
-            ),
-            "the y axis: {line:?}"
-        );
+        assert!(matches!(line, Pose2Def::Along { .. }), "a side: {line:?}");
         let rows = viewer::props::slot_rows(doc, revolve);
         assert_eq!(
             rows.iter().map(|row| row.slot).collect::<Vec<_>>(),
-            [
-                SlotId::AxisLine(LineMove::SlideX),
-                SlotId::AxisLine(LineMove::SlideY),
-                SlotId::AxisLine(LineMove::Spin),
-                SlotId::RevolveAngle,
-            ]
+            [SlotId::RevolveAngle]
         );
-        assert!(
-            d.scene().stats().triangles > 0,
-            "clear of the profile, it makes a ring"
-        );
-        for word in ["axis slide x", "axis slide y", "axis spin", "revolve angle"] {
-            assert!(d.shows(word), "the {word} row is on screen");
-        }
+        assert!(d.scene().stats().triangles > 0, "it turns about its side");
+        assert!(d.shows("revolve angle"), "{}", d.dump());
+        assert!(!d.shows("axis slide x"), "{}", d.dump());
     }
 
     /// **The Place tool opened on a node does not spell its tag**
@@ -1029,8 +1027,7 @@ mod inspector_holds {
     fn the_selections_delete_is_whole_in_a_narrow_pane() {
         let mut d = empty("rev-d-s5", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
-        d.click("Revolve", 0).expect("revolve");
-        d.settle().expect("settles");
+        common::revolve_about_a_side(&mut d);
         // The strip has the revolve in view; its profile is above it.
         d.click("Fit", 0).expect("the graph's Fit");
         d.settle().expect("settles");
@@ -1109,8 +1106,10 @@ mod inspector_doors {
     }
 
     /// **A used `range…` door's state, arriving on its row, moves none
-    /// of the row's doors**, in a wide window and a narrow one: the `…`
-    /// the person opened it from stands where it stood.
+    /// of the row's doors along it**, in a wide window and a narrow one,
+    /// and none of them down it where the pointer was not left on a row
+    /// below: the closed menu leaves it on `slide x`, and where the pane
+    /// can scroll that is the row that stays (`pane/hold.rs`).
     #[test]
     fn a_range_state_arriving_on_its_row_moves_no_door() {
         let mut report = Vec::new();
@@ -1120,6 +1119,7 @@ mod inspector_doors {
             d.click("Extrude", 0).expect("extrude");
             d.settle().expect("settles");
             let before = doors_on(&d, "distance");
+            let below = doors_on(&d, "slide x");
             let dump_before = d.dump();
             d.click_at(
                 before,
@@ -1137,7 +1137,9 @@ mod inspector_doors {
                 "width {width}: … {before:?} -> {after:?}\nBEFORE\n{dump_before}\nAFTER\n{}",
                 d.dump()
             ));
-            if (after.x - before.x).abs() > 1.0 || (after.y - before.y).abs() > 1.0 {
+            let still = |at: egui::Pos2, was: egui::Pos2| (at.y - was.y).abs() <= 1.0;
+            let held = still(after, before) || still(doors_on(&d, "slide x"), below);
+            if (after.x - before.x).abs() > 1.0 || !held {
                 panic!("the doors moved:\n{}", report.join("\n"));
             }
         }
@@ -2849,12 +2851,12 @@ mod one_reader {
         let doc = pncad::document::Doc::empty_derived("drive-row-unit", tol);
         let mut session = common::inline_without_door(doc, tol);
         let outline = common::shape(&[
-            Step::At(Point2::new(0.0, 0.0)),
+            Step::Start(Point2::new(0.0, 0.0)),
             to(0.02, 0.0),
             to(0.02, 0.01),
             Step::LineTo(Target::Start),
         ]);
-        let loops = vec![outline];
+        let loops = vec![outline.into()];
         common::session_insert(
             &mut session,
             viewer::session::SessionOp::AddProfile { loops },

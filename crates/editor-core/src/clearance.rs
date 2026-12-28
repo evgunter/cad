@@ -75,7 +75,7 @@
 //!
 //! What a pair IS, precisely: two points, one on each FACE — stations
 //! the faces' point doors place `In`, `OnEdge` or `OnVertex`
-//! ([`topo::cell_region::station_region`]) — whose separation the same
+//! ([`topo::cell_region::station_on_its_sheet`]) — whose separation the same
 //! funnel site reads against the bound ([`topo::clearance::Ask::confirms`]).
 //! A violation's pair is the closest the rebuild's station lattice
 //! FOUND, not the infimum over the two cells — on a flat pair the
@@ -139,9 +139,9 @@ use crate::var::VarId;
 /// carry: the funnel sites, the budgets and the depth dial, the bound,
 /// the receipt, the widths and the engine's refusals.
 pub use topo::clearance::{
-    Budgets, CellBudget, CellReceipt, CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH,
-    DischargeWidths, EngineRefusal, MinSeparationRefusal, NearPart, SharedCell, StrangerPart,
-    Which,
+    BracketBudget, Budgets, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceBound,
+    DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, MinSeparationRefusal, NearPart,
+    SharedCell, StrangerPart, TangentReading, Which,
 };
 
 /// The whole-query cell-pair budget: how many cell pairs one clearance
@@ -221,7 +221,7 @@ impl Default for ClearanceConfig {
 /// **The claim is the implementor's, and the engine cannot check it.**
 /// A sign-definite enclosure of `∂d/∂pᵢ` over the leaf's box is what
 /// earns a `Some` here (at which scalar one is read is open:
-/// `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
+/// `work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
 /// produces one is a sibling unit's, and until it lands the shipped
 /// implementor is [`NoTangents`], which forfeits every pruning. That is
 /// why the accelerator is defined as a value the caller supplies rather
@@ -1159,8 +1159,8 @@ impl SelectionRefusal {
         match self {
             Self::NodeDidNotBuild(standing) => {
                 let (word, node, through) = match *standing {
-                    NodeStanding::NotEvaluated { node } => ("not_evaluated", node, None),
                     NodeStanding::NotInDocument { node } => ("not_in_document", node, None),
+                    NodeStanding::NotAsked { node } => ("not_asked", node, None),
                     NodeStanding::Members { .. } => {
                         unreachable!("a family that is no one value refuses as `NoBodies`")
                     }
@@ -1260,7 +1260,7 @@ impl ClearanceReport {
     /// distinct (window, cell) pairs [`topo::cell_region`] read as
     /// `Inside` or `Outside`, whichever partner they were paired with,
     /// and distinct witness stations a face's point door placed
-    /// ([`topo::cell_region::station_region`]). Zero says the faces'
+    /// ([`topo::cell_region::station_on_its_sheet`]). Zero says the faces'
     /// regions were never read into the answer.
     pub fn decided(&self) -> usize {
         self.decided
@@ -2138,8 +2138,8 @@ fn faces_of<T: topo::AtRestPolicy + geom_core::Decide>(
                 let named = || Box::new(name.clone());
                 let found = ev
                     .body_read_of(sel.at, sel.body)
-                    .and_then(|(var, index)| Some((ev.table(var)?.lookup(name)?, index)));
-                let Some((entry, index)) = found else {
+                    .and_then(|(var, index)| Some((ev.table(var)?.lookup(name)?, var, index)));
+                let Some((entry, var, index)) = found else {
                     return Err(refuse(SelectionRefusal::Unresolved { name: named() }));
                 };
                 if name.kind != EntityKind::Face {
@@ -2149,8 +2149,8 @@ fn faces_of<T: topo::AtRestPolicy + geom_core::Decide>(
                     }));
                 }
                 // A row's body is its table's index: a split's half reads
-                // its one body as 0. A refusal says the selection's.
-                let output = |body: u32| if body == index { sel.body } else { body };
+                // its one body as 0. A refusal says the node's.
+                let output = |body: u32| ev.output_index(var, body).unwrap_or(body);
                 let ent = match entry {
                     Entry::Unique(ent) => ent,
                     Entry::Tied(candidates) => {
@@ -2306,13 +2306,13 @@ fn verify_witness(
         resolver: resolver.cloned(),
         ..lane_opts(stop)
     };
-    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stop) = crate::Stopped::of(ev.outcome) {
+    let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol).map_err(|run| {
         // Recorded for the query to refuse with; the engine's reading of
         // this `Err` is never reported.
+        let stop = crate::Stopped::from(run);
         let _ = stopped.set(stop);
-        return Err(format!("the f64 rebuild stopped: {stop}"));
-    }
+        format!("the f64 rebuild stopped: {stop}")
+    })?;
     // The SAME chart the interval pass subdivided in: the stored one.
     // A witness's `(u, v)` are coordinates in that chart, and the `f64`
     // replay of the same node mints the same frame, so reading them

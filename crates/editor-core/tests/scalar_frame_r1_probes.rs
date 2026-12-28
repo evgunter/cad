@@ -34,33 +34,36 @@ fn bits12(a: &Affine3<f64>) -> [u64; 12] {
 // The aiming door against the arithmetic it replaced
 // ---------------------------------------------------------------
 
-/// The retired aiming frame constructor's arithmetic, spelled out:
-/// `x = perp / |perp|`, `y = aim × x`, columns `(x, y, aim)`,
-/// translation `origin − O`.
-fn old_recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
-    let unit = aim / aim.norm();
-    let perp = reference.cross(unit);
-    let len = perp.norm();
-    let x = perp / len;
-    let y = unit.cross(x);
-    Affine3::from_parts(Mat3::from_cols(x, y, unit), origin - Point3::origin())
+/// The aiming frame's arithmetic, spelled out: `x₀` along `perp`
+/// (`perp = reference × aim`), then its part square to the aim,
+/// `x = (aim × (x₀ × aim)) / |…|`, then `y = aim × x`, columns
+/// `(x, y, aim)`, translation `origin − O`. The retired recipe stopped at
+/// `x₀`, whose cross with the aim stands off square by its rounding over
+/// the roll's sine. Every column is made unit as a direction is.
+fn recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
+    let unit = |v: Vec3<f64>| geom_core::UnitVec3::along(v).get();
+    let w = unit(aim);
+    let perp = reference.cross(w);
+    let x0 = unit(perp);
+    let x = unit(w.cross(x0.cross(w)) + Vec3::zero());
+    let y = unit(w.cross(x));
+    Affine3::from_parts(Mat3::from_cols(x, y, w), origin - Point3::origin())
 }
 
-/// **The aiming door returns the retired recipe bit for bit.** It is
-/// now `RigidMotion::from_aim` plus `to_affine`, and the claim that
-/// costs nothing is that the twelve stored components did not move:
-/// the spelling changed, the arithmetic did not. Asserted from OUTSIDE
+/// **The aiming door returns its recipe bit for bit.** It is
+/// `RigidMotion::from_aim` plus `to_affine`, and the twelve stored
+/// components are the recipe's above. Asserted from OUTSIDE
 /// `geom-core`, over a sweep of eyes, targets and references, so it is
 /// the public door's bits and not an internal one's.
 #[test]
-fn point_at_is_the_retired_recipe_bit_for_bit() {
+fn point_at_is_its_recipe_bit_for_bit() {
     for k in 0..200 {
         let t = f64::from(k) * 0.37 + 0.11;
         let eye = Point3::new(t.sin() * 3.0, -t, t * t * 0.01);
         let target = Point3::new(t.cos(), t.sin() * 2.0, 1.0 + 0.5 * t.cos());
         let reference = Vec3::new(0.3 * t.cos(), 1.0, 0.2 * t.sin());
         let got = point_at(eye, target, reference, Tol::witness()).unwrap();
-        let want = old_recipe(eye, target - eye, reference);
+        let want = recipe(eye, target - eye, reference);
         assert_eq!(bits12(&got.to_affine()), bits12(&want), "point_at at k={k}");
     }
 }
@@ -88,8 +91,8 @@ fn a_tube_from_a_minted_frame_stores_the_frames_axes_verbatim() {
         band(),
     )
     .unwrap();
-    assert_eq!(bits3(frame.w().get()), bits3(Vec3::unit_y()));
-    assert_eq!(bits3(frame.u().get()), bits3(Vec3::unit_x()));
+    assert_eq!(bits3(frame.linear().c2), bits3(Vec3::unit_y()));
+    assert_eq!(bits3(frame.linear().c0), bits3(Vec3::unit_x()));
     let solid = tube_along_arc::<f64>(frame, 2.0, TubeWindow::Full, 0.5, Tol::witness())
         .expect("the solid ring builds");
     let hollow = tube_along_arc_hollow::<f64>(
@@ -113,13 +116,13 @@ fn a_tube_from_a_minted_frame_stores_the_frames_axes_verbatim() {
                 tori += 1;
                 assert_eq!(
                     bits3(a),
-                    bits3(frame.w().get()),
+                    bits3(frame.linear().c2),
                     "{what}: the torus axis is w"
                 );
                 // `u_ref` for the full ring is the frame's `u`
                 // verbatim; a window rotates it by `t0` first.
                 if what == "solid" {
-                    assert_eq!(bits3(u_ref), bits3(frame.u().get()), "{what}: u_ref is u");
+                    assert_eq!(bits3(u_ref), bits3(frame.linear().c0), "{what}: u_ref is u");
                 }
             }
         }
@@ -164,8 +167,8 @@ fn a_skewed_pair_is_repaired_at_the_sketch_plane_door() {
         band(),
     )
     .expect("a skewed pair spans a plane and builds");
-    assert_eq!(bits3(skewed.u().get()), bits3(Vec3::unit_x()));
-    assert_eq!(bits3(skewed.v().get()), bits3(Vec3::unit_y()));
+    assert_eq!(bits3(skewed.linear().c0), bits3(Vec3::unit_x()));
+    assert_eq!(bits3(skewed.linear().c1), bits3(Vec3::unit_y()));
     let plane = SketchPlane::from_frame(skewed);
     assert_eq!(bits3(plane.normal().get()), bits3(Vec3::unit_z()));
 }

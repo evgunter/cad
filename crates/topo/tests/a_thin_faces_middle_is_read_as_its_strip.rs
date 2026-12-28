@@ -26,15 +26,15 @@ const ARM: f64 = 1e-3;
 /// neither of which this crate's tests can name.
 const MAX_CELL_PAIRS: usize = 65_536;
 
-/// Each ask's verdict, as measured: the op, the solid's face count, and
-/// the verdict with the faces a refusal names.
+/// Each ask's verdict: the op, the solid's face count, and the verdict,
+/// with the faces a refusal names.
 const ASKED: &[&str] = &[
     "A ∩ B: 8 faces: Embedded",
     "B ∩ A: 8 faces: Embedded",
     "A ∖ B: 11 faces: Embedded",
     "B ∖ A: 9 faces: Embedded",
-    "A ∪ B: 12 faces: Depth FaceKey(1v1)/FaceKey(7v7)",
-    "B ∪ A: 12 faces: Depth FaceKey(2v1)/FaceKey(9v5)",
+    "A ∪ B: 12 faces: Embedded",
+    "B ∪ A: 12 faces: Embedded",
 ];
 
 /// The embedding question over every solid the six runs of the generic
@@ -97,15 +97,14 @@ fn generic_corner_bodies_asked() {
 }
 
 /// **Just under the corner's offer, the generic pose's bodies read their
-/// thin faces' middles**: the subtraction's 9-face solid is embedded, and
-/// no ask runs out of cell pairs. The unions' two 12-face solids reach the
-/// depth floor on the block's top against the tool's, converging on the
-/// corner at the tilt
-/// (`work/embedwalk/two-plane-faces-converging-on-the-lying-pyramids-corner-reach-the-depth-floor.md`).
-/// Red where a strip's middle is read by no presentation (three asks then
-/// run out of pairs: `5v1/11v3`, `7v7/12v1`, `2v1/5v1`), and where any
-/// ask's verdict moves: a wrong `Embedded`, a crossing, or another
-/// refusal.
+/// thin faces' middles**: all six are embedded, as they are built: every two
+/// faces meet on what they share alone, and the nearest corner of one to
+/// another stands past the band. In the unions the block's top and the
+/// tool's meet at the corner alone, at the tilt, and are parted in cells
+/// grown to it. Red where a strip's middle is read by no presentation
+/// (three asks then run out of pairs: `5v1/11v3`, `7v7/12v1`, `2v1/5v1`),
+/// where a pair beside a vertex is not asked grown to it (the two unions
+/// refuse), and where any ask's verdict moves.
 #[test]
 fn the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer() {
     let module = module_path!()

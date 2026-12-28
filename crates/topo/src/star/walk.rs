@@ -6,7 +6,7 @@ use geom_brep::OutwardNormal;
 use geom_brep::sector_shape::{
     CornerArm, CornerShape, SectorFault, SectorShape, TurnOrder, corner_shape,
 };
-use geom_core::{Band, Decide, Indeterminate, Lever, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Escalation, Lever, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, DividerReach, FaceBend, NoReach};
@@ -14,9 +14,12 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
 use super::departure::Departure;
+use super::place::{Around, Beside, dividers};
+use super::run::face_run;
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
-    SlitTips, apex_corner_shape, apex_extrema_inside, apex_over_half_turn, tangent_extrema_inside,
+    SlitTips, WithinSectorRead, apex_corner_shape, apex_extrema_inside, apex_over_half_turn,
+    tangent_extrema_inside,
 };
 
 /// One bound out of the star's vertex: an edge of its orbit, or a
@@ -50,25 +53,32 @@ pub(crate) enum Leaves<T: Real> {
 /// drawn in ([`Divider::reach`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Divider<T: Real> {
-    /// The corner's lever as the bound-side reading and the boolean's
-    /// sector passes take it ([`Sector::seam`]).
+    /// The corner's lever, a length from below: what a side read of the
+    /// divider is levered at, by the bound-side reading, the boolean's
+    /// sector passes ([`Sector::seam`]) and [`Around::doubts`]. A cone of
+    /// directions takes [`Divider::reach`].
     seam: Lever<T>,
     /// The face's normal section's curvature vector along the divider,
     /// `None` on a spline face, whose bend is not certified.
     section: Option<Vec3<T>>,
     /// The extent the divider is read over, from below and from above:
-    /// a corner's divider at the lesser of the corner's two edges'
-    /// reaches: a reflex corner's bisector, a whole turn's quarters, and
-    /// the divider of a corner the walk reads straight, whose turn is
-    /// within the band of half a turn at its arm on either side, just
-    /// under half a turn included (decided straight, it is read as a
-    /// half-turn's); a cut strictly inside a piece of a tangent plane at
-    /// the piece's far side along it, the segment joining its two bounds'
-    /// far points ([`geom_brep::Spread::far_side`]). Without one at a cone's
-    /// apex, whose rulings no cone of directions holds, and for a cut
-    /// whose far side the walk cannot bound
+    /// a corner's divider, wherever it stands in the corner, at the lesser
+    /// of the corner's two edges' reaches; a cut strictly inside a piece of
+    /// a tangent plane at the piece's far side along it, the segment joining
+    /// its two bounds' far points ([`geom_brep::Spread::far_side`]). Without
+    /// one at a cone's apex, whose rulings no cone of directions holds, and
+    /// for a cut whose far side the walk cannot bound
     /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
+    /// Whether [`super::place()`] cut the corner here, clear of every edge
+    /// and plane read beside it.
+    placed: bool,
+    /// How far the face itself runs along the divider: along a corner's,
+    /// which its edges say nothing of, its first exit
+    /// ([`super::run::face_run`]); along a cut, as the runs of its piece's
+    /// two bounds bound it. `None` where that is not known: a face
+    /// `face_run` does not read, and a cone's apex.
+    run: Option<geom_brep::LeverBounds<T>>,
 }
 
 impl<T: Decide> Divider<T> {
@@ -76,7 +86,13 @@ impl<T: Decide> Divider<T> {
     /// over `reach`: on a tangent plane with outward unit normal `n` it
     /// bends as the face's normal section along it; at a cone's apex (`n`
     /// `None`) along a ruling, straight.
-    fn of(sector: &Sector<T>, dir: Vec3<T>, n: Option<Vec3<T>>, reach: DividerReach<T>) -> Self {
+    fn of(
+        placed: bool,
+        sector: &Sector<T>,
+        dir: Vec3<T>,
+        n: Option<Vec3<T>>,
+        (reach, run): (DividerReach<T>, Option<geom_brep::LeverBounds<T>>),
+    ) -> Self {
         Self {
             seam: sector.seam,
             section: match n {
@@ -84,11 +100,19 @@ impl<T: Decide> Divider<T> {
                 None => Some(Vec3::zero()),
             },
             reach,
+            placed,
+            run,
         }
     }
 }
 
 impl<T: Real> Bound<T> {
+    /// Whether the bound is a divider that [`super::place()`] put clear of
+    /// every edge and plane read beside it.
+    pub(crate) fn clear(&self) -> bool {
+        matches!(self.leaves, Leaves::Divider(d) if d.placed)
+    }
+
     /// Whether the bound is an edge, not a divider.
     pub(crate) fn real(&self) -> bool {
         matches!(self.leaves, Leaves::Edge(_))
@@ -107,6 +131,7 @@ impl<T: Real> Bound<T> {
                 arm: d.seam,
                 bend: d.section,
                 reach: d.reach,
+                run: d.run,
             },
         }
     }
@@ -118,6 +143,15 @@ impl<T: Real> Bound<T> {
         match self.leaves {
             Leaves::Edge(departure) => Ok(departure.reach().outside_the_arm()),
             Leaves::Divider(d) => d.reach.over(),
+        }
+    }
+
+    /// How far the bound's face runs along it: an edge's reach, a
+    /// divider's own ([`Divider::run`]).
+    fn run(&self) -> Option<geom_brep::LeverBounds<T>> {
+        match self.leaves {
+            Leaves::Edge(departure) => Some(departure.reach().outside_the_arm()),
+            Leaves::Divider(d) => d.run,
         }
     }
 }
@@ -222,7 +256,43 @@ pub(crate) enum StarFault {
     /// A corner's shape refused at its rungs.
     Shape(FaceKey, SectorFault),
     /// Whether a datum's extremum lies inside a sector is in the band.
-    Cut(FaceKey, Indeterminate),
+    Cut(FaceKey, Escalation<WithinSectorRead>),
+}
+
+impl<T: Decide> Sector<T> {
+    /// The directions the corner from `end` to `start` is divided at,
+    /// clear of `around` ([`dividers`]), from its end: turned from the
+    /// start about the face's normal, or at a cone's apex round its axis.
+    fn divided(
+        &self,
+        end: Vec3<T>,
+        start: Vec3<T>,
+        around: &Around,
+        band: Band,
+    ) -> Option<Vec<Vec3<T>>> {
+        let reach = self.seam.length().middle()?;
+        let ray = |angle: f64| {
+            // A share of the whole turn, so that a quarter or an eighth of it is one exactly. At
+            // `Sym` the tier knows their sine and cosine, and knows nothing of those of `f64`'s
+            // π/2.
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: the turn a divider was placed at, any of which divides the corner
+            // period: angle — the whole turn the share is of, at f64 as `place` writes it
+            let angle = T::tau() * T::from_f64(angle / core::f64::consts::TAU);
+            match self.at {
+                StarFace::Tangent(normal) => {
+                    start * angle.cos() + normal.vec().cross(start) * angle.sin()
+                }
+                StarFace::Apex(apex) => apex.ruling_from(start, angle),
+            }
+        };
+        Some(
+            dividers(around, ray, end, (reach, band))?
+                .into_iter()
+                .map(ray)
+                .collect(),
+        )
+    }
 }
 
 impl<T: Real> Star<T> {
@@ -331,8 +401,8 @@ impl<T: Decide> Orbit<T> {
             .reach()
             .outside_the_arm()
             .min(next.reach().outside_the_arm());
-        let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, at| {
-            let dir = UnitVec3::squared(dir);
+        let mut divide = |dir: Vec3<T>, n: Option<Vec3<T>>, run, at| {
+            let dir = UnitVec3::along(dir);
             let reach = match n {
                 Some(_) => DividerReach::Over(turned),
                 None => DividerReach::Without(NoReach::ApexRuling),
@@ -340,7 +410,13 @@ impl<T: Decide> Orbit<T> {
             bounds.push(Bound {
                 he,
                 dir,
-                leaves: Leaves::Divider(Divider::of(&sector(at), dir.get(), n, reach)),
+                leaves: Leaves::Divider(Divider::of(
+                    false,
+                    &sector(at),
+                    dir.get(),
+                    n,
+                    (reach, run),
+                )),
             });
         };
         let at = match resolved.at_vertex {
@@ -350,12 +426,14 @@ impl<T: Decide> Orbit<T> {
                 match corner_shape(dirs, arm, normal, corner_bounds, band).map_err(shape)? {
                     CornerShape::Sector(SectorShape { bisector, .. }) => {
                         if let Some(b) = bisector {
-                            divide(b.get(), Some(normal.vec()), at);
+                            let run = face_run(body, (face, normal.vec()), vertex, b.get());
+                            divide(b.get(), Some(normal.vec()), run, at);
                         }
                     }
                     CornerShape::FullTurn(turn) => {
                         for q in turn.quarters(TurnOrder::FromOwn) {
-                            divide(q, Some(normal.vec()), at);
+                            let run = face_run(body, (face, normal.vec()), vertex, q);
+                            divide(q, Some(normal.vec()), run, at);
                         }
                     }
                 }
@@ -382,7 +460,7 @@ impl<T: Decide> Orbit<T> {
                 };
                 for &k in fractions {
                     let r = apex.ruling_from(next.dir().get(), read.window * T::lit(k));
-                    divide(r, None, at);
+                    divide(r, None, None, at);
                 }
                 at
             }
@@ -419,6 +497,96 @@ impl<T: Decide> Star<T> {
             star.sectors.extend(corner.sectors);
         }
         Ok(star)
+    }
+
+    /// The star's dividers, each by the index of the edge before it, its
+    /// corner's.
+    pub(crate) fn dividers(&self) -> impl Iterator<Item = (usize, &Bound<T>)> {
+        let mut corner = 0;
+        self.bounds
+            .iter()
+            .enumerate()
+            .filter_map(move |(k, bound)| {
+                if bound.real() {
+                    corner = k;
+                }
+                (!bound.real()).then_some((corner, bound))
+            })
+    }
+
+    /// The corners with a divider in doubt ([`Around::doubts`]), as
+    /// [`Self::dividers`] names them.
+    pub(super) fn doubted(&self, around: &Around, band: Band) -> Vec<usize> {
+        let doubts = |(corner, bound): (usize, &Bound<T>)| match bound.leaves {
+            Leaves::Divider(d) => around
+                .doubts(bound.dir.get(), d.section, d.seam, band)
+                .then_some(corner),
+            Leaves::Edge(_) => None,
+        };
+        let mut corners: Vec<usize> = self.dividers().filter_map(doubts).collect();
+        corners.dedup();
+        corners
+    }
+
+    /// The corners to cut again: `doubted`, and every divided one whose face
+    /// lies along one of `planes`.
+    pub(super) fn cut_again(&self, doubted: &[usize], planes: &[Beside], band: Band) -> Vec<usize> {
+        let mut corners: Vec<usize> = self.dividers().map(|(corner, _)| corner).collect();
+        corners.dedup();
+        corners.retain(|&k| {
+            let own = super::place::plane(&self.sectors[k]);
+            let along = own.is_some_and(|own| planes.iter().any(|p| own.lies_along(p, band)));
+            doubted.contains(&k) || along
+        });
+        corners
+    }
+
+    /// The corners `again` of this star of `body` cut again, clear of
+    /// `around` ([`super::place()`]). A new cut is read as far out as the one
+    /// it replaces, which its corner's edges give; how far the face runs is
+    /// read along the new cut.
+    pub(super) fn recut(&mut self, body: &Body<T>, around: &Around, again: &[usize], band: Band) {
+        let vertex = self.vertex;
+        let n = self.bounds.len();
+        let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        let mut k = 0;
+        while k < n {
+            let (own, sector) = (self.bounds[k], self.sectors[k]);
+            let cuts = self.bounds[k + 1..]
+                .iter()
+                .take_while(|b| !b.real())
+                .count();
+            let next = self.start(k + cuts).dir;
+            let placed = match self.bounds.get(k + 1).map(|b| b.leaves) {
+                Some(Leaves::Divider(was)) if again.contains(&k) => sector
+                    .divided(own.dir.get(), next.get(), around, band)
+                    .map(|dirs| {
+                        let n = match sector.at {
+                            StarFace::Tangent(normal) => Some(normal.vec()),
+                            StarFace::Apex(_) => None,
+                        };
+                        let bound = |dir: Vec3<T>| {
+                            let unit = UnitVec3::along(dir);
+                            let run = n
+                                .and_then(|n| face_run(body, (sector.face, n), vertex, unit.get()));
+                            let read = (was.reach, run);
+                            Bound {
+                                he: own.he,
+                                dir: unit,
+                                leaves: Leaves::Divider(Divider::of(true, &sector, dir, n, read)),
+                            }
+                        };
+                        dirs.into_iter().map(bound).collect::<Vec<_>>()
+                    }),
+                _ => None,
+            };
+            bounds.push(own);
+            // A corner no new divider reads clear in is left as it was.
+            bounds.extend(placed.unwrap_or_else(|| self.bounds[k + 1..=k + cuts].to_vec()));
+            sectors.resize(bounds.len(), sector);
+            k += 1 + cuts;
+        }
+        (self.bounds, self.sectors) = (bounds, sectors);
     }
 
     /// **The star refined against `datums`** (module docs of
@@ -470,14 +638,14 @@ impl<T: Decide> Star<T> {
             let he = self.bounds[k].he;
             let reach = match n {
                 Some(n) => self.cut_reach(k, dir, n),
-                None => DividerReach::Without(NoReach::ApexRuling),
+                None => (DividerReach::Without(NoReach::ApexRuling), None),
             };
             self.bounds.insert(
                 k + 1,
                 Bound {
                     he,
-                    dir: UnitVec3::squared(dir),
-                    leaves: Leaves::Divider(Divider::of(&s, dir, n, reach)),
+                    dir: UnitVec3::along(dir),
+                    leaves: Leaves::Divider(Divider::of(false, &s, dir, n, reach)),
                 },
             );
             self.sectors.insert(k + 1, s);
@@ -494,29 +662,37 @@ impl<T: Decide> Star<T> {
     /// ([`tangent_extrema_inside`]), and it reads the segment joining the
     /// two bounds' far points ([`geom_brep::Spread::far_side`]).
     /// Without a reach where a bound has none, for that bound's reason,
-    /// and [`NoReach::CutWithoutFarSide`] where a weight is of no one sign
-    /// or the far side has none. It is the arithmetic of
+    /// and [`NoReach::CutWithoutFarSide`] where the far side has none. It
+    /// is the arithmetic of
     /// [`crate::link::Dir::drawn`] (the cone's `Picture::cut`), which the
     /// walk, below the cone, does not call;
     /// `star::walk::tests::a_curved_corners_divider_and_cuts_read_both_bounds_of_its_reach`
-    /// holds the two together.
-    fn cut_reach(&self, k: usize, dir: Vec3<T>, n: Vec3<T>) -> DividerReach<T> {
+    /// holds the two together. Beside it, how far the face runs along the
+    /// cut: the same over the two bounds' runs, where both are known.
+    fn cut_reach(
+        &self,
+        k: usize,
+        dir: Vec3<T>,
+        n: Vec3<T>,
+    ) -> (DividerReach<T>, Option<geom_brep::LeverBounds<T>>) {
         let (end, start) = (self.bounds[k], *self.start(k));
         let (e, s) = (end.dir.get(), start.dir.get());
         let (we, ws) = (s.cross(dir).dot(n), dir.cross(e).dot(n));
         let far = |re, rs| {
             geom_brep::Spread::of_reach(re)
-                .weighted(we)?
-                .plus(geom_brep::Spread::of_reach(rs).weighted(ws)?)
+                .weighted(we)
+                .plus(geom_brep::Spread::of_reach(rs).weighted(ws))
                 .far_side((e * we + s * ws).norm())
         };
-        match (end.reach(), start.reach()) {
+        let run = end.run().zip(start.run()).and_then(|(re, rs)| far(re, rs));
+        let reach = match (end.reach(), start.reach()) {
             (Err(why), _) | (_, Err(why)) => DividerReach::Without(why),
             (Ok(re), Ok(rs)) => far(re, rs).map_or(
                 DividerReach::Without(NoReach::CutWithoutFarSide),
                 DividerReach::Over,
             ),
-        }
+        };
+        (reach, run)
     }
 
     /// The first extremum of `datum`'s side strictly inside sector `k`,
@@ -548,7 +724,7 @@ impl<T: Decide> Star<T> {
             }
             (StarFace::Tangent(normal), Datum::Cone(other)) => {
                 tangent_extrema_inside(normal.vec(), (start, end), other, s.arm, band)
-                    .map_err(|diag| StarFault::Cut(s.face, diag))
+                    .map_err(|raised| StarFault::Cut(s.face, raised))
             }
         }
     }
@@ -574,10 +750,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: geom::HalfAngle::fixture(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -659,6 +835,77 @@ mod tests {
         }
     }
 
+    /// **Placing can cut a corner in more pieces than the walk did**, so a
+    /// reader that counts them counts after it: a corner a slit 15ε wide
+    /// leaves open the walk cuts once, where the cut's line lies in band of
+    /// both edges' own; nowhere near there reads clear, so it is cut in four.
+    #[test]
+    fn a_corner_a_slit_leaves_open_is_cut_again_in_four() {
+        let eps = Tol::witness().eps();
+        let outline = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, -15.0 * eps),
+        ];
+        let body = crate::test_support::prism_z::<f64>(&outline, 0.0, 1.0, Tol::witness()).body;
+        let slit = body
+            .vertices()
+            .map(|(v, _)| v)
+            .find(|&v| {
+                body.resolve_vertex_point(v, Proven)
+                    .equals_exactly(Point3::origin())
+            })
+            .unwrap();
+        let mut star = Star::walk(&body, slit, &SlitTips::of(&body), band()).unwrap();
+        let pieces = star.sectors.len();
+        super::super::place(&mut [(&body, &mut star)], Around::default(), band());
+        assert_eq!(star.sectors.len(), pieces + 2, "{star:?}");
+        assert!(star.dividers().all(|(_, cut)| cut.clear()), "{star:?}");
+    }
+
+    /// **A straight corner cut again is cut square to its edges by
+    /// identity**, not by value alone: the end face of a prism over symbolic
+    /// scalars, at a vertex part way along a slanted side, with nothing
+    /// beside it.
+    #[test]
+    fn a_straight_corner_is_cut_square_to_its_edges_as_an_identity() {
+        use geom_core::{Expression as _, Interval, Real as _, Sym, sym};
+        type S = Sym<Interval>;
+        let zero = |x: S| x.expression().and_then(|e| e.proves_zero()).is_some();
+        let outline = [(-3.0, -4.0), (0.0, 0.0), (6.0, 8.0), (-10.0, 8.0)];
+        let budget = sym::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let (square, _) = sym::with_session(budget, || {
+            let body = crate::test_support::prism_z::<S>(&outline, 0.0, 1.0, Tol::witness()).body;
+            let on_the_side = body
+                .vertices()
+                .map(|(v, _)| v)
+                .find(|&v| {
+                    let p = body.resolve_vertex_point(v, Proven);
+                    [p.x, p.y, p.z].into_iter().all(zero)
+                })
+                .unwrap();
+            let star = Star::walk(&body, on_the_side, &SlitTips::of(&body), band()).unwrap();
+            let (corner, _) = star.dividers().next().unwrap();
+            let edge = |k: usize| star.bounds[k % star.bounds.len()].dir.get();
+            // The corner's own divider stands between its two edges.
+            let (end, start) = (edge(corner), edge(corner + 2));
+            star.sectors[corner]
+                .divided(end, start, &Around::default(), band())
+                .unwrap()
+                .into_iter()
+                .map(|cut| (zero(cut.dot(end)), zero(cut.dot(start))))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(square, [(true, true)]);
+    }
+
     /// **Every sector is convex, and every datum's side is monotone across
     /// it after refinement.** Two rulings at an apex three quarter-turns
     /// apart, alone and against a tilted plane (the wider corner's window
@@ -694,7 +941,7 @@ mod tests {
         let partner = |axis: Vec3<f64>| {
             ConeApex::stated(
                 Point3::origin(),
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::along(axis),
                 0.3,
                 axis.cross(Vec3::unit_x()).normalize(),
                 geom_brep::FaceSense::ALONG,
@@ -877,7 +1124,7 @@ mod tests {
             let axis = n.normalize();
             let partner = ConeApex::stated(
                 at,
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::along(axis),
                 0.3,
                 axis.cross(Vec3::unit_y()).normalize(),
                 geom_brep::FaceSense::ALONG,
@@ -980,7 +1227,7 @@ mod tests {
         let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
         let partner = ConeApex::stated(
             Point3::origin(),
-            geom_core::UnitVec3::checked(axis),
+            geom_core::UnitVec3::along(axis),
             0.3,
             axis.cross(Vec3::unit_x()).normalize(),
             geom_brep::FaceSense::ALONG,

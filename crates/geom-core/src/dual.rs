@@ -95,7 +95,7 @@
 //! not that the point is somewhere else. Delegation settles Q1's
 //! "comparison/signum semantics of `Dual<Interval>`" with no new design:
 //! `Dual<f64>` inherits `f64`'s total-with-escalation semantics and
-//! `Dual<Interval>` inherits the enclosure semantics, Indeterminate ⇒
+//! `Dual<Interval>` inherits the enclosure semantics, an open sign ⇒
 //! subdivision included. Consistently with [`Real`], there is no `signum`.
 //!
 //! # [`crate::Bounds`] yes, [`crate::CertifiedEnclosure`] no
@@ -210,17 +210,13 @@
 //! K-slot evaluation is bit for bit the one-slot evaluation seeded on
 //! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
 //! [`Scale`]) and every slot follows that choice. A caller that DECIDES
-//! on a tangent breaks the claim for the build, and two sites read the
-//! tangent into a selection: `editor-core`'s
-//! `SolveScalar::zero_everywhere`, whose readers pick a mate chart's
-//! construction (MSOLVE's
-//! `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`),
-//! and [`crate::spline::SpanLocate::plain_constant`] here, whose readers
-//! pick a basis or a branch (`Weights::constant`, `Curve3::same_content`,
-//! `topo`'s `link`, `region` and `edge_join`, `geom-brep`'s
-//! `pcurve_cache`; NURBS's
+//! on a tangent breaks the claim for the build, and one site reads the
+//! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
+//! here, whose readers pick a basis or a branch (`Weights::constant`,
+//! `topo`'s `link` and `region`,
+//! `geom-brep`'s `pcurve_cache`; NURBS's
 //! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
-//! The sweep for a third read every production read of a dual's tangent
+//! The sweep for a second read every production read of a dual's tangent
 //! (`.deriv`, `Tangent::each` and `slot`) and every method of a dual's
 //! impls returning a `bool`, an option or a decision; the memo key is the
 //! only other reader, and it is a key, not a selection. It cannot see a
@@ -229,7 +225,7 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
-use crate::predicate::{Against, Decide, Decided, Indeterminate};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign};
 use crate::real::{Bounds, Real};
 use crate::tolerance::Tol;
 
@@ -361,6 +357,7 @@ impl<T: KinkJacobian> sealed::Sealed<T> for T {}
 
 /// One slot: the derivative is a `T`.
 impl<T: KinkJacobian> Tangent<T> for T {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = 1;
 
     fn splat(x: T) -> Self {
@@ -420,6 +417,7 @@ impl<T: KinkJacobian, const K: usize> Tangent<T> for Slots<T, K>
 where
     SlotCount<K>: CompiledSlotCount,
 {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = K;
 
     fn splat(x: T) -> Self {
@@ -620,6 +618,14 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// the CANDIDATES, whose difference is enclosed, not in a factor of
     /// unbounded slope).
     fn select_le_zero_kink(self) -> Kink<Self>;
+
+    /// `self`, a slot of a number that holds only while a gap stays zero,
+    /// where the gap's own slot `gap` is exactly zero, and poison anywhere
+    /// else ([`Decide::slope_resting_on`]). `f64`: either signed zero is
+    /// still, and NaN is not. `Interval`: the point enclosure of zero is
+    /// still, with its decoration trusted; one that merely holds zero is
+    /// not.
+    fn known_while_still(self, gap: Self) -> Self;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -639,6 +645,10 @@ impl KinkJacobian for f64 {
         } else {
             -1.0
         }
+    }
+
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap == 0.0 { self } else { f64::NAN }
     }
 
     type Settle = ();
@@ -774,15 +784,13 @@ impl<T: Real, D: Tangent<T>> Div for Dual<T, D> {
     /// Quotient rule, association fixed as `(a'·b − a·b') / b.powi(2)` —
     /// the classic form, numerator fully evaluated before the single
     /// division. The denominator square is `powi(2)`, not `b·b`: at `f64`
-    /// that is bit-identical (`powi_by_squaring` reduces `powi(_, 2)` to
-    /// `1·(b·b)`, and `×1` is exact), while at `Dual<Interval>` it is
-    /// the interval backend's tight integer power — squaring a
-    /// zero-straddling denominator by
-    /// dependent multiplication needlessly loses the `[0, ·]` lower bound
-    /// (the dependency problem), so the tight square keeps the enclosure
-    /// honest. `b = 0` poisons the derivative channel through the division
-    /// (±∞/NaN at `f64`, empty at intervals) exactly as it does the value
-    /// channel.
+    /// the two are one product, while at `Dual<Interval>` it is the
+    /// interval backend's tight integer power — squaring a
+    /// zero-straddling denominator by dependent multiplication needlessly
+    /// loses the `[0, ·]` lower bound (the dependency problem), so the
+    /// tight square keeps the enclosure honest. `b = 0` poisons the
+    /// derivative channel through the division (±∞/NaN at `f64`, empty at
+    /// intervals) exactly as it does the value channel.
     fn div(self, rhs: Self) -> Self {
         let square = rhs.value.powi(2);
         Self {
@@ -876,14 +884,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self::still(T::from_f64(x))
     }
 
-    /// `T`'s computed value with a ZERO tangent. That is not the
-    /// derivative of whatever computed it, which no dual lane holds once
-    /// a value has left it: a dual consumer reading a tangent through a
-    /// computed value reads zero there. The value channel is `T`'s, so a
-    /// `Dual<Sym<_>>` would still carry its unknown.
-    fn from_computed(x: f64) -> Self {
+    /// `T`'s computed value, and no dual: nothing says how the number
+    /// moves, so there is no tangent to give it.
+    fn from_computed(x: f64) -> Self::Value {
         // from_computed: scalar — Dual's impl forwards to its base scalar's
-        Self::still(T::from_computed(x))
+        T::from_computed(x)
     }
 
     /// `T`'s place with a ZERO tangent: a place is one number for the
@@ -901,6 +906,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// The value channel's: a sentence tells no tangent.
     fn told_reading(&self) -> crate::told::Reading {
         self.value.told_reading()
+    }
+
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
     }
 
     /// `(0, 0)`.
@@ -956,6 +967,52 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::nearest_rotation`]); the derivative
+    /// `m`'s: `m` is a rotation at every value of its inputs, so its
+    /// derivative is already tangent to the rotations, and the step owes it
+    /// nothing.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let value = T::nearest_rotation(m.map(|c| c.map(|x| x.value)));
+        core::array::from_fn(|c| {
+            core::array::from_fn(|r| Self {
+                value: value[c][r],
+                ..m[c][r]
+            })
+        })
+    }
+
+    /// The value `T`'s ([`Real::nearest_unit`]); the derivative `v`'s,
+    /// which is square to a `v` unit at every value of its inputs.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let value = T::nearest_unit(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..v[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::unit_along`]); the derivative the
+    /// quotient's own.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::cross_of_units`]); the derivative the plain
+    /// cross's own.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_cross(u, v);
+        let value = T::cross_of_units(u.map(|x| x.value), v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
     /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
     /// formulas' chain rule.
     fn axis_foot(
@@ -977,6 +1034,73 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
                 value: posed.offset,
                 ..plain.offset
             },
+        }
+    }
+
+    /// The value `T`'s ([`Real::cone_foot`]); the derivative the plain
+    /// formulas' chain rule.
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        slope: Self,
+    ) -> crate::ConeFoot<Self> {
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, slope);
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        let posed = T::cone_foot(value(at), value(by), value(apex), value(k), slope.value);
+        let read = |value: T, plain: Self| Self { value, ..plain };
+        crate::ConeFoot {
+            radial: core::array::from_fn(|i| read(posed.radial[i], plain.radial[i])),
+            height: read(posed.height, plain.height),
+            offset: read(posed.offset, plain.offset),
+        }
+    }
+
+    /// `(s, c)` of the value, `T`'s ([`Real::slope_sin_cos`]), with the
+    /// angle's derivatives `c³·k'` and `−s·c²·k'`: products, where the
+    /// plain formulas' chain rule differences two numbers near one on a
+    /// flat cone and keeps no digit of `c³`.
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.value.slope_sin_cos();
+        let square = cos.powi(2);
+        let (up, down) = (square * cos, T::zero() - sin * square);
+        (
+            Self {
+                value: sin,
+                deriv: self.deriv.map(|k| up * k),
+            },
+            Self {
+                value: cos,
+                deriv: self.deriv.map(|k| down * k),
+            },
+        )
+    }
+
+    /// The value `T`'s ([`Real::sphere_offset`]); the derivative the
+    /// plain formula's chain rule.
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        Self {
+            value: T::sphere_offset(value(at), value(o), r.value),
+            ..crate::real::plain_sphere_offset(at, o, r)
+        }
+    }
+
+    /// The value `T`'s ([`Real::tube_stand`]); the derivative the plain
+    /// formula's chain rule.
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let v = |p: [Self; 3]| p.map(|x| x.value);
+        Self {
+            value: T::tube_stand(rho.value, v(at), v(o), v(k), major.value, minor.value),
+            ..crate::real::plain_tube_stand(rho, at, o, k, major, minor)
         }
     }
 
@@ -1084,6 +1208,36 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
+        }
+    }
+
+    /// `(meet_readings(a, b), a')`: the value channel is `T`'s meet, bit for
+    /// bit the plain-`T` run's (DUAL-DESIGN's opening), and the tangent is
+    /// `first`'s, poisoned where the met value is.
+    ///
+    /// **The two tangents are not met**, though `second`'s may be the
+    /// tighter. At some callers (the cosine arm of `props::closure`'s
+    /// `turn_arms`, the two belly readings) the readings are one real only
+    /// for a unit axis or a rotation's frame, so off that constraint their
+    /// derivatives need not agree. `first`'s is the derivative of what
+    /// `first` computes.
+    ///
+    /// `second` is built only where `T` meets.
+    fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        let value = T::meet_readings(first.value, || second().value);
+        // The factor is zero, or poison where `value` is; subtracted, so a
+        // tangent of `-0.0` keeps its sign.
+        let taint = value.powi_zero_deriv_factor();
+        Self {
+            value,
+            deriv: first.deriv.map(|a| a - taint),
+        }
+    }
+
     /// `(select_le_zero(d, a, b), select_le_zero_kink(d) applied to (a', b'))` —
     /// the value channel is `T::select_le_zero` verbatim, poison rule
     /// included, and the tangent is the read arm's via
@@ -1161,6 +1315,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         )
     }
 
+    /// The bound's value through `T`'s door, and the rule's own tangent.
+    fn left_out(self) -> Self {
+        Self {
+            value: self.value.left_out(),
+            deriv: self.deriv.map(|_| T::zero()),
+        }
+    }
+
     /// `(a − sin a, 2·sin²(a/2)·a')`: the value is `T`'s door verbatim,
     /// and the derivative `1 − cos a` is read as the half-angle square,
     /// which cancels nowhere.
@@ -1176,11 +1338,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// tangent — the `1 + tan²` form of `sec²` reuses the already-computed
     /// value instead of spending a second transcendental on `cos²`.
     /// Association fixed as `(1 + t.powi(2)) · a'`. The square is `powi(2)`,
-    /// not `t·t`: bit-identical at `f64` (`powi_by_squaring` gives
-    /// `1·(t·t)`, `×1` exact) but the tight `pown` at `Dual<Interval>`,
-    /// where a zero-straddling tangent enclosure would otherwise lose its
-    /// `[0, ·]` floor under dependent multiplication (the dependency
-    /// problem). Near a pole the derivative grows with `t²`, honestly.
+    /// not `t·t`: one product at `f64`, but the tight `pown` at
+    /// `Dual<Interval>`, where a zero-straddling tangent enclosure would
+    /// otherwise lose its `[0, ·]` floor under dependent multiplication
+    /// (the dependency problem). Near a pole the derivative grows with
+    /// `t²`, honestly.
     fn tan(self) -> Self {
         let t = self.value.tan();
         let factor = T::one() + t.powi(2);
@@ -1191,8 +1353,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     }
 
     /// `(asin a, a' / √(1 − a.powi(2)))`, association fixed as written. The
-    /// square is `powi(2)`, not `a·a`: bit-identical at `f64`
-    /// (`powi_by_squaring` gives `1·(a·a)`, `×1` exact) but the tight
+    /// square is `powi(2)`, not `a·a`: one product at `f64`, but the tight
     /// `pown` at `Dual<Interval>`, where a zero-straddling value enclosure
     /// squared by dependent multiplication would lose its `[0, ·]` floor
     /// (the dependency problem) and slacken `1 − a²` — and hence the whole
@@ -1223,14 +1384,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
 
     /// `(atan a, a' / (1 + a.powi(2)))`, association fixed as written.
     /// Total on all of ℝ like the value channel. The square is `powi(2)`,
-    /// not `a·a`: bit-identical at `f64` (`powi_by_squaring` gives
-    /// `1·(a·a)`, `×1` exact) but the tight `pown` at `Dual<Interval>` —
-    /// this is the load-bearing case for the stackup loop this type exists
-    /// for. Over a value enclosure straddling zero, dependent `a·a` returns
-    /// a lower bound below `0` (the dependency problem), so `1 + a²` can
-    /// straddle zero, the division blows the derivative enclosure to
-    /// `[−∞, ∞]`; the tight `pown` keeps `a² ≥ 0`, hence `1 + a² ≥ 1`, and
-    /// the enclosure stays bounded.
+    /// not `a·a`: one product at `f64`, but the tight `pown` at
+    /// `Dual<Interval>` — this is the load-bearing case for the stackup
+    /// loop this type exists for. Over a value enclosure straddling zero,
+    /// dependent `a·a` returns a lower bound below `0` (the dependency
+    /// problem), so `1 + a²` can straddle zero, the division blows the
+    /// derivative enclosure to `[−∞, ∞]`; the tight `pown` keeps `a² ≥ 0`,
+    /// hence `1 + a² ≥ 1`, and the enclosure stays bounded.
     fn atan(self) -> Self {
         let denom = T::one() + self.value.powi(2);
         Self {
@@ -1242,10 +1402,9 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// `(atan2(y, x), (x·y' − y·x') / (x.powi(2) + y.powi(2)))` with
     /// `self` = y, association fixed as written (numerator fully evaluated,
     /// then one division). The denominator squares are `powi(2)`, not
-    /// `x·x`/`y·y`: bit-identical at `f64` (`powi_by_squaring` gives
-    /// `1·(x·x)`, `×1` exact) but the tight `pown` at `Dual<Interval>`.
-    /// This is load-bearing for the stackup loop: with dependent
-    /// multiplication, `x·x` and `y·y` each dip below zero over a
+    /// `x·x`/`y·y`: one product at `f64`, but the tight `pown` at
+    /// `Dual<Interval>`. This is load-bearing for the stackup loop: with
+    /// dependent multiplication, `x·x` and `y·y` each dip below zero over a
     /// zero-straddling enclosure (the dependency problem), so their sum
     /// `x² + y²` can straddle zero and blow the derivative enclosure to
     /// `[−∞, ∞]`; the tight `pown` keeps each square `≥ 0`, so the sum
@@ -1261,6 +1420,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
             deriv: self
                 .deriv
                 .zip(x.deriv, |dy, dx| (x.value * dy - self.value * dx) / denom),
+        }
+    }
+
+    /// The value `T`'s, the derivative `atan2`'s.
+    fn direction_angle(self, x: Self) -> Self {
+        Self {
+            value: self.value.direction_angle(x.value),
+            ..self.atan2(x)
         }
     }
 
@@ -1339,6 +1506,16 @@ where
         self.value.point_value()
     }
 
+    /// The value and the derivative in every slot.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        let mut same = self.value.same_in_every_channel(other.value);
+        self.deriv.zip(other.deriv, |a, b| {
+            same &= a.same_in_every_channel(b);
+            a
+        });
+        same
+    }
+
     fn structure_positive(self) -> bool {
         self.value.structure_positive()
     }
@@ -1369,6 +1546,52 @@ where
         self.value.plain_constant()
     }
 
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let read = read();
+        core::array::from_fn(|i| Self {
+            value: exact[i].value,
+            deriv: read[i].deriv,
+        })
+    }
+
+    /// The tangents are chosen slot by slot, and never by what another
+    /// slot does.
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let mut moves = vec![false; D::SLOTS];
+        for x in by {
+            let mut slot = moves.iter_mut();
+            x.deriv.each(|d| {
+                if let Some(m) = slot.next() {
+                    *m |= d.plain_constant() != Some(0.0);
+                }
+            });
+        }
+        if !moves.contains(&true) {
+            return exact;
+        }
+        let read = read();
+        core::array::from_fn(|i| {
+            let mut slot = moves.iter();
+            Self {
+                value: exact[i].value,
+                deriv: exact[i].deriv.zip(read[i].deriv, |own, theirs| {
+                    if slot.next() == Some(&true) {
+                        theirs
+                    } else {
+                        own
+                    }
+                }),
+            }
+        })
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::DualArm(
             arm,
@@ -1384,7 +1607,7 @@ where
 /// `Dual<Interval>` comparison semantics — `Dual<f64>` inherits `f64`'s
 /// total-with-escalation classification, `Dual<Interval>` inherits the
 /// certified enclosure classification (decoration poison, straddle ⇒
-/// [`Indeterminate`] ⇒ subdivision), with no dual-specific decision
+/// [`OpenSign`] ⇒ subdivision), with no dual-specific decision
 /// design at all. A poisoned or astronomically large derivative on a
 /// cleanly classifiable value classifies cleanly (under test): bad
 /// sensitivity is M6's stackup machinery's news to report, not a
@@ -1394,13 +1617,27 @@ where
     T: Decide + KinkJacobian,
     D: Tangent<T>,
 {
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    /// The value channel's: how far a candidate lies has no tangent.
+    fn reach_over(self) -> crate::solved::Reach {
+        self.value.reach_over()
+    }
+
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         self.value.sign_within(against)
     }
 
     /// The value channel's: the sign is decided on it.
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         self.value.enclosure_probe()
+    }
+
+    /// Each slot of the tangent kept where `gap`'s is exactly zero, and
+    /// unknown ([`KinkJacobian::known_while_still`]) where it is not.
+    fn slope_resting_on(self, gap: Self) -> Self {
+        Self {
+            value: self.value,
+            deriv: (self.deriv).zip(gap.deriv, KinkJacobian::known_while_still),
+        }
     }
 }
 
@@ -1471,11 +1708,11 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 /// and this impl does not change that: every C9 certification door is bounded by it
 /// and stays uninstantiable at a dual. What opens is the bracket half —
 /// boxes, pruning, the `f64` margin payloads a typed refusal reports,
-/// and picks among constructions (DL5.1, the crate README's "Reading a
-/// bracket where nothing certifies"). A bracket's `f64` that comes back
-/// as a `T` is the case with a condition on it (DL5.2):
-/// `geom::projection_policy::mid` is where that condition currently
-/// fails, and is issue **#874**.
+/// and picks among constructions (DL5.1, the crate README). A bracket's
+/// `f64` that comes back as a `T` is the case with a condition on it
+/// (DL5.2). `geom::projection_policy::mid` would fail it at a dual (issue
+/// **#874**), and its doors are bounded [`crate::CertifiedBounds`], which
+/// no dual meets.
 /// One `Decide + Bounds` door *grants* without that guard
 /// (`topo::separation`, sound at a dual by delegation); the scope rule in
 /// `real.rs` is the home for that, and its DL5 delegation rule is the
@@ -1499,11 +1736,15 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 // directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
-    Self: crate::spline::SpanLocate,
+    Self: crate::spline::SpanLocate<Value = T>,
     T: Bounds,
 {
     fn ends(self) -> Option<crate::Ends> {
         self.value.ends()
+    }
+
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
+        half.run()
     }
 }
 
@@ -2246,7 +2487,7 @@ mod tests {
                 "deriv = {adversarial:?}"
             );
         }
-        // In-band value: Indeterminate carrying the VALUE part as the
+        // In-band value: an open sign carrying the VALUE part as the
         // margin diagnostic, whatever the tangent.
         let err = Dual::new(5e-9, f64::NAN)
             .sign_within(band)
@@ -3085,6 +3326,10 @@ mod tests {
                 ("floor", |a, _, _| a.floor()),
                 ("copysign", |a, b, _| a.copysign(b)),
                 ("select_le_zero", |a, b, c| a.select_le_zero(b, c)),
+                // `a + b − b` holds `a`'s value, so the two never part.
+                ("meet_readings", |a, b, _| {
+                    Real::meet_readings(a, || a + b - b)
+                }),
                 ("powi(0)", |a, _, _| a.powi(0)),
                 ("powi(3)", |a, _, _| a.powi(3)),
                 ("powi(-2)", |a, _, _| a.powi(-2)),
@@ -3478,16 +3723,15 @@ mod tests {
             }
         }
 
-        /// **A second site that selects by the tangent**: a spline's
+        /// **A site that selects by the tangent**: a spline's
         /// weights are "one plain constant" (`Weights::constant`, which
         /// picks the polynomial basis over the rational one) only where
         /// no weight moves in any slot. A four-slot build with a weight
         /// moving in slot 1 alone answers `None`; the one-slot build
         /// seeded on slot 0's parameter, where that weight is still,
         /// answers the constant. So through `SpanLocate::plain_constant`'s
-        /// readers, as through `SolveScalar::zero_everywhere`'s, slot `i`
-        /// of a K-slot build need not be the one-slot build seeded on
-        /// parameter `i`. It pins PRESENT behaviour; red under a
+        /// readers slot `i` of a K-slot build need not be the one-slot
+        /// build seeded on parameter `i`. It pins PRESENT behaviour; red under a
         /// `plain_constant` that decides on the value alone.
         #[test]
         fn a_weight_moving_in_another_slot_changes_the_basis_a_k_slot_build_takes() {
@@ -3498,6 +3742,51 @@ mod tests {
             let many = Weights::new(moving).unwrap();
             assert_eq!(one.constant(), Some(1.0));
             assert_eq!(many.constant(), None);
+        }
+
+        /// **A value held while its tangent is read elsewhere**: the
+        /// value is `exact`'s, and `read` gives the tangent in each slot
+        /// that a member of `by` moves in, a NaN one among them, and in no
+        /// other. `read` is not run where nothing moves, nor at `f64`. A
+        /// symbol over a dual is `read` whole where something moves.
+        #[test]
+        fn a_value_moves_as_read_only_in_the_slots_that_move_it() {
+            use crate::spline::SpanLocate;
+            use crate::{Dual64x4, Sym};
+            let of = |v: f64, d: [f64; 4]| Dual::<f64, _>::new(v, Slots(d));
+            let exact = of(1.0, [1.0, 2.0, 3.0, 4.0]);
+            let read = of(9.0, [10.0, 20.0, 30.0, 40.0]);
+            let by = [
+                of(5.0, [0.0, 1.0, -0.0, 0.0]),
+                of(5.0, [0.0, 0.0, 0.0, f64::NAN]),
+            ];
+            let [got] = Dual64x4::moving_as([exact], &by, || [read]);
+            assert_eq!((got.value, got.deriv.0), (1.0, [1.0, 20.0, 3.0, 40.0]));
+            let [got] = Dual64x4::read_exactly([exact], || [read]);
+            assert_eq!((got.value, got.deriv.0), (1.0, read.deriv.0));
+            let unread = || -> [Dual64x4; 1] { panic!("nothing moves") };
+            let [got] = Dual64x4::moving_as([exact], &[Dual64x4::still(5.0)], unread);
+            assert_eq!(got.deriv.0, exact.deriv.0);
+            assert_eq!(
+                f64::moving_as([1.0], &[5.0], || panic!("no tangent")),
+                [1.0]
+            );
+            use crate::test_support::RawEnds as _;
+            let one = Interval::one();
+            let moving_as = Interval::moving_as([one], &[one], || panic!("no tangent"));
+            let read_exactly = Interval::read_exactly([one], || panic!("no tangent"));
+            for [x] in [moving_as, read_exactly] {
+                assert_eq!((x.lo(), x.hi()), (1.0, 1.0));
+            }
+
+            let sym = |x: Dual64| Sym::opaque(x);
+            let (a, b) = (sym(Dual64::constant(1.0)), sym(Dual64::new(1.0, 3.0)));
+            let rate = |by: Dual64| Sym::moving_as([a], &[sym(by)], || [b])[0].value().deriv;
+            assert_eq!(
+                [rate(Dual64::constant(5.0)), rate(Dual64::variable(5.0))],
+                [0.0, 3.0]
+            );
+            assert_eq!(Sym::read_exactly([a], || [b])[0].value().deriv, 3.0);
         }
 
         /// **A value is a plain constant only with every slot exactly
@@ -3520,8 +3809,7 @@ mod tests {
         }
     }
 
-    /// **A dual over an enclosure squares a frame through its base
-    /// (DL1)**: at `Dual<Interval>`, over a box with a live tangent, each
+    /// **A dual over an enclosure squares a frame through its base**: at `Dual<Interval>`, over a box with a live tangent, each
     /// entry's value is `Interval::square_frame`'s bit for bit (the
     /// centered form, which differs from the plain squaring's value
     /// somewhere on this box), and its tangent is the plain squaring's
@@ -3586,6 +3874,68 @@ mod tests {
             .any(|d| crate::test_support::RawEnds::lo(d.deriv).abs() > 1e-3);
         assert!(tangent_lives, "the frame's tangent is not zero");
     }
+
+    /// **A dual over an enclosure meets two readings through its base**:
+    /// `x³ − x` over a box, `x` with a live tangent, read as
+    /// `(x − 1)·x·(x + 1)` and as `x³ − x`. The value is `Interval`'s meet,
+    /// bounds and decoration, narrower than either reading; the tangent is
+    /// the first reading's, which is not the second's, whichever is first.
+    /// At `Dual64` the first reading answers alone, a tangent of `−0.0` with
+    /// its sign, and the second is never built. Red where the dual keeps the
+    /// first reading's value, or answers another tangent.
+    #[test]
+    fn a_dual_over_an_enclosure_meets_two_readings_through_its_base() {
+        use crate::test_support::RawEnds;
+        fn factored<T: Real>(x: T) -> T {
+            (x - T::one()) * x * (x + T::one())
+        }
+        fn expanded<T: Real>(x: T) -> T {
+            x.powi(3) - x
+        }
+        let words = |x: Interval| {
+            let (lo, hi) = (RawEnds::lo(x).to_bits(), RawEnds::hi(x).to_bits());
+            (lo, hi, format!("{:?}", x.decoration()))
+        };
+        let width = |x: Interval| RawEnds::hi(x) - RawEnds::lo(x);
+        let boxed = Interval::from_bounds(0.45, 0.65);
+        let x = Dual::new(boxed, Interval::from_f64(0.7));
+        let (f, e) = (factored(x), expanded(x));
+        assert_ne!(words(f.deriv), words(e.deriv), "the two tangents part");
+        let base = Interval::meet_readings(factored(boxed), || expanded(boxed));
+        assert!(width(base) < width(f.value).min(width(e.value)));
+        for (first, second) in [(f, e), (e, f)] {
+            let met = Real::meet_readings(first, || second);
+            assert_eq!(words(met.value), words(base), "the value is the base's");
+            assert_eq!(
+                words(met.deriv),
+                words(first.deriv),
+                "the tangent is first's"
+            );
+        }
+        for tangent in [0.7, -0.0] {
+            let at = Dual::new(0.5, tangent);
+            let point = Real::meet_readings(at, || panic!("a point meets nothing"));
+            assert_eq!(
+                (point.value.to_bits(), point.deriv.to_bits()),
+                (at.value.to_bits(), at.deriv.to_bits())
+            );
+        }
+    }
+
+    /// **A meet that poisons its value poisons its tangent**: a certified
+    /// first reading with a clean tangent met with an uncertified second
+    /// answers NaI (`Interval::meet_readings`), and the tangent beside it is
+    /// no certified enclosure either. Red where the first reading's tangent
+    /// is handed on clean.
+    #[test]
+    fn a_meet_with_a_poisoned_reading_poisons_the_tangent_too() {
+        let clean = Dual::new(Interval::from_bounds(0.25, 0.5), Interval::from_f64(0.7));
+        let nai = Dual::constant(Interval::from_f64(f64::NAN));
+        let met = Real::meet_readings(clean, || nai);
+        assert!(met.value.is_poison(), "{met:?}");
+        assert!(met.deriv.is_poison(), "{met:?}");
+    }
+
     /// One box squared at `Dual<Interval>` against `Interval`'s door, the
     /// tangent `[0.7, 0.1, −0.2]` on `w` and `[−0.3, 0.5, 0.4]` on `u`:
     /// the entries whose value is not the door's bit for bit or whose

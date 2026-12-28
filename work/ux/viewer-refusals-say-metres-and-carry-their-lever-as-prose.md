@@ -67,3 +67,10 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Read 2026-12-26 (nothing run)
+
+The census's three refusals are still there: the two in
+`crates/viewer/src/camera.rs` ("a vertical field of view of {} rad", "orbit
+by yaw {} rad, pitch {} rad"), and "the step that clears the body is {clears}
+m", which has moved in `crates/viewer/src/combine.rs` (now near line 3342).

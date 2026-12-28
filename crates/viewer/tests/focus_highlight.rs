@@ -529,7 +529,10 @@ fn extruded(
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: loops.iter().map(|steps| common::shape(steps)).collect(),
+            loops: loops
+                .iter()
+                .map(|steps| common::shape(steps).into())
+                .collect(),
         },
     );
     let extrude = common::session_insert(
@@ -601,6 +604,9 @@ fn on_wall(index: &PickIndex, id: u32, from: [f64; 2], to: [f64; 2]) -> bool {
         })
 }
 
+fn start(x: f64, y: f64) -> Step<f64> {
+    Step::Start(Point2::new(x, y))
+}
 fn at(x: f64, y: f64) -> Step<f64> {
     Step::At(Point2::new(x, y))
 }
@@ -612,7 +618,7 @@ fn line_to(x: f64, y: f64) -> Step<f64> {
 /// **Each step of a drawn rectangle lights exactly the wall it swept**,
 /// and its entry lights nothing.
 ///
-/// The rectangle is a chain, `at` and four `line_to`s, so step k ≥ 1 is
+/// The rectangle is a chain, `start` and four `line_to`s, so step k ≥ 1 is
 /// the leg from corner k−1 to corner k and the wall over it is the one
 /// on that leg's line. The walls are told apart by where they stand,
 /// never by their names, so a step lighting its neighbour's wall, or
@@ -625,7 +631,7 @@ fn each_rectangle_step_lights_the_wall_it_swept() {
     let (session, profile, _) = extruded(
         "focus-step-rectangle",
         &[&[
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             line_to(w, 0.0),
             line_to(w, h),
             line_to(0.0, h),
@@ -675,7 +681,7 @@ fn each_fillet_step_lights_its_own_arc() {
     let (session, profile, _) = extruded(
         "focus-step-fillet",
         &[&[
-            at(0.0, -half),
+            start(0.0, -half),
             Step::Angle(east),
             fillet,
             at(half, 0.0),
@@ -761,7 +767,7 @@ fn a_circle_split_step_lights_its_whole_carrier() {
         "focus-step-circle-split",
         &[
             &[
-                at(0.0, 0.0),
+                start(0.0, 0.0),
                 line_to(w, 0.0),
                 line_to(w, w),
                 line_to(0.0, w),
@@ -809,7 +815,7 @@ fn a_step_that_swept_nothing_drawn_lights_nothing() {
     let (session, profile, extrude) = extruded(
         "focus-step-empty",
         &[&[
-            at(0.0, 0.0),
+            start(0.0, 0.0),
             line_to(0.02, 0.0),
             line_to(0.0, 0.02),
             Step::LineTo(Target::Start),
@@ -893,6 +899,7 @@ fn a_parts_wall_is_no_wall_of_the_hosts_step_whatever_its_ids() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(DEPTH),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -933,7 +940,7 @@ fn a_parts_wall_is_no_wall_of_the_hosts_step_whatever_its_ids() {
         },
         tol,
     );
-    let eval = pncad::document::evaluate(
+    let eval = editor_core::test_support::evaluate(
         &host,
         None,
         &pncad::document::CancelToken::new(),
@@ -995,6 +1002,7 @@ fn a_merged_wall_lights_whole_and_is_counted() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(DEPTH),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -1021,7 +1029,7 @@ fn a_merged_wall_lights_whole_and_is_counted() {
         },
         tol,
     );
-    let eval = pncad::document::evaluate(
+    let eval = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),

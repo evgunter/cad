@@ -65,12 +65,20 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_BALL_ROOM_RECOURSE,
     ),
     (
-        BlendDecision::RingClearance,
-        sweep::blend::FILLET3_RING_RECOURSE,
+        BlendDecision::ContactsApart,
+        sweep::blend::GROWTH_CONTACTS_RECOURSE,
     ),
     (
-        BlendDecision::ContactCapRing,
-        sweep::blend::CONTACT_CAP_RING_RECOURSE,
+        BlendDecision::SetbackRoom,
+        sweep::blend::GROWTH_SETBACK_RECOURSE,
+    ),
+    (
+        BlendDecision::SetbackFold,
+        sweep::blend::GROWTH_FOLD_RECOURSE,
+    ),
+    (
+        BlendDecision::RingClearance,
+        sweep::blend::FILLET3_RING_RECOURSE,
     ),
     (
         BlendDecision::ContactCapsOnePlane,
@@ -114,6 +122,12 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_TURN_RECOURSE,
     ),
     (BlendDecision::TurnFeet, sweep::blend::FILLET3_TURN_RECOURSE),
+    (BlendDecision::TurnTrims, sweep::blend::BANDS_APART_RECOURSE),
+    (
+        BlendDecision::TurnWallsLean,
+        sweep::blend::WALLS_LEAN_APART_RECOURSE,
+    ),
+    (BlendDecision::FaceTrims, sweep::blend::FACE_CLOSES_RECOURSE),
     (
         BlendDecision::MitreSection,
         sweep::blend::FILLET3_TURN_RECOURSE,
@@ -121,6 +135,10 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     (
         BlendDecision::CarrierFrame,
         sweep::blend::FILLET3_CARRIER_FRAME_RECOURSE,
+    ),
+    (
+        BlendDecision::EdgeRun,
+        sweep::blend::FILLET3_EDGE_RUN_RECOURSE,
     ),
 ];
 
@@ -132,7 +150,7 @@ fn offers(text: &str, exact: f64) -> bool {
 }
 
 /// An escalation carrying `name`, its margin inside the run's band.
-fn escalation(name: Option<geom_core::Predicate>) -> Indeterminate {
+fn escalation(name: geom_core::Predicate) -> Indeterminate {
     let band = Band::linear(Tol::witness()).expect("the run's band forms");
     Indeterminate {
         margin: MarginDiag::value((band.zero() + band.escalate()) / 2.0),
@@ -144,7 +162,7 @@ fn escalation(name: Option<geom_core::Predicate>) -> Indeterminate {
 
 /// Renders the blend door's refusal for `decision` escalating with a
 /// payload that names `name`.
-fn rendered(decision: BlendDecision, name: Option<geom_core::Predicate>) -> String {
+fn rendered(decision: BlendDecision, name: geom_core::Predicate) -> String {
     BlendError::Escalated {
         site: BlendSite::Chain,
         decision,
@@ -167,7 +185,7 @@ fn every_decision_renders_its_own_lever_and_no_other() {
         "the pairing table and the closed set disagree"
     );
     for (decision, lever) in PAIRING {
-        let text = rendered(*decision, Some(decision.predicate()));
+        let text = rendered(*decision, decision.predicate());
         assert!(
             text.contains(lever),
             "{decision:?} should carry its own lever; it renders: {text}"
@@ -184,21 +202,20 @@ fn every_decision_renders_its_own_lever_and_no_other() {
 /// **The payload's name is data, never routing.**
 ///
 /// An escalation reads by the decision it carries whatever name its
-/// payload holds — another decision's, one the crate never decides, or
-/// none — and never renders the gap sentence, which no blend refusal
+/// payload holds — another decision's, or one the crate never decides —
+/// and never renders the gap sentence, which no blend refusal
 /// can reach.
 #[test]
 fn the_payloads_name_does_not_route_the_refusal() {
     let decision = BlendDecision::RadiusHeadroom;
-    let own = rendered(decision, Some(decision.predicate()));
+    let own = rendered(decision, decision.predicate());
     for name in [
-        Some(BlendDecision::ChainG1.predicate()),
-        Some(geom_core::test_support::StandIn::Reading.erased()),
-        None,
+        BlendDecision::ChainG1.predicate(),
+        geom_core::test_support::StandIn::Reading.erased(),
     ] {
         let text = rendered(decision, name);
         assert_eq!(text, own, "the payload's name {name:?} changed the refusal");
-        assert!(!text.contains(&MissingRecourse(name).to_string()), "{text}");
+        assert!(!text.contains(&MissingRecourse.to_string()), "{text}");
     }
 }
 
@@ -220,8 +237,9 @@ fn in_band_readings() -> Vec<(MarginDiag, bool)> {
 /// (i)), the contact edge's first-order wedge among them; the contact
 /// edge's arm, whose deciding tolerance decides the wedge it meters
 /// transverse unless that wedge reads zero; the contact edge's span, a
-/// limit of the kernel no tolerance moves; and the mitre's section,
-/// which relays three readings, two passing only at zero.
+/// limit of the kernel no tolerance moves; the mitre's section, which
+/// relays three readings, two passing only at zero; and a new edge's run,
+/// which a box holds both ways round at any tolerance.
 const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ChainG1,
     BlendDecision::SupportCoaxiality,
@@ -229,12 +247,13 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ContactWedge,
     BlendDecision::ContactSpan,
     BlendDecision::CapTransverse,
-    BlendDecision::ContactCapRing,
     BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,
+    BlendDecision::TurnWallsLean,
     BlendDecision::MitreSection,
+    BlendDecision::EdgeRun,
 ];
 
 /// The decisions that pass on a negative sign as well as a positive one:
@@ -261,7 +280,7 @@ fn a_decision_no_tolerance_decides_passing_is_offered_none() {
                     decision: *decision,
                     source: Indeterminate {
                         margin: m,
-                        ..escalation(Some(name))
+                        ..escalation(name)
                     },
                 }
                 .render(geom_brep::recourse::Reading::Build);
@@ -285,12 +304,15 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
                 decision,
                 source: Indeterminate {
                     margin: m,
-                    ..escalation(Some(decision.predicate()))
+                    ..escalation(decision.predicate())
                 },
             }
             .render(geom_brep::recourse::Reading::Build);
-            let want =
-                !NO_TOLERANCE.contains(&decision) && (!negative || TWO_SIDED.contains(&decision));
+            // At the least ε an in-band margin's offer, below ε itself, is
+            // under ε_min and withheld (D4 ¶4).
+            let want = !NO_TOLERANCE.contains(&decision)
+                && (!negative || TWO_SIDED.contains(&decision))
+                && Tol::witness().eps() > test_utils::least_eps();
             assert_eq!(
                 text.contains("tighten the tolerance below "),
                 want,
@@ -366,21 +388,37 @@ fn a_decided_zero_chain_arm_ends_as_its_in_band_sibling_does() {
 /// the dihedral's sine levered by the arm, "wedge opening", in metres.
 #[test]
 fn the_convexity_sign_offer_names_the_wedge_opening() {
+    // At the least ε the offer (its words and value) stands down; the lever runs.
+    let tightens = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_convexity_sign_offer_names_the_wedge_opening",
+    );
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
     let text = BlendError::Escalated {
         site: BlendSite::Chain,
         decision: BlendDecision::ConvexitySign,
-        source: escalation(Some(BlendDecision::ConvexitySign.predicate())),
+        source: escalation(BlendDecision::ConvexitySign.predicate()),
     }
     .render(geom_brep::recourse::Reading::Build);
     assert!(
         text.contains(&format!(
-            "Recourse: {}, or, if this wedge opening is intended, tighten the tolerance below ",
-            sweep::blend::FILLET3_WEDGE_RECOURSE,
-        )) && offers(&text, mid / b.k()),
+            "Recourse: {}",
+            sweep::blend::FILLET3_WEDGE_RECOURSE
+        )),
         "{text}"
     );
+    if tightens {
+        assert!(
+            text.contains(&format!(
+                "Recourse: {}, or, if this wedge opening is intended, tighten the tolerance below ",
+                sweep::blend::FILLET3_WEDGE_RECOURSE,
+            )) && offers(&text, mid / b.k()),
+            "{text}"
+        );
+    } else {
+        assert!(!text.contains("tighten the tolerance"), "{text}");
+    }
 }
 
 /// **The material side's offer names the margin it carries**: the
@@ -390,6 +428,11 @@ fn the_convexity_sign_offer_names_the_wedge_opening() {
 /// tolerance decides positive.
 #[test]
 fn the_material_side_offer_names_the_margin_it_carries() {
+    // At the least ε the offers (their words and values) stand down; the lever runs.
+    let tightens = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_material_side_offer_names_the_margin_it_carries",
+    );
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let mid = (b.zero() + b.escalate()) / 2.0;
     let below = mid / b.k();
@@ -397,14 +440,25 @@ fn the_material_side_offer_names_the_margin_it_carries() {
         (BlendDecision::MaterialSide.predicate(), "length"),
         (geom_brep::WedgeRead::PairingWedge.erased(), "wedge opening"),
     ] {
-        let text = rendered(BlendDecision::MaterialSide, Some(name));
+        let text = rendered(BlendDecision::MaterialSide, name);
         assert!(
             text.contains(&format!(
-                "Recourse: {}, or, if this {size} is intended, tighten the tolerance below ",
-                BlendDecision::MaterialSide.lever(),
-            )) && offers(&text, below),
+                "Recourse: {}",
+                BlendDecision::MaterialSide.lever()
+            )),
             "{name}: {text}"
         );
+        if tightens {
+            assert!(
+                text.contains(&format!(
+                    "Recourse: {}, or, if this {size} is intended, tighten the tolerance below ",
+                    BlendDecision::MaterialSide.lever(),
+                )) && offers(&text, below),
+                "{name}: {text}"
+            );
+        } else {
+            assert!(!text.contains("tighten the tolerance"), "{name}: {text}");
+        }
     }
 }
 
@@ -418,11 +472,16 @@ fn the_material_side_offer_names_the_margin_it_carries() {
 #[test]
 fn the_split_param_escalation_reads_whole_through_the_blend_door() {
     use test_utils::refusal::{recourse_markers, stage_prefixes, subjectless_escalations};
+    // At the least ε only the tolerance the positive margin gives stands down.
+    let tightens = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "the_split_param_escalation_reads_whole_through_the_blend_door",
+    );
     let text = BlendError::Op {
         site: "meridian split",
         source: Box::new(topo::EulerOpError::SplitParamEscalated {
             edge: topo::EdgeKey::default(),
-            diag: escalation(Some(geom_brep::SpanRead::EndChord.erased())),
+            diag: escalation(geom_brep::SpanRead::EndChord.erased()),
         }),
     }
     .render(geom_brep::recourse::Reading::Build);
@@ -435,11 +494,20 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
         text.contains("whether a crossing lands strictly inside its edge is undecided: margin ")
             && text.contains(
                 "Recourse: move the geometry so the crossing lands clearly away from the edge's \
-                 ends, or, if this distance from the edge's end is intended, tighten the \
-                 tolerance below "
+                 ends"
             )
-            && offers(&text, below)
             && !text.contains("declare"),
         "{text}"
     );
+    if tightens {
+        assert!(
+            text.contains(
+                "clearly away from the edge's ends, or, if this distance from the edge's end is \
+                 intended, tighten the tolerance below "
+            ) && offers(&text, below),
+            "{text}"
+        );
+    } else {
+        assert!(!text.contains("tighten the tolerance"), "{text}");
+    }
 }

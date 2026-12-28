@@ -11,6 +11,9 @@ ball per pip and one union of the six, fed straight into a subtract.
 """
 
 import math
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -24,7 +27,7 @@ from pncad import (
     Mate,
     MateValue,
     Node,
-    Open,
+    start,
     Orientation,
     Placed,
     Pose2Def,
@@ -104,7 +107,7 @@ def die_tool_document():
     # (the constant zero, not a written 0 m).
     axis = Pose2Def.moved("y")
     half_disc = (
-        Open.at((0 * m, -PIP_R * m))
+        start((0 * m, -PIP_R * m))
         .arc_to(Bulge((0 * m, PIP_R * m), 1.0))
         .line_to(Start)
     )
@@ -238,9 +241,8 @@ class TestTheFrameValue(unittest.TestCase):
         self.assertNotEqual(zero, minus)
 
     def test_a_frame_compares_and_does_not_hash(self):
-        """`editor_core::Frame` derives `PartialEq` and no `Hash`, and
-        this class mirrors its derives: a pose is a value the solver
-        consumes, not a key, so `__hash__` is `None`."""
+        """`geom_core::RigidMotion` has no `Hash`: a pose is a value the
+        solver consumes, not a key, so `__hash__` is `None`."""
         self.assertIsNone(Frame.__hash__)
         with self.assertRaises(TypeError):
             {Frame.translation((0 * m, 0 * m, 0 * m))}
@@ -290,6 +292,26 @@ class TestTheFrameValue(unittest.TestCase):
             "zero", "escalate", "predicate", "field", "value",
         ):
             self.assertIsNone(getattr(refusal, absent), absent)
+
+    def test_a_number_that_is_not_finite_states_no_frame(self):
+        """Each constructor refuses it typed, with no classifier payload:
+        nothing was classified."""
+        inf = float("inf")
+        for build in (
+            lambda: Frame.translation((inf * m, 0 * m, 0 * m)),
+            lambda: Frame.rotate_then_translate(
+                (0.0, 0.0, 1.0), 1.0 * rad, (0 * m, float("nan") * m, 0 * m)
+            ),
+        ):
+            with self.assertRaises(FrameError) as caught:
+                build()
+            refusal = caught.exception
+            self.assertEqual(refusal.variant, "non_finite")
+            for absent in (
+                "inner_variant", "margin", "margin_low", "margin_high",
+                "zero", "escalate", "predicate", "field", "value",
+            ):
+                self.assertIsNone(getattr(refusal, absent), absent)
 
     def test_an_exactly_zero_direction_carries_no_classifier_payload(self):
         """A definite zero is not an escalation: the margin never
@@ -353,6 +375,38 @@ class TestTheFrameValue(unittest.TestCase):
         )
         self.assertIsNotNone(refusal.zero)
         self.assertIsNotNone(refusal.escalate)
+
+    def test_a_tolerance_that_forms_no_band_refuses_as_the_frames_own(self):
+        """The two rotating constructors decide their axis in the run's
+        band, and a tolerance too large to form one is refused as the
+        band, never in the axis's words. The tolerance is the process's,
+        so the row runs in a child."""
+        child = subprocess.run(
+            [sys.executable, "-c", _NO_BAND],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            env={**os.environ, "CAD_TOLERANCE_EPS": "1e308"},
+        )
+        self.assertEqual(child.returncode, 0, child.stderr[-3000:])
+        self.assertEqual(child.stdout.split(), ["band", "band"])
+
+
+# Prints the `variant` each rotating constructor's FrameError carries.
+_NO_BAND = """
+from pncad import Frame, FrameError, m, rad
+
+axis, still = (0.0, 0.0, 1.0), (0 * m, 0 * m, 0 * m)
+for build in (
+    lambda: Frame.rotate_by_turns_then_translate(axis, 1, 4, still),
+    lambda: Frame.rotate_then_translate(axis, 1.0 * rad, still),
+):
+    try:
+        build()
+    except FrameError as refusal:
+        print(refusal.variant)
+"""
 
 
 if __name__ == "__main__":

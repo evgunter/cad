@@ -101,9 +101,9 @@ impl Arcs {
             extent: None,
             walk: None,
             facts: None,
+            posed: false,
         }
-        .with_runs()
-        .with_vertex_runs(&[vertex(1)])
+        .with_tier_3_read()
     }
 
     /// The square cell of half-width `h` about `P`, its middle moved by
@@ -328,9 +328,9 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
         extent: None,
         walk: None,
         facts: None,
+        posed: false,
     }
-    .with_runs()
-    .with_vertex_runs(&[vertex(1)]);
+    .with_tier_3_read();
     let local = both_arcs();
     let read = |cell| seam_read(&about_the_seam(&s, &b, &local, 1, cell));
     let short = read(((-0.02, 0.02), (-0.02, 0.02)));

@@ -31,3 +31,8 @@ Read a spline chart's second jet at the corner as an enclosure, as check 4
 reads a spline's wedge along an edge (`geom_brep::edge_wedge`), and give
 `FaceBend` that form. Where the corner is on a side the chart collapses, the
 jet says nothing and the pair stays with no fact.
+
+A body to turn: the lune's loft cut by a leaning plane through its middle
+section, whose two slivers are both splines
+(`sweep::all self_intersection_proves_injectivity::a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners`,
+`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`).

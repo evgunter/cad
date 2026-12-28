@@ -175,7 +175,7 @@ fn the_surveys_crossing_poses_are_on_the_value_and_carry() {
             .unwrap_or_else(|e| panic!("{label}: carries: {e:?}"));
         assert!(!carried.components().is_empty(), "{label}: the walls cross");
         for c in carried.components() {
-            assert!(c.certificate.is_some(), "{label}: a fitted component");
+            assert!(c.certificate().is_some(), "{label}: a fitted component");
             near_both(c.witness, c.pad + band().zero(), &a, b, label);
             match (&section.components(), c.shape) {
                 (Components::Counted(_), ComponentShape::Loop | ComponentShape::Open { .. }) => {}
@@ -251,8 +251,8 @@ fn a_region_that_cuts_the_loop_carries_cut_components() {
     // Each branch ends where its arc leaves the region, not past it on
     // the march domain's cube.
     for c in carried.components() {
-        for t in [c.span.0, c.span.1] {
-            let off = (c.carrier.eval(t) - region.center()).norm() - region.radius();
+        for t in [c.span().0, c.span().1] {
+            let off = (c.carrier().eval(t) - region.center()).norm() - region.radius();
             assert!(
                 off.abs() <= c.pad + 10.0 * band().zero(),
                 "a branch end on the region's sphere: {off:e} (pad {:e})",
@@ -393,7 +393,7 @@ fn walls_touching_outside_are_one_point() {
 /// band, and the sweep escalates on `geom_brep::RulingRead::Cut` instead).
 /// The march then refuses typed: limb 3 cannot prove one arc in the tube
 /// of either 2 m, nearly parallel arc (`geom_brep::SectionLimbRead::TubeOneArc` undecided;
-/// `work/ssiarith/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
+/// `work/ssi/limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc.md`).
 #[test]
 fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
     let r = 1e-3;
@@ -417,7 +417,8 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
         match geom_brep::pair_section(&a, &b, Some(far_region), None::<geom_core::NoLane>, band()) {
             Err(SectionError::Escalated(diag)) => assert!(
                 diag.predicate
-                    .is_some_and(|p| p.starts_with(geom_brep::RulingRead::Cut.key())),
+                    .name()
+                    .starts_with(geom_brep::RulingRead::Cut.key()),
                 "on the cut: {diag:?}"
             ),
             other => panic!("at ε {:e} the sweep escalates: {other:?}", band().zero()),
@@ -745,8 +746,8 @@ fn the_carried_loop_lies_within_the_pairs_ball() {
     let carried = section.carry(Some(SsiLane::marched()), band()).unwrap();
     for c in carried.components() {
         for i in 0..=64 {
-            let t = c.span.0 + (c.span.1 - c.span.0) * f64::from(i) / 64.0;
-            let out = (c.carrier.eval(t) - ball.center()).norm() - ball.radius();
+            let t = c.span().0 + (c.span().1 - c.span().0) * f64::from(i) / 64.0;
+            let out = (c.carrier().eval(t) - ball.center()).norm() - ball.radius();
             assert!(out <= c.pad, "{out:e} past the pair's ball");
         }
     }
@@ -773,7 +774,8 @@ fn a_region_through_a_branch_point_escalates() {
     ) {
         Err(SectionError::Escalated(diag)) => assert!(
             diag.predicate
-                .is_some_and(|p| p.starts_with(geom_brep::RulingRead::Branch.key())),
+                .name()
+                .starts_with(geom_brep::RulingRead::Branch.key()),
             "on the branch cell: {diag:?}"
         ),
         other => panic!("a sphere through the branch points escalates: {other:?}"),
@@ -1002,7 +1004,11 @@ fn the_bisector_nodes_list_their_frame_off_the_relative_form() {
                     } else {
                         PairSide::Second
                     };
-                    assert_eq!(node.above_in(i), want, "{label}: sector {i}, Q = {q:e}");
+                    assert_eq!(
+                        node.above_in(i),
+                        Some(want),
+                        "{label}: sector {i}, Q = {q:e}"
+                    );
                 }
             }
             let mut ends = [[0usize; 4]; 2];
@@ -1100,10 +1106,10 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         .carry(None::<geom_core::NoLane>, band())
         .expect("closed forms carry");
     for (k, c) in carried.components().iter().enumerate() {
-        let (lo, hi) = c.span;
+        let (lo, hi) = c.span();
         for f in [0.1, 0.5, 0.9] {
             let t = lo + f * (hi - lo);
-            match carried.site(c.carrier.eval(t), band()) {
+            match carried.site(c.carrier().eval(t), band()) {
                 Ok(SiteReading::OnArc(foot)) => {
                     assert_eq!(foot.component, k, "arc {k} at {f}: its own arc");
                     assert!(
@@ -1128,7 +1134,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         .carry(None::<geom_core::NoLane>, tight)
         .expect("closed forms carry");
     let escalates_on = |p: Point3<f64>| match tight_carried.site(p, tight) {
-        Err(SiteRefusal::Escalated(d)) => d.predicate,
+        Err(SiteRefusal::Escalated(d)) => Some(d.predicate),
         _ => None,
     };
     // Between two rays: decided off the node, within the band of each arc

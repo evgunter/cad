@@ -133,8 +133,6 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use pncad::document::Formula;
 use pncad::document::{
     Dimension, DimensionError, Doc, DocEdit, EvalError, Expr, ExprTree, FreeValue, FreeVar,
@@ -142,7 +140,7 @@ use pncad::document::{
     RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, eval, eval_count, spoken_by,
 };
 use pncad::quantity::{
-    Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
+    AngleUnit, Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
 };
 
 /// **Which way [`one_figure_length`] rounds**: the unit door's own
@@ -152,8 +150,8 @@ pub use pncad::quantity::Rounding;
 /// **`metres` written in `unit` at one significant figure**, rounded
 /// as `rounding` says, so a default a form inserts reads as a round
 /// number in the unit the person works in (`1 mm`, `0.04 in`). The one
-/// home of that rounding: a blend's size and a pattern row's spacing
-/// are written through it.
+/// home of that rounding, with [`one_figure_angle`] beside it: a blend's
+/// size and a pattern row's spacing are written through it.
 ///
 /// The figure is the exact number of the unit that `metres` is, rounded
 /// at one figure ([`UnitDef::decimal`]). [`Rounding::Up`]
@@ -179,32 +177,53 @@ pub fn one_figure_length(
 /// The length, in metres, [`one_figure_length`] writes; `metres` itself
 /// where that is not finite.
 pub fn one_figure(metres: f64, unit: LengthUnit, rounding: Rounding) -> f64 {
-    let row = unit.def();
-    if !metres.is_finite() {
-        return metres;
+    figure_in(metres, unit.def(), rounding)
+}
+
+/// **`radians` written in `unit` at one significant figure**, as
+/// [`one_figure_length`] writes a length: `2 deg`, `0.01 pi rad`.
+///
+/// # Errors
+///
+/// A value whose figure is not finite (the literal door's refusal).
+pub fn one_figure_angle(
+    radians: f64,
+    unit: AngleUnit,
+    rounding: Rounding,
+) -> Result<Formula, DimensionError> {
+    Formula::written_angle(WrittenAngle::canonical_in(
+        figure_in(radians, unit.def(), rounding),
+        unit,
+    ))
+}
+
+/// The canonical value of `value` at one figure of the unit `row`.
+fn figure_in(value: f64, row: UnitDef, rounding: Rounding) -> f64 {
+    if !value.is_finite() {
+        return value;
     }
     let figure = match rounding {
-        // The least figure whose length is at least `metres`: the one
+        // The least figure whose value is at least `value`: the one
         // below the exact number where that already reads back so.
         Rounding::Up => {
-            let below = row.decimal(metres, 1, Rounding::Down);
-            if row.canonical(&below) >= metres {
+            let below = row.decimal(value, 1, Rounding::Down);
+            if row.canonical(&below) >= value {
                 below
             } else {
-                row.decimal(metres, 1, Rounding::Up)
+                row.decimal(value, 1, Rounding::Up)
             }
         }
-        // The greatest figure whose length is at most `metres`: the one
+        // The greatest figure whose value is at most `value`: the one
         // above the exact number where that already reads back so.
         Rounding::Down => {
-            let above = row.decimal(metres, 1, Rounding::Up);
-            if row.canonical(&above) <= metres {
+            let above = row.decimal(value, 1, Rounding::Up);
+            if row.canonical(&above) <= value {
                 above
             } else {
-                row.decimal(metres, 1, Rounding::Down)
+                row.decimal(value, 1, Rounding::Down)
             }
         }
-        Rounding::Nearest => row.decimal(metres, 1, rounding),
+        Rounding::Nearest => row.decimal(value, 1, rounding),
     };
     row.canonical(&figure)
 }
@@ -2016,8 +2035,9 @@ pub struct VariableRow {
 /// reads it (`Doc::written` replaces it by what it holds), so no door
 /// names it and a row for it would repeat every literal in the
 /// document. An anonymous index is not written away — a placement
-/// reads it as itself — so it has a row, spelled by its tag, for its
-/// doors to land on (`pane::properties::edit_doors`).
+/// reads it as itself — so it has a row, spelled as
+/// [`crate::nodes::UNNAMED_VARIABLE`], for its doors to land on
+/// (`pane::properties::edit_doors`).
 pub fn listed(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     let Some(held) = doc.var(var) else {
         return false;
@@ -2237,6 +2257,37 @@ pub fn slot_typed_edit(
     ))
 }
 
+/// **What `slot` of `node` reads, negated, as text typed in its field**:
+/// `90 deg` as `-90 deg`, `sweep` as `-sweep`, `a - b` as `-(a - b)`, and
+/// each back again, so negating twice leaves the slot as it was written.
+/// `None` for a node without the slot.
+#[must_use]
+pub fn negated_text(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Option<String> {
+    let written = doc.slot_expansion(node, slot)?;
+    let text = doc.unparse(&written);
+    let scope = doc.var_scope();
+    let parsed = |text: &str| pncad::document::parse_formula(text, &scope).ok();
+    let rest = text.strip_prefix('-');
+    // A number's minus is its own: `-90 deg` is a value, no formula.
+    if written.literal_value().is_some() {
+        return Some(rest.map_or_else(|| format!("-{text}"), str::to_owned));
+    }
+    // Taken off where what is left, negated, is what was there: `-a + b`
+    // opens with a minus that is not the whole of it.
+    if let Some(rest) = rest
+        && parsed(rest).and_then(|bare| Formula::neg(bare).ok()) == parsed(&text)
+    {
+        return Some(rest.to_owned());
+    }
+    // Bracketed only where the minus would bind to a part of it.
+    let [bare, bracketed] = [format!("-{text}"), format!("-({text})")];
+    Some(if parsed(&bare) == parsed(&bracketed) {
+        bare
+    } else {
+        bracketed
+    })
+}
+
 /// **A bare number typed at a field is the lone `0`** — the rule is the
 /// kernel's own (`Formula::is_zero`, "the lone constant `0`, at any
 /// dimension"; DESIGN `[variables.literals]`, GUI-DESIGN G4): every
@@ -2315,9 +2366,7 @@ pub fn slot_formula_edit(
 pub struct Offered {
     /// The variable accepting the offer makes the slot read.
     pub var: VarId,
-    /// How the offer names it: its name, or for an anonymous variable
-    /// the slot that reads it (`the depth of "base" (3fa9c1d2a0b1)`), as VR2
-    /// says an unnamed variable reads; its tag where no slot reads it.
+    /// How the offer names it ([`variable_label`]).
     pub label: String,
 }
 
@@ -2362,8 +2411,7 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     let Some(value) = value_of(own) else {
         return Vec::new();
     };
-    let equal: Vec<VarId> = doc
-        .var_ids()
+    doc.var_ids()
         .iter()
         .copied()
         .filter(|&var| var != own)
@@ -2372,13 +2420,9 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
         // are walked for the few that are equal.
         .filter(|&var| value_of(var).is_some_and(|other| bit_equal(other, value)))
         .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
-        .collect();
-    let readers = first_readers(doc, &equal);
-    equal
-        .into_iter()
         .map(|var| Offered {
             var,
-            label: label_among(doc, var, &readers),
+            label: variable_label(doc, var),
         })
         .collect()
 }
@@ -2426,41 +2470,18 @@ pub fn bit_equal(a: SlotValue, b: SlotValue) -> bool {
 /// "base plate""), or, where no slot does, the operation defining it,
 /// else [`crate::nodes::UNNAMED_VARIABLE`] — never its id.
 pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
-    label_among(doc, var, &first_readers(doc, &[var]))
-}
-
-/// [`variable_label`], `readers` holding `var`'s where it has one.
-fn label_among(doc: &Doc<ProfileProgram>, var: VarId, readers: &BTreeMap<VarId, String>) -> String {
-    doc.var_name(var)
-        .map(ToString::to_string)
-        .or_else(|| readers.get(&var).cloned())
-        .unwrap_or_else(|| crate::nodes::said(&pncad::document::Speaker::of(doc).read(var)))
-}
-
-/// **The first slot that reads each unnamed one of `vars`**, as a person
-/// reads it, in one walk of the document: a pane that offers many
-/// variables asks on every frame, and a walk for each of them costs the
-/// square of the document's size.
-fn first_readers(doc: &Doc<ProfileProgram>, vars: &[VarId]) -> BTreeMap<VarId, String> {
-    let mut unread: BTreeSet<VarId> = vars
-        .iter()
-        .copied()
-        .filter(|&var| doc.var_name(var).is_none())
-        .collect();
-    let mut readers = BTreeMap::new();
-    for id in doc.ids() {
-        if unread.is_empty() {
-            break;
-        }
-        let Some(node) = doc.node(id) else { continue };
-        for slot in doc.slots(id) {
-            if let Some(var) = doc.slot(id, slot).filter(|var| unread.remove(var)) {
-                let (of, name) = (node.slot_label(slot), crate::nodes::name_of(doc, id));
-                readers.insert(var, format!("the {of} of {name}"));
-            }
-        }
+    if let Some(name) = doc.var_name(var) {
+        return name.to_string();
     }
-    readers
+    (doc.first_reader(var))
+        .and_then(|(node, slot)| {
+            Some(format!(
+                "the {} of {}",
+                doc.node(node)?.slot_label(slot),
+                crate::nodes::name_of(doc, node)
+            ))
+        })
+        .unwrap_or_else(|| crate::nodes::said(&pncad::document::Speaker::of(doc).read(var)))
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the
@@ -2635,7 +2656,7 @@ pub fn slot_literal(
         .slot_expansion(node, slot)
         .ok_or_else(|| SlotUnitFault::NoExpression {
             node: crate::nodes::Named::of(doc, node),
-            slot,
+            called: slot_called(doc, node, slot),
         })?;
     // A display unit belongs to a LITERAL. An expression's value is
     // computed, so there is no authored notation to change — refused
@@ -2651,9 +2672,11 @@ pub fn slot_literal(
 }
 
 /// What `node`'s row of `slot` is called ([`Node::slot_label`]).
-fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
-    doc.node(node)
-        .map_or_else(|| slot.label(), |held| held.slot_label(slot))
+pub(crate) fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
+    doc.node(node).map_or_else(
+        || slot.label(crate::sketch::ReadAs::Loops),
+        |held| held.slot_label(slot),
+    )
 }
 
 /// Why a display-unit change was refused.
@@ -2663,8 +2686,8 @@ pub enum SlotUnitFault {
     NoExpression {
         /// The node named, as the document held it.
         node: crate::nodes::Named,
-        /// The slot named.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
     },
     /// The slot's expression is computed, so it has no authored
     /// notation to rewrite.
@@ -2686,12 +2709,8 @@ pub enum SlotUnitFault {
 impl core::fmt::Display for SlotUnitFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NoExpression { node, slot } => {
-                write!(
-                    f,
-                    "{node} carries no expression in its {} slot",
-                    slot.label()
-                )
+            Self::NoExpression { node, called } => {
+                write!(f, "{node} carries no expression in its {called} slot")
             }
             Self::NotALiteral { node, called } => write!(
                 f,
@@ -2717,9 +2736,9 @@ impl SlotUnitFault {
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
         match self {
-            Self::NoExpression { node, slot } => Self::NoExpression {
+            Self::NoExpression { node, called } => Self::NoExpression {
                 node: node.respoken(doc),
-                slot,
+                called,
             },
             Self::NotALiteral { node, called } => Self::NotALiteral {
                 node: node.respoken(doc),

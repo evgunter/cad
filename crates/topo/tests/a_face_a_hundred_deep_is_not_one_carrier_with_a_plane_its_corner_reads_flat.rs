@@ -94,7 +94,8 @@ fn a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat()
             ("slab ∖ tool", topo::subtract(&slab, &tool, tol)),
             ("tool ∖ slab", topo::subtract(&tool, &slab, tol)),
         ] {
-            let Err(BooleanError::Escalated { decision, diag }) = &out else {
+            let Some((decision, diag)) = out.as_ref().err().and_then(BooleanError::escalated)
+            else {
                 panic!("{label}, {op}: today refuses on an escalation: {out:?}");
             };
             assert!(

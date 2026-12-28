@@ -165,14 +165,11 @@ fn a_tool_within_the_band_of_a_strip_over_both_faces_reads_apart_at_the_door() {
         for (op, out) in ops {
             assert!(
                 matches!(
-                    &out,
-                    Err(BooleanError::Escalated {
-                        decision: BooleanDecision::Coincidence(
-                            Coincide::CornerBound,
-                            DeclarationRead::Moot
-                        ),
-                        ..
-                    })
+                    out.as_ref().err().and_then(BooleanError::escalated),
+                    Some((
+                        BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),
+                        _
+                    ))
                 ),
                 "{k}·ε per unit, {op}: refuses at the corner: {:?}",
                 out.err()

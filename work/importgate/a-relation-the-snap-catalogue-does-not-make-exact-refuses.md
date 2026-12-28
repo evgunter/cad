@@ -21,11 +21,13 @@ exact by no construction:
 - **a relation outside the catalogue** (stated in `snap.rs`'s module
   docs and `SnapRelation`). The build's
   arms that find the file band and the run band reading another verdict
-  (`build.rs`: `analytic_pair`, `served_pair`, `tangent`, `spline_pair`,
+  (`build.rs`: `analytic_pair`, `served_pair`, `SharedBeside::tangent`, `spline_pair`,
   each naming `crate::snap::UNCATALOGUED_LANE`) still meet the rest: a
   tangency of two cylinders, of a plane and a sphere, cone or torus, of
-  two spheres, a coaxial tangency the run does not read coaxial, a
-  spline wall's section.
+  two spheres, a coaxial tangency the run does not read coaxial, two
+  walls of a pipe that share a section circle at the file's band and not
+  at the run's (`geom_brep::CurveKind::Leg`), a spline wall's
+  section.
 - **a class the catalogue does not solve** (`snap.rs`, `solve` and
   `tangent`): a cylinder tangent to three or more planes; one tangent
   to two parallel planes its axis does not lie between; a cylinder
