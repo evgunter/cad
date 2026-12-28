@@ -252,7 +252,7 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 ### HONE — the Boolean, split and join (row `split-and-join-kernel-defect-endings-are-bug-only-typed-refusals`)
 
 - `boolean/refusal_routes.rs` `BooleanDecision` ending, `Neighbours(PlaneRung::Norm)` (~1548) — the Boolean doors and `merge_coplanar_faces` — **2**, unsure: a poisoned norm of a stored unit normal; no check was found that `set_face_surface` refuses a plane whose normal is not finite and non-zero before a caller's body reaches these doors.
-- `refusal_routes.rs`, `PierceOnFace | SplitPointOnCircle` (~1570) — the Boolean doors — **2**, unsure: the pierce point is computed in f64, so an in-band residual at a scale near ε may be that computation's limit (3).
+- `refusal_routes.rs`, `PierceOnFace | SplitPointOnCurve` (~1570) — the Boolean doors — **2**, unsure: the pierce point is computed in f64, so an in-band residual at a scale near ε may be that computation's limit (3).
 - `refusal_routes.rs`, `ArcSpan` (~1600) — the Boolean doors — **2**, likely: the edge's certification decided the same margin at the same band.
 - `refusal_routes.rs`, `VolumeBackstop` (~1601) — the Boolean, and the public `AtRestPolicy::gate_volume_backstop` over a caller's result — **1**, likely: the escalated sibling of the first pass's `ResultVolumeImplausible` (CLEAVE, class 1 at the public door). Only the Boolean's own call is the class-2 postcondition.
 - `refusal_routes.rs`, `SelfCheck(_)` (~1701) — the Boolean doors — **2**, likely: a broken invariant, as the check's definite refusal says.
