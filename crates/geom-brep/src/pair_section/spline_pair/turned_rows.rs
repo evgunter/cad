@@ -146,15 +146,16 @@ fn a_wall_that_bends_is_apart_along_a_flat_partners_normal() {
     }
 }
 
-/// **Where a wall refuses its box, nothing is known**: a wall whose corners
-/// stand too far off one another for their difference to be a number.
+/// **Where a wall refuses its box, nothing is known**: a wall across the
+/// other, its corners too far off one another for their difference to be a
+/// number.
 ///
 /// Red against: a refused box read as one that is not apart.
 #[test]
 fn a_refused_box_is_no_answer() {
     let bulged = net(&wall(1.0));
     let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let control = [-1.5e308, 1.5e308].map(|x| [0.0, 2.0].map(|z| pt(x, 9.0, z)));
+    let control = [-1.5e308, 1.5e308].map(|x| [0.0, 2.0].map(|z| pt(x, 1.1, z)));
     let endless = NurbsSurface::new(k(), k(), control.concat(), vec![1.0; 4]).unwrap();
     let whole = UvWindow::new(0.0, 1.0, 0.0, 1.0).unwrap();
     let own = OwnFrames::of([&bulged, &endless].map(NurbsBoxes::new));
