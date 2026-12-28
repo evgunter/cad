@@ -41,3 +41,12 @@ is now from the foot of its least corner (`plane_cap`,
 of a turned cap, whose vector area has a width in every component, so the pad
 grows with the way. PR 11213 met the same thing on a long plane and chose its
 point to suit.
+
+## A fourth row, red for something else (SCALAR, 2026-12-27)
+
+`a_region_bounded_off_one_plane_is_carried_about_its_own_point` is red in the
+nightly run 52062352842 at ε 1e-9 (main at `654cfd53fab`): its fixture's far region
+holds one roof face where the row asks for two (`both roof faces are in the far
+region`, left 1, right 2). It stops at its premise, so it reads no pad. PR 11180
+is a candidate, since it changed how a region is cut, but that is not bisected.
+If the new cut is right, the row needs a fixture whose region leaves one plane.

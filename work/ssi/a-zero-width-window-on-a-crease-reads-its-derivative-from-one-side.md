@@ -2,10 +2,12 @@
 id: a-zero-width-window-on-a-crease-reads-its-derivative-from-one-side
 kind: issue
 title: A zero-width window on a crease reads its closed derivative box from one side only
-status: open
+status: closed
 opened: 2026-12-15
 priority: P2
 cost: E
+closed: 2026-12-26
+pr: 11476
 ---
 
 
@@ -47,3 +49,11 @@ crease-line reader, onto `ChartPhi`
 
 `deriv_box_closed` keeps every cell an axis of zero width touches, as its
 doc says, with a row of crease-line windows on both sides.
+
+## Closed (PR 11476, 2026-12-26)
+
+`deriv_box_closed` folds the span on each side of the knot
+(`NurbsBoxes::cells_touched`), with the row
+`a_window_on_a_crease_reads_its_derivative_from_each_side`. The jet keeps
+its reading from the span a knot starts, which
+`a_knot_is_read_from_the_span_it_starts` states on purpose.

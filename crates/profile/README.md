@@ -167,17 +167,41 @@ arc its centre, radius and signed sweep Δθ, with 0 < |Δθ| ≤ 2π, and an
 ellipse arc its own data with 0 < |ΔE| ≤ 2π. A full turn is one segment
 at one vertex.
 
-*Not yet:* no pair of an ellipse arc with another segment is read, and
-no sweep takes one. Each refuses by name as unbuilt. So a validated
-profile holds an ellipse arc only as a whole ellipse, alone in it; one
-that is flat to the band is a line, one that is nearly round a circle's
-arc, and either loop is read as any other.
-The rows are
-[the pairs and containment](../../work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md),
+**How two segments meet is read by one of two readers**, by their kinds
+(`validate::meeting`). A pair with an ellipse arc goes to the
+kernel's reader of two curves in one plane
+(`geom_brep::curve_pair::InOnePlane`), and `meeting` is the one place that
+says a segment as that reader's span and its answer as this crate's.
+*Not yet:* a pair of lines and circular arcs is read by `seg`'s
+own closed forms, until
+[one reader reads them all](../../work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md).
+
+- **What that reader decided outranks what it refused.** A run that two
+  segments share, a crossing, a touch, or an end on the other segment
+  refuses the profile, whatever else was left open.
+- **Its refusal is no verdict on the profile**: `MeetingUndecided` where a
+  reading was in the band, and `MeetingUnread` where it ran to no answer or
+  could not say whether two segments cross or touch.
+- **A meeting is excused as the vertex two segments share by the names of
+  the ends that meet**, and only where its stretch took in nothing else: a
+  second crossing or a far end beside the joint is the loop's fault. Two
+  crossings between which the curves part by less than ε are one touch, and
+  where the vertex stands between them that touch is the vertex's: such a
+  loop validates though its segments cross again farther on, as one of
+  circular arcs does. A corner typed onto a tangent is this. The
+  closed forms' contacts carry no name, and there
+  a touch is excused by its distance from the vertex
+  (`Gate::ContactAtSharedVertex`).
+
+*Not yet:* whether a loop lies inside one with an ellipse arc is not read,
+so such a profile has one loop. A revolve about one of the ellipse's own
+axes sweeps a spheroid, and no other sweep builds an ellipse arc's wall.
+Each refuses by name as unbuilt. An arc that is flat to the band is a line, one
+that is nearly round is a circle's arc, and either loop is read as any
+other. The rows are
+[containment](../../work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md),
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
-the revolved wall, [centred on the
-axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
-and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
+the revolved wall [about any other axis](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
 The verb that draws an ellipse arc is `ellipse_to`
 (`docs/PATHS-DESIGN.md` §2, "Legs"), and the one step that draws a whole
 ellipse is `ellipse` (§2a, item 1), whose one vertex is the end of its
@@ -230,9 +254,9 @@ on which way the loop is walked
   refuses.
 - **The simplicity pass reads where a loop meets itself**, not how long
   two neighbours run together past their joint, which is the joint's own
-  (DESIGN `[topology.census]`). In a loop of two or three segments
-  every pair are neighbours, so that loop is also read across: a third
-  corner on the segment opposite it is a touch, and two arcs whose
+  (DESIGN `[topology.census]`). In a loop of two or three lines and
+  circular arcs every pair are neighbours, so that loop is also read
+  across: a third corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
 - **A pair of segments is asked one question**, whether they meet anywhere
   but at a corner they share (`Gate::SegmentsMeet`), and the record holds
@@ -240,12 +264,14 @@ on which way the loop is walked
   apart, one stands to one side of the other, their carriers miss) turns
   as two walls draw level, with nothing meeting. The readings that may
   show a pair clear are asked first, and where they show nothing the pair is
-  read in full. Those that the full reading does not ask, the gap between two
-  projections and one segment's clearance of the other's whole carrier, are
-  each charged for their rounding. Whether two carriers miss is not: the full
-  reading asks the same margin and decides by it alike. A box that answers clear
-  does so for every member (`validate::judge_pair`). An undecided reading
-  that an arc's pair answers past stays beside the answer.
+  read in full. None is charged for its rounding, which the bound on an arc's
+  radius (below) and the session box keep inside the band. A box that answers clear
+  does so for every member, of two lines or circular arcs
+  (`validate::judge_pair`). An undecided reading
+  that an arc's pair answers past stays beside the answer. **With an ellipse
+  arc among the two, a pair is a search's candidate** (`meeting::Regions`):
+  two whose boxes stand apart by more than the escalation are clear unasked,
+  and the record names only the pairs not found clear.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
@@ -277,10 +303,44 @@ where the loop came from, and its type says that.
     the carrier it is, since the other lands exactly as well.
 
   A miss is called a kernel defect (`ArcMissesAuthoredPoint`) only where
-  the data's magnitude resolves the read and the miss clears the read's
-  own rounding. Any other is `ArcMissBelowSceneResolution`, with its
-  recourse, so a sound arc is never called a defect. Where an inline
+  the magnitude it was read at, the data's or the stored carrier's, is
+  inside the run's rounding reach (`geom_core::Tol::rounding_reach`, 2,533 km
+  at 1e-9, a longer length than the bound on a radius below). Any other is
+  `ArcMissBelowSceneResolution`, with its recourse, so a sound arc is never
+  called a defect. Where an inline
   decision already admitted a distance, the read-back leaves it out.
+
+**An arc's radius is one that the kernel reads at this tolerance**, or
+validation refuses it by name (`ArcPastRoundingReach`). It is asked where a
+segment is made an arc (`seg::length_within_reach`), so wherever the loop
+came from, a nearly round ellipse arc stored as a circle's included, and
+before anything reads its circle. An ellipse arc's longer semi-axis is asked
+the same, and is the refusal's cause where the arc's own facts are not met
+past it either. The bound is the
+half-extent that the body's own carriers are held to (`crates/geom-core`'s
+README, "Stored lengths"), asked of the radius alone: no placement mends a
+radius, and nothing builds from one past it. It is 1.0 km at the least ε
+and 731 km at 1e-9. So at 1e-9 a 1 m chord is past it with a bow under
+0.2 µm, a 10 m one under 17 µm and a 100 m one under 1.7 mm. An arc whose
+bow is within ε is read as a line first.
+
+- **Within the bound a circle is read from its centre**, and a distance
+  off it rounds inside the band's headroom, so no reading here charges for
+  its size.
+- **Where a shallow crossing lies is not so well read.** A line or an arc
+  that meets a circle at a small angle crosses it at a place that rounds to
+  the distance's rounding over that angle. So validation may refuse, as
+  crossing its own neighbour, a loop that does not
+  ([the row](../../work/profile/a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md)).
+  Inside the session box it never admits one that crosses itself by more
+  than the band for it. Past the box, where a sketch may still lie, nothing
+  here is promised (`crates/geom-core`'s README, "Float rounding").
+- **Which side of an arc's end a nearest point lies on is read from the way
+  the arc heads at its two ends** (`seg::misses_nearest`), as a length along
+  the arc, and not from the arc's middle, which is read ever worse from its
+  chord as the arc nears a full turn. So two arcs drawn on one circle, whose
+  centres rounding their points moved some tens of ε apart, are read clear of
+  one another where they stand apart round it.
 
 **An ellipse arc's facts are decided all at once, before anything reads
 its shape** (`seg::check_ellipse`): how flat it is says nothing of where
@@ -365,7 +425,9 @@ turn over a lever of its own.
   they are the circle's. The leg's vertices keep the slopes they were
   drawn with.
 - **A replay takes the form from the record.** A recorded ellipse arc is
-  kept with nothing asked. A recorded circle's arc has to stand in over the
+  kept with nothing asked. So the choice that kept it leaves nothing on the
+  log either (audit row F103), and a box is compared with its witness by
+  what both decide. A recorded circle's arc has to stand in over the
   whole box, or the replay refuses at the segment's shape. *Not yet:* a body
   built where the ellipse is a circle cannot have its slider's whole range
   checked
@@ -411,7 +473,12 @@ along the curves at a small sweep. Instead:
 A fit within ε emits the fillet that ends at the anchor. One in band
 refuses and drops nothing. One past it builds.
 
-**Which fillet a call asks for** is the one its ladder ranks first
+**Which fillet a call asks for** is decided in two steps. The corner is
+the one that the author wrote (`docs/PATHS-DESIGN.md` §2, "Fillet"), and
+nothing computed chooses it. *Not yet*: the ladder ranks the fillets of
+both corners together
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+At that corner it is the one the ladder ranks first
 (`fillet_select::first_in_ladder`), over survivors and undecided alike.
 So an undecided candidate refuses only where it ranks first, since then
 whether the next is the answer is itself undecided.
@@ -466,9 +533,12 @@ anywhere else.
 ## The refusal envelope: every refusing crossing, named
 
 **A refusal about a corner names the corner, and one about a pair names
-every corner it tried.** Two carriers meet in up to two corners. If any
-takes the fillet the call succeeds, so a refusal is `NoCornerOfPair {
-radius, corners }`, each corner a point and its `CornerReason`.
+the pair.** The corner that was asked for is the one that answers, so its
+refusal is never covered by a fillet at the other crossing. *Not yet*:
+the verb tries both corners and succeeds if either takes the fillet, so
+today a refusal is `NoCornerOfPair { radius, corners }`, each corner a
+point and its `CornerReason`, and the next paragraphs describe that list
+(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
 
 **A condition of the pair outranks the envelope** (`NoCornerForFillet`:
 the carriers are tangent, do not meet, or turn within tolerance). A

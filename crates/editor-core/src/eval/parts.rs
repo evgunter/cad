@@ -1278,8 +1278,8 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // is keyed by THIS document's variable ids, and a referenced
             // document is a different document with its own variables
             // (AQ4 — v1 instantiation takes no arguments). A box that
-            // crossed the seam would name nothing there: an id is minted
-            // by one document's chain and read by no other.
+            // crossed the seam could name one of them by chance: an id is
+            // its place in its own document's edits.
             param_box: None,
             // NOT inherited, by the same argument: a seed is one of THIS
             // document's variable ids. A part's geometry is constant

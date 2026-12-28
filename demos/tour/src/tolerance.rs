@@ -8,18 +8,18 @@
 //!
 //! # Does the web keep its floor over the shop's tolerances?
 //!
-//! `real_study`: ±0.05 mm on the hole spacing, σ = 0.01 mm on each
-//! radius, and a web of 0.600 mm that must stay at least 0.500 mm. At
-//! the default ε and a budget of 512 leaves, 215 certify and 297 are
-//! refused, all by the budget, along the surface where the web crosses
-//! the floor. The certified worst case is `[0.440, 0.760]` mm. The
-//! requirement, read off the ASSERTION NODE over each certified leaf,
-//! is MIXED: it HOLDS on 0.9456 of the study's mass and is VIOLATED on
-//! 0.0111, the corner where the spacing is short and both holes are
-//! large. The budget leaves 0.0379 unresolved, and 0.0054 is the tail
-//! outside the analyzed box. A leaf whose least web is the floor itself
-//! HOLDS (DESIGN `[verdicts.bound]`), and 34 are such, because the
-//! splits land on that surface.
+//! `shop_study`: ±0.05 mm on where each hole's centre stands, σ =
+//! 0.01 mm on each radius, and a web of 0.600 mm that must stay at least
+//! 0.500 mm. At the default ε and a budget of 256 leaves, 103 certify
+//! and 153 are refused, all by the budget, along the surface where the
+//! web crosses the floor. The certified worst case is `[0.440, 0.760]`
+//! mm. The requirement, read off the ASSERTION NODE over each certified
+//! leaf, is MIXED: it HOLDS on 0.9346 of the study's mass and is
+//! VIOLATED on 0.0034, the corner where the spacing is short and both
+//! holes are large. The budget leaves 0.0566 unresolved, and 0.0054 is
+//! the tail outside the analyzed box. A leaf whose least web is the
+//! floor itself HOLDS (DESIGN `[verdicts.bound]`), and 19 are such,
+//! because the splits land on that surface.
 //!
 //! The web is affine in the three sizes, so the cell knows the true
 //! range over the certified leaves and prints the hull's padding beside
@@ -43,23 +43,30 @@
 //!
 //! # Why is the certified worst case not the RSS's?
 //!
-//! `certified_study` prints the two side by side, and the
-//! DISAGREEMENT is the subject: one is a linear sum and the other a
-//! root-sum-square, a factor of 1.5 apart here at any scale.
+//! `rss_against_worst_case` asks it of the jig study: the same holes, σ =
+//! 0.01 mm on each radius, bored on a jig that puts each centre within
+//! ±0.005 mm, and a web that must stay at least 0.550 mm. The web falls
+//! by 0.010 + 0.030 + 0.030 mm when each size is at its worst at once:
 //!
-//! **The scale it runs at, ε/64, is a choice and no limit of the
-//! kernel.** The stop keeps to one leaf that way. It pays for it: the
-//! window between the two answers is then far inside the run's
-//! coincidence band, so a bound placed in it HOLDS at the assertion
-//! node, though the enclosure reaches under it. At the shop's σ =
-//! 0.01 mm the same window is some 0.02 mm wide, and a bound in it can
-//! be decided
-//! (`work/demos/the-rss-stop-runs-at-a-scale-where-nothing-can-be-decided.md`).
+//! - **the certified worst case** reaches 0.530 mm. It is the sum of the
+//!   three here because the web is affine in them; in general it is the
+//!   enclosure over the certified leaves, and no linear sum (ERROR-DESIGN
+//!   E5);
+//! - **the RSS** adds their squares, because independent sizes seldom
+//!   all go wrong together, and its 3σ figure is 0.554 mm.
+//!
+//! So the RSS says that the floor holds, and the certified lane finds the
+//! corner of the box where it fails. The two answer different questions.
+//! About 99.95% of the parts meet the floor, and the tolerances still
+//! admit sizes that do not. The certified worst case is the proof of
+//! that, so it is the one that gates (ERROR-DESIGN E11).
+//!
+//! The shop study cannot show this ([`jig_study`] says why).
 //!
 //! The verdict comes from the assertion node, through
 //! `analysis::assertion_at`, and never from `worst_case.lo < bound`:
-//! that is an `f64` comparison of two numbers that may differ by less
-//! than ε, and here it would read FAILS where the node HOLDS.
+//! that is an `f64` comparison, of two numbers that may differ by less
+//! than ε.
 //!
 //! # How far may the holes move?
 //!
@@ -91,51 +98,49 @@
 //!    is that `Debug` prints masses as `Ok(0.9973002039367398)` and a
 //!    verdict as a struct dump.
 //! 4. **The assertion's bound is placed by the demo, not by a
-//!    designer.** Stop 2 puts it between the RSS's 3σ figure and the
-//!    certified worst case on purpose — that interval is exactly where
-//!    the two disagree, and the disagreement is the subject. Said out
-//!    loud because a bound chosen to make a point is not a bound a
-//!    part needs.
+//!    designer.** The jig study's 0.550 mm stands between the RSS's
+//!    3σ figure and the certified worst case on purpose: that interval is
+//!    where the two disagree, and the disagreement is the subject.
+//! 5. **"How much of the study meets the requirement" is a loop.** The
+//!    drive hands back leaves and `assertion_at` answers one, so
+//!    `answers_over_leaves` walks them on threads of its own and
+//!    `requirement_over_leaves` adds up their masses
+//!    (`work/doctail/a-requirements-masses-over-a-drive-are-summed-by-its-reader.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use pncad::analysis::{
-    AnalysisPolicy, AnalyzedBox, BoxAxis, Deciding, DriveConfig, MassBudget, McConfig,
-    ParamBoxVerdict, RangeBudget, RangeField, RangeSeed, RefusalReason, Stackup, StackupRefusal,
-    analyzed_box, assertion_at, box_mass, certified_range, drive, leaf_histogram, monte_carlo,
-    render_sensitivity, stackup,
+    AnalysisPolicy, AnalyzedBox, AssertionVerdict, BoxAxis, Deciding, DriveConfig, MassBudget,
+    McConfig, ParamBox, ParamBoxVerdict, RangeBudget, RangeField, RangeSeed, RefusalReason,
+    Stackup, StackupRefusal, analyzed_box, assertion_at, certified_range, drive, leaf_histogram,
+    monte_carlo, render_sensitivity, stackup,
 };
 use pncad::document::{ProfileDoc, RecipeNodeId};
-use pncad::geom_core::Tol;
+use pncad::geom_core::{Interval, Tol};
 
 use crate::plate::{
     CERTIFIABLE_FRACTION, PLATE_LENGTH, Plate, RADIUS, RADIUS_SIGMA, SPACING, SPACING_HALF_WIDTH,
     WEB, WEB_BOUND, cut_plate, plate,
 };
 
-/// The most the hull may exceed the true range over the certified
-/// leaves, in metres: rounding of a sub-millimetre length at the
-/// default ε (measured `9.76e-19` below and `8.67e-19` above), and
-/// looser ceilings at the other ε rows.
-const HULL_SLACK_AT_ROUNDING: f64 = 1e-15;
-const HULL_SLACK_BELOW: f64 = 2.125e-5;
-const HULL_SLACK_ABOVE: f64 = 8.500e-5;
+/// Rounding of a sub-millimetre length, in metres: the most the hull may
+/// exceed the true range over the certified leaves (measured `9.76e-19`
+/// below and `8.67e-19` above).
+const ROUNDING: f64 = 1.0e-15;
 
 /// Whether this run is the CI row (the default ε), where the cell's
-/// MEASURED numbers — stop 1's leaf counts and hull padding — are
-/// pinned exactly rather than as ceilings.
+/// MEASURED numbers, such as the shop study's leaf counts, are pinned.
 pub(crate) fn at_the_ci_row(tol: Tol) -> bool {
     (tol.eps() / 1.0e-9 - 1.0).abs() < 1.0e-3
 }
 
-/// **Stop 1's leaf budget, and why it is not the default.**
+/// **The shop study's leaf budget, and why it is not the default.**
 ///
-/// At ±0.05 mm every leaf REPLAYS now (0.2–0.4 s each, release), and
-/// the driver splits toward the surface where the web crosses the
-/// asserted floor, so the default 65,536 leaves would spend hours
-/// refining a boundary the answer does not depend on. The answer is
-/// `Mixed` at every budget measured, and what a larger one buys is
-/// certified mass:
+/// Each leaf is a replay (0.2–0.4 s, release), and the driver splits
+/// toward the surface where the web crosses the asserted floor, so the
+/// default 65,536 leaves would spend hours refining a boundary the
+/// answer does not depend on. The answer is `Mixed` at every budget
+/// measured, and what a larger one buys is certified mass:
 ///
 /// | leaves | certified | mass certified | mass violated |
 /// |---|---|---|---|
@@ -143,25 +148,14 @@ pub(crate) fn at_the_ci_row(tol: Tol) -> bool {
 /// | 384 | 155 | 94.9% | 0.0088 |
 /// | 512 | 215 | 95.7% | 0.0111 |
 /// | 1024 | 418 | 96.6% | 0.0137 |
-///
-/// The cap is a statement about the COST rather than a thumb on the
-/// answer.
-///
-/// **Parallel**, because those leaves are independent replays and the
-/// driver's two schedules give bit-identical verdicts
-/// ([`DriveConfig::parallel`]): the drive is the cell's cost, and the
-/// serial one was most of `demo-tour certified`'s wall time.
-fn starved() -> DriveConfig {
-    DriveConfig {
-        max_leaves: 512,
-        ..parallel()
-    }
-}
+const SHOP_LEAVES: usize = 256;
 
-/// The default drive, on rayon: every drive in this cell runs its
-/// independent leaves in parallel, for the reason `starved` gives.
-pub fn parallel() -> DriveConfig {
+/// A drive of at most `max_leaves`, on every core: the leaves are
+/// independent replays, and the driver's two schedules give bit-identical
+/// verdicts ([`DriveConfig::parallel`]).
+fn budgeted(max_leaves: usize) -> DriveConfig {
     DriveConfig {
+        max_leaves,
         parallel: true,
         ..DriveConfig::default()
     }
@@ -169,9 +163,9 @@ pub fn parallel() -> DriveConfig {
 
 /// The tour's tolerance cell.
 pub fn narration(tol: Tol) {
-    real_study(tol);
+    shop_study(tol);
     ceiling(tol);
-    certified_study(tol);
+    rss_against_worst_case(tol);
     cut_wall(tol);
     spacing_range(tol);
 }
@@ -188,19 +182,7 @@ pub fn narration(tol: Tol) {
 fn ceiling(tol: Tol) {
     let doc = crate::plate::real_study(tol).doc;
     let study = analyzed_box(&doc, &AnalysisPolicy::default());
-    let half_spacing = doc.var_named("half_spacing");
-    let swing: f64 = study
-        .varying()
-        .map(|(var, axis)| {
-            // The web falls as the spacing's half shrinks, twice as fast,
-            // and as either radius grows.
-            if Some(var) == half_spacing {
-                -2.0 * axis.offsets.lo
-            } else {
-                axis.offsets.hi
-            }
-        })
-        .sum();
+    let swing = WEB - web_over(&doc, &ParamBox::of(&study)).0;
     let flip = (WEB - WEB_BOUND) / swing;
     assert!(
         (flip / CERTIFIABLE_FRACTION - 1.0).abs() < 1.0e-5,
@@ -480,9 +462,9 @@ fn cut_wall(tol: Tol) {
     );
 }
 
-/// **Stop 1 — the study a user actually has.** ±0.05 mm on the
-/// spacing, σ = 0.01 mm on each radius.
-fn real_study(tol: Tol) {
+/// **The shop study, the one a user actually has**: ±0.05 mm on each
+/// hole's centre, σ = 0.01 mm on each radius.
+fn shop_study(tol: Tol) {
     let Plate {
         doc,
         web,
@@ -491,8 +473,8 @@ fn real_study(tol: Tol) {
     } = crate::plate::real_study(tol);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     println!(
-        "   the real study: web nominal {:.4} mm, asserted >= {:.4} mm, over ±0.05 mm of \
-         spacing and σ = 0.01 mm on each radius",
+        "   the shop study: web nominal {:.4} mm, asserted >= {:.4} mm, over ±0.05 mm on \
+         each hole's centre and σ = 0.01 mm on each radius",
         WEB * 1e3,
         WEB_BOUND * 1e3
     );
@@ -500,17 +482,17 @@ fn real_study(tol: Tol) {
     let verdict = drive(
         &doc,
         &analyzed,
-        &starved(),
+        &budgeted(SHOP_LEAVES),
         &pncad::document::Stop::default(),
         tol,
     )
     .expect("the nominal builds");
     println!("{}", indent(&verdict.render(&doc, &analyzed).to_string()));
     // The verdict on the requirement, read off the ASSERTION NODE over
-    // each certified leaf — stop 2's discipline, applied to the study
-    // a user actually has.
-    let (decided, masses) = requirement_over_leaves(&doc, &analyzed, &verdict, assertion, tol)
+    // each certified leaf.
+    let answers = answers_over_leaves(&doc, &verdict, assertion, tol)
         .expect("the replays run to completion at the default member budget");
+    let (decided, masses) = requirement_over_leaves(&analyzed, &verdict, &answers);
     match stackup(
         &doc,
         web,
@@ -539,6 +521,13 @@ fn real_study(tol: Tol) {
                 "the caption says every refusal is the leaf budget: {:?}",
                 verdict.receipt()
             );
+            // The header says which way the RSS errs on this study.
+            assert!(
+                three_sigma_low(&report) < report.worst_case.lo,
+                "a uniform size leads this study, so the RSS reaches further down than the \
+                 worst case: {:?}",
+                report.rss
+            );
             assert_eq!(
                 decided,
                 Decided::Mixed,
@@ -553,13 +542,14 @@ fn real_study(tol: Tol) {
                 masses.violated,
                 masses.unevaluated
             );
+            answers_are_the_sums(&doc, &verdict, assertion, &answers, WEB_BOUND, tol);
             // At the CI row the leaf counts the header quotes, exactly: a tier
             // whose reach moved would move them.
             if at_the_ci_row(tol) {
                 assert_eq!(
                     (verdict.certified().len(), verdict.refused().len()),
-                    (215, 297),
-                    "the header's leaf counts at 512 leaves: {:?}",
+                    (103, 153),
+                    "the header's leaf counts at 256 leaves: {:?}",
                     verdict.receipt()
                 );
             }
@@ -603,17 +593,9 @@ fn real_study(tol: Tol) {
                 "the TRUE range over the certified leaves reaches under the floor — the \
                  straddle is the study's, not the padding's: {slack:?} against {WEB_BOUND:e}"
             );
-            let within = |got: f64, want: f64| {
-                if at_the_ci_row(tol) {
-                    got <= HULL_SLACK_AT_ROUNDING
-                } else {
-                    got <= 1.05 * want
-                }
-            };
             assert!(
-                within(slack.below, HULL_SLACK_BELOW) && within(slack.above, HULL_SLACK_ABOVE),
-                "the padding is the measured one ({slack:?} against {HULL_SLACK_BELOW:e} / \
-                 {HULL_SLACK_ABOVE:e}); if it moved, the leaves moved"
+                slack.below <= ROUNDING && slack.above <= ROUNDING,
+                "the hull pads the true range by rounding alone: {slack:?}"
             );
             println!(
                 "   the certified hull [{:.4e}, {:.4e}] m against the TRUE range over the \
@@ -677,7 +659,7 @@ fn real_study(tol: Tol) {
                  again — a regression in geom_core::sym, to be read off the over-band \
                  set at ceiling + δ (editor-core/tests/m10_8_harness), not off this line."
             );
-            panic!("the real study certified nothing — see the refusal printed above");
+            panic!("the shop study certified nothing — see the refusal printed above");
         }
         Err(other) => panic!("unexpected stackup refusal: {other}"),
     }
@@ -700,182 +682,261 @@ fn real_study(tol: Tol) {
     assert_eq!(mc.samples, pncad::analysis::DEFAULT_SAMPLES);
 }
 
-/// **Stop 2 — the certified worst case and the RSS's optimism, side by
-/// side**, on the same plate with its tolerances scaled to ε/64: a
-/// choice, which keeps the stop to one leaf (the module header says what
-/// it costs).
-fn certified_study(tol: Tol) {
-    // The RATIO between the worst case and the RSS figure is
-    // scale-free, so it survives the shrink. Deciding a bound between
-    // the two does not.
-    let spread = tol.eps() / 64.0;
-    // **The tolerances are NORMAL-dominated on purpose**, and that is
-    // the modelling choice the divergence rests on. `∂web/∂p · Δp`
-    // summed linearly is the worst case; `√Σ(∂·σ)²` is the RSS. For a
-    // UNIFORM contributor those two nearly agree — 3σ of a uniform
-    // exceeds its own half-width — so a study dominated by uniforms has
-    // no divergence to show. Two independent NORMALS do: their box is
-    // ±3σ each, so the linear sum is `3σ₁ + 3σ₂` where the RSS is
-    // `3√(σ₁² + σ₂²)`, a factor of √2 apart. Two holes machined
-    // independently is also the honest model.
-    let spacing_half_width = 0.05 * spread;
-    let radius_sigma = 0.2 * spread;
-    // `∂web/∂half_spacing` is 2 (the measure reads the SPACING, which
-    // is twice the parameter) and `∂web/∂rᵢ` is −1.
-    let worst = 2.0 * spacing_half_width + 2.0 * (3.0 * radius_sigma);
-    let rss3 = 3.0
-        * ((2.0 * spacing_half_width / 3.0_f64.sqrt()).powi(2) + 2.0 * radius_sigma.powi(2)).sqrt();
-    // The bound sits between the two answers on purpose (see the
-    // module header's finding 4).
-    let bound = WEB - 0.5 * (worst + rss3);
-    println!(
-        "   the same plate with its tolerances scaled to ε/64 = {:e} m, a choice that keeps the \
-         comparison to one leaf, and no limit of the box that certifies",
-        spread
+/// The jig study's tolerance on where each hole's centre stands:
+/// ±0.005 mm.
+const JIG_HALF_WIDTH: f64 = 5.0e-6;
+/// The jig study's floor for the web, in metres (0.55 mm).
+const JIG_FLOOR: f64 = 5.5e-4;
+
+/// **The jig study**: the shop's [`RADIUS_SIGMA`] on each radius, a
+/// jig's [`JIG_HALF_WIDTH`] on each centre, and a web of at least
+/// [`JIG_FLOOR`].
+///
+/// The shop study cannot show the RSS as the more hopeful of the two. A
+/// normal size's box is its own 3σ, and two of those added in squares
+/// fall short of the two added outright. A uniform's 3σ is √3 times its
+/// box, and in the shop study the centres' uniform ±0.05 mm leads: the
+/// RSS reaches down to 0.422 mm there, and the worst case only to 0.440
+/// mm. On a jig the two radii lead.
+pub fn jig_study(tol: Tol) -> Plate {
+    plate(JIG_HALF_WIDTH, RADIUS_SIGMA, JIG_FLOOR, tol)
+}
+
+/// **The jig study's leaf budget at a run's ε**: the fewest leaves at
+/// which the driver proves the box's worst corner under the floor.
+///
+/// The driver halves the box towards the floor, and a leaf is proven
+/// under it once its GREATEST web is past the escalation threshold `K·ε`
+/// under it. At 41 leaves the corner's leaf tops out 0.0025 mm under the
+/// floor, which clears the band at the default ε and finer. At ε = 1e-6
+/// the band is 0.01 mm, and it takes 146 leaves to cut one that clears
+/// it. The corner itself is 0.02 mm under, so a band wider than that
+/// would hide it at any budget.
+fn jig_leaves(tol: Tol) -> usize {
+    let band = tol.k() * tol.eps();
+    assert!(
+        band < 1.0e-5 * (1.0 + 1.0e-9),
+        "the jig study's budgets reach an escalation threshold of 0.01 mm, and this run's is \
+         {band:e} m"
     );
+    if band < 2.4e-6 { 41 } else { 146 }
+}
+
+/// **The share of the jig study's parts whose web is under its floor**,
+/// about 4.9e-4, by quadrature and not by the library.
+///
+/// The two radii fall together as one normal of `√2·σ`. Where it takes
+/// `x` off the web, the uniform centres take the rest with the
+/// probability that a point of `[−j, j]`, `j` their reach, is past `gap −
+/// x`.
+fn jig_share_under() -> f64 {
+    let (gap, reach) = (WEB - JIG_FLOOR, 2.0 * JIG_HALF_WIDTH);
+    let (steps, span) = (20_000, 8.0);
+    let dz = 2.0 * span / f64::from(steps);
+    (0..steps)
+        .map(|i| {
+            let z = -span + (f64::from(i) + 0.5) * dz;
+            let density = (-0.5 * z * z).exp() / std::f64::consts::TAU.sqrt();
+            let x = std::f64::consts::SQRT_2 * RADIUS_SIGMA * z;
+            density * ((reach - (gap - x)) / (2.0 * reach)).clamp(0.0, 1.0) * dz
+        })
+        .sum()
+}
+
+/// The web that the RSS's 3σ figure reaches down to.
+fn three_sigma_low(report: &Stackup) -> f64 {
+    match report.rss {
+        pncad::analysis::Rss::Advisory { sigma } => report.nominal - 3.0 * sigma,
+        ref other => panic!("every contributor carries a measure here: {other:?}"),
+    }
+}
+
+/// **The certified worst case and the RSS's 3σ figure, side by side**,
+/// over the jig study ([`jig_study`]), with a floor that stands between
+/// them.
+///
+/// The web is affine in the three sizes, so every answer here is known
+/// without the kernel, and each is held to that: the two figures to the
+/// module header's sums, each leaf's verdict to the web's range over it,
+/// and the masses to the share of parts that a quadrature puts under the
+/// floor. The run has to prove the corner under the floor: a budget or an
+/// ε at which it does not is a failure, and no other story.
+fn rss_against_worst_case(tol: Tol) {
     println!(
-        "     the linear worst case swings {worst:e} m; the RSS's 3σ figure swings \
-         {rss3:e} m — a factor of {:.2}. The bound is placed between them.",
-        worst / rss3
+        "   the jig study: ±{:.3} mm on each hole's centre, σ = {:.2} mm on each radius, web \
+         asserted >= {:.4} mm",
+        JIG_HALF_WIDTH * 1e3,
+        RADIUS_SIGMA * 1e3,
+        JIG_FLOOR * 1e3
     );
     let Plate {
         doc,
         web,
         assertion,
         ..
-    } = plate(spacing_half_width, radius_sigma, bound, tol);
+    } = jig_study(tol);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let verdict = drive(
-        &doc,
-        &analyzed,
-        &parallel(),
-        &pncad::document::Stop::default(),
-        tol,
-    )
-    .expect("the nominal builds");
+    let stop = pncad::document::Stop::default();
+    let verdict =
+        drive(&doc, &analyzed, &budgeted(jig_leaves(tol)), &stop, tol).expect("the nominal builds");
     println!("{}", indent(&verdict.render(&doc, &analyzed).to_string()));
-    // **The verdict the CI row gates on, read off the ASSERTION NODE**
-    // — not off a comparison this cell makes for itself, the
-    // point of `assertion_at`: `worst_case.lo < bound` is an f64 `<` over two
-    // numbers that differ by less than the run's own coincidence
-    // threshold, and a demo that decides on it is claiming a certainty
-    // the kernel refuses to claim one line away.
-    let decided = requirement_over_leaves(&doc, &analyzed, &verdict, assertion, tol)
-        .expect("the replays run to completion at the default member budget")
-        .0;
-    let report = match stackup(
-        &doc,
-        web,
-        &analyzed,
-        &verdict,
-        None,
-        true,
-        None,
-        &pncad::document::Stop::default(),
-        tol,
-    ) {
-        Ok(report) => report,
-        Err(refusal) => panic!(
-            "the plate at ε/64 did not certify: {refusal}. It is a sliver of the box that \
-             `ceiling` certifies, so this is a regression."
-        ),
-    };
+    let answers = answers_over_leaves(&doc, &verdict, assertion, tol)
+        .expect("the replays run to completion at the default member budget");
+    let (decided, masses) = requirement_over_leaves(&analyzed, &verdict, &answers);
+    let report = stackup(&doc, web, &analyzed, &verdict, None, true, None, &stop, tol)
+        .unwrap_or_else(|refusal| panic!("most of the box certifies: {refusal}"));
     println!("{}", indent(&report.render(&doc, &analyzed).to_string()));
-    print_divergence(&report, bound, worst, &decided, tol);
-    // The E11.6 datum: where each certified leaf's mass lands.
-    let histogram = leaf_histogram(
-        &doc,
-        &analyzed,
-        &verdict,
-        web,
-        &pncad::document::Stop::default(),
-        tol,
-    )
-    .expect("nothing stops the cell's run");
-    println!("{}", indent(&histogram.render(&doc).to_string()));
+    answers_are_the_sums(&doc, &verdict, assertion, &answers, JIG_FLOOR, tol);
+
+    // The two figures, each to the header's sum. The analyzed box is a
+    // normal's quantile, a hair under 3σ.
+    let hair = 1.0e-9;
+    let three_sigma = three_sigma_low(&report);
+    let quadrature = (2.0 * JIG_HALF_WIDTH / 3.0_f64.sqrt()).powi(2) + 2.0 * RADIUS_SIGMA.powi(2);
+    assert!(
+        (three_sigma - (WEB - 3.0 * quadrature.sqrt())).abs() < hair && three_sigma > JIG_FLOOR,
+        "the RSS's 3σ figure is the root-sum-square, and over the floor: {three_sigma:e} m"
+    );
+    let least = WEB - (2.0 * JIG_HALF_WIDTH + 2.0 * 3.0 * RADIUS_SIGMA);
+    assert!(
+        (report.worst_case.lo - least).abs() < hair && least < JIG_FLOOR,
+        "the certified worst case is the sum, {least:e} m, and under the floor: {:?}",
+        report.worst_case
+    );
+    let corner = web_over(&doc, verdict.root()).0;
+    let proven_under = answers.iter().any(|(leaf, answer)| {
+        web_over(&doc, leaf).0 - corner < ROUNDING
+            && answer.as_ref().and_then(|v| v.holds()) == Some(false)
+    });
+    assert!(
+        proven_under && decided == Decided::Mixed,
+        "the drive proves the box's worst corner under the floor, and the floor on most of the \
+         rest: {decided:?}, {:?}",
+        verdict.receipt()
+    );
+    floor_cuts_off_its_share(&verdict, &answers);
+    let under = jig_share_under();
+    let unresolved = 1.0 - masses.holds - masses.violated;
+    assert!(
+        masses.violated <= under && under <= masses.violated + unresolved,
+        "{under:e} of the parts are under the floor: {:e} is proven to be, and {unresolved:e} is \
+         unresolved",
+        masses.violated
+    );
+
     println!(
-        "   the assertion node {} is the recorded requirement, and THIS is what the CI \
-         row gates on: {}",
-        assertion,
-        describe(&decided)
+        "     ADVISORY rss: at 3σ the web reaches {:.4} mm, ABOVE the {:.4} mm floor. It adds \
+         the sizes' squares, for independent sizes seldom all go wrong together.",
+        three_sigma * 1e3,
+        JIG_FLOOR * 1e3
     );
-    // What the captions above claim, asserted (stop 1 says why). The
-    // certified worst case reaches under the bound and the RSS's 3σ
-    // reading does not — that disagreement is the stop's subject; the
-    // assertion node still HOLDS, because the reach is inside the
-    // coincidence band; and the whole divergence is narrower than the
-    // escalation threshold, at the scale this stop runs at.
-    assert!(
-        report.worst_case.lo < bound,
-        "the caption's punchline: the CERTIFIED worst case reaches under the bound"
+    println!(
+        "     CERTIFIED worst case: the web reaches {:.4} mm, BELOW the floor, with all three \
+         sizes at their worst at once, which the tolerances admit.",
+        report.worst_case.lo * 1e3
     );
-    let sigma = match report.rss {
-        pncad::analysis::Rss::Advisory { sigma } => sigma,
-        ref other => panic!("every contributor carries a measure here: {other:?}"),
-    };
-    let three_sigma = report.nominal - 3.0 * sigma;
-    assert!(
-        three_sigma >= bound,
-        "and the RSS's 3σ reading does not reach under the bound; σ = {sigma:e}"
+    println!(
+        "   the assertion node {assertion} is the recorded requirement, and THIS gates: {}. The \
+         floor is proven to hold on {:.4} of the study's mass and to fail on {:.1e} of it, the \
+         corner with the spacing short and both holes large; {:.4} is in leaves the budget left \
+         or in the tail outside the box. {:.2}% of the parts meet the floor, by the web's own \
+         sums, and the tolerances still admit sizes that do not: the RSS speaks of the first \
+         and the gate of the second.",
+        describe(&decided),
+        masses.holds,
+        masses.violated,
+        unresolved,
+        (1.0 - under) * 1e2
     );
-    assert_eq!(
-        decided,
-        Decided::Holds,
-        "the straddle is inside the coincidence band, so the assertion node HOLDS — \
-         and the caption must say what the node says"
-    );
-    let margin = report.worst_case.lo - bound;
-    assert!(
-        margin < 0.0 && margin.abs() < tol.eps(),
-        "the caption says the enclosure reaches under the bound by less than eps: \
-         margin {margin:e}, eps {:e}",
-        tol.eps()
-    );
-    let gap = three_sigma - report.worst_case.lo;
-    assert!(
-        gap > 0.0 && gap < tol.k() * tol.eps(),
-        "the caption says the certified worst case reaches further under than 3σ, and the \
-         whole divergence is inside the escalation threshold: window {gap:e} against {:e}",
-        tol.k() * tol.eps()
-    );
-    let mc = monte_carlo(
-        &doc,
-        &analyzed,
-        &McConfig::default(),
-        &pncad::document::Stop::default(),
-        tol,
-    )
-    .expect("the nominal builds");
+
+    // The E11.6 datum: where each certified leaf's mass lands.
+    let histogram =
+        leaf_histogram(&doc, &analyzed, &verdict, web, &stop, tol).expect("nothing stops the run");
+    println!("{}", indent(&histogram.render(&doc).to_string()));
+    let mc =
+        monte_carlo(&doc, &analyzed, &McConfig::default(), &stop, tol).expect("the nominal builds");
     println!("{}", indent(&mc.render(&doc).to_string()));
-    assert_eq!(mc.samples, pncad::analysis::DEFAULT_SAMPLES);
-    // The advisory lane's own number, READ OFF THE REPORT rather than
-    // asserted in prose. The first pass printed "0%" as a literal, so
-    // a study whose sampling did find the corner would have been
-    // narrated wrongly by a sentence nobody re-ran.
-    let fraction = mc
+    let sampled = mc
         .assertions
         .iter()
         .find(|a| a.node == assertion)
-        .and_then(|a| a.violation_fraction())
-        .expect("the sampled assertion has a violation fraction to report");
-    assert!(
-        (0.0..=1.0).contains(&fraction),
-        "a violation fraction is a fraction: {fraction}"
-    );
+        .expect("the sampled assertion has a row");
     println!(
-        "     NOTE: the advisory lane's violation fraction is {:.4}% over {} samples, \
-         while the CERTIFIED worst case reaches {:e} below the bound. The two answer \
-         different questions — the sampled one asks where 512 draws landed, the \
-         certified one asks what the whole box admits — which is why E11 makes the \
-         certified one the only gate.",
-        100.0 * fraction,
-        mc.samples,
-        bound - report.worst_case.lo
+        "     {} of {} draws are read as violating the floor, which is to stand past K·ε under \
+         it: a sample may or may not meet the corner, and proves nothing about it either way",
+        sampled.violated, mc.samples
     );
-    // **And a bound the run CAN decide**, so the reader sees the gate
-    // actually gate rather than only refuse. See `print_divergence`
-    // for why the interesting bound is not one of these.
-    definite_arm(&report, tol);
+}
+
+/// **Each leaf answers as the web's own range over it says** (`web_over`,
+/// arithmetic on the box and no kernel). The floor holds over a leaf
+/// whose least web is no more than ε short of it. It fails over one whose
+/// greatest is past the escalation threshold `K·ε` under it. A leaf that
+/// is neither crosses the floor, and only such a leaf is left to the
+/// budget, stopped by the assertion node.
+fn answers_are_the_sums(
+    doc: &ProfileDoc,
+    verdict: &ParamBoxVerdict,
+    assertion: RecipeNodeId,
+    answers: &[Answered<'_>],
+    floor: f64,
+    tol: Tol,
+) {
+    let by_hand = |(lo, hi): (f64, f64)| {
+        if lo >= floor - tol.eps() - ROUNDING {
+            Some(true)
+        } else {
+            (hi < floor - tol.k() * tol.eps()).then_some(false)
+        }
+    };
+    for (leaf, answer) in answers {
+        let web = web_over(doc, leaf);
+        let answer = answer.as_ref().and_then(|v| v.holds());
+        assert!(
+            answer.is_some() && answer == by_hand(web),
+            "the web over this leaf is {web:?} m against {floor:e} m, and the node answers \
+             {answer:?}"
+        );
+    }
+    for leaf in verdict.refused() {
+        let web = web_over(doc, &leaf.box_);
+        let crosses = matches!(
+            &leaf.reason,
+            RefusalReason::Budget { stopped_on: Some(Deciding { node, .. }), .. }
+                if *node == assertion
+        );
+        assert!(
+            crosses && by_hand(web).is_none(),
+            "the budget leaves only what crosses the floor: {web:?} m against {floor:e} m, {:?}",
+            leaf.reason
+        );
+    }
+}
+
+/// **The floor cuts 1/54 off the jig study's box**, and the leaves do not
+/// contradict it: the ones under the floor hold no more of the box than
+/// that, and with the ones left to the budget no less.
+///
+/// The share is a tetrahedron's. The corner is 0.02 mm under the floor,
+/// and the web's three terms span 0.02, 0.06 and 0.06 mm over the box, so
+/// it is `0.02³ / 6` of `0.02 · 0.06 · 0.06`.
+fn floor_cuts_off_its_share(verdict: &ParamBoxVerdict, answers: &[Answered<'_>]) {
+    let root = verdict.root();
+    let share = |leaf: &ParamBox| {
+        leaf.varying()
+            .map(|(var, lo, hi)| (hi - lo) / root.get(var).map_or(f64::NAN, BoxAxis::width))
+            .product::<f64>()
+    };
+    let proven: f64 = answers
+        .iter()
+        .filter(|(_, answer)| answer.as_ref().and_then(|v| v.holds()) == Some(false))
+        .map(|(leaf, _)| share(leaf))
+        .sum();
+    let left: f64 = verdict.refused().iter().map(|leaf| share(&leaf.box_)).sum();
+    assert!(
+        proven <= 1.0 / 54.0 && 1.0 / 54.0 <= proven + left,
+        "the floor cuts 1/54 off the box: {proven} is proven under it and {left} is left"
+    );
 }
 
 /// The assertion node's verdict over every certified leaf, collapsed to
@@ -883,7 +944,7 @@ fn certified_study(tol: Tol) {
 /// leaves disagree (which is itself a verdict a reader must see rather
 /// than have averaged away).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Decided {
+enum Decided {
     /// No leaf certified, so no verdict was taken.
     Nothing,
     Holds,
@@ -893,7 +954,7 @@ pub enum Decided {
     Mixed,
 }
 
-pub fn describe(d: &Decided) -> &'static str {
+fn describe(d: &Decided) -> &'static str {
     match d {
         Decided::Nothing => "nothing certified, so the requirement was never put to a leaf",
         Decided::Holds => "HOLDS over every certified leaf",
@@ -902,7 +963,7 @@ pub fn describe(d: &Decided) -> &'static str {
             "UNEVALUATED over every certified leaf: the margin is inside the run's \
              coincidence band, so the kernel refuses to call it either way"
         }
-        Decided::Mixed => "MIXED across the certified leaves — read them individually",
+        Decided::Mixed => "MIXED across the certified leaves",
     }
 }
 
@@ -910,48 +971,80 @@ pub fn describe(d: &Decided) -> &'static str {
 /// leaves, how much of the study's probability mass sits where the
 /// assertion HOLDS, where it is VIOLATED, and where the kernel refuses
 /// to call it (`Unevaluated`) — each leaf's mass under the study's own
-/// distributions (`box_mass`, the same integral the driver's accounting
-/// takes). `Mixed` alone says the leaves disagree; this says by how
+/// distributions ([`ParamBox::mass`], the integral the driver's accounting
+/// takes, and held to its sum). `Mixed` alone says the leaves disagree; this says by how
 /// much, which is the sentence E12 quotes as the one to become sayable
 /// ("with probability p the web is under the floor").
-pub struct RequirementMasses {
-    pub holds: f64,
-    pub violated: f64,
-    pub unevaluated: f64,
+struct RequirementMasses {
+    holds: f64,
+    violated: f64,
+    unevaluated: f64,
+}
+
+/// A certified leaf, and what the assertion node answered over it.
+type Answered<'a> = (&'a ParamBox, Option<AssertionVerdict<Interval>>);
+
+/// **The assertion node's answer over each certified leaf**, in the
+/// drive's order: one `assertion_at` a leaf, on the lane the drive
+/// certified it on, which the verdict carries. Each is a replay, and
+/// there are a hundred, so they run on every core. A replay that stopped
+/// is the door's refusal, not a leaf with no verdict.
+fn answers_over_leaves<'a>(
+    doc: &ProfileDoc,
+    verdict: &'a ParamBoxVerdict,
+    assertion: RecipeNodeId,
+    tol: Tol,
+) -> Result<Vec<Answered<'a>>, pncad::document::Stopped> {
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let each = verdict.certified().len().div_ceil(cores).max(1);
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = verdict
+            .certified()
+            .chunks(each)
+            .map(|leaves| {
+                scope.spawn(move || {
+                    leaves
+                        .iter()
+                        .map(|leaf| {
+                            assertion_at(
+                                doc,
+                                assertion,
+                                &leaf.box_,
+                                verdict.symbolic(),
+                                &pncad::document::Stop::default(),
+                                tol,
+                            )
+                            .map(|answer| (&leaf.box_, answer))
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        runs.into_iter()
+            .flat_map(|run| run.join().expect("a replay does not panic"))
+            .collect()
+    })
 }
 
 /// **The requirement read off the assertion node over every certified
-/// leaf, in ONE pass**: the collapsed [`Decided`] and the
-/// [`RequirementMasses`] behind it. Both are the same `assertion_at`
-/// per leaf — on the lane the drive certified the leaf on, which the
-/// verdict carries, so a consumer never has to know which — and that
-/// call is the whole cost (stop 1 has hundreds of certified leaves,
-/// each a replay), so it is taken once and read twice. A replay that
-/// stopped is the door's refusal, not a leaf with no verdict.
-pub fn requirement_over_leaves(
-    doc: &ProfileDoc,
+/// leaf**: the collapsed [`Decided`] and the [`RequirementMasses`] behind
+/// it, which add up to the mass that the drive says it certified.
+fn requirement_over_leaves(
     analyzed: &AnalyzedBox,
     verdict: &ParamBoxVerdict,
-    assertion: RecipeNodeId,
-    tol: Tol,
-) -> Result<(Decided, RequirementMasses), pncad::document::Stopped> {
+    answers: &[Answered<'_>],
+) -> (Decided, RequirementMasses) {
     let mut seen: Option<Decided> = None;
     let mut masses = RequirementMasses {
         holds: 0.0,
         violated: 0.0,
         unevaluated: 0.0,
     };
-    for leaf in verdict.certified() {
-        let reading = assertion_at(
-            doc,
-            assertion,
-            &leaf.box_,
-            verdict.symbolic(),
-            &pncad::document::Stop::default(),
-            tol,
-        )?;
+    for (leaf, reading) in answers {
         let holds = reading.as_ref().and_then(|v| v.holds());
-        let mass = leaf_mass(analyzed, &leaf.box_);
+        let mass = leaf
+            .mass(analyzed)
+            .expect("every size states a distribution");
         match holds {
             Some(true) => masses.holds += mass,
             Some(false) => masses.violated += mass,
@@ -969,22 +1062,29 @@ pub fn requirement_over_leaves(
             Some(_) => Decided::Mixed,
         });
     }
-    Ok((seen.unwrap_or(Decided::Nothing), masses))
+    let certified = verdict
+        .accounting()
+        .certified
+        .as_ref()
+        .expect("every size states a distribution");
+    let sum = masses.holds + masses.violated + masses.unevaluated;
+    assert!(
+        (sum - certified).abs() < 1.0e-12,
+        "the masses add up to what the drive certified: {sum} against {certified}"
+    );
+    (seen.unwrap_or(Decided::Nothing), masses)
 }
 
-/// One leaf's mass under the study's distributions: the product over
-/// its varying axes.
-fn leaf_mass(analyzed: &AnalyzedBox, box_: &pncad::analysis::ParamBox) -> f64 {
-    let mut m = 1.0;
-    for (&var, axis) in box_.axes() {
-        let Some(dist) = analyzed.get(var).and_then(|p| p.distribution.as_ref()) else {
-            continue;
-        };
-        if let BoxAxis::Varying { lo, hi } = axis {
-            m *= box_mass(&analyzed.spoken(var), dist, (*lo, *hi)).unwrap_or(f64::NAN);
-        }
-    }
-    m
+/// The web's exact range over a box of the plate's three sizes, by
+/// hand: `WEB + 2·Δhalf_spacing − Δr_a − Δr_b`, each at the end that
+/// serves.
+fn web_over(doc: &ProfileDoc, sizes: &ParamBox) -> (f64, f64) {
+    let span = |n: &'static str| match doc.var_named(n).and_then(|var| sizes.get(var)) {
+        Some(BoxAxis::Varying { lo, hi }) => (*lo, *hi),
+        _ => (0.0, 0.0),
+    };
+    let (hs, a, b) = (span("half_spacing"), span("hole_a_r"), span("hole_b_r"));
+    (WEB + 2.0 * hs.0 - a.1 - b.1, WEB + 2.0 * hs.1 - a.0 - b.0)
 }
 
 /// **The hull's slack against the TRUE range over the certified
@@ -1005,134 +1105,18 @@ struct HullSlack {
 }
 
 fn hull_slack(doc: &ProfileDoc, verdict: &ParamBoxVerdict, hull: (f64, f64)) -> HullSlack {
-    let (mut true_lo, mut true_hi) = (f64::INFINITY, f64::NEG_INFINITY);
-    for leaf in verdict.certified() {
-        let span =
-            |n: &'static str| match doc.var_named(n).and_then(|var| leaf.box_.axes().get(&var)) {
-                Some(BoxAxis::Varying { lo, hi }) => (*lo, *hi),
-                _ => (0.0, 0.0),
-            };
-        let (hs_lo, hs_hi) = span("half_spacing");
-        let (a_lo, a_hi) = span("hole_a_r");
-        let (b_lo, b_hi) = span("hole_b_r");
-        true_lo = true_lo.min(WEB + 2.0 * hs_lo - a_hi - b_hi);
-        true_hi = true_hi.max(WEB + 2.0 * hs_hi - a_lo - b_lo);
-    }
+    let (true_lo, true_hi) = verdict
+        .certified()
+        .iter()
+        .map(|leaf| web_over(doc, &leaf.box_))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+            (lo.min(a), hi.max(b))
+        });
     HullSlack {
         true_lo,
         true_hi,
         below: true_lo - hull.0,
         above: hull.1 - true_hi,
-    }
-}
-
-/// **A bound the run can decide, so the gate is seen gating.**
-///
-/// The interesting bound — the one between the certified worst case and
-/// the RSS's 3σ figure — is undecidable at this stop's scale, and
-/// `print_divergence` says why. This one is not: it sits a full
-/// escalation threshold above the enclosure, so the margin is definite
-/// and the assertion reads a plain `Violated`. Printed so the stop does
-/// not leave a reader thinking the requirement machinery only ever
-/// refuses.
-///
-/// It reads stop 2's own stackup: the enclosure is the same one, so
-/// driving the box again would only recompute it.
-fn definite_arm(report: &Stackup, tol: Tol) {
-    // A decade above the escalation threshold: definitely outside the
-    // band, with no arithmetic near a boundary.
-    let far = report.worst_case.hi + 100.0 * tol.eps();
-    println!(
-        "     and a bound the run CAN decide: at ≥ {far:e} m (a decade past the escalation \
-         threshold above the whole enclosure) the same assertion reads a definite \
-         VIOLATED — the gate gates. It is not the interesting bound, and the line above \
-         says why."
-    );
-}
-
-/// The divergence, printed as the two numbers a reader is meant to
-/// compare: the gating one first (the E5 ordering rule).
-///
-/// `linear_worst` is how far the LINEARIZED worst case reaches from the
-/// nominal by the study's own arithmetic, which the certified enclosure
-/// is held to.
-fn print_divergence(report: &Stackup, bound: f64, linear_worst: f64, decided: &Decided, tol: Tol) {
-    // The two numbers, and then the VERDICT — which comes from the
-    // assertion node, not from comparing them here.
-    println!(
-        "     CERTIFIED worst case: [{:e}, {:e}] against the bound {bound:e}. \
-         The recorded requirement over these leaves: {}",
-        report.worst_case.lo,
-        report.worst_case.hi,
-        describe(decided)
-    );
-    // **Why the enclosure reaching under the bound is not a failure**,
-    // said here because the arithmetic invites the opposite reading and
-    // the first version of this cell took it. `worst_case.lo` is below
-    // `bound`, and by an amount SMALLER THAN ε: the funnel classifies
-    // that margin as coincident and the assertion holds. Both readings
-    // are correct about different questions and the kernel's is the one
-    // that gates.
-    let margin = report.worst_case.lo - bound;
-    println!(
-        "     the enclosure reaches {:e} m under the bound — but |margin| = {:e} is inside \
-         the run's coincidence threshold ε = {:e}, so that reach is not a decidable \
-         failure. A raw `lo < bound` here would read FAILS off a difference the kernel \
-         refuses to call a difference.",
-        margin.abs(),
-        margin.abs(),
-        tol.eps()
-    );
-    // The measure is affine and each size enters it once, so the
-    // enclosure is the linear worst case and no wider: the certificate
-    // costs nothing in width here.
-    let certified_half = 0.5 * (report.worst_case.hi - report.worst_case.lo);
-    assert!(
-        (certified_half / linear_worst - 1.0).abs() < 1.0e-2,
-        "the caption says the certified half-width is the linear worst case: {certified_half:e} m \
-         against {linear_worst:e} m"
-    );
-    println!(
-        "     the certified half-width is {certified_half:e} m, the linear worst case \
-         ({linear_worst:e} m) itself: the web is affine and each size enters it once, so the \
-         enclosure pads it by nothing."
-    );
-    match &report.rss {
-        pncad::analysis::Rss::Advisory { sigma } => {
-            let nominal = report.nominal;
-            let three_sigma = nominal - 3.0 * sigma;
-            println!(
-                "     ADVISORY rss: σ ≈ {sigma:e}, so a 3σ reading says the web reaches \
-                 {three_sigma:e} — {} the bound.",
-                if three_sigma >= bound {
-                    "ABOVE"
-                } else {
-                    "below"
-                }
-            );
-            // **The divergence, and its size at this scale**: smaller
-            // than the run's escalation threshold, so no bound placed
-            // inside it can be decided either way.
-            let gap = three_sigma - report.worst_case.lo;
-            // The run's own escalation threshold, K·ε — the caption
-            // below reports it as such, so it follows `CAD_AMBIGUITY_K`
-            // rather than the default K a literal 10 would pin it to.
-            let escalate = tol.k() * tol.eps();
-            println!(
-                "     the certified answer and the RSS's disagree over a window {gap:e} m \
-                 wide (the certified worst case reaches that much further under). THE \
-                 WINDOW IS INSIDE THE BAND: the escalation threshold is {escalate:e} m, \
-                 {:.0}× wider, so every bound that separates the two answers is one the \
-                 funnel classifies as coincident. That is the scale's doing, ε/64, and not \
-                 the certificate's: the window grows with the tolerances, and at the shop's \
-                 σ = {:.2} mm it is {:.3} mm wide, which a run can decide.",
-                escalate / gap,
-                RADIUS_SIGMA * 1e3,
-                // σ is `0.2 · spread` in this stop.
-                gap * RADIUS_SIGMA / (0.2 * tol.eps() / 64.0) * 1e3
-            );
-        }
-        other => println!("     ADVISORY rss unavailable: {other:?}"),
     }
 }
 

@@ -410,7 +410,7 @@ fn a_value_and_its_parameter_cross_split_and_inline() {
     let doc = fixture::pin(
         doc,
         kept_base,
-        &editor_core::Frame::translation([0.0, 0.0, 8.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 8.0]),
         &o,
     );
     let (doc, _, _) = seat_on(doc, kept_base, Formula::named(slide(), Dimension::Length));

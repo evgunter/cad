@@ -16,7 +16,7 @@ use crate::fixture::{
 use editor_core::{
     Advisory, CheckFinding, ChecksConfig, EntityKind,
     EntityKind::{Edge, Face, Vertex},
-    Evaluation, Formula, Frame, LoopProgram, NamedCell, Node, Operand, ProfileDoc, ProfileProgram,
+    Evaluation, Formula, LoopProgram, NamedCell, Node, Operand, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity, ValuePayload,
 };
 use geom_core::Tol;
@@ -60,7 +60,7 @@ fn half_disc() -> (ProfileDoc, RecipeNodeId) {
         b: scl(1.0),
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, -5.0])),
+        ProgramStep::Start(len2([0.0, -5.0])),
         ProgramStep::ArcTo(arc),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -76,7 +76,7 @@ fn placed(
     (axis, angle): ([f64; 3], f64),
     to: [f64; 3],
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = Frame::rotate_then_translate(axis, angle, to, band()).unwrap();
+    let at = editor_core::rotate_then_translate(axis, angle, to, band()).unwrap();
     against(doc, target, Operand::output(body, 0), &at)
 }
 

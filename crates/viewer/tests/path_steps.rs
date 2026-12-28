@@ -362,6 +362,22 @@ mod driven {
         for number in ["4 mm", "15 mm"] {
             assert_eq!(count(&d, number), 1, "{number}: {}", d.dump());
         }
+
+        // Its direction, written the other way and back, is the same one.
+        let angles = |d: &Driver| -> Vec<String> {
+            (d.screen().iter())
+                .filter(|landed| landed.text.ends_with(" rad") && landed.text != "pi rad")
+                .map(|landed| landed.text.clone())
+                .collect()
+        };
+        let before = angles(&d);
+        assert!(!before.is_empty(), "{}", d.dump());
+        click(&mut d, "arriving at angle");
+        click(&mut d, "arriving toward");
+        assert!(angles(&d).is_empty(), "{}", d.dump());
+        click(&mut d, "arriving toward");
+        click(&mut d, "arriving at angle");
+        assert_eq!(angles(&d), before, "{}", d.dump());
     }
 
     /// **A loop that is not closed names `Add step` only while it can be

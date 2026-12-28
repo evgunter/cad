@@ -24,9 +24,9 @@ use geom_core::{ArcSweep, Decide, Ellipse2, Margin, Point2, Real, Sign, Tol, Vec
 use super::program::{ClosedLoop, Step, Target};
 use super::verbs::gate_positive;
 use super::{
-    ArcVerbLeg, ArrivesTangent, Curve, Drawn, Flavor, HasPos, NoAng, PartialPath, PathError,
-    SeamArrival, Start, Stretched, WithIncoming, authored_ratio, center_sweep, length, linear_band,
-    order, sealed, unit_from_components,
+    ArcVerbLeg, ArrivesTangent, Curve, Departs, Drawn, Flavor, HasPos, NoAng, PartialPath,
+    PathError, SeamArrival, Start, Stretched, WithIncoming, authored_ratio, center_sweep, length,
+    linear_band, order, sealed, unit_from_components,
 };
 use crate::gate::Gate;
 use crate::{BuiltEllipse, seg};
@@ -76,11 +76,10 @@ impl<T: Decide, F: Flavor, A> EllipseLeg<T, F, A> for Stretched<T, Point2<T>> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
     fn ellipse_from(mut path: PartialPath<T, HasPos<F>, A>, spec: Self, tol: Tol) -> Self::Out {
         path.core.record(spec.step(Target::Point(spec.p)));
-        let departs = path.departs()?;
-        path.self_aiming_leg_may_leave(order::site::ELLIPSE_TO)?;
-        let leg = ellipse_leg(departs.at(), spec, tol)?;
-        path.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_point(spec.p, leg, tol)
+        let leg = |_: &PartialPath<T, HasPos<F>, A>, departs: Departs<T>| {
+            ellipse_leg(departs.at(), spec, tol)
+        };
+        path.self_aiming_leg_to_point(spec.p, order::site::ELLIPSE_TO, leg, tol)
     }
 }
 
@@ -109,12 +108,11 @@ fn close<T: Decide, F: Flavor, A, Tgt>(
     seam: SeamArrival,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
-    let departs = path.departs()?;
-    path.self_aiming_leg_may_leave(order::site::ELLIPSE_TO)?;
-    let p = path.core.start_target(order::Closer::Ellipse)?;
-    let leg = ellipse_leg(departs.at(), spec.ending(p), tol)?;
-    path.leaving_as_bound(departs, &leg, tol)?
-        .curved_leg_to_start(p, leg, seam, tol)
+    let leg = |_: &PartialPath<T, HasPos<F>, A>, departs: Departs<T>, p| {
+        ellipse_leg(departs.at(), spec.ending(p), tol)
+    };
+    let of = (order::site::ELLIPSE_TO, order::Closer::Ellipse);
+    path.self_aiming_leg_to_start(of, seam, leg, tol)
 }
 
 /// **The leg `spec` draws from the tip `at`**, its data checked and its

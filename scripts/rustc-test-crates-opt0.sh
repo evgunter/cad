@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rustc-test-crates-opt0.sh — the RUSTC_WORKSPACE_WRAPPER of the PR test
 # job, of the jobs that build as it does (probe, closure, the drift check, the
-# nightly's all-features suite), and of local-scripts/test-fast.sh.
+# nightly's all-features suite and viewer's), and of local-scripts/test-fast.sh.
 #
 # A workspace member's integration-test binary (`tests/all.rs`, which
 # `scripts/gates/test-aggregation.sh` holds to one per member) and the

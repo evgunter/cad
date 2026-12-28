@@ -629,7 +629,7 @@ fn a_part_is_compared_as_the_document_that_was_read() {
     let (doc, _) = insert(doc, fixture::mated_instance(part_ref));
     let (doc, upper) = insert(doc, fixture::mated_instance(part_ref));
     let opts = with_resolver(store);
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &opts);
     let doc = fixture::assemble_world_copies(doc);
     let rest = rows(&doc, &opts)
@@ -689,7 +689,7 @@ fn a_member_on_a_part_asks_again_the_rows_of_its_union() {
         doc.clone(),
         Node::instantiate_part(part_ref, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &opts);
     let doc = edited(
         &doc,
@@ -1037,7 +1037,7 @@ fn ring(r: &mut crate::corpus::Recorder, inner: f64, outer: f64) -> crate::corpu
     let two = |[x, y]: [f64; 2]| [len(x), len(y)];
     let to = |at| ProgramStep::LineTo(ProgramTarget::Point(two(at)));
     let steps = vec![
-        ProgramStep::At(two([inner, 0.0])),
+        ProgramStep::Start(two([inner, 0.0])),
         to([outer, 0.0]),
         to([outer, 1.0]),
         to([inner, 1.0]),
@@ -1196,7 +1196,7 @@ fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
         DrawnOn, DrawnPiece, LoopProgram, PieceRole, ProfileProgram, pose2::Pose2Def,
     };
     let drawn = |points: &[[f64; 2]], frame: VarId| {
-        let mut steps = vec![editor_core::ProgramStep::At(fixture::len2(points[0]))];
+        let mut steps = vec![editor_core::ProgramStep::Start(fixture::len2(points[0]))];
         steps.extend(points[1..].iter().map(|&to| {
             editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(fixture::len2(to)))
         }));
@@ -1298,7 +1298,7 @@ fn scene(part: DocRef) -> Scene {
     let (doc, lone) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
     let (doc, _) = insert(doc, fixture::mated_instance(part));
     let (doc, upper) = insert(doc, fixture::mated_instance(part));
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &EvalOptions::default());
     let doc = fixture::assemble_world_copies(doc);
     // An instance in the first stack's space, for its union to take in.
@@ -1307,7 +1307,7 @@ fn scene(part: DocRef) -> Scene {
         doc,
         Node::instantiate_part(part, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &EvalOptions::default());
     let profiles = doc
         .ids()
@@ -1836,7 +1836,7 @@ mod review_10773_b {
         let drawn = |points: &[[f64; 2]]| {
             let steps = (points.iter().enumerate())
                 .map(|(k, &p)| match k {
-                    0 => ProgramStep::At(len2(p)),
+                    0 => ProgramStep::Start(len2(p)),
                     _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
                 })
                 .chain([ProgramStep::LineTo(ProgramTarget::Start)])

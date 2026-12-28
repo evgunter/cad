@@ -196,6 +196,7 @@ fn misses(ruled: &RuledCone<f64>, q: Point3<f64>) -> (f64, f64) {
             out * cos - up * sin
         }
         FormKind::Sphere(_) => panic!("no sphere is swept to a crossing"),
+        FormKind::Elliptic(_) => panic!("no elliptic wall is among these pairs"),
     };
     (own, partner)
 }
@@ -237,7 +238,7 @@ fn a_found_angle_between_the_two_rulings_refuses() {
     assert!(
         matches!(
             &refused,
-            Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::TangencyRuling.erased())
+            Err(SectionError::Escalated(why)) if why.predicate == RulingRead::TangencyRuling.erased()
         ),
         "{refused:?}"
     );

@@ -183,7 +183,7 @@ fn swept(
     steps: Vec<ProgramStep<editor_core::Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let mut chain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
     ];
     chain.extend(steps);
@@ -198,9 +198,11 @@ fn swept(
     insert(
         doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading: ang(0.0),
+            section: profile.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: ang(0.0),
+            },
         },
     )
 }

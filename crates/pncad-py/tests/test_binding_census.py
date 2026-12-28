@@ -681,9 +681,16 @@ def audit_gap_ids():
 #:   `pi_rad` because its symbol `pi rad` is two words. The stub
 #:   comments on both at the declaration.
 BOUND_AS = {
+    # The two free functions that write a pose as a turn and then a move:
+    # Python spells each as a constructor of the `Frame` it makes.
+    "rotate_then_translate": "Frame.rotate_then_translate",
+    "rotate_by_turns_then_translate": "Frame.rotate_by_turns_then_translate",
     # The pose module's authoring door: a pose defined at the seat that
     # reads it, as Python's `PoseDef` constructors write it (D10).
     "pose": "PoseDef",
+    # How far a screw goes, by its turns or by its length: the motion's
+    # constructor takes one of the two by keyword.
+    "ScrewExtent": "SweepMotion.screw",
     # An interference finding's copies and site, flattened: a copy is
     # its placement's variable beside its member index, and the overlap
     # is the bounding faces or, where the kernel could not bound it, the
@@ -1016,7 +1023,7 @@ BOUND_AS = {
     # `StepImport` is what `import_step` answers. Its `Solid` arm is
     # the whole of what Python's door can adopt, so the carrier crosses
     # AS that arm — `ImportReport`, a frozen value with `body`,
-    # `measure`, `eps_in` and the three record lists — rather than as
+    # `measure`, `eps_in` and the five lists of its report — rather than as
     # a two-arm sum with a `variant` a Python caller could never see
     # the other value of. The `Wireframe` arm is not dropped: it is
     # already this door's typed refusal (`StepImportError.variant ==
@@ -1036,8 +1043,8 @@ BOUND_AS = {
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
     # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
-    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
-    # between — is NOT mapped here and needs no entry: each crosses as a
+    # its `HeldBy`, `PassedOver`, and the `FaceCensus` pair a normalization
+    # maps between — is NOT mapped here and needs no entry: each crosses as a
     # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
@@ -1067,6 +1074,9 @@ BOUND_AS = {
     # `kind` word (`coaxial`, `tangent`, `axis_normal`; `None` on every
     # other arm).
     "SnapRelation": "StructureNormalization.relation",
+    # `PassedOver::why`, the same rule: why a record that the import did
+    # not read changes nothing in the shape returned.
+    "PassedOverWhy": "PassedOver.why",
     # `CurvePromotion::kind`, the same rule one row over. Two words
     # (`circle`, `line` — the degree-1 follow-up, #388) and a map
     # rather than a literal because the recognizer's remaining named
@@ -1364,9 +1374,6 @@ BOUND_AS = {
     # it keeps.
     "LoftStrut": "LoftMatch.struts",
     "PinRefusal": "EditError.variant",
-    # What a frame fails to be a placement crosses as the refusal of
-    # the door that met it, on `EditError.variant`.
-    "FrameFault": "EditError.variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #
@@ -2572,6 +2579,10 @@ NOT_BOUND = {
     # reshape `DocEdit.set_bound_shape` runs behind its door, whose
     # outcome Python reads back as the claim's bounds.
     "ReshapedEnd": INTERIOR,
+    # How a node reads the line it turns about, held by
+    # `EditError::AxisLine` to choose the way through its sentence gives;
+    # the message says it.
+    "LineReader": INTERIOR,
     # The proof a mesh passed the STL writers' door: the read runs behind
     # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
     # one.
@@ -2619,13 +2630,17 @@ NOT_BOUND = {
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
+    # A read at any seat, whole, which the slot door writes: Python hands
+    # `DocEdit.set_param` what the node's constructor takes there, a
+    # `RoleRead` or `op[i]` where it reads a part.
+    "SeatRead": SHAPE,
     # The kernel's operator choice: Python picks the node instead —
     # `Node.union`, `Node.intersect`, `Node.subtract` — so there is no
     # operator value to pass.
     "BooleanOp": SHAPE,
     # What the slot door writes: Python hands `DocEdit.set_param` a
-    # formula, a value, a `Var` or a `NodeId`, and the slot's word says
-    # which the kernel lowers it to.
+    # formula, a value or a read, and the slot's word says which the
+    # kernel lowers it to.
     "SlotValue": SHAPE,
     # A pose value's subgroup, its family, and the trait that answers
     # it, which the mate solve folds and the bundle rule meets: Python
@@ -2766,6 +2781,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # A screw sweep's refusal (`NodeErrorKind::ScrewSweep`'s payload): the
+    # kernel's, and the piece of the section each segment it names is. It
+    # crosses as a path sweep's does, the tag `screw_sweep` and its arm on
+    # `inner_kind`, the pieces in its prose.
+    "ScrewSweepRefusal": SHAPE,
     # `NodeErrorKind::LoftStrut`'s and `Skin`'s payloads: the fault crosses
     # as `EvaluationError.inner_kind`, and which section, strut and piece in
     # the failure's own `str()`.
@@ -3147,6 +3167,9 @@ NOT_BOUND = {
     "BooleanResult": INTERIOR,
     "BooleanResultKind": INTERIOR,
     "BooleanValue": INTERIOR,
+    # A path node's value, its chain and each leg's piece: Python reads
+    # the body that a sweep along it, or around with it, makes.
+    "PathValue": INTERIOR,
     # The instantiation seam's bookkeeping. `Route` is what a carried
     # row says it came by, which Python reads as `of` and `via` without
     # holding the type. `CarriedFindings` is the evaluation VALUE
@@ -3335,13 +3358,17 @@ NOT_BOUND = {
     "Member": INTERIOR,
     # One placing node on a `Member`'s chain: interior with it.
     "Placing": INTERIOR,
-    # The one thing `Frame::rotate_then_translate` refuses, and the
+    # What `rotate_then_translate` refuses its axis with, and the
     # only thing `EditError::PlacementAxis` converts from — a type so
     # that no other node refusal can reach a caller wearing the axis's
     # words. Python never holds one: the constructor raises EditError
     # with variant `placement_axis` and the axis's own prose, which is
     # the whole of what the type carries.
     "AxisRefusal": INTERIOR,
+    # What those two doors refuse, by what is at fault: the axis raises
+    # EditError `placement_axis`, a number that is not finite raises
+    # FrameError `non_finite`. Python never holds the enum that parts them.
+    "PlacementRefusal": INTERIOR,
     # The wrapper `MateFault::PlacerRefused` and
     # `EditError::PlacementAxis` carry an evaluation refusal in, so the
     # document layer's two error enums can hold one unaltered. Python
@@ -3426,6 +3453,10 @@ NOT_BOUND = {
     # as its tag word plus prose, and the guard's prose is its own
     # sentence, so a Python caller reads the site in the message.
     "PairRefusalSite": INTERIOR,
+    # `PairRefusalSite::ScrewStand`'s payload, how a screw's wall stands to
+    # the face: carried and interior as the site is, and each has its own
+    # clause in the message.
+    "ScrewMeets": INTERIOR,
     # `BooleanError::EdgeCarrierUnsupported`'s SITE: which lane met the
     # spiric or spline edge (the sweep's planar or curved crossing arm,
     # the join's germ frame or ring run). Carried in Rust so a consumer
@@ -3443,13 +3474,11 @@ NOT_BOUND = {
     "ShellOrientation": INTERIOR,
     # The rigid-motion WITNESS — a frame's origin and right-handed
     # orthonormal triple, minted where its axes were decided or by a
-    # construction that keeps it rigid. Python never holds one: a
-    # `Frame` is minted into one behind the door that takes it
-    # (`Frame.rotate_then_translate` and its siblings), and a placement's
-    # motion is minted or decided at `evaluate`. What crosses is the
-    # refusal when a frame's axes span no plane (`FrameError.variant`)
-    # and a placement's motion refusal (`motion`) — never the witness
-    # itself.
+    # construction that keeps it rigid. A Python `Frame` wraps one and
+    # reads its columns out, and the type crosses under no name of its
+    # own. A placement's motion is minted or decided at `evaluate`; what
+    # crosses there is its refusal (`motion`), as `FrameError.variant` is
+    # the refusal of a frame's axes that span no plane.
     "RigidMotion": INTERIOR,
     # The evaluation environment, and the entry that had been on the
     # WRONG side of the line: it was listed as a `G1` gap on the
@@ -3485,6 +3514,8 @@ NOT_BOUND = {
     "ProfileProgram": INTERIOR,
     "ProfileVertexRef": INTERIOR,
     "ProgramArcData": INTERIOR,
+    "ProgramDirectedTarget": INTERIOR,
+    "ProgramDirection": INTERIOR,
     "ProgramStep": INTERIOR,
     "ProgramTarget": INTERIOR,
     "Revolution": INTERIOR,
@@ -3523,6 +3554,12 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
+    # `BlendError::Ungrown`'s payload, which the blend's tag already names at
+    # the Python seam: `ungrown` for a blend that does not exist, and
+    # `growth_undecided` for one the kernel could not tell of.
+    "Ungrown": INTERIOR,
+    "UngrownWhy": INTERIOR,
+    "GrowthEnd": INTERIOR,
     # Where a blend link's faces meet, an edge or a line contact: the
     # payload of `BlendSite::Link` and of the knife, ball, arm and repeat
     # refusals, each riding inside a `BlendError` whose tag names it, and
@@ -4142,7 +4179,7 @@ MEMBERS_BOUND_AS = {
     "FreeVar::Continuous": ("FreeVar.length", "FreeVar.angle", "FreeVar.scalar"),
     "FreeValue::Continuous": ("FreeValue.length", "FreeValue.angle", "FreeValue.scalar"),
     # --- a kind no edge presents ------------------------------------
-    # An edge on a periodic cubic (a closed fitted section loop) is read
+    # An edge on a periodic spline (a closed fitted section loop) is read
     # as its clamped view over the edge's span, a spline, so a selection
     # by kind sees `Nurbs` and the periodic kind never reaches Python.
     "CurveKind::Periodic": "CurveKind.Nurbs",
@@ -4282,6 +4319,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
     "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
+    "ValidationError::EdgeIntoCornerUnparted": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",
