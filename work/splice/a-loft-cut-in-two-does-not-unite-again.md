@@ -132,7 +132,8 @@ meet 14. Halves that don't match were not run:
     the twist, cut at two heights into three pieces
     (`work/splice/a-loft-cut-twice-does-not-unite-again.md`). Answered for
     unions in steps: the guard is handed a side that two walls share whole
-    (`spline_known::whole_side`). One n-ary union still refuses.
+    (`spline_known::whole_side`), and for one n-ary union in every
+    order.
 16. **Two lofts built apart that share a wall**, in the join
     (`EulerOpError::DescriptionUncertified` on a minted edge,
     `CertifyError::Row` with `RowRefusal::Image`): the row that states the

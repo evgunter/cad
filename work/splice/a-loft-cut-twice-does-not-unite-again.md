@@ -2,8 +2,9 @@
 id: a-loft-cut-twice-does-not-unite-again
 kind: issue
 title: A loft cut at two heights refuses the union of its pieces at the interior-loop guard
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P0
 cost: M
 ---
@@ -47,3 +48,24 @@ Both lofts, cut twice, unite in steps from either end and as one n-ary union,
 to the loft's volume and area, with a closed mesh. The class of three that
 the n-ary union may read is
 `work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`.
+
+## Closed (`sectarms/a-cut-loft-unites-again`)
+
+Both lofts unite as one n-ary union in all six orders, at ε 1e-6, 1e-9 and
+1.37e-12, to the loft's cells, volume, area and a closed mesh
+(`crates/sweep/tests/a_loft_cut_twice_unites_again.rs`). Three readings stood
+in the way of it, each behind the last:
+
+- **the two ends** share a wall's whole surface and no point. They are read by
+  the part of the wall that each covers, and where those stand apart the fold
+  is handed that, as it is a meeting;
+- **a class of three records**, with the ends first
+  (`work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`);
+- **a wall merged from both ends** borders both caps, and the result gate asked
+  it against the far one. A pair that is not read there is asked of the
+  operand's own faces.
+
+What still refuses:
+`work/splice/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md` and
+`work/splice/a-middle-thirty-tolerances-thick-does-not-unite-with-its-ends.md`.
+What it costs: `work/splice/a-loft-cut-in-three-takes-forty-five-seconds-to-unite.md`.

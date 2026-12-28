@@ -8318,13 +8318,23 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
     /// the operand.
     ///
     /// A face merged from two pieces and the material that joins them reaches
-    /// from one piece to the other, and so borders faces of both. What each
-    /// piece has of it lies inside the operand's face that it came from, so
-    /// where that face shares no area with a face of the other piece, no more
-    /// does what is left of it. What the other operand gave either face is no
-    /// part of this question: it was read against the pieces when the two
-    /// operands were. Only a pair that was not read is asked: an area found
-    /// in the result is one.
+    /// from one piece to the other, and so borders faces of both. **An area
+    /// that two faces of the result share is an area of two faces they were
+    /// made of**, since each is covered by what is left of those:
+    ///
+    /// - two of one operand, of two of its solids: these are asked here. What
+    ///   is left of a face lies in it, so two that share no area in the
+    ///   operand share none in the result;
+    /// - two of one solid of an operand, which is finished, so no two faces of
+    ///   it rest on each other;
+    /// - one of either operand. Two such that rest on each other are what the
+    ///   op reads the operands for: it takes both out of a union, or keeps
+    ///   one, or refuses. That is no part of this question, whose pairs are of
+    ///   two pieces of one operand.
+    ///
+    /// So a pair whose every two are apart is apart, and one that leaves any
+    /// two open stays unread. Only a pair that was not read is asked: an area
+    /// found in the result is one.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
     // certified face boxes the sweep built; forwards and reads no bracket of its own
     fn apart_at_rest(

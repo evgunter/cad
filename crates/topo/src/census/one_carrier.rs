@@ -632,14 +632,20 @@ mod rows {
     /// though the wall's whole net runs through that face: a block's
     /// underside over the part's top. Red where the wall is read by its
     /// whole net, where a gap within the band's escalation width parts the
-    /// two, or where more than their own error is taken off it.
+    /// two, or where more or less than their own error is taken off it.
     #[test]
     fn a_part_of_a_spline_wall_is_parted_from_a_flat_face_past_the_band() {
         let chart = crossing_itself();
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let (a, wall) = over(&chart, (0.25, 0.75), (0.2, 0.5));
         let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
-        for (gap, parted) in [(0.0, false), (9.0, false), (15.0, true), (30.0, true)] {
+        for (gap, parted) in [
+            (0.0, false),
+            (9.0, false),
+            (11.0, false),
+            (15.0, true),
+            (30.0, true),
+        ] {
             let foot = 0.5 + gap * band.zero();
             let block =
                 crate::test_support::prism_z::<f64>(&square, foot, 1.0, geom_core::Tol::witness());
@@ -651,6 +657,65 @@ mod rows {
                     "{gap} ε"
                 );
             }
+        }
+    }
+
+    /// **What an edge stands off its wall is taken off the wall's gap**: a
+    /// triangle on a wall all but flat, whose slanted side is a chord 0.8 ε
+    /// off it, against a block that is near enough for that to decide. The
+    /// square beside it has every side on the wall.
+    #[test]
+    fn an_edge_off_its_wall_is_taken_off_the_gap() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let chart = crate::spline_region::rows::twisted(0.8 * eps / 0.0225);
+        let x = 0.5 + 12.4 * eps;
+        let square = [(x, -2.0), (2.0, -2.0), (2.0, 2.0), (x, 2.0)];
+        let block =
+            crate::test_support::prism_z::<f64>(&square, -1.0, 1.0, geom_core::Tol::witness());
+        let near = (&block.body, block.side_faces[3]);
+        for (corners, parted) in [
+            (&[(0.2, 0.2), (0.5, 0.2), (0.5, 0.5), (0.2, 0.5)][..], true),
+            (&[(0.2, 0.2), (0.5, 0.2), (0.2, 0.5)][..], false),
+        ] {
+            let (a, wall) = crate::spline_region::rows::sheet(&chart, corners);
+            let apart = crate::census::spline_faces_apart(&a, wall, near.0, near.1, band);
+            assert_eq!(apart, parted, "{corners:?}");
+        }
+    }
+
+    /// **A wall closed both ways is not read by its loops**: with no true side,
+    /// a loop may bound what is outside it. The same face on the wall cut open
+    /// is, and stands clear.
+    #[test]
+    fn a_wall_with_no_true_side_is_not_parted() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        // A ring of four flats each way, `n` of them round.
+        let ring = |n: u32| {
+            let turn = |i: u32| (0.5 * f64::from(i % 4) * core::f64::consts::PI).sin_cos();
+            let at = |i, j| {
+                let ((s, c), (t, d)) = (turn(i), turn(j));
+                let r = 2.0 + 0.5 * d;
+                geom_core::Point3::new(r * c, r * s, 0.5 * t)
+            };
+            let knots = |n: u32| {
+                let inner = (0..=n).map(f64::from);
+                let ends = core::iter::once(0.0).chain(inner).chain([f64::from(n)]);
+                geom_core::spline::KnotVector::clamped(ends.collect(), 1).unwrap()
+            };
+            let control: Vec<_> = (0..=n).flat_map(|i| (0..=4).map(move |j| (i, j))).collect();
+            let control: Vec<_> = control.into_iter().map(|(i, j)| at(i, j)).collect();
+            let weights = vec![1.0; control.len()];
+            geom::NurbsSurface::new(knots(n), knots(4), control, weights).unwrap()
+        };
+        let square = [(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)];
+        let block =
+            crate::test_support::prism_z::<f64>(&square, 3.0, 4.0, geom_core::Tol::witness());
+        for (n, parted) in [(3, true), (4, false)] {
+            let (a, wall) = over(&ring(n), (0.25, 0.75), (0.25, 0.75));
+            let under = (&block.body, block.bottom_face);
+            let apart = crate::census::spline_faces_apart(&a, wall, under.0, under.1, band);
+            assert_eq!(apart, parted, "{n} flats round");
         }
     }
 

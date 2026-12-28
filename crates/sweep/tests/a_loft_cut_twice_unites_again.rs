@@ -1,12 +1,16 @@
-//! A loft cut at two heights unites again from its three pieces, in every
-//! order, in one n-ary union and two at a time: the two end pieces are on the
-//! same walls and share no point.
+//! **A loft cut at two heights unites again from its three pieces**, as one
+//! n-ary union, in every order. The two end pieces lie on one wall a side and
+//! share no point, and a wall merged from both borders the caps of each. And
+//! the two ends alone, a few tolerances apart.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, stacked_at};
-use topo::{AtRestBody, BooleanResult, NaryEnd, NaryMember, NaryOp, SweepStrategy};
+use topo::{
+    AtRestBody, BooleanError, BooleanErrorKind, BooleanResult, NaryEnd, NaryMember, NaryOp,
+    NaryRefusal, SweepStrategy,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -69,6 +73,7 @@ impl Shape {
     /// The volume and the area of the part between two heights, integrated
     /// from the sections alone.
     fn measures(self, lo: f64, hi: f64) -> (f64, f64) {
+        // Of degree four in z, which three points integrate exactly.
         let face = |z| {
             let ((x, y), _) = self.at(z);
             4.0 * (x * x + y * y)
@@ -82,8 +87,15 @@ impl Shape {
             })
         };
         let area = face(lo) + face(hi) + 4.0 * simpson(lo, hi, wall);
-        (simpson(lo, hi, face), area)
+        (gauss(lo, hi, face), area)
     }
+}
+
+/// Gauss's rule on three points, exact to degree five.
+fn gauss(lo: f64, hi: f64, f: impl Fn(f64) -> f64) -> f64 {
+    let (mid, half) = (0.5 * (lo + hi), 0.5 * (hi - lo));
+    let off = 0.6f64.sqrt() * half;
+    half / 9.0 * (8.0 * f(mid) + 5.0 * (f(mid - off) + f(mid + off)))
 }
 
 fn simpson(lo: f64, hi: f64, f: impl Fn(f64) -> f64) -> f64 {
@@ -99,7 +111,11 @@ fn simpson(lo: f64, hi: f64, f: impl Fn(f64) -> f64) -> f64 {
 /// The part of `loft` between two heights.
 fn between(loft: &AtRestBody<f64>, lo: f64, hi: f64) -> AtRestBody<f64> {
     let slab = brick::<f64>((-5.0, 5.0), (-5.0, 5.0), (lo, hi), tol());
-    match topo::intersect(loft, &finished("slab", slab, tol()), tol()) {
+    built(topo::intersect(loft, &finished("slab", slab, tol()), tol()))
+}
+
+fn built(result: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
+    match result {
         Ok(BooleanResult::Body(b)) => b.body,
         other => panic!("{other:?}"),
     }
@@ -116,172 +132,146 @@ fn nary(members: &[&AtRestBody<f64>]) -> Result<AtRestBody<f64>, NaryEnd> {
     }
 }
 
-/// Prints `got` beside the solid it should be: `want` its volume and area.
-fn show(what: &str, got: Result<AtRestBody<f64>, String>, want: (f64, f64)) {
-    let at = std::time::Instant::now();
-    match got {
-        Ok(b) => {
-            let p = topo::test_support::pinned_volume("u", &b, tol());
-            let measured = at.elapsed();
-            let mesh =
-                mesh::tessellate(&b, 1e-2, tol()).map(|m| mesh::validate::check_mesh(&m).is_ok());
-            println!(
-                "ROW {what}: {}f {}e {}v dv {:e} pad {:e} da {:e} pad {:e} mesh {mesh:?} measured {measured:?} meshed {:?}",
-                b.faces().count(),
-                b.edges().count(),
-                b.vertices().count(),
-                p.volume - want.0,
-                p.volume_pad,
-                p.surface_area - want.1,
-                p.area_pad,
-                at.elapsed() - measured,
-            );
-        }
-        Err(e) => println!("ROW {what}: {}", e.chars().take(700).collect::<String>()),
-    }
-}
-
-fn timed(what: &str, run: impl FnOnce() -> Result<AtRestBody<f64>, String>, want: (f64, f64)) {
-    let at = std::time::Instant::now();
-    let got = run();
-    println!("ROW {what}: took {:?}", at.elapsed());
-    show(what, got, want);
-}
-
-fn orders(shape: Shape, (lo, hi): (f64, f64), order: [usize; 3]) {
-    let at = std::time::Instant::now();
-    let loft = shape.loft();
-    let p = [
-        between(&loft, -5.0, lo),
-        between(&loft, lo, hi),
-        between(&loft, hi, 5.0),
+/// Holds `body` to `solids` solids of six walls each, of the volume and area
+/// `want`, each within its reading's own pad, and to a closed mesh.
+fn holds(what: &str, body: &AtRestBody<f64>, solids: usize, want: (f64, f64)) {
+    let cells = [
+        body.solids().count(),
+        body.faces().count(),
+        body.edges().count(),
+        body.vertices().count(),
     ];
-    println!("ROW cut: took {:?}", at.elapsed());
-    timed(
-        &format!("{:?} {lo}..{hi} {order:?}", shape.widths),
-        || nary(&order.map(|i| &p[i])).map_err(|e| format!("{e:?}")),
-        shape.measures(0.0, 2.0),
+    assert_eq!(cells, [1, 6, 12, 8].map(|n| n * solids), "{what}");
+    let read = topo::test_support::pinned_volume(what, body, tol());
+    // What the sum in `measures` rounds by.
+    let rounding = 1e-12;
+    let off = (read.volume - want.0, read.surface_area - want.1);
+    assert!(
+        off.0.abs() <= read.volume_pad + rounding,
+        "{what}: volume {off:?} off, {read:?}"
     );
+    assert!(
+        off.1.abs() <= read.area_pad + rounding,
+        "{what}: area {off:?} off, {read:?}"
+    );
+    let mesh = mesh::tessellate(body, 1e-2, tol()).unwrap();
+    mesh::validate::check_mesh(&mesh).unwrap();
 }
 
-fn ends(shape: Shape, gap: f64) {
+/// `shape` cut at 0.6 and 1.3, its pieces united in `order` as one n-ary
+/// union.
+fn unites(shape: Shape, order: [usize; 3]) {
+    let loft = shape.loft();
+    let pieces = [(-5.0, 0.6), (0.6, 1.3), (1.3, 5.0)].map(|(lo, hi)| between(&loft, lo, hi));
+    let whole = nary(&order.map(|i| &pieces[i])).unwrap_or_else(|end| panic!("{order:?}: {end:?}"));
+    holds(&format!("{order:?}"), &whole, 1, shape.measures(0.0, 2.0));
+}
+
+/// The two parts of `shape` below 0.7 and above a gap of `gap` ε over it.
+fn ends(shape: Shape, gap: f64) -> [AtRestBody<f64>; 2] {
     let loft = shape.loft();
     let hi = 0.7 + gap * tol().eps();
-    let (low, high) = (between(&loft, -5.0, 0.7), between(&loft, hi, 5.0));
-    let ((v, a), (w, b)) = (shape.measures(0.0, 0.7), shape.measures(hi, 2.0));
-    let want = if gap < 1.0 {
-        shape.measures(0.0, 2.0)
-    } else {
-        (v + w, a + b)
+    [between(&loft, -5.0, 0.7), between(&loft, hi, 5.0)]
+}
+
+/// **The three pieces are the loft again in every order**: its cells, volume
+/// and area, and a closed mesh. Red where such a pair is read by
+/// the whole wall, where the fold isn't handed that the two stand apart, or
+/// where a wall merged from both ends is held against the far end's cap.
+macro_rules! orders {
+    ($($name:ident: $shape:ident $order:expr;)*) => {
+        $(#[test] fn $name() { unites($shape, $order); })*
     };
-    for (way, x, y) in [("up", &low, &high), ("down", &high, &low)] {
-        let name = format!("{:?} gap {gap} {way}", shape.widths);
-        timed(
-            &name,
-            || match topo::union(x, y, tol()) {
-                Ok(BooleanResult::Body(b)) => Ok(b.body),
-                other => Err(format!("{other:?}")),
-            },
-            want,
-        );
-        timed(
-            &format!("{name} n-ary"),
-            || nary(&[x, y]).map_err(|e| format!("{e:?}")),
-            want,
-        );
+}
+
+orders! {
+    a_barrels_pieces_unite_from_the_bottom_up: BARREL [0, 1, 2];
+    a_barrels_pieces_unite_from_the_top_down: BARREL [2, 1, 0];
+    a_barrels_pieces_unite_from_the_middle_down: BARREL [1, 0, 2];
+    a_barrels_pieces_unite_from_the_middle_up: BARREL [1, 2, 0];
+    a_barrels_ends_unite_and_then_the_middle: BARREL [0, 2, 1];
+    a_barrels_ends_unite_top_first_and_then_the_middle: BARREL [2, 0, 1];
+    a_twists_pieces_unite_from_the_bottom_up: TWIST [0, 1, 2];
+    a_twists_ends_unite_and_then_the_middle: TWIST [0, 2, 1];
+}
+
+/// **Two ends half a tolerance apart are one solid**, the loft's, whichever
+/// is first.
+#[test]
+fn two_ends_half_a_tolerance_apart_are_one_solid() {
+    let [low, high] = ends(TWIST, 0.5);
+    for (x, y) in [(&low, &high), (&high, &low)] {
+        let whole = built(topo::union(x, y, tol()));
+        holds("half a tolerance", &whole, 1, TWIST.measures(0.0, 2.0));
     }
 }
 
-fn whole(shape: Shape) {
-    timed("whole", || Ok(shape.loft()), shape.measures(0.0, 2.0));
-}
-
-/// Where a union of three spends its time: the cuts, each pair, and the
-/// second step of the fold.
-fn stages(shape: Shape) {
-    let clock =
-        |what: &str, from: std::time::Instant| println!("ROW STAGE {what}: {:?}", from.elapsed());
-    let at = std::time::Instant::now();
-    let loft = shape.loft();
-    clock("loft", at);
-    let mut p = Vec::new();
-    for (lo, hi) in [(-5.0, 0.6), (0.6, 1.3), (1.3, 5.0)] {
-        let at = std::time::Instant::now();
-        p.push(between(&loft, lo, hi));
-        clock(&format!("cut {lo}..{hi}"), at);
-    }
-    let join = |what: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
-        let at = std::time::Instant::now();
-        let got = topo::union(x, y, tol());
-        clock(what, at);
-        match got {
-            Ok(BooleanResult::Body(b)) => b.body,
-            other => panic!("{what}: {other:?}"),
+/// **Two ends a few tolerances apart refuse**, whichever is first: neither one
+/// solid nor two. *Not yet*:
+/// `work/splice/two-parts-of-a-spline-wall-a-few-tolerances-apart-refuse.md`.
+#[test]
+fn two_ends_a_few_tolerances_apart_refuse() {
+    use BooleanErrorKind::{CurvedPierceEscalated, Escalated, JoinUndecided};
+    for (gap, kind) in [
+        (0.9, JoinUndecided),
+        (1.1, CurvedPierceEscalated),
+        (3.0, CurvedPierceEscalated),
+        (9.0, CurvedPierceEscalated),
+        (11.0, Escalated),
+    ] {
+        let [low, high] = ends(BARREL, gap);
+        for (x, y) in [(&low, &high), (&high, &low)] {
+            let refused = topo::union(x, y, tol()).map(|_| ()).unwrap_err();
+            assert_eq!(refused.kind(), kind, "{gap} ε: {refused:?}");
         }
+    }
+}
+
+/// How many ε two ends stand apart that are read as two solids: at the least ε
+/// a gap of 30 is still in band ([`a_thin_middle_unites_with_its_ends_where_it_is_read`]).
+fn wide() -> f64 {
+    if tol().eps() < 1e-11 { 100.0 } else { 30.0 }
+}
+
+/// **Two ends that stand clear of each other are two solids**, whichever is
+/// first.
+#[test]
+fn two_ends_clear_of_each_other_are_two_solids() {
+    let hi = 0.7 + wide() * tol().eps();
+    let ((v, a), (w, b)) = (BARREL.measures(0.0, 0.7), BARREL.measures(hi, 2.0));
+    let [low, high] = ends(BARREL, wide());
+    for (x, y) in [(&low, &high), (&high, &low)] {
+        let two = built(topo::union(x, y, tol()));
+        holds("two solids", &two, 2, (v + w, a + b));
+    }
+}
+
+/// **A middle 100 tolerances thick unites with its two ends**, taken last.
+/// One of 30 refuses: at the least ε the ends are not read apart, and above it
+/// the join does not say which side of the thin middle a loop bounds. *Not
+/// yet*: `work/splice/a-middle-thirty-tolerances-thick-does-not-unite-with-its-ends.md`.
+#[test]
+fn a_thin_middle_unites_with_its_ends_where_it_is_read() {
+    let loft = BARREL.loft();
+    let pieces = |gap: f64| {
+        let hi = 0.7 + gap * tol().eps();
+        [(-5.0, 0.7), (hi, 5.0), (0.7, hi)].map(|(lo, hi)| between(&loft, lo, hi))
     };
-    let low = join("0 and 1", &p[0], &p[1]);
-    join("1 and 2", &p[1], &p[2]);
-    let ends = join("0 and 2", &p[0], &p[2]);
-    join("01 and 2", &low, &p[2]);
-    let last = join("02 and 1", &ends, &p[1]);
-    let at = std::time::Instant::now();
-    let again = AtRestBody::into_body(last);
-    let again = finished("again", again, tol());
-    clock("finish of the whole", at);
-    drop(again);
-    let at = std::time::Instant::now();
-    nary(&[&p[0], &p[1], &p[2]]).unwrap();
-    clock("n-ary 0 1 2", at);
-}
+    let [low, high, middle] = pieces(100.0);
+    let whole = nary(&[&low, &high, &middle]).unwrap();
+    holds("a thin middle", &whole, 1, BARREL.measures(0.0, 2.0));
 
-macro_rules! rows {
-    ($($name:ident: $run:expr;)*) => { $(#[test] fn $name() { $run; })* };
-}
-
-const CUTS: (f64, f64) = (0.6, 1.3);
-fn wide(gap: f64) -> (f64, f64) {
-    (0.7, 0.7 + gap * tol().eps())
-}
-
-rows! {
-    whole_barrel: whole(BARREL);
-    whole_twist: whole(TWIST);
-    stages_barrel: stages(BARREL);
-    order_barrel_012: orders(BARREL, CUTS, [0, 1, 2]);
-    order_barrel_021: orders(BARREL, CUTS, [0, 2, 1]);
-    order_barrel_102: orders(BARREL, CUTS, [1, 0, 2]);
-    order_barrel_120: orders(BARREL, CUTS, [1, 2, 0]);
-    order_barrel_201: orders(BARREL, CUTS, [2, 0, 1]);
-    order_barrel_210: orders(BARREL, CUTS, [2, 1, 0]);
-    order_twist_012: orders(TWIST, CUTS, [0, 1, 2]);
-    order_twist_021: orders(TWIST, CUTS, [0, 2, 1]);
-    order_twist_102: orders(TWIST, CUTS, [1, 0, 2]);
-    order_twist_120: orders(TWIST, CUTS, [1, 2, 0]);
-    order_twist_201: orders(TWIST, CUTS, [2, 0, 1]);
-    order_twist_210: orders(TWIST, CUTS, [2, 1, 0]);
-    gap_barrel_0: ends(BARREL, 0.0);
-    gap_barrel_03: ends(BARREL, 0.3);
-    gap_barrel_05: ends(BARREL, 0.5);
-    gap_barrel_09: ends(BARREL, 0.9);
-    gap_barrel_11: ends(BARREL, 1.1);
-    gap_barrel_3: ends(BARREL, 3.0);
-    gap_barrel_9: ends(BARREL, 9.0);
-    gap_barrel_110: ends(BARREL, 11.0);
-    gap_barrel_30: ends(BARREL, 30.0);
-    gap_twist_0: ends(TWIST, 0.0);
-    gap_twist_03: ends(TWIST, 0.3);
-    gap_twist_05: ends(TWIST, 0.5);
-    gap_twist_09: ends(TWIST, 0.9);
-    gap_twist_11: ends(TWIST, 1.1);
-    gap_twist_3: ends(TWIST, 3.0);
-    gap_twist_9: ends(TWIST, 9.0);
-    gap_twist_110: ends(TWIST, 11.0);
-    gap_twist_30: ends(TWIST, 30.0);
-    middle_barrel_30_021: orders(BARREL, wide(30.0), [0, 2, 1]);
-    middle_barrel_30_012: orders(BARREL, wide(30.0), [0, 1, 2]);
-    middle_barrel_100_021: orders(BARREL, wide(100.0), [0, 2, 1]);
-    middle_barrel_1000_021: orders(BARREL, wide(1000.0), [0, 2, 1]);
-    middle_twist_30_021: orders(TWIST, wide(30.0), [0, 2, 1]);
-    middle_twist_100_021: orders(TWIST, wide(100.0), [0, 2, 1]);
-    middle_twist_1000_021: orders(TWIST, wide(1000.0), [0, 2, 1]);
+    let [low, high, middle] = pieces(30.0);
+    let Err(NaryEnd::Refused(refused)) = nary(&[&low, &high, &middle]) else {
+        panic!("a middle of 30 ε is refused")
+    };
+    let error = match (tol().eps() < 1e-11, refused) {
+        (true, NaryRefusal::Judgement { a: 0, b: 1, error }) => {
+            assert_eq!(error.kind(), BooleanErrorKind::Escalated, "{error:?}");
+            return;
+        }
+        (false, NaryRefusal::Step { member: 2, error }) => error,
+        (_, other) => panic!("{other:?}"),
+    };
+    assert_eq!(error.kind(), BooleanErrorKind::Join, "{error:?}");
 }

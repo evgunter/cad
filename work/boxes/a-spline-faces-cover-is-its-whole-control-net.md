@@ -31,3 +31,12 @@ one patch, and the arms above meet a second cover in through `and_proven`, so a
 clipped net could enter the same way. `bounded_chart_window` does not give the
 rectangle: `ChartChannels::of` answers `None` off a sphere, torus, spindle or
 cylinder, per its doc.
+
+## Read 2026-12-28
+
+A Boolean has a reading of its own of the part of a spline wall that a face
+covers (`crates/topo/src/census/spline_apart.rs`: the net restricted to a window
+that holds the region). It answers only whether two faces stand apart, and it
+refuses a face whose window it does not show. The cover needs a net for every
+face, so it was not changed. The rank stays **P2**: what is left is the session
+box's refusal of a body that lies inside it, and no wrong answer.
