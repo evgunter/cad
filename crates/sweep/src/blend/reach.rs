@@ -2007,11 +2007,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     // the patch's material may start, however far the other end's plane
     // leans past it.
     let within = window(ends[0].0, ends[1].1);
-    core.extend(
-        window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1))
-            .into_iter()
-            .map(|(_, b)| b),
-    );
+    core.extend(within.iter().map(|(_, b)| b.clone()));
     // The core opens with the cross-section's bounds, in `cross`'s order.
     let mut strips = Vec::new();
     let pairs = [(link.face_a, st.fa), (link.face_b, st.fb)];
@@ -2228,20 +2224,18 @@ fn circular_reach<T: Decide + Bounds>(
     // torus's spine, through the ball's centre, or a chamfer's rim,
     // through P), and how far the cross-section reaches from that circle.
     // The arm says which band it is; a torus with no spine point is a
-    // station that disagrees with its own arm. The axis is the trims',
-    // which a plane band's surface does not name.
-    let axis_line = link
-        .blend
-        .trim_a
-        .0
-        .as_circle()
-        .map(|trim| trim.frame().axis_line())
-        .ok_or_else(|| {
-            disagrees(
-                EntityId::Edge(link.edge()),
-                "a circular link's trimline is not a circle",
-            )
-        })?;
+    // station that disagrees with its own arm. A plane band's frame stands
+    // on the axis, square to it.
+    let axis_line = match &link.blend.surface {
+        Surface::Plane { frame } => Some(frame.axis_line()),
+        about => about.axis_line(),
+    }
+    .ok_or_else(|| {
+        disagrees(
+            EntityId::Edge(link.edge()),
+            "a circular link's band has no axis",
+        )
+    })?;
     let axis = axis_line.dir;
     let ball =
         if link.arm.is_coaxial_torus() {
