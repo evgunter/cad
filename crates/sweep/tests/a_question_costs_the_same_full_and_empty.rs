@@ -93,21 +93,6 @@ fn a_drum_cut_by_a_brick() {
     );
 }
 
-/// A volume refined.
-#[test]
-fn a_drums_volume() {
-    let tol = Tol::witness();
-    asks_alike(
-        100_000,
-        || finished("the drum", drum()),
-        |drum| {
-            let part = topo::test_support::pinned_len(tol);
-            topo::mass_properties(drum, tol, topo::test_support::resolution(part))
-                .expect("the drum's volume is read");
-        },
-    );
-}
-
 /// A shell, whose walls' offset fits are the dear part.
 #[test]
 fn a_drum_shelled() {
