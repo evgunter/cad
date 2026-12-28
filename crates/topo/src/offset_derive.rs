@@ -995,16 +995,21 @@ fn normal_in_plane_along<T: Decide>(
         ),
     };
     let row = |r: usize| r * nv..(r + 1) * nv;
-    let (ctl, w) = (net.control(), net.point_weights()?);
+    // The two rows' weights are one, place by place.
+    let one_row = net.weights_constant().u
+        || (net.point_weights()).is_some_and(|w| w[row(first)] == w[row(second)]);
+    if !one_row {
+        return None;
+    }
+    let ctl = net.control();
     let mut sense = None;
     ctl[row(first)]
         .iter()
         .zip(&ctl[row(second)])
-        .zip(w[row(first)].iter().zip(&w[row(second)]))
-        .try_fold(at_end, |zero, ((p0, p1), (w0, w1))| {
+        .try_fold(at_end, |zero, (p0, p1)| {
             let step = *p1 - *p0;
             let length = step.norm();
-            if w0 != w1 || zero_as(OffsetDeriveRead::RowStep, length).is_some() {
+            if zero_as(OffsetDeriveRead::RowStep, length).is_some() {
                 return None;
             }
             let along = zero_as(
@@ -1032,16 +1037,13 @@ fn translates_along<T: Decide>(
 ) -> Option<MarginDiag> {
     let zero_as = |name, value| held_zero_as(name, value, band);
     let (nu, nv) = wall.control_counts();
-    let (ctl, w) = (wall.control(), wall.point_weights()?);
+    let ctl = wall.control();
     // `at(i, j)` reads the net with `j` the axis the translation runs.
     let along = |at: &dyn Fn(usize, usize) -> usize, (ni, nj): (usize, usize)| {
         let mut zero: Option<MarginDiag> = None;
         for i in 0..ni {
             // `j = 0` is each column's own origin: no step to read.
             for j in 1..nj {
-                if w[at(i, j)] != w[at(i, 0)] {
-                    return None;
-                }
                 let step = ctl[at(i, j)] - ctl[at(i, 0)];
                 let first = ctl[at(0, j)] - ctl[at(0, 0)];
                 // The step's direction off `n`, levered by the move.
@@ -1053,7 +1055,10 @@ fn translates_along<T: Decide>(
         }
         zero
     };
-    along(&|i, j| i * nv + j, (nu, nv)).or_else(|| along(&|i, j| j * nv + i, (nv, nu)))
+    let constant = wall.weights_constant();
+    let by_v = || along(&|i, j| i * nv + j, (nu, nv));
+    let by_u = || along(&|i, j| j * nv + i, (nv, nu));
+    (constant.v.then(by_v).flatten()).or_else(|| constant.u.then(by_u).flatten())
 }
 
 /// `value` metres decided zero at `band`, for a hold: anything short
@@ -5285,5 +5290,83 @@ mod nearer_rows {
         }
         tally.holds("the nearer branch", 5);
         assert!(tally.open > 0, "{tally:?}");
+    }
+}
+
+/// Rows on which direction of a wall [`translates_along`] and
+/// [`normal_in_plane_along`] ask of its weights, where they are intervals.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod weight_direction_rows {
+    use super::*;
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::{Interval, Point3, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Three rows along `x`, bent, by two columns a unit of `z` apart.
+    /// Its weights are one bracket to a row, or one to a column.
+    fn wall(one_to_a_row: bool) -> NurbsSurface<Interval> {
+        let knots = |p: usize| {
+            let ends = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
+            let knots = Knots::from(KnotVector::clamped(ends, p).unwrap());
+            knots.map(Interval::from_f64).unwrap()
+        };
+        let brackets = |n: usize| -> Vec<_> {
+            [(1.0, 1.0), (0.7, 0.71), (0.9, 0.92)][..n]
+                .iter()
+                .map(|&(lo, hi)| Interval::from_bounds(lo, hi))
+                .collect()
+        };
+        let at = |i: usize, j: usize| {
+            let (x, y) = [(0.0, 0.0), (1.0, 0.5), (2.0, 0.0)][i];
+            Point3::new(x, y, [0.0, 1.0][j]).map(Interval::from_f64)
+        };
+        if one_to_a_row {
+            let net = (0..3).flat_map(|i| [0, 1].map(|j| at(i, j))).collect();
+            NurbsSurface::over_one_column(knots(2), knots(1), net, &brackets(3)).unwrap()
+        } else {
+            let net = [0, 1]
+                .into_iter()
+                .flat_map(|j| (0..3).map(move |i| at(i, j)))
+                .collect();
+            let turned = NurbsSurface::over_one_column(knots(1), knots(2), net, &brackets(2));
+            turned.unwrap().transposed()
+        }
+    }
+
+    /// **A wall moves along itself where its weights do not change along the
+    /// move**, whichever parameter runs that way. *Breaks if* the weights are
+    /// asked about the other direction.
+    #[test]
+    fn a_wall_translates_along_the_direction_its_weights_hold_in() {
+        let z = Vec3::unit_z().map(Interval::from_f64);
+        for (one_to_a_row, moves) in [(true, true), (false, false)] {
+            let wall = wall(one_to_a_row);
+            for wall in [wall.transposed(), wall] {
+                let got = translates_along(&wall, z, Interval::from_f64(1.0), band());
+                assert_eq!(got.is_some(), moves, "one weight to a row: {one_to_a_row}");
+            }
+        }
+    }
+
+    /// **A row's normal lies across the step to the next row where the two
+    /// rows' weights are one**, whichever parameter counts the rows.
+    /// *Breaks if* the weights are asked about along the row.
+    #[test]
+    fn a_rows_normal_is_read_where_the_weights_hold_across_it() {
+        let z = Vec3::unit_z().map(Interval::from_f64);
+        for (one_to_a_row, reads) in [(true, true), (false, false)] {
+            let wall = wall(one_to_a_row);
+            for (wall, axis) in [(wall.transposed(), ChartAxis::U), (wall, ChartAxis::V)] {
+                for at in [0.0, 1.0].map(Interval::from_f64) {
+                    let got =
+                        normal_in_plane_along(&wall, axis, at, z, Interval::from_f64(1.0), band());
+                    assert_eq!(got.is_some(), reads, "one weight to a row: {one_to_a_row}");
+                }
+            }
+        }
     }
 }
