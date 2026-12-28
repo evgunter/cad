@@ -63,7 +63,7 @@ Each module's header has its own rules and what it does not do yet.
 | Clearance between two sets of faces | `clearance.rs` |
 | Splitting by a plane | `splitting/`, `chord_join.rs`, `ring_path.rs`, `null.rs` |
 | The solid that some shells make | `carve.rs` |
-| Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
+| Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `one_cycle.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
 | Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
@@ -800,7 +800,14 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. A spline edge that turns back within the band's escalation
+  handed over. Two parts that touch leave touching sections on a face
+  that a boolean cuts across them. Where a record it carries names two
+  cycles of one face that meet at a point, the boolean makes them one
+  cycle that passes a vertex there twice (`boolean/one_cycle.rs`). A
+  touch of a cycle with itself is left as its record. So where touches
+  close a round (three rods, each on the other two), the last of them has
+  no vertex, and which one is last hangs on the order the records are
+  listed in. A spline edge that turns back within the band's escalation
   of one place is undecided, as the band cannot tell it from a cusp. So
   is one with two knots nearer each other than its control points are
   held (an `Interval` net 1e-10 m wide, at the default ε), as which way it

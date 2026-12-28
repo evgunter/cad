@@ -1559,6 +1559,16 @@ impl SeamEdges {
         }
     }
 
+    /// Each piece divided off a seam edge, as `(new piece, divided edge)`,
+    /// is a seam edge.
+    fn divided(&mut self, pieces: impl Iterator<Item = (EdgeKey, EdgeKey)>) {
+        for (piece, of) in pieces {
+            if self.held.contains(&of) {
+                self.extend([piece]);
+            }
+        }
+    }
+
     fn retain(&mut self, keep: impl Fn(&EdgeKey) -> bool) {
         self.listed.retain(&keep);
         self.held.retain(keep);
@@ -1791,6 +1801,11 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
     coincidences.extend(join_rows(&class_zeros, &read_back));
     share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
+    let (one_cycle, contacts) = super::one_cycle::one_cycle(&mut body, contacts, band, tol)?;
+    for row in one_cycle.pieces() {
+        read_back.minted_edge(row)?;
+    }
+    seam_edges.divided(one_cycle.pieces());
     let (parted, contacts) = super::slit::part_riders(
         &mut body,
         &contacts,
@@ -1827,6 +1842,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let [mut face_fragments_a, face_fragments_b] =
         pass.face_divisions([&connected.a_fragments, &connected.b_fragments])?;
     let mut discards = fin.discards;
+    vertex_merges.extend(&one_cycle.fused)?;
     name_parted(
         &parted,
         &mut graft_faces,
@@ -1842,7 +1858,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("each operand's clone is asked for once"))
     };
     let lost = super::LostRegions::new(op, &discards, clone_of, lines);
-    let naming = BooleanNaming {
+    let mut naming = BooleanNaming {
         a_keys: OperandKeys::Direct,
         b_keys: OperandKeys::Grafted,
         graft_vertices,
@@ -1872,6 +1888,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         edge_joins,
         killed_lineage,
     };
+    one_cycle.border_each_piece(&mut naming, &body)?;
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
         lost,
@@ -10334,6 +10351,11 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             });
             coincidences.extend(join_rows(&class_zeros, &read_back));
             share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
+            let (one_cycle, contacts) =
+                super::one_cycle::one_cycle(&mut body, contacts, band, tol)?;
+            for row in one_cycle.pieces() {
+                read_back.minted_edge(row)?;
+            }
             let (parted, contacts) = super::slit::part_riders(
                 &mut body,
                 &contacts,
@@ -10384,6 +10406,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let mut cone_splits =
                 crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
             let mut vertex_merges = Fusions::new(crate::lineage::LineageRows::Fusions);
+            vertex_merges.extend(&one_cycle.fused)?;
             name_parted(
                 &parted,
                 &mut graft_faces,
@@ -10393,7 +10416,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut discards,
             )?;
             let lost = fallback_lost(op, red, &discards, lines);
-            let naming = BooleanNaming {
+            let mut naming = BooleanNaming {
                 a_keys: OperandKeys::Direct,
                 b_keys: OperandKeys::Grafted,
                 graft_vertices,
@@ -10420,6 +10443,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 discards,
                 ..BooleanNaming::default()
             };
+            one_cycle.border_each_piece(&mut naming, &body)?;
             Ok(BooleanResult::Body(BooleanBody {
                 holdings: Holdings::unread(),
                 lost,

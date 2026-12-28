@@ -375,6 +375,7 @@ macro_rules! each_cited {
                     | RefusedRow::RingTie(_)
                     | RefusedRow::Found
                     | RefusedRow::PartingReread
+                    | RefusedRow::CycleReread
                     | RefusedRow::PartingMerge,
                     _,
                 ) => {}

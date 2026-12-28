@@ -1234,6 +1234,8 @@ mod shell_general_door;
 mod straight_lofts_stacked_on_a_shared_rim;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
+#[path = "two_cycles_of_a_face_that_touch_are_one.rs"]
+mod two_cycles_of_a_face_that_touch_are_one;
 
 #[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
 mod a_curved_pair_parting_beside_a_shared_arc;
