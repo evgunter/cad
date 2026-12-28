@@ -147,8 +147,9 @@ impl Behind {
     /// whatever the two values are. `None` else.
     ///
     /// That `line`'s enclosure reaches across `rect`, and so cuts nothing off
-    /// it, is not enough: some of the cell is behind the line at the values
-    /// inside, and a part of the face past a line facing it may be there.
+    /// it ([`Uncut`]), is not enough: some of the cell is behind the line
+    /// at the values inside, and a part of the face past a line facing it may be
+    /// there.
     pub(super) fn of(
         side: Side,
         line: Interval,
@@ -180,6 +181,35 @@ impl Behind {
 
     /// A rectangle's side moved to the line, its bound outward.
     pub(super) fn clip(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
+        super::move_side(x, y, self.side, self.line);
+    }
+}
+
+/// **A line cuts nothing off a cell**: its outward bound is at the cell's side or
+/// past it. A rectangle moved out to it still holds all of the face that it held,
+/// and that is all it says: the face may be on either side of the line there, which
+/// only [`Behind`] tells. So such a side names nothing that the pair shares, and no
+/// other side is run on to it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Uncut {
+    side: Side,
+    line: Interval,
+}
+
+impl Uncut {
+    /// The one door: `line`, with the face on `side` of it, in the cell `rect`.
+    pub(super) fn of(side: Side, line: Interval, rect: ChartRect) -> Option<Self> {
+        let (lo, hi) = side.axis().of(rect);
+        let past = if side.low() {
+            certified_lo(line) <= lo
+        } else {
+            certified_hi(line) >= hi
+        };
+        past.then_some(Self { side, line })
+    }
+
+    /// A rectangle's side moved out to the line's bound.
+    pub(super) fn widen(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
         super::move_side(x, y, self.side, self.line);
     }
 }

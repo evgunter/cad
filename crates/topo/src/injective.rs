@@ -1255,7 +1255,7 @@ pub(crate) mod near_run;
 mod one_run;
 mod quadric;
 mod wall_row;
-use joint::{Behind, CornerAt, Cover, EmptyCell, JointEnd, Stretch};
+use joint::{Behind, CornerAt, Cover, EmptyCell, JointEnd, Stretch, Uncut};
 use one_run::{StraightRun, straight_run};
 
 /// **A loop's row**: an index into [`Boundary::edges`], and whether the
@@ -7001,7 +7001,8 @@ struct Clip {
     /// carries no zero read by membership ([`zero_of`]).
     open: bool,
     /// That none of the face is in the cell behind the line. Set once the clips
-    /// are merged; without it no edge is run on to the line ([`run_on`]).
+    /// are merged. Without it no edge is run on to the line ([`run_on`]), and nothing
+    /// that the pair shares is on it.
     behind: Option<Behind>,
 }
 
@@ -10072,11 +10073,19 @@ fn present_chart<'a>(
         if piece.whole {
             continue;
         }
-        let Some(behind) = behind(c.side, c.at) else {
-            return Err(Unpresented::Local(None));
-        };
-        behind.clip(&mut x, &mut y);
-        c.behind = Some(behind);
+        c.behind = behind(c.side, c.at);
+        // Without that proof the line may still bound the rectangle where it cuts
+        // nothing off the cell ([`Uncut`]), and nothing the pair shares is on it.
+        let shared = c.edges.iter().any(|&ei| {
+            let ends = b.edges.get(ei).map(|e| e.ends);
+            near_edges.contains(&ei)
+                || ends.is_none_or(|ends| ends.iter().any(|v| near_vertices.contains(v)))
+        });
+        match (c.behind, Uncut::of(c.side, c.at, rect)) {
+            (Some(behind), _) => behind.clip(&mut x, &mut y),
+            (None, Some(uncut)) if !shared => uncut.widen(&mut x, &mut y),
+            _ => return Err(Unpresented::Local(None)),
+        }
     }
     // A sphere's pole, a cone's apex and a spline chart's collapsed side
     // are collapsed sides of the chart: `v = ±π/2`, bounds of the
@@ -32715,10 +32724,13 @@ mod presentation_rows {
     }
 
     /// **A line that cuts nothing off a cell needs nothing of the line facing
-    /// it** ([`Behind`]): a rectangle a tenth high, its low side enclosed
-    /// `0..0.2` and its high one `0..0.3`, in a cell inside both. Neither can be
-    /// told to lie past the other, and the whole cell is presented. Red if a
-    /// line that cuts nothing is asked, which refuses such a cell at any depth.
+    /// it, unless the pair shares it** ([`Uncut`], [`Behind`]): a rectangle a tenth
+    /// high, its low side enclosed `0..0.2` and its high one `0..0.3`, in a cell
+    /// inside both. Neither can be told to lie past the other, and the whole cell is
+    /// presented. With either shared it is not: which side of that edge the cell's
+    /// part of the face is on is then said, and is not known. Red if a line that cuts
+    /// nothing is asked, which refuses such a cell at any depth, or if one that is
+    /// shared is not.
     #[test]
     fn a_cell_inside_two_facing_lines_is_presented_whole() {
         let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 0.1), (0.0, 0.1)]);
@@ -32730,6 +32742,11 @@ mod presentation_rows {
             chart(&cylinder(), &b, &[0, 2], (0.25, 0.75), (0.0, 0.2)),
             Read::Of((0.25, 0.75), (0.0, 0.3))
         );
+        for near in [0, 2] {
+            let cell = ((0.25, 0.75), (0.0, 0.2));
+            let got = presented_near(&cylinder(), &b, &[0, 2], (&[near], &[]), cell, read);
+            assert_eq!(got, Read::Local, "edge {near} shared");
+        }
     }
 
     /// **A line facing another is asked at every copy of it** ([`beyond`]): a
