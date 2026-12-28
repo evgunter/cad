@@ -377,3 +377,13 @@ PR 10507 of BAND (rims in one call) is on main; coaxial and the carve take it.
 shallow crossings are red, and the row of a hole beside its shaft's axis is
 green (hosted probe 51656000082). So its "Breaks if" says something false, and
 is corrected once the last look is in.
+
+## 2026-12-28
+
+07:50Z. Every lane stopped at the usage limit on 24 December, about 20:40Z,
+and was resumed today at 07:30Z. No work was lost.
+
+PR 10442 (band-fit): the first of the two last looks is in at 56fb816cd0a. The
+cure holds. One early refusal turns away sound bands where ε is a few per cent
+of the part, and goes back with the merge of main, which compiles only after a
+change (`Isometry::motion` is gone there; git saw no conflict).
