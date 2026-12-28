@@ -4411,7 +4411,7 @@ impl<T: Decide> Link<T> {
     /// link nothing asks. *Not yet* for that one: an edge that a seam runs on
     /// from is left out with the seam, and over a box of the link two places
     /// far apart can be read as one (`joins`):
-    /// `work/boxfinish/a-links-least-is-asked-of-an-edge-alone.md`.
+    /// `work/pointlink/a-links-least-is-asked-of-an-edge-alone.md`.
     ///
     /// **Its record is empty where it read nothing in band**
     /// ([`geom_core::k_stats::step`]): the least is the answer, and the places

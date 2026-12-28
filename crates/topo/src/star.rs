@@ -20,7 +20,7 @@
 //!
 //! *Not yet*: the pierce and the vertex–vertex readings take the star
 //! that the walk below divides
-//! (`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
+//! (`work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 //!
 //! # The walk
 //!

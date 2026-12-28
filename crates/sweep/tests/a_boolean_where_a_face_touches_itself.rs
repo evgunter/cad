@@ -413,7 +413,7 @@ fn a_union_beside_a_horn_keeps_its_names() {
 /// whether it passes between the two. A crossing refuses, and so does the kept
 /// edge of `b ∩ a`, which does not bend in between them. In `b − a` neither is left, and it builds. So does `a ∪ b`,
 /// with a face unnamed, which is wrong
-/// (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`).
+/// (`work/pointlink/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`).
 /// Red where the crossing is kept at each vertex, which leaves one an odd
 /// count; where the edge is taken to run into the face, which ends in a broken
 /// invariant; and where either refuses whether it survives or not.

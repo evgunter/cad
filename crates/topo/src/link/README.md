@@ -30,7 +30,7 @@ full turn on. A cusp ends it there or at its start, by its bends (below).
 
 *Not yet*: two line edges on one segment are always read as a slit's, a
 full turn on. What orders them is the material about their line
-(`work/boxfinish/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
+(`work/pointlink/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
 
 **All of a face's arcs** (`arc::arcs`): one from each leaving ray. Each ray
 back ends exactly one, or the site refuses: two arcs that end at one ray
@@ -78,7 +78,7 @@ dropped face only where it runs inside an arc of it.
   (`boolean::pinch`);
 - a crossing that runs from an edge at one vertex to an edge at the other is
   refused, `RunBetweenVertices`
-  ([row](../../../../work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md));
+  ([row](../../../../work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md));
 - an edge's class beside such a face is read by the whole corner
   (`vtxfac::cone_classes`,
   [row](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md));
@@ -203,7 +203,7 @@ the trace and the spread it would be as wide as the box.
 A vertex's section on a plane reads it (`vertex_section`), of a wall that the
 plane is tangent to there. *Not yet*: two walls that share a tangent plane, which
 the pierce and two vertices
-[ask](../../../../work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md).
+[ask](../../../../work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md).
 The reading is not this one with two forms in it: a determinant of their
 difference loses its digits where the two bend nearly alike.
 

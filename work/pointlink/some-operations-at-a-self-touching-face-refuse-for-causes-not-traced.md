@@ -9,7 +9,7 @@ cost: M
 ---
 
 Left over from
-[a Boolean at a point where a face touches itself](a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md)
+[a Boolean at a point where a face touches itself](../boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md)
 once a face is read there by its arcs. Of 194 drawn documents (boxes and wedges
 on a quarter grid; `a` is three united, `b` a fourth), these refuse in all six
 operations:

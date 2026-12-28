@@ -2279,7 +2279,7 @@ Flagged, NOT fixed here (dispositions):
   subdivision driver on the node's error and not on its log, where the
   driver's conservative arm bisects; the side of the box where the
   sign is the other one gets no flip verdict, only the leaf budget
-  (`work/boxfinish/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`)
+  (`work/leafrecord/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`)
   (`editor-core/tests/m10_3_driver_interval.rs`,
   `an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect`).
   **Every definite outcome is the direction**, and it refuses only where
@@ -2894,7 +2894,7 @@ Flagged, NOT fixed here (dispositions):
   middle of the box's seed, or at a conic's own angle for the box, and a
   member's own start can lead to another branch within the zero of it, which
   nothing says
-  (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
+  (`work/leafrecord/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
 
 - **F56** (added by SECTARMS' one image function, PR 7537)
   `geom-brep/src/ssi/certify.rs` `image_miss`, under

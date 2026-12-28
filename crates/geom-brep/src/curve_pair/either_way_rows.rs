@@ -407,7 +407,7 @@ fn drawn_through_a_chord(rng: &mut fuzz::Rng) -> Pair {
 /// the question that follows is another than its box's. The ends are read
 /// before the question, and `f64` can bound a foot far out less closely than a
 /// box does
-/// (`work/boxfinish/an-end-far-out-reads-in-the-gap-at-f64-where-its-box-decides-it.md`).
+/// (`work/leafrecord/an-end-far-out-reads-in-the-gap-at-f64-where-its-box-decides-it.md`).
 ///
 /// **A member is held to its box by the way that the box answered by.** Where
 /// the box refuses by the first way and answers by the other, a member can

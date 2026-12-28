@@ -84,7 +84,7 @@ are the Boolean's, and the split's undivided corners take none away:
 
 **`fate::place` ends in an invariant's error, on main too**: "a fate cut's end
 lies in several corners of the dropped face". Least: `a` as in
-[the closed row](a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md),
+[the closed row](../boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md),
 `b` the prism x 0.5–1 over (y, z) = (1.25, 0.75), (0.75, 0.5), (1.5, 0.5),
 `b ∩ a`.
 
