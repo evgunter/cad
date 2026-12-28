@@ -10916,8 +10916,10 @@ fn present_rectangle<'a>(
     // none of the face.
     let mut inside = false;
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
-    // The sides widened across a gap wider than the cell.
-    let mut crossed: Vec<Side> = Vec::new();
+    // The sides widened to an edge across a gap wider than the cell, kept
+    // apart from the lines that clip it: what a clip says of a corner is said
+    // of the cell and a gap no wider.
+    let mut crossed: Vec<(Side, usize)> = Vec::new();
     // A whole patch keeps its cell, so a side its chart collapses to a
     // vertex in reach is a side of the rectangle, which no reading here
     // reads as the vertex: a null edge's, or one tier 3 placed with no
@@ -10991,9 +10993,9 @@ fn present_rectangle<'a>(
                 && near_edges.contains(&ei)
                 && piece.local.edges.contains(&ei);
             if crosses {
-                crossed.push(side);
+                crossed.push((side, ei));
             }
-            beside.push((side, line, ei, clips_it || crosses));
+            beside.push((side, line, ei, clips_it));
         }
     }
     // A line bounds the cell, or has it on its face side, only along its
@@ -11014,7 +11016,7 @@ fn present_rectangle<'a>(
         match reached {
             Reach::Certain(_) => {
                 inside = true;
-                if clips_it {
+                if clips_it || crossed.contains(&(side, ei)) {
                     clips.push(Clip::line(side, line, vec![ei]));
                 }
             }
@@ -11231,7 +11233,7 @@ fn present_rectangle<'a>(
         }
     }
     if let Some(gap) = gap {
-        for &side in &crossed {
+        for &(side, _) in &crossed {
             if !way_is_clear(piece, lines, &merged, side, rect, (x, y)) {
                 return Err(Unpresented::Local(None));
             }
