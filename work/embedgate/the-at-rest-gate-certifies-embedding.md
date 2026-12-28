@@ -1778,7 +1778,7 @@ itself unrecorded finishes there.** The eight of two solids in the section above
 
 | cause | bodies | row |
 |---|---|---|
-| A shared edge that runs down two near legs is searched as one piece | SECTARMS's bar at 1e-3 m, and at 100 ε for ε 1e-6 | `a-shared-edge-that-runs-down-two-near-legs-is-searched-as-one-piece-over-both` (cured on main; the gate takes it with its next merge) |
+| A shared edge that runs down two near legs is searched as one piece | SECTARMS's bar at 1e-3 m, and at 100 ε for ε 1e-6 | `a-shared-edge-that-runs-down-two-near-legs-is-searched-as-one-piece-over-both` |
 | Two legs of one wall near the least ε apart | the bar at 100 ε for ε 1e-12 | `a-spline-walls-two-legs-near-the-least-eps-apart-spend-the-pairs-on-square-cells` |
 | Two faces tangent over a sector at a vertex, one arc shared | `p` and `q`, two crossed rods' halves | `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md` (PR 10175 embeds both) |
 | The same between two spline walls, no edge shared | EMBEDSMOOTH's sliver loft | `work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md` |

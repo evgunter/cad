@@ -3470,9 +3470,11 @@ failure-output = "immediate-final"
 #    0.26 s  topo injective::focal_rows::a_cones_corner_at_a_vertex_alone_is_its_quadrant_where_convex
 #    0.43 s  topo injective::presentation_rows::a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read
 #    0.33 s  topo injective::presentation_rows::a_toruss_line_whose_far_end_is_a_turn_back_in_the_cell_is_not_read
+# The search for the piece of an edge that two cells reach, over drawn edges (this
+# box, dev, alone):
+#   12 s  topo injective::edge_piece_rows::the_piece_holds_every_parameter_whose_point_is_in_a_box
 # A torus's corner of a line and a spiric at a vertex alone (this box, a debug build, beside other work):
 #   15 s     sweep::all germ_coplanar_conic::a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded
-#     12 s  topo injective::edge_piece_rows::the_piece_holds_every_parameter_whose_point_is_in_a_box
 #    5.1 s  topo injective::presentation_rows::wall_corner_alone_rows::a_wall_corners_quadrant_holds_the_faces_part_of_its_cell
 #    1.9 s  topo injective::presentation_rows::wall_corner_alone_rows::a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex
 #    1.3 s  topo injective::presentation_rows::wall_corner_alone_rows::two_wall_corners_at_a_vertex_alone_certify_only_where_apart

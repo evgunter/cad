@@ -30804,8 +30804,11 @@ fn one_line(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
             .all(|&(x, y)| one_value(x, y, true))
 }
 
-/// How many times [`edge_piece`] halves a piece of an edge: a [`PIECES`]th
-/// of the span over `2²⁰`, about `1.5e-8` of it.
+/// **The least stretch of an edge that [`edge_piece`] tells apart**, in halvings
+/// of a [`PIECES`]th of it: about `1.5e-8` of the edge. One number bounds both of
+/// its steps: a finer search would keep or drop pieces by what the narrowing of
+/// the ends cannot tell, and a finer narrowing would trim a stretch that the
+/// search kept unread.
 // work-bound: cap — the piece of the edge is wider than more would leave it, which can only withhold a certificate
 const EDGE_HALVINGS: u32 = 20;
 
@@ -30820,16 +30823,13 @@ const EDGE_HALVINGS: u32 = 20;
 /// parameters decided to meet neither box, so the hull keeps every
 /// parameter it must.
 ///
-/// **The pieces are asked at the cell's own size**, since the hull runs from
-/// the first to the last. An edge may pass a cell twice, as one down both legs of a
-/// bend does, and a [`PIECES`]th of it bulges by a length no smaller cell
-/// takes away: kept for its bulge, a piece of the far leg would put the whole
-/// bend in the hull, at every size of cell.
+/// **The pieces are asked as finely as the box is long**, since the hull runs
+/// from the first to the last. An edge may pass a cell twice, as one down both
+/// legs of a bend does, and a [`PIECES`]th of it bulges by a length no smaller
+/// cell takes away: kept for its bulge, a piece of the far leg would put the
+/// whole bend in the hull, at every size of cell.
 ///
-/// **Where no piece can reach a box**, the ones whose own boxes meet are
-/// kept. The edge is then in neither cell and any hull would do, so
-/// this is a choice: two cells a little off the edge may still be parted by its
-/// graph.
+/// `None` where no piece can reach a box: no point of the edge is in one.
 fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64, f64)> {
     let (t0, t1) = laps.span;
     let span_width = t1 - t0;
@@ -30845,13 +30845,10 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     // which rounds off it (on the ring's span, a step short): the hull is
     // the edge's parameters.
     let cuts = cuts_of(laps.span, PIECES);
-    let mut hit: Vec<bool> = cuts
+    let hit: Vec<bool> = cuts
         .iter()
         .map(|&t| boxes.iter().any(|&bx| reaches_box(laps, t, bx)))
         .collect();
-    if !hit.contains(&true) {
-        hit = cuts.iter().map(|&(a, b)| meets(a, b)).collect();
-    }
     let first = hit.iter().position(|&h| h)?;
     let last = hit.iter().rposition(|&h| h)?;
     // The run of pieces, in order, the hull spans: `(start, count)`,
@@ -30909,11 +30906,16 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 }
 
 /// **Whether the edge over `t` can reach `bx`**: whether, halved until they are
-/// no longer than `bx` ([`EDGE_HALVINGS`] times at most), one of its
-/// pieces has a box that meets it. `false` is shown, since the pieces cover
-/// `t` and each is decided to miss; a piece that is not read counts as meeting.
-/// Pieces shorter than the box would tell little more: what is left of
+/// no longer than `bx` by its longest side ([`EDGE_HALVINGS`] times at most), one
+/// of its pieces has a box that meets it. `false` is shown, since the pieces
+/// cover `t` and each is decided to miss; a piece that is not read counts as
+/// meeting. Pieces shorter than the box would tell little more: what is left of
 /// their bulge is under the cell's own length, which its next split halves.
+///
+/// **Its work**: each halving reads two boxes for every piece still met. An edge
+/// passes a box as often as its shape has it, mostly once or twice. One known to
+/// within a bracket wider than the box never gets as short as it, and takes all
+/// the halvings, some forty readings for each [`PIECES`]th that meets.
 fn reaches_box(laps: &CarrierLaps<'_>, t: (f64, f64), bx: Point3<Interval>) -> bool {
     // A choice of where to stop, on raw ends: it decides nothing.
     let longest = |p: Point3<Interval>| {

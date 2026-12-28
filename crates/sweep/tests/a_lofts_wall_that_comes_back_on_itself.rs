@@ -7,10 +7,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
+use geom_core::{Affine3, Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished};
-use topo::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use topo::clearance::{
+    Budgets, CellBudget, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+};
 use topo::{AtRestBody, Body, FaceKey};
 
 /// The bar, its stations at the waist centred `reach` off the middle.
@@ -132,21 +134,43 @@ fn meets_itself(bar: &Body<f64>, said: &Embedding) -> bool {
     )
 }
 
-/// **The bar is embedded once its legs stand clear**, a millimetre apart. Its
-/// square edges run down both legs, so beside the waist a cell on one leg is
-/// near the other leg's stretch of the same edge.
+/// **The bar is embedded once its legs stand clear**, a millimetre apart,
+/// turned off the axes. Its square edges run down both legs, so beside the waist a
+/// cell on one leg is near the other leg's stretch of the same edge, and turned
+/// as it is a stretch of either is as long along each axis as its box is.
 ///
 /// Its legs half an ε apart are one place, and the question says so. Five
-/// ε apart they are inside the band, where it answers neither way.
+/// ε apart they are inside the band, where it answers neither way: the wall
+/// against itself spends the pairs.
+///
+/// Red if a stretch of the edge is told from the cell only while it is some
+/// hundredths of the edge long.
 #[test]
 fn a_bar_is_embedded_once_its_legs_stand_clear() {
     let eps = Tol::witness().eps();
-    assert_eq!(question(&bar_with_gap(1e-3)), Embedding::Embedded);
+    let axis = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+    let turn = Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.1), axis, 0.7);
+    let turn = geom_core::test_support::rigid(&turn, Tol::witness());
+    let clear = topo::transform_rigid(&bar_with_gap(1e-3), &turn).unwrap();
+    let clear = finished("a turned bar", clear, Tol::witness());
+    assert_eq!(question(&clear), Embedding::Embedded);
+
     let touching = bar_with_gap(0.5 * eps);
     let said = question(&touching);
     assert!(meets_itself(&touching, &said), "{said:?}");
-    let said = question(&bar_with_gap(5.0 * eps));
-    assert!(matches!(said, Embedding::Refused(_)), "{said:?}");
+
+    let near = bar_with_gap(5.0 * eps);
+    let (wall, _) = waist(&near);
+    let said = question(&near);
+    let spent = matches!(
+        said,
+        Embedding::Refused(EngineRefusal::Budget {
+            stop: CellBudget::Pairs { .. },
+            a,
+            b,
+        }) if (a, b) == (wall, wall)
+    );
+    assert!(spent, "{said:?}");
 }
 
 /// **And two rings on it that touch**: a slot through both legs leaves
