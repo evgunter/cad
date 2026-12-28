@@ -511,6 +511,10 @@ once! {
     /// and dies inside one operation ([`Held::here`]): each question that
     /// asks is charged once for what taking it cost. It stands where a
     /// [`core::cell::OnceCell`] would.
+    ///
+    /// **The operation makes it, and is never handed it from outside**: a
+    /// cell that outlived one would be two entries or one by what was asked
+    /// before, so its reading is [`Held::of`]'s.
     OnceHere, core::cell::OnceCell<Held<V>>
 }
 
