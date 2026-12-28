@@ -51,3 +51,16 @@ two coincident vertices stand and the two faces asked share neither.
 at `f64`. The question reads `Crosses(Coincidence)` at the node itself, or
 did run to its depth floor there; both are the true touch, read by a door
 that ignores the records.
+
+## 2026-12-28: a boss over a hole tangent to it inside
+
+A review of PR 12038 found three more: a leaning boss of radius 0.4 on a plate,
+over a hole of radius 0.2, 0.15 or 0.3 that leans alike and is tangent to the
+boss's rim inside, each at another azimuth of the touch and with its rims in one to
+three arcs. `clearance::embedded` answers `Crosses(Coincidence)` at once, the
+cap over the hole against the boss's wall, the two stations 1.4e-15 to 1.6e-15
+apart at the touch. PR 12038's reading, on or off, does not change it.
+
+It is this row's shape. Two vertices stand on one point key there (`4v3` and
+`12v5` on `7v1`, for one), and the union's contact record cites them. Tier 3
+passes each body, and tier 3′ passes it with that record.
