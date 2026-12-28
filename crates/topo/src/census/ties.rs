@@ -106,7 +106,7 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   apart one order down each way along their tangent, the two partings
 ///   kept with the tie ([`MeetingPart::Tangent`]); else the record refuses
 ///   ([`UnreadTie::EdgeMeetingTangent`]).
-/// - **A line edge** a record ties along a planar face's interior is a
+/// - **A line edge** a record ties along a plane or cylinder face's interior is a
 ///   slit of the face, a rim with the face on both its sides
 ///   (`clearance::PointTies::slits`), its sides read at the middle of the
 ///   overlap ([`one_overlap`]). Where another record ties the same edge
@@ -647,10 +647,11 @@ type Bound<T> = (T, Result<super::CutAt, Vec<ValidationError>>);
 
 /// **The cells of line edge `e` in face `f`'s interior**, each as its two
 /// bounds along the edge: on a plane the census's overlap cells
-/// ([`super::ef_overlap_cells`]); on a cylinder, whose rulings are the only
-/// lines on it, the runs the face holds of an edge read to lie on it
-/// ([`super::runs_in_curved_face`]), which is how the edge–face record on a
-/// curved face is confirmed. What bounds a run there is read as that confirm
+/// ([`super::ef_overlap_cells`]); on a cylinder, the runs the face holds of an
+/// edge whose ends and middle lie on it ([`super::runs_in_curved_face`]), as
+/// the edge–face record on a curved face is confirmed. An edge that leans round
+/// the axis within that is no ruling: the record's confirm refuses it, or the
+/// sides at its ends (`clearance::slit_on_a_cylinder`). What bounds a run there is read as that confirm
 /// reads it ([`super::read_on_boundary`]).
 ///
 /// # Errors
@@ -859,8 +860,9 @@ fn cylindrical<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
         .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Cylinder { .. })))
 }
 
-/// **Whether `f` lies on a plane**: each face of a span or a slit, and
-/// each face of an edge the question cuts off its carrier alone. The one
+/// **Whether `f` lies on a plane**: each face of a span or of a slit's edge,
+/// and each face of an edge the question cuts off its carrier alone. The face
+/// that a slit lies in may be a cylinder ([`reads_inside`]). The one
 /// spelling tier 3′ and the question (`clearance::boundary_of`) read; the
 /// census's own `planar_face` reads its snapshot's plane, built per run.
 pub(crate) fn planar<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {

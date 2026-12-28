@@ -7332,7 +7332,7 @@ pub(crate) struct PointTies<T: Real> {
     /// Each pair of line edges a record ties along part of one line, with
     /// the two vertices that end their shared span.
     spans: Vec<crate::rest_facts::SpanTie>,
-    /// Each line edge a record ties along part of a planar face's
+    /// Each line edge a record ties along part of a plane or cylinder face's
     /// interior, with the face and the two points that end the overlap.
     slits: Vec<crate::rest_facts::SlitTie>,
     /// Each line edge a record ties at a point inside it to another, with
@@ -8314,25 +8314,14 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 }
                 named.edges.entry(key).or_default().insert(slit.edge);
                 named.slits.insert(key);
-                // A use each way: the face lies on both sides of the slit,
-                // and the two uses are what keep the slit from being read as
-                // a wall. A plane's line reading takes a rim of one use as a
-                // wall with the face on its one side, and reads one of two on
-                // both sides, or leaves it out where the pair does not share
-                // it (`injective::present_plane`). A rim of two
-                // uses is a seam (`injective::seam`), which the readers of
-                // what bounds a face in reach skip as no boundary
-                // (`analytic_seam`: `strip_empty`, `walls_beside`;
-                // `chart_walls`, `unplaced_line`); a slit is none. Those
-                // readers serve a cell holding a curved wall or a chart,
-                // which no fixture's slit face has in reach, and no row
-                // reads differently with one use
-                // (`record_ties::a_slit_reads_as_its_records_say`): a cell
-                // reading the slit as a one-sided wall reads the face's far
-                // side vacuous, but every point off the slit is read again
-                // in smaller cells clear of it. A cylinder's chart reads a slit
-                // by its ruling's line ([`slit_on_a_cylinder`]), the face's part
-                // either side of it (`injective::present_two_sides`).
+                // A use each way: the face lies on both sides of the slit, so
+                // it is no wall. A reader that leaves out a rim of two uses
+                // (`injective::seam`) reads the face no smaller, since a slit
+                // has no width. The readers of a pair that shares it read
+                // the face's part either side: a plane by the slit's line
+                // (`injective::present_plane`), a cylinder's chart by its
+                // ruling ([`slit_on_a_cylinder`],
+                // `injective::present_two_sides`).
                 let bounds = [read.bounds[piece], read.bounds[piece + 1]];
                 let chart = match cylinder.as_ref() {
                     Some(frame) => Some(slit_on_a_cylinder(
@@ -8579,10 +8568,17 @@ pub(crate) fn chart_use(
 /// checks, and the wall by the record, whose confirm decides the edge's two
 /// ends and its middle within ε of the cylinder
 /// (`census::line_on_quadric_carrier`). Between those three a line stands no
-/// farther out, and at most half an ε farther in. Around the axis there is no
-/// slip: the wall is cut where the edge is, not at a ruling beside it. The
+/// farther out, and at most a quarter of an ε farther in. Around the axis there
+/// is no slip: the wall is cut where the edge is, not at a ruling beside it. The
 /// question concedes the slip where it concedes a rim's, by reading the
 /// shared edge zero by its name (`injective::Zero::Side`) and not by a value.
+///
+/// **How wide the azimuth is**, those three points do not say: they admit an
+/// edge that leans round the axis by about `√(8ε/r)`. What refuses one is the
+/// record's confirm, by the edge's drift along the axis
+/// (`geom_brep`'s `EdgeFacePose::AxisParallel`), and the sides at the edge's
+/// ends (`record_ties::a_slit_leaning_round_the_axis_is_refused`). A wide one
+/// would be no wrong pass here: the two parts are each cut at its far bound.
 fn slit_on_a_cylinder(
     frame: &geom::Frame<Interval>,
     ends: [Point3<Interval>; 2],

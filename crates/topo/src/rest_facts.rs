@@ -378,8 +378,8 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// two pieces over the span as one shared edge
     /// (`clearance::PointTies::spans`).
     pub(crate) spans: Vec<SpanTie>,
-    /// **Each line edge a record ties along part of a planar face's
-    /// interior**, with the two points that end the overlap: the
+    /// **Each line edge a record ties along part of a plane or cylinder
+    /// face's interior**, with the two points that end the overlap: the
     /// question reads the overlap as a slit of the face, a rim of no loop
     /// with a use each way (`clearance::PointTies::slits`).
     pub(crate) slits: Vec<SlitTie>,
@@ -639,7 +639,7 @@ impl<T: geom_core::Real> MeetingTie<T> {
     }
 }
 
-/// A line edge a record ties along part of a planar face's interior, and
+/// A line edge a record ties along part of a plane or cylinder face's interior, and
 /// the two points that end the overlap ([`RecordTies::slits`]): a vertex, or
 /// the recorded meeting of the edge with an edge of the face's rim, by its
 /// place among the same ties' [`RecordTies::meetings`].
