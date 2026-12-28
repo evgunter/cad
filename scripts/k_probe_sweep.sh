@@ -240,7 +240,10 @@ for eps in 1e-6 1e-9 "$(cat .config/least-eps)"; do
   # matter.
   run_dump "$eps" "E6 driver" editor-core m10_3_driver_k_probe_interval "$driver"
   echo "=== k-probe sweep @ eps=$eps (demo scenes) ==="
-  (cd "$root/demos/tour" && CAD_TOLERANCE_EPS=$eps cargo run --features probe -- k-probe "$demos")
+  # `pncad/test-support` is what the tour's tests turn on, so the nightly's
+  # bracket step after this one finds the kernel built. The code behind it
+  # answers as the shipped code does until a test sets it.
+  (cd "$root/demos/tour" && CAD_TOLERANCE_EPS=$eps cargo run --features probe,pncad/test-support -- k-probe "$demos")
   # One header, then both bodies — corpus first, demos second.
   cat "$corpus" > "$merged"
   tail -n +2 "$demos" >> "$merged"
