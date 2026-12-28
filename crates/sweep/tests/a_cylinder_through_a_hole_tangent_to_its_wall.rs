@@ -37,10 +37,17 @@
 //! a cusp, which the reading of a line of coincident edges does not
 //! cover.
 //!
+//! With both vertices there, or two arcs a rim, that op would build a body
+//! in the wrong form, and the at-rest gate refuses it. Its crescents on
+//! either side of the ruling are material, so the ruling owes two
+//! coincident cusp edges, each between the two walls
+//! (`crates/topo/README.md`, D1 tier 3). What the op builds has none: each
+//! wall keeps its own seam there, and a record ties the two
+//! (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
+//!
 //! Every op runs in both operand orders, each run read through
 //! `differential::outcome` (tiers 2 and 3′, the certificate, the legal
-//! operand, the closed-form volume) and tier 3. Outside, the plate less
-//! the cylinder pinches along the ruling, where its two walls touch.
+//! operand, the closed-form volume) and tier 3.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -126,22 +133,65 @@ enum Vertices {
     TwoArcs,
 }
 
-/// One run's verdict: a body `SOUND` at its closed form that passes
-/// tier 3, or, where `cusp` says so, the typed refusal of a wrap edge
-/// lying along the other operand's wall, tangent to it.
-fn holds(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64, cusp: bool) {
-    if cusp {
-        assert!(
-            matches!(
-                r,
-                Err(BooleanError::EdgeInFace {
-                    gap: topo::EdgeInFaceGap::Tangent,
-                    ..
-                })
-            ),
-            "{row}: {r:?}"
-        );
-        return;
+/// What a run answers.
+#[derive(Clone, Copy, Debug)]
+enum Answer {
+    /// A body `SOUND` at its closed form that passes tier 3.
+    Sound,
+    /// The typed refusal of a wrap edge lying along the other operand's
+    /// wall, tangent to it.
+    EdgeInFace,
+    /// The at-rest gate's refusal of two walls that keep a seam each on the
+    /// ruling, where they owe two cusp edges between them: whole walls spend
+    /// the pair budget, walls in two halves refuse `SecondOrder` at the seam.
+    /// A pin, until the op builds the cusp edges.
+    TwoSeams { halves: bool },
+}
+
+/// One run's verdict against `answer`, a body's volume against `want`.
+fn holds(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64, answer: Answer) {
+    use topo::ValidationError::EmbeddingUncertified;
+    use topo::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
+    match answer {
+        Answer::Sound => {}
+        Answer::EdgeInFace => {
+            assert!(
+                matches!(
+                    r,
+                    Err(BooleanError::EdgeInFace {
+                        gap: topo::EdgeInFaceGap::Tangent,
+                        ..
+                    })
+                ),
+                "{row}: {r:?}"
+            );
+            return;
+        }
+        Answer::TwoSeams { halves } => {
+            let Err(BooleanError::ResultInvalid { findings }) = &r else {
+                panic!("{row}: two seams on the ruling are refused at rest: {r:?}");
+            };
+            let refused = match findings.as_slice() {
+                [EmbeddingUncertified { refusal, .. }] if halves => matches!(
+                    refusal,
+                    EngineRefusal::Uncertified {
+                        shared: SharedCell::Edge(_),
+                        arm: CertificateArm::SecondOrder,
+                        ..
+                    }
+                ),
+                [EmbeddingUncertified { refusal, .. }] => matches!(
+                    refusal,
+                    EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
+                        ..
+                    }
+                ),
+                _ => false,
+            };
+            assert!(refused, "{row}: the two walls' refusal alone: {findings:?}");
+            return;
+        }
     }
     if let Ok(BooleanResult::Body(b)) = &r {
         topo::validate_geometric(&b.body, tol()).unwrap_or_else(|e| panic!("{row}: tier 3: {e:?}"));
@@ -197,18 +247,23 @@ fn through(
     for (op, r, want) in every_op_both_orders(&cylinder, &plate, (va, vb, vab), tol()) {
         // The op that keeps the cylinder's wall along the hole's.
         let both_walls = matches!((inside, op), (false, "B ∖ A") | (true, "A ∩ B" | "B ∩ A"));
-        let cusp =
-            both_walls && matches!(vertices, Vertices::CylindersAlone | Vertices::HolesAlone);
-        holds(&format!("{what}: {op}"), r, want, cusp);
+        let answer = match vertices {
+            _ if !both_walls => Answer::Sound,
+            Vertices::CylindersAlone | Vertices::HolesAlone => Answer::EdgeInFace,
+            Vertices::BothThere => Answer::TwoSeams { halves: false },
+            Vertices::TwoArcs => Answer::TwoSeams { halves: true },
+        };
+        holds(&format!("{what}: {op}"), r, want, answer);
     }
 }
 
 /// **By pose, at rest**: holes `r = 0.1` and `0.15`, outside the wall
 /// and inside it, both vertices on the ruling, the cylinder's alone, the
 /// hole's alone, and the two-arc form. Each op builds at its closed
-/// form, but, with the vertex of one alone there, the op keeping both
-/// walls, which refuses the cusps its wrap edge would leave along the
-/// other's wall.
+/// form but the one keeping both walls, which refuses: with the vertex of
+/// one alone there, the cusps its wrap edge would leave along the other's
+/// wall; else the gate, a seam of each wall on the ruling
+/// ([`Answer::TwoSeams`]).
 #[test]
 fn a_cylinder_through_a_hole_tangent_to_its_wall_by_pose() {
     let rest = Affine3::identity();

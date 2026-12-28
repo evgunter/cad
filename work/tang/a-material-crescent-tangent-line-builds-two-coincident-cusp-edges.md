@@ -123,3 +123,21 @@ touching along it, or one, and which is not decided.
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the form is decided, and today a rod tangent to a plate's face from
   inside mints a record that the census contradicts, and splits refuse.
+
+## 2026-12-24: the embedding gate refuses 21 of these results until this is built (EMBEDGATE)
+
+`sweep::all a_cylinder_through_a_hole_tangent_to_its_wall`, its three
+tests: a cylinder through a plate whose hole is tangent to its wall along a
+ruling. The op that keeps both walls (plate ∖ cylinder with the hole
+outside the wall, cylinder ∩ plate in both orders with it inside) builds the
+seam form on main, in 21 bodies: both rims' vertices on the ruling, and both
+rims in two arcs. Each of the 21 was read (gate `f93dd9f94a`, the embedding
+question off): two edges on the ruling, each between one wall and itself or
+its other half, one edge–edge record of the two, and no edge between the two
+walls. Beside the ruling the material fills the space between the walls, on
+both sides.
+
+The at-rest gate asks the embedding question, and refuses all 21. They are
+pinned there at that refusal (`Answer::TwoSeams`), so this fix turns the pin.
+Until then these poses, which main answers with the wrong form, answer with a
+refusal: the reason this stays P1.

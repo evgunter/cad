@@ -39,3 +39,11 @@ window for an edge in a face and kept that case on the chord reading;
 for two coincident edges pass 5 has no chord reading. Arm 2 keeps
 refusing a ruled line site between two solids for this reason
 (`TouchSite::along_a_line`).
+
+## Also: the embedding gate finds these bodies, late and unnamed (2026-12-24)
+
+The at-rest gate refuses 21 more bodies of this form (`sweep::all
+a_cylinder_through_a_hole_tangent_to_its_wall`). 12 of them, whose walls are
+whole, spend all 65,536 cell pairs first and are then told only that the
+question is undecided. `CuspEdgesMissing` here would say what is wrong, and
+sooner.
