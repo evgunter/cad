@@ -45,12 +45,11 @@ impl Pair {
                 rim(keys[1], [11, 12], arc.clone(), !before),
             ];
             let cell = (-self.reach, self.reach);
-            plane_piece(
-                edges,
-                &[(11, (0.0, 0.0)), (12, (far.x, far.y)), (13, end)],
-                Vec::new(),
-                (cell, cell),
-            )
+            let ends = [(11, (0.0, 0.0)), (12, (far.x, far.y)), (13, end)];
+            Piece {
+                ball: Ball::holding(xy((0.0, 0.0)), xy((self.reach, self.reach))),
+                ..plane_piece(edges, &ends, Vec::new(), (cell, cell))
+            }
         };
         [
             sector([1, 2], 0.0, arc(first, bend, self.over), true),
@@ -80,11 +79,13 @@ fn apart(gap: f64) -> Pair {
 }
 
 /// **They are parted however small the angle between them is**: from half a
-/// radian, which the first leans clear, to a thousandth. Red (from a twentieth
-/// down) if the corner is not read leaning less.
+/// radian, which the first leans clear, to one that opens past the ends' error
+/// over the cell by a factor under two. Red (from a twentieth down) if the
+/// corner is not read leaning less.
 #[test]
 fn two_corners_a_small_angle_apart_are_parted() {
-    for gap in [0.5, 0.05, 0.01, 1e-3] {
+    let least = (100.0 * band().zero()).sqrt();
+    for gap in [0.5, 0.05, 0.01, least] {
         assert!(apart(gap).parted(), "{gap} apart");
     }
 }
@@ -97,7 +98,9 @@ fn two_corners_a_small_angle_apart_are_parted() {
 /// for the face without its arc being read inside it.
 ///
 /// Off the vertex by less than the band, each is conceded, as it is by the
-/// first lean at a wide angle.
+/// first lean at a wide angle; so an angle that opens over the cell by less
+/// than the two ends may be off is not read either, the arcs through the
+/// vertex or short of it. Red if it is.
 #[test]
 fn two_corners_that_meet_are_not_parted_leaning_less() {
     let reach = 0.01 / 40.0;
@@ -139,7 +142,19 @@ fn two_corners_that_meet_are_not_parted_leaning_less() {
         over: 1.1 * band().zero(),
         ..apart(0.01)
     };
-    for (what, pair) in posed.into_iter().chain([("off the vertex", off)]) {
+    let decided_by_ends = apart((40.0 * band().zero()).sqrt());
+    let ends = [
+        ("off the vertex", off),
+        ("opening by less than the ends' error", decided_by_ends),
+        (
+            "the same, crossed by the ends' error",
+            Pair {
+                over: 0.6 * band().zero(),
+                ..decided_by_ends
+            },
+        ),
+    ];
+    for (what, pair) in posed.into_iter().chain(ends) {
         assert!(!pair.parted(), "{what}: {pair:?}");
     }
 }
