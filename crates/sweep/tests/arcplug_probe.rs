@@ -143,7 +143,9 @@ fn op(o: BooleanOp, a: &B, b: &B, tag: &str, out: &mut String, orders: usize, r:
             }
             let (cells, counts) = s.rsplit_once(" [").unwrap();
             let vol = topo::mass_properties_structural(&bb.body, tol()).map_or(f64::NAN, |m| m.volume);
-            format!("BODY {:08x}/{:08x} n{} f{} r{} V{vol:.6} U{}S{}D{}", hash(cells) >> 32, hash(counts) >> 32, bb.body.faces().map(|f| f.1.surface).collect::<std::collections::BTreeSet<_>>().len(), bb.body.faces().count(), bb.body.faces().map(|f| f.1.rings.len()).sum::<usize>(), bb.naming.uncut.len(), bb.naming.substituted.len(), bb.naming.discards.len())
+            let held = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol());
+            let held = if held.is_ok() { "SOUND" } else { "UNSOUND" };
+            format!("BODY {held} {:08x}/{:08x} n{} f{} r{} V{vol:.6} U{}S{}D{}", hash(cells) >> 32, hash(counts) >> 32, bb.body.faces().map(|f| f.1.surface).collect::<std::collections::BTreeSet<_>>().len(), bb.body.faces().count(), bb.body.faces().map(|f| f.1.rings.len()).sum::<usize>(), bb.naming.uncut.len(), bb.naming.substituted.len(), bb.naming.discards.len())
         }
     };
     // `REVIEW_ARM=<tag end>:<turn>`: that one step joins its segments from another start.
@@ -168,7 +170,8 @@ fn op(o: BooleanOp, a: &B, b: &B, tag: &str, out: &mut String, orders: usize, r:
     let got = run();
     arm(None);
     let base = show(&got);
-    writeln!(out, "{tag} {o:?} {base}").unwrap();
+    let (va, vb) = (vol(a), vol(b));
+    writeln!(out, "{tag} {o:?} A{va:.6} B{vb:.6} {base}").unwrap();
     if orders > 0
         && let Ok(Ok(Some(sites))) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             fx::boolean_segment_sites(o, a, b, tol()).map(|s| s.map(|(_, s)| s.len()))
@@ -512,22 +515,17 @@ fn arcplug_probe() {
             .unwrap()
     };
     let mut all = String::new();
-    for (s, orders) in [(48, 6), (6014, 24), (6019, 24)] {
-        let d = run(s, orders);
-        writeln!(all, "DOC {s}: {} operations", d.lines().filter(|l| !l.starts_with("ORDER")).count()).unwrap();
-        for l in d.lines().filter(|l| l.contains("ERR") || l.contains("PANIC") || l.contains("VOLBAD")) {
-            writeln!(all, "L {l}").unwrap();
+    let short = |l: &str| l.chars().take(330).collect::<String>();
+    for (s, orders) in [(48, 24), (6014, 24), (6019, 24)] {
+        writeln!(all, "DOC {s}").unwrap();
+        for l in run(s, orders).lines() {
+            writeln!(all, "L {}", short(l)).unwrap();
         }
     }
-    let mut kinds: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     for s in 0..300 {
-        for l in run(s, 0).lines().filter(|l| l.contains("ERR") || l.contains("PANIC") || l.contains("VOLBAD")) {
-            let k = l.split_once("ERR ").map_or(l, |x| x.1);
-            kinds.entry(k.chars().take(90).collect()).or_default().push(s);
+        for l in run(s, 0).lines() {
+            writeln!(all, "D {}", short(l)).unwrap();
         }
-    }
-    for (k, v) in kinds {
-        writeln!(all, "KIND {} {k} {v:?}", v.len()).unwrap();
     }
     panic!("{all}");
 }
