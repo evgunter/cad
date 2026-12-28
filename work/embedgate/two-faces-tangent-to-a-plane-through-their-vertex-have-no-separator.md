@@ -24,3 +24,7 @@ Three pairs at a cylinder's node (`crates/sweep/tests/rim_star_nodes.rs`) were f
 `rim_cylinder_read` in `crates/topo/src/injective.rs`: the cylinder a plane face's circular rim sweeps about its axis is a separator. The face is read off its rim by value, the other face at order two, held to tier 3's ties. In the two tests the touch is two vertices a contact record joins, so it stands on the ties tier 3′ keeps across a record (`tied_vertex::ties_across`).
 
 The poses with one-segment rims build. **Both tests stay red**, for their poses with two-arc rims. Those refuse at another pair, which this row does not own: the plate's top against half of the hole's wall. That is `a-disc-whose-rim-runs-through-a-vertex-is-asked-for-both-ends-in-a-cell-that-holds-one`.
+
+## Read 2026-12-28
+
+The unions of a boss over a hole "tangent inside", asked on 384 poses at 1e-9: at `7f8c3d78cae`, 96 were refused, all with two-arc rims. With PR 10468 merged into that commit, all 384 are embedded. PR 10468 is on the gate since `9346748cdd1`. Not run here: the same poses at the other two ε, and the drums.
