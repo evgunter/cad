@@ -611,6 +611,10 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 16,
+            cause: geom_brep::ssi::OneArcRefusal::JoinsArms,
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 16,
             cause: geom_brep::ssi::OneArcRefusal::AlongSide { chart: 0 },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
@@ -2532,6 +2536,20 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 r#loop: crate::LoopKey::default(),
                 parts: [crate::Cell::Vertex(vertex), crate::Cell::Edge(edge)],
                 why: crate::SelfMeetingUnread::Tied(cause),
+            },
+        ));
+    }
+    for (name, cause) in [
+        ("Cross", crate::IntoCornerRefused::Cross(face)),
+        ("InBand", crate::IntoCornerRefused::InBand(diag())),
+    ] {
+        s.push((
+            format!("EdgeIntoCornerUnparted/{name}"),
+            ValidationError::EdgeIntoCornerUnparted {
+                vertex,
+                edge,
+                face,
+                cause,
             },
         ));
     }
