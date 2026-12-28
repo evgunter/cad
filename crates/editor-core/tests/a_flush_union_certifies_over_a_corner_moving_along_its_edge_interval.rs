@@ -21,9 +21,9 @@
 //! Turned off the axes by an angle that the document holds, the two blocks
 //! certify the same way, and by a typed sine and cosine. *Not yet*: at some angles the leaning wall reads as
 //! parallel to another at the nominal alone
-//! (`work/boxfinish/faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open.md`),
+//! (`work/leafrecord/faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open.md`),
 //! and with rounded coordinates a corner stands a rounding off its line
-//! (`work/boxfinish/a-corner-typed-in-rounded-coordinates-reads-off-its-line-by-the-square-of-the-box.md`).
+//! (`work/boxwidth/a-corner-typed-in-rounded-coordinates-reads-off-its-line-by-the-square-of-the-box.md`).
 //!
 //! The blocks are off centre: centred, the middles of their long edges meet
 //! at the nominal alone, and the record parts on whether they are one point.

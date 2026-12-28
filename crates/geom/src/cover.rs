@@ -108,7 +108,7 @@ impl<T: Real> ParamWindow<T> {
 /// `c·e + √(p² + q²)`, never below the centre's. *Not yet* over a box on
 /// an ellipse held on its arc, whose support is its anchor's height plus
 /// the crest's offset from it, two readings of one tilt
-/// (`work/boxfinish/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
+/// (`work/boxwidth/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
 ///
 /// The window `[0, τ]` states the same region by
 /// its ends, and whether it reaches all the way round is then a

@@ -1101,7 +1101,7 @@ fn a_closed_splines_join_is_on_over_a_wide_box() {
 
 /// **A search left open costs a loop's join its own foot**, today's answer and
 /// not the wanted one
-/// (`work/boxfinish/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
+/// (`work/leafrecord/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
 /// The loop is mirrored about its join, and stands still, with the point there
 /// at no width: a member is on at its own foot whatever the seed. The box is
 /// on by the walk where the seed is the farthest point, whose search does not
