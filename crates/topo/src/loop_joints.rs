@@ -372,8 +372,10 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
             ..
         } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
         D::TangentIntersection { .. } => true,
+        // A structural selector states no class. A band's row has its own
+        // from the band's description, where the fold reads it.
         D::Intersection {
-            selector: geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)),
+            selector: geom_brep::CurveSelector::Structural(_),
             ..
         }
         | D::OnPair { .. }

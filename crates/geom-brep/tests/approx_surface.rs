@@ -122,6 +122,7 @@ fn the_stored_certificate_is_a_certificate_of_the_stored_pair() {
     let s = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
     let a = approx_of(&s);
     let re = recertify_approx_at(a, 1e-6, band()).expect("the surface re-certifies at rest");
+    let re = re.offset().expect("an offset's certificate");
     assert_eq!(re.hull_sup, a.certificate().hull_sup);
     assert_eq!(re.on_locus_max, a.certificate().on_locus_max);
     assert_eq!(re.cells, a.certificate().cells);
