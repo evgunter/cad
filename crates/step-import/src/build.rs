@@ -1601,6 +1601,16 @@ impl<'a> SharedBeside<'a> {
                 ),
                 TANGENT_LANE,
             )
+        } else if (self.on.iter()).any(|c| c.curve.kind() == CurveKind::EllipticRuling) {
+            // The edge may lie on a second touch, which the reading of the one
+            // line says nothing of.
+            (
+                format!(
+                    "a tangency of {names}, which may touch along more than the one line that is \
+                     read"
+                ),
+                TANGENT_LANE,
+            )
         } else if own || nearest.is_some() {
             (
                 format!("a tangency of {names} along no curve that the edge lies on"),
