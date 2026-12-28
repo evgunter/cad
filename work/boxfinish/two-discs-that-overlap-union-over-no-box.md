@@ -39,3 +39,26 @@ zero: PR 11623 loosened the walk's reading and broke
 `no_certified_root_of_a_shallow_crossing_is_placed_past_the_band`.
 
 **Done when** the union and the intersection build over ±1e-3 with nothing open, or a row says what is left.
+
+## Cured for a rim drawn whole, or split from angle 0 (2026-12-28)
+
+A circle square to a wall takes its root in closed form (`circle_roots::closed_roots`, by `geom::crest_roots`), where the
+closed root is shown within ε of the true one. Two causes had to go: the searched root, and in `sphere_roots`' own copy
+of the closed form a magnitude that kept the chord's reading from being seen as zero.
+
+The poses above, at `Sym<Interval>`, ε 1e-9, union, subtraction and intersection, level and lifted. The first two columns
+have the closed form with that magnitude in it:
+
+| rims, `s` | without PR 11896 | with it | the magnitude gone |
+|---|---|---|---|
+| split at 0.3 and 0.7, ±1e-6 | `HullSup` [0, 5.1e-7] or [0, 6.3e-7] | the same, 6 of 6 | `HullSup`, 6 of 6 |
+| split at 0.3 and 0.7, ±1e-3 | level: `CarrierRead::Gap` [0, 2.0e-5]; lifted: `OnSurface2` ±8.4e-7 | [0, 2.5e-5]; ±9.9e-7 | not run |
+| whole, ±1e-6 | not run | `HullSup`, 6 of 6 | nothing open, 6 of 6 |
+| split from 0, ±1e-6 | not run | not run | nothing open, 6 of 6 |
+
+**What is left.**
+
+- **A rim split at an angle that is no fraction of a turn**, as this row's own document has it:
+  `work/boxwidth/a-rim-split-at-a-bare-angle-is-not-seen-to-end-on-a-wall-that-moves.md`.
+- **±1e-3 in one piece** stops on `CarrierRead::Gap`, [0, 2.3e-5], for a whole rim. The gap goes with the square of the
+  box, so a drive splits it.
