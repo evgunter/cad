@@ -3028,3 +3028,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 18:39Z **Cones, the ellipse's closed form (freezes next, main):** on a scratch merge with 10686 and 12045 all eight flared cuts and all 14 ellipse bodies embed at three ε (12 of the 14 by the ellipse alone); splits over the cone rows 43,199 → 28,804. The conic's bound "C" is dropped for them. Unions of two equal cones (10°, 30°) stay refused beside the apex, P2.
 
 2026-12-28 18:43Z **Threads, first measurement:** what runs before the walk (each unshared edge's distance to the other face, `part_distance::ask`) grows with the turns and shows in no split count: about 3 s a turn for a flat end against a wall. The section reading cures the refusal, not this time; a row of its own, P1, same lane, next. Strays are read off the stored net and not off the slot's certificate.
+
+2026-12-28 18:46Z **The shallow dome at 1e-6 (main red):** a known loss since PR 9445; PR 9588 moved only the refusal's text. PR 12057 traces it and re-states the pin by faces, arm and kind, without the window's end. Whether ordinary shells refuse at 1e-6 decides if the row is P1.
