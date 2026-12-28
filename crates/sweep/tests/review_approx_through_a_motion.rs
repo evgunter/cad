@@ -59,10 +59,7 @@ fn an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap() {
         body: &brick,
         faces: brick.faces().map(|(k, _)| k).collect(),
     }
-    .windows(
-        Which::Second,
-        geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-    )
+    .windows(Which::Second)
     .unwrap();
     for (c, holds) in [(0.02, true), (0.05, false)] {
         let sweep = Sweep {
@@ -78,11 +75,7 @@ fn an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap() {
                 body,
                 faces: vec![face],
             }
-            .windows_at(
-                Which::First,
-                at,
-                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-            )
+            .windows_at(Which::First, at)
             .unwrap();
             sweep.run(&wa, &wb, false, |_| {
                 if holds {

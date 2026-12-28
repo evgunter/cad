@@ -69,6 +69,8 @@ mod a_ball_beside_a_lemon_unites;
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
+#[path = "a_bands_edges_read_as_its_description_says.rs"]
+mod a_bands_edges_read_as_its_description_says;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_barrel_standing_on_a_slanted_plane.rs"]
@@ -181,6 +183,8 @@ mod a_face_reads_its_chart_image;
 mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_sections_cap_is_embedded.rs"]
+mod a_fitted_sections_cap_is_embedded;
 #[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
 mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
@@ -431,6 +435,8 @@ mod a_split_operand_does_not_finish;
 mod a_split_reads_which_piece_of_a_ring_holds_the_outer_loop;
 #[path = "a_split_through_a_wrap_edges_vertex.rs"]
 mod a_split_through_a_wrap_edges_vertex;
+#[path = "a_square_cornered_loft_is_read_at_its_corners.rs"]
+mod a_square_cornered_loft_is_read_at_its_corners;
 #[path = "a_swaying_loft_corner_meters.rs"]
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
@@ -529,6 +535,8 @@ mod an_arc_rim_picks_the_row_it_lies_on;
 mod an_arc_tangent_at_a_boolean_vertex;
 #[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
 mod an_arcs_sweep_structure_is_certified_for_every_member;
+#[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
+mod an_edge_into_a_corner_is_kept_as_a_fact;
 #[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
 mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 #[path = "an_edge_on_a_ruling_lying_in_its_own_face.rs"]

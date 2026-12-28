@@ -129,8 +129,7 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
     };
     for (pose, body) in [("as built", &body), ("turned", &turned)] {
         let geometric = body.geometric();
-        let window =
-            |f, which| Side::windows_of(&geometric, vec![f], which, sweep.band).expect("a window");
+        let window = |f, which| Side::windows_of(&geometric, vec![f], which).expect("a window");
         for &(wall, plane) in &pairs {
             let r = sweep.run(
                 &window(wall, Which::First),
