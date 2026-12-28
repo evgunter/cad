@@ -2,7 +2,7 @@
 id: cpair
 kind: program
 title: CPAIR — the curve-pair reader's residue: the poses it still refuses, the meters that lever by a span, and the spline edges it cannot bound
-status: active
+status: ready
 opened: 2026-10-18
 group: kernel/geom/curves
 prefix: cpair/

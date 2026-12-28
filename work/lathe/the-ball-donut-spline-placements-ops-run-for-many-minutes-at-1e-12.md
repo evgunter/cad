@@ -42,7 +42,7 @@ nobody has checked.
 
 - `the_spline_edge_placement_under_every_op` reads all six at 1e-9 and
   1e-6, and none at 1e-12.
-- `the_spline_edge_placement_under_every_op_at_1e_12` is the same six at
+- `the_spline_edge_placement_under_every_op_at_the_least_eps` is the same six at
   1e-12, `#[ignore]`d with a reason citing this item, so a run lists it
   as ignored. It asserts ε 1e-12 and is run with
   `CAD_TOLERANCE_EPS=1e-12 … --run-ignored only`.

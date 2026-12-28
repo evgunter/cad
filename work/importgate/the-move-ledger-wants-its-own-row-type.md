@@ -28,3 +28,8 @@ A ledger row of its own: the file entity, its kind (face, placement,
 transform, curve, surface record), what moved and the bound in metres,
 with the census pair only on the kinds that re-mint a boundary graph;
 `pncad-py`'s `StructureNormalization` binding and stubs follow.
+
+**Beside it** (EXCH, 2026-12-24):
+`a-shape-aspects-own-representation-refuses-the-solids` recommends that the
+import also report what it passes over. That is a list of its own and no
+ledger row, but it changes the same public result and the same binding.

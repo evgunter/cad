@@ -964,7 +964,7 @@ fn the_in_band_wedge_is_in_band_at_the_glue_door() {
     assert!(
         matches!(
             read(D, design_band()),
-            Ok(Ok(geom_brep::CarrierRelation::Distinct))
+            Ok(Ok(Some(geom_brep::CarrierRelation::Distinct)))
         ),
         "apart at D: {:?}",
         read(D, design_band())
@@ -974,7 +974,7 @@ fn the_in_band_wedge_is_in_band_at_the_glue_door() {
     assert!(
         matches!(
             read(2e-9, tighter),
-            Ok(Ok(geom_brep::CarrierRelation::Distinct))
+            Ok(Ok(Some(geom_brep::CarrierRelation::Distinct)))
         ),
         "apart below the glue door's offer {below:e}: {:?}",
         read(2e-9, tighter)
@@ -2193,6 +2193,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::SlitLineCrossed
         | BooleanErrorKind::SlitFaceGlued
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
+        | BooleanErrorKind::RecordedEdgeUngluedFace
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
         | BooleanErrorKind::LineWedges

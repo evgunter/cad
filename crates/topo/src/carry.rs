@@ -297,7 +297,7 @@ fn facts_of<'a, T: Real>(s: &Side<'a, T>) -> FaceFacts<'a, T> {
 /// field left out here, or walks to another face, makes a carried answer
 /// stale with nothing red
 /// (`work/embedgate/the-embedding-question-reads-a-body-where-it-should-read-one-face.md`).
-fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
+fn same_face<T: geom_core::CertifiedBounds>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
     // Each side's face is one its body listed and [`boundary_of`] resolved.
     let (Ok(sx), Ok(sy)) = (
@@ -387,7 +387,7 @@ pub(crate) struct Carry<'a, T: Real> {
     operands: Vec<Read<'a, T>>,
 }
 
-impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
+impl<'a, T: geom_core::CertifiedBounds> Carry<'a, T> {
     /// `body`'s carry from `operands`.
     pub(crate) fn new(
         body: &'a Body<T>,

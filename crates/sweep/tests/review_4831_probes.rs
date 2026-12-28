@@ -662,7 +662,7 @@ fn seams_unrecorded_at(h: f64) -> bool {
     let eps = tol().eps();
     let at: &[f64] = if eps == 1e-6 {
         &[1e-3, 1e-4, 3e-5]
-    } else if eps == 1e-12 {
+    } else if eps == test_utils::least_eps() {
         &[1e-6]
     } else {
         &[3e-5, 1e-5, 3e-6, 1e-6]

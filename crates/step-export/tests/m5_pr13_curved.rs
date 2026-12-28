@@ -24,7 +24,7 @@
 //! 1. **The exactness table** (`EXACTNESS` / `NO-B-SPLINE` /
 //!    `NO-POLY-LOOP` / `APEX` / `FRAME`) — every `Surface`/`Curve3`
 //!    variant that a body at rest carries emits its native entity, with
-//!    the kernel's stored fields reproduced bit-exactly, and a body
+//!    the kernel's stored fields reproduced exactly, and a body
 //!    emits `B_SPLINE_*` records exactly when its KERNEL geometry is
 //!    NURBS (since M6-3 `loft_prism` genuinely is; every analytic kind
 //!    still refuses the rational-quadratic road, never approximated).
@@ -164,7 +164,8 @@ fn top_args(args: &str) -> Vec<String> {
 
 /// Parses a Part 21 real back to f64 — the round-trip the float
 /// printer promises (`real.rs`): the token parses to the IDENTICAL
-/// bits, so every comparison below can be `==` and not a tolerance.
+/// bits, or to `0.0` for a `-0.0`, so every comparison below can be `==`
+/// and not a tolerance.
 fn real(token: &str) -> f64 {
     token.parse().expect("Part 21 real")
 }

@@ -11,7 +11,7 @@ cost: E
 
 Found by the review of PR 8886 (`an-ellipse-arcs-span-is-levered-by-its-global-speed-floor`),
 which moved the harmonic and focal-section lanes' check 2 onto
-`pcurve_cache::span_rate` (`geom::carrier_speed::speed_between` over the
+`pcurve_cache::span_rate` (`geom::carrier_speed::speed_inf_between` over the
 span).
 
 ## What

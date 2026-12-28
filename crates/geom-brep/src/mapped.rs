@@ -36,8 +36,8 @@
 //! ([`SketchLine`]), so a line edge's description and its carrier read
 //! one line; and an arc's endpoints stored verbatim, its carrier and
 //! signed sweep the one arc value the `profile` crate's segments also
-//! hold ([`geom_core::Arc2`]), so the sweep hands a validated arc
-//! across whole. The
+//! hold ([`geom_core::Arc2`], [`geom_core::Ellipse2`] for an ellipse
+//! arc), so the sweep hands a validated arc across whole. The
 //! **line/arc split is structural** ([`SketchSegment`]), mirroring the
 //! upstream trilean classification: by the time a description exists,
 //! straightness was already *decided* (profile validation), so
@@ -53,8 +53,11 @@
 //! is a construction invariant — and certification is exactly what
 //! makes it checked rather than trusted.
 
+use geom::{Curve3, EllipseInvalid};
 use geom_core::spline::SpanLocate;
-use geom_core::{Affine3, Arc2, Point2, Point3, Real, UnitVec2, Vec3};
+use geom_core::{
+    Affine3, Arc2, ArcSweep, Decide, Ellipse2, Point2, Point3, Real, Size, UnitVec2, Vec3,
+};
 
 /// **A sketch line, held once**: its start and the stride from it, a
 /// unit director and a signed length, so its point at `s ∈ [0, 1]` is
@@ -186,8 +189,9 @@ impl core::fmt::Display for ChordRefusal {
 impl std::error::Error for ChordRefusal {}
 
 /// A 2-D sketch-plane segment in the canonical form (module docs): a
-/// line held once ([`SketchLine`]), or an arc's verbatim endpoints,
-/// carrier and signed sweep. The line/arc split is structural — decided
+/// line held once ([`SketchLine`]), or a circular or elliptic arc's
+/// verbatim endpoints, carrier and signed sweep. The split between the
+/// kinds is structural — decided
 /// upstream, never re-decided here.
 ///
 /// This is the profile's segment as authored, and only that: a split
@@ -230,6 +234,20 @@ pub enum SketchSegment<T: Real> {
         /// The carrier and the signed sweep from `a` to `b`.
         arc: Arc2<T>,
     },
+    /// The ellipse arc from `a` to `b` on `ellipse`'s carrier, through
+    /// its signed sweep in the eccentric anomaly (positive
+    /// counterclockwise), with 0 < |ΔE| ≤ 2π. Its fields are redundant
+    /// as an arc's are and read as an arc's are: [`SketchSegment::eval`]
+    /// takes `a`, the carrier and the sweep. Its carrier in space is
+    /// [`placed_ellipse`]'s.
+    Ellipse {
+        /// Start point (s = 0), stored verbatim.
+        a: Point2<T>,
+        /// End point (s = 1), stored verbatim.
+        b: Point2<T>,
+        /// The carrier and the signed sweep from `a` to `b`.
+        ellipse: Ellipse2<T>,
+    },
 }
 
 impl<T: Real> SketchSegment<T> {
@@ -238,7 +256,9 @@ impl<T: Real> SketchSegment<T> {
     /// Line: [`SketchLine::eval`], the start itself at `s = 0` and the
     /// stride's far end at `s = 1`. Arc: `a` rotated about the centre
     /// by `s·sweep`, [`Arc2::point_from`] — exact at `s = 0`, within the
-    /// rotation's rounding of `b` at `s = 1`. Those are the AUTHORED
+    /// rotation's rounding of `b` at `s = 1`. Ellipse arc: `a` carried
+    /// along the ellipse by `s·sweep` of the anomaly,
+    /// [`Ellipse2::point_from`]. Those are the AUTHORED
     /// ends: a split edge evaluates this at its range's `u`
     /// ([`MappedCurve::eval`]), so its own ends carry that parameter's
     /// rounding (`work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
@@ -250,8 +270,68 @@ impl<T: Real> SketchSegment<T> {
         match *self {
             SketchSegment::Line(line) => line.eval(s),
             SketchSegment::Arc { a, arc, .. } => arc.point_from(a, s),
+            SketchSegment::Ellipse { a, ellipse, .. } => ellipse.point_from(a, s),
         }
     }
+}
+
+/// **A sketch ellipse arc's carrier in space, and its span**: the
+/// ellipse a [`SketchSegment::Ellipse`] from `a` describes under
+/// `place`, as a [`Curve3::Ellipse`] running the arc's way from
+/// parameter 0 at `a` to the span `|ΔE|`, minted by the ellipse's
+/// deciding door ([`Curve3::ellipse_anchored_at`]).
+///
+/// `turn` is the sense of the sweep and `start` the phase of `a`
+/// ([`Ellipse2::phase_at`]), as profile validation records them. The
+/// phase is the parameter's zero, so no anomaly is recovered by an
+/// `atan2` and the parameter is the description's `s·|ΔE|` at every `s`
+/// (module docs). A clockwise arc runs about the opposite axis, where the
+/// same point's phase has the opposite sine.
+///
+/// The axis is the placed principal frame's cross product and not the
+/// placed sketch normal, so a placement that reflects
+/// ([`MappedSource`]) carries the arc's own way round.
+///
+/// # Errors
+///
+/// [`EllipseInvalid`], where the placed frame decides no basis (a
+/// placement that is no isometry, or a poisoned one).
+///
+/// # Panics
+///
+/// Where a semi-axis is no [`Size`]: validation decided each positive,
+/// so that is a kernel defect.
+pub fn placed_ellipse<T: Decide>(
+    a: Point2<T>,
+    ellipse: Ellipse2<T>,
+    turn: ArcSweep,
+    start: UnitVec2<T>,
+    place: Affine3<T>,
+) -> Result<(Curve3<T>, T), EllipseInvalid> {
+    let placed = |v: UnitVec2<T>| {
+        let v = v.get();
+        place.transform_vec(Vec3::new(v.x, v.y, T::zero()))
+    };
+    let principal = placed(ellipse.principal);
+    let ccw = principal.cross(placed(ellipse.principal.quarter_turn()));
+    let phase = start.get();
+    let (axis, sin) = match turn {
+        ArcSweep::Ccw => (ccw, phase.y),
+        ArcSweep::Cw => (-ccw, -phase.y),
+    };
+    let size = |semi: T| match Size::new(semi) {
+        Ok(size) => size,
+        #[allow(clippy::panic)]
+        Err(refusal) => panic!("a validated ellipse arc's semi-axis is no length: {refusal}"),
+    };
+    let carrier = Curve3::ellipse_anchored_at(
+        place_point(place, a),
+        axis,
+        principal,
+        (size(ellipse.semi_u), size(ellipse.semi_v)),
+        (phase.x, sin),
+    )?;
+    Ok((carrier, ellipse.angle_swept(turn)))
 }
 
 /// The sketch pushforward (module docs): one authoritative sketch
@@ -560,6 +640,63 @@ mod tests {
             let third = Sym::<f64>::integer(1_u32) / Sym::<f64>::integer(3_u32);
             assert_eq!(range.station(1, 3).node(), range.at(third).node());
         });
+    }
+
+    /// **An ellipse arc's description and its carrier are one curve in
+    /// one parameter**: `carrier(s·span)` is the placed description's
+    /// point at every `s`, for both senses, a full turn, either semi-axis
+    /// the longer, and a placement that reflects.
+    #[test]
+    fn an_ellipse_arcs_carrier_runs_its_description() {
+        use geom_core::{ArcSweep, Mat3, UnitVec2};
+        let turned = Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.9),
+            Vec3::new(1.0, 2.0, -0.5),
+            1.1,
+        );
+        let mirror = Affine3 {
+            linear: Mat3::from_cols(
+                Vec3::new(-1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+            ),
+            translation: Vec3::new(0.0, 0.0, 0.0),
+        };
+        for place in [turned, mirror * turned] {
+            for (semi_u, semi_v) in [(3.0, 0.4), (0.4, 3.0)] {
+                for sweep in [1.2, -2.9, 2.0 * PI, -2.0 * PI] {
+                    let ellipse = geom_core::Ellipse2 {
+                        centre: Point2::new(0.5, -2.0),
+                        principal: UnitVec2::of_angle(0.3),
+                        semi_u,
+                        semi_v,
+                        sweep,
+                    };
+                    let start = UnitVec2::of_angle(0.8);
+                    let a = ellipse.on_phase(start);
+                    let segment = SketchSegment::Ellipse {
+                        a,
+                        b: ellipse.landing(a),
+                        ellipse,
+                    };
+                    let source = MappedSource::PlacedSegment { segment, place };
+                    let turn = if sweep > 0.0 {
+                        ArcSweep::Ccw
+                    } else {
+                        ArcSweep::Cw
+                    };
+                    let (carrier, span) =
+                        placed_ellipse(a, ellipse, turn, start, place).expect("a rigid placement");
+                    assert!(matches!(carrier, Curve3::Ellipse(_)));
+                    assert_eq!(span.to_bits(), sweep.abs().to_bits());
+                    for i in 0..=8 {
+                        let s = f64::from(i) / 8.0;
+                        let gap = (carrier.eval(s * span) - source.eval(s)).norm();
+                        assert!(gap < 1e-14, "{semi_u} {sweep} at {s}: {gap:e}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

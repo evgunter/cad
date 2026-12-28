@@ -140,7 +140,7 @@ fn a_split_edges_description_carries_the_parents_image() {
     // (`work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`).
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a split edge's description carries the parent's image",
         &["the fixtures hold an edge described by an iso image: 0"],
         a_split_edges_description_carries_the_parents_image_row,

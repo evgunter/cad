@@ -22,7 +22,7 @@
 //! below), plus the curve's own curvature
 //! ([`geom::carrier_speed::curvature_hi`]). `ℓ` is metered at the curve's
 //! speed bound over the piece alone
-//! ([`geom::carrier_speed::speed_between`]) on every kind, never the whole
+//! ([`geom::carrier_speed::speed_sup_between`]) on every kind, never the whole
 //! carrier's, so a piece on a slow stretch is not charged for a fast one. The
 //! second bound needs the curve `C¹` across the piece, and a curvature
 //! bound is finite only where it is: a spline with a crease, or whose
@@ -144,13 +144,15 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     // foot by its own distance, at most `escalate`. `|dist|` and
     // `escalate` keep the bound exact there; no row resolves either from
     // `ℓ`, which is the piece's own reach: its speed bound over the piece
-    // alone (`geom::carrier_speed::speed_between`), not the carrier's.
+    // alone (`geom::carrier_speed::speed_sup_between`), not the carrier's.
     let ball = |(a, b): (T, T)| {
         let (dist, foot, _) = distance(surface, carrier.eval((a + b) * half))?;
         Some((
             foot,
-            geom_core::bisect::reach(geom::carrier_speed::speed_between(carrier, a, b).1, (a, b))
-                + dist.abs()
+            geom_core::bisect::reach(
+                geom::carrier_speed::speed_sup_between(carrier, a, b),
+                (a, b),
+            ) + dist.abs()
                 + escalate,
         ))
     };
@@ -304,7 +306,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         let walk = geom_core::bisect::bisect(roots, |(a, b)| {
             let mid = (a + b) * half;
             // The piece's own reach, at its speed over the piece alone.
-            let speed = geom::carrier_speed::speed_between(carrier, a, b).1;
+            let speed = geom::carrier_speed::speed_sup_between(carrier, a, b);
             let ell = geom_core::bisect::reach(speed, (a, b));
             let Some((dist, _, normal)) = distance(self.surface, carrier.eval(mid)) else {
                 return Step::Stop(Err(Unwalked(NO_NEAREST_POINT)));

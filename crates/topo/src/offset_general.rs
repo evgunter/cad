@@ -62,7 +62,7 @@
 //! [`Body`] tier 2 in and tier 2 out (`crates/topo/README.md`, "Shell
 //! and offset surgery").
 
-use geom_core::{Band, Decide, Tol};
+use geom_core::{Band, Decide, Tol, WorkAllowance};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -96,9 +96,10 @@ pub fn offset_surfaces_together<T: Decide + crate::props::AtRestPolicy>(
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = offset_surfaces_together_staged(body, moves, band, tol, true)?;
+    let joins = offset_surfaces_together_staged(body, moves, band, tol, allowance, true)?;
     Ok(OffsetOutcome::of(source, joins))
 }
 
@@ -111,6 +112,7 @@ pub(crate) fn offset_surfaces_together_staged<T: Decide + crate::props::AtRestPo
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
     join: bool,
 ) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
     let seen = crate::offset_together::well_formed(body, moves)?;
@@ -133,5 +135,5 @@ pub(crate) fn offset_surfaces_together_staged<T: Decide + crate::props::AtRestPo
     // The core's own group gates pass on a well-formed move set and are
     // the single-face verb's; they run again here, on charts known to
     // be whole and distinct, at the cost of one face lookup each.
-    crate::replace_face::offset_charts_staged(body, &moving, band, tol, join)
+    crate::replace_face::offset_charts_staged(body, &moving, band, tol, allowance, join)
 }

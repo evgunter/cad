@@ -64,7 +64,8 @@ What the build owes:
   for good, the type divides when a direction is made; the rule stands,
   and Ev is told.
 - It needs `a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop`
-  (PERF) with it, or a union costs 8% and not 4%.
+  (PERF, closed: the square is inlined) with it, or a union costs 8% and
+  not 4%.
 - `Frame::radial` and `slope_along` pass unit vectors as bare `Vec3`; they
   return and take a direction.
 - `UnitVec2::turned_by` and `reflected_across` form products and never

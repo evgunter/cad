@@ -696,6 +696,11 @@ pub enum SegmentShape {
         /// Which way the arc winds.
         turn: ArcSweep,
     },
+    /// An ellipse arc winding this way about its centre.
+    Ellipse {
+        /// Which way the arc winds.
+        turn: ArcSweep,
+    },
 }
 
 impl core::fmt::Display for SegmentShape {
@@ -710,6 +715,10 @@ impl core::fmt::Display for SegmentShape {
                 turn: ArcSweep::Ccw,
             } => f.write_str("an arc turning counterclockwise"),
             Self::Arc { turn: ArcSweep::Cw } => f.write_str("an arc turning clockwise"),
+            Self::Ellipse {
+                turn: ArcSweep::Ccw,
+            } => f.write_str("an ellipse arc turning counterclockwise"),
+            Self::Ellipse { turn: ArcSweep::Cw } => f.write_str("an ellipse arc turning clockwise"),
         }
     }
 }

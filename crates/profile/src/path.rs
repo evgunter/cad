@@ -8371,6 +8371,7 @@ mod fillet_stored_form {
         let sweep = match &arc.kind {
             SegKind::Arc(g) => g.arc.sweep,
             SegKind::Line => 0.0,
+            SegKind::Ellipse(_) => panic!("no verb draws an ellipse arc"),
         };
         Seg {
             kind: SegKind::Arc(seg::ArcGeom {
@@ -8522,6 +8523,7 @@ mod fillet_stored_form {
                 "arc",
             ),
             SegKind::Line => ("stored as a line".to_string(), "-".to_string(), "line"),
+            SegKind::Ellipse(_) => panic!("no verb draws an ellipse arc"),
         };
         (
             format!(

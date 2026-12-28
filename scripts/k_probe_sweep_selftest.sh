@@ -11,7 +11,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 tree=$(mktemp -d)
 trap 'rm -rf "$tree"' EXIT
-mkdir -p "$tree/scripts/gates" "$tree/bin" "$tree/demos/tour"
+mkdir -p "$tree/scripts/gates" "$tree/bin" "$tree/demos/tour" "$tree/.config"
+cp "$here/../.config/least-eps" "$tree/.config/"
 cp "$here/k_probe_sweep.sh" "$tree/scripts/"
 
 cat >"$tree/scripts/gates/probe-suite-census.sh" <<'E'
@@ -68,7 +69,7 @@ case_() {
 case_ "a red plain suite" 1 3 "1 probe suite(s) red" STUB_RED=modA
 case_ "two red plain suites" 1 3 "crateA::modA crateB::modB" STUB_RED="modA modB"
 case_ "a crashed plain run" 1 0 "without a test result" STUB_CRASH=modB
-case_ "a red census, every suite green" 3 3 "=== k-probe sweep @ eps=1e-12" CENSUS_RC=3
+case_ "a red census, every suite green" 3 3 "=== k-probe sweep @ eps=$(cat "$here/../.config/least-eps")" CENSUS_RC=3
 case_ "all green" 0 3 "wrote " STUB_RED=
 # A marker an earlier sweep left behind is gone after one that crashed.
 rm -rf "$tree/out" "$tree/log"

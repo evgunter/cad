@@ -71,13 +71,18 @@ fn minor_radii(body: &Body<f64>) -> Vec<f64> {
 
 /// Shell to tier 3, two shells, and the wall's closed form.
 fn shelled_to_closed_form(what: &str, body: &Body<f64>) -> topo::Shelled<f64> {
-    let out =
-        topo::shell(&finished("the operand", body.clone(), tol()), T, tol()).unwrap_or_else(|e| {
-            panic!(
-                "{what}: the full torus shells, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+    let out = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        T,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "{what}: the full torus shells, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
     assert_eq!(
         topo::validate_geometric(&out.body, tol()),
         Ok(()),
@@ -385,13 +390,18 @@ fn shells_with_one_surface_vertices(
         Ok(()),
         "{what}: operand"
     );
-    let out =
-        topo::shell(&finished("the operand", body.clone(), tol()), t, tol()).unwrap_or_else(|e| {
-            panic!(
-                "{what}: shells, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+    let out = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "{what}: shells, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
     assert_eq!(
         topo::validate_geometric(&out.body, tol()),
         Ok(()),
@@ -806,9 +816,14 @@ fn a_partial_two_arc_torus_hollows_to_its_measured_volume() {
         Revolution::Partial(FRAC_PI_2),
     );
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()));
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol()), t, tol())
-        .unwrap_or_else(|e| panic!("the two-arc torus hollows, got {e:?}"))
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("the two-arc torus hollows, got {e:?}"))
+    .body;
     assert_hollow_volume(
         "the partial two-arc torus",
         &hollow,
@@ -833,14 +848,19 @@ fn a_three_quarter_turn_cone_frustum_hollows() {
         Revolution::Partial(turn),
     );
     assert_eq!(topo::validate_geometric(&body, tol()), Ok(()));
-    let hollow = topo::shell(&finished("the operand", body.clone(), tol()), t, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "the three-quarter frustum hollows, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", body.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "the three-quarter frustum hollows, got {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body;
     assert_eq!(topo::validate_geometric(&hollow, tol()), Ok(()), "tier 3");
     // The cavity's caps are bounded by hyperbolic arcs, rational
     // quadratics, and each still has a window.

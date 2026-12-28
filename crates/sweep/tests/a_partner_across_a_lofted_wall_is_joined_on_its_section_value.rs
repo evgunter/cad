@@ -2,7 +2,7 @@
 //! value.** The loft prism's walls are splines; a ball or a brick across
 //! one meets it in an arc from the wall's rim to its rim, or from side to
 //! side, which the join reads as the carried component the section value
-//! lists, its chords cut from the reading's own certified carrier on
+//! lists, its chords spans of the reading's own certified carrier on
 //! both operands. Each run passes the join's lanes and the inside/outside
 //! test, which crosses the spline walls (`geom_brep::curve_face::line_patch`),
 //! and builds, or stops past both, at the result's own checks. A ball
@@ -101,41 +101,53 @@ fn ball_inside_the_prism(r: f64, (below, above): (f64, f64), inside: f64) -> f64
         .sum()
 }
 
-/// The volume half-width each run of the two ball rows reads at ε `1e-12`,
+/// The volume half-width each run of the two ball rows reads at the least ε,
 /// `1e-9` and `1e-6`, asked [`topo::test_support::pinned_resolution`].
 ///
 /// On the flat wall and the close arcs the prism's first order reads the
 /// wider enclosure and the ball's the narrower; on the flared wall the two
 /// swap. The wider one refines until the resolution is met and no further,
 /// so its half-width follows the resolution, not the knots of the wall's
-/// trim image. At `1e-12` the wider ones of the flat wall and the close
-/// arcs stop at the kernel's work first ([`WALLED`]), at about twice and
-/// seven times the half-width the resolution asks; four times that work
+/// trim image. At the least ε the wider ones of the flat wall and the close
+/// arcs stop at the kernel's work first ([`WALLED`]), at about 1.5 and
+/// five times the half-width the resolution asks; four times that work
 /// meets it on both.
-const BALL_PADS: [(&str, [f64; 3]); 9] = [
+/// The ball less the prism at the flared wall stops there too.
+const BALL_PADS: [(&str, [f64; 3]); 13] = [
     ("the flat wall: prism ∪ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
-    ("the flat wall: ball ∪ prism", [7.10e-14, 1.22e-11, 2.43e-8]),
+    ("the flat wall: ball ∪ prism", [6.97e-14, 1.22e-11, 2.43e-8]),
     ("the flat wall: prism ∖ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
     (
         "the flared wall: prism ∪ ball",
-        [1.49e-13, 9.61e-11, 2.86e-7],
+        [2.24e-13, 9.61e-11, 2.86e-7],
     ),
-    ("the flared wall: ball ∪ prism", [1.19e-8, 1.12e-5, 1.76e-4]),
+    ("the flared wall: ball ∪ prism", [1.20e-8, 1.12e-5, 1.76e-4]),
     (
         "the flared wall: prism ∖ ball",
-        [1.49e-13, 9.61e-11, 2.86e-7],
+        [2.24e-13, 9.61e-11, 2.86e-7],
     ),
-    ("the close arcs: prism ∪ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
-    ("the close arcs: prism ∖ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
+    ("the flat wall: prism ∩ ball", [5.99e-14, 1.22e-11, 2.43e-8]),
+    ("the flat wall: ball ∖ prism", [6.03e-14, 1.22e-11, 2.43e-8]),
+    (
+        "the flared wall: prism ∩ ball",
+        [7.49e-14, 4.22e-11, 1.73e-7],
+    ),
+    (
+        "the flared wall: ball ∖ prism",
+        [9.04e-10, 2.05e-7, 1.76e-4],
+    ),
+    ("the close arcs: prism ∪ ball", [4.49e-8, 2.78e-6, 2.26e-3]),
+    ("the close arcs: prism ∖ ball", [4.49e-8, 2.78e-6, 2.26e-3]),
     (
         "the close arcs: ball ∪ prism",
-        [5.19e-14, 2.51e-12, 6.36e-8],
+        [4.85e-14, 2.51e-12, 6.36e-8],
     ),
 ];
 
-/// The runs whose reading stops at the kernel's work at ε `1e-12`, short of
+/// The runs whose reading stops at the kernel's work at the least ε, short of
 /// the resolution asked. Every other run meets it at every ε.
-const WALLED: [&str; 4] = [
+const WALLED: [&str; 5] = [
+    "the flared wall: ball ∖ prism",
     "the flat wall: prism ∪ ball",
     "the flat wall: prism ∖ ball",
     "the close arcs: prism ∪ ball",
@@ -153,7 +165,7 @@ fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
         measured.stop
     );
     topo::test_support::assert_volume_near(what, volume, pad, want, 1e-9);
-    let walled = t.eps() <= 1e-12 && WALLED.contains(&what);
+    let walled = t.eps() <= test_utils::least_eps() && WALLED.contains(&what);
     let stop = if walled {
         topo::Stop::Wall
     } else {
@@ -164,7 +176,10 @@ fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
         .iter()
         .find(|(run, _)| *run == what)
         .unwrap_or_else(|| panic!("{what}: no measured pad"));
-    if let Some(column) = [1e-12, 1e-9, 1e-6].iter().position(|&e| e == t.eps()) {
+    if let Some(column) = [test_utils::least_eps(), 1e-9, 1e-6]
+        .iter()
+        .position(|&e| e == t.eps())
+    {
         let guard = 4.0 * pads[column];
         assert!(
             pad <= guard,
@@ -187,11 +202,9 @@ fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
 /// tier 3), each at its volume
 /// within its quadrature's own bracket of the prism's and the ball's
 /// closed forms and their common part, [`ball_inside_the_prism`]. The
-/// common part and the ball less the prism build too, and stop at their
-/// own volume: the wall's piece in the ball is bounded by the chord and
-/// the rim between its ends, two chart images, which the trimmed spline
-/// lane does not integrate
-/// (`work/quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane.md`).
+/// common part and the ball less the prism build too, at theirs: the
+/// wall's piece in the ball is bounded by the chord and the rim between
+/// its ends, two chart images and no more.
 ///
 /// Each measured run's enclosure is guarded at four times its
 /// [`BALL_PADS`], so the bracket cannot widen far and still pass.
@@ -202,7 +215,8 @@ fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
 /// hold the pair; a result check that leaves a spline's place on a plane
 /// it ends on unread (`EdgeInFace { gap: CarrierUnread }`, the flat
 /// wall), or any carrier's on a spline face (`EdgeInFace { gap:
-/// SplineFace }`, the flared wall).
+/// SplineFace }`, the flared wall); a trimmed lane that refuses a loop of
+/// two images.
 #[test]
 fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
     let t = Tol::witness();
@@ -230,54 +244,23 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
         // is its own (`topo::boolean::refused_face_kind`).
         let (p, b) = (&prism, &ball);
         for (op, (x, y), run, volume) in [
-            ("prism ∪ ball", (p, b), topo::union as Op, Some(joined)),
-            ("ball ∪ prism", (b, p), topo::union, Some(joined)),
+            ("prism ∪ ball", (p, b), topo::union as Op, joined),
+            ("ball ∪ prism", (b, p), topo::union, joined),
             (
                 "prism ∖ ball",
                 (p, b),
                 topo::subtract,
-                Some(PRISM_VOLUME - common),
+                PRISM_VOLUME - common,
             ),
-            ("prism ∩ ball", (p, b), topo::intersect, None),
-            ("ball ∖ prism", (b, p), topo::subtract, None),
+            ("prism ∩ ball", (p, b), topo::intersect, common),
+            ("ball ∖ prism", (b, p), topo::subtract, ball_volume - common),
         ] {
             let what = format!("{what}: {op}");
-            let run = run(x, y, t);
-            match volume {
-                Some(want) => {
-                    let built = run.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
-                    let body = &built.body().expect("never empty here").body;
-                    volume_holds(&what, body, want, t);
-                }
-                None => {
-                    let refusal = run.expect_err("the wall's two-edge piece has no volume lane");
-                    assert!(
-                        two_edge_spline_trim(&refusal),
-                        "{what}: the result's volume stops at the wall's two-edge piece: \
-                         {refusal:?}"
-                    );
-                }
-            }
+            let built = run(x, y, t).unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
+            let body = &built.body().expect("never empty here").body;
+            volume_holds(&what, body, volume, t);
         }
     }
-}
-
-/// Whether `e` is the result gate's one volume finding on a spline face
-/// whose trim loop has fewer than three chart images.
-fn two_edge_spline_trim(e: &BooleanError) -> bool {
-    let BooleanError::ResultInvalid { findings } = e else {
-        return false;
-    };
-    matches!(
-        findings.as_slice(),
-        [topo::ValidationError::VolumeUncomputable {
-            source: topo::MassPropsError::Face {
-                source: geom_brep::PropsError::QuadratureUnsupported { what },
-                ..
-            },
-            ..
-        }] if what.starts_with("a trim loop of fewer than three chart images")
-    ) && topo::boolean::refused_face_kind(e) == Some(geom::SurfaceKind::Nurbs)
 }
 
 /// **A ball across two close arcs of a lofted wall passes the carry and
@@ -285,7 +268,7 @@ fn two_edge_spline_trim(e: &BooleanError) -> bool {
 /// of radius `0.21` about `(0.3, 0.95, 0.2)` cuts a wall in two rim arcs
 /// about a rung apart. Either union and the prism less the ball build, at
 /// rest, each at its volume within its quadrature's own bracket of the
-/// closed forms and [`ball_inside_the_prism`]. At `ε = 1e-12` the carried
+/// closed forms and [`ball_inside_the_prism`]. At the least ε the carried
 /// arc's image holds some thousands of knots, which the measure's cost
 /// does not follow. That each arc's
 /// sites are read in its own cells is `geom-brep`'s to show
@@ -449,16 +432,12 @@ fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
 /// wall**: its four planes meet the wall in a closed loop of four
 /// carried arcs, and the chord that closes the loop walls an island off
 /// the wall, wound by paths along the wall's own iso curves. Every
-/// operation passes the join and the inside/outside test; at the witness
-/// ε the result's volume reads no ring on a curved face
-/// (`VolumeUncomputable { source: RingOnCurvedFace }`).
+/// operation builds a valid body whose volumes agree, the framed wall's
+/// ring taken off it.
 ///
 /// Red against: a ring lane with no winding on a spline wall, where each
-/// run refused `CurvedBooleanUnsupported` naming the wall. Which way
-/// round the island winds is not read here, since the stop comes before
-/// any reader of the wall's two faces: topo's
-/// `a_spline_wall_island_winds_as_its_corners_turn_about_the_outward_normal`
-/// holds it.
+/// run refused `CurvedBooleanUnsupported` naming the wall; and a volume
+/// lane that reads no ring on a spline wall.
 #[test]
 fn a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall() {
     let t = Tol::witness();
@@ -473,22 +452,21 @@ fn a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall() {
         ),
         t,
     );
-    for (what, run) in [
-        ("prism ∪ brick", topo::union(&prism, &brick, t)),
-        ("prism ∖ brick", topo::subtract(&prism, &brick, t)),
-        ("prism ∩ brick", topo::intersect(&prism, &brick, t)),
-        ("brick ∪ prism", topo::union(&brick, &prism, t)),
-        ("brick ∖ prism", topo::subtract(&brick, &prism, t)),
-    ] {
-        builds_or_stops_past_the_join(what, run, t);
-    }
+    // The prism holds the brick up to its flat wall `y = 1`.
+    every_op_builds_and_its_volumes_agree(
+        "the brick inside the flat wall",
+        &prism,
+        &brick,
+        (PRISM_VOLUME, 0.125, 0.5 * 0.25 * 0.5),
+        t,
+    );
 }
 
 /// **A fork with two prongs inside the flat wall's face closes two
 /// rings on the wall**: when the first island is walled off, the other
 /// prong's pierce rings are bystanders on the wall, each placed out of
-/// the island by a path on the wall. The union passes the join and the
-/// inside/outside test.
+/// the island by a path on the wall. Every operation builds a valid body
+/// whose volumes agree.
 ///
 /// Red against: a re-homing with no reading on a spline wall, where the
 /// first island's chord refused `RingIslandUnread` naming the wall.
@@ -516,7 +494,19 @@ fn a_fork_inside_a_lofted_walls_face_closes_two_rings_on_the_wall() {
         &joined(&brick((-0.6, -0.3), (0.75, 1.5)), &bridge),
         &brick((0.3, 0.6), (0.75, 1.5)),
     );
-    builds_or_stops_past_the_join("prism ∪ fork", topo::union(&prism, &fork, t), t);
+    // Each prong is 0.3 by 0.75 by 0.5 and stands 0.25 deep in the prism;
+    // the bridge over them is 1.2 by 0.3 by 0.5.
+    every_op_builds_and_its_volumes_agree(
+        "the fork inside the flat wall",
+        &prism,
+        &fork,
+        (
+            PRISM_VOLUME,
+            2.0 * (0.3 * 0.75 * 0.5) + 1.2 * 0.3 * 0.5,
+            2.0 * (0.3 * 0.25 * 0.5),
+        ),
+        t,
+    );
 }
 
 /// **A fork with one prong inside the flat wall's face and one across

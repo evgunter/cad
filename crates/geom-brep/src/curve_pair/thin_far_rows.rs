@@ -49,7 +49,7 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     let n = Vec3::new(0.0, 0.0, 1.0);
     let mut wrong = Vec::new();
     let mut answered = 0;
-    for eps in [geom_core::tolerance::EPS_MIN, 1e-12] {
+    for eps in [geom_core::tolerance::EPS_MIN, 1e-11] {
         let band = Band::new(eps, K * eps).unwrap();
         for centre in [Point3::new(0.0, 0.0, 0.0), Point3::new(999.0, 999.0, 0.0)] {
             for big in [1.0, 400.0] {
@@ -110,16 +110,16 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     );
     // Today's count, pinned: an answer that becomes a refusal, or one
     // that becomes an answer, is judged against the truth and re-pinned.
-    // Of the 96 reads refused, 62 are of the ellipse centred at the box's
-    // corner with `L = 400`: its hull passes the session box, which
+    // Of the 104 reads refused, those of the ellipse centred at the box's
+    // corner with `L = 400` are the bulk: its hull passes the session box, which
     // stands for `R` where a span reads its foot with only a band
     // (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
     // Its foot's lever `L ÷ s` is past the box (`L` at least the hull's
     // `‖·‖∞`; `s` about 1 a few `Kε` off the carrier), so it poses shallow
     // and the reading escalates over its reach.
     assert_eq!(
-        answered, 928,
-        "of the 1024 reads, {answered} answered, not 928"
+        answered, 920,
+        "of the 1024 reads, {answered} answered, not 920"
     );
 }
 
@@ -144,7 +144,7 @@ fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     let mut answered = 0;
     for (eps, big) in [
         (emin, Tolerance::with_eps(emin).rounding_reach()),
-        (1e-12, Tolerance::with_eps(1e-12).rounding_reach()),
+        (1e-11, Tolerance::with_eps(1e-11).rounding_reach()),
         (1e-9, 1e6),
         (1e-9, Tolerance::with_eps(1e-9).rounding_reach()),
     ] {

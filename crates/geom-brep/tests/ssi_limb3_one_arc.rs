@@ -164,8 +164,8 @@ fn far_zeros(
         .branches
         .iter()
         .flat_map(|b| {
-            let (t0, t1) = b.params;
-            (0..=4000).map(move |k| b.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 4000.0))
+            let (t0, t1) = b.params();
+            (0..=4000).map(move |k| b.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 4000.0))
         })
         .collect();
     let n = 400;
@@ -231,9 +231,9 @@ fn a_short_arc_in_a_long_arcs_end_box_is_traced() {
     let mid = 0.5 * (alpha + beta);
     let on_short = Point3::new(mid.cos(), mid.sin(), 8.0f64.sqrt());
     let carried = out.branches.iter().any(|b| {
-        let (t0, t1) = b.params;
+        let (t0, t1) = b.params();
         (0..=2000).any(|i| {
-            let q = b.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 2000.0);
+            let q = b.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 2000.0);
             (q - on_short).norm() < 1e-3
         })
     });
@@ -342,8 +342,8 @@ fn paired_as_the_locus(
     };
     let mut seen = Vec::new();
     for b in &out.branches {
-        let (t0, t1) = b.params;
-        let (p, q) = (b.carrier.eval(t0), b.carrier.eval(t1));
+        let (t0, t1) = b.params();
+        let (p, q) = (b.carrier().eval(t0), b.carrier().eval(t1));
         let (cp, cq) = (comp(p), comp(q));
         if cp.is_none() || cp != cq {
             return Err(format!(

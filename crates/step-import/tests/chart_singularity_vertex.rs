@@ -157,7 +157,7 @@ fn singular_points_import_as_vertices(rows: impl Iterator<Item = Row>) {
     let tol = Tol::witness();
     for row in rows {
         let name = row.path;
-        let imported = import_step(&fixture(name), &ImportOptions::default(), tol)
+        let imported = import_step(fixture(name), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{name} imports: {e:?}"));
         let StepImport::Solid {
             body,
@@ -216,7 +216,7 @@ fn a_singularity_record_maps_the_census_it_changes() {
             body,
             normalizations,
             ..
-        }) = import_step(&fixture(name), &ImportOptions::default(), tol)
+        }) = import_step(fixture(name), &ImportOptions::default(), tol)
         else {
             panic!("{name} imports as a solid");
         };

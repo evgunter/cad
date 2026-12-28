@@ -17,7 +17,6 @@ below, and `docs/doc-ledger/reachtail-leaves-the-tracker.md` records it.
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P1 | `covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only` | M | The covered endpoint arms read a torus line or an arc at its ends only |
 | P3 | `a-walls-side-beside-an-edge-in-a-face-has-two-rules` | M | A wall's side beside an edge in a face is read by two rules, one for a plane and one for a cylinder |
 | P3 | `a-box-corner-on-a-declared-tangent-ruling-refuses-curved-boolean-unsupported` | M | A box corner on a fillet's tangent ruling refuses CurvedBooleanUnsupported |
 | P3 | `an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses` | M | A point touch at the curved operand's vertex refuses in both orders |

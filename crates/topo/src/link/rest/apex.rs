@@ -274,12 +274,7 @@ fn nappe_centre<T: Decide>(
 ) -> Option<Dir<T>> {
     let r = UnitVec3::squared(ruling);
     let opposite = UnitVec3::squared(axis * (T::from_f64(2.0) * axis.dot(r.get())) - r.get());
-    Dir::drawn(
-        Dir::ruling(r, l),
-        T::one(),
-        Dir::ruling(opposite, l),
-        T::one(),
-    )
+    Dir::drawn(Dir::at(r, l), T::one(), Dir::at(opposite, l), T::one())
 }
 
 #[cfg(test)]

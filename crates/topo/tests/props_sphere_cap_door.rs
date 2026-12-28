@@ -276,6 +276,11 @@ fn a_sphere_split_into_two_rim_only_caps_weighs_the_ball() {
 #[test]
 fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
     use geom_brep::chart_singularity::Undecided;
+    // At the least ε only the sized ending's offered tolerance stands down.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces",
+    );
     let tol = Tol::witness();
     let delta = 3.0 * tol.eps();
     // The great circle whose normal makes `n·z = sin δ`: it passes `δ`
@@ -329,9 +334,10 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
                 point,
                 reading: Undecided::Boundary(_),
             } => {
-                assert!(
+                assert_eq!(
                     e.render(geom_brep::recourse::Reading::AtRest)
                         .contains("tighten the tolerance below"),
+                    offers,
                     "the sized ending: {e_at}",
                     e_at = e.render(geom_brep::recourse::Reading::AtRest)
                 );
@@ -622,7 +628,7 @@ where
         Vec3::unit_z(),
     ];
     for &p in &points {
-        let near = ends(cover.distance_range(&geom::cover::Site::Point(lift(p))).0).0;
+        let near = ends(cover.nearest_from(&geom::cover::Site::Point(lift(p)))).0;
         assert!(near <= 1e-13, "{what}: {p:?} stands {near:e} off the cover");
         for d in directions {
             let (reach, support) = (

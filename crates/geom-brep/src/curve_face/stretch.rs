@@ -147,11 +147,9 @@ fn reach_toward<T: Decide>(
     let carrier = span.carrier();
     let delta = to - from;
     // The run in metres at the carrier's greatest speed over the run itself
-    // (`geom::carrier_speed::speed_between`), not over the whole carrier,
+    // (`geom::carrier_speed::speed_sup_between`), not over the whole carrier,
     // and how far along it the next doubling stands.
-    let speed = geom::carrier_speed::speed_between(carrier, from, to)
-        .1
-        .get();
+    let speed = geom::carrier_speed::speed_sup_between(carrier, from, to).get();
     let run = speed * delta.abs();
     let mut reach = band.escalate_width().at::<T>() * T::from_f64(STEP);
     let at = |f: T| from + delta * f;

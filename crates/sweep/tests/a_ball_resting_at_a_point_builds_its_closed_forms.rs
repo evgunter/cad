@@ -475,11 +475,11 @@ fn a_touch_whose_near_band_reaches_an_edge_is_not_glued() {
     for e in refusals(&ball, &slab_ending(0.6 * near_band())) {
         assert!(
             matches!(
-                e,
-                BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::AgainstPlane),
-                    ..
-                }
+                e.escalated(),
+                Some((
+                    topo::BooleanDecision::Sphere(topo::SphereQuestion::AgainstPlane),
+                    _
+                ))
             ),
             "inside the near band: {e:?}"
         );

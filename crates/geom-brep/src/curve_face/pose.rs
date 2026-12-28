@@ -947,7 +947,7 @@ fn reaches<T: Decide>(
         let overlap = t1.min(reach.1) - t0.max(reach.0);
         return match geom_core::k_stats::decide_reported(
             EdgeFacePose::GrazeReach,
-            Margin::metered(overlap, span.speeds().0),
+            Margin::metered(overlap, span.speed_inf()),
             band,
         ) {
             Ok(read) if read.sign == Sign::Positive => Ok(Ok(Reaching(g, reach))),
@@ -1610,7 +1610,7 @@ impl<T: Decide> LineQuadric<T> {
             at,
             form: Rounded::exact(value),
             bend,
-            speed: span.speeds().1.get(),
+            speed: span.speed_sup().get(),
             // The wall's or the sphere's radius.
             scale: radius,
             harmonic: false,
@@ -2081,9 +2081,14 @@ fn line_cone<T: ScalarLanes>(
         ConeRead::ApexUndecided { at, reach, why } => {
             // A line along a generator has no quadratic: its spread is no
             // length, and its window the whole span.
-            let reach = reach + super::escalation_reach(span, band);
             let window = geom_core::is_finite_length(reach)
-                .then(|| local(span, (at - reach, at + reach), band))
+                .then(|| {
+                    local(
+                        span,
+                        super::widened(span, (at - reach, at + reach), band),
+                        band,
+                    )
+                })
                 .flatten();
             return Err(Refused { why, window });
         }

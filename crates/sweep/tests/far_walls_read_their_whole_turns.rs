@@ -84,6 +84,10 @@ fn an_arc_topped_block_on_a_tilted_sketch_measures() {
     );
 }
 
+/// The tubes measure at every ε, but for the 1,100 m one at the least:
+/// its circles' centre with their radius reaches 1,102.5 m along an axis,
+/// past the box the session-box door reads there (every point of the
+/// tilted tube lies within 901 m), so its build is refused by that extent.
 #[test]
 fn a_tilted_hollow_tube_measures() {
     let tol = Tol::witness();
@@ -98,6 +102,16 @@ fn a_tilted_hollow_tube_measures() {
             tol,
         );
         let got = tube_along_arc_hollow::<f64>(frame, major, TubeWindow::Full, outer, wall, tol);
+        if major + outer > geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k()) {
+            let refused = got.err().map(|e| format!("{e:?}"));
+            assert!(
+                refused.as_ref().is_some_and(
+                    |e| e.contains("PastRoundingReach { past: PastReach { what: Centre")
+                ),
+                "major {major}: refused by its circles' extent: {refused:?}"
+            );
+            continue;
+        }
         let t = got.unwrap_or_else(|e| panic!("major {major}: {e:?}"));
         let got = topo::test_support::pinned_volume("the tube", &t.body, tol).volume;
         let want = 2.0 * PI * PI * major * (outer * outer - inner * inner);

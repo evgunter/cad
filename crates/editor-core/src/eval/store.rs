@@ -456,6 +456,7 @@ mod tests {
                 twist: None,
                 symbols: false,
                 boolean_sweep: topo::SweepStrategy::Realized,
+                refused_at: Some(geom_core::WorkAllowance::ONE),
                 table: None,
             },
         )

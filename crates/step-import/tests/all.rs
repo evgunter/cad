@@ -52,6 +52,8 @@
 mod common;
 mod hand_written_solid;
 
+#[path = "a_bent_pipe_round_trips.rs"]
+mod a_bent_pipe_round_trips;
 #[path = "a_blade_over_a_floor.rs"]
 mod a_blade_over_a_floor;
 #[path = "a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one.rs"]
@@ -66,6 +68,8 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
+#[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
+mod a_line_two_planes_meet_in_is_stored_in_the_box;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]

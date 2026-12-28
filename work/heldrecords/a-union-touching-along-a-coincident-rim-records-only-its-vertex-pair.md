@@ -92,3 +92,24 @@ the suites build: 1 in the `ci` set
 (`a_cylinder_and_an_annulus_pinched_along_one_circle`) and 32 in the part
 of the slow set that ran, `a_boss_over_a_hole_by_pose` among them
 (branch `reachhold/measure-cross-solid`).
+
+## 2026-12-23 — a shared curved wall alone is enough (SECTARMS, PR 10130's review)
+
+The boss need not touch along its whole rim, nor be round. A boss that
+shares one **curved** wall with a hole and laps the plate along another
+side refuses its union, in either order, at ε 1e-6, 1e-9 and 1e-12, on
+main and with PR 10130 alike:
+
+    ResultInvalid { NotFinished { UnrecordedContact { EdgeEdgeOverlap … witness (0, 0, 0) } } }
+
+The smallest pose found:
+
+- the plate `[−1.5, 2.5]² × [−0.5, 0]`, with a hole of two edges:
+  `(0, 0) → (1, 0)` straight, and back by an arc of bulge 0.5;
+- the boss on `z ∈ [0, 0.5]`, of profile `(0, 0) → (1, 0)` by an arc of
+  bulge 0.3, and back by the hole's own arc of bulge 0.5.
+
+The same poses with a **straight** shared wall build. In that sweep (51
+poses, four placements) 44 unions refused so. It is a normal boolean on
+normal bodies, so it stands at P0 for itself too, and not only for what
+is parked on it.

@@ -751,7 +751,7 @@ pub struct PieceRead<T> {
     pub gap: T,
     /// The most metres a point of the piece lies from that point
     /// ([`geom_core::bisect::reach`] at the piece's own speed bound,
-    /// [`crate::carrier_speed::speed_between`] over its run), so
+    /// [`crate::carrier_speed::speed_sup_between`] over its run), so
     /// `gap − reach` is a floor on the piece's distance from the point.
     pub reach: T,
 }
@@ -761,7 +761,7 @@ impl<T: Decide> Curve3<T> {
     /// first ([`geom_core::bisect`]), each piece read against `q` as
     /// [`PieceRead`]. Each piece is levered at a bound on the carrier's
     /// speed over that piece alone
-    /// ([`crate::carrier_speed::speed_between`]), never the whole
+    /// ([`crate::carrier_speed::speed_sup_between`]), never the whole
     /// carrier's: a piece on an ellipse's slow stretch is not charged for
     /// its fast one, which on a long, thin ellipse is orders of magnitude
     /// faster and runs a walk out of its budget on pieces its own speed
@@ -784,7 +784,7 @@ impl<T: Decide> Curve3<T> {
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
         bisect([(t0, t1)], |(a, b)| {
             let mid = crate::mid_param(a, b);
-            let hi = crate::carrier_speed::speed_between(self, a, b).1;
+            let hi = crate::carrier_speed::speed_sup_between(self, a, b);
             let read = PieceRead {
                 span: (a, b),
                 mid,
@@ -1469,7 +1469,7 @@ impl<T: Decide> Curve3<T> {
         band: Band,
         kept: impl FnOnce(PieceRead<T>) -> R,
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
-        let hi = crate::carrier_speed::speed_range(self).1;
+        let hi = crate::carrier_speed::speed_sup(self);
         if !geom_core::is_finite_length(hi.get())
             // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             || geom_core::k_stats::prove(CarrierRead::Speed, Margin::of(hi.get()))

@@ -225,7 +225,7 @@ mod rows {
                     .certified()
                     .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Circle(_)))
                     && crate::cover::edge_cover(&y, k)
-                        .is_ok_and(|c| c.distance_range(&geom::cover::Site::Point(start)).0 < 1e-9)
+                        .is_ok_and(|c| c.nearest_from(&geom::cover::Site::Point(start)) < 1e-9)
             })
             .expect("the bottom arc");
         let cover = crate::cover::edge_cover(&y, arc).expect("its cover");

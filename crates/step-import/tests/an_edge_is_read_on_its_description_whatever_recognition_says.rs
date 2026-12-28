@@ -49,7 +49,7 @@ fn built(normalizations: &[step_import::StructureNormalization], id: u64) -> boo
 #[test]
 fn a_rim_recognition_declines_imports_on_its_analytic_walls() {
     let tol = Tol::witness();
-    let import = import_step(&fixture("cyl_declined"), &ImportOptions::default(), tol)
+    let import = import_step(fixture("cyl_declined"), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("the cylinder imports: {e}"));
     let promoted = import.curve_promotions().iter().any(|p| p.curve == 24);
     let StepImport::Solid { normalizations, .. } = import else {
@@ -85,7 +85,7 @@ fn a_rim_recognition_declines_imports_on_its_analytic_walls() {
 #[test]
 fn a_straight_rim_recognition_declines_is_carried_on_its_column() {
     let normalizations = match import_step(
-        &fixture("side_column_declined"),
+        fixture("side_column_declined"),
         &ImportOptions::default(),
         Tol::witness(),
     ) {
@@ -129,13 +129,13 @@ fn a_printed_curve_off_its_description_between_its_samples_refuses() {
     let tol = Tol::witness();
     assert!(
         matches!(
-            import_step(&bulged(0.0), &ImportOptions::default(), tol),
+            import_step(bulged(0.0), &ImportOptions::default(), tol),
             Ok(StepImport::Solid { .. })
         ),
         "the cubic stated straight imports"
     );
     // A bulge of about 8.7e-5 m: past the band at every run tolerance.
-    let Err(err) = import_step(&bulged(3e-4), &ImportOptions::default(), tol) else {
+    let Err(err) = import_step(bulged(3e-4), &ImportOptions::default(), tol) else {
         panic!("a printed edge 8.7e-5 m off its description must refuse");
     };
     let message = err.to_string();
@@ -158,7 +158,7 @@ fn a_printed_curve_off_its_description_between_its_samples_refuses() {
 fn a_declined_rim_read_loosely_refuses_at_the_fine_band() {
     let tol = Tol::witness();
     let result = import_step(
-        &fixture("cyl_declined_loose"),
+        fixture("cyl_declined_loose"),
         &ImportOptions::default(),
         tol,
     );

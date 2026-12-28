@@ -14,4 +14,4 @@ Filed from PR 7027's review (F3).
 
 `scripts/gates/span-end-gap-sites.sh` does not see it: the window's ends are not named as a span's (`t0`, `t1`), and the speed is bound to a parameter.
 
-**Done when**: the gap is metered over itself (`geom::carrier_speed::speed_between`), at the bound that makes the reading sound. It reads `Zero` as well as `Positive` as "past the window", and the window is already widened by the escalation. So the site must say which bound, the inf or the sup over the gap, makes "a zero gap misses the member" hold, or why the pointwise speed bounds it. The gate either finds the site or names it in its blind spot.
+**Done when**: the gap is metered over itself (`geom::carrier_speed::speed_inf_between` or `speed_sup_between`), at the bound that makes the reading sound. It reads `Zero` as well as `Positive` as "past the window", and the window is already widened by the escalation. So the site must say which bound, the inf or the sup over the gap, makes "a zero gap misses the member" hold, or why the pointwise speed bounds it. The gate either finds the site or names it in its blind spot.

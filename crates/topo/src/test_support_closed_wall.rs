@@ -186,7 +186,38 @@ fn generator(wall: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurveSpec
 ///
 /// Where a construction operator refuses.
 #[must_use]
-pub fn barrel_solid(wall: &NurbsSurface<f64>, (a, b): (f64, f64), tol: Tol) -> Body<f64> {
+pub fn barrel_solid(wall: &NurbsSurface<f64>, cuts: (f64, f64), tol: Tol) -> Body<f64> {
+    let (body, ends, _) = walled(wall, cuts, tol);
+    capped(body, ends, tol)
+}
+
+/// **[`barrel_solid`] with a window in the face across the seam**: the
+/// rectangle of the wall's chart over `[c, d]` by `[z0, z1]`, `[c, d]` in
+/// the cover, a ring of that face and the outline of a face of its own on
+/// the same wall. The solid is the one without it.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_windowed(
+    wall: &NurbsSurface<f64>,
+    cuts: (f64, f64),
+    (window, height): ((f64, f64), (f64, f64)),
+    tol: Tol,
+) -> Body<f64> {
+    let (mut body, ends, across) = walled(wall, cuts, tol);
+    plant_window(&mut body, across, wall, (window, height), tol);
+    capped(body, ends, tol)
+}
+
+/// [`barrel_solid`] before its ends are planes and its rows minted, beside
+/// its floor and top and the wall face across the seam.
+fn walled(
+    wall: &NurbsSurface<f64>,
+    (a, b): (f64, f64),
+    tol: Tol,
+) -> (Body<f64>, [crate::FaceKey; 2], crate::FaceKey) {
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(at(wall, a, 0.0), FaceSense::ALONG).unwrap();
     let key = body
@@ -248,17 +279,71 @@ pub fn barrel_solid(wall: &NurbsSurface<f64>, (a, b): (f64, f64), tol: Tol) -> B
             tol,
         )
         .unwrap();
+    let across = body
+        .mef(
+            MefSite::Chords {
+                he1: up_b.he_minus,
+                he2: wall_ab.he_plus,
+            },
+            rim(wall, key, (b, a + period(wall)), 1.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    (body, [floor.face, seed.face], across.face)
+}
+
+/// The window over `[a, b]` by `[z0, z1]` planted in the wall face `host`
+/// of `body`, whose rows are not minted yet.
+fn plant_window(
+    body: &mut Body<f64>,
+    host: crate::FaceKey,
+    wall: &NurbsSurface<f64>,
+    ((a, b), (z0, z1)): ((f64, f64), (f64, f64)),
+    tol: Tol,
+) {
+    let key = body.get_face(host).unwrap().surface;
+    let outer = body.get_face(host).unwrap().outer;
+    let crate::LoopBoundary::Cycle { first: at_rim } = body.get_loop(outer).unwrap().boundary
+    else {
+        panic!("the wall's outline is a cycle");
+    };
+    let rise = |u: f64| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_column(u % period(wall), (z0, z1), (z0, z1)),
+        ),
+        param_start: z0,
+        param_end: z1,
+        ..generator(wall, key, u)
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let strut = body.mev_line(fan(at_rim), at(wall, a, z0), tol).unwrap();
+    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+    let foot = body
+        .mev(
+            MevSite::Lone { r#loop: ring },
+            at(wall, b, z0),
+            rim(wall, key, (a, b), z0),
+            tol,
+        )
+        .unwrap();
+    let up_a = body
+        .mev(fan(foot.he_plus), at(wall, a, z1), rise(a), tol)
+        .unwrap();
+    let up_b = body
+        .mev(fan(foot.he_minus), at(wall, b, z1), rise(b), tol)
+        .unwrap();
     body.mef(
         MefSite::Chords {
-            he1: up_b.he_minus,
-            he2: wall_ab.he_plus,
+            he1: up_a.he_minus,
+            he2: up_b.he_minus,
         },
-        rim(wall, key, (b, a + period(wall)), 1.0),
+        rim(wall, key, (a, b), z1),
         FaceSurface::Inherit,
         tol,
     )
     .unwrap();
-    capped(body, [floor.face, seed.face], tol)
 }
 
 /// `body` with its `floor` and `top` described as the planes at `z = 0` and

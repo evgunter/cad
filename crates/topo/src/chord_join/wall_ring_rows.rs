@@ -465,7 +465,7 @@ fn bystander(
     let (theta, z) = if rng.below(4) == 0 {
         (rng.range(-1.1, 1.1), rng.range(-0.85, 0.85))
     } else {
-        let p = c.carrier.eval(rng.range(c.span.0, c.span.1));
+        let p = c.carrier().eval(rng.range(c.span().0, c.span().1));
         let off = rng.log_uniform(1e-5, 5e-2);
         let turn = rng.range(-core::f64::consts::PI, core::f64::consts::PI);
         (
@@ -516,8 +516,8 @@ fn spline_island_rehome(
     points: &[Point3<f64>],
 ) -> Result<Vec<bool>, JoinError> {
     let net = c
-        .carrier
-        .clamped_net(c.span)
+        .carrier()
+        .clamped_net(c.span())
         .expect("a fitted component's carrier is a spline")
         .expect("over its own span");
     let mut rest = (*net).clone();
@@ -606,7 +606,7 @@ fn a_spline_bounded_wall_island_decides_its_bystanders() {
     let (c, frame) = carried_loop(centre, big);
     let on = |u: f64, z: f64| Point3::new(0.5 * u.cos(), 0.5 * u.sin(), z);
     let points = [on(0.0, 0.0), on(0.2, 0.1), on(-0.9, 0.5), on(0.3, 0.5)];
-    let mid = 0.5 * (c.span.0 + c.span.1);
+    let mid = 0.5 * (c.span().0 + c.span().1);
     let moved = spline_island_rehome((&c, frame), &ball(centre, big), &[mid], &points).unwrap();
     assert_eq!(moved, [true, true, false, false], "each bystander's face");
 }
@@ -633,7 +633,7 @@ fn a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says() {
     for (centre, big) in poses {
         let (c, frame) = carried_loop(centre, big);
         for _ in 0..fuzz::scaled(1) {
-            let (lo, hi) = c.span;
+            let (lo, hi) = c.span();
             let mut cuts: Vec<f64> = (0..=rng.below(3))
                 .map(|_| rng.range(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo)))
                 .collect();
@@ -792,18 +792,7 @@ fn closed_form(
     span: (f64, f64),
     shape: geom_brep::ComponentShape,
 ) -> geom_brep::CarriedComponent<f64> {
-    geom_brep::CarriedComponent {
-        witness: carrier.mid_point(span.0, span.1),
-        boxes: Vec::new(),
-        runs: Vec::new(),
-        carrier,
-        span,
-        shape,
-        certificate: None,
-        winds: [false, false],
-        pad: 0.0,
-        reach: 0.0,
-    }
+    geom_brep::CarriedComponent::uncertified(carrier, span, shape)
 }
 
 /// The chord's carrier runs from `from` at its start parameter to `to`
@@ -1061,18 +1050,12 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
         vec![1.0; 2],
     )
     .unwrap();
-    let component = geom_brep::CarriedComponent {
-        witness: still,
-        boxes: Vec::new(),
-        runs: Vec::new(),
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-        span: (0.0, 1.0),
-        shape: geom_brep::ComponentShape::Loop,
-        certificate: None,
-        winds: [false, false],
-        pad: 0.0,
-        reach: 0.0,
-    };
+    let mut component = geom_brep::CarriedComponent::uncertified(
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (0.0, 1.0),
+        geom_brep::ComponentShape::Loop,
+    );
+    component.witness = still;
     let partner = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.6, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
@@ -1089,4 +1072,97 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
         "a spline component with no speed bound refuses as a limit: {:?}",
         got.err()
     );
+}
+
+/// **A fitted component's chord is its curve and a span, and reads its
+/// certificate**: the unit wall against a ball on it, whose section is one
+/// marched loop, and against an oblique cylinder, whose section a region
+/// cuts to one marched arc, open at both ends. A chord
+/// between two sites of either is the component's own carrier over the
+/// sites' parameters, and where it leaves backward that carrier run back
+/// over them negated; the certificate it hands the edge door covers it in
+/// both senses, whichever operand names the pair first, and covers no
+/// piece past the component's span. Red under a chord cut to its own net,
+/// whose carrier no certificate of the component covers.
+#[test]
+fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
+    let wall = CylFrame::canonical(1.0).surface(geom_core::Tol::witness());
+    let on = at(0.8, 0.5);
+    // An axis half a radian off the wall's, its wall crossing the unit
+    // one's at `on` halfway between tangent and square.
+    let (radial, along) = (
+        Vec3::new(0.8_f64.cos(), 0.8_f64.sin(), 0.0),
+        Vec3::new(-(0.8_f64.sin()), 0.8_f64.cos(), 0.0),
+    );
+    let (sin, cos) = 0.5_f64.sin_cos();
+    let axis = Vec3::unit_z() * cos + along * sin;
+    let out = (radial + along * cos - Vec3::unit_z() * sin).normalize();
+    let oblique = geom::Surface::Cylinder {
+        frame: geom::Frame::new(on - out * 0.8, axis, out),
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
+    };
+    for (what, partner, region) in [
+        ("a loop", ball(on, 0.3), None),
+        (
+            "an open arc",
+            oblique,
+            Some(geom_brep::ExtentBall::fixture(on, 0.3)),
+        ),
+    ] {
+        let geom_brep::SectionRead::Built(section) =
+            geom_brep::pair_section(&wall, &partner, region, None::<geom_core::NoLane>, band())
+                .unwrap()
+        else {
+            panic!("{what}: the value builds the pair");
+        };
+        let carried = section
+            .carry(Some(geom_brep::SsiLane::marched()), band())
+            .unwrap();
+        let [c] = carried.components() else {
+            panic!("{what}: one component");
+        };
+        assert_eq!(c.closed(), region.is_none(), "{what}");
+        let (lo, hi) = c.span();
+        let site = |share: f64| lo + share * (hi - lo);
+        let (a, b) = (site(0.3), site(0.6));
+        for (from, to) in [(a, b), (b, a)] {
+            let back = to < from;
+            let sense = if back { -1.0 } else { 1.0 };
+            let (got, _) = closed_form_chord(
+                c.clone(),
+                partner.clone(),
+                (c.carrier().eval(from), c.carrier().eval(to)),
+                c.carrier().deriv(from) * sense,
+            );
+            let chord = got.unwrap_or_else(|e| panic!("{what}, back {back}: {e:?}"));
+            let spec = &chord.spec;
+            let own = if back {
+                c.carrier().reversed()
+            } else {
+                c.carrier().clone()
+            };
+            assert!(
+                spec.carrier.same_content(&own),
+                "{what}, back {back}: the component's own carrier"
+            );
+            assert!(chord.arc.is_some(), "{what}: with its spline arc");
+            let Some(geom_brep::Kept::Component(kept)) = &chord.kept else {
+                panic!("{what}: the component's certificate, not {:?}", chord.kept);
+            };
+            let params = (spec.param_start, spec.param_end);
+            for pair in [[&wall, &partner], [&partner, &wall]] {
+                assert!(
+                    kept.covers(&spec.carrier, params, pair, band()),
+                    "{what}, back {back}: the chord is covered"
+                );
+            }
+            if region.is_some() {
+                let past = (params.0, params.0 + 1.01 * (hi - lo));
+                assert!(
+                    !kept.covers(&spec.carrier, past, [&wall, &partner], band()),
+                    "{what}, back {back}: nothing past the component"
+                );
+            }
+        }
+    }
 }

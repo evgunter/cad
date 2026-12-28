@@ -244,7 +244,7 @@ fn at_rest_census_verdicts_match_f64_at_interval() {
         if doc.name == "loft_prism" {
             test_utils::pinned_red::row(
                 Tol::witness().eps(),
-                &test_utils::pinned_red::EVERY_ROW,
+                &test_utils::pinned_red::every_row(),
                 "loft_prism's census",
                 &[
                     "loft_prism: the census disagreed across certifying scalars \

@@ -132,7 +132,13 @@ fn the_f64_seam_answers_every_public_door() {
             },
         )
         .expect("the cap takes a NURBS surface");
-    let fresh_moved = topo::replace_faces_offset(&mut fresh, &[cap], 0.05, Tol::witness());
+    let fresh_moved = topo::replace_faces_offset(
+        &mut fresh,
+        &[cap],
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     assert!(
         fresh_moved.is_ok() && fit_isos(&fresh, cap) == 4,
         "the `f64` mint builds, each cap edge the fit's iso: {:?}",
@@ -149,7 +155,13 @@ fn the_f64_seam_answers_every_public_door() {
             },
         )
         .expect("the cap takes a NURBS surface");
-    let single_moved = topo::replace_face_offset(&mut single, scap, 0.05, Tol::witness());
+    let single_moved = topo::replace_face_offset(
+        &mut single,
+        scap,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    );
     assert!(
         single_moved.is_ok() && fit_isos(&single, scap) == 4,
         "the single-face `f64` mint builds, each cap edge the fit's iso: {:?}",
@@ -296,7 +308,13 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
         },
     )
     .expect("the attach-layer door accepts a live face");
-    match topo::replace_faces_offset(&mut body, &[face], iv(0.05), Tol::witness()) {
+    match topo::replace_faces_offset(
+        &mut body,
+        &[face],
+        iv(0.05),
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Err(topo::ReplaceFaceError::ApproxLaneUnsupported { face: f, scalar }) => {
             assert_eq!(
                 (f, scalar),
@@ -370,7 +388,13 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
         },
     )
     .unwrap();
-    match topo::replace_faces_offset(&mut b2, &[c2.face], Probe::from_f64(0.05), Tol::witness()) {
+    match topo::replace_faces_offset(
+        &mut b2,
+        &[c2.face],
+        Probe::from_f64(0.05),
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Err(topo::ReplaceFaceError::ApproxLaneUnsupported { face, scalar }) => {
             assert_eq!((face, scalar), (c2.face, "telemetry probe"));
         }

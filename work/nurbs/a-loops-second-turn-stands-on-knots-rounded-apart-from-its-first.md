@@ -29,3 +29,12 @@ one first carries a loop, and hence P3.
 multiples of 2⁻⁵² with period 1, where a whole-turn shift is exact. One
 designer checked `u + 1` over 100,000 random knots: it rounded for 87 %
 of them, and for none on that grid.
+
+## 2026-12-23: the certificate reads its witness
+
+`LocusCertificate::covers_curve` (`crates/geom-brep/src/locus_certificate.rs`)
+reads a whole loop's certificate past the base turn at a scalar whose
+witness is `Inexact`, and at an enclosure only on the turn itself, pinned
+by `a_loops_certificate_covers_past_its_turn_at_f64_alone`. So a box
+scalar that marches a loop derives there until this row's fix, and is
+never wrong.

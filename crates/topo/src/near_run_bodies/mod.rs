@@ -62,7 +62,7 @@ mod cap_rows {
     /// ε `1e-9`; R2's read 146 to 305), with a margin, and 124 under a
     /// quarter of the search's budget (`WITNESS_CELLS / 4`, 1024), the
     /// budget at which the scan asserts the same verdicts. This tree's
-    /// seventeen charts read at most 228 at `1e-9` and 305 at `1e-12`.
+    /// seventeen charts read at most 228 at `1e-9` and 305 at 1e-12.
     const CELLS_BEFORE_A_WITNESS: u32 = 900;
 
     /// **The most cells the cap 1.1 bands deep on `chart` may read before
@@ -70,14 +70,14 @@ mod cap_rows {
     /// What keeps the count there is reading the cells on the face by
     /// their stations' floors; read unordered among themselves (each at its
     /// parent's key), the search reads more. The head and the unordered
-    /// search read, at ε `1e-6`, `1e-9` and `1e-12`:
-    /// - `pole`: 78, 118, 158 against 159, 199, 239 (gaps 81, 81, 81);
-    /// - `tilt`: 80, 127, 155 against 88, 187, 174 (gaps 8, 60, 19);
-    /// - `tilted1`: 93, 154, 179 against 113, 189, 220 (gaps 20, 35, 41).
+    /// search read, at ε `1e-6`, `1e-9` and the least ε:
+    /// - `pole`: 78, 118, 156 against 159, 199, 178 (gaps 81, 81, 22);
+    /// - `tilt`: 80, 127, 145 against 88, 187, 164 (gaps 8, 60, 19);
+    /// - `tilted1`: 93, 154, 170 against 113, 189, 202 (gaps 20, 35, 32).
     ///
     /// The bar is the head's count plus half the gap, wherever the gap is
-    /// 10 or more; `tilt` at `1e-6` (a gap of 8) and any other ε are not
-    /// barred. The count is a function of the tree and ε alone: the search
+    /// 10 or more; `tilt` at `1e-6` (a gap of 8) is not barred, and a run at
+    /// an ε row the table lacks fails. The count is a function of the tree and ε alone: the search
     /// reads its cells in an order fixed by their keys, widths and list
     /// positions, all `f64`s computed the same way each time, on one
     /// thread, with no timing or randomness in it, so two runs read the
@@ -88,33 +88,36 @@ mod cap_rows {
     /// by measuring the table again, both columns at the three ε, and
     /// never by raising a bar alone. The head's column is
     /// [`the_cells_bars_table_reads_the_head`], run at each ε
-    /// (`CAD_TOLERANCE_EPS=1e-6`, `1e-9`, `1e-12`, `--run-ignored all`):
+    /// (`CAD_TOLERANCE_EPS=1e-6`, `1e-9` and the least ε, `--run-ignored all`):
     /// it is red, naming the new counts, wherever the head no longer reads
     /// the table. The unordered column is the same row run with the
     /// on-face key kept at its parent's (`floor` read as `key` in
     /// `a_point_clear_of`'s key), the mutant the bars are set against.
     fn cells_at_1_1(chart: &str) -> Option<u32> {
-        let eps = Tol::witness().eps();
-        CELLS_AT_1_1
+        let row = test_utils::eps_row(Tol::witness().eps());
+        if !CELLS_AT_1_1.iter().any(|&(c, _, _, _)| c == chart) {
+            return None;
+        }
+        let &(_, _, head, unordered) = CELLS_AT_1_1
             .iter()
-            .find(|&&(c, e, _, _)| c == chart && e == eps)
-            .filter(|&&(_, _, head, unordered)| unordered - head >= 10)
-            .map(|&(_, _, head, unordered)| head + (unordered - head) / 2)
+            .find(|&&(c, e, _, _)| c == chart && e == row)
+            .unwrap_or_else(|| panic!("{chart} is measured at no ε row {row}"));
+        (unordered - head >= 10).then(|| head + (unordered - head) / 2)
     }
 
     /// [`cells_at_1_1`]'s table: `(chart, ε, the head's count, the
     /// unordered search's count)`, cells before the witness of the cap
     /// 1.1 bands deep.
-    const CELLS_AT_1_1: &[(&str, f64, u32, u32)] = &[
-        ("pole", 1e-6, 78, 159),
-        ("pole", 1e-9, 118, 199),
-        ("pole", 1e-12, 158, 239),
-        ("tilt", 1e-6, 80, 88),
-        ("tilt", 1e-9, 127, 187),
-        ("tilt", 1e-12, 155, 174),
-        ("tilted1", 1e-6, 93, 113),
-        ("tilted1", 1e-9, 154, 189),
-        ("tilted1", 1e-12, 179, 220),
+    const CELLS_AT_1_1: &[(&str, &str, u32, u32)] = &[
+        ("pole", "1e-6", 78, 159),
+        ("pole", "1e-9", 118, 199),
+        ("pole", "least", 156, 178),
+        ("tilt", "1e-6", 80, 88),
+        ("tilt", "1e-9", 127, 187),
+        ("tilt", "least", 145, 164),
+        ("tilted1", "1e-6", 93, 113),
+        ("tilted1", "1e-9", 154, 189),
+        ("tilted1", "least", 170, 202),
     ];
 
     /// **The cells bars' table reads the head** (ignored: the tool that
@@ -123,7 +126,7 @@ mod cap_rows {
     /// count the table holds. Red, naming the counts it read, where it
     /// does not: re-measure both columns then, as [`cells_at_1_1`] says.
     #[test]
-    #[ignore = "measures the cells bars' table; run at ε 1e-6, 1e-9 and 1e-12 to refresh it"]
+    #[ignore = "measures the cells bars' table; run at ε 1e-6, 1e-9 and the least ε to refresh it"]
     fn the_cells_bars_table_reads_the_head() {
         use crate::clearance::witness_stats;
         let eps = Tol::witness().eps();
@@ -142,13 +145,12 @@ mod cap_rows {
                 .unwrap_or(0);
             let held = CELLS_AT_1_1
                 .iter()
-                .find(|&&(c, e, _, _)| c == chart && e == eps)
+                .find(|&&(c, e, _, _)| c == chart && e == test_utils::eps_row(eps))
                 .map(|&(_, _, head, _)| head);
             read.push((chart, most, held));
         }
         assert!(
-            read.iter()
-                .all(|(_, most, held)| held.is_none_or(|h| h == *most)),
+            read.iter().all(|(_, most, held)| *held == Some(*most)),
             "at ε {eps:e} the head reads (chart, cells, the table's): {read:?}"
         );
     }

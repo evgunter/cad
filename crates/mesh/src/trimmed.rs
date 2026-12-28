@@ -5148,7 +5148,9 @@ pub(super) mod tests {
             (Point2::new(0.275, 0.0), 1.0),
         ]);
         let hollow = |body: topo::AtRestBody<f64>, t: f64| -> topo::AtRestBody<f64> {
-            topo::shell(&body, t, tol).unwrap().body
+            topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
+                .unwrap()
+                .body
         };
         let mut out = vec![
             (

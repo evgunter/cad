@@ -159,7 +159,7 @@ const fn lane(bodies: [&'static str; 3], disputes: u64) -> Lane {
 /// has no measured row and fails loud rather than reading a
 /// neighbour's (the idiom is `m10_10_pins_interval`'s `eps_row`).
 fn eps_row(eps: f64) -> usize {
-    [1.0e-6, 1.0e-9, 1.0e-12]
+    [1.0e-6, 1.0e-9, test_utils::least_eps()]
         .iter()
         .position(|&e| (eps / e - 1.0).abs() < 1.0e-3)
         .unwrap_or_else(|| panic!("no measured row at eps = {eps:e}: measure one and add it"))

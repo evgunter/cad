@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [a-profile-segment-is-an-ellipse-arc, ellipse-to-draws-the-stretched-circle-from-a-point-tip]
+blocked_on: [ellipse-to-draws-the-stretched-circle-from-a-point-tip]
 ---
 
 Ev, PR 10422 (2026-12-24): a sketch's ellipse arc may be stretched by any

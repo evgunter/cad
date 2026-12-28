@@ -384,7 +384,7 @@ fn bends<T: Decide>(
             outward: sign == Sign::Positive,
         }),
         Ok(Sign::Zero) => Err(AlongRefused::Flat),
-        Err(diag) => Err(AlongRefused::InBand(diag)),
+        Err(diag) => Err(AlongRefused::InBand(diag.erased())),
     }
 }
 

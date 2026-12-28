@@ -35,6 +35,17 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
+/// The row of [`REFUSING`] this run reads: `"1e-6"`, `"1e-9"`, or
+/// `"least"` at the least ε the CI runs (`.config/least-eps`).
+fn band_row() -> &'static str {
+    match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "1e-6" => "1e-6",
+        "1e-9" => "1e-9",
+        "least" => "least",
+        _ => "unlisted",
+    }
+}
+
 const ANCHOR: (f64, f64, f64) = (1.3, -0.7, 0.4);
 const AXIS: (f64, f64, f64) = (0.5522240050794545, 0.3110026418424273, 0.7735153553621528);
 const TOWARD: (f64, f64, f64) = (0.6816514125372342, -0.702621773621506, -0.20414209516648582);
@@ -273,7 +284,7 @@ impl<W: Fn(f64) -> Curve3<f64>> Case<'_, W> {
 
 /// **The poses that refuse, owed nothing, each with its reason.** Every
 /// other pose of these rows, at every lane and band listed here (1e-6,
-/// 1e-9 and 1e-12), must answer rightly; a run at another band reads no
+/// 1e-9 and the least ε), must answer rightly; a run at another band reads no
 /// list, so every refusal there is red. A listed pose that answers is red
 /// too ([`all_listed_met`]): the list is the census of the rows'
 /// refusals, not a pass for them. No listed pose is a wrong answer; the
@@ -282,7 +293,7 @@ impl<W: Fn(f64) -> Curve3<f64>> Case<'_, W> {
 const REFUSING: &[(Listed, &str)] = &[
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             false,
@@ -295,7 +306,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             false,
@@ -308,7 +319,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             true,
@@ -321,7 +332,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             true,
@@ -334,7 +345,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             false,
@@ -347,7 +358,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             false,
@@ -360,7 +371,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             true,
@@ -373,7 +384,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             true,
@@ -386,7 +397,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "in-plane circle",
             1e6,
             false,
@@ -399,7 +410,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "in-plane circle",
             1e6,
             false,
@@ -412,7 +423,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "in-plane circle",
             1e6,
             true,
@@ -425,7 +436,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "in-plane circle",
             1e9,
             false,
@@ -438,7 +449,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "in-plane circle",
             1e9,
             false,
@@ -451,7 +462,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "in-plane circle",
             1e9,
             true,
@@ -464,7 +475,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "in-plane circle",
             1e9,
             true,
@@ -477,7 +488,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "in-plane circle",
             1e9,
             false,
@@ -490,7 +501,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "in-plane circle",
             1e9,
             false,
@@ -503,33 +514,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
-            "line through",
-            1e6,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-12,
-            "line through",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-12,
+            "least",
             "line through",
             1e6,
             true,
@@ -542,33 +527,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
-            "line through",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-12,
-            "line through",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-12,
+            "least",
             "line through",
             1e9,
             true,
@@ -581,85 +540,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
-            "line through",
-            1e6,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-9,
-            "line through",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-9,
-            "line through",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-9,
-            "line through",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-6,
-            "line through",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-6,
-            "line through",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-6,
+            "1e-6",
             "small ellipse",
             1e9,
             true,
@@ -672,7 +553,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "small ellipse",
             1e9,
             true,
@@ -685,7 +566,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "small ellipse",
             1e9,
             true,
@@ -698,7 +579,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "small ellipse",
             1e9,
             true,
@@ -711,7 +592,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two across planes, slow",
             1e9,
             true,
@@ -724,7 +605,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two across planes, slow",
             1e9,
             true,
@@ -737,7 +618,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two across planes, slow",
             1e9,
             true,
@@ -750,7 +631,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two across planes, slow",
             1e9,
             true,
@@ -763,7 +644,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "two in one plane",
             1e6,
             false,
@@ -776,7 +657,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "two in one plane",
             1e6,
             false,
@@ -789,10 +670,218 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "two in one plane",
             1e6,
             false,
+            0.3,
+            "f64",
+            false,
+            EdgePairPose::Extreme.key(),
+        ),
+        UNREAD,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            false,
+            5.0,
+            "Interval",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            false,
+            5.0,
+            "Interval",
+            true,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            EdgePairPose::Extreme.key(),
+        ),
+        UNREAD,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            true,
+            0.3,
+            "Interval",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            true,
+            0.3,
+            "Interval",
+            true,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        UNREAD,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            true,
+            5.0,
+            "Interval",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            true,
+            5.0,
+            "Interval",
+            true,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        UNREAD,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e9,
+            false,
+            0.3,
+            "Interval",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e9,
+            false,
+            0.3,
+            "Interval",
+            true,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e9,
+            false,
+            5.0,
+            "Interval",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e9,
+            false,
+            5.0,
+            "Interval",
+            true,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e9,
+            true,
+            0.3,
+            "Interval",
+            false,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e9,
+            true,
+            0.3,
+            "Interval",
+            true,
+            EdgePairPose::Swing.key(),
+        ),
+        IN_PLANE,
+    ),
+    (
+        (
+            "least",
+            "two in one plane",
+            1e9,
+            true,
             0.3,
             "f64",
             false,
@@ -802,215 +891,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
-            "two in one plane",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            true,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            false,
-            5.0,
-            "f64",
-            false,
-            EdgePairPose::Basin.key(),
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            true,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            true,
-            0.3,
-            "Interval",
-            true,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            true,
-            0.3,
-            "f64",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            true,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e6,
-            true,
-            5.0,
-            "f64",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            true,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            true,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e9,
-            true,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e9,
-            true,
-            0.3,
-            "Interval",
-            true,
-            EdgePairPose::Swing.key(),
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "two in one plane",
-            1e9,
-            true,
-            0.3,
-            "f64",
-            false,
-            EdgePairPose::Basin.key(),
-        ),
-        UNREAD,
-    ),
-    (
-        (
-            1e-12,
+            "least",
             "two in one plane",
             1e9,
             true,
@@ -1023,7 +904,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "two in one plane",
             1e9,
             true,
@@ -1036,7 +917,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "two in one plane",
             1e9,
             true,
@@ -1049,7 +930,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e6,
             false,
@@ -1062,7 +943,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e6,
             false,
@@ -1075,7 +956,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e6,
             true,
@@ -1088,7 +969,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             false,
@@ -1101,7 +982,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             false,
@@ -1114,7 +995,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             false,
@@ -1127,7 +1008,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             false,
@@ -1140,7 +1021,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             false,
@@ -1153,7 +1034,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             false,
@@ -1166,7 +1047,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             true,
@@ -1179,7 +1060,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             true,
@@ -1192,7 +1073,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             true,
@@ -1205,7 +1086,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             true,
@@ -1218,7 +1099,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             true,
@@ -1231,7 +1112,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "two in one plane",
             1e9,
             true,
@@ -1244,7 +1125,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two in one plane",
             1e9,
             false,
@@ -1257,7 +1138,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two in one plane",
             1e9,
             false,
@@ -1270,7 +1151,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two in one plane",
             1e9,
             true,
@@ -1283,7 +1164,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "two in one plane",
             1e9,
             true,
@@ -1296,7 +1177,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e6,
             false,
@@ -1309,7 +1190,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e6,
             false,
@@ -1322,7 +1203,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e6,
             true,
@@ -1335,7 +1216,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e6,
             true,
@@ -1348,7 +1229,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e9,
             false,
@@ -1361,7 +1242,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e9,
             false,
@@ -1374,7 +1255,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e9,
             true,
@@ -1387,7 +1268,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "vertex line",
             1e9,
             true,
@@ -1400,7 +1281,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e6,
             false,
@@ -1413,7 +1294,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e6,
             false,
@@ -1426,7 +1307,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e6,
             true,
@@ -1439,7 +1320,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e6,
             true,
@@ -1452,7 +1333,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e9,
             false,
@@ -1465,7 +1346,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e9,
             false,
@@ -1478,7 +1359,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e9,
             true,
@@ -1491,7 +1372,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-9",
             "vertex line",
             1e9,
             true,
@@ -1504,7 +1385,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "vertex line",
             1e9,
             false,
@@ -1517,7 +1398,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "vertex line",
             1e9,
             false,
@@ -1530,7 +1411,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "vertex line",
             1e9,
             true,
@@ -1543,7 +1424,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-6,
+            "1e-6",
             "vertex line",
             1e9,
             true,
@@ -1556,7 +1437,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             false,
@@ -1569,7 +1450,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             false,
@@ -1582,7 +1463,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             true,
@@ -1595,7 +1476,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e6,
             true,
@@ -1608,7 +1489,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             false,
@@ -1621,7 +1502,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             false,
@@ -1634,7 +1515,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             true,
@@ -1647,7 +1528,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "in-plane circle",
             1e9,
             true,
@@ -1660,7 +1541,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e6,
             false,
@@ -1673,7 +1554,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e6,
             false,
@@ -1686,7 +1567,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e6,
             false,
@@ -1699,7 +1580,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e6,
             false,
@@ -1712,7 +1593,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e6,
             true,
@@ -1725,7 +1606,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e6,
             true,
@@ -1738,7 +1619,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e6,
             true,
@@ -1751,7 +1632,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e9,
             false,
@@ -1764,7 +1645,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
+            "least",
             "small ellipse",
             1e9,
             false,
@@ -1777,527 +1658,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
-            "small ellipse",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e9,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e9,
-            true,
-            0.3,
-            "Interval",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e9,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e9,
-            true,
-            5.0,
-            "Interval",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e9,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e6,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e6,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e6,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e6,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e9,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e9,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e9,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "in-plane circle",
-            1e9,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e6,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e6,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e6,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e6,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e9,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "small ellipse",
-            1e9,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e6,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e6,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e6,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e6,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e9,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-6,
-            "two in one plane",
-            1e9,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e9,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "small ellipse",
-            1e6,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "small ellipse",
-            1e6,
-            false,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "small ellipse",
-            1e6,
-            true,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "small ellipse",
-            1e6,
-            true,
-            5.0,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "small ellipse",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
-            "small ellipse",
-            1e9,
-            false,
-            0.3,
-            "f64",
-            false,
-            geom::CarrierRead::Straddle.key(),
-        ),
-        FOOT_REACH,
-    ),
-    (
-        (
-            1e-9,
+            "least",
             "small ellipse",
             1e9,
             false,
@@ -2310,7 +1671,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "least",
             "small ellipse",
             1e9,
             false,
@@ -2323,7 +1684,20 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "least",
+            "small ellipse",
+            1e9,
+            true,
+            0.3,
+            "Interval",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "least",
             "small ellipse",
             1e9,
             true,
@@ -2336,7 +1710,20 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "least",
+            "small ellipse",
+            1e9,
+            true,
+            5.0,
+            "Interval",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "least",
             "small ellipse",
             1e9,
             true,
@@ -2349,7 +1736,189 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-6",
+            "in-plane circle",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "in-plane circle",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "in-plane circle",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "in-plane circle",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "in-plane circle",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "in-plane circle",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "in-plane circle",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "in-plane circle",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "small ellipse",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "small ellipse",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "small ellipse",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "small ellipse",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
             "two in one plane",
             1e6,
             false,
@@ -2362,7 +1931,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-6",
             "two in one plane",
             1e6,
             false,
@@ -2375,7 +1944,7 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-6",
             "two in one plane",
             1e6,
             true,
@@ -2388,7 +1957,319 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
+            "1e-6",
+            "two in one plane",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "two in one plane",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-6",
+            "two in one plane",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "in-plane circle",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "Interval",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "Interval",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "small ellipse",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "two in one plane",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "two in one plane",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
+            "two in one plane",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            geom::CarrierRead::Straddle.key(),
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            "1e-9",
             "two in one plane",
             1e6,
             true,
@@ -2440,7 +2321,7 @@ pub(super) const UNREAD: &str = "not traced: refused, never wrong";
 /// lane, whether it is the twin `30ε` apart, and the row the refusal
 /// names (a meter's row, a gap decision's predicate, or `Tangency`).
 type Listed = (
-    f64,
+    &'static str,
     &'static str,
     f64,
     bool,
@@ -2465,7 +2346,7 @@ fn listed(
         _ => None,
     }?;
     Some((
-        band().zero(),
+        band_row(),
         family,
         f.a,
         f.b < 0.1 * f.a,
@@ -2476,12 +2357,25 @@ fn listed(
     ))
 }
 
+/// **The refusal census lists each pose once**: a repeated entry would
+/// count one refusal twice. *Breaks if* an entry is listed again.
+#[test]
+fn the_refusing_list_names_each_pose_once() {
+    for (i, a) in REFUSING.iter().enumerate() {
+        assert!(
+            !REFUSING[..i].iter().any(|b| b.0 == a.0),
+            "listed twice: {:?}",
+            a.0
+        );
+    }
+}
+
 /// Every listed refusal of `family` at this run's band was met: a pose
 /// that answers now is taken off the list.
 fn all_listed_met(family: &str, met: &[Listed]) {
     let stale: Vec<_> = REFUSING
         .iter()
-        .filter(|l| l.0.1 == family && l.0.0 == band().zero() && !met.contains(&l.0))
+        .filter(|l| l.0.1 == family && l.0.0 == band_row() && !met.contains(&l.0))
         .collect();
     assert!(
         stale.is_empty(),
@@ -2793,8 +2687,8 @@ fn two_arc_held(slow: bool) {
 /// it across planes. With the belly's nearer extreme beside the height's
 /// far one in `Over` (two models, parting by about `u·a`, as much as the
 /// swing) the roots were off and the polish refused on
-/// `EdgePairPose::Basin` at 1e-12 (the review's m1); main reads all
-/// three wrongly. At 1e-9 the swing is in the band's gap and escalates.
+/// `EdgePairPose::Basin` at 1e-12 (the review's m1), and do again
+/// at the least ε; main reads all three wrongly. At 1e-9 the swing is in the band's gap and escalates.
 /// At 1e-6 the carrier past the session box reads the foot
 /// conservatively ([`FOOT_REACH`]) and the meeting refuses on the
 /// straddle.
@@ -2832,6 +2726,11 @@ fn two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64() {
             Err(ref f)
                 if band().zero() == 1e-6 && named(f) == Some(geom::CarrierRead::Straddle.key()) => {
             }
+            // At the least ε (1.37e-12, a band 1.37× the 1e-12 this row
+            // was fixed at) the polish refuses on the basin again, on
+            // main as here: the two models part by about `u·a`, which
+            // that band no longer clears.
+            Err(ref f) if band_row() == "least" && named(f) == Some(EdgePairPose::Basin.key()) => {}
             other => failed.push(format!(
                 "s = {s}: {}",
                 match other {

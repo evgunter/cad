@@ -1431,8 +1431,8 @@ fn partners_along_the_face_build_sound_against_the_germ() {
     );
     let gaps =
         ["SlitLineCrossed", "EdgeInFace"].map(|k| probe.refused.get(k).copied().unwrap_or(0));
-    match PARTNERS_SLIT_GAPS.iter().find(|&&(e, _, _)| e == eps) {
-        Some(&(_, lines, faces)) => assert_eq!(
+    match partners_slit_gaps().into_iter().find(|&(e, _, _)| e == eps) {
+        Some((_, lines, faces)) => assert_eq!(
             gaps,
             [lines, faces],
             "the cells that refuse the slit form's gaps at ε = {eps:e}: {:?}",
@@ -1442,8 +1442,8 @@ fn partners_along_the_face_build_sound_against_the_germ() {
             "SKIPPED: no pinned count of the slit form's gaps at ε = {eps:e}; {gaps:?} refused"
         ),
     }
-    match PARTNERS_OVERLAPPING.iter().find(|&&(e, _)| e == eps) {
-        Some(&(_, want)) => assert_eq!(
+    match partners_overlapping().into_iter().find(|&(e, _)| e == eps) {
+        Some((_, want)) => assert_eq!(
             overlaps, want,
             "the cells the result gate refuses at ε = {eps:e}: {:#?}",
             probe.overlaps
@@ -1466,7 +1466,9 @@ fn partners_along_the_face_build_sound_against_the_germ() {
 /// escalates in band never reaches the gate (516, 855 and 492 such
 /// cells), both moving with where the run's ε puts the partners'
 /// near-flat and `k·ε` geometry.
-const PARTNERS_OVERLAPPING: &[(f64, usize)] = &[(1e-9, 40), (1e-6, 26), (1e-12, 35)];
+fn partners_overlapping() -> [(f64, usize); 3] {
+    [(1e-9, 40), (1e-6, 26), (test_utils::least_eps(), 35)]
+}
 
 /// How many cells of [`partners_along_the_face_build_sound_against_the_germ`]
 /// refuse a construction gap of the slit form, at each ε a CI row runs,
@@ -1478,4 +1480,6 @@ const PARTNERS_OVERLAPPING: &[(f64, usize)] = &[(1e-9, 40), (1e-6, 26), (1e-12, 
 ///   builds, the union closing the top across the line.
 /// - `EdgeInFace`: a half-turn partner's edge inside the along face,
 ///   ending on the face's corner by a record, parts there.
-const PARTNERS_SLIT_GAPS: &[(f64, usize, usize)] = &[(1e-9, 0, 0), (1e-6, 0, 0), (1e-12, 0, 0)];
+fn partners_slit_gaps() -> [(f64, usize, usize); 3] {
+    [(1e-9, 0, 0), (1e-6, 0, 0), (test_utils::least_eps(), 0, 0)]
+}

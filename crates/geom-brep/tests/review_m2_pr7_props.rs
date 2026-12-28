@@ -479,8 +479,8 @@ fn cylinder_patch_matches_oracle_both_sides_and_flipped_carriers() {
 #[test]
 fn cone_patch_matches_oracle_on_both_nappes_and_sides() {
     let s = cone_s();
-    // Upper nappe (v > 0), lower nappe (v < 0): the "flux = apex·A⃗,
-    // no s_f" claim must hold for all four (nappe × side) cases.
+    // Upper nappe (v > 0), lower nappe (v < 0): the flux's sign must
+    // hold for all four (nappe × side) cases.
     for &rect in &[[0.3, 2.4, 0.5, 1.7], [0.3, 2.4, -1.7, -0.5]] {
         for &sigma in &[1.0, -1.0] {
             check_patch(

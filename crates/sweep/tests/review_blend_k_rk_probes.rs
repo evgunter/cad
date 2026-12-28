@@ -2,7 +2,7 @@
 //! by the tilt's direction against the short chord, and by the sketch
 //! plane's pose; each row re-execs this binary at a chosen
 //! `CAD_AMBIGUITY_K` (the `fillet_h6_cap_rim` pattern) and reads the
-//! outcome back off `RKPROBE` lines. At ε = 1e-12 the children at
+//! outcome back off `RKPROBE` lines. At the least ε the children at
 //! K = 2.001 and 2.1 lack the headroom and run at the default ε, so only
 //! K = 3 is read there.
 //!

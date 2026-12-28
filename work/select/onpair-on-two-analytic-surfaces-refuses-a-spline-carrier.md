@@ -2,10 +2,13 @@
 id: onpair-on-two-analytic-surfaces-refuses-a-spline-carrier
 kind: issue
 title: OnPair on two analytic surfaces refuses a spline carrier, though incidence_limbs over two analytic operands bounds one
-status: open
+status: closed
 opened: 2026-10-15
 priority: P3
 cost: M
+branch: sectarms/a-fitted-edge-lies-on-its-glued-face
+pr: 10440
+closed: 2026-12-24
 ---
 
 Found by PR 5194's review (m4, and style S2).
@@ -37,3 +40,7 @@ than certify it on nine samples
 (`certify::tests::on_pair_meters_incidence_on_both_surfaces` pins the
 refusal). No door mints one today (the must-carry doors' carriers are
 lines and conics); a fitted smooth seam would need the lane.
+
+## Closed (SECTARMS, 2026-12-24)
+
+An `OnPair` of two analytic surfaces takes a spline carrier, its distance from each operand bounded over the span by the read a net on a chart takes (`certify.rs` `analytic_chart_bound`), with that read's refusals. Check 1 now admits a spline under every description that names a surface: a chart description that states no image has its derived one bounded over the span by the carrier's own distance from the chart (`ImageBound::Derived`). Rows: `a_spline_is_on_a_pair_where_it_is_on_both_surfaces_over_the_span` (`tests/analytic_rung3_certificate.rs`) and `Stated::Derived` in `pcurve_cache/analytic_net_rows.rs`.

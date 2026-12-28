@@ -122,7 +122,7 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, Spelled, SplitHalf, leaf_role,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, Whose, leaf_role,
     resolve,
 };
 
@@ -2346,13 +2346,12 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read).is_some_and(|on| {
-                        match doc.spelled_at(on, name.node) {
-                            Some(Spelled::Part(instance)) => instance == on,
-                            Some(Spelled::Here) => name.node == on,
-                            None => false,
-                        }
-                    })
+                    doc.operation_of(at.read)
+                        .is_some_and(|on| match doc.read_at(on).whose(name) {
+                            Whose::Part(instance) => instance == Some(on),
+                            Whose::Here => name.node == on,
+                            Whose::Unknown => false,
+                        })
                 }
                 _ => false,
             };
@@ -2788,13 +2787,17 @@ fn repair_of(id: RecipeNodeId, ev: &Evaluation<f64>) -> Option<RecipeNodeId> {
 /// **Which node an evaluation error names whose own slot refused**,
 /// as against a node the words mention as evidence or as the input
 /// the failing node chose. No kind names one: each arm says why.
+///
+/// Read off the refusal itself ([`NodeErrorKind::raised`]): a member's
+/// names what that member's own refusal names, and a fold step's what
+/// the step's does.
 fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
-    match kind {
+    match kind.raised() {
         // A mate refusal is the placement's: the pose that did not
         // evaluate is carried in its own node's words (module header).
         NodeErrorKind::Mate(_) => None,
-        // A member's refusal names what that member's own refusal names.
-        NodeErrorKind::MemberRefused { source, .. } => repair_named(source),
+        // Never raised: each quotes the refusal read here.
+        NodeErrorKind::MemberRefused { .. } | NodeErrorKind::FoldStep { .. } => None,
         // The named input evaluated to a legal value that the failing
         // node's own choice does not fit — a family the operand does
         // not take, an empty body or split side, an index outside the
@@ -2837,9 +2840,6 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::SelectResolve { .. }
         | NodeErrorKind::MeasureRefUnreadable { .. }
         | NodeErrorKind::Naming(_) => None,
-        // The member names the step that refused, not the node to
-        // repair: the refusal is the union's.
-        NodeErrorKind::FoldStep { .. } => None,
         // Name no node beside the failing one.
         NodeErrorKind::Expr { .. }
         | NodeErrorKind::PoseRead { .. }

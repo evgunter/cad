@@ -37,3 +37,14 @@ A per-ring reading on a spline chart: each ring's own signed chart area
 against the outer loop's (the sign `chart_side` already computes per
 chain), and its place through the spline trim's ring rule
 (`spline_trim::Trim::ring_shift`).
+
+## The volume lane reads it (SECTARMS, PR 10291, 2026-12-24)
+
+A ringed spline face has a volume now, and the lane asks
+`loops_bound_a_region` (`crates/topo/src/spline_trim/loops.rs`) first: each
+ring in its place, wound against the outer loop, clear of every other loop
+past the band and inside no other ring. So such a body no longer passes
+tier 3: it refuses `VolumeUncomputable`, `RingWoundWithFace` for a ring
+wound with its face. What is left of this row is the reading by the region
+arm itself, which names the loops as a fault of the body and not as a
+volume that could not be had.

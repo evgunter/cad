@@ -219,8 +219,8 @@ fn poses() -> [(&'static str, Affine3<f64>); 3] {
 /// the box's split carries exactly the two closed-form crossings as new
 /// vertices; ∩ and box ∖ cone build, held to the overlap's closed form,
 /// tier 3 and `point_in_solid`; so do ∪ and cone ∖ box, which keep the
-/// ring on the cone face, its volume read off every loop's vector area
-/// (`geom_brep::props::cone_face_closed_form`).
+/// ring on the cone face, its volume read off every loop
+/// (`geom_brep::props::cone_face_contribution`).
 #[test]
 fn a_box_edge_through_a_cone_wall_crosses_it_at_the_rings_corners() {
     let tol = Tol::witness();

@@ -726,7 +726,9 @@ Three things are not in it, since each is about something else:
 The panes ask their questions again on every frame, so **a question of
 one node is one the document answers without walking itself**: it keeps
 the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
-own to be cleared. `tests/frame_steps.rs` holds that a frame of a
+own to be cleared. That holds for what a thing is called too:
+`spaces::name_of` reads `Doc::space_index`, and `props::variable_label`
+`Doc::first_reader`. `tests/frame_steps.rs` holds that a frame of a
 document already drawn builds none of those tables and binds no
 environment of the variables. It does not see a plain loop over the
 nodes or the variables for each row.
@@ -1258,8 +1260,7 @@ member's frame.
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
 family's own binder. *Not yet*: a combine cannot read one member of a
-family that something copies, because what that does to the copy is not
-decided
+family that a list shows whole or that something copies
 (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 
 ## The picture
@@ -1494,6 +1495,12 @@ world on someone's behalf. An inserted part gets a new space of its own.
 It is drawn clear of the rest by a display frame, which is nobody's work:
 when it goes, nothing is said, unless a person has moved the part since.
 
+- **A feature takes the place of exactly the bodies it reads, in the
+  lists that show them.** A list is a `⊔` or the product. An entry whose
+  bodies were all read gives way to the result, and a family of which one
+  member was read stays, less that member, beside the result. *Not yet*
+  for one member of a family that a list shows whole
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

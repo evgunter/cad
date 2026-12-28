@@ -124,7 +124,7 @@ spelling.
 ONECOPY (`work.py territory`). Possibly `crates/geom/src/cover.rs` (no
 program). It changes what `meet` answers for the census
 (`topo/src/census/curved.rs`: ATREST, HELDRECORDS), the boolean
-(ONEHOME), the loft door (CARVEREST): the PR announces on CPAIR's and
+(ONEHOME), the loft door (LOFTMATCH): the PR announces on CPAIR's and
 ONECOPY's logs, and on ATREST's and ONEHOME's where their goldens move.
 
 ## Review
