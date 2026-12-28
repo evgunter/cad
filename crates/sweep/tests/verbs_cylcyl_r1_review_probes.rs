@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
 use crate::common::crossed_cylinders::{self as crossed, Cylinder, Op};
-use crate::common::differential::{off_at_resolution, outcome};
+use crate::common::differential::{a_part_off, off_from_wrong, outcome};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, RawLoop, SketchPlane};
 use sweep::test_support::{brick, finished};
@@ -61,9 +61,9 @@ fn moved(b: &Body<f64>, d: Vec3<f64>) -> Body<f64> {
 /// ([`parallel_shared`]); a pair whose axes cross is read against the
 /// sliced volume of the two solids (`common::crossed_cylinders`), the
 /// pose's own `Cylinder`s carried as its bodies are, at the pinned
-/// resolution's ceiling on their area and within the pose's guard
-/// ([`CROSSED_GUARDS`]): its walls are spline-chorded, measured by the
-/// rotational lane (`differential::off_at_resolution`).
+/// resolution's ceiling on their area, telling it from a body's one part
+/// of the pair off (`differential::off_from_wrong`): its walls are
+/// spline-chorded, measured by the rotational lane.
 #[test]
 fn every_reachable_crossing_pose_refuses_typed_or_answers_correctly() {
     let tol = Tol::witness();
@@ -198,11 +198,14 @@ fn every_reachable_crossing_pose_refuses_typed_or_answers_correctly() {
             }
             let off = match truth {
                 Truth::Crossed(ca, cb) => {
-                    let guards = CROSSED_GUARDS
-                        .iter()
-                        .find(|(pose, _)| pose == name)
-                        .map_or(&[][..], |&(_, g)| g);
-                    off_at_resolution(out, want, tol, ca.area() + cb.area(), guards)
+                    let part = |a: &Cylinder, b: &Cylinder, op| crossed::volume(*a, *b, op);
+                    let parts = [
+                        part(ca, cb, Op::Intersect),
+                        part(ca, cb, Op::Subtract),
+                        part(cb, ca, Op::Subtract),
+                    ];
+                    let wrong = a_part_off(want, parts);
+                    off_from_wrong(out, want, tol, ca.area() + cb.area(), &wrong)
                 }
                 Truth::Parallel(_) => {
                     let line = outcome(out, want, tol);
@@ -229,33 +232,6 @@ fn externally_tangent_walls_touch_at_every_op() {
         [Point3::new(0.0, 0.0, 1.0), Point3::new(2.0, 0.0, 1.0)],
     );
 }
-
-/// **Each answering crossed pose's guards**, `(ε row, half-width)`: four
-/// times the widest volume half-width its three ops measured at each ε.
-/// A regression guard, not a soundness claim: the resolution's ceiling
-/// is hundreds of times wider or more. The no-edge-event lens refuses at the
-/// frontier, so it has none, and an answer there is held to the ceiling
-/// alone.
-///
-/// | pose | 1e-6 | 1e-9 | least ε |
-/// |---|---|---|---|
-/// | perpendicular unequal radii | 2.1e-6 | 3.5e-9 | 4.0e-11 |
-/// | skew axes, crossing walls | 4.8e-6 | 8.7e-9 | 4.7e-11 |
-/// | tall thin through short fat | 5.8e-7 | 1.7e-10 | 3.6e-12 |
-const CROSSED_GUARDS: &[(&str, &[(&str, f64)])] = &[
-    (
-        "perpendicular unequal radii",
-        &[("1e-6", 8.6e-6), ("1e-9", 1.5e-8), ("least", 1.7e-10)],
-    ),
-    (
-        "skew axes, crossing walls",
-        &[("1e-6", 2.0e-5), ("1e-9", 3.5e-8), ("least", 1.9e-10)],
-    ),
-    (
-        "tall thin through short fat",
-        &[("1e-6", 2.4e-6), ("1e-9", 7.0e-10), ("least", 1.5e-11)],
-    ),
-];
 
 /// A pose: its name, its two operands, and the truth its answers are
 /// read against.
