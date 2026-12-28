@@ -92,13 +92,13 @@ fn ruling<T: Real>(phi: f64) -> Vec3<T> {
 /// back along one edge (a spur).
 fn spur<T: Decide>(p: Point3<T>, sense: geom_brep::FaceSense) -> TangentPiece<T> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
-    TangentPiece::Apex(ApexLobe {
-        cone: cone(p, sense),
-        carrier: k,
-        vertex: p,
-        ends: [(Dir::row(ruling(0.0)), e), (Dir::row(ruling(0.0)), e)],
-        spur: true,
-    })
+    TangentPiece::Apex(ApexLobe::of_rulings(
+        cone(p, sense),
+        k,
+        p,
+        [(Dir::row(ruling(0.0)), e), (Dir::row(ruling(0.0)), e)],
+        true,
+    ))
 }
 
 /// The nappe as two faces' corners, from the ruling at azimuth `0` round
@@ -113,20 +113,20 @@ fn halves<T: Decide>(
     let e = edges(2);
     let (a, b) = (ruling::<T>(0.0), ruling::<T>(turn));
     [
-        TangentPiece::Apex(ApexLobe {
-            cone: cone(p, geom_brep::FaceSense::of_same_sense(senses[0])),
-            carrier: on[0],
-            vertex: p,
-            ends: [(Dir::row(a), e[0]), (Dir::row(b), e[1])],
-            spur: false,
-        }),
-        TangentPiece::Apex(ApexLobe {
-            cone: cone(p, geom_brep::FaceSense::of_same_sense(senses[1])),
-            carrier: on[1],
-            vertex: p,
-            ends: [(Dir::row(b), e[1]), (Dir::row(a), e[0])],
-            spur: false,
-        }),
+        TangentPiece::Apex(ApexLobe::of_rulings(
+            cone(p, geom_brep::FaceSense::of_same_sense(senses[0])),
+            on[0],
+            p,
+            [(Dir::row(a), e[0]), (Dir::row(b), e[1])],
+            false,
+        )),
+        TangentPiece::Apex(ApexLobe::of_rulings(
+            cone(p, geom_brep::FaceSense::of_same_sense(senses[1])),
+            on[1],
+            p,
+            [(Dir::row(b), e[1]), (Dir::row(a), e[0])],
+            false,
+        )),
     ]
 }
 
@@ -167,13 +167,13 @@ fn tipped_ruling<T: Real>(gamma: f64, side: f64) -> Vec3<T> {
 fn tipped_by<T: Decide>(p: Point3<T>, gamma: f64, reach: f64, off: Vec3<T>) -> TangentPiece<T> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
     let along = tipped_ruling::<T>(gamma, 1.0) * T::from_f64(reach);
-    TangentPiece::Apex(ApexLobe {
-        cone: tipped_cone(p, gamma, off),
-        carrier: k,
-        vertex: p,
-        ends: [(Dir::row(along), e), (Dir::row(along), e)],
-        spur: true,
-    })
+    TangentPiece::Apex(ApexLobe::of_rulings(
+        tipped_cone(p, gamma, off),
+        k,
+        p,
+        [(Dir::row(along), e), (Dir::row(along), e)],
+        true,
+    ))
 }
 
 /// [`tipped_by`] a unit out, its apex at `p`.
@@ -270,13 +270,13 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>() {
         let e = edges(4);
         let (a, b) = (ruling::<T>(0.0), ruling::<T>(core::f64::consts::PI));
         let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
-            TangentPiece::Apex(ApexLobe {
-                cone: cone(p, geom_brep::FaceSense::AGAINST),
-                carrier: k[0],
-                vertex: p,
-                ends: ends.map(|(d, e)| (Dir::row(d), e)),
-                spur: false,
-            })
+            TangentPiece::Apex(ApexLobe::of_rulings(
+                cone(p, geom_brep::FaceSense::AGAINST),
+                k[0],
+                p,
+                ends.map(|(d, e)| (Dir::row(d), e)),
+                false,
+            ))
         };
         let doubled = vec![
             lobe([(a, e[0]), (b, e[1])]),
@@ -594,22 +594,22 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
             "the needle alone at {p:?}: {got:?}"
         );
         // The nappe about `(cos α, −sin α, 0)`, its ruling along `+x`.
-        let lobe = TangentPiece::Apex(ApexLobe {
-            cone: crate::sector_face::ConeApex::stated(
+        let lobe = TangentPiece::Apex(ApexLobe::of_rulings(
+            crate::sector_face::ConeApex::stated(
                 p,
                 unit(c, -s, 0.0),
                 T::from_f64(ALPHA),
                 v(0.0, 0.0, 1.0),
                 geom_brep::FaceSense::AGAINST,
             ),
-            carrier: carriers(1)[0],
-            vertex: p,
-            ends: [
+            carriers(1)[0],
+            p,
+            [
                 (Dir::row(v(1.0, 0.0, 0.0)), e[3]),
                 (Dir::row(v(1.0, 0.0, 0.0)), e[3]),
             ],
-            spur: true,
-        });
+            true,
+        ));
         let mut beside = needle(p, [e[0], e[1], e[2]]);
         beside.extend([lobe, plane()]);
         assert_eq!(
@@ -696,13 +696,13 @@ fn a_nappe_is_whole_only_where_its_lobes_close_round_one_nappe<T: Decide>() {
         let k = carriers(1)[0];
         let e = edges(3);
         let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
-            TangentPiece::Apex(ApexLobe {
-                cone: cone(p, geom_brep::FaceSense::AGAINST),
-                carrier: k,
-                vertex: p,
-                ends: ends.map(|(d, e)| (Dir::row(d), e)),
-                spur: false,
-            })
+            TangentPiece::Apex(ApexLobe::of_rulings(
+                cone(p, geom_brep::FaceSense::AGAINST),
+                k,
+                p,
+                ends.map(|(d, e)| (Dir::row(d), e)),
+                false,
+            ))
         };
         let (r0, r1, r2) = (
             ruling::<T>(0.0),
@@ -776,13 +776,13 @@ fn a_nappe_is_read_at_its_shortest_ruling_about_its_apexs_tie<T: Decide>() {
             tipped_ruling::<T>(gamma, -1.0) * T::from_f64(0.01),
         );
         let lobe = |ends: [(Vec3<T>, EdgeKey); 2]| {
-            TangentPiece::Apex(ApexLobe {
-                cone: tipped_cone(p, gamma, Vec3::zero()),
-                carrier: k,
-                vertex: p,
-                ends: ends.map(|(d, e)| (Dir::row(d), e)),
-                spur: false,
-            })
+            TangentPiece::Apex(ApexLobe::of_rulings(
+                tipped_cone(p, gamma, Vec3::zero()),
+                k,
+                p,
+                ends.map(|(d, e)| (Dir::row(d), e)),
+                false,
+            ))
         };
         let halves = vec![
             lobe([(a, ed[0]), (b, ed[1])]),
@@ -819,16 +819,16 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
     for p in apexes::<T>() {
         let (k, e) = (carriers(1)[0], edges(2));
         let lobe = |ends: [(Vec3<T>, EdgeKey); 2], spur| {
-            TangentPiece::Apex(ApexLobe {
-                cone: crate::sector_face::ConeApex {
+            TangentPiece::Apex(ApexLobe::of_rulings(
+                crate::sector_face::ConeApex {
                     slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
                     ..cone(p, geom_brep::FaceSense::AGAINST)
                 },
-                carrier: k,
-                vertex: p,
-                ends: ends.map(|(d, e)| (Dir::row(d), e)),
+                k,
+                p,
+                ends.map(|(d, e)| (Dir::row(d), e)),
                 spur,
-            })
+            ))
         };
         let up = v::<T>(0.0, 1.0, 0.0);
         let (a, b) = (at(0.0), at(core::f64::consts::PI));
@@ -868,20 +868,20 @@ fn nappe_by<T: Decide>(
     let (e, k) = (edges(key + 1)[key], carriers(key + 1)[key]);
     let (s, c) = alpha.sin_cos();
     let along = v::<T>(c * gamma.sin(), -c * gamma.cos(), s) * T::from_f64(reach);
-    TangentPiece::Apex(ApexLobe {
+    TangentPiece::Apex(ApexLobe::of_rulings(
         // The carrier's axis points off the nappe, as a tipped cone's does.
-        cone: crate::sector_face::ConeApex::stated(
+        crate::sector_face::ConeApex::stated(
             p + off,
             unit(-gamma.sin(), gamma.cos(), 0.0),
             T::from_f64(alpha),
             v(0.0, 0.0, 1.0),
             sense,
         ),
-        carrier: k,
-        vertex: p,
-        ends: [(Dir::row(along), e), (Dir::row(along), e)],
-        spur: true,
-    })
+        k,
+        p,
+        [(Dir::row(along), e), (Dir::row(along), e)],
+        true,
+    ))
 }
 
 /// [`nappe_by`] a unit out, its apex at `p`; `alpha` and `gamma` in degrees.

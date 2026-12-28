@@ -3573,12 +3573,59 @@ pub(crate) struct ApexLobe<T: Real> {
     pub(crate) carrier: crate::SurfaceKey,
     /// The corner's vertex.
     pub(crate) vertex: Point3<T>,
-    /// The departure out of the vertex and the one back into it, each a
-    /// ruling at its edge's reach, with its edge.
+    /// The half of the double cone the face lies on, read where its corners
+    /// stand ([`crate::offset_nappe::face_nappe_reading`]) and never off
+    /// the way an edge leaves the apex.
+    pub(crate) nappe: crate::offset_nappe::Nappe,
+    /// The departure out of the vertex and the one back into it, each at its
+    /// edge's reach, with its edge.
     pub(crate) ends: [(Dir<T>, EdgeKey); 2],
+    /// Whether each departure's direction is the ruling its edge leaves
+    /// along. A spline's is not: its certificate bounds where it lies, and
+    /// its slope may point at the other nappe.
+    pub(crate) along: [bool; 2],
     /// The loop leaves back along the half-edge it came in by: the
     /// corner is the whole turn.
     pub(crate) spur: bool,
+}
+
+impl<T: Decide> ApexLobe<T> {
+    /// The cone's unit axis turned to the half the face lies on.
+    pub(crate) fn axis(&self) -> geom_core::UnitVec3<T> {
+        match self.nappe {
+            crate::offset_nappe::Nappe::Opening => self.cone.axis(),
+            crate::offset_nappe::Nappe::Mirror => self.cone.axis().reversed(),
+        }
+    }
+}
+
+#[cfg(test)]
+impl<T: Decide> ApexLobe<T> {
+    /// A row's corner, whose `ends` leave along their rulings, on the nappe
+    /// that the first is on.
+    pub(crate) fn of_rulings(
+        cone: crate::sector_face::ConeApex<T>,
+        carrier: crate::SurfaceKey,
+        vertex: Point3<T>,
+        ends: [(Dir<T>, EdgeKey); 2],
+        spur: bool,
+    ) -> Self {
+        let along = ends[0].0.unit().get().dot(cone.axis().get());
+        let nappe = if geom_core::structure_ascends(T::zero(), along) {
+            crate::offset_nappe::Nappe::Opening
+        } else {
+            crate::offset_nappe::Nappe::Mirror
+        };
+        Self {
+            cone,
+            carrier,
+            vertex,
+            nappe,
+            ends,
+            along: [true; 2],
+            spur,
+        }
+    }
 }
 
 /// **A face between two edges that leave the point along one tangent, a horn

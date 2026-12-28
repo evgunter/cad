@@ -242,7 +242,8 @@ fn nesting<T: Decide>(
 }
 
 /// One whole nappe of a link ([`whole_nappes`]): its face's cone, its
-/// unit axis turned toward its rulings, and one of them.
+/// unit axis turned toward its rulings, and one of them, drawn off the cone
+/// and not off an edge.
 struct WholeNappe<T: Decide> {
     cone: crate::sector_face::ConeApex<T>,
     axis: super::super::Vec3<T>,
@@ -332,14 +333,17 @@ fn rulings_against<T: Decide>(
 }
 
 /// **The link's lobes as whole nappes** ([`at_apex`]): each a spur
-/// corner, or two corners of one carrier and sense, each bounded by
-/// the other's two edges, their rulings decidedly apart; and every
-/// ruling of a nappe's lobes at the arm (all the lobes' least reach)
-/// decidedly ahead of the plane through `p` square to the nappe's
-/// axis, the cone's turned toward its first ruling. The nappes and the
-/// arm's length; a ruling in band of that plane, or rulings in band of
-/// each other, is [`TouchUnread::InBand`], anything else no nappe
-/// ([`crate::CurvedUnread::NoTangentPlane`]).
+/// corner, or two corners of one carrier and sense on one nappe, each
+/// bounded by the other's two edges, their rulings decidedly apart; and
+/// the cone's rulings at the arm (all the lobes' least reach) decidedly
+/// ahead of the plane through `p` square to the nappe's axis, the cone's
+/// turned to the half its face lies on ([`super::super::ApexLobe`]). An
+/// edge known to leave along a ruling must leave along that nappe's. A
+/// spline is not asked which way it leaves, so two corners of which one
+/// is bounded by a spline are not told apart and make no nappe. The
+/// nappes and the arm's length; a ruling in band of that plane, or
+/// rulings in band of each other, is [`TouchUnread::InBand`], anything
+/// else no nappe ([`crate::CurvedUnread::NoTangentPlane`]).
 fn whole_nappes<T: Decide>(
     link: &Link<T, Dir<T>>,
     rd: Reading<T>,
@@ -367,6 +371,7 @@ fn whole_nappes<T: Decide>(
                     && !b.spur
                     && a.carrier == b.carrier
                     && a.cone.sense == b.cone.sense
+                    && a.nappe == b.nappe
                     && a.ends[0].1 == b.ends[1].1
                     && a.ends[1].1 == b.ends[0].1
             });
@@ -375,6 +380,9 @@ fn whole_nappes<T: Decide>(
             };
             taken[j] = true;
             halves.push(&lobes[j]);
+            if a.along != [true; 2] {
+                return Err(apex_unread());
+            }
             let [(d0, _), (d1, _)] = a.ends;
             let apart = metric::settle_at_arm(
                 (LinkRead::OffsetTie, LinkRead::NappeStraddle),
@@ -390,19 +398,19 @@ fn whole_nappes<T: Decide>(
                 None => return Err(apex_in_band()),
             }
         }
-        let ruling = a.ends[0].0.unit().get();
-        let axis = a.cone.nappe_axis(ruling);
+        let axis = a.axis();
+        let ahead = |d: Vec3<T>| {
+            let plain = Reading::plain(rd.band);
+            rise_sign(LinkRead::Plane, l, (d, axis.get()), plain)
+        };
+        let (sin, cos) = a.cone.slope.sin_cos();
+        let ruling = axis.get() * cos + a.cone.frame.u_ref() * sin;
         let sides: Vec<Option<Sign>> = halves
             .iter()
-            .flat_map(|h| h.ends)
-            .map(|(d, _)| {
-                rise_sign(
-                    LinkRead::Plane,
-                    l,
-                    (d.unit().get(), axis.get()),
-                    Reading::plain(rd.band),
-                )
-            })
+            .flat_map(|h| h.ends.into_iter().zip(h.along))
+            .filter(|&(_, along)| along)
+            .map(|((d, _), _)| ahead(d.unit().get()))
+            .chain([ahead(ruling)])
             .collect();
         if sides.contains(&Some(Sign::Negative)) {
             return Err(apex_unread());
