@@ -12,10 +12,10 @@
 //! **Every edge is exact on the chart.** A plane section of the wall, the
 //! ellipses and the circles among them, runs `u` at `±1` of its own
 //! parameter, and its height is `h + P·cos u + Q·sin u`
-//! ([`crate::pcurve_cache::chart_pcurve_of_edge`] certifies the edge and says
-//! which way it turns); a ruling holds `u`. So `∮ F(v) du` over the
-//! boundary is elementary for the flux, which is linear in `v`, and an
-//! oblique cut needs no quadrature.
+//! ([`crate::pcurve_cache::section_arc`] shows that the edge follows that
+//! form over its own span, and gives the form measured here); a ruling
+//! holds `u`. So `∮ F(v) du` over the boundary is elementary for the flux,
+//! which is linear in `v`, and an oblique cut needs no quadrature.
 //!
 //! **The area is not elementary.** `dA = w(u) du dv` with `w` the section's
 //! own speed, so it is the section's arc length weighed by the heights
@@ -33,7 +33,7 @@ use super::curved::{
 };
 use super::{FaceContribution, LoopEdge, PropsCheck, PropsError};
 use crate::pcurve_cache::{
-    Channel, IncidenceRead, Pcurve, PcurveCertifyError, chart_pcurve_of_edge,
+    IncidenceRead, Pcurve, PcurveCertifyError, chart_pcurve_over, section_arc,
 };
 use crate::recourse::RefusedArm;
 
@@ -159,21 +159,17 @@ fn boundary<T: Decide>(
         let (mut area, mut length) = (T::zero(), T::zero());
         let mut turns = Vec::with_capacity(edges.len());
         for e in edges.iter() {
-            let image = chart_pcurve_of_edge(&e.carrier, (e.t0, e.t1), surface, band)
-                .map_err(|refusal| refused(&refusal))?;
-            let Pcurve::Harmonic {
-                u: Channel::Angle { winding, .. },
-                ..
-            } = image
-            else {
-                return Err(PropsError::NotIsoRectangle {
-                    what: "an elliptic cylinder's edge with no closed image",
-                });
-            };
             let (start, end) = e.traversal_ends();
             let arms = (wall.arm(start), wall.arm(end));
             let lever = wall.section.greatest();
             let Some(conic) = e.carrier.conic() else {
+                let image = chart_pcurve_over(&e.carrier, e.t0, e.t1, surface, band)
+                    .map_err(|refusal| refused(&refusal))?;
+                let Pcurve::Harmonic { .. } = image else {
+                    return Err(PropsError::NotIsoRectangle {
+                        what: "an elliptic cylinder's edge with no closed image",
+                    });
+                };
                 length = length + (end - start).norm();
                 turns.push([EdgeTurn::short(axis, arms.0, arms.1, lever)]);
                 continue;
@@ -182,24 +178,21 @@ fn boundary<T: Decide>(
                 Curve3::Circle(circle) => require_rim_span(e, circle.radius(), band)?,
                 _ => require_ellipse_span(e, band, |what| PropsError::SpanUncertified { what })?,
             };
-            let sense = if e.forward { T::one() } else { -T::one() };
-            let turn = crate::pcurve_cache::angle_rate::<T>(winding) * sense * (e.t1 - e.t0);
+            let read_section = section_arc(&e.carrier, (e.t0, e.t1, e.forward), surface, band)
+                .map_err(|refusal| refused(&refusal))?;
+            let turn = read_section.turn;
             // The stored turn carried to the ends' own directions about
             // the axis, which the certificate above holds within ε of it.
             let read = EdgeTurn::new(turn, turn_arms(axis, arms.0, arms.1), lever);
             turns.push([EdgeTurn::exact(read.sweep + read.miss, lever)]);
-            // The section's height along the anomaly: its semi-diameters'
-            // rises read against their directions about the axis, and the
-            // constant from the start point itself, which no centre far
-            // up the axis enters.
-            let (a, b) = conic.semi_diameters();
-            let (up_a, up_b) = (a.dot(axis), b.dot(axis));
-            let along = |e: Vec3<T>, semi: T| (up_a * a.dot(e) + up_b * b.dot(e)) / semi;
-            let cos = along(wall.frame.u_ref(), wall.section.semi_u());
-            let sin = along(wall.frame.v_ref(), wall.section.semi_v());
+            // The height is stated from the start point, which no centre far
+            // up the axis enters, and turned onto the wall's own axes.
             let ends = [wall.unit(start), wall.unit(end)];
+            let (c, s) = ends[0];
+            let (level, climb) = (read_section.level, read_section.climb);
+            let (cos, sin) = (level * c - climb * s, level * s + climb * c);
             let height = Height {
-                rise: rise_of(start) - cos * ends[0].0 - sin * ends[0].1,
+                rise: rise_of(start) - level,
                 cos,
                 sin,
             };

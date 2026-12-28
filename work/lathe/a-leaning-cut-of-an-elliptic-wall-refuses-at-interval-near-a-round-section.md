@@ -41,9 +41,13 @@ cuts went from 54 built and 22 refused to 68 and 1 at 1e-9. A midpoint is no
 fix as it stands: it drops `θ`'s tangent at `Dual`, and the ellipse no longer
 encloses the true turn.
 
+**2026-12-28.** At 1.37e-12 the `(0.1, 0.05, 1)` cut builds, on main
+(`5140e61fb8`, by the review of PR 11968) and since; which change mended it was
+not looked for. `a_leaned_post_is_cut_at_the_enclosure_scalar`
+(`crates/sweep/tests/a_plane_splits_a_leaned_wall.rs`) asserted its refusal
+there, and holds it now at the three tolerances. The other cells were not run
+again.
+
 ## Done when
 
-Each pose of the table builds at `Interval` at the three tolerances, and
-`a_leaned_post_is_cut_at_the_enclosure_scalar`
-(`crates/sweep/tests/a_plane_splits_a_leaned_wall.rs`) holds its leaning cut at
-the least one.
+Each pose of the table builds at `Interval` at the three tolerances.

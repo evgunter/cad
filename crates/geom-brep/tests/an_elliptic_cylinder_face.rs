@@ -8,10 +8,10 @@
 use crate::shared::tol::{band, eps};
 use core::f64::consts::{PI, TAU};
 use geom::{Curve3, EllipseArc, SectionAxes, Surface};
-use geom_brep::FaceSense;
 use geom_brep::props::{
     FaceContribution, LoopEdge, PropsError, boundary_material_sign_loops, curved_face_loops,
 };
+use geom_brep::{FaceSense, PlaneEllipticSection, Reach, plane_elliptic_section};
 use geom_core::{Bounds, Decide, Dual, Interval, Point3, Real, Sym, Tol, Vec3};
 
 const SECTIONS: [(f64, f64); 4] = [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25), (1.5, 1.5)];
@@ -429,4 +429,177 @@ fn a_nearly_round_wall_measures_as_a_round_one() {
     let (flux, area) = oracle((a, b), CUTS[1], SPANS[2]);
     close(got.flux, flux, "flux");
     close(got.area, area, "area");
+}
+
+/// **An arc on the wall that is no plane section of it is refused**: a
+/// circle that touches the wall and climbs it, edged over so short a way
+/// that it stands within half the tolerance of the wall. Its own turn is not
+/// the wall's, so the closed form is not its height.
+///
+/// Mutants: the arc taken for the section on its points alone
+/// (`section_arc` without its verdict), which measures a face of 9 cm² as
+/// one of 0.2 m²; the image's own rate and phase measured in its place.
+#[test]
+fn an_arc_that_only_touches_the_wall_is_no_section() {
+    let (a, b) = (2.0, 1.25);
+    let wall = Wall { a, b };
+    let f = frame::<f64>();
+    for climb in [0.0_f64, 0.7, 1.5, -0.4] {
+        let ahead = f.v_ref() * climb.cos() + f.axis() * climb.sin();
+        // The wall's own bend that way.
+        let bend = a / (b * b) * climb.cos().powi(2);
+        for radius in [0.5, 3.0, 100.0, 1000.0] {
+            for share in [0.5, 0.9] {
+                let run = (2.0 * eps() * share / (1.0 / radius - bend).abs()).sqrt();
+                let touch = f.origin() + f.u_ref() * a + f.axis();
+                let circle = Curve3::Circle(geom::Circle::new(
+                    geom::Frame::new(
+                        touch - f.u_ref() * radius,
+                        f.u_ref().cross(ahead),
+                        f.u_ref(),
+                    ),
+                    geom_core::Size::fixture(radius),
+                ));
+                let top = circle.eval(run / radius) - f.origin();
+                let u = (top.dot(f.v_ref()) / b).atan2(top.dot(f.u_ref()) / a);
+                let tall = top.dot(f.axis());
+                let what = format!("a circle of {radius} m, climbing at {climb}, {share} off");
+                let got = wall.measure(&[vec![
+                    wall.along(level(0.0), (0.0, u)),
+                    wall.up(u, (0.0, tall)),
+                    LoopEdge::hand_built(circle, 0.0, run / radius, false, 0, 1),
+                    wall.up(0.0, (1.0, 0.0)),
+                ]]);
+                match got {
+                    Err(PropsError::NotIsoRectangle { .. } | PropsError::Escalated { .. }) => {}
+                    Err(other) => panic!("{what}: {other:?}"),
+                    Ok(face) => {
+                        let want = 0.5 * (1.0 + tall) * b * u;
+                        assert!(
+                            (face.area - want).abs() <= 4.0 * eps() * (1.0 + run),
+                            "{what}: {} against {want}",
+                            face.area
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The kernel's own section `v = 1 + p·(cos u − cos from) + q·(sin u − sin
+/// from)`, held on its arc.
+fn held<T: Decide>((a, b): (f64, f64), (p, q): (f64, f64), from: f64) -> Curve3<T> {
+    let f = frame::<T>();
+    let (s, c) = lit::<T>(from).sin_cos();
+    let up = f.axis() - f.u_ref() * (lit::<T>(p) / lit(a)) - f.v_ref() * (lit::<T>(q) / lit(b));
+    let n = up.normalize();
+    let across = (f.v_ref() - n * f.v_ref().dot(n)).normalize();
+    let through =
+        f.origin() + f.u_ref() * (lit::<T>(a) * c) + f.v_ref() * (lit::<T>(b) * s) + f.axis();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(through, n, across),
+    };
+    let wall = Wall {
+        a: lit(a),
+        b: lit(b),
+    }
+    .surface();
+    let reach = Reach::fixture(f.origin(), lit(5.0));
+    match plane_elliptic_section(&plane, &wall, &reach, band()) {
+        Ok(PlaneEllipticSection::Ellipse(c) | PlaneEllipticSection::Circle(c)) => c,
+        other => panic!("a tilted plane cuts a closed section, got {other:?}"),
+    }
+}
+
+/// **A short edge of a very long section measures**: the section's far side,
+/// whose rounding is past the tolerance, is no part of the edge. The section
+/// is 55 km long at the least tolerance and 30,000 km at the default one.
+///
+/// Mutant: the edge read over its whole conic (`section_arc`'s bound from
+/// the start dropped).
+#[test]
+fn a_short_edge_of_a_long_section_measures() {
+    let size = (2.0, 1.25);
+    let tall = (4e16 * eps()).min(3e-2 / eps());
+    let wall = Wall::<f64> {
+        a: lit(size.0),
+        b: lit(size.1),
+    };
+    for from in [0.7, 1.2, 2.9, 4.0] {
+        // Up a metre from 1 over the span.
+        let (s, c) = f64::sin_cos(from);
+        let (p, q) = (-tall * s, tall * c);
+        let to = from + 1.0 / tall;
+        let at = held::<f64>(size, (p, q), from);
+        let f = frame::<f64>();
+        let anomaly = |t: f64| {
+            let w = at.eval(t) - f.origin();
+            (w.dot(f.v_ref()) / size.1).atan2(w.dot(f.u_ref()) / size.0)
+        };
+        let past = |x: f64| (x + PI).rem_euclid(TAU) - PI;
+        let (here, sense) = (anomaly(0.0), past(anomaly(1e-3) - anomaly(0.0)).signum());
+        let (t0, t1) = (sense * past(from - here), sense * past(to - here));
+        let top = |t: f64| (at.eval(t) - f.origin()).dot(f.axis());
+        let edge = LoopEdge::hand_built(
+            held::<f64>(size, (p, q), from),
+            lit(t0.min(t1)),
+            lit(t0.max(t1)),
+            t1 < t0,
+            0,
+            1,
+        );
+        let got = wall
+            .measure(&[vec![
+                wall.along(level(0.0), (from, to)),
+                wall.up(to, (0.0, top(t1))),
+                edge,
+                wall.up(from, (top(t0), 0.0)),
+            ]])
+            .unwrap_or_else(|e| panic!("from {from}, a section {tall:e} m long: {e:?}"));
+        let speed = (size.0 * s).hypot(size.1 * c);
+        let want = 0.5 * (top(t0) + top(t1)) * speed / tall;
+        assert!(
+            // The closed form sums terms as long as the section.
+            (got.area - want).abs() <= 1e-3 * want + 1e-15 * tall,
+            "from {from}: {} against {want}",
+            got.area
+        );
+    }
+}
+
+/// **An edge off its wall by less than the tolerance measures**, and to
+/// within it, wherever it starts: on a flat section the start's own point
+/// along the ray from the axis can stand several tolerances from it, where
+/// the whole conic is within one of the wall's.
+///
+/// Mutant: `section_arc`'s bound over the whole conic dropped.
+#[test]
+fn an_edge_within_the_tolerance_of_its_wall_measures() {
+    let (a, b) = (3.0, 0.25);
+    let wall = Wall { a, b };
+    let f = frame::<f64>();
+    for share in [0.8, -0.8] {
+        let rim = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(f.origin() + f.axis(), f.axis(), f.u_ref()),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b + share * eps()),
+        ));
+        for (from, to) in [(0.05, 0.9), (0.1, TAU), (1.5, 1.6)] {
+            let got = wall
+                .measure(&[vec![
+                    wall.along(level(0.0), (from, to)),
+                    wall.up(to, (0.0, 1.0)),
+                    LoopEdge::hand_built(rim.clone(), from, to, false, 0, 1),
+                    wall.up(from, (1.0, 0.0)),
+                ]])
+                .unwrap_or_else(|e| panic!("{share} of the band off over {from}..{to}: {e:?}"));
+            let (_, want) = oracle((a, b), (level(0.0), level(1.0)), (from, to));
+            assert!(
+                (got.area - want).abs() <= 8.0 * eps() + 1e-9,
+                "{share} over {from}..{to}: {} against {want}",
+                got.area
+            );
+        }
+    }
 }

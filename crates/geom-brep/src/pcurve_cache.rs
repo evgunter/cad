@@ -9892,6 +9892,104 @@ pub(crate) fn conic_miss<T: Real>(carrier: &Curve3<T>, wall: &RoundWall<T>) -> O
     Some(centre + off(1).min(off(-1)))
 }
 
+/// **A conic edge of an elliptic wall, as the wall's plane section turned
+/// from the edge's own start** ([`section_arc`]): at the eccentric anomaly
+/// `δ` past the start it stands `climb·sin δ − level·(1 − cos δ)` above it.
+pub(crate) struct SectionArc<T> {
+    /// The signed turn of the eccentric anomaly, start to end.
+    pub(crate) turn: T,
+    /// The start's height above the conic's centre.
+    pub(crate) level: T,
+    /// The height's rate in the anomaly at the start.
+    pub(crate) climb: T,
+}
+
+/// **The edge of a conic over `[t0, t1]`, run `forward` or back, read as a
+/// plane section of the elliptic `surface`**: the section's arc, shown to
+/// follow the edge over its span and not only to hold its points on the
+/// wall. A circle that touches the wall is on it for a short way and turns
+/// about its axis at another rate.
+///
+/// A point of the conic keeps its height on the arc, so the two stand apart
+/// by a harmonic square to the axis, whose size over the span is bounded
+/// twice, and the lesser taken:
+///
+/// - from the edge's start, by the two's distance there, their rates' over
+///   the sine of the span and their bends' over its versine, which keep an
+///   edge a small part of a section kilometres long from reading the
+///   rounding of its far side;
+/// - over the whole conic ([`conic_miss`]), as check 4 meters the edge's
+///   stored image, so an edge that a body holds is read here too.
+///
+/// # Errors
+///
+/// As [`read_edge_incidence`], for an edge not on the wall; and a residual
+/// past the band, or in it, for one that is on it and not its section.
+pub(crate) fn section_arc<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1, forward): (T, T, bool),
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<SectionArc<T>, PcurveCertifyError> {
+    read_edge_incidence(carrier, t0, t1, surface, band)?;
+    let (Some(conic), Surface::EllipticCylinder { frame, section }) = (carrier.conic(), surface)
+    else {
+        unreachable!("section_arc: a conic on an elliptic cylinder's wall")
+    };
+    let (from, to, along) = if forward {
+        (t0, t1, T::one())
+    } else {
+        (t1, t0, -T::one())
+    };
+    let axis = frame.axis();
+    let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+    let two = T::from_f64(2.0);
+    // The conic about its centre at the start, and its rate there.
+    let (a, b) = conic.semi_diameters();
+    let (s, c) = from.sin_cos();
+    let (out, ahead) = (a * c + b * s, b * c - a * s);
+    // copysign-mint: asked — which way the conic turns about the wall's axis
+    let sense = out.cross(ahead).dot(axis).unit_sign();
+    // The section about the axis there, and its rate in the anomaly.
+    let start = carrier.eval(from) - frame.origin();
+    let (x, y) = section.unit_of(frame, start);
+    let square = x.powi(2) + y.powi(2);
+    let far = square.sqrt();
+    let (x, y) = (x / far, y / far);
+    let (along_u, along_v) = (
+        frame.u_ref() * section.semi_u(),
+        frame.v_ref() * section.semi_v(),
+    );
+    let (at, on) = (along_u * x + along_v * y, along_v * x - along_u * y);
+    let span = t1 - t0;
+    let sine = (span - T::pi() / two).select_le_zero(span.sin(), T::one());
+    let versine = (span - T::pi()).select_le_zero((span / two).sin().powi(2) * two, two);
+    // The start stands off the section along its own ray from the axis, by
+    // `ρ − 1` of the section's point there: read so, and not as a difference
+    // of the two points, an enclosure carries the start's width once.
+    let standoff = at.norm() * ((square - T::one()) / (far + T::one())).abs();
+    let from_start =
+        standoff + (radial(ahead) - on * sense).norm() * sine + (radial(out) - at).norm() * versine;
+    let round = RoundWall::of(surface).and_then(|wall| conic_miss(carrier, &wall));
+    let bound = round.map_or(from_start, |whole| from_start.min(whole));
+    let turn = sense * along * span;
+    let end = || {
+        let (s, c) = turn.sin_cos();
+        (radial(carrier.eval(to) - frame.origin()) - (at * c + on * s)).norm()
+    };
+    envelope_verdict(
+        Held::bound_read(bound),
+        ((T::zero(), T::zero()), end),
+        band,
+        || PcurveCheck::EnvelopeTerm(EnvelopeTerm::Radius),
+    )?;
+    Ok(SectionArc {
+        turn,
+        level: out.dot(axis),
+        climb: ahead.dot(axis) * sense,
+    })
+}
+
 /// How far a conic's radial pair on the image stands from the section
 /// circle turned `beta` with it, read on the wall.
 fn turned_miss<T: Real>(wall: &RoundWall<T>, beta: i32, pair: (Vec3<T>, Vec3<T>)) -> T {
@@ -13475,29 +13573,6 @@ pub fn chart_pcurve_over<T: Decide>(
     )
 }
 
-/// **[`chart_pcurve_over`], a closed conic read on the chart over the edge
-/// alone** ([`read_edge_incidence`]'s read) and not over its whole turn: the
-/// door of a caller that takes the image over `[t0, t1]` and no farther.
-///
-/// # Errors
-///
-/// As [`chart_pcurve`].
-pub(crate) fn chart_pcurve_of_edge<T: Decide>(
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image_at(
-        carrier,
-        Some((t0, t1)),
-        Placement::over((t0, t1), carrier, surface).edge_only(),
-        projected::EndsRead::Stated(SingularEnds::default()),
-        surface,
-        band,
-    )
-}
-
 /// [`chart_pcurve_over`] for an edge whose producer states which of its
 /// ends lie on the chart's singular set (`ends`, decided where the loop
 /// walk decides those ends' joints): a conic's projected image on a sphere
@@ -13538,18 +13613,6 @@ fn chart_image<T: Decide>(
         || Placement::own(carrier, surface),
         |span| Placement::over(span, carrier, surface),
     );
-    chart_image_at(carrier, span, place, ends, surface, band)
-}
-
-/// [`chart_image`] at the placement `place`.
-fn chart_image_at<T: Decide>(
-    carrier: &Curve3<T>,
-    span: Option<(T, T)>,
-    place: Placement<T>,
-    ends: projected::EndsRead<T>,
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<Pcurve<T>, PcurveCertifyError> {
     // The spiric's two exact images come FIRST, because the kind has no
     // `{1, cos, sin, t}` form at all: `carrier_harmonic` answers `None`
     // for it and would turn the one carrier with a closed image on two

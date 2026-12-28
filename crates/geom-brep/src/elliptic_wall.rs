@@ -584,22 +584,18 @@ pub(crate) fn plane_elliptic_classified<T: Decide>(
                 steep(cos_u * cos + sin_u * sin, T::one()),
                 steep((sin_u * cos - cos_u * sin) * c.unit_sign(), T::zero()),
             );
-            // The first principal direction. At a plane nearly along the wall
-            // the pair's two vectors are as long as the section and nearly
-            // along each other: the longer principal direction is their sum,
-            // and the shorter is a small difference, which keeps few of its
-            // figures. So the longer is formed from the pair, and where the
-            // first is the shorter it is read square to it in the plane. The
-            // two readings are one direction, so near a round section, where
-            // either may be asked for, both serve.
+            // The first principal direction. The two vectors of the pair can
+            // each be as long as the section and nearly along each other:
+            // the longer principal direction is then their sum, and the
+            // shorter a small difference, which keeps few of its figures. So
+            // the longer is formed from the pair, and where the first is the
+            // shorter it is read square to it in the plane. Where the pair is
+            // equally long the choice turns over, and `θ` jumps with it. The
+            // two readings are one direction, so there either serves.
             let own = semi_a * cos + semi_b * sin;
             // copysign-mint: asked — the sense of the wall's chart angle about the plane's normal
             let square = (semi_b * cos - semi_a * sin).cross(n) * c.unit_sign();
-            let first = Vec3::new(
-                nearer_long.select_le_zero(own.x, square.x),
-                nearer_long.select_le_zero(own.y, square.y),
-                nearer_long.select_le_zero(own.z, square.z),
-            );
+            let first = Vec3::select(nearer_long, own, square);
             PlaneEllipticSection::Ellipse(Curve3::ellipse_anchored_at(
                 anchor,
                 n,

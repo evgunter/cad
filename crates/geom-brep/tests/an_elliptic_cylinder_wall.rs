@@ -128,7 +128,7 @@ fn a_tilted_plane_cuts_the_section_ellipse() {
 
 /// **A section stands on the plane and the wall to rounding wherever the
 /// plane leans**: beside a body, where the plane runs nearly along the wall
-/// and the section is up to 2 km long, and all round where it is nearly
+/// and the section is up to 10 km long, and all round where it is nearly
 /// round, a few bands to either side of it, so that each semi-axis in turn
 /// is the longer.
 ///
@@ -142,7 +142,7 @@ fn a_section_stands_on_its_surfaces_to_rounding_at_any_lean() {
         let w = wall::<f64>(a, b);
         // Facing the wall's first axis, its second, and between.
         for turn in [0.0, PI / 2.0, 0.7, -2.3, 3.0, 1.56] {
-            for c in [1e-3, -1e-3, 3e-3, 0.03, 0.3] {
+            for c in [2e-4, -2e-4, 1e-3, 0.03, 0.3] {
                 let p = plane(0.8, f64::acos(c), turn);
                 let section = conic(cut(&p, &w));
                 let (x, y) = section.conic().expect("a conic").semi_axes();
@@ -170,7 +170,7 @@ fn a_section_stands_on_its_surfaces_to_rounding_at_any_lean() {
         }
     }
     for (far, what) in worst {
-        assert!(far <= 1e-14, "{what}: {far:e} off");
+        assert!(far <= 6e-15, "{what}: {far:e} off");
     }
 }
 
