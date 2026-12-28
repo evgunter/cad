@@ -11511,8 +11511,8 @@ mod wiring_rows {
     /// **A list of windows and a copy of it each keep their own cells**
     /// ([`super::Bound::one_list`]), as a door asks a body against itself
     /// (`editor-core`'s copies the list): two faces of the revolved notch asked
-    /// both ways answer alike, cell for cell, and the copy's windows are given back
-    /// what they presented. Red where the two sides are taken for one list
+    /// both ways answer alike, cell for cell, and the copy's windows are given
+    /// back what they presented. Red where the two sides are taken for one list
     /// because they are one body: a store is then asked of the other list's
     /// windows, which it says ([`crate::injective::kept::KeptCells`]).
     #[test]

@@ -106,9 +106,9 @@ pub(in super::super) fn words(of: &Result<Presentation<'_>, Unpresented>) -> Str
 
 /// **A question presents a cell once for the pairs that read it again**: of
 /// what the certificates of the revolved notch's cone face and one step's wall
-/// read, which split some forty times, its stores give more than a third. Red where the walk's
-/// certificates are not handed the stores, a store drops what the last level
-/// read, or the walk never tells its stores that a level is done.
+/// read, which split some forty times, its stores give more than a third. Red
+/// where the walk's certificates are not handed the stores, a store drops what
+/// the last level read, or the walk never tells its stores that a level is done.
 #[test]
 fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
