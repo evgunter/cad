@@ -158,3 +158,27 @@ Every op in both orders refuses. In `x` and `z`:
 The first box with its top brought down to `y = 0.2`, so that the top crosses
 the donut and the sections are no longer closed loops, builds all six at volumes
 that add up.
+
+## Evidence (2026-12-26, SECTARMS): a small ball in the side of a closed spline wall
+
+At ε 1e-6, the solid `topo::test_support::barrel_solid(&wall, (0.05, 0.95),
+tol)` with `barrel(1.0, 0.0)` (bulged) or `straight_barrel()` (straight). The
+ball stands well inside one of the wall's two faces, 100° round the axis: with
+`r` the wall's radius there, radius 0.1 at `0.98·r` out, or 0.3 at `0.95·r`,
+z = 0.52. Wall less ball, union and intersection:
+
+| Ball | Poled along z | Poled straight out through the wall |
+|---|---|---|
+| 0.1, either wall | `FallbackExtentUnsupported`, all three | builds, all three |
+| 0.3, straight wall | `FallbackExtentUnsupported`, all three | builds, all three |
+| 0.3, bulged wall | builds, all three | builds, all three |
+
+Every body built has its volume against an independent integral, and meshes.
+Poled outward, every meridian edge of the ball crosses the loop, so the wall
+and the section are sound, and what is missing is the cut of a loop that meets
+no edge. Whether it builds is a matter of how the ball is spun.
+
+Run on PR 10966's head with a prototype on top, which reads only edges between
+two faces of one wall. On main at `9c4e2be5cbd` the 0.1 ball poled along z
+refuses alike at 1e-6, 1e-9 and 1.37e-12. `boolean/ops/interior_cuts.rs` cuts a sphere face
+against a plane, a sphere, a torus, a cylinder or a cone, and against no spline.

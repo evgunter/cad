@@ -328,7 +328,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // read (`inside_one_record`).
                 let curve = existing.as_ref().ok_or_else(corrupt)?;
                 let inside =
-                    inside_one_record(body, sides, surf1, curve, band).map_err(|bend| {
+                    inside_one_record(body, sides, surf1, curve, reach, band).map_err(|bend| {
                         // The wall bends too tightly, for the tolerance, for the
                         // angle there to be measured.
                         let rung = geom_brep::MustCarryRung::Arm;
@@ -406,9 +406,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
 /// their contact determines no curve, and no second order is read. One key
 /// is the ground: two records that agree within the band are two surfaces.
 ///
-/// It does where the surface bends, everywhere along the line and beside it, at
-/// a radius decided past the band ([`geom_brep::one_smooth_line`]), and the two
-/// faces have one sense. No station is read for it. An edge that this does not
+/// [`geom_brep::one_smooth_line`] says where it does. No station is read for it. An edge that this does not
 /// show it of is read as any other smooth seam ([`must_carry_reading`]), which
 /// refuses a spline. A surface with an implicit form is not asked here: that
 /// reading has its second order, and takes one surface on both sides for a touch.
@@ -421,25 +419,25 @@ fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     sides: crate::readback::EdgeSides,
     surface: &geom::Surface<T>,
     curve: &geom_brep::EdgeCurve<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<bool, geom_core::Indeterminate> {
     let (plus, minus) = (sides.plus, sides.minus);
     if plus.surface != minus.surface {
         return Ok(false);
     }
-    let Some(chart) = surface.spline_chart() else {
-        return Ok(false);
-    };
-    let sense = |face| body.proven_face(face).sense();
-    let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
-    if sense(plus.face) != sense(minus.face) {
+    if surface.spline_chart().is_none() {
         return Ok(false);
     }
+    let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
     let Some((a, b)) = image(plus.half_edge).zip(image(minus.half_edge)) else {
         return Ok(false);
     };
     let bend = T::nurbs_lane().map(geom_brep::NurbsLaneOf::bend_reader);
-    geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), bend, band)
+    let sense = |face| body.proven_face(face).sense();
+    let images = [(sense(plus.face), &a), (sense(minus.face), &b)];
+    let along = (curve.carrier(), curve.params());
+    geom_brep::one_smooth_line(surface, images, along, reach, bend, band)
 }
 
 /// Why a seam smooth at its witness has no description: a station

@@ -713,29 +713,37 @@ pub fn interior_crease_at<T: Decide>(
     runs.iter().find(|r| r.is_ok()).or(runs.first()).copied()
 }
 
-/// **Whether an edge with these `images`, one from each of its sides, over
-/// its interval `(t0, t1)`, lies inside the one surface of `chart`**: along one
-/// line of it, where the surface bends, everywhere along the line and within
+/// **Whether an edge along `carrier` over its interval `(t0, t1)`, between two
+/// faces of the one spline `surface`, lies inside it**: along one line of its
+/// chart, where the surface bends, everywhere along the line and within
 /// the band beside it, at a radius decided past the band. A bend tighter than
 /// that is a fold at this tolerance, whether or not the net makes it exactly
 /// sharp.
 ///
-/// The images are the caller's, each certified on the edge already, and the
+/// `sides` gives each face's sense and its image of the edge. The images are the
+/// caller's, each certified on the edge already, and off the chart's seam the
 /// edge is not placed on them again.
 ///
-/// - *One line*: both are iso lines ([`Pcurve::IsoLine`]) stated by the same
-///   numbers, read as structure. A curve of space that a chart carries at two
-///   places has two images, and an image of another form is not compared.
+/// - *Two sides*: the faces have one sense. The edge runs one way about the one
+///   face and the other way about the other, each lying to the left as its own
+///   outward normal sees it, so two that lie on one side of it, the wall folded
+///   back on itself, have opposite senses.
+/// - *One line*: both images are iso lines ([`Pcurve::IsoLine`]) stated by the
+///   same numbers, read as structure. A curve of space that a chart carries at
+///   two places has two images, and an image of another form is not compared.
+///   The seam of a closed chart alone is one line with two numbers, the chart's
+///   two ends, and is read as such ([`one_plane_across_seam`]). Either image may
+///   state either: which one it states says nothing of where the face lies.
 /// - *All of it*: its stretch stays in the domain of the coordinate that moves
 ///   along it, so the radius speaks for the whole edge.
 /// - *The radius* ([`crate::NurbsLane::bend_radius_beside`], `bend`) is a lower
 ///   bound, over the chart's cells cut finer until one cut shows it
 ///   ([`crate::CellResolution::LADDER`]). There is none where the chart may have
-///   no normal, where the strip runs past an end of the domain (at a closed
-///   chart's seam, that is), or where a knot line of full multiplicity lies in
+///   no normal, where the strip runs past an end of the domain, or where a knot line of full multiplicity lies in
 ///   the strip or meets the line, its ends included. The strip is as wide as
 ///   the band, so a crease this line may lie on is one that
-///   [`interior_crease_at`] refuses at a point of it.
+///   [`interior_crease_at`] refuses at a point of it. On the seam the strip is
+///   the chart's two ends, each read on its own side.
 ///
 /// `Ok(false)` says only that this does not show it, and so does a scalar with
 /// no reader.
@@ -745,36 +753,43 @@ pub fn interior_crease_at<T: Decide>(
 /// `geom_brep::WedgeChartRead::Bend`, where a radius is read on such a line and
 /// is not past the band.
 pub fn one_smooth_line<T: Decide>(
-    chart: &NurbsSurface<T>,
-    images: [&crate::Pcurve<T>; 2],
-    (t0, t1): (T, T),
+    surface: &geom::Surface<T>,
+    sides: [(crate::FaceSense, &crate::Pcurve<T>); 2],
+    (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
+    reach: crate::ReachBounds<'_, T>,
     bend: Option<crate::BendReader<T>>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     use geom_core::ladder::{Answering, Rung, climb};
-    let [
+    let [(sense, image), (other_sense, other_image)] = sides;
+    let (
+        Some(chart),
         crate::Pcurve::IsoLine { line, at0, rate },
         crate::Pcurve::IsoLine {
             line: other,
             at0: other_at0,
             rate: other_rate,
         },
-    ] = images
+    ) = (surface.spline_chart(), image, other_image)
     else {
         return Ok(false);
     };
     let same = |a: T, b: T| is_exact_zero(a - b);
-    if line.axis != other.axis
-        || !same(line.value, other.value)
+    if sense != other_sense
+        || line.axis != other.axis
         || !same(*at0, *other_at0)
         || !same(*rate, *other_rate)
     {
         return Ok(false);
     }
     let (arm_u, arm_v) = chart.stretch_sup();
-    let (run, run_arm) = match line.axis {
-        crate::ssi::ChartAxis::U => (chart.knot_values_v().domain(), arm_v),
-        crate::ssi::ChartAxis::V => (chart.knot_values_u().domain(), arm_u),
+    let (domain_u, domain_v) = (
+        chart.knot_values_u().domain(),
+        chart.knot_values_v().domain(),
+    );
+    let (held, run, run_arm) = match line.axis {
+        crate::ssi::ChartAxis::U => (domain_u, domain_v, arm_v),
+        crate::ssi::ChartAxis::V => (domain_v, domain_u, arm_u),
     };
     let (a, b) = (*at0 + *rate * t0, *at0 + *rate * t1);
     let (low, high) = (a.min(b), a.max(b));
@@ -787,22 +802,101 @@ pub fn one_smooth_line<T: Decide>(
     let Some(bend) = bend.filter(|_| stays) else {
         return Ok(false);
     };
-    let strip = crate::BesideLine {
-        line: *line,
-        run: (low, high),
-        sides: crate::LineSides::Both,
-        within: band.escalate(),
+    let at = |value: T| crate::ChartLine {
+        axis: line.axis,
+        value,
     };
-    // any-climb: pin — a_wall_bounded_loosely_whole_answers_at_a_finer_cut
-    climb(Answering::Any, crate::CellResolution::LADDER, |cut| {
-        bend(chart, &strip, cut).map_or(Rung::Passes, |radius| {
-            let margin = Margin::<T, _>::at_least(radius);
-            let past = crate::dihedral::decide_positive(WedgeChartRead::Bend, margin, band);
-            Rung::of_reading(past.map(Some).map_err(geom_core::Escalation::erased))
+    let bends = |value: T, sides: crate::LineSides| {
+        let strip = crate::BesideLine {
+            line: at(value),
+            run: (low, high),
+            sides,
+            within: band.escalate(),
+        };
+        // any-climb: pin — a_wall_bounded_loosely_whole_answers_at_a_finer_cut
+        climb(Answering::Any, crate::CellResolution::LADDER, |cut| {
+            bend(chart, &strip, cut).map_or(Rung::Passes, |radius| {
+                let margin = Margin::<T, _>::at_least(radius);
+                let past = crate::dihedral::decide_positive(WedgeChartRead::Bend, margin, band);
+                Rung::of_reading(past.map(Some).map_err(geom_core::Escalation::erased))
+            })
         })
-    })
-    .into_reading()
-    .map(|shown| shown.is_some())
+        .into_reading()
+        .map(|shown| shown.is_some())
+    };
+    let on_an_end = |value: T| same(value, held.0) || same(value, held.1);
+    if on_an_end(line.value) && on_an_end(other.value) {
+        let ends = [held.0, held.1].map(|value| crate::Pcurve::IsoLine {
+            line: at(value),
+            at0: *at0,
+            rate: *rate,
+        });
+        return Ok(
+            one_plane_across_seam(surface, ends, (carrier, (t0, t1)), reach, band)
+                && bends(held.0, crate::LineSides::Above)?
+                && bends(held.1, crate::LineSides::Below)?,
+        );
+    }
+    if !same(line.value, other.value) {
+        return Ok(false);
+    }
+    bends(line.value, crate::LineSides::Both)
+}
+
+/// **Whether a spline `surface` closes along an edge on its chart's seam with
+/// one tangent plane there to the band**, all along the edge: `rows` are the
+/// edge's images on the chart's two ends.
+///
+/// - Each end holds the edge within the band, by its image's certificate, so
+///   the chart closes along it. The certificate is over the end's whole row: a
+///   chart that parts beyond the edge is refused too. The two rows have to
+///   share their weights bit for bit, up to one factor.
+/// - The two ends leave the edge one way at every point of it, and nowhere is
+///   the one folded back on the other (`contact::sides_along`): a fold's two
+///   sides touch as a smooth wall's do.
+/// - The two touch along the whole edge, read as two faces that share it as a
+///   row of their charts ([`crate::contact`]), over `reach`: the sine between
+///   the ways they leave it, about the edge's own tangent, is within the band.
+///
+/// What is read is the turn about the edge. Each row may lie off the edge by
+/// the band, and over a short span that much tips its tangent, and the normal
+/// with it, by more than the band: a place read as one, and not a corner.
+///
+/// **The band is enough here, and inside the chart it is not asked.** Off the
+/// ends one net has one tangent plane at each point, and there is nothing to
+/// compare. At the seam two rows of control meet, as two surfaces do along an
+/// edge, and nothing but a reading says how nearly.
+fn one_plane_across_seam<T: Decide>(
+    surface: &geom::Surface<T>,
+    rows: [crate::Pcurve<T>; 2],
+    (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> bool {
+    use crate::contact::{Contact, ContactArms, HeldImage, LazyArm, Leaving};
+    let held = |row| crate::PcurveCache::certify(row, t0, t1, carrier, surface, band).ok();
+    let [first, last] = rows;
+    let Some((first, last)) = held(first).zip(held(last)) else {
+        return false;
+    };
+    let (span, arm) = ((t0, t1), reach.below());
+    let images = [&first, &last].map(|row| (surface, Some(HeldImage::of(row))));
+    matches!(
+        crate::contact::sides_along(images, carrier, span, arm, band),
+        Some(Ok(Leaving::OneWay(geom_core::NonzeroSign::Positive)))
+    ) && matches!(
+        crate::contact::contact_over(
+            [(surface, Some(&first)), (surface, Some(&last))],
+            carrier,
+            span,
+            ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: reach,
+            },
+            band,
+        ),
+        Some(Ok(Contact::Touching))
+    )
 }
 
 /// A parameter direction of a chart.

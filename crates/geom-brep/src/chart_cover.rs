@@ -310,7 +310,8 @@ fn split<T: Decide>(
 /// `dihedral_side`'s `one_normal` reads the same chord at one point and
 /// decides whether the seam is smooth there. This is a length to add to other
 /// turns, so it is an angle and not decided, and a side with no normal is
-/// poison in the sum, where `one_normal` refuses it by name.
+/// poison in the sum, where `one_normal` refuses it by name. Along a whole
+/// edge on the seam it is `one_plane_across_seam` there that decides.
 fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -> T {
     use geom::RunSide;
     let knots = match axis {
