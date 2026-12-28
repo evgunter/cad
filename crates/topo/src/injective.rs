@@ -22378,8 +22378,8 @@ type Run = Vec<(Node, i64)>;
 const RATE_SPAN: f64 = 1.0 / 1024.0;
 
 /// **How many cuts [`Pieces::cut_to`] makes for one cell**: enough to follow
-/// a turn, or a few crossings, from one of the [`PIECES`] down to
-/// [`RATE_SPAN`] of it, ten halvings a turn's side.
+/// a few crossings of the columns, or a turn beside them, from one of the
+/// [`PIECES`] down to [`RATE_SPAN`] of it, ten halvings deep.
 // work-bound: cap — a piece is left as long as it was, and the pair is split or refused
 const CUTS: usize = 64;
 
@@ -22480,21 +22480,25 @@ impl<'c> Pieces<'c> {
     }
 
     /// **These pieces, cut in the columns `a` to the columns' own width**:
-    /// each piece `runs` reads there is halved while its part in them reaches
-    /// wider than they are or its advance is not told. `None` where nothing
-    /// is cut.
+    /// each that `runs` reads there, and each beside them, is halved while it
+    /// meets the columns, or stands no more than their width off them, and
+    /// reaches wider than they are. `None` where nothing is cut.
     ///
     /// **Any cut is sound**: a run is read piece by piece, over pieces that
     /// follow one another and cover the span, whatever their lengths.
     ///
-    /// **What it is for.** Beside a pole, or where the curve turns back on the
-    /// column axis just outside the cell, one of the [`PIECES`] reaches far
-    /// past the columns. Its rate holds zero, or the piece past the turn joins
-    /// its run, and so it is in every cell there, however small.
+    /// **Why the columns' width.** A piece that reaches far past the columns
+    /// is read for what the curve does outside them: beside a pole its rate
+    /// holds zero, and past a turn just outside the columns it joins the two
+    /// passes over them in one run. The pieces of the span do not shrink with
+    /// the cell, so it does so in every cell there, however small. A piece no
+    /// wider than the columns is left: what it does not tell, a smaller cell
+    /// cuts finer.
     ///
     /// Halving stops at [`RATE_SPAN`] of a piece, below which a net's rate is
-    /// its rounding, and at [`CUTS`] cuts in all, spent on the longest first: a
-    /// curve that keeps to one column has no piece told at any length.
+    /// its rounding, where a piece has no middle left, and at [`CUTS`] cuts in
+    /// all, spent on the longest first. A piece left wide by any of them is
+    /// read as it is, and refuses the run as it did.
     fn cut_to(&self, runs: &[Run], (a0, a1): (f64, f64)) -> Option<Self> {
         // A run is read on to its neighbour where it stops short of the
         // columns' ends ([`monotone_run`]), so those beside them are cut too.
@@ -22515,16 +22519,9 @@ impl<'c> Pieces<'c> {
                 .get(&i)?
                 .iter()
                 .any(|&k| meets_range(reach + turns(k as f64), near));
-            let told = || {
-                let rate = self.chart.rate(self.column, over);
-                certified_lo(rate) > 0.0 || certified_hi(rate) < 0.0
-            };
             let fits = certified_hi(reach) - certified_lo(reach) <= a1 - a0;
             let m = geom::mid_param(a, b);
-            (met && !(fits && told())
-                && b - a > (whole.hi() - whole.lo()) * RATE_SPAN
-                && a < m
-                && m < b)
+            (met && !fits && b - a > (whole.hi() - whole.lo()) * RATE_SPAN && a < m && m < b)
                 .then_some([(i, (a, m)), (i, (m, b))])
         };
         let mut todo: VecDeque<(usize, (f64, f64))> = lifts

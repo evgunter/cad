@@ -3,7 +3,9 @@
 
 use geom_core::Interval;
 
-use super::{Axis, CUTS, ChartCurve, PIECES, Pieces, Run, general_net, monotone_run, runs};
+use super::{
+    Axis, CUTS, ChartCurve, PIECES, Pieces, RATE_SPAN, Run, general_net, monotone_run, runs,
+};
 
 const SPAN: (f64, f64) = (0.0, 1.0);
 
@@ -76,8 +78,7 @@ fn a_turn_inside_the_columns_is_no_graph() {
     assert!(monotone_run(&cut, all[0].clone(), columns, None).is_none());
 }
 
-/// **Pieces that fit the columns and are told are left as they are**, and
-/// nothing is cut.
+/// **Pieces that fit the columns are left as they are**, and nothing is cut.
 #[test]
 fn pieces_that_fit_the_columns_are_not_cut() {
     let c = row(&[(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)]);
@@ -87,15 +88,33 @@ fn pieces_that_fit_the_columns_are_not_cut() {
     assert!(p.cut_to(&all, columns).is_none());
 }
 
-/// **A curve that keeps to one column is cut no more than [`CUTS`] times**:
-/// no piece of it is ever told to advance.
+/// **A curve that keeps to one column is not cut**: no piece of it is ever told
+/// to advance, and none reaches wider than the columns.
 #[test]
-fn a_curve_along_the_columns_is_cut_a_bounded_number_of_times() {
+fn a_curve_that_keeps_to_one_column_is_not_cut() {
     let c = row(&[(0.5, 0.0), (0.5, 0.5), (0.5, 1.0)]);
     let p = Pieces::of(&c, Axis::U, SPAN, false);
     let columns = (0.4, 0.6);
     let all = runs(&p, &plane(), columns).expect("runs");
-    let cut = p.cut_to(&all, columns).expect("no piece is told");
+    assert!(p.cut_to(&all, columns).is_none());
+}
+
+/// **The cutting stops**: over columns no piece can be cut down to, at
+/// [`RATE_SPAN`] of a piece, and never past [`CUTS`] cuts.
+#[test]
+fn over_columns_too_narrow_to_reach_the_cutting_stops() {
+    let c = row(&[(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)]);
+    let p = Pieces::of(&c, Axis::U, SPAN, false);
+    let columns = (0.3, 0.3 + 1e-13);
+    let all = runs(&p, &plane(), columns).expect("runs");
+    let cut = p.cut_to(&all, columns).expect("every piece is wider");
     assert_covers(&cut);
-    assert_eq!(cut.t.len(), PIECES + CUTS);
+    assert!(cut.t.len() <= PIECES + CUTS, "{} pieces", cut.t.len());
+    #[allow(clippy::cast_precision_loss)]
+    let least = RATE_SPAN / PIECES as f64;
+    let shortest = cut.t.iter().map(|t| t.hi() - t.lo()).fold(1.0, f64::min);
+    assert!(
+        (0.5 * least..=least).contains(&shortest),
+        "halved to the least length and no further: {shortest:e}"
+    );
 }
