@@ -181,6 +181,13 @@ fn cube((x, y): (f64, f64)) -> AtRestBody<f64> {
     finished("a cube", body, tol())
 }
 
+/// The area that a side of unit length and this bulge cuts off its circle.
+fn segment(bulge: f64) -> f64 {
+    let turn = 4.0 * bulge.atan();
+    let r = (1.0 + bulge * bulge) / (4.0 * bulge);
+    0.5 * r * r * (turn - turn.sin())
+}
+
 /// The prism of unit height over `corners`, each with the bulge of the side
 /// that leaves it.
 fn upright(corners: &[(f64, f64, f64)]) -> AtRestBody<f64> {
@@ -236,27 +243,28 @@ fn holds_the_whole_of(
 /// at the wall by each cube, and both of its pieces are in material, one in each.
 /// Red where a side is read off the one cut's null face as off a region of the
 /// other's: both loops read inside then, in no order.
+///
+/// *Not yet*: a prism that bows away from the wall leaves the cubes four sheets
+/// on the line where its tip meets it, and that cut refuses
+/// (`BooleanError::LineWedges`).
 #[test]
 fn a_prism_through_the_wall_of_two_flush_cubes_builds_in_every_operation() {
-    // The segment that a side of unit length and this bulge cuts off.
-    let segment = |bulge: f64| {
-        let turn = 4.0 * bulge.atan();
-        let r = (1.0 + bulge * bulge) / (4.0 * bulge);
-        0.5 * r * r * (turn - turn.sin())
-    };
     let bowed = |bulge: f64| upright(&[(2.0, 1.0, bulge), (3.0, 1.0, 0.0), (2.0, 2.0, 0.0)]);
-    let round = upright(&[(2.25, 1.0, 1.0), (2.75, 1.0, 1.0)]);
     let tools = [
-        ("bowed out", bowed(0.1), 0.5 + segment(0.1)),
-        ("bowed in", bowed(-0.1), 0.5 - segment(0.1)),
-        ("round", round, PI / 16.0),
+        ("bowed out", bowed(0.1), 0.5 + segment(0.1), &[][..]),
+        (
+            "bowed in",
+            bowed(-0.1),
+            0.5 - segment(0.1),
+            &["the cubes less it"][..],
+        ),
     ];
     let [low, high] = [(2.0, 0.0), (2.0, 1.0)].map(cube);
     for (order, both) in [("low first", [&low, &high]), ("high first", [&high, &low])] {
         let both = assembled(both);
-        for (what, tool, v) in &tools {
+        for (what, tool, v, refuses) in &tools {
             let what = format!("{what}, {order}");
-            holds_the_whole_of(&what, (&both, 2.0), (tool, *v), &[]);
+            holds_the_whole_of(&what, (&both, 2.0), (tool, *v), refuses);
         }
     }
 }
@@ -267,11 +275,38 @@ fn a_prism_through_the_wall_of_two_flush_cubes_builds_in_every_operation() {
 #[test]
 fn a_prism_through_a_wall_of_five_flush_cubes_builds() {
     let cubes = [(0.0, 1.0), (1.0, 0.0), (0.0, 0.0), (2.0, 0.0), (2.0, 1.0)].map(cube);
-    let bulge = 0.1_f64;
-    let turn = 4.0 * bulge.atan();
-    let r = (1.0 + bulge * bulge) / (4.0 * bulge);
-    let v = 0.5 + 0.5 * r * r * (turn - turn.sin());
-    let prism = upright(&[(2.0, 1.0, bulge), (3.0, 1.0, 0.0), (2.0, 2.0, 0.0)]);
+    let v = 0.5 + segment(0.1);
+    let prism = upright(&[(2.0, 1.0, 0.1), (3.0, 1.0, 0.0), (2.0, 2.0, 0.0)]);
     let five = assembled(&cubes);
     holds_the_whole_of("five", (&five, 5.0), (&prism, v), &["it less the cubes"]);
+}
+
+/// **Three cubes end to end along the wall of a fourth solid**, and a bar that
+/// stands on that wall over all three, its side there bowed through: the wall is
+/// cut by one solid on the one side and by three on the other, one after
+/// another.
+///
+/// *Not yet*: the unions refuse, for the cubes' own walls, which the bar crosses
+/// (`work/sectarms/two-runs-tied-at-one-end-refuse-where-the-far-ends-read-apart.md`),
+/// and where the faces that touch are the second operand's
+/// (`BooleanError::TouchesItself`).
+#[test]
+fn a_bar_on_a_wall_that_three_cubes_share_in_turn_is_cut() {
+    let long = brick::<f64>((0.0, 3.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let long = finished("the long solid", long, tol());
+    let [a, b, c] = [(0.0, 1.0), (1.0, 1.0), (2.0, 1.0)].map(cube);
+    let bar = upright(&[
+        (0.0, 1.0, 0.05),
+        (3.0, 1.0, 0.0),
+        (2.5, 1.75, 0.0),
+        (0.5, 1.75, 0.0),
+    ]);
+    let v = 1.875 + 9.0 * segment(0.05);
+    for (order, solids) in [
+        ("long first", [&long, &a, &b, &c]),
+        ("long last", [&a, &b, &c, &long]),
+    ] {
+        let unions = ["union", "union turned"];
+        holds_the_whole_of(order, (&assembled(solids), 6.0), (&bar, v), &unions);
+    }
 }

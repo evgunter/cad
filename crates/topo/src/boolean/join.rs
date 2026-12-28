@@ -5691,6 +5691,9 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     // either loop's regions finds a side ([`seam_germ_side`]). One case is
     // left and refuses [`JoinError::SectionLoopUndecided`]: regions flush
     // along every chord of both loops that part from the boundary further on.
+    //
+    // A region here can be another section's null face. It lies in the other
+    // operand's wall, so its points are on that boundary and give no side.
     let read = |l: LoopKey| -> Result<Against, BooleanError> {
         complex_side(
             body,
