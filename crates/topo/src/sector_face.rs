@@ -1516,3 +1516,40 @@ mod review_5802 {
         }
     }
 }
+
+#[cfg(test)]
+mod apex_half_rows {
+    use super::*;
+
+    /// **The sweep's sense, stated, is the one measured**: `n × r` against
+    /// `axis × r` at rulings `r` round the cone, `n` the outward normal as the
+    /// chart and the sense give it at a point of `r`; on both halves and in
+    /// both senses. A direction that leans from its ruling as far as the other
+    /// half has that ruling's normal, and turns nowhere from it.
+    #[test]
+    fn the_sweep_stated_is_the_sweep_measured() {
+        let axis = UnitVec3::along(Vec3::new(0.3, -0.8, 0.5));
+        let across = Vec3::new(0.8, 0.3, 0.0);
+        let at = Point3::new(1.0, 2.0, -3.0);
+        for (alpha, sense) in [0.2, 0.8, 1.4]
+            .into_iter()
+            .flat_map(|alpha| [true, false].map(|sense| (alpha, sense)))
+        {
+            let sense = geom_brep::FaceSense::of_same_sense(sense);
+            let up = ConeApex::stated(at, axis, alpha, across, sense);
+            for cone in [up, up.mirrored()] {
+                for turn in 0..7 {
+                    let r = cone.ruling_from(across, f64::from(turn));
+                    assert!(r.dot(cone.nappe_axis().get()) > 0.0, "{cone:?}: {r:?}");
+                    let chart = geom_brep::implicit_gradient(&cone.surface(), at + r);
+                    let n = OutwardNormal::from_chart(chart.normalize(), sense).vec();
+                    let measured = n.cross(r).dot(axis.get().cross(r));
+                    assert!(measured * cone.sweep() > 0.0, "{cone:?}: {measured}");
+                    let leaning = r - cone.nappe_axis().get() * 2.0;
+                    assert!((cone.normal_along(leaning).vec() - n).norm() < 1e-12);
+                    assert!(cone.turn(r, leaning).abs() < 1e-12);
+                }
+            }
+        }
+    }
+}
