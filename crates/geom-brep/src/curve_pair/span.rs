@@ -975,16 +975,19 @@ impl<'a, T: Decide> Span<'a, T> {
     /// by the chord to the end's point; this door is for a reader that
     /// needs the gap's size against the band.
     ///
-    /// **It reads no period; its premise is the caller's naming.** Its
-    /// callers name `t` at or past the span's start, a turn on at most
-    /// (`Period::at_or_above(t, t0)`), not about the span's middle. So
-    /// the one place an enclosure can lie astride two copies is the start
-    /// itself, which the caller reads as an end first; off it a box is
-    /// named whole on the copy the span runs from, and its other copy lies
-    /// a full turn on, past any span's stop. A caller that names `t`
+    /// **Its premise is the caller's naming**: `t` at or past the span's start,
+    /// a turn on at most (`Period::at_or_above(t, t0)`), not about the span's
+    /// middle. A box named so can still run past `t0 + P`, and its members there
+    /// stand on the copy a turn back. Where a closed carrier's `t` is not shown
+    /// short of `t0 + P` the gap is that of both copies (`Period::copies_from`),
+    /// so neither side of an end is decided over a member there. A point is
+    /// always short of it. **A box astride the start itself is the caller's to
+    /// read there first**: its members before the start are named a turn on, past
+    /// the stop, which the stop's gap alone does not say. A caller that names `t`
     /// otherwise owes the copy reading ([`Self::place_param`] holds it).
     #[must_use]
     pub fn end_gap(&self, t: T, end: SpanEnd, meter: GapMeter) -> Margin<T> {
+        let t = (self.carrier.period()).map_or(t, |turn| turn.copies_from(t, self.t0));
         self.end_gap_widened(t, end, T::zero(), meter)
     }
 

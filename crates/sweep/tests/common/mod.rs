@@ -528,11 +528,17 @@ pub fn chain(s: f64) -> Section {
 /// cross-crate constant deduplication is LIB-U6's territory, which
 /// this module's routing rule says is deliberately not built here.
 pub fn arc_section(s: f64) -> Section {
+    // tan(π/8): a quarter-circle bulge-out.
+    bulged_section(s, 0.4142135623730951)
+}
+
+/// [`arc_section`] with its one arc of bulge `b`: lofted between two bulges
+/// its wall's weights move along `v`, and its measure takes rounds.
+pub fn bulged_section(s: f64, b: f64) -> Section {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     vec![bulge_loop(vec![
         v(-s, -s, 0.0),
-        // tan(π/8): a quarter-circle bulge-out.
-        v(s, -s, 0.4142135623730951),
+        v(s, -s, b),
         v(s, s, 0.0),
         v(-s, s, 0.0),
     ])]
@@ -953,7 +959,17 @@ pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
 /// inside-out twin — the body an orientation check exists to catch.
 pub fn strip_section(s: f64, delta: f64, reversed: bool) -> Section {
     // tan(π/8): a quarter-circle bulge-out, as `arc_section` uses.
-    let b = 0.414_213_562_373_095_1;
+    bowed_strip_section(s, delta, reversed, 0.414_213_562_373_095_1)
+}
+
+/// [`strip_section`] with its long sides of bulge `b`. One long side is the
+/// other moved by `delta` at any bulge, so the section's area is
+/// `2·s·delta` whatever `b` is. A loft between two of them keeps that at every
+/// height, since the two long walls have the same weights and their points
+/// stay that move apart: its volume is `2·s·delta` by its height. Between two
+/// bulges a wall's weights move along `v`, so its measure takes rounds, where
+/// a wall of one bulge is read once.
+pub fn bowed_strip_section(s: f64, delta: f64, reversed: bool, b: f64) -> Section {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     if reversed {
         return vec![bulge_loop(vec![
@@ -969,6 +985,32 @@ pub fn strip_section(s: f64, delta: f64, reversed: bool) -> Section {
         v(s, delta, -b),
         v(-s, delta, 0.0),
     ])]
+}
+
+/// The bulge that [`moving_arc_sections`] and [`moving_strip_sections`]
+/// change to: other than the quarter circle's beside it.
+const OTHER_BULGE: f64 = 0.3;
+
+/// Three [`arc_section`]s to loft, the middle one's arc flatter, so that its
+/// wall's weights move along `v` and its measure takes rounds. A wall of
+/// weights along `u` alone is read once, to its rounding, and shows nothing of
+/// a walk.
+pub fn moving_arc_sections(s: f64) -> [Section; 3] {
+    [
+        arc_section(s),
+        bulged_section(s, OTHER_BULGE),
+        arc_section(s),
+    ]
+}
+
+/// The two ends of a [`strip_section`]'s loft whose walls take rounds, the
+/// far end's bows flatter: its volume is `2·s·delta` by its height
+/// ([`bowed_strip_section`]).
+pub fn moving_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 2] {
+    [
+        strip_section(s, delta, reversed),
+        bowed_strip_section(s, delta, reversed, OTHER_BULGE),
+    ]
 }
 
 /// Loft placements: the given heights, each scaled by `s`, as pure

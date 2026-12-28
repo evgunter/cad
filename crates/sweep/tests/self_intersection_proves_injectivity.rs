@@ -1107,10 +1107,7 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 /// moved and turned, whose seam leans and whose walls' common normal turns
 /// along it.
 /// Refused at the root without the quadric.
-///
-/// At `Interval` no such loft is built to ask: an arc's weight is wider
-/// than a point there, which the wall's door refuses. Red the day it
-/// builds, to be asked here as well.
+/// At `Interval` the straight one is asked as built.
 #[test]
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let loft = |top: SketchPlane<f64>| {
@@ -1147,10 +1144,9 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
         1,
         tol(),
     );
-    assert!(
-        format!("{:?}", interval.err()).contains("CarrierWeightNotAPoint"),
-        "an arc loft builds at Interval: ask it as the f64 one is asked"
-    );
+    let interval = interval.expect("the lune lofts at Interval").body;
+    let report = injective(&interval, None, BUDGET);
+    assert_holds("the lofted kiss at Interval", &report, &interval);
 }
 
 /// **`clearance ≥ c` between scopes that share an edge is violated at
@@ -7489,16 +7485,18 @@ fn adjacent<T: Real>(body: &Body<T>, caps: bool) -> Vec<(FaceKey, FaceKey)> {
 
 /// A body with rational lens walls: two unit lens sections, two arcs on
 /// one chord, stacked one apart three times (`lily_leaf_a`'s section),
-/// lofted straight at `f64` and its carriers held at `T` as points
-/// ([`sweep::test_support::f64_body_held_as_points_construction`]).
+/// lofted straight at `T`, where the arcs' weights are enclosures at
+/// `Interval`.
 fn lens_walled<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
     let lens = vec![profile::test_support::bulge_loop(vec![
         (Point2::new(0.5, 0.0), -0.3),
         (Point2::new(-0.5, 0.0), -0.3),
     ])];
-    sweep::test_support::f64_body_held_as_points_construction::<T>(
-        &[lens.clone(), lens.clone(), lens],
-        &sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]),
+    let places = sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]);
+    sweep::test_support::loft_body_construction::<T>(
+        &sweep::test_support::lift_sections::<T>(&[lens.clone(), lens.clone(), lens]),
+        &sweep::test_support::lift_places::<T>(&places, tol()),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -7507,16 +7505,13 @@ fn lens_walled<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
 }
 
 /// **Rational lens walls hold against themselves, at both scalars and
-/// moved off the origin** ([`lens_walled`]: at `Interval` the `f64`
-/// body's carriers held as points, not the loft built there, which
-/// refuses at the carrier's door until it holds an enclosure weight): each wall alone at the default
+/// moved off the origin** ([`lens_walled`]): each wall alone at the default
 /// budget, at the origin and moved by `(10, 10, 10)`, certifying a
 /// cell-pair count within 1% of its unmoved twin's. The lens arcs are
 /// rational, so the monotone arm reads each wall through a rational
 /// net's derivative over a cell; read in the absolute frame, the moved
 /// walls' derivative carries the distance times the weight's slope.
-/// The `Interval` twin of the tour's `lily_leaf_a` wall rows, which
-/// build at `f64` only.
+/// The section is the tour's `lily_leaf_a`'s.
 #[test]
 fn lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars() {
     fn row<T: Scalar + geom_core::PlaneUnitTarget>(what: &str) {

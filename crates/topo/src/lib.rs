@@ -975,9 +975,9 @@ pub mod test_support {
     pub use crate::props::{
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
-        mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references,
-        volume_role_door_reading, volume_role_reading,
+        mass_properties_one_point, mass_properties_with_face_areas,
+        mass_properties_with_face_terms, measure_with_unmet_width, quadrature_rounds, read_points,
+        region_carries_of, shell_references, volume_role_door_reading, volume_role_reading,
     };
     /// The sliver whose wall closes a lens at one vertex, posed.
     pub mod lens {
@@ -991,8 +991,6 @@ pub mod test_support {
     };
     #[cfg(debug_assertions)]
     pub use crate::test_support_fixtures::asking;
-    #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
         CubeOps, CylFrame, CylKey, FaceGeometry, HINGED_ALONG_B, NullStrutListing, Prism, PrismOps,
@@ -1010,6 +1008,8 @@ pub mod test_support {
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
+    #[cfg(feature = "test-support")]
+    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;

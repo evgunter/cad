@@ -4,7 +4,7 @@ kind: issue
 title: Whether tier 3′ refuses an edge that lies in a face at a record's two tied vertices is not known
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 

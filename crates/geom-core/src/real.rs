@@ -1614,6 +1614,19 @@ pub trait Real:
     /// The four-quadrant arctangent of `self` (= y) and `x`, in (−π, π].
     fn atan2(self, x: Self) -> Self;
 
+    /// **[`Self::atan2`] of a direction that has a length**: the angle of
+    /// `(x, y)`, `self = y`, where the caller has decided that the two are
+    /// not both zero.
+    ///
+    /// It is the number `atan2` reads. What it adds is the expression a
+    /// symbolic scalar keeps: `atan2(y/ρ, x/ρ)`, `ρ = √(x² + y²)`, whose
+    /// sine and cosine are the two quotients. **It has no value where both
+    /// are zero**, where the expression divides by zero: a value scalar
+    /// answers poison there, and an enclosure that holds the origin is
+    /// uncertified, as `atan2`'s own is. So a caller that decided wrongly
+    /// gets no angle, and not an identity about one.
+    fn direction_angle(self, x: Self) -> Self;
+
     /// The smaller of two values — a **lattice operation for geometry
     /// values** (bounding-box corners), never control flow. It returns
     /// `Self`, not `bool`, so it cannot drive a branch — that is the actual
@@ -2998,7 +3011,7 @@ pub mod bounds_allowlist {
     //! `topo::AtRestPolicy::anchor_place` supplies it. No production site
     //! calls the slide since a cylinder's closed form reads its axis origin
     //! as stored
-    //! (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
+    //! (`work/leafrecord/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
     //!
     //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
     //! an enclosure, anchoring at it whole widens the slid datum by that
@@ -4037,6 +4050,13 @@ impl Real for f64 {
     }
 
     fn atan2(self, x: Self) -> Self {
+        libm::atan2(self, x)
+    }
+
+    fn direction_angle(self, x: Self) -> Self {
+        if self == 0.0 && x == 0.0 {
+            return f64::NAN;
+        }
         libm::atan2(self, x)
     }
 

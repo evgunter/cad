@@ -207,7 +207,7 @@ impl Default for ClearanceConfig {
 /// **The claim is the implementor's, and the engine cannot check it.**
 /// A sign-definite enclosure of `∂d/∂pᵢ` over the leaf's box is what
 /// earns a `Some` here (at which scalar one is read is open:
-/// `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
+/// `work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
 /// produces one is a sibling unit's, and until it lands the shipped
 /// implementor is [`NoTangents`], which forfeits every pruning. That is
 /// why the accelerator is defined as a value the caller supplies rather

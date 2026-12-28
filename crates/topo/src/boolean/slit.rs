@@ -25,17 +25,20 @@
 //!
 //! - a zero-area ring, where neither end lies on the face's boundary,
 //!   the face a plane;
-//! - two faces, where the edge is a closed conic inside a face with no
-//!   rings: its vertex parts into one per edge, and the circle that
-//!   bounds the disc bounds a piece of its own. A face with rings keeps
-//!   the zero-area ring, the rings inside the disc not moved to a piece
-//!   (`work/heldrecords/a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring.md`);
+//! - two faces, where the edge is a closed conic inside a face: its
+//!   vertex parts into one per edge, and the circle that bounds the disc
+//!   bounds a piece of its own;
 //! - a slit of the loop an end lies on, that end parted into one vertex
 //!   per wedge;
 //! - a slit of the loop a vertex on an end's point lies on, the two
 //!   joined ([`Parted::fused`]);
 //! - two faces, where both ends lie on one loop of the face: each end
 //!   parts or joins, and the face parts along the line.
+//!
+//! Where the face is parted in two, each ring of it goes to the piece that
+//! holds it ([`super::fate::home_whole_rings`]): a hole of the operand's, or the slit that
+//! an edge parted earlier left. With the records carried over each parting
+//! ([`over_parting`]), the body is one whichever edge is parted first.
 //!
 //! An end joins rather than parts where it is not the face's own vertex
 //! but another on its point, a vertex-vertex record between them. That
@@ -71,7 +74,8 @@
 //! the face divided into itself and those cells, and lands on each pair
 //! whose interiors meet (`[topology.records]`'s carry), except a record
 //! naming a parted edge or a divided end, which its twin holds too, by
-//! hand ([`part_riders`]).
+//! hand ([`over_parting`]). That is done after each parting, before the next
+//! edge is read, so that its records name the piece of a face it lies in.
 //!
 //! A line's two coincident edges on a plane floor are recorded, an
 //! edge–edge record (Ev, PR 5967 decision 2) citing what decided the
@@ -79,11 +83,13 @@
 //! ([`line_backing`]): its edge-on-face record, or both its ends'
 //! placements, since a line's residual on the plane is affine, each end
 //! by a vertex-on-face record, a vertex-vertex record to a vertex of the
-//! face's loops, or as one of those vertices itself. Where neither
-//! decides it the parting refuses ([`EdgeInFaceGap::Unbacked`]); a line
-//! whose ends both lie on the face's loops with no record of any kind
-//! lies there by structure, nothing was decided, and its two edges are
-//! left unrecorded.
+//! face's loops, or as one of those vertices itself. A vertex that an
+//! earlier parting put on the loops keeps the decisions that put it there,
+//! whose record the parting dropped as structure ([`Settled`]). A line whose
+//! ends are both the face's own vertices, with nothing cited, came in with an
+//! operand that holds no record of its touch (a body read from a STEP file):
+//! the parting's own row of it is cited, as an arc's is. A line with an end that
+//! nothing decides refuses ([`EdgeInFaceGap::Unbacked`]).
 //!
 //! Where it reads an edge whose material parts it and the parting is not
 //! built, the Boolean refuses ([`EdgeInFaceGap`]) rather than leave the
@@ -103,7 +109,7 @@
 //! reading read, as every row of the op names its inputs' cells; an edge
 //! the op minted, on no input edge, refuses
 //! ([`EdgeInFaceGap::MintedEdge`]). A line's on a plane cite its ends
-//! ([`line_backing`], above). The
+//! where those cite anything ([`line_backing`], above). The
 //! reading
 //! ([`holding`]) finds an edge whose carrier lies on the face's surface,
 //! a line on a plane, cylinder or cone and a circle or an ellipse on a
@@ -255,7 +261,7 @@ pub enum EdgeInFaceGap {
     CurvedFace,
     /// Which side of a closed edge inside the face the disc it parts off
     /// lies on is not read: a side reads zero within the band (an edge
-    /// whose reach is the band's order, or an outline vertex on the
+    /// no larger than the band's order, or an outline vertex on the
     /// edge's plane), or the face is a torus, which the edge's plane cuts
     /// in more than the edge ([`disc_loop`]).
     DiscSide,
@@ -280,11 +286,13 @@ pub enum EdgeInFaceGap {
     /// the copies.
     DividedEndTouched,
     /// An end of the edge lies on the face's loops more than once and
-    /// which pass it leaves into is not read ([`pass_into`]), or the
-    /// edge's faces go into the material of two faces it lies in, wholly
-    /// in one of them, or two partings at one edge left it on neither's
-    /// floor ([`floors`]).
+    /// which pass it leaves into is not read ([`pass_into`]), or two
+    /// partings at one edge left it on neither's floor ([`floors`]).
     Shared,
+    /// The edge's faces go into the material of two faces that it lies in,
+    /// wholly in one of them, so the material of the two overlaps along it.
+    /// No Boolean result holds that: a kernel defect.
+    MaterialOverlaps,
     /// The edge lies in the face along part of its length and runs on
     /// past the face's boundary, and no record names a crossing of the
     /// two, or one names an edge of the boundary the edge meets other
@@ -309,13 +317,11 @@ pub enum EdgeInFaceGap {
     /// resting on the edge, lie at one point along the edge, which
     /// [`divide`] would divide it at once.
     AtACrossing,
-    /// Neither an edge-on-face record nor both ends' placements decide
-    /// the line in the face ([`line_backing`]), so the edge–edge record
-    /// of its two copies would cite nothing that decides them one locus.
-    /// A chord whose ends both lie on the face's own loops is decided by
-    /// structure and does not refuse here; no suite builds that pose
-    /// with no record of any kind, so it is pinned only at
-    /// [`line_backing`]'s own reading.
+    /// No edge-on-face record names the line in the face, and an end of it is
+    /// neither on the face's loops nor put on the face by a record
+    /// ([`line_backing`]), so nothing decides its two copies one locus. No
+    /// suite reaches it, and such a line is a defect of the records it was read
+    /// by; it is pinned only at [`line_backing`]'s own reading.
     Unbacked,
     /// The edge lies on no edge of the op's inputs: the op minted it in
     /// an operand's clone (a chord or a section edge the insertion
@@ -340,9 +346,6 @@ pub enum EdgeInFaceGap {
     /// Both ends of the edge lie on one hole of the face, which the
     /// parting would divide into a hole and a piece of face.
     Pocket,
-    /// A contact record names a face the parting divides, whose cell
-    /// lies on one of its pieces.
-    Recorded,
     /// The edge's two faces leave the line on opposite sides of the
     /// face: the face crosses the edge's material, which no Boolean
     /// result holds. A kernel defect.
@@ -375,7 +378,11 @@ impl EdgeInFaceGap {
     pub const fn is_defect(&self) -> bool {
         matches!(
             self,
-            Self::Crossed | Self::TwinIncident | Self::Redivided | Self::LineageUnread
+            Self::Crossed
+                | Self::MaterialOverlaps
+                | Self::TwinIncident
+                | Self::Redivided
+                | Self::LineageUnread
         )
     }
 
@@ -390,9 +397,11 @@ impl EdgeInFaceGap {
             }
             Self::Shared => {
                 "an end of the edge lies on the face's boundary more than once and the pass it \
-                 leaves into is not read, or the edge's \
-                 faces go into the material of two faces it lies in, wholly in one of them, \
-                 or two faces are parted at the one edge"
+                 leaves into is not read, or two faces are parted at the one edge"
+            }
+            Self::MaterialOverlaps => {
+                "the edge's faces go into the material of two faces it lies in, wholly in one of \
+                 them"
             }
             Self::Tangent => {
                 "one of the edge's faces is tangent to the face along it, so each of the two \
@@ -453,10 +462,9 @@ impl EdgeInFaceGap {
             }
             Self::Pocket => "both ends of the edge lie on one hole of the face",
             Self::Unbacked => {
-                "no record puts the edge or its ends in the face, so the record of its two \
-                 coincident edges would cite no decision"
+                "no record puts the edge in the face, and an end of it is neither on the face's \
+                 boundary nor put in the face by a record"
             }
-            Self::Recorded => "a contact record names the face the parting would divide",
             Self::Crossed => "the edge's faces leave the line on opposite sides of the face",
             Self::TwinIncident => {
                 "a cell the parting minted is incident to the cell a record of its original \
@@ -505,11 +513,12 @@ pub(super) struct Parted {
 /// records that hold after it: the edge-on-face and vertex-on-face
 /// records the parting makes structure are dropped, and the edge and
 /// its twin, two coincident lines, are recorded edge–edge, citing the
-/// records that decided the line in the face ([`line_backing`]); a record of a joined end is its
+/// decisions that put the line in the face ([`line_backing`]), those that an
+/// earlier parting made structure among them ([`Settled`]); a record of a joined end is its
 /// kept vertex's, a record of the edge, or of an end it divides, is held
 /// by the twin too, and any other record naming a face the parting rode
-/// in, on one it divided only a line edge's, is read again on it
-/// ([`reread_on_parted`]). Each
+/// in is read again on what it left of the face, before the next edge is
+/// read ([`over_parting`]). Each
 /// cell it mints is written into the op's read-back `read_back`
 /// ([`ReadBack::minted_edge`], [`ReadBack::minted_face`]), which reads it
 /// as the cell it was minted from from then on.
@@ -544,13 +553,10 @@ where
     let mut parted = Vec::new();
     // Every edge read so far, parted or not.
     let mut read: BTreeSet<EdgeKey> = BTreeSet::new();
-    let mut dropped: BTreeSet<[Cell; 2]> = BTreeSet::new();
-    // Each parted edge and divided end, and its twin: every contact the
-    // one holds the other holds too, at one point or along one line.
-    let mut twins: Vec<(Cell, Cell, EdgeKey, FaceKey)> = Vec::new();
-    let mut divided_faces: BTreeSet<FaceKey> = BTreeSet::new();
-    // The records as the divisions leave them: each crossing a
-    // vertex-vertex record between its two vertices.
+    // The records as the divisions and the partings so far leave them:
+    // each crossing a vertex-vertex record between its two vertices, and
+    // each record of a parting's cells on the cells it left
+    // ([`over_parting`]).
     let mut records = contacts.clone();
     // Each piece a division left, with the face it was divided against.
     let mut pieces: BTreeSet<(EdgeKey, FaceKey)> = BTreeSet::new();
@@ -561,12 +567,13 @@ where
     // Each parting's two coincident edges, the face it lay in, and what
     // backs them.
     let mut coincident: Vec<(EdgeKey, EdgeKey, FaceKey, Cites)> = Vec::new();
+    // What put each parted edge's ends on the face it lay in.
+    let mut settled = Settled::default();
     // Each parting in a curved face: its two edges and the face's surface.
     let mut curved: Vec<(EdgeKey, EdgeKey, crate::geometry::SurfaceKey)> = Vec::new();
     // Read again after each parting: a parting that divides a face
     // gives one of its pieces a new key, which a later edge lying in
-    // that piece is read against. A record naming a divided face refuses
-    // `Recorded` below.
+    // that piece is read against, by records that name it.
     while let Some((edge, faces)) = riders(body, &records, band)?
         .into_iter()
         .find(|(e, _)| !read.contains(e))
@@ -585,11 +592,17 @@ where
             // boundaries: divided against all of them at once, its pieces
             // are read again.
             [first, ..] if parting.iter().all(|&(_, _, divides, _)| divides) => first,
+            // Wholly in one of several: beside the edge there, material
+            // lies behind that face and behind another, on the side both
+            // the edge's faces take, so the two overlap. A result holds no
+            // such pair, and a face that does not hold the edge is not
+            // among these: the records name each piece of a face that an
+            // earlier parting divided ([`over_parting`]).
             [(face, ..), ..] => {
                 return Err(BooleanError::EdgeInFace {
                     edge,
                     face,
-                    gap: EdgeInFaceGap::Shared,
+                    gap: EdgeInFaceGap::MaterialOverlaps,
                 });
             }
         };
@@ -652,24 +665,21 @@ where
             body.proven_face(face).expect_described(),
             geom::Surface::Plane { .. }
         );
+        let ends = [start, end].map(|v| {
+            let on_loops = |v| on_face_loops(body, face, v);
+            end_backing(&records, v, face, &joined, on_loops, &settled.on(v, floor))
+        });
         // The edge's two coincident edges are recorded (Ev, PR 5967
         // decision 2), citing what decided the edge in the face, read
         // before the parting divides it. By the floor's kind:
         // - on a plane, a line's residual is affine, so its edge-on-face
         //   record or both its ends' placements decide it
-        //   ([`line_backing`]);
+        //   ([`line_backing`]), and where those are the face's own vertices
+        //   and cite nothing, the parting's own row of it does;
         // - an arc, or a line on a curved floor, is not decided by its
         //   ends: the parting's own row of it ([`edge_on_face`]), with an
         //   edge-on-face record of it where one names it.
-        let backed = if crate::census::edge_is_line(body, edge) && !curved_floor {
-            match line_backing(&records, edge, [start, end], face, &joined, |v| {
-                on_face_loops(body, face, v)
-            }) {
-                LineBacking::Cited(cites) => Backed::Ends(Some(cites)),
-                LineBacking::Structure => Backed::Ends(None),
-                LineBacking::Unbacked => return Err(refused(EdgeInFaceGap::Unbacked)),
-            }
-        } else {
+        let own = || {
             // The row's cells: the input edge and face whose carriers the
             // reading read ([`super::ops::output_input_end`]), each read
             // as the cell of the body as it came in that it was minted
@@ -687,7 +697,7 @@ where
             let on_face = read_back
                 .input_end(Cell::Face(face))
                 .map_err(|_| refused(EdgeInFaceGap::LineageUnread))?;
-            Backed::Own {
+            Ok::<_, BooleanError>(Backed::Own {
                 spelled: super::ops::spell(
                     [on_edge, on_face],
                     &[],
@@ -700,7 +710,22 @@ where
                     .filter(|r| r.record.cells() == [Cell::Edge(edge), Cell::Face(face)])
                     .map(|r| r.cites.clone())
                     .collect(),
+            })
+        };
+        let backed = if crate::census::edge_is_line(body, edge) && !curved_floor {
+            match line_backing(&records, edge, face, &ends) {
+                Placing::Cited(cites) => Backed::Ends {
+                    cites,
+                    along: Cites::of(
+                        naming(&records, Cell::Edge(edge), Cell::Face(face))
+                            .flat_map(|r| r.cites.iter()),
+                    ),
+                },
+                Placing::Uncited => own()?,
+                Placing::Undecided => return Err(refused(EdgeInFaceGap::Unbacked)),
             }
+        } else {
+            own()?
         };
         let p = part(body, edge, face, &joined, band, tol)?;
         read_back.minted_edge((p.parted.minted, edge))?;
@@ -713,38 +738,30 @@ where
             curved.push((p.parted.kept, p.parted.minted, floor));
         }
         let kept = p.parted.kept;
-        match backed {
-            Backed::Ends(Some(cites)) => coincident.push((kept, p.parted.minted, face, cites)),
-            Backed::Ends(None) => {}
+        // What cites the edge in the face, and of that what is about the edge
+        // and not about one of its ends.
+        let (cites, along) = match backed {
+            Backed::Ends { cites, along } => (cites, along),
             Backed::Own { spelled, recorded } => {
                 let line = crate::census::edge_is_line(body, kept);
                 let row = edge_on_face(spelled, lies, line, rows);
                 let cites = recorded
                     .iter()
                     .fold(Cites::decided(row), |all, c| all.union(c));
-                coincident.push((kept, p.parted.minted, face, cites));
+                (cites.clone(), Some(cites))
             }
-        }
+        };
+        // An end that no decision of its own puts on the face lies there by the
+        // edge's, and one that is the face's own vertex by none.
+        let placed = ends.map(|end| match end {
+            Placing::Cited(own) => Some(own),
+            Placing::Uncited => None,
+            Placing::Undecided => along.clone(),
+        });
+        coincident.push((kept, p.parted.minted, face, cites));
         fused.extend(&p.parted.fused)?;
-        let (kept_start, kept_end) = p.parted.ends;
-        // A record's cells are in canonical order, the lesser first.
-        for c in [
-            Cell::Vertex(kept_start),
-            Cell::Vertex(kept_end),
-            Cell::Edge(edge),
-        ] {
-            dropped.insert([c, Cell::Face(face)]);
-        }
-        twins.push((Cell::Edge(edge), Cell::Edge(p.parted.minted), edge, face));
-        twins.extend(
-            p.parted
-                .copies
-                .iter()
-                .map(|&(copy, of)| (Cell::Vertex(of), Cell::Vertex(copy), edge, face)),
-        );
-        if p.parted.divided.is_some() {
-            divided_faces.insert(face);
-        }
+        settled.put(p.parted.ends, floor, placed);
+        records = over_parting(body, &records, &p.parted, band)?;
         parted.push(p.parted);
     }
     // A slit or a zero-area ring in a curved face is not measured
@@ -802,90 +819,6 @@ where
             });
         }
     }
-    let mut kept = ContactRecords::default();
-    // A face a parting rode in holds the parted edge, its twin and their
-    // ends on its boundary now, and is two faces where it was divided. The
-    // records naming it are read again there, beside the parting's own
-    // cells.
-    let rode: BTreeSet<FaceKey> = parted.iter().map(|p| p.face).collect();
-    let mut reread: Vec<(Contact, usize)> = Vec::new();
-    for (index, row) in records.rows().iter().enumerate() {
-        let [x, y] = row.record.cells();
-        let settle = |c: Cell| match c {
-            Cell::Vertex(v) => Cell::Vertex(fused.survivor(v)),
-            c => c,
-        };
-        // A record of a joined end is the kept vertex's; one the joint
-        // made structure, the two vertices one or one bounding the other,
-        // is dropped.
-        let record = if (settle(x), settle(y)) == (x, y) {
-            row.record
-        } else {
-            match Contact::new(body, settle(x), settle(y)) {
-                Ok(contact) => contact,
-                Err(ContactPairError::OneCell(_) | ContactPairError::Incident(_)) => continue,
-            }
-        };
-        let cells = record.cells();
-        if dropped.contains(&cells) {
-            continue;
-        }
-        // A face the parting divided holds a record's cell on one of its
-        // pieces. A line edge in it is read again on each, as on a face
-        // the parting rode; nothing here reads any other cell on them.
-        let on_pieces = matches!(
-            cells,
-            [Cell::Edge(e), Cell::Face(_)] if crate::census::edge_is_line(body, e)
-                && !twins.iter().any(|&(of, ..)| of == Cell::Edge(e))
-        );
-        if !on_pieces
-            && let Some(&face) = divided_faces
-                .iter()
-                .find(|&&f| cells.contains(&Cell::Face(f)))
-        {
-            let edge = parted
-                .iter()
-                .find(|p| p.face == face)
-                .map_or(parted[0].kept, |p| p.kept);
-            return Err(BooleanError::EdgeInFace {
-                edge,
-                face,
-                gap: EdgeInFaceGap::Recorded,
-            });
-        }
-        // A record naming a parting's own edge or divided end goes to its
-        // twin below, by hand, not through the re-read: one parting's
-        // cell on another's face is that path's
-        // (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
-        if cells
-            .iter()
-            .any(|c| matches!(c, Cell::Face(f) if rode.contains(f)))
-            && !twins.iter().any(|&(of, ..)| cells.contains(&of))
-        {
-            reread.push((record, index));
-            continue;
-        }
-        kept.push(Cited::new(record, row.cites.clone()));
-        for &(of, twin, edge, face) in &twins {
-            let Some(k) = cells.iter().position(|&c| c == of) else {
-                continue;
-            };
-            // The twin is a cell the parting minted: the copy of an end,
-            // which takes none of the edges the record's other cell
-            // touched in their interiors, or the second edge, on the
-            // kept edge's ends or their copies, which bounds the floor
-            // and a wall the kept edge bounded before. So it is neither
-            // the other cell nor incident to it, and a refusal here is
-            // the parting's own defect.
-            let contact =
-                Contact::new(body, twin, cells[1 - k]).map_err(|_| BooleanError::EdgeInFace {
-                    edge,
-                    face,
-                    gap: EdgeInFaceGap::TwinIncident,
-                })?;
-            kept.push(Cited::new(contact, row.cites.clone()));
-        }
-    }
     for (a, b, face, cites) in coincident {
         // The twin the parting minted bounds the floor and the other
         // wall, between the kept edge's ends or their copies: never the
@@ -897,13 +830,10 @@ where
                 gap: EdgeInFaceGap::TwinIncident,
             }
         })?;
-        kept.push(Cited::new(contact, cites));
-    }
-    for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
-        kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
+        records.push(Cited::new(contact, cites));
     }
     read_back.debug_every_cell_reads_back(body);
-    Ok((parted, kept))
+    Ok((parted, records))
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
@@ -934,136 +864,276 @@ fn floors<T: Decide>(
     Ok([floor(kept)?, floor(minted)?])
 }
 
-/// **What decides line `edge` in `face`** ([`line_backing`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum LineBacking {
-    /// The decisions the records that decide it cite.
-    Cited(Cites),
-    /// Both ends lie on `face`'s own loops and no record names the line
-    /// or an end on the face: it lies there by structure, and nothing
-    /// was decided for a record to cite.
-    Structure,
-    /// Neither an edge-on-face record nor both ends' placements decide
-    /// it.
-    Unbacked,
+/// **What put a vertex on a face's loops**: the decisions an earlier
+/// parting made structure when it put the vertex there ([`part_riders`]).
+/// The record that cited them is dropped with it, so a line that ends there
+/// reads them here and not among the records.
+///
+/// An entry says that the decisions put the vertex on the surface, by the
+/// surface's stored key, which every piece of a divided face keeps and which is
+/// never compared by its values. It does not say on whose boundary the vertex
+/// is: two faces that are no pieces of one may lie on one surface, and only a
+/// face's own loops say that the vertex is on them. So an entry is read only
+/// for a vertex of the face's loops ([`end_backing`]).
+///
+/// **An entry is of its own vertex alone.** An end is there by its own
+/// decisions; without any, by those of the edge as a whole, an edge-on-face
+/// record's or the parting's own row's; and never by the other end's. A vertex that
+/// was the face's own has no entry: no decision put it there. Nor has a copy that a
+/// parting made of the vertex, or the vertex that it is joined to later: a line
+/// that ends there cites what else decides it, or takes the parting's own row
+/// ([`Placing::Uncited`]).
+#[derive(Default)]
+struct Settled(Vec<(VertexKey, crate::geometry::SurfaceKey, Cites)>);
+
+impl Settled {
+    /// The decisions that put `v` on the loops of a face of `surface`.
+    fn on(&self, v: VertexKey, surface: crate::geometry::SurfaceKey) -> Vec<&Cites> {
+        self.0
+            .iter()
+            .filter(|&&(w, s, _)| (w, s) == (v, surface))
+            .map(|(.., cites)| cites)
+            .collect()
+    }
+
+    /// After a parting that put `ends` on the loops of a face of `surface`, by
+    /// the decisions `placed`, an end each: `None` for one that was the face's own.
+    fn put(
+        &mut self,
+        ends: (VertexKey, VertexKey),
+        surface: crate::geometry::SurfaceKey,
+        placed: [Option<Cites>; 2],
+    ) {
+        let ends = [ends.0, ends.1].into_iter().zip(placed);
+        self.0
+            .extend(ends.filter_map(|(v, cites)| Some((v, surface, cites?))));
+    }
 }
 
-/// **What decides line `edge`, its ends `ends`, in plane face `face`**,
-/// as the parting finds the records before it consumes them. An
-/// edge-on-face record of the pair decides it. Otherwise both ends must
-/// be decided ON, since a line's residual on a plane is affine: each by
-/// a vertex-on-face record, by a vertex-vertex record (`joined`, as
+/// The records of the pair `x`, `y`, in either order.
+fn naming(records: &ContactRecords, x: Cell, y: Cell) -> impl Iterator<Item = &Cited<Contact>> {
+    records.rows().iter().filter(move |r| {
+        let [p, q] = r.record.cells();
+        (p, q) == (x, y) || (p, q) == (y, x)
+    })
+}
+
+/// **Whether the end `v` of a line is decided on `face`, and by what**: by a
+/// vertex-on-face record, by a vertex-vertex record (`joined`, as
 /// `(end, vertex)`) to a vertex itself on the face's loops or on a
-/// vertex-on-face record, or by structure, as a vertex of the face's own
-/// loops (`on_loops`). The cites are every decision those records cite,
-/// which become structure as the parting puts the edge and its ends on
-/// the face's boundary; a line decided by structure alone has none.
-fn line_backing(
+/// vertex-on-face record, or as a vertex of the face's own loops
+/// (`on_loops`), with the decisions that put it there where an earlier
+/// parting did (`settled`). A vertex off the loops takes nothing from `settled`.
+fn end_backing(
     records: &ContactRecords,
-    edge: EdgeKey,
-    ends: [VertexKey; 2],
+    v: VertexKey,
     face: FaceKey,
     joined: &[(VertexKey, VertexKey)],
     on_loops: impl Fn(VertexKey) -> bool,
-) -> LineBacking {
-    let pair = |x: Cell, y: Cell| {
-        records
-            .rows()
-            .iter()
-            .filter(move |r| {
-                let [p, q] = r.record.cells();
-                (p, q) == (x, y) || (p, q) == (y, x)
-            })
-            .collect::<Vec<_>>()
-    };
-    let on_face = |v: VertexKey| pair(Cell::Vertex(v), Cell::Face(face));
-    let line = pair(Cell::Edge(edge), Cell::Face(face));
-    let mut used = line.clone();
-    let mut decided = true;
-    for v in ends {
-        let placed = on_face(v);
-        let tied: Vec<_> = joined
-            .iter()
-            .filter(|&&(end, w)| end == v && (on_loops(w) || !on_face(w).is_empty()))
-            .flat_map(|&(end, w)| pair(Cell::Vertex(end), Cell::Vertex(w)))
-            .collect();
-        decided &= on_loops(v) || !placed.is_empty() || !tied.is_empty();
-        used.extend(placed);
-        used.extend(tied);
+    settled: &[&Cites],
+) -> Placing {
+    let on_face = |v: VertexKey| naming(records, Cell::Vertex(v), Cell::Face(face));
+    let tied = joined
+        .iter()
+        .filter(|&&(end, w)| end == v && (on_loops(w) || on_face(w).next().is_some()))
+        .flat_map(|&(end, w)| naming(records, Cell::Vertex(end), Cell::Vertex(w)));
+    let own = on_loops(v);
+    let settled = if own { settled } else { &[] };
+    let cites = on_face(v)
+        .chain(tied)
+        .map(|r| &r.cites)
+        .chain(settled.iter().copied())
+        .flat_map(Cites::iter);
+    match Cites::of(cites) {
+        Some(cites) => Placing::Cited(cites),
+        None if own => Placing::Uncited,
+        None => Placing::Undecided,
     }
-    if line.is_empty() && !decided {
-        return LineBacking::Unbacked;
-    }
-    Cites::of(used.iter().flat_map(|r| r.cites.iter()))
-        .map_or(LineBacking::Structure, LineBacking::Cited)
 }
 
-/// **The records naming a face a parting rode in, read again after it**
-/// (`[topology.records]`'s carry): the face is divided into itself, the
-/// pieces the partings divided off it, and the cells they put on its
-/// boundary (each parted edge, its twin, their ends and the ends'
-/// copies), every other cell kept, and each record lands on every pair of
-/// images whose interiors meet. A
-/// vertex resting on the face at the point of a parted end lands on that
-/// end, the vertex pair. Each landing is returned with its record's
-/// index in `rows`.
+/// **What decides line `edge` in plane face `face`**, `ends` what decides
+/// each of its ends there ([`end_backing`]). An edge-on-face record of the
+/// pair decides it. Otherwise both ends must be decided ON, since a line's
+/// residual on a plane is affine. The cites are every decision those cite,
+/// which become structure as the parting puts the edge and its ends on
+/// the face's boundary ([`Settled`]).
+///
+/// **Where both ends are vertices of the face's own loops and nothing is cited,
+/// the parting decides the line itself** ([`Placing::Uncited`]): the operand
+/// came in with the touch and with no record of it. A record is made by the
+/// operation that decides a touch, and a body read from a STEP file was decided by
+/// none; the gate at rest lets such a touch by where the edge's ends lie on the
+/// face's own boundary.
+fn line_backing(
+    records: &ContactRecords,
+    edge: EdgeKey,
+    face: FaceKey,
+    ends: &[Placing; 2],
+) -> Placing {
+    let mut line = naming(records, Cell::Edge(edge), Cell::Face(face)).peekable();
+    if line.peek().is_none() && ends.contains(&Placing::Undecided) {
+        return Placing::Undecided;
+    }
+    let ends = ends.iter().filter_map(Placing::cites);
+    Cites::of(line.map(|r| &r.cites).chain(ends).flat_map(Cites::iter))
+        .map_or(Placing::Uncited, Placing::Cited)
+}
+
+/// **What puts an end of a line on a plane face ([`end_backing`]), or the line in
+/// it ([`line_backing`]).**
+#[derive(Clone, Debug, PartialEq)]
+enum Placing {
+    /// These decisions.
+    Cited(Cites),
+    /// The operand's own structure, which cites no decision: the end is a vertex
+    /// of the face's own loops, and the line has two such ends. The parting then
+    /// decides the line itself ([`edge_on_face`]).
+    Uncited,
+    /// Nothing.
+    Undecided,
+}
+
+impl Placing {
+    /// The decisions, where there are any.
+    fn cites(&self) -> Option<&Cites> {
+        match self {
+            Self::Cited(cites) => Some(cites),
+            Self::Uncited | Self::Undecided => None,
+        }
+    }
+}
+
+/// **`records` carried over one parting** (`[topology.records]`'s carry),
+/// made before the next edge is read: a record is read by the keys it
+/// names, and a parting leaves the face's key on one of its pieces, its
+/// outline's order saying which, so a record that still named the key
+/// would put what it holds on a face that may not hold it.
+///
+/// - A record of a joined end is the kept vertex's. One that the joint
+///   made structure, its two vertices one or one bounding the other, is
+///   dropped, as is a record of the parted edge or of an end of it on the
+///   face it lay in.
+/// - **A record naming that face is read again on it as it is now**: the
+///   face divided into itself, the piece the parting divided off it, and
+///   the cells the parting put on its boundary (the edge, its twin, their
+///   ends and the ends' copies). It lands on every pair of images whose
+///   interiors meet. A vertex resting on the face at the point of an end
+///   lands on that end, the vertex pair.
+/// - A record naming the edge or a divided end goes to its twin too, by
+///   hand, at one point or along one line
+///   (`work/heldrecords/the-parting-carries-its-twins-and-joined-ends-by-hand.md`).
 ///
 /// # Errors
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
-/// record the carry refuses, a stale one among them, and, as
-/// [`crate::CarryRefusal::MintedMeeting`], for a landing on two cells
-/// partings minted that meet at a point (each rode face's kept edge and
-/// its twin, or an end): the re-read decides no meeting, and no one cut
-/// made both.
-fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
+/// record the carry refuses, a stale one among them;
+/// [`EdgeInFaceGap::TwinIncident`] for a twin's contact that is none.
+fn over_parting<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    parted: &[Parted],
-    rows: &[(Contact, usize)],
+    records: &ContactRecords,
+    parted: &Parted,
     band: Band,
-) -> Result<Vec<(Contact, usize)>, BooleanError> {
-    if rows.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut divisions: BTreeMap<FaceKey, (Vec<FaceKey>, BTreeSet<Cell>)> = BTreeMap::new();
-    // The face as it came to the partings, by each piece divided off it,
-    // which a later parting may ride in.
-    let mut whole: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
-    for p in parted {
-        let face = whole.get(&p.face).copied().unwrap_or(p.face);
-        let (start, end) = p.ends;
-        let copies = p.copies.iter().map(|&(copy, _)| Cell::Vertex(copy));
-        let (pieces, minted) = divisions.entry(face).or_default();
-        if let Some(divided) = p.divided {
-            whole.insert(divided, face);
-            pieces.push(divided);
-        }
-        minted.extend(
-            [
-                Cell::Edge(p.kept),
-                Cell::Edge(p.minted),
-                Cell::Vertex(start),
-                Cell::Vertex(end),
-            ]
-            .into_iter()
-            .chain(copies),
-        );
-    }
-    let mut lineage = crate::Lineage::new();
-    for (face, (pieces, minted)) in divisions {
-        let division = crate::lineage::Division {
-            pieces: core::iter::once(face)
-                .chain(pieces)
-                .map(Cell::Face)
-                .collect(),
-            minted: minted.into_iter().collect(),
-            removed: Vec::new(),
+) -> Result<ContactRecords, BooleanError> {
+    let (edge, face) = (parted.kept, parted.face);
+    let (start, end) = parted.ends;
+    let own = [Cell::Vertex(start), Cell::Vertex(end), Cell::Edge(edge)];
+    let twins: Vec<(Cell, Cell)> = core::iter::once((Cell::Edge(edge), Cell::Edge(parted.minted)))
+        .chain(
+            parted
+                .copies
+                .iter()
+                .map(|&(copy, of)| (Cell::Vertex(of), Cell::Vertex(copy))),
+        )
+        .collect();
+    let settle = |c: Cell| match c {
+        Cell::Vertex(v) => Cell::Vertex(parted.fused.survivor(v)),
+        c => c,
+    };
+    let mut kept = ContactRecords::default();
+    let mut reread: Vec<([Cell; 2], usize)> = Vec::new();
+    for (index, row) in records.rows().iter().enumerate() {
+        let [x, y] = row.record.cells();
+        let record = if (settle(x), settle(y)) == (x, y) {
+            row.record
+        } else {
+            match Contact::new(body, settle(x), settle(y)) {
+                Ok(contact) => contact,
+                Err(ContactPairError::OneCell(_) | ContactPairError::Incident(_)) => continue,
+            }
         };
-        lineage = lineage
-            .with(Cell::Face(face), crate::Fate::Divided(division))
-            .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
+        let cells = record.cells();
+        if cells.contains(&Cell::Face(face)) {
+            if !cells.iter().any(|c| own.contains(c)) {
+                reread.push((cells, index));
+            }
+            continue;
+        }
+        kept.push(Cited::new(record, row.cites.clone()));
+        for &(of, twin) in &twins {
+            let Some(k) = cells.iter().position(|&c| c == of) else {
+                continue;
+            };
+            // The twin is a cell the parting minted: the copy of an end,
+            // which takes none of the edges the record's other cell
+            // touched in their interiors, or the second edge, on the
+            // kept edge's ends or their copies, which bounds the floor
+            // and a wall the kept edge bounded before. So it is neither
+            // the other cell nor incident to it, and a refusal here is
+            // the parting's own defect.
+            let contact =
+                Contact::new(body, twin, cells[1 - k]).map_err(|_| BooleanError::EdgeInFace {
+                    edge,
+                    face,
+                    gap: EdgeInFaceGap::TwinIncident,
+                })?;
+            kept.push(Cited::new(contact, row.cites.clone()));
+        }
     }
-    let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
+    if reread.is_empty() {
+        return Ok(kept);
+    }
+    let minted: BTreeSet<Cell> = own
+        .into_iter()
+        .chain(twins.iter().map(|&(_, twin)| twin))
+        .collect();
+    let pieces = core::iter::once(face)
+        .chain(parted.divided)
+        .map(Cell::Face)
+        .collect();
+    let divided = (Cell::Face(face), pieces, minted.into_iter().collect());
+    for row in read_on_pieces(body, records, divided, &reread, band)? {
+        kept.push(row);
+    }
+    Ok(kept)
+}
+
+/// **The records `rows` of `records` that name `cell`, read on what
+/// [`part_riders`] divided it into**: `(cell, pieces, minted)`, its pieces,
+/// the one that kept its key among them, and the cells minted between them
+/// in its interior. Each row is `(cells, index)`, its two cells as they are
+/// now and its place in `records`, and lands with its own cites on every
+/// pair of images whose interiors meet.
+///
+/// # Errors
+///
+/// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
+/// record the carry refuses, a stale one among them.
+fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    (cell, pieces, minted): (Cell, Vec<Cell>, Vec<Cell>),
+    rows: &[([Cell; 2], usize)],
+    band: Band,
+) -> Result<Vec<Cited<Contact>>, BooleanError> {
+    let division = crate::lineage::Division {
+        pieces,
+        minted,
+        removed: Vec::new(),
+    };
+    let lineage = crate::Lineage::new()
+        .with(cell, crate::Fate::Divided(division))
+        .unwrap_or_else(|e| unreachable!("one cell is stated once: {e:?}"));
+    let cells: Vec<[Cell; 2]> = rows.iter().map(|&(cells, _)| cells).collect();
     let landed = crate::contact_records::landings(
         &cells,
         &lineage,
@@ -1079,22 +1149,13 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             refusal: refusal.renumbered(crate::coincidence::index(index)),
         }
     })?;
-    landed
+    // No landing is on two minted cells
+    // ([`crate::CarryRefusal::MintedMeeting`]): one cell is divided, and a
+    // record names it once.
+    Ok(landed
         .into_iter()
-        .map(|l| {
-            let index = rows[l.row].1;
-            if l.minted {
-                return Err(BooleanError::CarryRefused {
-                    row: super::RefusedRow::PartingReread,
-                    refusal: crate::CarryRefusal::MintedMeeting {
-                        record: crate::coincidence::index(index),
-                        cells: l.pair.cells(),
-                    },
-                });
-            }
-            Ok((l.pair, index))
-        })
-        .collect()
+        .map(|l| Cited::new(l.pair, records.rows()[rows[l.row].1].cites.clone()))
+        .collect())
 }
 
 /// One sliver the output stage merged away ([`merge_slivers`]).
@@ -2301,8 +2362,8 @@ pub(super) enum Placed {
 /// **Where edge carrier `carrier`, over `(t0, t1)`, lies against face
 /// `f`'s surface** ([`Placed`]): on it, off it along every piece, or
 /// unread. A line, a circle or an ellipse against a plane, a sphere, a
-/// cylinder, a cone or a torus is read by the curve × face pose
-/// ([`geom_brep::curve_face::pose()`], the one reading of whether a span
+/// cylinder of either section, a cone or a torus is
+/// read by the curve × face pose ([`geom_brep::curve_face::pose()`], the one reading of whether a span
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
 /// a pose with no closed form (a refused meter, an arm not built) is unread
@@ -2369,9 +2430,16 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_),
         )
+        | (geom::Curve3::Line(_), geom::Surface::EllipticCylinder { .. })
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
             carrier_pose(carrier, (t0, t1), surface, band)
         }
+        // Where a conic meets this wall is not what is asked: it lies along no
+        // piece of the wall where a point of it is off.
+        (
+            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
+            geom::Surface::EllipticCylinder { .. },
+        ) => conic_on_elliptic(carrier, (t0, t1), surface, band),
         (
             &geom::Curve3::Spiric { offset, .. },
             geom::Surface::Sphere { .. }
@@ -2459,18 +2527,52 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
         Ok(Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_)) => {
             Ok(Placed::Off)
         }
-        Err(PoseRefusal::InBand { diag, .. }) => {
-            Err(AskedReading::of_lying_pose(diag, surface.kind()).raise())
-        }
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
         }
-        // The within-band reader's kernel limit: nothing decided whether
-        // the carrier lies on the surface.
-        Err(PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_)) => {
+        Err(refused) => unposed(refused, surface.kind()),
+    }
+}
+
+/// **A pose's refusal as [`Placed`]**: a rung in band is the edge's coincidence
+/// with a face of the kind `on`, escalated;
+/// an arm not built, a meter, and the within-band reader's kernel limit, where
+/// nothing decided whether the carrier lies on the surface, are unread.
+///
+/// # Errors
+///
+/// As [`carrier_pose`].
+fn unposed(
+    refused: geom_brep::curve_face::PoseRefusal,
+    on: geom::SurfaceKind,
+) -> Result<Placed, BooleanError> {
+    use geom_brep::curve_face::PoseRefusal;
+    match refused {
+        PoseRefusal::InBand { diag, .. } => Err(AskedReading::of_lying_pose(diag, on).raise()),
+        PoseRefusal::Unbuilt(_) | PoseRefusal::KernelLimit(_) | PoseRefusal::Meter { .. } => {
             Ok(Placed::Unread(EdgeInFaceGap::CarrierUnread))
         }
-        Err(PoseRefusal::Fault(what)) => Err(BooleanError::ClassificationInvariant { what }),
+        PoseRefusal::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
+    }
+}
+
+/// **A circle or an ellipse against an elliptic cylinder's wall**: on it, or
+/// off it, by [`geom_brep::curve_face::conic_elliptic::rides`].
+///
+/// # Errors
+///
+/// [`carrier_pose`]'s.
+fn conic_on_elliptic<T: geom_brep::ScalarLanes>(
+    carrier: &geom::Curve3<T>,
+    params: (T, T),
+    wall: &geom::Surface<T>,
+    band: Band,
+) -> Result<Placed, BooleanError> {
+    let span = geom_brep::curve_pair::Span::new(carrier, params);
+    match geom_brep::curve_face::conic_elliptic::rides(&span, wall, band) {
+        Ok(Some(margin)) => Ok(Placed::On(margin)),
+        Ok(None) => Ok(Placed::Off),
+        Err(refused) => unposed(refused, wall.kind()),
     }
 }
 
@@ -3231,8 +3333,10 @@ fn coplanar_wall_inside<T: Decide>(
 /// perpendicular to the line, toward its centre of curvature, in inverse
 /// metres. A plane does not bend; a line on a cylinder or cone is a
 /// ruling, across which the section bends by the component, off the
-/// line, of the way to the axis over that way's length squared. `None`
-/// for a surface whose section is not read here.
+/// line, of the way to the axis over that way's length squared. On an
+/// elliptic cylinder the way to the axis is no normal, and the bend is the
+/// wall's own second-order form ([`geom_brep::implicit_hessian_form`]).
+/// `None` for a surface whose section is not read here.
 fn bend_across<T: Decide>(
     surface: &geom::Surface<T>,
     p: Point3<T>,
@@ -3241,6 +3345,12 @@ fn bend_across<T: Decide>(
     let toward = match *surface {
         geom::Surface::Plane { .. } => return Some(geom_core::Vec3::zero()),
         geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => surface.axis_line()?.foot(p) - p,
+        geom::Surface::EllipticCylinder { .. } => {
+            let out = geom_brep::implicit_gradient(surface, p);
+            let around = out.cross(t).normalize();
+            let bend = geom_brep::implicit_hessian_form(surface, p, around);
+            return Some(out * (-bend / out.dot(out)));
+        }
         _ => return None,
     };
     let off = toward - t * toward.dot(t);
@@ -3253,11 +3363,12 @@ struct Parting {
 }
 
 /// **The row of an edge lying in a face it does not bound**, an arc on
-/// any floor or a line (`line`) on a curved one, added to `rows`, the
+/// any floor, or a line (`line`) on a curved one or on a plane where nothing
+/// else decided it ([`Placing::Uncited`]), added to `rows`, the
 /// operation's own: [`holding`]'s reading of the edge's carrier on the
 /// face's surface over its span, at its margin `lies`, which covers the
-/// edge's interior, as its ends' placements do not
-/// ([`crate::DecisionSite::ArcOnFace`], [`crate::DecisionSite::LineOnCurvedFace`]).
+/// edge's interior
+/// ([`crate::DecisionSite::ArcOnFace`], [`crate::DecisionSite::LineOnFace`]).
 /// `spelled` is the pair in the op's input cells ([`super::ops::spell`]).
 /// Its index.
 fn edge_on_face(
@@ -3271,7 +3382,7 @@ fn edge_on_face(
         more,
         relation,
         site: if line {
-            crate::DecisionSite::LineOnCurvedFace
+            crate::DecisionSite::LineOnFace
         } else {
             crate::DecisionSite::ArcOnFace
         },
@@ -3282,12 +3393,15 @@ fn edge_on_face(
 }
 
 /// **What backs a parting's two coincident edges** ([`part_riders`]): a
-/// line on a plane floor, by [`line_backing`] (`None` where it lies there
-/// by structure and nothing was decided); an arc, or a line on a curved
-/// floor, by the parting's own row ([`edge_on_face`]), its cells spelled
+/// line on a plane floor, by what [`line_backing`] finds cited; an arc, a line
+/// on a curved floor, or a line that nothing cites, by the parting's own row ([`edge_on_face`]), its cells spelled
 /// before the parting, with the cites of each edge-on-face record of it.
 enum Backed {
-    Ends(Option<Cites>),
+    Ends {
+        cites: Cites,
+        /// The cites of its edge-on-face records alone, where it has any.
+        along: Option<Cites>,
+    },
     Own {
         spelled: super::ops::Spelled,
         recorded: Vec<Cites>,
@@ -3359,21 +3473,23 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut copies = Vec::new();
     let mut divided = None;
+    // The circle that bounds the face about a disc parted off it.
+    let mut remainder = None;
     match boundary.as_slice() {
-        // A closed edge inside a face with no rings separates it: the
-        // two circles bound its two pieces.
+        // A closed edge inside a face separates it: the two circles bound
+        // its two pieces.
         [] if start == end
             && joined.is_empty()
             && matches!(
                 curve.as_ref().map(|c| c.carrier()),
                 Some(geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_))
-            )
-            && body.get_face(face).ok_or_else(desync)?.rings.is_empty() =>
+            ) =>
         {
             body.kfmrh_minting(face, gusset, tol)?;
-            let (piece, copy) = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
-            copies.push((copy, start));
-            divided = Some(piece);
+            let disc = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
+            copies.push((disc.copy, start));
+            divided = Some(disc.piece);
+            remainder = Some(disc.around);
         }
         [] => {
             body.kfmrh_minting(face, gusset, tol)?;
@@ -3480,6 +3596,17 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     if divided.is_none() && sides[0] != sides[1] {
         divided = sides.into_iter().find(|&f| f != face);
     }
+    if let Some(piece) = divided {
+        let remainder = match remainder {
+            Some(around) => around,
+            // A line divides the outline alone, and the outline is what it
+            // leaves here: one with both ends on a ring refuses `Pocket` before
+            // this, at `close_strut` or at the joint above. Whoever builds that
+            // hands in the ring's loop that stays.
+            None => body.get_face(face).ok_or_else(desync)?.outer,
+        };
+        super::fate::home_whole_rings(body, (face, remainder), piece, (band, tol))?;
+    }
     Ok(Parting {
         parted: Parted {
             kept: edge,
@@ -3499,7 +3626,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
 /// edge (`mev_null` across the fan, the minted edge's halves and the
 /// walls between them taking the copy), the ring into the two circles
 /// (`kemr`), and the circle bounding the disc they part off `face`
-/// becomes the piece's outline (`mfkrh`). The piece and the copy.
+/// becomes the piece's outline (`mfkrh`).
 ///
 /// # Errors
 ///
@@ -3512,7 +3639,7 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
     v: VertexKey,
     band: Band,
     tol: Tol,
-) -> Result<(FaceKey, VertexKey), BooleanError> {
+) -> Result<Disc, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let halves = |e: EdgeKey| {
         let d = proven(&body.edges, e, EntityId::Edge);
@@ -3545,48 +3672,74 @@ fn divide_closed<T: Decide + crate::props::AtRestPolicy>(
     let (he1, he2) = (orbit[first], orbit[(last + 1) % n]);
     let made = body.mev_null(MevSite::Fan { he1, he2 }, crate::null::NewVertexSide::Above)?;
     let loop_of = |body: &Body<T>, he| proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop;
-    if loop_of(body, made.he_plus) != loop_of(body, made.he_minus) {
+    let other = loop_of(body, made.he_plus);
+    if other != loop_of(body, made.he_minus) {
         return Err(desync("a closed edge's fan parts across two loops"));
     }
     let ring = body.kemr_minting(made.he_plus, made.he_minus, tol)?.ring;
-    let other = body
+    if !body
         .get_face(face)
-        .and_then(|f| f.rings.iter().copied().find(|&r| r != ring))
-        .ok_or_else(|| desync("a closed edge's ring parts into one loop"))?;
-    let disc = if disc_loop(body, face, ring, band)? {
-        ring
+        .is_some_and(|f| [ring, other].iter().all(|r| f.rings.contains(r)))
+    {
+        return Err(desync("a closed edge's ring parts into one loop"));
+    }
+    let (disc, around) = if disc_loop(body, face, ring, band)? {
+        (ring, other)
     } else {
-        other
+        (other, ring)
     };
-    let piece = body.mfkrh_piece_minting(disc, tol)?.face;
-    Ok((piece, made.vertex))
+    Ok(Disc {
+        piece: body.mfkrh_piece_minting(disc, tol)?.face,
+        around,
+        copy: made.vertex,
+    })
+}
+
+/// What [`divide_closed`] parts off a face.
+struct Disc {
+    /// The disc's own face.
+    piece: FaceKey,
+    /// The ring of the divided face about it, the other of the two circles.
+    around: crate::entity::LoopKey,
+    /// The copy of the closed edge's vertex.
+    copy: VertexKey,
 }
 
 /// **Whether ring `ring` of face `face`, one closed conic, bounds the
 /// disc it parts off `face`**: `face`'s region lies on the ring's left,
 /// the unit outward normal crossed with the ring's unit heading, at the
-/// conic's midpoint. Each side is read on a signed length against the
-/// band:
+/// conic's midpoint.
 ///
-/// - on a plane the disc is the conic's inside: the left's projection
-///   of the way to the conic's centre;
-/// - on a sphere, a cylinder or a cone, which the conic's plane cuts in
+/// - On a plane the disc is the conic's inside, so the ring bounds it
+///   where it turns about the face's outward normal.
+/// - On a sphere, a cylinder or a cone, which the conic's plane cuts in
 ///   the conic alone, the two pieces of the surface it parts are the
 ///   plane's two sides, and the disc is the side `face`'s outline is not
-///   on: the left's rise off the plane, levered by the conic's reach,
-///   against each outline vertex's height over the plane. The outline,
-///   one loop, connected, meets no point of the conic, so every vertex
-///   of it lies on one side.
+///   on: the left's side of the plane against each outline vertex's height
+///   over it. The outline, one loop, connected, meets no point of the
+///   conic, so every vertex of it lies on one side.
+///
+/// **The left's side is read as how the ring turns about its centre**, a
+/// length that is the conic's own ([`turn_about_centre`]). With `a` the
+/// conic's axis, `h` its heading and `n` the chart normal at `p`,
+/// `(n × h)·a` is `(m × h)·a` for `m` the part of `n` square to `a`. The
+/// chart normal points away from the axis or the centre, on both nappes of
+/// a cone ([`geom_brep::implicit_gradient`]), so out of the convex solid
+/// that the plane cuts in the conic's inside; so `m` is the conic's outer
+/// normal in its plane. `p` less the centre is a positive multiple of `m`
+/// and some multiple of `h`, so `((p − c) × h)·a` has the sign of
+/// `(n × h)·a`, and the face's sense turns both. This needs the conic to be
+/// the whole section of that surface by its plane, which is why a torus and a
+/// spline stay refused.
 ///
 /// # Errors
 ///
 /// [`BooleanError::EdgeInFace`] ([`EdgeInFaceGap::DiscSide`]) where a
 /// side reads zero in the band, an outline vertex on the conic's plane
 /// among them, or the surface is another kind (a torus, which a plane
-/// cuts in more than the conic); ([`EdgeInFaceGap::NoNormal`]) where
-/// `face` has no normal at the midpoint;
+/// cuts in more than the conic);
 /// [`BooleanError::Escalated`] ([`BooleanDecision::ClosedDisc`]) where a
-/// side, or the normal, is in band past the zero;
+/// side is in band past the zero;
 /// [`BooleanError::ClassificationInvariant`] where two outline vertices
 /// read on the plane's two sides; [`BooleanError::JoinDesync`] where the
 /// ring is no closed conic.
@@ -3618,49 +3771,30 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     };
     let (t0, t1) = curve.params();
     let mid = geom::mid_param(t0, t1);
-    let p = curve.carrier().eval(mid);
     let heading = if he == edge.record().he_plus {
-        curve.carrier().deriv(mid)
+        conic.derivative_at(mid)
     } else {
-        -curve.carrier().deriv(mid)
+        -conic.derivative_at(mid)
     };
-    let normal = normal_read(
-        crate::face_normal::face_outward_normal_at(body, face, p, band),
-        (
-            || refused(EdgeInFaceGap::NoNormal),
-            || refused(EdgeInFaceGap::NoNormal),
-        ),
-        "a closed edge's midpoint reads off the surface of the face it lies in",
-    )?;
-    let left = normal.normalize().cross(heading.normalize());
+    let turn = turn_about_centre(conic, mid, heading);
     let side = |margin: Margin<T>| match crate::validate::decide(SlitRead::ClosedDisc, margin, band)
     {
         Ok(Sign::Zero) => Err(refused(EdgeInFaceGap::DiscSide)),
         Ok(sign) => Ok(sign),
         Err(undecided) => Err(undecided.into()),
     };
-    // A conic's second derivative in its angle is the centre less the
-    // point (`p = c + a cos θ u + b sin θ v`).
-    let (centre, axis) = (
-        p + conic.second_derivative_at(mid),
-        conic.axis().normalize(),
-    );
-    // The axis's tilt off the face, levered at the cover's reach from
-    // above; none bounding it, the side is not read.
-    let reach_read = crate::wedge_reach(body, [face, face], curve.carrier(), (t0, t1), band);
-    let tilt = |x: T| {
-        reach_read
-            .bounds()
-            .above(band)
-            .map(|lever| Margin::levered(x, lever))
-            .ok_or_else(|| refused(EdgeInFaceGap::DiscSide))
-    };
     match body.proven_face(face).expect_described() {
         geom::Surface::Plane { .. } => {
-            Ok(side(Margin::of(left.dot(centre - p)))? == Sign::Positive)
+            let outward = crate::face_normal::face_outward_normal(body, face)
+                .ok_or_else(|| desync("a divided face on a plane has no normal"))?;
+            Ok(side(Margin::of(outward.vec().dot(turn)))? == Sign::Positive)
         }
         geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
-            let disc_side = side(tilt(left.dot(axis))?)?;
+            // The centre is the point plus its second derivative.
+            let centre = conic.point_at(mid) + conic.second_derivative_at(mid);
+            let axis = conic.axis().normalize();
+            let sense = body.proven_face(face).record().sense;
+            let disc_side = side(Margin::of(sense.signed(turn.dot(axis))))?;
             let outer = body
                 .get_face(face)
                 .ok_or_else(|| desync("a divided face is lost"))?
@@ -3687,6 +3821,19 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         }
         _ => Err(refused(EdgeInFaceGap::DiscSide)),
     }
+}
+
+/// **How a conic run along `heading` at its parameter `t` turns about its
+/// centre**: `(p − c) × h`, `h` the unit heading, along the axis it turns
+/// about. As long as the centre stands from the tangent at `p`, so never
+/// shorter than the lesser half axis. `p − c` is the conic's second
+/// derivative negated.
+fn turn_about_centre<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    t: T,
+    heading: geom_core::Vec3<T>,
+) -> geom_core::Vec3<T> {
+    heading.normalize().cross(conic.second_derivative_at(t))
 }
 
 /// What [`divide`] left: the edge's pieces, the edge's key holding the
@@ -4226,7 +4373,9 @@ fn touches_boundary_between<T: Decide>(
 /// lineage ([`ReadBack::minted_edge`]).
 /// A record resting another vertex on `g` goes to the piece holding it,
 /// ordered against `v`'s point along `g`
-/// ([`BooleanDecision::PartingOrder`]), as [`divide`] places one.
+/// ([`BooleanDecision::PartingOrder`]), as [`divide`] places one. Any other
+/// record of `g`, which lies in another face or crosses another edge, is
+/// read on its two pieces and the vertex between them ([`read_on_pieces`]).
 ///
 /// # Errors
 ///
@@ -4234,9 +4383,9 @@ fn touches_boundary_between<T: Decide>(
 /// `v` on the boundary, `v`'s point reads off `g`'s interior, or `g` is
 /// an edge an earlier parting of this run made (`made`), whose twins and
 /// records the parting keeps by key; of [`EdgeInFaceGap::Unplaced`] where
-/// a record names `g` other than a vertex resting on it, or that vertex
-/// reads off `g`'s interior; of [`EdgeInFaceGap::AtACrossing`] where it
-/// lies at `v`'s point; [`BooleanError::Escalated`] where a place or an
+/// another vertex that a record rests on `g` reads off its interior, and of
+/// [`EdgeInFaceGap::AtACrossing`] where that vertex lies at `v`'s point;
+/// [`read_on_pieces`]'s; [`BooleanError::Escalated`] where a place or an
 /// order along `g` is in band; the split's refusal.
 fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
@@ -4268,7 +4417,9 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     // Each other vertex resting on `g`, by its record, and how many of
     // `g`'s pieces it lies past: the piece the split mints, or `g`'s own.
     let mut resting: BTreeMap<[Cell; 2], Resting> = BTreeMap::new();
-    for row in records.rows() {
+    // Every other record of `g`, read on its pieces once it is divided.
+    let mut reread: Vec<([Cell; 2], usize)> = Vec::new();
+    for (index, row) in records.rows().iter().enumerate() {
         let named = row.record.cells();
         if !named.contains(&Cell::Edge(g)) {
             continue;
@@ -4289,13 +4440,16 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
                     },
                 );
             }
-            _ => return Err(refused(EdgeInFaceGap::Unplaced)),
+            _ => reread.push((named, index)),
         }
     }
     let split = body.split_edge_onto(g, at, v, tol)?;
     let pieces = [g, split.new_edge];
     let mut rewritten = ContactRecords::default();
-    for row in records.rows() {
+    for (index, row) in records.rows().iter().enumerate() {
+        if reread.iter().any(|&(_, at)| at == index) {
+            continue;
+        }
         let named = row.record.cells();
         let record = if let Some(rest) = resting.get(&named) {
             let piece = pieces.get(rest.past).ok_or_else(run_past_desync)?;
@@ -4310,6 +4464,16 @@ fn rest_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             record.map_err(|_| run_past_desync())?,
             row.cites.clone(),
         ));
+    }
+    if !reread.is_empty() {
+        let divided = (
+            Cell::Edge(g),
+            pieces.map(Cell::Edge).to_vec(),
+            vec![Cell::Vertex(split.vertex)],
+        );
+        for row in read_on_pieces(body, records, divided, &reread, band)? {
+            rewritten.push(row);
+        }
     }
     *records = rewritten;
     Ok((split.new_edge, g))
@@ -5719,6 +5883,22 @@ mod curved_carrier_rows {
 
     const UNREAD: Placed = Placed::Unread(EdgeInFaceGap::CarrierUnread);
 
+    /// **Which side of a closed conic its disc is on reads no cover**: no
+    /// lever, so none that a box and its members may read at two lengths.
+    #[test]
+    fn a_closed_conics_disc_reads_no_cover() {
+        let (body, face) =
+            crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, Tol::witness());
+        let ring = body.get_face(face).unwrap().rings[0];
+        let (covers, disc) =
+            crate::cover::face_covers_during(|| super::disc_loop(&body, face, ring, band()));
+        assert_eq!(
+            (covers, disc.unwrap()),
+            (0, false),
+            "the band is the ring's"
+        );
+    }
+
     /// The spindle sheet of datums `(R, r)` (`R < r`) on `frame`: the
     /// circle a non-ring torus would revolve, its own kind.
     fn sheet(frame: geom::Frame<f64>, major_radius: f64, minor_radius: f64) -> geom::Surface<f64> {
@@ -6397,31 +6577,77 @@ mod curved_carrier_rows {
         );
     }
 
-    /// **A carrier against an elliptic cylinder is unread**, a circle clear
-    /// of it and a line through it both. Red where a kind outside the pose's
-    /// table reads off.
+    /// **A line and a conic against an elliptic cylinder are placed**: a ruling
+    /// and the wall's own rim are on it; a parallel, and a line, a circle and an
+    /// arc that cross it or stand clear of it, are off. Red where either kind is
+    /// unread.
     #[test]
-    fn a_carrier_against_an_elliptic_cylinder_is_unread() {
+    fn a_line_and_a_conic_against_an_elliptic_cylinder_are_placed() {
         let wall = geom::Surface::EllipticCylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
         };
-        let circle = geom::Curve3::circle(
-            Point3::new(5.0, 0.0, 0.0),
-            Vec3::unit_z(),
+        let circle = |x, r| {
+            geom::Curve3::circle(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
+        };
+        let line = |origin, dir| geom::Curve3::Line(geom::Line { origin, dir });
+        let up = geom_core::UnitVec3::exact_z();
+        let read = |carrier: &geom::Curve3<f64>, span| {
+            conic_or_line_on(carrier, (0.0, span), &wall, band()).unwrap()
+        };
+        let ruling = read(&line(wall.eval(0.7, 0.0), up), 4.0);
+        assert!(matches!(ruling, Placed::On(_)), "a ruling: {ruling:?}");
+        for (what, origin, dir) in [
+            ("a parallel", Point3::new(0.0, 0.6, 0.0), up),
+            (
+                "a line through it",
+                Point3::new(-2.0, 0.0, 0.0),
+                geom_core::UnitVec3::exact_x(),
+            ),
+        ] {
+            let got = read(&line(origin, dir), 4.0);
+            assert!(matches!(got, Placed::Off), "{what}: {got:?}");
+        }
+        let turn = core::f64::consts::TAU;
+        for (what, conic, span) in [
+            ("a circle clear of it", circle(5.0, 1.0), turn),
+            ("a circle across it", circle(1.0, 1.0), turn),
+            ("an arc that ends on it", circle(2.0, 1.0), 0.5 * turn),
+        ] {
+            let got = read(&conic, span);
+            assert!(matches!(got, Placed::Off), "{what}: {got:?}");
+        }
+        let rim = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(1.0),
-            Vec3::unit_x(),
-        );
-        let line = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(-2.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::exact_x(),
-        });
-        for (carrier, span) in [(circle, core::f64::consts::TAU), (line, 4.0)] {
-            let read = conic_or_line_on(&carrier, (0.0, span), &wall, band());
-            assert!(
-                matches!(read, Ok(Placed::Unread(_))),
-                "{carrier:?} against an elliptic cylinder: {read:?}"
-            );
+            geom_core::Size::fixture(0.5),
+        ));
+        let got = read(&rim, turn);
+        assert!(matches!(got, Placed::On(_)), "the rim: {got:?}");
+    }
+
+    /// **The bend across an elliptic wall's ruling is its section's**: along
+    /// the inward normal, the inverse of the section's radius of curvature.
+    ///
+    /// Mutant: the way to the axis, as a circular wall's.
+    #[test]
+    fn the_bend_across_an_elliptic_walls_ruling_is_its_sections() {
+        let (a, b) = (3.0f64, 1.0f64);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+        };
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (s, c) = u.sin_cos();
+            let radius = ((a * s).powi(2) + (b * c).powi(2)).powf(1.5) / (a * b);
+            let want = wall.normal(u, 0.7) * (-1.0 / radius);
+            let got = super::bend_across(&wall, wall.eval(u, 0.7), Vec3::unit_z()).unwrap();
+            assert!((got - want).norm() < 1e-12, "at {u}: {got:?}, not {want:?}");
         }
     }
 
@@ -6777,7 +7003,7 @@ mod parting_order_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod line_backing_rows {
-    use super::{LineBacking, line_backing};
+    use super::{Placing, end_backing};
     use crate::Cell;
     use crate::coincidence::{Cited, Cites};
     use crate::contact_records::{Contact, ContactRecords};
@@ -6819,15 +7045,31 @@ mod line_backing_rows {
         out
     }
 
-    fn cited(rows: &[u32]) -> LineBacking {
-        LineBacking::Cited(Cites::of(rows.iter().map(|&r| crate::Backing::Decided(r))).unwrap())
+    /// [`super::line_backing`] of the line `e` between `ends`, its ends read
+    /// with nothing settled.
+    fn line_backing(
+        records: &ContactRecords,
+        e: EdgeKey,
+        ends: [VertexKey; 2],
+        f: FaceKey,
+        joined: &[(VertexKey, VertexKey)],
+        on_loops: impl Fn(VertexKey) -> bool,
+    ) -> Placing {
+        let ends = ends.map(|v| end_backing(records, v, f, joined, &on_loops, &[]));
+        super::line_backing(records, e, f, &ends)
+    }
+
+    fn cited(rows: &[u32]) -> Placing {
+        let rows = rows.iter().map(|&r| crate::Backing::Decided(r));
+        Placing::Cited(Cites::of(rows).unwrap())
     }
 
     /// **Each case reads as its decisions say**: an edge-on-face record
     /// decides the line; otherwise both ends must be decided, by a
     /// vertex-on-face record, a vertex-vertex record to a vertex of the
-    /// face's loops, or as such a vertex; one end undecided refuses
-    /// (`Unbacked`); both ends structural with no record is `Structure`.
+    /// face's loops, or as such a vertex; one end undecided leaves the line
+    /// so, and both ends structural with no record leave it to the parting's
+    /// own row.
     /// The cites are exactly the deciding records' rows: red where the
     /// reading drops a kind of record (one row too few), takes one end
     /// for both, or reads a vertex-vertex record to a vertex off the
@@ -6842,7 +7084,7 @@ mod line_backing_rows {
             &'a str,
             Vec<(Cell, Cell)>,
             Vec<(VertexKey, VertexKey)>,
-            LineBacking,
+            Placing,
         );
         let cases: Vec<Case> = vec![
             ("edge on face", vec![(edge, face)], vec![], cited(&[0])),
@@ -6862,7 +7104,7 @@ mod line_backing_rows {
                 "one end on face",
                 vec![(v(s), face)],
                 vec![],
-                LineBacking::Unbacked,
+                Placing::Undecided,
             ),
             (
                 "one end joined to a loop vertex, the other on face",
@@ -6874,15 +7116,15 @@ mod line_backing_rows {
                 "one end joined to a loop vertex, the other undecided",
                 vec![(v(s), v(w))],
                 vec![(s, w)],
-                LineBacking::Unbacked,
+                Placing::Undecided,
             ),
             (
                 "one end tied to a vertex off the face, the other on face",
                 vec![(v(s), v(x)), (v(t), face)],
                 vec![(s, x)],
-                LineBacking::Unbacked,
+                Placing::Undecided,
             ),
-            ("nothing", vec![], vec![], LineBacking::Unbacked),
+            ("nothing", vec![], vec![], Placing::Undecided),
         ];
         for (what, rows, joined, want) in cases {
             let got = line_backing(&records(&rows), e, [s, t], f, &joined, on_loops);
@@ -6890,18 +7132,32 @@ mod line_backing_rows {
         }
         // An end that is a vertex of the face's loops is decided by
         // structure: with the other on a record the line is cited; with
-        // both ends there and no record, nothing was decided.
+        // both ends there and no record, the parting decides it.
         let got = line_backing(&records(&[(v(t), face)]), e, [w, t], f, &[], on_loops);
         assert_eq!(got, cited(&[0]), "one end a loop vertex, the other on face");
         let got = line_backing(&ContactRecords::default(), e, [w, w], f, &[], on_loops);
+        assert_eq!(got, Placing::Uncited, "both ends loop vertices, no record");
+        // An end that an earlier parting put there is decided by what put it
+        // there: red where the reading takes it for structure.
+        let put = Cites::decided(7);
+        let ends = [&[&put][..], &[]]
+            .map(|by| end_backing(&ContactRecords::default(), w, f, &[], on_loops, by));
         assert_eq!(
-            got,
-            LineBacking::Structure,
-            "both ends loop vertices, no record"
+            super::line_backing(&ContactRecords::default(), e, f, &ends),
+            Placing::Cited(put.clone()),
+            "both ends loop vertices, one put there by a decision"
         );
+        // A vertex of another face's loops on the one surface: what put it there
+        // does not put it on this face. Red where the surface alone answers.
+        let read = end_backing(&ContactRecords::default(), x, f, &[], on_loops, &[&put]);
+        assert_eq!(read, Placing::Undecided, "a vertex off this face's loops");
     }
 }
 
 #[cfg(test)]
 #[path = "edge_in_face_question_rows.rs"]
 mod edge_in_face_question_rows;
+
+#[cfg(test)]
+#[path = "closed_disc_rows.rs"]
+mod closed_disc_rows;

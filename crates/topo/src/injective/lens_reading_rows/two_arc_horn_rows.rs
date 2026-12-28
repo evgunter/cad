@@ -483,11 +483,20 @@ fn a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied() {
 fn a_horn_parting_past_second_order_or_leaning_is_refused_as_untied() {
     let eps = band().zero();
     for pose in poses() {
+        // The depth is read down a column of the chart, so at a slant it reads
+        // up to twice what it is.
+        let within = if pose.theta == 0.0 { 0.9 } else { 0.4 };
         for (other, what) in [
             (Other::Osculating, "osculating"),
             // The two bends differ by 2, so a lean `s` runs `s²/4` across.
-            (Other::Leaning(4.0 * eps.sqrt()), "leaning 4 ε deep"),
-            (Other::Leaning(0.1 * eps.sqrt()), "leaning ε/400 deep"),
+            (
+                Other::Leaning(2.0 * (1.1 * eps).sqrt()),
+                "leaning 1.1 ε deep",
+            ),
+            (
+                Other::Leaning(2.0 * (within * eps).sqrt()),
+                "leaning within ε",
+            ),
             (Other::Recrossing, "recrossing"),
         ] {
             let read_with = |kept| {
@@ -517,7 +526,7 @@ fn a_horn_parting_past_second_order_or_leaning_is_refused_as_untied() {
                     read_alone(&tip),
                     "{pose:?}, {what}: read at the tip: {tip:?}"
                 );
-            } else if what == "leaning ε/400 deep" {
+            } else if what == "leaning within ε" {
                 assert!(
                     read_alone(&read) || local(&read),
                     "{pose:?}, {what}: read, or left to a smaller cell: {read:?}"

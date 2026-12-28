@@ -45,7 +45,7 @@ fn net_of(conic: &Curve3<f64>, from: f64) -> Curve3<f64> {
 }
 
 /// A loop round each wall that has an angle.
-fn loops(from: f64) -> [(&'static str, Surface<f64>, Curve3<f64>); 4] {
+fn loops(from: f64) -> [(&'static str, Surface<f64>, Curve3<f64>); 5] {
     let tol = geom_core::Tol::witness();
     let o = Point3::origin();
     let up = geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x());
@@ -71,6 +71,14 @@ fn loops(from: f64) -> [(&'static str, Surface<f64>, Curve3<f64>); 4] {
             net(o, Vec3::new(c, 0.0, -s), Vec3::unit_y(), from),
         ),
         ("torus", torus, net_of(&circle, from)),
+        (
+            "elliptic cylinder",
+            Surface::EllipticCylinder {
+                frame: up,
+                section: geom::SectionAxes::fixture(1.0, 2.0, tol),
+            },
+            net(o, Vec3::new(1.0, 0.0, 0.4), Vec3::unit_y() * 2.0, from),
+        ),
     ]
 }
 
@@ -176,6 +184,11 @@ mod each_piece_of_a_split_spline_edge_certifies {
     }
 
     #[test]
+    fn on_an_elliptic_cylinder() {
+        cut_everywhere("elliptic cylinder", &BEGUN, |x| x, edge_f64);
+    }
+
+    #[test]
     fn on_a_torus() {
         cut_everywhere("torus", &BEGUN, |x| x, edge_f64);
     }
@@ -186,36 +199,6 @@ mod each_piece_of_a_split_spline_edge_certifies {
             cut_everywhere(on, &[2.5], Interval::from_f64, edge_interval);
         }
     }
-}
-
-/// **An elliptic cylinder's spline is refused in words**: the general lane
-/// has no arm for the kind
-/// (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`), so
-/// no edge there certifies on a projected image, and one stated is not
-/// placed.
-#[test]
-fn a_spline_on_an_elliptic_cylinder_is_not_placed() {
-    let (_, round, along) = loops(2.5).into_iter().next().unwrap();
-    let image = super::chart_pcurve_over(&along, 0.05, 3.95, &round, band()).unwrap();
-    let Surface::Cylinder { frame, .. } = round else {
-        panic!("the first loop is a cylinder's")
-    };
-    let mut walls = Walls::with_key();
-    let key = walls.insert(Surface::EllipticCylinder {
-        frame,
-        section: geom::SectionAxes::fixture(1.0, 2.0, geom_core::Tol::witness()),
-    });
-    let carrier = net(
-        Point3::origin(),
-        Vec3::new(1.0, 0.0, 0.4),
-        Vec3::unit_y() * 2.0,
-        2.5,
-    );
-    let refused = stated(key, &carrier, (0.05, 1.3), image)
-        .placed(|k| walls.get(k), band())
-        .unwrap_err();
-    let words = refused.to_string();
-    assert!(words.contains("elliptic cylinder"), "{words}: {refused:?}");
 }
 
 /// **A piece's image is its parent's, whole turns on**, and those turns

@@ -14,9 +14,7 @@
 //! The last body puts such a wall beside another face: a lune over a slab,
 //! whose curved wall meets the slab's flat one at the lune's two tips alone.
 //!
-//! Each body in the program's five poses, at `f64` and `Interval`; the
-//! lune at `Interval` is refused at the loft door, its arc's rational
-//! weight an enclosure wider than a point (`CarrierWeightNotAPoint`).
+//! Each body in the program's five poses, at `f64` and `Interval`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::test_support::RawEnds as _;
@@ -296,23 +294,44 @@ fn a_lune_over_a_slab_is_embedded_beside_the_slabs_flat_wall_at_f64() {
     );
 }
 
+/// The two poses where the lune at `Interval` is embedded.
 #[test]
-fn a_lune_is_refused_at_the_loft_door_at_interval() {
-    use sweep::{LoftError, ProfileRefusal, SegmentError, SkinError};
-    match lune::<Interval>() {
-        Err(LoftError::Skin(SkinError::Section {
-            source: ProfileRefusal::Segment(SegmentError::Structure(built)),
-            ..
-        })) => assert!(
-            matches!(
-                built.refusal(),
-                geom_core::SplineError::CarrierWeightNotAPoint { .. }
-            ),
-            "the lune's arc refuses its weight wider than a point: {built:?}"
-        ),
-        Err(e) => panic!("the lune refuses at its arc's weight, not: {e:?}"),
-        Ok(_) => panic!("the lune lofts at Interval: ask it in its five poses"),
-    }
+fn a_lunes_wall_is_embedded_at_interval_as_built_and_far_out() {
+    embedded_at_its_side(
+        "a lune",
+        &lune::<Interval>().unwrap_or_else(|e| panic!("the loft builds: {e}")),
+        &[Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+        &["as built", "a hundred units out"],
+    );
+}
+
+/// Pinned red at every ε, in each of the other three poses: the lune's
+/// curved wall refuses `CollapsedChart` at a tip
+/// (`work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`).
+#[test]
+fn a_lunes_wall_is_embedded_at_its_collapsed_sides_at_interval() {
+    let poses = [
+        "turned about a generic axis",
+        "on non-dyadic coordinates",
+        "mirrored across a generic plane",
+    ];
+    let refused = "Refused(CollapsedChart { face: FaceKey(3v1), side: First, \
+                   vertex: VertexKey(2v1) })";
+    let says = poses.map(|pose| format!("a lune, {pose}: {refused}"));
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a lune's wall at Interval",
+        &says.each_ref().map(String::as_str),
+        || {
+            embedded_at_its_side(
+                "a lune",
+                &lune::<Interval>().unwrap_or_else(|e| panic!("the loft builds: {e}")),
+                &[Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+                &poses,
+            );
+        },
+    );
 }
 
 /// `section` lofted through its images turned `angles` about the axis

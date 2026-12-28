@@ -2522,13 +2522,14 @@ const fn roots(
         (true, SurfaceKind::Torus) => BooleanDecision::TorusRoots,
         (true, SurfaceKind::Cone) => BooleanDecision::ConeRoots,
         (false, SurfaceKind::Sphere) => BooleanDecision::ArcSphereRoots,
-        (false, SurfaceKind::Cylinder) => BooleanDecision::ArcCylinderRoots,
+        (false, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
+            BooleanDecision::ArcCylinderRoots
+        }
         (false, SurfaceKind::Spheroid) => BooleanDecision::ArcSpheroidRoots,
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
         (false, SurfaceKind::Cone) => BooleanDecision::ArcConeRoots,
         // No closed form's roots: the question without a kind's name.
-        (false, SurfaceKind::EllipticCylinder)
-        | (
+        (
             _,
             SurfaceKind::Plane | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx,
         ) => BooleanDecision::CurveMeeting,

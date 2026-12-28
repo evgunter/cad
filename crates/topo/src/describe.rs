@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use geom_core::{Band, Decide, Real, Tol};
 
 use crate::body::Body;
-use crate::entity::{EntityId, FaceKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::BoundaryMember;
 use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure, edge_on_faces_reading};
 
@@ -20,8 +20,8 @@ use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure, edge_on_faces_rea
 pub(crate) fn boundary_edges<T: Real>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
-) -> Vec<(FaceKey, crate::entity::EdgeKey)> {
-    let mut seen: BTreeSet<crate::entity::EdgeKey> = BTreeSet::new();
+) -> Vec<(FaceKey, EdgeKey)> {
+    let mut seen: BTreeSet<EdgeKey> = BTreeSet::new();
     let mut edges = Vec::new();
     for f in faces {
         let Some(face) = body.face(f) else {
@@ -38,6 +38,30 @@ pub(crate) fn boundary_edges<T: Real>(
     edges
 }
 
+/// **The faces that `edges` bound, completed**, where their surface is one
+/// that `of` takes. The rows the faces hold are current and stand.
+pub(crate) fn complete_faces_beside<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edges: &[EdgeKey],
+    of: impl Fn(&geom::Surface<T>) -> bool,
+    tol: Tol,
+) {
+    let faces: BTreeSet<FaceKey> = edges
+        .iter()
+        .filter_map(|&edge| body.get_edge(edge))
+        .flat_map(|edge| [edge.he_plus, edge.he_minus])
+        .filter_map(|he| body.face_of_half_edge(he))
+        .filter(|&face| {
+            body.face(face)
+                .is_some_and(|view| view.surface().is_ok_and(&of))
+        })
+        .collect();
+    let faces: Vec<FaceKey> = faces.into_iter().collect();
+    // A face whose derivation refuses keeps its gaps, which the finish
+    // completes or refuses with every other finding.
+    let _gaps = crate::pcurves::complete_faces(body, &faces, tol).err();
+}
+
 /// The describer's refusal for `edge` when the attachment gate refuses
 /// its description on a carrier of kind `carrier`: the edge's own
 /// reading on its faces where
@@ -45,7 +69,7 @@ pub(crate) fn boundary_edges<T: Real>(
 /// otherwise a failed edge carrying the gate's refusal, ending as a
 /// fitted carrier's or the kernel's.
 pub(crate) fn of_attachment(
-    edge: crate::entity::EdgeKey,
+    edge: EdgeKey,
     failure: EdgeDescribeFailure,
     carrier: geom::CurveKind,
     cause: crate::euler::EulerOpError,
@@ -154,7 +178,7 @@ fn home_of<T: Decide>(
 /// [`crate::live::OPERATORS_KEEP_LINKS`].
 pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
-    worklist: impl IntoIterator<Item = crate::entity::EdgeKey>,
+    worklist: impl IntoIterator<Item = EdgeKey>,
     skipped: &[crate::merge_faces::SkippedMerge],
     band: Band,
     tol: Tol,
