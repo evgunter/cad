@@ -6044,7 +6044,8 @@ pub(super) enum Line<'a, T: Real> {
 /// **The side of `other` that `face` leaves a line on its boundary to**, as a
 /// rung: `way` across `line`, in the face, from `line`'s midpoint, levered by
 /// its extent along its carrier. A riding edge is read only where the face
-/// holds it.
+/// holds it, and no side is read farther out than the faces bend
+/// ([`within_the_bends`]).
 ///
 /// It is read against each sheet of `other` that holds the point
 /// ([`sheets_at`]): a solid that touches itself along the line holds it by two
@@ -6114,6 +6115,7 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Ok(Err(why)) => return refused(why),
         Err(e) => return Rung::Aborts(Err(e)),
     };
+    let len = within_the_bends((body, face), other, mid, len);
     let left = crate::stands::inward(normal, d.normalize());
     let into = match way {
         Across::Left => left,
@@ -6127,6 +6129,37 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Ok(Rung::Passes | Rung::Blocked(()) | Rung::Capped(())) => Rung::Passes,
         Err(why) => refused(why),
     }
+}
+
+/// **`len`, or the tightest bend at `q` of `face` and of a face of `other` there,
+/// where that is less** ([`geom_brep::tighter_bend`]): how far out the direction
+/// into `face` is read. The two are read by their tangent planes at `q`, which
+/// speak for the faces no farther than they bend: a curved wall and a copy of it
+/// moved by less than ε stand within ε all over, and their tangent planes part by
+/// more than ε over a line longer than the bend.
+///
+/// *Not yet*: a spline face of `other` bounds nothing here, its bend at a point
+/// being read with its chart point. `face` bounds it where it is no spline, and a
+/// spline `face` reads no side.
+fn within_the_bends<T: crate::props::AtRestPolicy>(
+    (body, face): (&Body<T>, FaceKey),
+    other: &Indexed<'_, T>,
+    q: Point3<T>,
+    len: T::Value,
+) -> T::Value {
+    let Ok(own) = body.face_surface(face) else {
+        return len;
+    };
+    let near = other.near().holding(q).into_iter();
+    near.filter_map(|f| other.face_surface(f).ok())
+        .chain([own])
+        .filter(|s| !matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)))
+        .map(|s| {
+            geom_brep::tighter_bend(own, s, q)
+                .length()
+                .without_tangent()
+        })
+        .fold(len, Real::min)
 }
 
 /// The side of `other` that the direction `into` leaves the point `q` of its

@@ -55,8 +55,10 @@ pub fn curvature_lever_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Lever<T> {
 
 /// **The tighter bend of two surfaces at `p`**, as an arm: the lesser of
 /// their least radii of curvature ([`crate::min_radius_of_curvature`]).
+/// Moving one of the two by a length turns its normal at `p` by no more than
+/// that length over this arm, so a turn read at it reads the length.
 #[must_use]
-pub(crate) fn tighter_bend<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>) -> Lever<T> {
+pub fn tighter_bend<T: Real>(a: &Surface<T>, b: &Surface<T>, p: Point3<T>) -> Lever<T> {
     let bend = |s| crate::min_radius_of_curvature(s, p);
     Lever::curvature_radius(bend(a).min(bend(b)))
 }
