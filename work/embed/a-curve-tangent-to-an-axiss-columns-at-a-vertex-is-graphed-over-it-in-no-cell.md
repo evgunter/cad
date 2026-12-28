@@ -1,7 +1,7 @@
 ---
 id: a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell
 kind: issue
-title: A curve tangent to an axis's columns at a vertex is graphed over that axis in no cell holding it, and nothing decides that: a reflex corner on a curved face that is stuck so walks to the depth floor
+title: A curve tangent to an axis's columns at a vertex is graphed over that axis in no cell holding it, and the cell answers Local, so a corner that no axis reads is split to the depth floor
 status: open
 opened: 2026-12-01
 priority: P3
@@ -12,8 +12,18 @@ design: true
 
 **Narrowed 2026-12-24 (EMBEDGATE, `embedgate/a-planes-corner-over-a-turned-axis`):**
 a plane's corner is read over a turned axis (`injective/turned.rs`), so the four
-fixtures below are read, and are not stuck. What is left is a curved face's
-corner, whose chart has no such turn. No fixture of one is known.
+fixtures below are read. Two kinds are left:
+- a plane's corner that a turned axis does not read either
+  (`a-planes-spike-narrower-than-its-edges-bend-over-a-piece-is-read-at-no-depth`),
+  where one of its edges is tangent to the stored chart's columns;
+- a curved face's corner, whose chart has no such turn. No fixture shows one.
+
+**The fact can be had without an ε** (2026-12-28). An edge's pieces are its own,
+and do not get finer with the cell. So where the piece at the vertex has no one
+sign of advance along an axis, no cell holding the vertex graphs the edge over it.
+`turned.rs` asks just that of the turned axis (`Turned::leaves`). The same question
+of the stored axes is what "What it would take" below looks for, and needs no
+band.
 
 ## Finding
 
