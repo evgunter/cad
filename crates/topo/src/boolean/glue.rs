@@ -620,9 +620,10 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 /// of faces whose boxes overlap and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]): by classification, or a
 /// spline wall and a partner with an implicit residual, held unread
-/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band, a
-/// plane × cone pair over the region its own faces can share (C3,
-/// [`pair_domains`]) and every other pair over the operation's region,
+/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band,
+/// every pair traced in ℝ³ but the cone pairs over the region its own
+/// faces can share (C3, [`pair_domains`]), the cone pairs over the
+/// operation's region, and every other pair over none,
 /// and the coincidences the join reads,
 /// per face pair of the two operands: each coincidence decided `Zero`
 /// that the pair's section stands on one row, read from the table, at

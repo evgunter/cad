@@ -9,8 +9,11 @@
 //! curve ([`ClassCarrier::Closed`]). A sphere or a spheroid side
 //! bounds its pair, so those pairs are read over that side's own ball and never the
 //! region. A plane has no bounded side, so plane × cylinder is read over
-//! the operation's region alone (C3): its tilt row is levered across the
-//! region ([`Reach::Ball`]), a loop clear of the region is not listed,
+//! the region its reader hands it alone (C3; inside the Boolean the
+//! region its own faces can share, a cover): its tilt row is levered
+//! across the region from its foot on the wall's axis, a cover by its
+//! window along that axis ([`Reach`]), a loop clear of the region's ball
+//! is not listed,
 //! and its rulings are cut by the region as two parallel walls' are
 //! ([`super::cylinders`]), each a line over the span the region holds.
 //! A tangency is classification data: the touch point, or the tangent

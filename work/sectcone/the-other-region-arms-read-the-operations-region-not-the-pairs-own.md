@@ -23,3 +23,10 @@ Two readers outside the table read the operation's region as well: the guard's c
 ## Done when
 
 Each arm reads off the pair's own region the bound it needs (a cylinder pair its window along each axis, as `Reach::Region` already reads for an edge's cover in `replace_face`; a placement test its ball), a pair whose faces meet only within the band of a point reads that touch as it does over the operation's region (or refuses it by name), `reads_its_own_region` answers every traced pair, and `SectionTable::region_for` serves no reader of a held pair. Rows: the cylinder resting on a cone's apex keeps its named refusal, and every slow-set pose that builds on main still builds.
+
+## Built (2026-12-28, `sectcone/every-pair-own-region`)
+
+Every pair traced in ℝ³ but the cone pairs (a cone against a cylinder of either kind or another cone) is read over the region its own faces can share: `reads_its_own_region` answers them, the glue door builds each one's region (`pair_domains`) and the table hands it as `PairRegion::Own`. Two cylinders and a plane and a cylinder of either kind take the cover itself as their `Reach` (their rows levered from a foot on the wall's axis, a cover read by its window along it); every other arm reads the cover's ball. `SectionTable::region_for` serves no held pair: the door hands a traced pair with no region of its own `PairRegion::Operation`, and the readers outside the table (`ops::pair_verdict`'s own classifier for plane × cone, `interior_cuts::loop_cut_in`) read the held pair's region's ball through `SectionTable::pair_ball`, the operation's region only for a pair the table does not hold.
+
+The touch: a cylinder resting on a cone's apex is a cone pair, so it is read over the operation's region and keeps its named refusal. Its escalation over its own region was not a band-sized region: the region's ball is the cone face's own, and the rod's loop on the cone's far nappe lies on its sphere (measurements on `the-cone-pairs-decide-their-apex-where-no-face-holds-it`, which now owns it).
+

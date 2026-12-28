@@ -51,14 +51,14 @@
 //! march's, is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
-//! that band. A plane × cone pair is read over the region its own faces
-//! can share (C3), which the glue door builds and hands it as a cover
-//! ([`SectionReader::read`], `glue::section_door`,
-//! `geom_brep::reads_its_own_region`); every other pair traced in ℝ³ or
-//! read over the region (a plane and an elliptic cylinder), and a plane ×
-//! cone pair handed none, over the operation's region
-//! ([`SectionTable::region_for`], which the readers of a pair the table
-//! does not hold read too). An
+//! that band. Every pair traced in ℝ³ but the cone pairs is read over the
+//! region its own faces can share (C3), which the glue door builds and
+//! hands it as a cover ([`SectionReader::read`], [`PairRegion`],
+//! `glue::section_door`, `geom_brep::reads_its_own_region`); the cone
+//! pairs, and a traced pair one of whose face pairs has no cover, over
+//! the operation's region; any other over none. The readers outside the
+//! table read a held pair across its region's ball, and a pair the table
+//! does not hold across the operation's ([`SectionTable::pair_ball`]). An
 //! empty table (`Default`) is a reduction that read no section: a
 //! sweep-only door's.
 
