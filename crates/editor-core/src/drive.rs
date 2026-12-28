@@ -85,7 +85,7 @@
 //! member. A part's is too, as it runs at its own document's values. *Not yet*
 //! of a question that ran out in a reading that a search set aside and then
 //! refuses on (`geom_core::k_stats::Wanting`): it is on no record
-//! (`work/boxfinish/a-search-refuses-on-what-it-set-aside-and-keeps-its-escalations-alone.md`).
+//! (`work/leafrecord/a-search-refuses-on-what-it-set-aside-and-keeps-its-escalations-alone.md`).
 //!
 //! A leaf that is fully definite on a DIFFERENT vector is not a
 //! failure of the analysis — it is the finding. Where a decision was

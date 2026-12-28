@@ -2451,7 +2451,7 @@ pub fn revolve_about(
 /// up its own `z` by `h`. A body that it cuts a pocket in is left along the
 /// pocket's rim by a wall whose normal no point of the rim gives, so a boolean
 /// that has to place a shell by that rim refuses `CoincidentShell`
-/// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
+/// (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 pub fn spline_walled(
     doc: ProfileDoc,
     outline: Vec<(f64, f64)>,
