@@ -714,7 +714,9 @@ fn clear_of_singular(
 /// that does not decide there places nothing.
 ///
 /// - **An edge that ends at the apex, and the apex where it is a vertex, are
-///   stops**, so a cell nearer either than its error is undecided.
+///   stops**, so a cell nearer either than its error is undecided. The vertex
+///   is the only one where the edge is a seam, which is no stop, or where the
+///   vertex is a loop alone.
 /// - **A cap that holds the apex with no vertex there** has none for a stop:
 ///   the ball alone keeps a cell off it.
 ///

@@ -1164,6 +1164,53 @@ fn a_cell_over_a_cones_apex_is_placed_nowhere() {
     }
 }
 
+/// **The apex is a stop by its vertex where no edge there is one**: a cap whose
+/// only edge to the apex runs both ways, as a cone's wrap seam does, and the
+/// same cap with that edge taken away and its vertex left in the face alone. A
+/// cell of the other nappe whose ball does not hold the apex, and comes nearer
+/// it than the vertex's error, is undecided, and one that stays past that is
+/// `Outside`. The error is the edge's certified one, and the band's top at the
+/// vertex alone. Red if a vertex is no stop.
+#[test]
+fn a_vertex_at_a_cones_apex_is_a_stop_where_no_edge_there_is_one() {
+    use crate::cell_region::{BoundaryStop, StopError};
+    let apex = Point3::origin();
+    for alone in [false, true] {
+        let (mut cap, face) = crate::test_support_fixtures::cone_cap(0.2, 1.0, tol());
+        let outer = cap.get_face(face).unwrap().outer;
+        let crate::LoopBoundary::Cycle { first } = cap.get_loop(outer).unwrap().boundary else {
+            unreachable!("a rim of two arcs")
+        };
+        let site = MevSite::Fan {
+            he1: first,
+            he2: first,
+        };
+        let seam = cap.mev_line(site, apex, tol()).unwrap();
+        if alone {
+            cap.kemr(seam.he_plus, seam.he_minus).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut cap, tol()).unwrap();
+        let stops = lift_boundary(&cap, face, band());
+        let at_the_apex = stops.iter().find_map(|stop| match stop {
+            BoundaryStop::Vertex(p, error) if p.z.hi() < 1e-9 => Some(*error),
+            _ => None,
+        });
+        let error = match at_the_apex.expect("the apex is a vertex") {
+            StopError::Certified(error) => error,
+            StopError::Band => band().escalate(),
+        };
+        assert_eq!(error >= band().escalate(), alone, "{error:e}");
+        for (near, want) in [(0.5, CellRegion::Undecided), (1.2, CellRegion::Outside)] {
+            let slants = (-(near + 8.0) * error, -near * error);
+            assert_eq!(
+                cell_region(&cap, face, (0.3, 0.301), slants, band()),
+                want,
+                "the vertex alone {alone}, {near} of its error off"
+            );
+        }
+    }
+}
+
 /// **A cell beside the apex whose height over it does not say its nappe is
 /// placed nowhere**: on a cone so flat that 9 `ε` up the slant is a tenth of
 /// `ε` up the axis, a cell of either nappe across the axis from the sector, and
