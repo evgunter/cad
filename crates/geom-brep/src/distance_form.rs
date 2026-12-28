@@ -95,12 +95,11 @@ fn within_unit<T: Real>(v: Vec3<T>) -> Vec3<T> {
 pub(crate) fn axial<T: Real>(x: Vec3<T>, origin: Vec3<T>, axis: Vec3<T>) -> Axial<T> {
     let q = x - origin;
     let height = q.dot(axis);
-    let w = q - axis * height;
-    let distance = w.norm();
+    let (radial, distance) = (q - axis * height).direction_and_length();
     Axial {
         height,
         distance,
-        radial: within_unit(w / distance),
+        radial: within_unit(radial),
     }
 }
 
@@ -247,9 +246,8 @@ impl<T: Real> DistanceForm<T> {
         let (m, bends) = match *self {
             Self::Plane { normal, .. } => (normal, Bends::Lines([flat; 2])),
             Self::Sphere { center, .. } => {
-                let w = x - center;
-                let d = w.norm();
-                (within_unit(w / d), Bends::Round(one / d))
+                let (n, d) = (x - center).direction_and_length();
+                (within_unit(n), Bends::Round(one / d))
             }
             Self::Cylinder { origin, axis, .. } => {
                 let at = axial(x, origin, axis);

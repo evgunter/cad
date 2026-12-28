@@ -252,11 +252,21 @@ pub(super) fn contraction(
 }
 
 /// The Greville abscissae of a cubic's knots.
-fn greville(ku: &KnotVector) -> Vec<f64> {
+pub(super) fn greville(ku: &KnotVector) -> Vec<f64> {
     let knots = ku.knots();
     (0..ku.control_count())
         .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
         .collect()
+}
+
+/// The spline on `ku` that takes `values` at the `greville` abscissae, along
+/// the whole width of the band: refused where there is none.
+pub(super) fn spline_through(ku: &KnotVector, greville: &[f64], values: &[f64]) -> PatchSpans {
+    let rows: Vec<Vec<f64>> = values.iter().map(|v| vec![*v]).collect();
+    let coeffs: Vec<Interval> = interpolate_columns_over(greville, Knots::from(ku.clone()), &rows)
+        .map(|(_, net)| net.iter().map(|c| point(c[0])).collect())
+        .unwrap_or_default();
+    PatchSpans::along_u(ku, &coeffs, &[], &[0.0, 1.0])
 }
 
 /// The curve `c`, on the fit's own knots, and its points at their
@@ -378,12 +388,12 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Un
     let from = net.from;
     let greville = greville(ku);
     let (c, points) = spine_again(band, fit, ku, &greville, closes)?;
+    let through = |values: &[f64]| spline_through(ku, &greville, values);
     let track = |channels: Channels, points: Vec<Point3<f64>>| Track {
-        knots: ku,
         channels,
         from,
-        stations: &greville,
         points,
+        through: &through,
     };
     let centre = track(net.curve(c.control(), &vec![1.0; count]), points);
     let ends = [(0, 0.0), (across - 1, 1.0)].map(|(j, v)| {

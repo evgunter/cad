@@ -5,6 +5,7 @@
 use geom::curves::fit::interpolate_columns;
 use geom::curves::{NurbsCurve3, PeriodicNurbs3, interpolate_periodic_columns};
 use geom::{BlendDescription, BlendForm, NormalSide, NurbsSurface};
+use geom_core::period::Period;
 use geom_core::spline::{Built, KnotVector};
 use geom_core::{Point3, Real, Vec3};
 
@@ -235,7 +236,7 @@ impl Band {
         let across = up.cross(half).normalize();
         #[allow(clippy::cast_precision_loss)]
         let round = (0..CIRCLE_PLACES).map(|k| {
-            let turn = core::f64::consts::TAU * k as f64 / CIRCLE_PLACES as f64;
+            let turn = Period::<f64>::angle().length() * k as f64 / CIRCLE_PLACES as f64;
             let (sin, cos) = Real::sin_cos(turn);
             let x = middle + (up * cos + across * sin) * radius;
             let [f, g] = self.residuals(x);

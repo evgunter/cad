@@ -5,11 +5,9 @@
 //! here.
 
 use geom::Surface;
-use geom::curves::fit::interpolate_columns_over;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::spline::compose::patch::PatchSpans;
-use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Point3, Vec3};
 
 use super::BlendDescriptionError;
@@ -354,26 +352,21 @@ impl Support {
 
 /// A curve on the fit's `u` knots, as the readings take it.
 pub(super) struct Track<'a> {
-    pub(super) knots: &'a KnotVector,
     /// Its coordinates, each from the exact point [`Self::from`].
     pub(super) channels: [PatchSpans; 3],
     pub(super) from: Point3<f64>,
-    /// The knots' Greville abscissae.
-    pub(super) stations: &'a [f64],
-    /// The curve's points there, near enough to guess from.
+    /// The curve's points at some stations, near enough to guess from.
     pub(super) points: Vec<Point3<f64>>,
+    /// The spline on the curve's knots that takes these values at those
+    /// stations: refused where there is none.
+    pub(super) through: &'a dyn Fn(&[f64]) -> PatchSpans,
 }
 
 impl Track<'_> {
-    /// The spline on the curve's knots through `f` of its points: a guess
-    /// at `f` along the curve. Refused where there is none.
+    /// A guess at `f` along the curve: the spline through `f` of its points.
     fn guess(&self, f: impl Fn(Point3<f64>) -> f64) -> PatchSpans {
-        let rows: Vec<Vec<f64>> = self.points.iter().map(|p| vec![f(*p)]).collect();
-        let net = interpolate_columns_over(self.stations, Knots::from(self.knots.clone()), &rows);
-        let coeffs: Vec<Interval> = net
-            .map(|(_, net)| net.iter().map(|c| Interval::point(c[0])).collect())
-            .unwrap_or_default();
-        PatchSpans::along_u(self.knots, &coeffs, &[], &[0.0, 1.0])
+        let values: Vec<f64> = self.points.iter().map(|p| f(*p)).collect();
+        (self.through)(&values)
     }
 }
 
@@ -610,7 +603,8 @@ impl Level {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{Certification, Interval, KnotVector, OffAxis, PatchSpans};
+    use super::{Certification, Interval, OffAxis, PatchSpans};
+    use geom_core::spline::KnotVector;
 
     /// **A guess at `−1/|q|` is no guess at `1/|q|`**, though its square is
     /// as near. *Breaks if* the sign is not asked.

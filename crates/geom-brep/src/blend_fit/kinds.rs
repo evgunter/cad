@@ -21,7 +21,7 @@ use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::{Point3, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
-use super::certificate::{Spine, contraction, measure};
+use super::certificate::{Spine, contraction, greville, measure, spline_through};
 use super::rows::{certifies, closed_chamfer};
 use super::spine::{Band, Guide};
 use super::support::{Support, Track};
@@ -812,9 +812,8 @@ fn a_sheets_reading_holds_with_a_poor_guess() {
         let support = Support::of(0, &body.surface(), on, level).unwrap();
         let wide = rng.log_uniform(1e-5, 0.2);
         let poor = rng.log_uniform(1e-6, 0.1);
-        let rough = Rough::about(&mut rng, on, wide, poor);
-        let track = rough.track(on + any_within(&mut rng, 1.0));
-        let read = support.level(&track, Interval::point(level));
+        let rough = Rough::about(&mut rng, on, (wide, poor));
+        let read = rough.read(|track| support.level(track, Interval::point(level)));
         for (su, w) in CELLS.windows(2).enumerate() {
             for k in 0..=4 {
                 let share = f64::from(k) / 4.0;
@@ -978,54 +977,51 @@ fn a_ball_past_a_cones_apex_is_refused() {
     }
 }
 
-/// A curve of three cells through `control`, and the points its readings
-/// guess from, moved off it by up to `poor`.
+/// A curve of three cells, and the points its readings guess from, moved
+/// off it by up to `poor`.
 struct Rough {
-    knots: KnotVector,
-    stations: Vec<f64>,
     curve: geom::curves::NurbsCurve3<f64>,
     points: Vec<Point3<f64>>,
+    from: Point3<f64>,
 }
 
 /// The cells of a [`Rough`].
 const CELLS: [f64; 4] = [0.0, 0.3, 0.6, 1.0];
 
+fn cubic() -> KnotVector {
+    let [a, b, c, d] = CELLS;
+    KnotVector::clamped(vec![a, a, a, a, b, c, d, d, d, d], 3).unwrap()
+}
+
 impl Rough {
-    fn about(rng: &mut Rng, at: Point3<f64>, wide: f64, poor: f64) -> Self {
-        let [a, b, c, d] = CELLS;
-        let knots = KnotVector::clamped(vec![a, a, a, a, b, c, d, d, d, d], 3).unwrap();
-        let held = knots.knots();
-        let stations: Vec<f64> = (0..6)
-            .map(|j| (held[j + 1] + held[j + 2] + held[j + 3]) / 3.0)
-            .collect();
+    fn about(rng: &mut Rng, at: Point3<f64>, (wide, poor): (f64, f64)) -> Self {
         let control: Vec<_> = (0..6).map(|_| at + any_within(rng, wide)).collect();
-        let unit = vec![1.0; 6];
-        let curve = geom::curves::NurbsCurve3::new(knots.clone(), control, unit).unwrap();
+        let curve = geom::curves::NurbsCurve3::new(cubic(), control, vec![1.0; 6]).unwrap();
         let near = |u: &f64| curve.eval(*u) + any_within(rng, poor);
-        let points = stations.iter().map(near).collect();
+        let points = greville(&cubic()).iter().map(near).collect();
+        let from = at + any_within(rng, 1.0);
         Self {
-            knots,
-            stations,
             curve,
             points,
+            from,
         }
     }
 
-    fn track(&self, from: Point3<f64>) -> Track<'_> {
+    fn read<T>(&self, reading: impl FnOnce(&Track<'_>) -> T) -> T {
+        let knots = cubic();
         let channel = |c: usize| {
             let off = |p: &Point3<f64>| {
-                Interval::point(p.to_array()[c]) - Interval::point(from.to_array()[c])
+                Interval::point(p.to_array()[c]) - Interval::point(self.from.to_array()[c])
             };
             let coeffs: Vec<_> = self.curve.control().iter().map(off).collect();
-            PatchSpans::along_u(&self.knots, &coeffs, &[], &[0.0, 1.0])
+            PatchSpans::along_u(&knots, &coeffs, &[], &[0.0, 1.0])
         };
-        Track {
-            knots: &self.knots,
+        reading(&Track {
             channels: [0, 1, 2].map(channel),
-            from,
-            stations: &self.stations,
+            from: self.from,
             points: self.points.clone(),
-        }
+            through: &|values| spline_through(&knots, &greville(&knots), values),
+        })
     }
 }
 
@@ -1068,8 +1064,8 @@ fn the_spine_is_as_near_a_rough_curve_as_said() {
         };
         let wide = case.length * rng.log_uniform(1e-4, 0.1);
         let poor = case.length * rng.log_uniform(1e-4, 0.3);
-        let rough = Rough::about(&mut rng, d.witness, wide, poor);
-        let spine = Spine::along(&band, &rough.track(case.near));
+        let rough = Rough::about(&mut rng, d.witness, (wide, poor));
+        let spine = rough.read(|track| Spine::along(&band, track));
         for (su, w) in CELLS.windows(2).enumerate() {
             let Some(cell) = spine.cell(&band, su, Interval::zero()) else {
                 continue;
