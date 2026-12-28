@@ -570,3 +570,39 @@ fn a_vertex_the_turned_rectangle_reaches_is_not_missed() {
         );
     });
 }
+
+/// **A corner that no axis reads stays stuck.** The corner of
+/// [`a_corner_along_both_axes_is_read_over_a_turned_one`], both its edges shared:
+/// it has a turn, and no chart reads two shared edges at such a corner, so the
+/// chart turned for it is stuck there too and the stored chart's answer stands.
+/// Red if a turn alone takes *stuck* back.
+#[test]
+fn a_corner_stuck_in_the_turned_chart_too_stays_stuck() {
+    let b = corner(Vec::new());
+    let surface = floor(0.0);
+    let (u, v) = ABOUT;
+    let ball = chart_ball(&surface, u, v);
+    let local = Local::of(&b, ball, band());
+    let piece = Piece {
+        toward: None,
+        face: FaceKey::default(),
+        surface: &surface,
+        whole: false,
+        boundary: &b,
+        u,
+        v,
+        local: &local,
+        ball,
+    };
+    let shares = Shares {
+        edges: &[0, 1],
+        vertices: &[key(1)],
+    };
+    let frame = plane_frame(&surface).expect("a plane");
+    let turned = Turned::of(frame, &b, &[0, 1], key(1), shares, band());
+    assert!(turned.is_some(), "the corner has a turn");
+    assert_eq!(
+        present_plane(&piece, shares.edges, shares.vertices, band()).err(),
+        Some(Unpresented::Structural(Stuck::at(key(1))))
+    );
+}
