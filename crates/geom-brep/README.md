@@ -1619,9 +1619,9 @@ refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so does one on a curved surface where three outlines run into each other
 (`work/shell/an-opening-on-a-curved-face-refuses-where-three-outlines-cross.md`).
-At first the square end will refuse along an edge that is neither straight nor a circle, beside a
-round whose radius is no more than `t`, and where two curved walls that lean
-differently meet at the rim.
+At first the square end will refuse along an edge that is neither straight
+nor a circle, beside a round whose radius is no more than `t`, and where two
+curved walls that lean differently meet at the rim.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
