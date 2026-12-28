@@ -111,7 +111,7 @@ struct Held<T: Real> {
 /// **The region a door hands a pair to be read over**
 /// ([`SectionReader::read`]).
 #[derive(Clone, Debug)]
-pub(crate) enum PairRegion<T: Real> {
+pub(super) enum PairRegion<T: Real> {
     /// The region the pair's own faces can share (C3), held as a cover:
     /// `glue::section_door`'s `pair_domains`, for a pair that
     /// `geom_brep::reads_its_own_region`.
@@ -412,7 +412,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// region its own faces can share (C3) where its door handed it one,
     /// and for a pair the table does not hold the operation's region
     /// ([`Self::region_for`]), which no door narrowed.
-    pub(crate) fn pair_ball(
+    pub(super) fn pair_ball(
         &self,
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),

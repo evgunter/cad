@@ -125,11 +125,11 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
             if !matches!(x, geom::Surface::Sphere { .. }) {
                 continue;
             }
-            // question-mark: not-a-search — cut_in over every refusing pair; each pair's sphere
-            // faces all cut or none.
             // The ball the table read the pair over: a sphere pair reads
             // its region's ball alone, to list a tangent locus.
             let region = sections.pair_ball((a, p.a_face), (b, p.b_face));
+            // question-mark: not-a-search — cut_in over every refusing pair; each pair's sphere
+            // faces all cut or none.
             let Some(cut) = cut_in((operand, face), x, y, region, band)? else {
                 return Ok(None);
             };
