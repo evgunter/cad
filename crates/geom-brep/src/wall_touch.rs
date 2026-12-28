@@ -321,8 +321,8 @@ impl Height {
                         })
                 };
                 let height =
-                    bezier(&|k| wall.weights()[k] * outward.dot(wall.control()[k] - origin))?;
-                let weight = bezier(&|k| wall.weights()[k])?;
+                    bezier(&|k| wall.held_weights()[k] * outward.dot(wall.control()[k] - origin))?;
+                let weight = bezier(&|k| wall.held_weights()[k])?;
                 let (height, weight) = (partials(&height, &u, &v)?, partials(&weight, &u, &v)?);
                 cells.push(Cell {
                     u,

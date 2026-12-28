@@ -734,7 +734,9 @@ fn run_body(
     // The STEP lane (#88): AP214 export beside every STL. The writer's
     // analytic subset is the whole elementary-surface vocabulary
     // (plane/cylinder/cone/sphere/torus) with line/circle/ellipse/NURBS
-    // carriers, all as EXACT native AP214 entities, and a solid with
+    // carriers, all as EXACT native AP214 entities. A spheroid (the
+    // lily's bud) has no entity of its own and leaves exact all the same,
+    // as a SURFACE_OF_REVOLUTION over its half meridian. A solid with
     // cavities leaves as BREP_WITH_VOIDS, so any refusal fails the tour.
     // A body that came out of a document leaves through the document's
     // door, and the body writer, handed the same body, must write the

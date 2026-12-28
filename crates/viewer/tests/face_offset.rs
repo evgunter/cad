@@ -135,7 +135,8 @@ fn at(session: &DocSession, copy: RecipeNodeId) -> [f64; 3] {
     pncad::document::SolvedPoses::of(doc, ev)
         .relative(copy)
         .expect("the copy has a pose")
-        .translation
+        .origin()
+        .to_array()
 }
 
 fn near(got: f64, want: f64, what: &str) {

@@ -31,3 +31,5 @@ carrier's own width.
 
 The merge is named, and either the closed form's answer there is shown sound
 and the row's list takes it, or the reader refuses it again.
+
+Still red on main `39e90ddc6f2` (2026-12-26), with the same two lists.

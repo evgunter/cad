@@ -150,8 +150,14 @@ fn cancel_uniform(r: &mut PairRecord) {
 /// as first read, parallel to `records`, which the germ loci are derived
 /// from ([`super::sectors::germ_locus`]); a declared-`Tangent` record's
 /// is overwritten with its second-order reading.
+///
+/// `pinches` holds the fates to what a face that passes the point at two of
+/// its operand's `vertices` holds there ([`super::pinch`]): a kept edge cuts
+/// the dropped face only where it runs inside it, and a corner is named by a
+/// direction that both faces hold.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
+    (pinches, vertices): (&super::pinch::Pinches<T>, [crate::VertexKey; 2]),
     records: &mut [PairRecord],
     first_read: &mut [PairRecord],
     a_sectors: &[BoolSector<T>],
@@ -381,7 +387,11 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .zip(curves)
             {
-                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)? {
+                let dropped = keeper.other();
+                let site = (dropped, vertices[dropped.index()]);
+                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)?
+                    && pinches.runs_inside(site, other, (dir, reach), band)?
+                {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
                         holder: keeper,
@@ -398,7 +408,13 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 // dropped sector names the piece of the kept face over it,
                 // wherever the join divides that face after; the kept
                 // sector's own may lie in another piece.
-                let inside = super::fate::inside(other, Some(own), band)?;
+                // Where a corner spans more than its face, it is a direction
+                // that both faces hold.
+                let part = pinches.overlap(vertices, [sa, sb], rel.aligned(), band)?;
+                let inside = match part {
+                    super::pinch::Overlap::At(inside) => inside,
+                    _ => super::fate::inside(other, Some(own), band)?,
+                };
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,
                     dropped: super::fate::SectorAt {
@@ -1601,7 +1617,7 @@ fn laid_in_faces<'a, T: Decide>(
                 Which::End => (s.end, s.end_reach),
             };
             let m = s.plane(operand)?.vec();
-            let ray = geom_core::UnitVec3::squared(dir).get();
+            let ray = geom_core::UnitVec3::along(dir).get();
             let off = ray.dot(m);
             let along = ray - m * off;
             let across = m.cross(axis).normalize();
@@ -1611,7 +1627,7 @@ fn laid_in_faces<'a, T: Decide>(
                 band,
             )
             .map_err(|_| unclear())?;
-            let along = geom_core::UnitVec3::squared(along).get();
+            let along = geom_core::UnitVec3::along(along).get();
             let reach = match reach {
                 BoundSupport::Chord { base, far } => BoundSupport::Chord {
                     base,
@@ -2197,6 +2213,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
+        unplaced: None,
     };
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
@@ -2428,6 +2445,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         intersect: true,
         coincident: None,
         ray: None,
+        unplaced: None,
     })))
 }
 
@@ -2680,7 +2698,7 @@ mod tests {
             Vec3::new(-1.0, 0.0, 1.0) * (40.0 / 2_f64.sqrt()),
         )];
         let line = crate::link::Dir::at(
-            geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+            geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
         );
         let sheets = [LineSheet::Across(0)];
@@ -2792,7 +2810,7 @@ mod tests {
             "the first face's side, named: {unread:?}"
         );
         let diag = unread.escalation_as(band).expect("an escalation");
-        assert_eq!(diag.predicate, Some(LinkRead::Plane.erased()));
+        assert_eq!(diag.predicate, LinkRead::Plane.erased());
         let margin = diag
             .margin
             .diagnostic_f64_for_error_text()
@@ -2937,7 +2955,7 @@ mod tests {
         got: &Result<(EdgeEdge, FlankRead), BooleanError>,
     ) -> Option<geom_core::Predicate> {
         match got {
-            Err(BooleanError::Escalated(diag)) => diag.predicate,
+            Err(BooleanError::Escalated(diag)) => Some(diag.predicate),
             _ => None,
         }
     }
@@ -2985,7 +3003,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == geom_brep::EntersRead::Enters.erased()
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3040,7 +3058,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == BoundSideRead::ChordSide.erased()
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3097,7 +3115,7 @@ mod tests {
         assert!(
             matches!(
                 &past,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == Some(BoundSideRead::ChordSide.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _)) && diag.predicate == BoundSideRead::ChordSide.erased()
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3427,7 +3445,7 @@ mod tests {
                 "the graze between two Out keys refuses as the bisector's own decision: {got:?}"
             );
         };
-        assert_eq!(diag.predicate, Some(ReclassifyRead::BisectorSide.erased()));
+        assert_eq!(diag.predicate, ReclassifyRead::BisectorSide.erased());
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(geom_core::Sign::Zero),
@@ -3735,7 +3753,7 @@ mod tests {
         let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
             let dir = if mirrored { s.end } else { s.start };
             let edge = recorded.is_some().then(|| BoundCurve {
-                carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(dir)),
+                carrier: geom::Curve3::line(o, geom_core::UnitVec3::along(dir)),
                 params: (0.0, 1.0),
                 from: geom_brep::curve_pair::SpanEnd::Start,
                 rims: Vec::new(),
@@ -4076,6 +4094,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         }
     }
 
@@ -4238,7 +4257,7 @@ mod tests {
                     BooleanDecision::Coincidence(Coincide::FlankSense, read),
                     "{label}, {class:?}"
                 );
-                assert_eq!(diag.predicate, Some(LinkRead::Wedge.erased()), "{label}");
+                assert_eq!(diag.predicate, LinkRead::Wedge.erased(), "{label}");
                 assert_eq!(
                     diag.margin.diagnostic_f64_for_error_text().value(),
                     Some(arm),
@@ -4247,7 +4266,7 @@ mod tests {
                 assert!(
                     log.escalations
                         .iter()
-                        .any(|e| e.source.predicate == Some(LinkRead::Wedge.erased())),
+                        .any(|e| e.source.predicate == LinkRead::Wedge.erased()),
                     "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);
@@ -4630,7 +4649,7 @@ mod tests {
         assert_eq!(
             corner(&flush),
             Some((
-                Some(BoundSideRead::ChordSide.erased()),
+                BoundSideRead::ChordSide.erased(),
                 Some(geom_core::Sign::Zero)
             )),
             "flush, the flank's tie, Zero: {flush:?}"
@@ -4657,10 +4676,7 @@ mod tests {
         let slack = run(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
-            Some((
-                Some(BooleanSiteRead::CornerSideSlackStraddle.erased()),
-                None
-            )),
+            Some((BooleanSiteRead::CornerSideSlackStraddle.erased(), None)),
             "dipped within the slack, on the face to the orders read: the dip moved by the \
              slack either way straddles the band: {slack:?}"
         );
@@ -5786,6 +5802,10 @@ mod tests {
         );
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let _ = recl_sectors(
+            (
+                &super::super::pinch::Pinches::default(),
+                [crate::VertexKey::default(); 2],
+            ),
             &mut records,
             &mut first,
             &a_sectors,
