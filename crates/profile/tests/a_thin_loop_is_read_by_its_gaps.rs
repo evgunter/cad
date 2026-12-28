@@ -59,7 +59,7 @@ fn read(p: &Profile<f64>) -> Read {
     at_f64
 }
 
-fn verdict<T: geom_core::Decide>(p: &Profile<T>) -> Read {
+fn verdict<T: geom::StoresFoot>(p: &Profile<T>) -> Read {
     let pair = (sref(0), sref(1));
     match p.validate_recording(Tol::witness()) {
         Ok((_, structure)) => Read::Valid {

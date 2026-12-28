@@ -333,10 +333,10 @@ fn the_witness_reads_the_internal_gap_and_the_tilt_as_one_sum() {
 /// cylinder turned toward `y` by the tilt that reads `tilt` over a unit
 /// extent, its axis passing `off` from the apex along `y`.
 fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, SectionError> {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
-        slope: geom::ConeSlope::fixture(R / 0.9),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
+        geom::ConeSlope::fixture(R / 0.9),
+    ));
     let wall = Surface::Cylinder {
         frame: geom::Frame::new(
             Point3::new(0.0, off, 0.0),
@@ -594,10 +594,10 @@ fn plane_torus_reads_the_cap_where_the_plane_crosses_the_axis() {
 fn plane_cone_decides_the_apex_gap_and_the_discriminant_as_one_sum() {
     let z = zero();
     let alpha: f64 = 0.5;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let at = |gap: f64, lean: f64| {
         let beta = core::f64::consts::FRAC_PI_2 - alpha + lean;
         let normal = turned(Vec3::unit_z(), Vec3::unit_x(), beta);

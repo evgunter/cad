@@ -226,10 +226,10 @@ fn the_touch_reads_a_gap_at_its_size_on_every_kind() {
         ring: geom::RingTorus::fixture(1.0, 0.2, geom_core::Tol::witness()),
     };
     let alpha = 0.5f64;
-    let cone = Surface::Cone {
-        frame: frame(Point3::origin()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(Point3::origin()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let (h, slant) = (0.7, g / alpha.cos());
     let rows: [(&str, Surface<f64>, Curve3<f64>, f64); 7] = [
         ("plane", at(0.0), ring(g, 1.0), g),

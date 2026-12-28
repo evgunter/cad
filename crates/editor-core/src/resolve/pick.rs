@@ -87,7 +87,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bvh::{Aabb, Bvh, Ray};
-use geom_core::{Affine3, Decide, Point3, Tol};
+use geom_core::{Decide, Point3, RigidMotion, Tol};
 use mesh::{Mesh, PatchKeys, PatchMemo, StoredPatchId, TessellateError, tessellate_with};
 use topo::FaceKey;
 
@@ -573,7 +573,7 @@ pub struct PickTarget<'a> {
     /// composed, once [`PickTarget::drawn`], with the map the picture
     /// puts the node under. `None` for a mesh in the coordinates the
     /// ray is in.
-    map: Option<Affine3<f64>>,
+    map: Option<RigidMotion<f64>>,
     /// Whether the target says where the picture draws it
     /// ([`PickTarget::drawn`]): its coordinates are then the picture's,
     /// not its space's.
@@ -588,11 +588,11 @@ impl<'a> PickTarget<'a> {
     /// in the picture's coordinates, so drawn targets of several spaces
     /// answer one call ([`pick_front`]).
     #[must_use]
-    pub fn drawn(self, display: Option<Affine3<f64>>) -> Self {
+    pub fn drawn(self, display: Option<RigidMotion<f64>>) -> Self {
         let map = match (display, self.map) {
             (None, map) => map,
             (Some(display), None) => Some(display),
-            (Some(display), Some(map)) => Some(display * map),
+            (Some(display), Some(map)) => Some(map.carried_by(display)),
         };
         Self {
             map,
@@ -608,7 +608,7 @@ impl<'a> PickTarget<'a> {
     #[must_use]
     pub fn ray_in_frame(&self, ray: &Ray) -> Ray {
         self.map.map_or(*ray, |map| {
-            let back = map.inverse();
+            let back = map.to_affine().inverse();
             Ray {
                 origin: back.transform_point(ray.origin),
                 dir: back.transform_vec(ray.dir),
@@ -638,8 +638,9 @@ impl<'a> PickTarget<'a> {
 
     /// A point where it is drawn, in this target's mesh coordinates.
     fn in_mesh(&self, point: Point3<f64>) -> Point3<f64> {
-        self.map
-            .map_or(point, |map| map.inverse().transform_point(point))
+        self.map.map_or(point, |map| {
+            map.to_affine().inverse().transform_point(point)
+        })
     }
 
     /// A target assembled BY HAND from a mesh index the caller built —
@@ -1516,7 +1517,7 @@ impl NodePick {
             node: self.node,
             body: self.body,
             pick: &self.pick,
-            map: self.frame.map().map(|map| map.to_affine()),
+            map: self.frame.map().copied(),
             drawn: false,
         }
     }
@@ -3100,7 +3101,37 @@ mod tests {
     /// 7% of interior hits; the crossing reads no box.
     #[test]
     fn a_flat_triangles_interior_hits_are_accepted() {
-        let mut rng = fuzz::start("pick: interior hits on axis-planar triangles");
+        axis_planar_interior_hits(&mut fuzz::start(AXIS_PLANAR));
+    }
+
+    /// The label of [`a_flat_triangles_interior_hits_are_accepted`]'s
+    /// stream.
+    const AXIS_PLANAR: &str = "pick: interior hits on axis-planar triangles";
+
+    /// **A draw of [`a_flat_triangles_interior_hits_are_accepted`] that
+    /// misses its parameter**, pinned red at every ε: on seed
+    /// `0x50a1039edb18f7b5` a hit at 2.8990773847605107 reads
+    /// `t = 2.8990700121127175`, off by 2.5e-6 of the reach where the row
+    /// allows 1e-6 (`work/vgeom/an-axis-planar-pick-reads-its-parameter-off-by-more-than-the-row-allows.md`).
+    /// The random row meets it only on that seed.
+    #[test]
+    fn a_flat_triangles_interior_hits_are_accepted_on_a_found_seed() {
+        test_utils::pinned_red::row(
+            geom_core::Tol::witness().eps(),
+            &test_utils::pinned_red::every_row(),
+            "an axis-planar hit's parameter",
+            &["axis-planar: t = 2.8990700121127175 for a hit at 2.8990773847605107"],
+            || {
+                axis_planar_interior_hits(&mut fuzz::pinned_sweep(
+                    AXIS_PLANAR,
+                    0x50a1_039e_db18_f7b5,
+                ))
+            },
+        );
+    }
+
+    /// The draws [`a_flat_triangles_interior_hits_are_accepted`] reads.
+    fn axis_planar_interior_hits(rng: &mut fuzz::Rng) {
         for _ in 0..fuzz::scaled(20_000) {
             let zc = rng.range(-1.0, 1.0);
             let thick = if rng.below(2) == 0 {

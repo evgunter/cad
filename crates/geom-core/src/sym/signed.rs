@@ -364,8 +364,9 @@ fn enclose_form_deep(
     q.is_certified().then_some(q)
 }
 
-/// **The normal form's enclosure** over the session's brackets, through
-/// its atoms: the read door's second method (`sym::read`). The same
+/// **A form's enclosure** over the session's brackets, through its atoms:
+/// the read door's methods past its first-order one, which ask it of a
+/// margin's normal form and of its early one (`sym::read`). The same
 /// enclosure the decision read takes of a `select`'s decision, of a
 /// whole form, but that a place reads as its point here (the door
 /// reads over the box that chose it), where the decision read, which
@@ -489,7 +490,8 @@ fn square_tightened(p: &Poly, e: Interval, sess: &Session) -> Interval {
 /// **The certified ORDER read** at `min`/`max` — `max(A, B)` IS
 /// `select(B − A, A, B)`, so the arm is the same read: the one the
 /// comparison `A ≤ B` picks wherever that comparison is certified over
-/// the box. `None` where it is not.
+/// the box. `None` where it is not. The read door takes the arm by the same
+/// rule, off its first-order forms (`read::node`, at `Min` and `Max`).
 pub(super) fn order(op: SymOp, a: &Form, b: &Form, sess: &Session) -> Option<Form> {
     #[cfg(feature = "sym-profile-testing")]
     let t0 = super::profile::clock();

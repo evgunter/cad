@@ -31,7 +31,7 @@ fn over_the_floor<T: ScalarLanes<Value = T>>(
     };
     let line = Curve3::line(
         Point3::new(zero, zero, start),
-        UnitVec3::checked(Vec3::new(one, zero, rise)),
+        UnitVec3::along(Vec3::new(one, zero, rise)),
     );
     let (read, recorded) = geom_core::k_stats::detached(|| {
         T::within_band(Reader::EdgeOperand, &line, params, &plane, band())
@@ -172,7 +172,7 @@ fn an_end_with_no_finite_height_is_a_line_with_no_enclosure() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), normal, along),
     };
-    let line = Curve3::line(Point3::origin(), UnitVec3::checked(along));
+    let line = Curve3::line(Point3::origin(), UnitVec3::along(along));
     let read = Interval::within_band(Reader::EdgeOperand, &line, (zero, one), &plane, band());
     refused("a normal that may be zero", read);
 
@@ -351,7 +351,7 @@ fn an_end_is_read_by_the_way_that_meets_what_moves_once() {
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::new(zero, zero, zero), vec(normal), vec(along)),
         };
-        let line = Curve3::line(Point3::origin() + vec(start), UnitVec3::checked(vec(along)));
+        let line = Curve3::line(Point3::origin() + vec(start), UnitVec3::along(vec(along)));
         let read = Interval::within_band(Reader::EdgeOperand, &line, params, &plane, band());
         assert!(matches!(read, Ok(BandReading::Within { .. })), "{read:?}");
     };

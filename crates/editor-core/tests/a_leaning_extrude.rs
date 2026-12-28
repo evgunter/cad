@@ -225,9 +225,13 @@ fn a_slide_is_written_as_the_depth_is() {
     is_the_prism("written", &eval(&doc), node, [0.0, 0.75, 1.0], |p| p);
 }
 
-/// The disc of radius ½, extruded by `distance` and slid by `slide`: its
-/// refusal.
-fn disc_refuses(distance: f64, slide: [f64; 2]) -> (NodeErrorKind, String) {
+/// The disc of radius ½, extruded by `distance` and slid by `slide`.
+fn disc(distance: f64, slide: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
+    disc_slid(empty(), distance, len2(slide))
+}
+
+/// [`disc`] with its slide written as `slide`, in `doc`.
+fn disc_slid(doc: ProfileDoc, distance: f64, slide: [Formula; 2]) -> (ProfileDoc, RecipeNodeId) {
     let disc = Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
@@ -239,51 +243,38 @@ fn disc_refuses(distance: f64, slide: [f64; 2]) -> (NodeErrorKind, String) {
         ids: Vec::new(),
         on: None,
     });
-    let (doc, profile) = fixture::insert(empty(), disc);
-    let (doc, node) = fixture::insert(
+    let (doc, profile) = fixture::insert(doc, disc);
+    fixture::insert(
         doc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(distance),
-            slide: len2(slide),
+            slide,
         },
-    );
-    let kind = eval(&doc)
-        .node_error(node)
-        .expect("it refuses")
-        .kind
-        .clone();
-    let said = kind.to_string();
-    (kind, said)
+    )
 }
 
-/// **A leaning extrude that refuses says which number to change** in the
-/// document's words: a disc's slide, definite or in the band, and a depth
-/// of nothing, which no slide makes up for.
+/// **A disc leans as far as its slide says**, a slide in the band included, and
+/// one that refuses says which number to change in the document's words: a
+/// depth of nothing, which no slide makes up for.
 #[test]
-fn a_leaning_extrude_that_refuses_names_its_slide_or_its_depth() {
+fn a_leaning_disc_builds_and_refuses_for_its_depth_alone() {
     use sweep::ExtrudeError as E;
-    let (kind, said) = disc_refuses(-1.0, [0.5, 0.0]);
-    assert!(
-        matches!(kind, NodeErrorKind::Extrude(E::ObliqueExtrusion)),
-        "{kind:?}"
-    );
-    assert!(
-        said.contains("this one holds an arc") && said.contains("slide of 0"),
-        "{said}"
-    );
-    let in_band = 3.0 * Tol::witness().eps();
-    let (kind, said) = disc_refuses(1.0, [0.0, in_band]);
-    assert!(
-        matches!(kind, NodeErrorKind::Extrude(E::ExtrusionEscalated { .. })),
-        "{kind:?}"
-    );
-    assert!(said.contains("slide leans it"), "{said}");
-    let (kind, said) = disc_refuses(0.0, [0.5, 0.0]);
+    for slide in [[0.5, 0.0], [0.0, 3.0 * Tol::witness().eps()], [0.0; 2]] {
+        for depth in [1.0, -1.0] {
+            let (doc, node) = disc(depth, slide);
+            let ev = eval(&doc);
+            assert!(ev.node_error(node).is_none(), "{depth}, {slide:?}");
+        }
+    }
+    let (doc, node) = disc(0.0, [0.5, 0.0]);
+    let ev = eval(&doc);
+    let kind = &ev.node_error(node).expect("it refuses").kind;
     assert!(
         matches!(kind, NodeErrorKind::Extrude(E::DegenerateExtrusion)),
         "{kind:?}"
     );
+    let said = kind.to_string();
     assert!(said.contains("no definite depth"), "{said}");
 }
 
@@ -332,6 +323,52 @@ fn a_slide_through_zero_keeps_every_name() {
                 let off = (p[0] - q[0] - by).abs() + (p[1] - q[1]).abs() + (p[2] - q[2]).abs();
                 assert!(off < 1e-12, "at {s}: {p:?} from {q:?}");
             }
+        }
+    }
+}
+
+/// **A disc's slide passing through zero keeps its body's cells and names, and
+/// at zero is the straight extrude, bit for bit**, though a variable states it.
+/// What changes there is the kind that stores the wall: circular within ε of
+/// upright, where a circular cylinder holds the wall and its rims, and elliptic
+/// past it.
+#[test]
+fn a_discs_slide_through_zero_is_the_straight_disc_there() {
+    use geom::SurfaceKind::{Cylinder, EllipticCylinder};
+    let zero = || Formula::zero(Dimension::Length);
+    for depth in [1.0, -1.0] {
+        let doc = declare(empty(), "s", Dimension::Length, 0.0);
+        let (doc, node) = disc_slid(doc, depth, [named("s", Dimension::Length), zero()]);
+        let read = |doc: &ProfileDoc, node| {
+            let ev = eval(doc);
+            let names = (
+                all_faces(&ev, node),
+                all_edges(&ev, node),
+                all_vertices(&ev, node),
+            );
+            let built = ev.value(node).expect("it builds");
+            let body = built.payload.output_body(0).expect("one body").body();
+            let surfaces: Vec<_> = body
+                .faces()
+                .map(|(f, _)| body.face_surface(f).unwrap().clone())
+                .collect();
+            let points: Vec<_> = body
+                .vertices()
+                .map(|(_, v)| *body.get_point(v.point).unwrap())
+                .collect();
+            let round = surfaces.iter().any(|s| s.kind() == Cylinder);
+            let oval = surfaces.iter().any(|s| s.kind() == EllipticCylinder);
+            (names, format!("{surfaces:?} {points:?}"), (round, oval))
+        };
+        let (names, still, form) = read(&doc, node);
+        assert_eq!(form, (true, false), "upright");
+        let (straight, at) = disc(depth, [0.0, 0.0]);
+        assert_eq!(still, read(&straight, at).1, "the straight disc's body");
+        for s in [-0.75, -1e-3, 1e-3, 0.75, 0.0] {
+            let (n, body, form) = read(&set(doc.clone(), "s", s), node);
+            assert_eq!(n, names, "at {s}");
+            assert_eq!(form, (s == 0.0, s != 0.0), "at {s}");
+            assert_eq!(body == still, s == 0.0, "at {s}");
         }
     }
 }

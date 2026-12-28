@@ -137,7 +137,7 @@ fn assert_read_or_named(
             Err(_)
                 if face_interiors_meet(body, &snapshot(body), a, b, Facing::Same, band)
                     == Ok(false)
-                    || faces_apart((body, a), (body, b), &[], sweep_pad(band), band) =>
+                    || faces_stand_apart((body, a), (body, b), &[], band) == Some(true) =>
             {
                 assert!(
                     !names(&findings, a, b),
