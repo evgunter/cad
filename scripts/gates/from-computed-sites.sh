@@ -292,7 +292,10 @@ FROM_PLACE_STEPS=(
   crates/geom/src/curves/on_carrier.rs:at_a_point
   crates/geom-brep/src/certify.rs:row_cut
   crates/geom-brep/src/curve_face/line_patch.rs:cut_width
+  crates/geom-brep/src/curve_pair/parted.rs:placed
   crates/geom-brep/src/curve_pair/plane.rs:stood
+  crates/geom-brep/src/curve_face/line_patch.rs:own_across
+  crates/geom-brep/src/curve_face/line_patch.rs:turn_together
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pair_section.rs:run_window
   crates/geom-brep/src/pair_section/ruling.rs:cell_end
@@ -343,7 +346,7 @@ FOUND_CALLERS=(
   crates/geom-brep/src/curve_pair/tangent.rs:placed
   crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
   crates/geom-brep/src/pair_section.rs:polished
-  crates/topo/src/link.rs:lowest_on
+  crates/topo/src/link.rs:least_along
 )
 
 # The self-test's fixture tree holds none of the files above: it reads

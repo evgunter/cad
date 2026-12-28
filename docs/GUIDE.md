@@ -646,7 +646,9 @@ else:
 **A section carried along a screw is a spring or a threaded rod.**
 `SweepMotion.screw(stance, climb, turns)` turns the section about an axis
 as it rises along it, `climb` for each turn. A positive climb is a
-right-handed screw, and a negative one is left-handed. The stance is the
+right-handed screw, and a negative one is left-handed. In place of `turns`,
+`length=` says how long the body is along the axis, and stays so when the
+climb changes. The stance is the
 axis and how the section stands to it:
 
 - `ScrewStance.beside(axis)` is a closed profile beside the axis, a
@@ -693,7 +695,7 @@ climb = (
     .end()
 )
 thread = doc.insert(Node.path(climb))
-rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, 5)))
+rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
 assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
 
 # Climbing no more than the wire is tall, one turn runs into the next.
@@ -917,6 +919,11 @@ integrates the volume, to check orientation.
 charged again, so even `k = 1` buys refinement there. Python's
 `body.mass_properties(…)` always does this, and raises the gate's
 `ValidationError` for a body that fails it.
+
+**A document measures its own faces and edges.** `Node.measure` takes a
+`MeasurePrimitive`: the `distance`, `angle` or `gap` between two of them,
+the `diameter` of a round face or a circular edge, or the `solids` in a
+body. `Node.assertion` holds the number to a bound.
 
 ### 2.5 Tessellate
 
@@ -1481,10 +1488,11 @@ body.validate()
 fillet does. **`distance` is a setback**, measured along each face from
 the edge. So at the same number a chamfer removes more than a fillet.
 
-It takes an edge between two planes, a full circle where a cylinder
-meets a plane square to its axis, part of such a circle between flat
-faces through its axis, or a rounded outline of lines and arcs
-chamfered together. Any other edge of a curved face refuses at
+It takes an edge between two planes, a full circle where two surfaces
+about one axis meet (planes square to it, cylinders, cones, spheres and
+tori), part of such a circle between flat faces through its axis, or a
+rounded outline of lines and arcs chamfered together. Any other edge of
+a curved face refuses at
 `evaluate`.
 
 ```python

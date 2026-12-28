@@ -83,10 +83,10 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
-        Kind::Cone => Surface::Cone {
-            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(f(HALF)),
-        },
+        Kind::Cone => Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(f(HALF)),
+        )),
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
@@ -122,7 +122,7 @@ fn meridian_carrier<T: Real>(kind: Kind, u: f64) -> Curve3<T> {
         Kind::Cylinder => Curve3::line(p(R * c, R * s, 0.0), geom_core::UnitVec3::exact_z()),
         Kind::Cone => Curve3::line(
             p(0.0, 0.0, 0.0),
-            geom_core::UnitVec3::checked(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
+            geom_core::UnitVec3::along(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
                 .fixture_at(T::from_f64),
         ),
         // `axis × u_ref = ẑ`, so the parameter is the latitude (sphere)

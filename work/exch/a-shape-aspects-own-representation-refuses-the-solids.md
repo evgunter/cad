@@ -53,6 +53,10 @@ over every other one unsaid. `io1-cm-214`'s `DRAUGHTING_MODEL` (`#9170`: its
 annotation and its colours) is one. The report below cures this too, so it
 has no row of its own.
 
+PR 11529 builds that report (`StepImport`'s `passed_over`) and fills it from
+the representations that `resolve_shape` does not read. What is left here is
+the items of those that it does.
+
 ## Recommendation (EXCH lane, 2026-12-24)
 
 One unit over this row and

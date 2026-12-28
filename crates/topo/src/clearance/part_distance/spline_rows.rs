@@ -609,6 +609,7 @@ fn gap_of(
     let carrier: Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(curve);
     let piece = super::piece_of(&carrier, t, &lifted);
     let cell = super::Cell {
+        cuts: 0,
         u,
         v,
         enc: lifted.point_eval(u.0, v.0),

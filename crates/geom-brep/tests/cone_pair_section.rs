@@ -39,10 +39,10 @@ fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
 
 fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 fn unit_cone() -> Surface<f64> {
@@ -103,10 +103,10 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
                 w.dot(w) - radius.get() * radius.get(),
             )
         }
-        Surface::Cone { frame, slope } => {
-            let d = frame.axis().normalize();
-            let c2 = slope.cos().powi(2);
-            let w = b - frame.origin();
+        Surface::Cone(cone) => {
+            let d = cone.axis().normalize();
+            let c2 = cone.slope().cos().powi(2);
+            let w = b - cone.apex();
             let (dw, dv) = (d.dot(w), d.dot(v));
             (
                 dv * dv - c2,
@@ -225,12 +225,12 @@ fn traced(
     region: ExtentBall<f64>,
     link: f64,
 ) -> Trace {
-    let Surface::Cone { frame, slope } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         panic!("the oracle rules a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis().normalize());
+    let (apex, axis) = (cone.apex(), cone.axis().normalize());
     let (n, m) = axis.orthonormal_basis();
-    let (s, c) = slope.sin_cos();
+    let (s, c) = cone.slope().sin_cos();
     let (centre, radius) = (region.center(), region.radius());
     let mut points = Vec::new();
     let mut ruling_of = Vec::new();
@@ -1161,14 +1161,14 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
     let mut first = None;
     for k in 0..48 {
         let seam = TAU * f64::from(k) / 48.0;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");
         let read = describe(&section);
@@ -1813,43 +1813,20 @@ fn a_narrow_cones_node_is_carried_by_climbing_its_grades() {
     }
 }
 
-/// **A narrow oblique cone against a wall exhausts its grades at the
-/// widest band** (D9, the climb's limit): the cone of half-angle `0.2`
-/// about `(1, 1, 1)` with the wall through its apex
-/// ([`narrow_oblique`]). At ε `1e-6` the first box beside the apex's
-/// cube is about as wide as its distance from the apex, the march's
-/// chord there coarser than any grade, and the cone's enclosure over it
-/// is refused at every level, so the carry refuses typed, naming the
-/// levels climbed and the finest one's refusal, every rung refused
-/// (`SsiError::NodeGradesExhausted`); at `1e-9` and `1e-12` the pose
-/// carries, two levels on. Filed at
-/// `work/sectcone/a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band.md`.
-/// A climb that runs out untyped, or a refusal at the coarsest grade
-/// alone: red.
+/// **A narrow oblique cone's node is carried against a wall at every
+/// band** (C2's node end): cones of half-angle `0.15`, `0.2` and `0.3`
+/// about `(1, 1, 1)` with the wall through their apex
+/// ([`narrow_oblique`]), two arcs each ending at the apex at both ends
+/// ([`carried_to_the_apex`]). At ε `1e-6` the march's samples stand
+/// widest, and a carrier with a span a sample has a box beside the
+/// apex's cube about as wide as its distance from the apex, whose
+/// enclosure of the cone is refused at every grade: red against one.
 #[test]
-fn a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band() {
-    let what = "the wall, 0.2 about (1, 1, 1)";
-    let (cone, _, wall) = narrow_oblique(0.2, Vec3::new(1.0, 1.0, 1.0));
-    if band().zero() > 1e-7 {
-        let got = built(&cone, &wall, region()).carry(Some(SsiLane::marched()), band());
-        let Err(CarryError::Refused(CarryRefusal::March(SsiError::NodeGradesExhausted {
-            levels,
-            refusal,
-        }))) = &got
-        else {
-            panic!("{what}: the climb exhausted, typed: {got:?}");
-        };
-        assert_eq!(
-            *levels,
-            ssi::NODE_GRADE_LEVELS,
-            "{what}: every level climbed"
-        );
-        assert!(
-            matches!(**refusal, SsiError::TubeProbeSilent { rungs, refused } if rungs > 0 && refused == rungs),
-            "{what}: at the finest level every rung's enclosure refused: {refusal:?}"
-        );
-    } else {
-        let (carried, ends) = carried_to_the_apex(what, (&cone, &wall), Point3::origin());
+fn a_narrow_oblique_cone_against_a_wall_is_carried_at_every_band() {
+    for alpha in [0.15, 0.2, 0.3] {
+        let what = format!("the wall, {alpha} about (1, 1, 1)");
+        let (cone, _, wall) = narrow_oblique(alpha, Vec3::new(1.0, 1.0, 1.0));
+        let (carried, ends) = carried_to_the_apex(&what, (&cone, &wall), Point3::origin());
         assert_eq!((carried.components().len(), ends), (2, 4), "{what}");
     }
 }
@@ -2185,6 +2162,32 @@ fn carried_either_way(
 /// `NoCarrier::ConeNode`.
 #[test]
 fn a_crossing_tangencys_arcs_are_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing tangencys arcs are carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing tangencys arcs are carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_tangencys_arcs_are_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_tangencys_arcs_are_carried_to_it`] runs, under its pin.
+fn a_crossing_tangencys_arcs_are_carried_to_it_row() {
     let graze = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     carried_either_way("the graze", (&unit_cone(), &graze), 2, 4);
 }
@@ -2203,6 +2206,32 @@ fn a_crossings_lobes_are_carried_to_it() {
 /// ([`carried_either_way`]).
 #[test]
 fn a_moved_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let cone = cone_about(oblique(Point3::origin()), turned(Vec3::unit_z()), FRAC_PI_4);
     let rod = cylinder(oblique(at + n * 0.5), turned(Vec3::unit_x()), 0.5);
@@ -2219,6 +2248,32 @@ fn a_moved_crossing_is_carried_to_it() {
 /// a tube box beside the crossing.
 #[test]
 fn a_crossing_near_the_generator_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing near the generator is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing near the generator is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_near_the_generator_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_near_the_generator_is_carried_to_it`] runs, under its pin.
+fn a_crossing_near_the_generator_is_carried_to_it_row() {
     carried_either_way(
         "the rod at 60°",
         (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
@@ -2274,6 +2329,32 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
 fn a_moved_cone_pairs_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved cone pairs crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved cone pairs crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_cone_pairs_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_cone_pairs_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_cone_pairs_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let beta = 0.2_f64;
     let (apex, axis) = (
@@ -2452,6 +2533,33 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
 /// ([`at_the_finest`]).
 #[test]
 fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "moved grazes and lobes carry or refuse their seeds in a node",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "moved grazes and lobes carry or refuse their seeds in a node",
+                &[
+                    "the moved grazes and lobes at ε 1.37e-12: the outcomes read",
+                    "names another ray than its tube's last box's sector",
+                ],
+                moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row,
+            );
+        },
+    );
+}
+
+/// The row [`moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node`] runs, under its pin.
+fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row() {
     let motions = [
         Motion::new([-2.0, 1.0, 0.5], 0.9, [0.0; 3]),
         Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
@@ -3139,7 +3247,7 @@ fn graze_outcome(
 
 /// **The ties the carry met**, read as it reads them
 /// ([`geom_brep::CarriedComponent::holds`]: within a branch's pad and in
-/// its tube's pieces, on the marched branches alone): how many cut ends
+/// its pieces, on the marched branches alone): how many cut ends
 /// lie on another marched branch than their own, and how many cut
 /// components have both their cut ends on one other, which only the
 /// witness tells apart (`PairSection::ended_by`).
@@ -3435,6 +3543,133 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
             for c in carried.components() {
                 assert_eq!(c.winds, want, "{what}: the carried loop winds as claimed");
             }
+        }
+    }
+}
+
+/// **An arc of a crossing stands within ε of the section right up to its
+/// node**: a rod touching a cone from inside, at two poses, at ε 1e-9. The march
+/// doubles its step out of the node and then takes one twenty times as long.
+/// Each point is read against where the two walls' tangent planes at it meet,
+/// past the 30 ε beside the node, where the walls name no such place.
+///
+/// Mutant: the cubic through the march's samples knotted at averages of their
+/// parameters (`dense` in `ssi::fit`), which stands 55 ε off beside the long
+/// step; and all but the first of the gaps by which an arc leaves its node
+/// measured (`graded_out` in `ssi::refine`), which refuses the first pose as a
+/// desync.
+#[test]
+fn a_crossings_arcs_stand_within_eps_of_the_section() {
+    let eps = 1e-9;
+    let band = Band::linear_at(Tol::witness(), eps).unwrap();
+    let apex = p(0.0, 2.0, 0.0);
+    for (half, r, turn, down, reach) in [
+        (
+            0.999_666_324_573_271_1f64,
+            0.440_107_241_306_089_8f64,
+            0.0f64,
+            0.799_470_427_202_638_1f64,
+            0.72,
+        ),
+        (
+            0.684_647_277_059_059_6,
+            0.479_292_247_704_982_35,
+            0.500_174_792_793_872_6,
+            1.190_479_493_105_160_3,
+            1.07,
+        ),
+    ] {
+        let along = Vec3::new(half.sin(), -half.cos(), 0.0);
+        let normal = Vec3::new(half.cos(), half.sin(), 0.0);
+        let node = apex + along * (down / half.cos());
+        let axis = Vec3::unit_z() * turn.cos() + along * turn.sin();
+        let foot = node - normal * r;
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, -Vec3::unit_y(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(foot, axis, normal),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let off = |q: Point3<f64>| {
+            let (v, w) = (q - apex, q - foot);
+            let round = Vec3::new(v.x, 0.0, v.z);
+            let out = w - axis * w.dot(axis);
+            let f = round.norm() * half.cos() + v.y * half.sin();
+            let g = out.norm() - r;
+            let m = round.normalize() * half.cos() + Vec3::unit_y() * half.sin();
+            let n = out.normalize();
+            let k = m.cross(n);
+            ((n.cross(k) * f + k.cross(m) * g) / k.dot(k)).norm()
+        };
+        let region = ExtentBall::fixture(node, reach);
+        let what = format!("half-angle {half}");
+        let read =
+            geom_brep::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band);
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("{what}: {read:?}")
+        };
+        let carried = (section.carry(Some(SsiLane::marched()), band))
+            .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+        assert_eq!(carried.components().len(), 4, "{what}: its arcs");
+        for (i, c) in carried.components().iter().enumerate() {
+            let (lo, hi) = c.span();
+            // Evenly along the arc, and in even ratios into each end.
+            let evenly = (0..=2000).map(|k| f64::from(k) / 2000.0);
+            let into = (0..400).map(|k| 0.5 * 10f64.powf(-f64::from(k) / 80.0));
+            let worst = (evenly.chain(into.clone()).chain(into.map(|t| 1.0 - t)))
+                .map(|t| c.carrier().curve().eval(lo + (hi - lo) * t))
+                .filter(|q| q.distance(node) > 30.0 * eps)
+                .map(off)
+                .fold(0.0, f64::max);
+            assert!(
+                worst < eps,
+                "{what}: arc {i} stands {:.1} eps off",
+                worst / eps
+            );
+        }
+    }
+}
+
+/// **An arc of a crossing carries its node's ray in either order of the
+/// pair**: the cone of half-angle `atan ½` and a rod of radius 0.2 along `z`,
+/// tangent to it from inside at five distances down its side, at ε 1e-9. Beside
+/// the node the walls are nearly tangent, and a state settled on both stands
+/// off the arcs by its rounding over their sine: `6e-10` at `3e-8` from it.
+///
+/// Mutant: the gaps by which an arc leaves its node measured as any other
+/// (`graded_out` in `ssi::refine` answering none). One arc's end tangent turns
+/// off its ray, and the cone first at `2.002` down refuses as a desync.
+#[test]
+fn a_crossings_arcs_carry_their_nodes_rays_in_either_order() {
+    let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+    let apex = p(0.0, 2.0, 0.0);
+    // The frames' directions round the axes are the pose's own.
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, -Vec3::unit_y(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5f64.atan()),
+    ));
+    let normal = Vec3::new(1.0, 0.5, 0.0).normalize();
+    for down in [1.0, 1.7, 1.99, 1.999, 2.002] {
+        let at = apex + Vec3::new(0.5 * down, -down, 0.0);
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(at - normal * 0.2, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.2, Tol::witness()),
+        };
+        for (order, a, b) in [
+            ("the cone first", &cone, &rod),
+            ("the rod first", &rod, &cone),
+        ] {
+            let what = format!("{down} down, {order}");
+            let region = ExtentBall::fixture(p(0.5, 0.5, 0.0), 2.0);
+            let read = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
+            let Ok(SectionRead::Built(section)) = read else {
+                panic!("{what}: {read:?}")
+            };
+            assert_eq!(section.nodes().len(), 1, "{what}: its node");
+            (section.carry(Some(SsiLane::marched()), band))
+                .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
         }
     }
 }

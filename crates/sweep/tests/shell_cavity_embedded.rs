@@ -33,10 +33,10 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, prism};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::boolean::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::clearance::{
     BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
+use topo::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::{Body, FaceKey, ShellError, Shelled};
 
 use crate::common::shell_operands::{tube_at, vessel_at};
@@ -436,6 +436,58 @@ fn the_vessel_holds() {
         at_sym.is_ok(),
         "the Sym rebuild shells the vessel: {:?}",
         at_sym.err()
+    );
+}
+
+/// What `shell(operand, t)` answers at `T`, whether it is `Ok`, and what it
+/// records.
+fn recorded<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
+    operand: Body<T>,
+    t: f64,
+) -> (bool, geom_core::k_stats::Recorded) {
+    let bracket = Bracket::open();
+    let shelled = shell(operand, t).is_ok();
+    (shelled, bracket.finish())
+}
+
+/// **A cavity that passes the gate leaves nothing on the record, and one
+/// that is refused leaves the battery it was asked through.** `f64` does not
+/// ask, so its record is what the shell holds without the gate: a tube's and
+/// a block's at `Interval` are equal to it. The vessel whose void's cavity
+/// crosses its wall is inserted at `f64` and refused at `Interval`: there the
+/// record goes on with tier 3's battery, whose first reading is the session
+/// box's reach. Red where a pass leaves its readings (every shell over a box
+/// parts from its nominal), and where a refusal leaves none.
+#[test]
+fn a_cavity_that_passes_leaves_nothing_and_a_refused_one_its_battery() {
+    let side = (0.0, 1.0);
+    for (what, at_f64, at_interval) in [
+        (
+            "the tube",
+            recorded(tube_at::<f64>(0.4, 0.8, 0.6), 0.1),
+            recorded(tube_at::<Interval>(0.4, 0.8, 0.6), 0.1),
+        ),
+        (
+            "the block",
+            recorded(brick::<f64>(side, side, side, tol()), 0.05),
+            recorded(brick::<Interval>(side, side, side, tol()), 0.05),
+        ),
+    ] {
+        assert!(at_f64.0 && at_interval.0, "{what} shells at both");
+        assert_eq!(at_interval.1.verdicts, at_f64.1.verdicts, "{what}");
+        assert!(at_interval.1.escalations.is_empty(), "{what}");
+    }
+
+    let (inserted, at_f64) = recorded(vessel_with_void::<f64>(), 0.1);
+    let (passed, at_interval) = recorded(vessel_with_void::<Interval>(), 0.1);
+    assert!(inserted && !passed);
+    let mut pairs = at_f64.verdicts.iter().zip(&at_interval.verdicts);
+    let before = pairs.by_ref().take_while(|(a, b)| a == b).count();
+    let first = at_interval.verdicts[before].predicate;
+    assert_eq!(
+        first,
+        geom_brep::SessionBoxRead::Reach.erased(),
+        "the gate's first reading, after {before} that both take"
     );
 }
 

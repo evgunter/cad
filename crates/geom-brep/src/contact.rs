@@ -377,12 +377,13 @@ impl<T: Decide> AlongFaces<'_, T> {
         let held = cones_held || matches!(self.carrier, Curve3::Line(_));
         self.faces
             .into_iter()
-            .filter(|face| !(held && matches!(face, Surface::Cone { .. })))
+            .filter(|face| !(held && matches!(face, Surface::Cone(_))))
             .try_fold((None, None), |bounds: Bounds<T>, face| {
-                // Only a cone's arm varies along the carrier; any other
-                // face's is one over every stretch, the edge's.
+                // Only a cone's and a spheroid's arm varies along the
+                // carrier; any other face's is one over every stretch,
+                // the edge's.
                 let stretch = match face {
-                    Surface::Cone { .. } => piece,
+                    Surface::Cone(_) | Surface::Spheroid { .. } => piece,
                     _ => self.span,
                 };
                 let arms = crate::curvature_arm::arms_along(face, self.carrier, stretch)?;
@@ -1414,6 +1415,20 @@ fn bound_or_identity<T: Decide>(
 /// `identity`, levered at the bound from above. The arm is a real length at
 /// every member of the box, so the levered magnitude is zero where the form
 /// is, and there at every reach.
+///
+/// **It is one question, and its record is the answer alone**
+/// ([`geom_core::k_stats::asked_bare`]). A member decides by the bound where
+/// a box over it needs the identity, so which of the two answered, and what
+/// bounded the reach from above, say nothing of the touch.
+///
+/// Where neither answers, the bound's own refusal comes back, and the record
+/// holds its margin and its finality under the question's name. The two names
+/// differ where the reach's bounds disagree: the caller's
+/// ([`ContactRead::TouchStraddle`]) says which reading stopped, and the
+/// record's which question is open.
+///
+/// A bound past the band asks no identity: a form that is zero has zero in
+/// every bound of it, so none that is wholly past the band is of one.
 pub(crate) fn touch<T: Decide>(
     magnitude: T,
     identity: Option<Identity<'_, T>>,
@@ -1424,13 +1439,33 @@ pub(crate) fn touch<T: Decide>(
         let reading = crate::Levered::first_hull_bound(magnitude);
         let decided = crate::decide_at_reach(CONTACT_TOUCH_ROWS, reading, touching, band)
             .map_err(Escalation::erased)?;
-        Ok(match decided.sign {
-            Sign::Zero => Magnitude::Zero,
-            Sign::Positive | Sign::Negative => Magnitude::Positive,
-        })
+        Ok(magnitude_said(decided.sign))
     };
+    // Only a Zero of the identity is taken there, and it is one at every shorter
+    // reach ([`bound_or_identity`]).
     let margin = || Some(Margin::levered(magnitude, touching.above(band)?).value());
-    bound_or_identity(ContactRead::Touch, bound, identity, margin, band)
+    let within = geom_core::k_stats::asked_bare(ContactRead::Touch, || {
+        bound_or_identity(ContactRead::Touch, bound, identity, margin, band).map(said_of)
+    })?;
+    Ok(magnitude_said(within))
+}
+
+/// What the record says of a magnitude: Zero within the band, Positive past
+/// it. [`magnitude_said`] reads it back.
+fn said_of(read: Magnitude) -> Sign {
+    match read {
+        Magnitude::Zero => Sign::Zero,
+        Magnitude::Positive => Sign::Positive,
+    }
+}
+
+/// The magnitude a sign says ([`said_of`]): off zero to either side is past
+/// the band.
+fn magnitude_said(sign: Sign) -> Magnitude {
+    match sign {
+        Sign::Zero => Magnitude::Zero,
+        Sign::Positive | Sign::Negative => Magnitude::Positive,
+    }
 }
 
 /// A factor's touch ([`touch`]): its form's bound, or its identity
@@ -1928,7 +1963,8 @@ fn all_touch<T: Decide>(
 /// crossing's one escalation, which is the only one where every touch was
 /// decided. Hands back the reading recorded, so an undecided piece's cause
 /// is one the log holds: the first of that reading's, or the one its cut
-/// left where no direction is decided ([`Regular`]).
+/// left where no direction is decided ([`Regular`]). A touch's may bear
+/// another name there ([`touch`]).
 fn record<T: Decide>(
     p: &Piece<T>,
     got: PieceRead,
@@ -2118,13 +2154,13 @@ fn explore<T: Decide>(
 /// does not turn on how far its cover halved, which a box and its member
 /// may differ in.
 ///
-/// No comparison of two margins' values picks a piece, but two choices of
-/// what to record rest on what is decided at this run's parameters: whether
+/// No comparison of two margins' values picks a piece, but one choice of
+/// what to record rests on what is decided at this run's parameters: whether
 /// the one decision of all the pieces is reached, or the first piece's is
-/// recorded in its place; and which of a touch's factors decides it first.
-/// So the record is one expression at every parameter where those two come
-/// out alike, and two builds they come out differently for record different
-/// margins.
+/// recorded in its place. So a crossing's record is one expression at every
+/// parameter where that comes out alike, and two builds it comes out
+/// differently for record different margins. A touch's is its answer alone
+/// ([`touch`]), whichever piece and factor decide it.
 ///
 /// # Errors
 ///
@@ -2659,12 +2695,14 @@ fn nurbs_spans_whole<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<Homo
 /// ([`crate::implicit::implicit_gradient`]) at every point of the face
 /// where that is defined, so it reads the same normal as the stations.
 /// A plane's normal; `p − c` on a sphere; the radial part `w` on a
-/// cylinder; `cos²α·w − sin²α·h·a` on a cone (`h` the height over the
-/// apex along the axis `a`), `ρ·cos α` times its unit normal; and on a
+/// cylinder, stretched by `(b/a, a/b)` along its section's axes on an
+/// elliptic one; `cos²α·w − sin²α·h·a` on a cone (`h` the height over the
+/// apex along the axis `a`), `ρ·cos α` times its unit normal;
+/// `w + (a/c)²·h·e` on a spheroid of radii `a`, `c` about the axis `e`
+/// (`h` the height over its centre), `a²` times `w/a² + e·h/c²`; and on a
 /// torus or a spindle `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr`
 /// times its unit normal, `R` signed (negative on a lemon). `None` for a
-/// spheroid, whose field is not built, and for a face with no implicit
-/// form. [`Field`] says which multiple a face reads.
+/// face with no implicit form. [`Field`] says which multiple a face reads.
 fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<T>> {
     let rel = |o: geom_core::Point3<T>| {
         let o = Vec3::new(o.x, o.y, o.z);
@@ -2678,10 +2716,10 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
         Surface::Plane { frame, .. } => bvec_const(frame.axis()),
         Surface::Sphere { frame, .. } => rel(frame.origin()),
         Surface::Cylinder { frame, .. } => radial(&rel(frame.origin()), frame.axis()).0,
-        Surface::Cone { frame, slope, .. } => {
-            let (s_a, c_a) = slope.sin_cos();
-            let axis = frame.axis();
-            let (w, height) = radial(&rel(frame.origin()), axis);
+        Surface::Cone(cone) => {
+            let (s_a, c_a) = cone.slope().sin_cos();
+            let axis = cone.axis();
+            let (w, height) = radial(&rel(cone.apex()), axis);
             bvec_minus(
                 &w.map(|c| c.scaled(c_a.powi(2))),
                 &bvec_along(axis, &height.scaled(s_a.powi(2))),
@@ -2699,8 +2737,25 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2)))?,
             )
         }
-        // A spheroid's identity means are not built.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::Spheroid { frame, radii } => {
+            let axis = frame.axis();
+            let q = rel(frame.origin());
+            let (w, height) = radial(&q, axis);
+            let ratio = radii.equatorial_radius() / radii.polar_radius();
+            bvec_plus(&w, &bvec_along(axis, &height.scaled(ratio.powi(2))))
+        }
+        // `ab` times half the gradient of `x²/a² + y²/b²`: the radial part
+        // with each component by the other semi-axis over its own.
+        Surface::EllipticCylinder { frame, section } => {
+            let q = rel(frame.origin());
+            let (a, b) = (section.semi_u(), section.semi_v());
+            let part = |e: Vec3<T>, by: T| bvec_along(e, &bvec_dot_const(&q, e).scaled(by));
+            bvec_minus(
+                &part(frame.u_ref(), b / a),
+                &part(frame.v_ref(), T::zero() - a / b),
+            )
+        }
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
 
@@ -2818,11 +2873,11 @@ fn along<T: Decide>(
     }) else {
         return Ok(None);
     };
-    let (Surface::Cone { frame, .. }, [_]) = (surface, h.q.0.as_slice()) else {
+    let (Surface::Cone(cone), [_]) = (surface, h.q.0.as_slice()) else {
         return Ok(Some(plain(g)));
     };
     let last = h.x[0].0.len() - 1;
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     // The side of the apex plane each end of the line keeps.
     let side = |k: usize| -> Result<Sign, Indeterminate> {
         let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
@@ -2887,8 +2942,8 @@ fn gradient_piece<T: Decide>(
         let mut piece = Piece::first(origin, map, sine, (Vec::new(), down), regular);
         if spline {
             for face in [plus, minus] {
-                if let Surface::Cone { frame, .. } = face {
-                    let axis = (frame.origin(), frame.axis());
+                if let Surface::Cone(cone) = face {
+                    let axis = (cone.held_point(), cone.axis());
                     piece.parallels.push(Parallel::along(axis, h)?);
                 }
             }
@@ -2987,8 +3042,10 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
             s,
             Surface::Plane { .. }
                 | Surface::Sphere { .. }
+                | Surface::Spheroid { .. }
                 | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::EllipticCylinder { .. }
+                | Surface::Cone(_)
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }
         )
@@ -4490,10 +4547,10 @@ mod tests {
     }
 
     fn cone<T: Decide>(apex: [f64; 3], half: f64) -> Surface<T> {
-        Surface::Cone {
-            frame: frame(apex, [0.0, 0.0, 1.0]),
-            slope: geom::ConeSlope::fixture_half_angle(c(half)),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            frame(apex, [0.0, 0.0, 1.0]),
+            geom::ConeSlope::fixture_half_angle(c(half)),
+        ))
     }
 
     fn torus<T: Decide>(o: [f64; 3], major: f64, minor: f64) -> Surface<T> {
@@ -4504,7 +4561,7 @@ mod tests {
     }
 
     fn line<T: Decide>(o: [f64; 3], dir: [f64; 3]) -> Curve3<T> {
-        Curve3::line(p(o), geom_core::UnitVec3::squared(v(dir)))
+        Curve3::line(p(o), geom_core::UnitVec3::along(v(dir)))
     }
 
     /// The circle of radius `r` about the z axis at height `z`.
@@ -4634,6 +4691,51 @@ mod tests {
                 let got = read([a, b], carrier, *span);
                 assert!(touching(&got), "{what}: {got:?}");
             }
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
+    /// **An elliptic wall's class along a ruling and round its section**: it
+    /// touches itself (its own seam) and its tangent plane along a ruling
+    /// at any place round it, crosses a plane leaned off that one, and
+    /// crosses a plane square to it round the whole section, at both
+    /// scalars.
+    ///
+    /// Mutant: the radial part taken for the normal, a circular cylinder's,
+    /// which leans off the tangent plane away from the vertices.
+    #[test]
+    fn an_elliptic_wall_reads_its_class_by_its_own_normal() {
+        fn cases<T: Decide + Debug>() {
+            let (a, b) = (2.0, 0.75);
+            let f = frame::<f64>([0.0; 3], [0.0, 0.0, 1.0]);
+            let wall = Surface::<T>::EllipticCylinder {
+                frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+                section: geom::SectionAxes::fixture_at(a, b, Tol::witness()),
+            };
+            for u in [0.0, 0.7, 1.4, 2.9, 5.0] {
+                let (s, k) = f64::sin_cos(u);
+                let at = (f.u_ref() * (a * k) + f.v_ref() * (b * s)).to_array();
+                let n = (f.u_ref() * (b * k) + f.v_ref() * (a * s)).normalize();
+                let ruling = line::<T>(at, [0.0, 0.0, 1.0]);
+                let tangent = plane::<T>(at, n.to_array());
+                let leaned = (n + f.axis().cross(n) * 0.2).normalize();
+                let leaned = plane::<T>(at, leaned.to_array());
+                let class = |other: &Surface<T>| read([&wall, other], &ruling, (-1.0, 1.0));
+                assert!(touching(&class(&wall)), "its own seam at {u}");
+                assert!(touching(&class(&tangent)), "its tangent plane at {u}");
+                assert!(crossing(&class(&leaned)), "a leaned plane at {u}");
+            }
+            let section = Curve3::Ellipse(geom::Ellipse::new(
+                frame([0.0; 3], [0.0, 0.0, 1.0]),
+                geom_core::Size::fixture(c(a)),
+                geom_core::Size::fixture(c(b)),
+            ));
+            let cap = plane([0.0; 3], [0.0, 0.0, 1.0]);
+            assert!(
+                crossing(&read([&wall, &cap], &section, (0.1, 6.1))),
+                "a cap"
+            );
         }
         cases::<f64>();
         cases::<Interval>();
@@ -4941,7 +5043,23 @@ mod tests {
     #[test]
     fn the_polynomial_gradient_is_the_implicit_normal_on_every_kind() {
         let (h, s) = (0.5_f64, 0.75_f64.sqrt());
-        let cases: [KindCase; 7] = [
+        let spheroid = |a: f64, c: f64| Surface::Spheroid {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
+            radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        let cases: [KindCase; 9] = [
+            (
+                "a long spheroid's parallel",
+                spheroid(1.0, 1.5),
+                circle(1.5 * h, s),
+                (0.2, 2.0),
+            ),
+            (
+                "a flat spheroid's parallel",
+                spheroid(2.0, 0.5),
+                circle(0.5 * h, 2.0 * s),
+                (0.2, 2.0),
+            ),
             (
                 "plane",
                 plane([0.0, 0.0, 0.3], [0.0, 0.6, 0.8]),
@@ -5884,13 +6002,15 @@ mod tests {
         }
     }
 
-    /// **A box and its member that both cross record alike, and close at the
-    /// same ends**, over drawn covers of one or two pieces whose norms vary,
-    /// a lone piece over a cone's ruling or over none. Each sine is of one
-    /// sign but for a rare coefficient, an end of the edge zero or about the
-    /// band, and the member lies anywhere in the box. Two fixed covers go
-    /// first, one closing at an end and one along a ruling. Red where a
-    /// crossing is recorded beside a closing end.
+    /// **A box and its member that both cross, or both touch, record alike,
+    /// and close at the same ends**, over drawn covers of one or two pieces
+    /// whose norms vary, a lone piece over a cone's ruling or over none. Each
+    /// sine is of one sign but for a rare coefficient, an end of the edge
+    /// zero or about the band, and the member lies anywhere in the box; one
+    /// in three is about the band throughout, and mostly touches. Four fixed
+    /// covers go first, two that cross and two that touch, one of each over a
+    /// ruling. Red where a crossing is recorded beside a closing end, and where
+    /// a touch's record says which factor decided it.
     #[test]
     fn a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms() {
         struct Drawn {
@@ -5906,9 +6026,9 @@ mod tests {
                 Some(self.0)
             }
         }
-        // The crossing and what was recorded of it; `None` where the cover
-        // reads no one crossing or leaves a decision open.
-        type Said = (Crossed, Vec<(geom_core::Predicate, Sign)>);
+        // The crossing, or none for a touch, and what was recorded of it;
+        // `None` where the cover reads neither or leaves a decision open.
+        type Said = (Option<Crossed>, Vec<(geom_core::Predicate, Sign)>);
         fn read<T: Decide>(d: &Drawn, mut at: impl FnMut((f64, f64)) -> T) -> Option<Said> {
             let lever = |x: f64| geom_core::test_support::fixture_lever(c::<T>(x));
             let above = Reach(lever(d.reach));
@@ -5951,13 +6071,15 @@ mod tests {
             let bracket = geom_core::k_stats::Bracket::open();
             let got = decide_cover(cover, arms, Some(faces), band());
             let log = bracket.finish();
-            match got {
-                Ok(Contact::Crossing(crossed)) if log.escalations.is_empty() => Some((
-                    crossed,
-                    log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
-                )),
-                _ => None,
-            }
+            let crossed = match got {
+                Ok(Contact::Crossing(crossed)) => Some(crossed),
+                Ok(Contact::Touching) => None,
+                _ => return None,
+            };
+            log.escalations.is_empty().then(|| {
+                let said = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+                (crossed, said.collect())
+            })
         }
         // One that closes at its start, and one along a cone's ruling, which
         // closes at its apex: the box and its member both cross.
@@ -5979,9 +6101,26 @@ mod tests {
             assert!(whole.is_some(), "apex {apex:?}: the box does not cross");
             assert_eq!(whole, member, "apex {apex:?}");
         }
+        // One that touches along no ruling, and one along a cone's.
+        for apex in [None, Some(End::Start)] {
+            let small = |k: f64| (0.0, k * band().zero());
+            let d = Drawn {
+                pieces: vec![vec![small(0.1), small(0.2), small(0.1)]],
+                apex,
+                norm: [1.0, 0.7],
+                arm: 0.8,
+                reach: 1.0,
+            };
+            let whole = read(&d, |(lo, hi)| Interval::from_bounds(lo, hi));
+            let member = read(&d, |(lo, hi)| 0.5 * (lo + hi));
+            let touches = whole.as_ref().is_some_and(|read| read.0.is_none());
+            assert!(touches, "apex {apex:?}: the box does not touch: {whole:?}");
+            assert_eq!(whole, member, "apex {apex:?}");
+        }
         let mut rng = test_utils::fuzz::start("contact-box-and-member");
         let (zero, escalate) = (band().zero(), band().escalate());
-        for _ in 0..test_utils::fuzz::scaled(500) {
+        for _ in 0..test_utils::fuzz::scaled(750) {
+            let about_the_band = (rng.below(3) == 0).then_some(2.0 * zero);
             let apex = [None, Some(End::Start), Some(End::Finish)][rng.below(3)];
             let count = if apex.is_some() { 1 } else { 1 + rng.below(2) };
             let near = [rng.below(3) > 0, rng.below(3) == 0];
@@ -5997,7 +6136,7 @@ mod tests {
                         } else {
                             1.0
                         };
-                        lean * size * rng.range(0.2, 1.2)
+                        about_the_band.unwrap_or(lean * size) * rng.range(0.2, 1.2)
                     })
                     .collect();
                 let ends = [near[0] && k == 0, near[1] && k + 1 == count];
@@ -6343,7 +6482,7 @@ mod tests {
                 let tangent = Surface::Plane {
                     frame: geom::Frame::new(at, v([0.6, 0.8, 0.0]), v([0.0, 0.0, 1.0])),
                 };
-                let ruling = Curve3::line(at, geom_core::UnitVec3::squared(v([0.0, 0.0, 1.0])));
+                let ruling = Curve3::line(at, geom_core::UnitVec3::along(v([0.0, 0.0, 1.0])));
                 let (got, decisions) = geom_core::sym::revalue::record(|| {
                     read([&tangent, &cylinder], &ruling, (0.0, 1.0))
                 });
@@ -6378,10 +6517,7 @@ mod tests {
             frame: up(z + r * sin),
             ring: geom::RingTorus::fixture(x - r * cos, r, Tol::witness()),
         };
-        let cone = Surface::Cone {
-            frame: up(c(0.0)),
-            slope,
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(up(c(0.0)), slope));
         let rim = Curve3::circle(
             Point3::new(c(0.0), c(0.0), z),
             v([0.0, 0.0, 1.0]),
@@ -6443,6 +6579,187 @@ mod tests {
                 assert!(touch(k.abs(), None, reach, band()).is_err(), "the control");
             }
         });
+    }
+
+    /// **A touch records its answer and not how it was reached**, over drawn
+    /// boxes and members of each. A sine that is zero as a form is wider over
+    /// the box than any bound reads from some width on, and is then proved
+    /// where the member's own is read; one about the band's edges has no
+    /// proof. The reach has a cover or none, and an arm folded in or none,
+    /// shorter than the points, longer, or about as long; the lengths move
+    /// with the parameter, so whether the arm binds can be open over the box.
+    /// Where a box and its member both decide, they answer and record alike;
+    /// where one does not, it leaves one escalation, whose margin and finality
+    /// are those it hands back. One fixed pose goes first for each way: a zero
+    /// by its form, one whose arm's weighing is open over the box, and a reach
+    /// whose bounds disagree. Red where the bound or the identity is recorded
+    /// as itself, where what bounds the reach is, and where the weighing's
+    /// escalation stays.
+    #[test]
+    fn a_touch_records_its_answer_alone_over_a_box_as_at_its_member() {
+        /// Each length at the parameter's 1, and how fast it moves with it.
+        #[derive(Clone, Copy, Debug)]
+        struct Drawn {
+            size: f64,
+            points: (f64, f64),
+            arm: Option<(f64, f64)>,
+            cover: Option<(f64, f64)>,
+        }
+        struct Reach<T: geom_core::Real>(Option<Lever<T>>);
+        impl<T: geom_core::Real> crate::ReadAbove<T> for Reach<T> {
+            fn above(&self) -> Option<Lever<T>> {
+                self.0
+            }
+        }
+        fn read<T: Decide + Debug>(d: &Drawn, r: T) -> Result<Magnitude, Indeterminate> {
+            let lever = |(at, moves): (f64, f64)| {
+                geom_core::test_support::fixture_lever(c::<T>(at) + c::<T>(moves) * (r - T::one()))
+            };
+            let cover = Reach(d.cover.map(lever));
+            let mut reach = crate::ReachBounds::lazy(lever(d.points), &cover);
+            if let Some(arm) = d.arm {
+                reach = reach.folded(lever(arm));
+            }
+            let form = || r * c(0.1) + r * c(0.2) - r * c(0.3);
+            let zero = |free: &dyn Fn(T) -> T| free(c(0.5)) * form();
+            let sine = (form() + r * c(d.size)).abs();
+            let identity = (d.size == 0.0).then_some(&zero as Identity<'_, T>);
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = touch(sine, identity, reach, band());
+            let log = bracket.finish();
+            let said: Vec<_> = (log.verdicts.iter().map(|v| (v.predicate, v.sign))).collect();
+            let left: Vec<_> = (log.escalations.iter())
+                .map(|e| (e.predicate(), e.source.margin, e.source.terminal_sliver))
+                .collect();
+            let touch = ContactRead::Touch.erased();
+            let at = format!("{} {d:?}", T::NAME);
+            match got {
+                Ok(read) => {
+                    assert_eq!(said, [(touch, said_of(read))], "{at}");
+                    assert!(left.is_empty(), "{at}: {left:?}");
+                }
+                Err(cause) => {
+                    assert!(said.is_empty(), "{at}: {said:?}");
+                    let one = [(touch, cause.margin, cause.terminal_sliver)];
+                    assert_eq!(left, one, "{at}");
+                }
+            }
+            got
+        }
+        let proved = Drawn {
+            size: 0.0,
+            points: (1.0, 0.0),
+            arm: None,
+            cover: Some((2.0, 0.0)),
+        };
+        // Within a box's width of the points, and at the member an arm past them.
+        let weighed = Drawn {
+            arm: Some((1.0, 1.0)),
+            ..proved
+        };
+        for d in [proved, weighed] {
+            assert_eq!(read(&d, 1.0003), Ok(Magnitude::Zero), "{d:?}");
+            let boxed = over_one(1e-2, |r| read(&d, r));
+            assert_eq!(boxed, Ok(Magnitude::Zero), "{d:?}");
+        }
+        let straddles = Drawn {
+            size: 0.5 * band().zero(),
+            cover: Some((1e3, 0.0)),
+            ..proved
+        };
+        for got in [
+            read(&straddles, 1.0),
+            over_one(1e-2, |r| read(&straddles, r)),
+        ] {
+            let name = got.expect_err("the two bounds disagree").predicate;
+            assert_eq!(name, ContactRead::TouchStraddle.erased());
+        }
+        let mut rng = test_utils::fuzz::start("touch-box-and-member");
+        for _ in 0..test_utils::fuzz::scaled(500) {
+            let width = [0.0, 10.0_f64.powf(rng.range(-12.0, -1.0))][rng.below(2)];
+            let points = rng.range(0.3, 3.0);
+            let mut moves = || [0.0, 0.2, 1.0][rng.below(3)] * rng.range(-1.0, 1.0);
+            let (fast, arms) = (moves(), moves());
+            let arm = match rng.below(4) {
+                0 | 1 => None,
+                2 => Some(points + width * rng.range(-1.0, 1.0)),
+                _ => Some(points * rng.range(0.2, 5.0)),
+            };
+            let far = points * rng.range(1.0, 6.0) + width;
+            let size = [0.0, 0.0, band().zero(), band().escalate()][rng.below(4)];
+            let d = Drawn {
+                size: size * rng.range(0.1, 4.0),
+                points: (points, fast),
+                arm: arm.map(|arm| (arm, arms)),
+                cover: [None, Some((far, 0.0))][rng.below(2)],
+            };
+            let boxed = over_one(width, |r| read(&d, r));
+            for at in [-1.0, 1.0, rng.range(-1.0, 1.0)] {
+                let member = read(&d, 1.0 + width * at);
+                if let (Ok(member), Ok(boxed)) = (member, boxed) {
+                    let replay = test_utils::fuzz::replay();
+                    assert_eq!(member, boxed, "{d:?}, width {width}, at {at}; {replay}");
+                }
+            }
+        }
+    }
+
+    /// **Only a bound left open asks its identity**, which is a walk of the
+    /// form: one past the band, near it or far, asks none, nor does one
+    /// within it. Red where a pair that misses asks one.
+    #[test]
+    fn only_a_bound_left_open_asks_its_identity() {
+        for (size, asked) in [
+            (1.5 * band().escalate(), 0),
+            (1e-3, 0),
+            (1.0, 0),
+            (0.1 * band().zero(), 0),
+            (0.5 * (band().zero() + band().escalate()), 1),
+        ] {
+            let walks = core::cell::Cell::new(0);
+            over_one(0.0, |r| {
+                let identity = |_: &dyn Fn(Boxed) -> Boxed| {
+                    walks.set(walks.get() + 1);
+                    r
+                };
+                let arm = |x: f64| geom_core::test_support::fixture_lever(c::<Boxed>(x));
+                let reach = crate::ReachBounds::exact(arm(1.0));
+                let _read = touch((r * c(size)).abs(), Some(&identity), reach, band());
+            });
+            assert_eq!(walks.get(), asked, "{size}");
+        }
+    }
+
+    /// **An identity that proves nothing leaves the bound's own refusal**: the
+    /// one that the touch leaves with no identity to ask, on the margin at
+    /// the reach's bound from below. Red where the identity's is handed back,
+    /// whose margin is at the bound from above.
+    #[test]
+    fn an_identity_that_proves_nothing_leaves_the_bounds_refusal() {
+        struct Twice;
+        impl crate::ReadAbove<Boxed> for Twice {
+            fn above(&self) -> Option<Lever<Boxed>> {
+                Some(geom_core::test_support::fixture_lever(c(2.0)))
+            }
+        }
+        for width in [0.0, 1e-3] {
+            let refusal = |asks: bool| {
+                over_one(width, |r| {
+                    let off = |_: &dyn Fn(Boxed) -> Boxed| r;
+                    let one = geom_core::test_support::fixture_lever(c::<Boxed>(1.0));
+                    let reach = crate::ReachBounds::lazy(one, &Twice);
+                    let sine = (r * c(3.0 * band().zero())).abs();
+                    touch(
+                        sine,
+                        asks.then_some(&off as Identity<'_, Boxed>),
+                        reach,
+                        band(),
+                    )
+                    .expect_err("a bound in the band")
+                })
+            };
+            assert_eq!(refusal(true), refusal(false), "width {width}");
+        }
     }
 
     /// **A pair tangent only to within rounding is no identity**: the torus
@@ -6678,10 +6995,10 @@ mod tests {
                     plane::<f64>(o, u),
                     sphere(o, 0.7),
                     cylinder(o, u, 0.4),
-                    Surface::Cone {
-                        frame: frame(o, u),
-                        slope: geom::ConeSlope::fixture_half_angle(0.6),
-                    },
+                    Surface::Cone(geom::Cone::at_apex(
+                        frame(o, u),
+                        geom::ConeSlope::fixture_half_angle(0.6),
+                    )),
                     Surface::Torus {
                         frame: frame(o, u),
                         ring: geom::RingTorus::fixture(1.1, 0.3, Tol::witness()),
@@ -6701,9 +7018,7 @@ mod tests {
                         let conic = carrier.conic();
                         // A line is read against a cone as its ruling, which
                         // a drawn one is not.
-                        if conic.is_none()
-                            && [a, b].iter().any(|f| matches!(f, Surface::Cone { .. }))
-                        {
+                        if conic.is_none() && [a, b].iter().any(|f| matches!(f, Surface::Cone(_))) {
                             continue;
                         }
                         let span = if conic.is_some() {
@@ -6847,7 +7162,7 @@ mod tests {
                 touching: crate::ReachBounds::lazy(arm, &Twice),
             };
             let row = crate::Pcurve::iso_row(c(0.0), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
-            let x_axis = geom_core::UnitVec3::squared(v([1.0, 0.0, 0.0]));
+            let x_axis = geom_core::UnitVec3::along(v([1.0, 0.0, 0.0]));
             let edge = Curve3::line(p([0.0; 3]), x_axis);
             let walls = [[0.0, 0.0], [0.5, 0.5], [0.0, 1.0]].map(|[from, to]| {
                 let wall = wall_of::<S>(&[&AXIS, &[[0.0, 1.0, from], [1.0, 1.0, to]]]);
@@ -7006,7 +7321,7 @@ mod tests {
                 let tangent = Surface::Plane {
                     frame: geom::Frame::new(at, normal, v([0.0, 0.0, 1.0])),
                 };
-                let ruling = Curve3::line(at, geom_core::UnitVec3::squared(v([0.0, 0.0, 1.0])));
+                let ruling = Curve3::line(at, geom_core::UnitVec3::along(v([0.0, 0.0, 1.0])));
                 let cylinder = cylinder([0.0; 3], [0.0, 0.0, 1.0], 3.0);
                 touching(&read([&tangent, &cylinder], &ruling, (0.0, 1.0)))
             }),

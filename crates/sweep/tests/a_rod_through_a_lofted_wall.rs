@@ -370,19 +370,24 @@ fn ball(c: P3, r: f64, pole: P3, t: Tol) -> Partner {
     }
 }
 
-/// An upright rod of radius 0.2 outside the barrel's wall but for `depth`
+/// An upright rod of radius `r` outside the barrel's wall but for `depth`
 /// at the wall's bulge, which it meets in a thin loop; its seam faces the
 /// wall. What it shares: over `x` from its near side, a slot of the rod's
 /// chord by the bulge's height there.
-fn grazing(depth: f64, t: Tol) -> Partner {
-    let r = 0.2;
+fn grazing(r: f64, depth: f64, t: Tol) -> Partner {
+    grazing_from(-1.0, r, depth, t)
+}
+
+/// [`grazing`], the rod's foot at the height `foot`, where its cylinder's
+/// origin is stored.
+fn grazing_from(foot: f64, r: f64, depth: f64, t: Tol) -> Partner {
     let axis = 1.3 + r - depth;
     let rod = Rod {
-        from: [axis, 0.03, -1.0],
+        from: [axis, 0.03, foot],
         along: [0.0, 0.0, 1.0],
         across: [1.0, 0.0, 0.0],
         r,
-        length: 3.0,
+        length: 2.0 - foot,
     };
     // `x = axis − r + depth·sin²θ`: both roots are smooth in `θ`.
     let n = 20_000;
@@ -772,7 +777,7 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
     );
 }
 
-/// What an operation answers on a rod 30 ε into the barrel's bulge.
+/// What an operation answers on a rod a few ε into the barrel's bulge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ThinGraze {
     /// It builds, at its volume.
@@ -782,6 +787,8 @@ enum ThinGraze {
     SignUnresolved,
     /// The rod's seam crosses the wall under the crossing search's floor.
     CrossingUnsettled,
+    /// Where the rod's seam crosses the wall is read in band.
+    Escalated,
 }
 
 impl ThinGraze {
@@ -790,7 +797,8 @@ impl ThinGraze {
     fn is<B>(self, got: &Result<B, BooleanError>) -> bool {
         match (self, got) {
             (Self::Builds, Ok(_))
-            | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. })) => true,
+            | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. }))
+            | (Self::Escalated, Err(BooleanError::Escalated(_))) => true,
             (Self::SignUnresolved, Err(BooleanError::ResultInvalid { findings })) => matches!(
                 findings.as_slice(),
                 [topo::ValidationError::VolumeSignUnresolved { .. }]
@@ -821,7 +829,7 @@ fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
     for (depth, thin) in [(1e-2, (1e-6, 4e-4)), (30.0 * t.eps(), (t.eps(), 1.0))] {
-        let rod = grazing(depth, t);
+        let rod = grazing(0.2, depth, t);
         let thick = (VOLUME_WIDTH, 2e-3);
         let operands = (&host.body, &rod.body);
         for (op, want, asked) in [
@@ -861,4 +869,89 @@ fn a_rod_grazing_the_bulge_builds() {
             builds_at(asked, &what, op, operands, want, t);
         }
     }
+}
+
+/// **A rod far thinner than the wall it grazes**: 1000 ε into the bulge, of a
+/// radius of 0.01 and 0.02, where the bulge bends to a radius of 0.42. The
+/// march's settles start beside a touch of unlike curvatures and zigzag across
+/// the flatter direction for many corrections before they land. Red with the
+/// settle ended at a correction that finds no new lowest
+/// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
+///
+/// The row states what each operation answers at each ε ([`ThinGraze`]). All
+/// build at 1e-6 and 1e-9. What the two share is asked at 1e-9 only that its
+/// bracket excludes an empty body: the bracket is over half the volume wide,
+/// though its middle is the lens's own
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`).
+/// At the least ε each refuses in band, by where the rod's seam crosses the
+/// wall.
+#[test]
+fn a_thin_rod_grazing_the_bulge_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let row = test_utils::eps_row(t.eps());
+    let share = if row == "1e-9" { 1.0 } else { 1e-2 };
+    for r in [0.01, 0.02] {
+        let rod = grazing(r, 1e3 * t.eps(), t);
+        let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
+        let operands = (&host.body, &rod.body);
+        let thick = (VOLUME_WIDTH, 2e-3);
+        for (op, want, asked) in [
+            (
+                BooleanOp::Union,
+                host.volume + rod.volume - rod.shared,
+                thick,
+            ),
+            (BooleanOp::Intersect, rod.shared, (1e-6, share)),
+            (BooleanOp::Subtract, host.volume - rod.shared, thick),
+        ] {
+            if row != "least" {
+                builds_at(asked, &what, op, operands, want, t);
+                continue;
+            }
+            let got = run(op, operands, t).map(|_| "it builds");
+            assert!(
+                ThinGraze::Escalated.is(&got),
+                "{what}, {op:?}: it escalates at the least ε, got {got:?}"
+            );
+        }
+    }
+}
+
+/// **Where a rod's record is anchored on its axis is no width of its lens**
+/// (`[geom-brep.face-anchored]`): of a rod whose foot, its cylinder's origin,
+/// is a kilometre below the wall it grazes, the lens's cap reads a flux no
+/// wider than its area's own width at the rod's size. Red with the origin's
+/// distance along the axis kept in the lever of the cap's chart term
+/// (`topo::props`' `ChartArea`).
+#[test]
+fn a_rod_rooted_a_kilometre_down_reads_its_cap_at_the_cap() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let r = 0.2;
+    let rod = grazing_from(-1e3, r, 1e-2, t);
+    let built = run(BooleanOp::Intersect, (&host.body, &rod.body), t)
+        .unwrap_or_else(|e| panic!("the lens builds: {e:?}"));
+    let body = &built.body().expect("never empty here").body;
+    let caps: Vec<_> = body
+        .faces()
+        .filter(|&(_, face)| {
+            matches!(
+                body.get_surface(face.surface),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
+        .map(|(key, _)| topo::test_support::face_reading(body, key, t, 1e-3).expect("it reads"))
+        .collect();
+    let [cap] = caps.as_slice() else {
+        panic!("one cap of the rod: {caps:?}");
+    };
+    assert!(
+        cap.flux_pad <= 10.0 * r * cap.area_pad,
+        "a flux of {} ± {} beside an area of {} ± {}",
+        cap.flux,
+        cap.flux_pad,
+        cap.area,
+        cap.area_pad
+    );
 }
