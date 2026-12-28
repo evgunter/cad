@@ -47,6 +47,11 @@ margin. Only the fits' counts below 1e-9 leave the margins out.
 | 10.2% | the ladder of tube radii (`climb_tube`, `ssi/certify.rs`): 3.4% attaching, 3.4% at rest, 3.4% in sections | **a search that nothing holds** |
 | 0.1% | everything else | |
 
+**Where the ladder belongs.** Attaching a surface and at rest, it runs in the certificate of an edge on its walls
+(`LocusCertificate::of_spline_edge`), and the question is that one: does this curve lie on both walls as their one arc. It is
+outermost there, one for each edge. In a section, `refine_by_certificate` asks for the same certificate, and it is part
+of the section. It is not a question of its own: a ladder that fails sends its asker on another way.
+
 So three quarters is fixed, a quarter is the one search. A fitted net is itself the answer of a
 search (the fit), and by then it is an input: nothing goes on trying.
 
@@ -123,7 +128,7 @@ back to 1e-9 in silence. All below is at 1.37e-12, in billions. **Two of the ker
 
 | question | 1e-9 | 1.37e-12 |
 |---|---|---|
-| one wall's offset fit, the loft turned 0.6, its own caps lifted | 0.19 | **4.71**, and it succeeds (1.90 at 1e-11) |
+| one wall's offset fit, the loft turned 0.6, its own caps lifted | 0.19 | **4.71**, and it certifies |
 | whether the kiss body passes through itself (`a_lofted_kiss_cut_across_…`) | 1.06 | **7.07**, and it answers yes (17,081 pairs, from 4,169) |
 | the same, a narrow sector of a thin rod, in two poses | 0.002 | 0.90 (54,003 pairs); refused at 0.73 by today's cap of 65,536 pairs |
 | the same, a thin tube turned | 0.001 | refused at 0.66 by the same cap |
@@ -131,12 +136,14 @@ back to 1e-9 in silence. All below is at 1.37e-12, in billions. **Two of the ker
 | the same, the bracket a hair short; the rounded octagon | 0.32; 0.26 | 0.44; 0.34 |
 | a section: a moved cone pair; moved grazes and lobes; two donuts | 0.18; 0.16; 0.29 | 1.12; 0.93; 0.89 |
 
-- **The fit grows with a power of 1/ε**: 25 times for 730 times finer. So a cap of one size
-  allows less at a fine ε, where these same bodies would be refused.
+- **The fit alone, finished and certified at each ε**: 0.192 at 1e-9, 0.780 at 1e-10, 1.90 at 1e-11 (40 s, in a counting
+  build on a busy machine), 4.71 at 1.37e-12. That is 4.1 times and then 2.4 times a decade, and 3.1 on the average. It
+  is about √10, as a bicubic fit would have it: its error falls as the fourth power of the spacing, so the samples of a
+  surface go as 1/√ε. So at 1.37e-12 a cap of 4 refuses a fit that would answer.
 - **Not charged**, so not in the table: first readings of volumes, the fit's certificate read once (1.56 billion a wall),
   and volumes that a test asked for (1.05).
 - **Not finished**: the loft's whole shell at 1.37e-12. Its four fits took 28 billion with their certificates, and it was
   killed for memory at 6.4 GB in the sections of the fitted walls, other jobs beside it. So **the sections of finely fitted walls are not
   measured**. At 1e-9 the dearest is 0.22, and their nets have about 21 times the work in them at 1.37e-12.
-- Ran at 1.37e-12: `sweep`'s 385 rows, and about 60 of `geom-brep`'s `tests/all`, its dearest sections among them. Fifteen of `sweep`'s
+- Ran at 1.37e-12: `sweep`'s 385 rows, and some 30 of `geom-brep`'s `tests/all`, the dearest sections at 1e-9 among them, one of them stopped at 240 s. Fifteen of `sweep`'s
   failed there, some at today's caps; I compared none with main. Not run: `topo`'s rows, `geom-brep`'s own, the corpus and the tour.
