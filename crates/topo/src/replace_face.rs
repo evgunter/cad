@@ -5823,6 +5823,15 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
             }
             points
         };
+        if T::WITNESS != geom_core::Witness::Inexact {
+            for (i, a) in points.iter().enumerate() {
+                for (j, b) in points.iter().enumerate().skip(i + 1) {
+                    let one = corner_apart(&[*a, *b], tol, band);
+                    let short = format!("{one:?}").chars().take(160).collect::<String>();
+                    eprintln!("  GAP {vertex:?} {i}-{j}: {:?} -> {short}", a.0.distance(b.0));
+                }
+            }
+        }
         corner_beyond_range(
             vertex,
             points

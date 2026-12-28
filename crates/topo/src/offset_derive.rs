@@ -2148,6 +2148,9 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     span: (T, T),
     band: Band,
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
+    if T::WITNESS != geom_core::Witness::Inexact {
+        return probe_table_root(surface, carrier, (seed, was), span, band);
+    }
     let from = |at| analytic_root(surface, carrier, at, (carrier, span), band);
     let found = match from(seed)? {
         Ok(found) => found,
@@ -2175,6 +2178,45 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     match own_crossing(surface, carrier, (seed, far), (was, &sense), band)? {
         Ok(t) => from(t),
         refused => Ok(refused),
+    }
+}
+
+/// PROBE: the table's crossings of the old sense, over a box.
+fn probe_table_root<T: geom_brep::ScalarLanes>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (seed, was): (T, T),
+    span: (T, T),
+    band: Band,
+) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
+    use geom_brep::curve_face::MeetingKind;
+    let kind = |c: String| c.chars().take_while(|c| c.is_alphanumeric()).collect::<String>();
+    let what = format!("{} x {}", kind(format!("{carrier:?}")), kind(format!("{surface:?}")));
+    let ends = (carrier.eval(span.0), carrier.eval(span.1));
+    let start = carrier.eval(seed);
+    let far = crate::cover::piece_reach_bounds(carrier, span, ends, start).below();
+    let was = decide(OffsetDeriveRead::CornerSense, Margin::levered(was, far), band);
+    let far = far.length();
+    let far = carrier.period().map_or(far + far, |turn| turn.half());
+    let stretch = geom_brep::curve_pair::Span::new(carrier, (seed - far, seed + far));
+    let read = match geom_brep::curve_face::cross(&stretch, surface, band) {
+        Ok(read) => read,
+        Err(refusal) => {
+            eprintln!("  ROOT {what}: table refuses {:?}", refusal.windows.first().map(|w| format!("{:?}", w.why).chars().take(300).collect::<String>()));
+            return Ok(Err(CornerVerdict::NoRoot));
+        }
+    };
+    let mut kept = Vec::new();
+    for m in read.meetings.iter() {
+        let Some((t, _)) = m.place.solved() else { eprintln!("  ROOT {what}: searched"); continue };
+        let (p, d) = carrier.ders1(t);
+        let sense = decide(OffsetDeriveRead::CornerSense, Margin::levered(sine_between(surface, p, d), crate::cover::piece_reach_bounds(carrier, span, ends, p).below()), band);
+        eprintln!("  ROOT {what}: {:?} t {:?} sense {:?} was {:?}", matches!(m.kind, MeetingKind::Cross), t, sense.as_ref().ok(), was.as_ref().ok());
+        if let (Ok(a), Ok(b)) = (&sense, &was) { if a == b { kept.push(t); } }
+    }
+    match kept[..] {
+        [t] => Ok(Ok(t)),
+        _ => { eprintln!("  ROOT {what}: {} of the sense, of {}", kept.len(), read.meetings.len()); Ok(Err(CornerVerdict::NoRoot)) }
     }
 }
 
