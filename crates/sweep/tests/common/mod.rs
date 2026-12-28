@@ -967,15 +967,26 @@ pub const PATH: [f64; 6] = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
 /// The degree of a loft over [`PATH`].
 pub const PATH_DEGREE: usize = 5;
 
-/// The sections over [`PATH`] of a [`strip_section`]'s loft whose walls take
-/// rounds, its bows flatter with the height: its volume is `2·s·delta` by its
-/// height ([`bowed_strip_section`]).
-pub fn moving_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 6] {
+/// The sections over [`PATH`] of a [`strip_section`]'s loft whose walls the
+/// grid reads, its bows flatter with the height: its volume is `2·s·delta` by
+/// its height ([`bowed_strip_section`]).
+pub fn grid_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 6] {
     let quarter = 0.414_213_562_373_095_1;
     PATH.map(|h| {
         let bulge = quarter + h * (OTHER_BULGE - quarter);
         bowed_strip_section(s, delta, reversed, bulge)
     })
+}
+
+/// The two ends of a [`strip_section`]'s loft whose walls' weights move both
+/// ways, the far end's bows flatter: its volume is `2·s·delta` by its height
+/// ([`bowed_strip_section`]). Its walls are read by the high-order rule, to
+/// about a millionth of their flux at round 0 and by later rounds past that.
+pub fn moving_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 2] {
+    [
+        strip_section(s, delta, reversed),
+        bowed_strip_section(s, delta, reversed, OTHER_BULGE),
+    ]
 }
 
 /// Loft placements: the given heights, each scaled by `s`, as pure

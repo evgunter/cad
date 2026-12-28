@@ -89,11 +89,11 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 /// [`PATH`]. The arcs' bulges differ, so the walls' weights move along
 /// `v` and the walls take rounds: between two circles each is read once.
 /// Here `s = 4.096e12` units (`common::box_unit`) measured at
-/// `1024` units, so the tube stands `4e9` resolutions across. The width a wall reaches at
-/// the budget is a length that grows with the part, so that ratio
-/// puts the same crossing at every ε row. Measured at ε = 1e-9 and the
-/// pinned `1024·ε`: the tube certifies its number at `s = 512` and stops
-/// each wall at the budget at 4096.
+/// `1024` units, so the tube stands `4e9` resolutions across. The width a wall
+/// reaches in a round is a length that grows with the part, so that ratio
+/// leaves the number open alike at every ε row. The question's budget is 4.5
+/// readings, and round 1 costs four: so the door stops at its reading, and
+/// the continuation runs round 1 and stops there.
 ///
 /// The unit is ε where the tube, `125·s` high, fits the far end of the
 /// session box (ε = 1e-12: 64 m), and less where it does not (1e-9: 900
@@ -128,7 +128,9 @@ fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
         return None;
     }
     let body = tube.expect("the tube lofts").body.into_body();
-    Some((body, crate::common::unit_resolution(unit)))
+    let mut resolution = crate::common::unit_resolution(unit);
+    resolution.budget = topo::Budget::readings(4.5);
+    Some((body, resolution))
 }
 
 /// The tube's scale, in [`crate::common::box_unit`]s: `4096` at ε = 1e-9.

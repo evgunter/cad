@@ -87,19 +87,23 @@ const W_READING: usize = 215;
 
 /// **The readings of a cell of degrees `p × q` that cost what the grid rules
 /// do**, for its flux at round 0 and for its area: past them the rule
-/// declines it. So a cell that the rule serves costs no more than the grid's,
-/// and one that it declines at most about twice that, and mostly half as
+/// declines it. So a cell that the rule serves costs little more than the
+/// grid's at most, and one that it declines at most about twice that, and mostly half as
 /// much again ([`Pieces::tile`]).
 ///
 /// Fitted to both rules' times in a release build, at every degree from 1
 /// to 4. The grid's flux is mostly its sixteen hull blocks, whose statements
-/// grow as `p·q`: 9 readings' time at 1 × 1, 34 at 2 × 2 and 75 at 3 × 3,
+/// grow as `p·q`: 7 readings' time at 1 × 1, 26 at 2 × 2 and 58 at 3 × 3,
 /// and fewer where a reading has more nodes. Its area is mostly 1,024
-/// midpoints: 32 readings' time at 1 × 1, 65 at 2 × 2, 105 at 3 × 3 and 92
-/// at 4 × 4. (The walk's work prices the grid's cells and not its hulls, so
-/// it is no measure of this.)
+/// midpoints, each read along `v`: about 32 readings' time at `q = 1`, 52 at
+/// `q = 2`, and 60 to 80 past that. (The walk's work prices the grid's cells
+/// and not its hulls, so it is no measure of this.)
+///
+/// The flux's stands a fifth over that price: a quarter turn of a quarter
+/// turn, which a torus and a sphere are made of, takes 31 readings at 2 × 2,
+/// and no round of the grid that comes near them costs as little as round 0.
 fn budget((p, q): (usize, usize), nodes: usize) -> (usize, usize) {
-    (690 * p * q / nodes, (24 + 9 * p * q).min(96))
+    (630 * p * q / nodes, (15 + 18 * q).min(68))
 }
 
 /// One axis of the rule for a patch of one degree.

@@ -46,8 +46,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{
-    PATH, PATH_DEGREE, bulged_extrusion, channels, moving_arc_sections, moving_strip_sections,
-    on_pool, quintic_prism, stacked, tilted_cut_upper,
+    bulged_extrusion, channels, moving_arc_sections, moving_strip_sections, on_pool, quintic_prism,
+    stacked, tilted_cut_upper,
 };
 use geom_core::k_stats::Bracket;
 use geom_core::sym::{SymBudget, SymCounts, with_session};
@@ -72,7 +72,7 @@ fn arc_loft(s: f64) -> Body<f64> {
     .into_body()
 }
 
-/// The thin curved strip over `common::PATH`: two large rational walls
+/// The thin curved strip, two stations high: two large rational walls
 /// whose fluxes nearly cancel. It refused its number at round 0 while
 /// a lane refused on a predicted last round; its walls now refine past
 /// that, and at `1e12·ε` its number certifies (`sign_walk_plus_v`
@@ -80,9 +80,9 @@ fn arc_loft(s: f64) -> Body<f64> {
 fn strip_loft(s: f64, delta: f64) -> Body<f64> {
     loft_body::<f64>(
         &moving_strip_sections(s, delta, false),
-        &stacked(&PATH, s),
+        &stacked(&[0.0, 1.0], s),
         &sweep::LoftMatch::InOrder,
-        PATH_DEGREE,
+        1,
         Tol::witness(),
     )
     .expect("the strip lofts")
@@ -244,11 +244,11 @@ fn sym_thin_strip() -> Body<Sym<f64>> {
             false,
         )),
         &sweep::test_support::lift_places::<Sym<f64>>(
-            &stacked(&PATH, 1.0e12 * unit),
+            &stacked(&[0.0, 1.0], 1.0e12 * unit),
             geom_core::Tol::witness(),
         ),
         &sweep::LoftMatch::InOrder,
-        PATH_DEGREE,
+        1,
         Tol::witness(),
     )
     .expect("the strip lofts at Sym")

@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::{PATH, PATH_DEGREE, moving_strip_sections};
+use crate::common::{PATH, PATH_DEGREE, grid_strip_sections, moving_strip_sections};
 use geom_core::Tol;
 use sweep::test_support::stacked_at;
 use topo::{Body, Budget, HoldsAt, MassPropsError, Settle, SettleVerdict, Stop};
@@ -15,13 +15,30 @@ use topo::{Body, Budget, HoldsAt, MassPropsError, Settle, SettleVerdict, Stop};
 const HOLDS: Result<Stop, MassPropsError> = Ok(Stop::Settled(SettleVerdict::Holds(true)));
 
 /// A bar `2r` wide, `r` thick and `h` long, in units of ε, and its volume:
-/// bowed one way across, by other bulges along it, so that its walls'
+/// bowed one way across, by other bulges at its two ends, so that its walls'
 /// weights move along `v` and its measure takes rounds.
 fn bar(r: f64, h: f64) -> (Body<f64>, f64) {
     let tol = Tol::witness();
     let (r, h) = (r * tol.eps(), h * tol.eps());
     let body = sweep::loft_body::<f64>(
         &moving_strip_sections(r, r, false),
+        &stacked_at(&[0.0, h]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the bar lofts")
+    .body
+    .into_body();
+    (body, 2.0 * r * r * h)
+}
+
+/// [`bar`] with walls that the grid reads, whose rounds a budget can end.
+fn grid_bar(r: f64, h: f64) -> (Body<f64>, f64) {
+    let tol = Tol::witness();
+    let (r, h) = (r * tol.eps(), h * tol.eps());
+    let body = sweep::loft_body::<f64>(
+        &grid_strip_sections(r, r, false),
         &stacked_at(&PATH.map(|z| z * h)),
         &sweep::LoftMatch::InOrder,
         PATH_DEGREE,
@@ -91,8 +108,8 @@ fn an_eighth_of_the_change_under_what_it_was_told_the_claim_does_not_hold() {
 /// same budget holds with what it was told.**
 #[test]
 fn told_under_a_budget_that_ends_first_the_claim_holds_under_that_budget() {
-    let (body, volume) = bar(1e5, 5e5);
-    let budget = Budget::readings(512.0);
+    let (body, volume) = grid_bar(1e5, 5e5);
+    let budget = Budget::readings(24.0);
     let (width, change, least) = match asked(&body, at_most(volume, 0.0), budget) {
         Err(MassPropsError::Undetermined {
             volume: (lo, hi),

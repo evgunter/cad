@@ -31,7 +31,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{
-    PATH, PATH_DEGREE, moving_arc_sections, moving_strip_sections, quad_rounds, stacked,
+    PATH, PATH_DEGREE, grid_strip_sections, moving_arc_sections, quad_rounds, stacked,
 };
 use geom_core::Tol;
 use sweep::loft_body;
@@ -102,16 +102,21 @@ fn unit(reach: f64) -> f64 {
 }
 
 /// **The thin strip of [`an_undecided_sign_with_the_schedule_run_out_refuses`]**,
-/// as a share of its half width: its volume lies between the enclosure's width
-/// at [`STRIP_SIGN_WORK`] and at `geom_brep::props::quad::KERNEL_QUESTION_WORK`,
-/// so the first leaves its sign open and the second settles it. A strip of
-/// `1e-10` the second leaves open too, and tier 3 admits it by its aimed rays.
-const THIN: f64 = 2e-7;
+/// as a share of its half width: its volume is under the enclosure's width at
+/// [`STRIP_SIGN_WORK`], and over what a few rounds more leave, so the first
+/// leaves its sign open and `geom_brep::props::quad::KERNEL_QUESTION_WORK`
+/// settles it early. A strip of `1e-10` the second leaves open too, and tier 3
+/// admits it by its aimed rays.
+const THIN: f64 = 2e-5;
 
 /// **The work the strip's sign is asked within**
 /// ([`an_undecided_sign_with_the_schedule_run_out_refuses`]): the `1e-1` strip
 /// settles within it, and the strip of [`THIN`] stays open.
-const STRIP_SIGN_WORK: usize = 1_000_000;
+const STRIP_SIGN_WORK: usize = 10_000;
+
+/// The work that the strip's number is asked within, which no wall of it meets
+/// its resolution in.
+const NUMBER_WORK: usize = 200_000;
 
 /// The strip's scale, in [`unit`]s: `1e14`, reaching `1e14` (its half
 /// width and its height are `s`).
@@ -131,7 +136,7 @@ fn strip_unit() -> Option<f64> {
         &format!("the strip {s:e} m across"),
         s,
         loft_body::<f64>(
-            &moving_strip_sections(s, 0.1 * s, false),
+            &grid_strip_sections(s, 0.1 * s, false),
             &stacked(&PATH, s),
             &sweep::LoftMatch::InOrder,
             PATH_DEGREE,
@@ -151,7 +156,7 @@ fn strip_unit() -> Option<f64> {
 /// these rows read the refusal of.
 fn strip_loft(s: f64, delta: f64, reversed: bool) -> Option<Body<f64>> {
     sweep::test_support::loft_body_construction::<f64>(
-        &moving_strip_sections(s, delta, reversed),
+        &grid_strip_sections(s, delta, reversed),
         &stacked(&PATH, s),
         &sweep::LoftMatch::InOrder,
         PATH_DEGREE,
@@ -164,7 +169,7 @@ fn strip_loft(s: f64, delta: f64, reversed: bool) -> Option<Body<f64>> {
 /// **A deciding predicate run out at the wall is THE refusal, and it
 /// carries the enclosure** (`[tolerance.measure]`; PR 5741's review,
 /// n6). The thin strip of the row below, at `delta/s = 1e-10`: every
-/// wall runs to its budget with the enclosure still straddling the
+/// wall runs to the budget asked within with the enclosure still straddling the
 /// strip's own volume, so `V ≤ V_true` cannot be decided. The door
 /// answers [`topo::MassPropsError::Undecided`] — not `Ok` with a stop
 /// and no verdict, which a caller reading only the verdict would take
@@ -186,7 +191,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
         tolerance: 0.0,
         name: geom_core::test_support::StandIn::Reading.erased(),
     }
-    .within(topo::test_support::pinned_budget());
+    .within(topo::Budget::work(STRIP_SIGN_WORK));
     // Raw door: the relation's run-out is the measurement's own refusal, the subject.
     match topo::test_support::measure_unvalidated(&body, tol, asked) {
         Err(topo::MassPropsError::Undecided {
@@ -229,7 +234,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
 /// two large rational walls whose fluxes nearly cancel, so the volume
 /// is `≈ 2·s·delta` per unit height while the enclosure width is the
 /// walls' own. At `s = 1e14·ε` the walls do not reach the reporting
-/// target at any ε within the pinned budget (the row asserts it of every
+/// target at any ε within [`NUMBER_WORK`] (the row asserts it of every
 /// admitted strip), so the sign walk runs the schedule out wherever the
 /// sign stays open: at `delta/s = 1e-1` it settles, and at [`THIN`] it does
 /// not. Within the kernel's own constant one
@@ -310,7 +315,10 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
             let e = cert.enclosure();
             let e_volume = e.volume.expect("a certified volume");
             let measured = cert
-                .measure(crate::common::unit_resolution(unit))
+                .measure(topo::Question {
+                    budget: topo::Budget::work(NUMBER_WORK),
+                    ..crate::common::unit_resolution(unit)
+                })
                 .unwrap_or_else(|refusal| {
                     panic!(
                         "{label}: the certificate measures: {refusal_at}",
@@ -583,7 +591,7 @@ fn the_sign_walks_narrower_bracket_holds_the_closed_form() {
 /// solid that shares a body with one at the origin without touching it.
 fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
     loft_body::<f64>(
-        &moving_strip_sections(s, delta, false),
+        &grid_strip_sections(s, delta, false),
         &PATH.map(|h| profile::SketchPlane::xy_at(geom_core::Point3::new(dx * s, 0.0, h * s))),
         &sweep::LoftMatch::InOrder,
         PATH_DEGREE,
@@ -660,13 +668,13 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 /// **A DECIDING PREDICATE WALKS A QUADRATURE FACE PAST ROUND 0** — the
 /// measurement door (`[tolerance.measure]`, through
 /// [`topo::test_support::measure_to`]) asked a claim of the strip loft at
-/// `1e7·ε`, as thick as it is half wide, whose rational walls take rounds. The
+/// `1e5·ε`, as thick as it is half wide, whose rational walls take rounds. The
 /// posture is the scale's alone, so it holds at every ε.
 ///
 /// - A bound ten times the volume SETTLES at round 0: its enclosure is
 ///   the reference round-0 width.
-/// - A bound `1e-5` of the volume above it straddles at round 0, so the
-///   walk REFINES, and then settles `≤` as holding on a narrower
+/// - A bound above the volume by a quarter of round 0's own width straddles
+///   there, so the walk REFINES, and then settles `≤` as holding on a narrower
 ///   enclosure.
 /// - The volume itself, its closed form `2·s³`, held to within
 ///   nothing, is what the model does not determine: the walk refines
@@ -683,9 +691,9 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     use topo::{Settle, SettleVerdict, Stop};
     let tol = Tol::witness();
-    let s = 1.0e7 * tol.get().eps;
+    let s = 1.0e5 * tol.get().eps;
     let body = loft_body::<f64>(
-        &moving_strip_sections(s, s, false),
+        &grid_strip_sections(s, s, false),
         &stacked(&PATH, s),
         &sweep::LoftMatch::InOrder,
         PATH_DEGREE,
@@ -740,7 +748,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         Stop::Settled(SettleVerdict::Holds(true)),
         "a bound ten times over"
     );
-    let (stop, near, asked_near) = ask(v * (1.0 + 1.0e-5), 0.0);
+    let (stop, near, asked_near) = ask(v + 0.25 * round_zero, 0.0);
     assert_eq!(
         stop,
         Stop::Settled(SettleVerdict::Holds(true)),

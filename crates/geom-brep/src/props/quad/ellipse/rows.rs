@@ -427,9 +427,10 @@ fn declined_cells_share_one_grid() {
     let (few, many) = (cost(4, 3000.0), cost(12, 3000.0));
     assert_eq!((few.0, many.0), (1, 1), "one set-up a face");
     for (what, few, many) in [("lines", few.1, many.1), ("readings", few.2, many.2)] {
-        // The end spans' cells differ from the inner ones.
+        // Three times the spans. The end spans' cells differ from the inner
+        // ones, and a set-up for each cell would take nine times.
         assert!(
-            few > 0 && many <= 3 * few + few / 4,
+            few > 0 && many <= 4 * few,
             "{what}: {few} at 4 spans, {many} at 12"
         );
     }
