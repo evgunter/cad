@@ -1803,8 +1803,10 @@ impl SsiError {
             Self::Fit(FitError::TooFewPoints { .. }) => End::Defect,
             // Interpolation takes no tolerance, runs no knot algebra and
             // reads no rows: these are the approximating fits' refusals,
-            // and the march asks no degree 0 (`Structure`) and names no
-            // knots for its fits (`ParamOffSupport`).
+            // and the march asks no degree 0 (`Structure`). The knots it names
+            // for its fits stand where its parameters do, each inside its
+            // basis function's support once the parameters are known to ascend
+            // (`fit::dense`), so none is off it (`ParamOffSupport`).
             Self::Fit(
                 FitError::InvalidTolerance { .. }
                 | FitError::Structure(_)
@@ -6190,36 +6192,43 @@ mod ending_tests {
     }
 
     /// **A chord the running total absorbs ties two parameters**, and
-    /// the fit refuses the trace as `ParamCountMismatch`: five finite,
-    /// distinct points whose second chord (1e-17 m) is below the
-    /// rounding of a third of the total. It ends in the last resort.
+    /// the fit refuses the trace as `ParamCountMismatch`: finite, distinct
+    /// points along a line, one chord of which (1e-17 m) is below the
+    /// rounding of the running length. It ends in the last resort. The tie is
+    /// beside the start, where one of the two is a knot of the cubic, and in
+    /// the middle, where both are.
+    ///
+    /// Mutant: the parameters not checked before they are knots (`fit::dense`).
+    /// Either tie answers `ParamOffSupport`, which ends as a defect.
     #[test]
     fn an_absorbed_chord_refuses_the_fit_in_the_last_resort() {
-        use geom_core::Point3;
-        let points = [
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(1.0, 1e-17, 0.0),
-            Point3::new(2.0, 0.0, 0.0),
-            Point3::new(3.0, 0.0, 0.0),
-        ];
-        let error = super::fit::Followed::of(
-            &super::march::tests::FixedSpeedR3::at_speed(1.0),
-            &points.map(Point3::to_array),
-            super::BranchEnd::Cut,
-        )
-        .err();
-        assert!(
-            matches!(
-                error,
-                Some(SsiError::Fit(geom::FitError::ParamCountMismatch { .. }))
-            ),
-            "{error:?}"
-        );
-        assert_eq!(
-            error.map(|e| e.ending(Reading::Build)).as_deref(),
-            Some(KERNEL_LIMIT_RECOURSE)
-        );
+        for (tied, count) in [(1, 5), (4, 9)] {
+            let points: Vec<[f64; 3]> = (0..count)
+                .map(|i| match i {
+                    i if i <= tied => [f64::from(i), 0.0, 0.0],
+                    i if i == tied + 1 => [f64::from(tied), 1e-17, 0.0],
+                    i => [f64::from(i - 1), 0.0, 0.0],
+                })
+                .collect();
+            let error = super::fit::Followed::of(
+                &super::march::tests::FixedSpeedR3::at_speed(1.0),
+                &points,
+                super::BranchEnd::Cut,
+            )
+            .err();
+            assert!(
+                matches!(
+                    error,
+                    Some(SsiError::Fit(geom::FitError::ParamCountMismatch { .. }))
+                ),
+                "tied after {tied}: {error:?}"
+            );
+            assert_eq!(
+                error.map(|e| e.ending(Reading::Build)).as_deref(),
+                Some(KERNEL_LIMIT_RECOURSE),
+                "tied after {tied}"
+            );
+        }
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.

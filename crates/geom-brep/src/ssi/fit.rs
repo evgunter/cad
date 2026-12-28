@@ -403,6 +403,14 @@ impl Followed {
 /// march doubles its step out of a node, and beside its first long step the
 /// spline on averages stood thousands of ε off a branch that this one follows
 /// within a few tenths.
+///
+/// # Errors
+///
+/// [`SsiError::Fit`]: [`geom::FitError::ParamCountMismatch`] for parameters
+/// that do not ascend strictly, as where a chord is below the running
+/// length's rounding. That is asked before they are knots, where a tie would
+/// pass as a double one. [`geom::FitError::TooFewPoints`] for fewer than four
+/// samples of an open branch; and the solve's own.
 fn dense(
     points: &[Point3<f64>],
     params: &[f64],
@@ -412,7 +420,13 @@ fn dense(
         let turn = &points[..points.len() - 1];
         PeriodicNurbs3::interpolate_with_params(turn, params)?.base_opening()
     } else {
-        let within = (params.get(2..params.len().saturating_sub(2))).unwrap_or_default();
+        geom::curves::fit::check_parameterization(params, points.len())?;
+        let [_, _, within @ .., _, _] = params else {
+            return Err(SsiError::Fit(geom::FitError::TooFewPoints {
+                have: points.len(),
+                need: 4,
+            }));
+        };
         let knots = KnotVector::clamped([&[0.0; 4], within, &[1.0; 4]].concat(), 3)
             .map_err(|e| geom::FitError::Assembly(geom_core::spline::Built::new(e)))?;
         NurbsCurve3::<f64>::interpolate_on(points, &geom::Collocation::on(params, knots)?)?
