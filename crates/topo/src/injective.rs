@@ -4664,7 +4664,7 @@ mod into_corner_rows {
         let q = piece(
             &plane,
             ((0.0, h), (0.0, h)),
-            Zero::Point(Side::XLo, Side::YLo, v),
+            Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(v)),
         );
         signed_beside(
             &psi,
@@ -4766,7 +4766,7 @@ mod into_corner_rows {
                 piece(
                     &plane,
                     ((0.0, h), (0.0, h)),
-                    Zero::Point(Side::XLo, Side::YLo, v),
+                    Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(v)),
                 )
             };
             let clear = piece(&plane, ((0.5, 0.6), (0.0, 0.1)), Zero::None);
@@ -4774,7 +4774,7 @@ mod into_corner_rows {
             let elsewhere = piece(
                 &plane,
                 ((0.5, 0.6), (0.0, 0.1)),
-                Zero::Point(Side::XLo, Side::YLo, w),
+                Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(w)),
             );
             let at_v = at_point((pose.point)(Vec3::zero()));
             let read = |psi: &Psi, toward, ps: &[&Presented<'_>]| {
