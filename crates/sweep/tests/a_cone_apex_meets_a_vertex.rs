@@ -845,13 +845,14 @@ fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
 /// half-angles 20 and 50 about two turns of half their sum, and two of 45
 /// degrees and heights 1 and 2 turned 1.1. The turned cone's wrap seam leaves
 /// the other's face at the apex, and the other cone goes on under it where that
-/// face does not. No verdict is that seam's rest standing in the band
-/// ([`topo::clearance::ClearanceRead::SelfGap`]); what else may refuse them, an
-/// edge of their section, is not this row's. Red where no cell within the band
+/// face does not. Each is embedded, or refused at an edge of its
+/// section for the certificate there, and never on that seam's rest. Red where no cell within the band
 /// of a cone's apex is placed off its face.
 #[test]
 fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
-    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
     let z = Vec3::new(0.0, 0.0, 1.0);
     let skew = Vec3::new(1.0, 0.3, 1.0).normalize();
     let half = 35f64.to_radians();
@@ -878,13 +879,13 @@ fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
             },
         );
         assert!(
-            !matches!(
+            matches!(
                 report.verdict,
-                Embedding::Refused(
-                    EngineRefusal::BandGap { .. }
-                        | EngineRefusal::BracketBudget { .. }
-                        | EngineRefusal::Sliver { .. }
-                )
+                Embedding::Embedded
+                    | Embedding::Refused(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        ..
+                    })
             ),
             "{what}: {:?}",
             report.verdict

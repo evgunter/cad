@@ -910,6 +910,43 @@ fn a_query_beside_a_cones_apex_plane_is_placed_by_its_own_height_alone() {
     }
 }
 
+/// **A query under the other nappe's ruling is not on it**: beside the apex of
+/// a square cone, nine tenths of the band's top under the apex plane, so that its
+/// height does not say its nappe, straight under a ruling of a quarter of the
+/// nappe over the plane, and farther than the band's top from that ruling and
+/// from the apex. Refused, whichever nappe the cone stores as its opening one. Red
+/// if the boundary is read at the chart's foot, which is on that ruling.
+#[test]
+fn a_query_under_the_other_nappes_ruling_is_not_on_it() {
+    let up = |u: f64, h: f64| Point3::new(h * u.cos(), h * u.sin(), h);
+    for opening in [true, false] {
+        let axis = z_axis() * if opening { 1.0 } else { -1.0 };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), axis, x_axis()),
+            geom::ConeSlope::fixture_half_angle(PI / 4.0),
+        ));
+        let (charted, surface) = on(&cone);
+        let region = RuledFaceRegion {
+            stretched: None,
+            charted,
+            surface,
+            sense: geom_brep::FaceSense::ALONG,
+            reach: reach_of(&surface, 2.0),
+            edges: vec![
+                segment(1, Point3::origin(), up(PI / 2.0, 1.0)),
+                rim(2, 1.0, 1.0, (0.0, PI / 2.0), false),
+                segment(3, up(0.0, 1.0), Point3::origin()),
+            ],
+        };
+        let h = 0.9 * b().escalate();
+        let got = region.contains(Point3::new(h, 0.0, -h), b());
+        assert!(
+            matches!(got, Err(RegionRefusal::Escalated(_))),
+            "stored on its opening nappe {opening}: {got:?}"
+        );
+    }
+}
+
 /// **A cone's circle legs start at the query's closed-form foot, so the
 /// crossing's place along them reads no chart frame in their start.**
 /// The cone window of [`a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`],
