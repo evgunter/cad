@@ -8641,3 +8641,25 @@ are inside, now none.
   wraps where the rest of the loop leaves the face on both sides of the stretch.
 - **The discs that overlap**: a closed root is taken only where it is shown within ε of the true one. Ellipses
   keep the search. (BOXFINISH)
+
+**2026-12-28T05:14Z.**
+
+- **Main's red curved unions, corrected**: the entry of 04:38Z and the first bisection called 6b53964ef2c
+  green, which nobody had run. The search then named PR 11855, and that is wrong: the row is red at its first
+  parent, e06f971249a. The last commit where a run shows it green is e20647ef7e3, in the hosted run at
+  b3dff1a3f75, and the search runs again from there.
+- **PR 11973 (two edges that leave a corner in opposite directions) is reviewed**: approve with fixes, 0
+  MAJOR, 3 MINOR, 3 NOTE. All are taken (253c7f52226, `probe/briefs/11973/findings.md`). The first: the
+  split's refusal of two coincident edges leaves nothing on the record, so it gets one way out for all its
+  callers.
+- **PR 11970's fix pass**: on the reviewer's generator, 32,274 poses at three ε, the right answers go from
+  9,607 to 15,963, with no wrong volume and two lost. Both are a bearing in band at the face's reach, which
+  the rule leaves open, so the refusal stays and has to name its vertex.
+- **PR 11965**: one new row stepped a micron past an edge's end, which is one zero at ε = 1e-6. It steps a
+  tenth of a millimetre now (4a5d7d0f2c5), and its gate runs again.
+- **PR 11963**: every job of its gate is read and green. It waits for the lane's slow rows.
+- **Part from the nominal, seed 1555**: the cause by run is `chord_join::path_ring_side`, which tries several
+  paths and keeps the readings of those that it passed over. It becomes one question with one answer. The
+  form that I had proposed rested on a trace that was read wrong, and is dropped.
+- **Hosted runs read**: PR 11974's older head, 10 red of 1,522, all main's by name; PR 11942's lanes rows, 37
+  of 37; PR 11971's slow rows, 643 of 646, three main's. (BOXFINISH)
