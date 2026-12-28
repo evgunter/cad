@@ -83,7 +83,8 @@ pub(super) fn along(
     let nearest = gap(furthest);
     // Not clear to first order, the box is read along its thinnest way: a
     // box whose bend is more than that is cut where it bends, since its
-    // linear part says nothing yet of a gap thinner than the bend.
+    // linear part says nothing yet of a gap thinner than the bend. A bend
+    // of less than `clear` hides no gap the reading could show.
     let n = if nearest > clear {
         furthest
     } else {
@@ -115,6 +116,6 @@ pub(super) fn along(
     Some(Along {
         off,
         nearest,
-        cut: (nearest > clear || bend > swept).then_some(side),
+        cut: (nearest > clear || bend > swept.max(clear)).then_some(side),
     })
 }
