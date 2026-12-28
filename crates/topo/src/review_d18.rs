@@ -3621,7 +3621,7 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
     let sound = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
     let sound_face = sound.faces().next().map(|(k, _)| k).unwrap();
     for (face, data) in body.faces() {
-        use crate::boolean::{
+        use crate::carrier_pair::{
             PairUnread, carrier_pair_decided, carrier_pair_relation, flush_pair_relation,
         };
         use crate::face_normal::face_carrier_desc;
@@ -3761,9 +3761,9 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
         Vec3::unit_z(),
         Tol::witness(),
     );
-    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::splitting::PlaneSide> = body
+    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::PlaneSide> = body
         .vertices()
-        .map(|(v, _)| (v, crate::splitting::PlaneSide::Above))
+        .map(|(v, _)| (v, crate::PlaneSide::Above))
         .collect();
     for (vertex, _) in body.vertices() {
         judge_read(capture, &mut census, "classify_neighborhood", || {
@@ -4121,9 +4121,9 @@ fn a_callers_key_that_does_not_resolve_answers_typed() {
         Vec3::unit_z(),
         Tol::witness(),
     );
-    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::splitting::PlaneSide> = body
+    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::PlaneSide> = body
         .vertices()
-        .map(|(v, _)| (v, crate::splitting::PlaneSide::Above))
+        .map(|(v, _)| (v, crate::PlaneSide::Above))
         .collect();
     let got = crate::splitting::classify_neighborhood(&body, &plane, &sides, vertex, band);
     assert!(

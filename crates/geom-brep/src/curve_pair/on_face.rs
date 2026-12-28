@@ -16,7 +16,16 @@ use crate::{CellResolution, Pcurve, ScalarLanes};
 
 /// **An edge of a face** (module docs): the surface that the face lies on,
 /// the edge's curve and, on a spline, its image in the chart.
-pub struct EdgeOnFace<'a, T: Decide> {
+pub struct EdgeOnFace<'a, T: Decide>(Lies<'a, T>);
+
+/// What an edge lies on.
+enum Lies<'a, T: Decide> {
+    /// A plane of this unit normal.
+    Plane(Vec3<T>),
+    Surface(OnSurface<'a, T>),
+}
+
+struct OnSurface<'a, T: Decide> {
     surface: &'a Surface<T>,
     edge: (&'a Curve3<T>, (T, T)),
     /// `None` on a spline whose edge has no image: no normal is read there.
@@ -59,25 +68,34 @@ impl<'a, T: Decide> EdgeOnFace<'a, T> {
     where
         T: ScalarLanes,
     {
-        Self {
+        Self(Lies::Surface(OnSurface {
             surface,
             edge,
             image,
             least: least_on_chart,
             read: OnceCell::new(),
-        }
+        }))
+    }
+
+    /// Any edge of a face in a plane of the unit normal `up`.
+    pub(super) fn in_plane(up: Vec3<T>) -> Self {
+        Self(Lies::Plane(up))
     }
 
     /// The surface's unit normal at the point `p` of the edge, whose
     /// parameter is `t`; `None` on a spline with no image of the edge. No
     /// number at a point where the surface has no normal, a cone's apex.
     pub(super) fn normal(&self, t: T, p: Point3<T>) -> Option<Vec3<T>> {
-        let normal = if let Some(chart) = self.surface.spline_chart() {
-            let at = self.image?.eval(t);
+        let on = match &self.0 {
+            Lies::Plane(up) => return Some(*up),
+            Lies::Surface(on) => on,
+        };
+        let normal = if let Some(chart) = on.surface.spline_chart() {
+            let at = on.image?.eval(t);
             let jet = chart.ders(at.x, at.y);
             jet.du.cross(jet.dv)
         } else {
-            crate::implicit_gradient(self.surface, p)
+            crate::implicit_gradient(on.surface, p)
         };
         Some(normal.normalize())
     }
@@ -87,10 +105,14 @@ impl<'a, T: Decide> EdgeOnFace<'a, T> {
     /// normal turns by no more than the run over it. Zero where none is
     /// known.
     pub(super) fn least_radius(&self, p: Point3<T>, reach: T) -> T {
-        let Some(chart) = self.surface.spline_chart() else {
-            return crate::implicit::one_sheet_radius(self.surface, p, reach);
+        let on = match &self.0 {
+            Lies::Plane(_) => return T::from_f64(f64::MAX),
+            Lies::Surface(on) => on,
         };
-        let read = self.read.get_or_init(|| (self.least)(chart, self.edge));
+        let Some(chart) = on.surface.spline_chart() else {
+            return crate::implicit::one_sheet_radius(on.surface, p, reach);
+        };
+        let read = on.read.get_or_init(|| (on.least)(chart, on.edge));
         read.map_or(T::zero(), T::from_f64)
     }
 }

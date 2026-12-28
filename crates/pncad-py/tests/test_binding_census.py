@@ -688,6 +688,9 @@ BOUND_AS = {
     # The pose module's authoring door: a pose defined at the seat that
     # reads it, as Python's `PoseDef` constructors write it (D10).
     "pose": "PoseDef",
+    # How far a screw goes, by its turns or by its length: the motion's
+    # constructor takes one of the two by keyword.
+    "ScrewExtent": "SweepMotion.screw",
     # An interference finding's copies and site, flattened: a copy is
     # its placement's variable beside its member index, and the overlap
     # is the bounding faces or, where the kernel could not bound it, the
@@ -1020,7 +1023,7 @@ BOUND_AS = {
     # `StepImport` is what `import_step` answers. Its `Solid` arm is
     # the whole of what Python's door can adopt, so the carrier crosses
     # AS that arm — `ImportReport`, a frozen value with `body`,
-    # `measure`, `eps_in` and the three record lists — rather than as
+    # `measure`, `eps_in` and the five lists of its report — rather than as
     # a two-arm sum with a `variant` a Python caller could never see
     # the other value of. The `Wireframe` arm is not dropped: it is
     # already this door's typed refusal (`StepImportError.variant ==
@@ -1040,8 +1043,8 @@ BOUND_AS = {
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
     # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
-    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
-    # between — is NOT mapped here and needs no entry: each crosses as a
+    # its `HeldBy`, `PassedOver`, and the `FaceCensus` pair a normalization
+    # maps between — is NOT mapped here and needs no entry: each crosses as a
     # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
@@ -1071,6 +1074,9 @@ BOUND_AS = {
     # `kind` word (`coaxial`, `tangent`, `axis_normal`; `None` on every
     # other arm).
     "SnapRelation": "StructureNormalization.relation",
+    # `PassedOver::why`, the same rule: why a record that the import did
+    # not read changes nothing in the shape returned.
+    "PassedOverWhy": "PassedOver.why",
     # `CurvePromotion::kind`, the same rule one row over. Two words
     # (`circle`, `line` — the degree-1 follow-up, #388) and a map
     # rather than a literal because the recognizer's remaining named
@@ -3447,6 +3453,10 @@ NOT_BOUND = {
     # as its tag word plus prose, and the guard's prose is its own
     # sentence, so a Python caller reads the site in the message.
     "PairRefusalSite": INTERIOR,
+    # `PairRefusalSite::ScrewStand`'s payload, how a screw's wall stands to
+    # the face: carried and interior as the site is, and each has its own
+    # clause in the message.
+    "ScrewMeets": INTERIOR,
     # `BooleanError::EdgeCarrierUnsupported`'s SITE: which lane met the
     # spiric or spline edge (the sweep's planar or curved crossing arm,
     # the join's germ frame or ring run). Carried in Rust so a consumer
@@ -3544,6 +3554,12 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
+    # `BlendError::Ungrown`'s payload, which the blend's tag already names at
+    # the Python seam: `ungrown` for a blend that does not exist, and
+    # `growth_undecided` for one the kernel could not tell of.
+    "Ungrown": INTERIOR,
+    "UngrownWhy": INTERIOR,
+    "GrowthEnd": INTERIOR,
     # Where a blend link's faces meet, an edge or a line contact: the
     # payload of `BlendSite::Link` and of the knife, ball, arm and repeat
     # refusals, each riding inside a `BlendError` whose tag names it, and
@@ -4163,7 +4179,7 @@ MEMBERS_BOUND_AS = {
     "FreeVar::Continuous": ("FreeVar.length", "FreeVar.angle", "FreeVar.scalar"),
     "FreeValue::Continuous": ("FreeValue.length", "FreeValue.angle", "FreeValue.scalar"),
     # --- a kind no edge presents ------------------------------------
-    # An edge on a periodic cubic (a closed fitted section loop) is read
+    # An edge on a periodic spline (a closed fitted section loop) is read
     # as its clamped view over the edge's span, a spline, so a selection
     # by kind sees `Nurbs` and the periodic kind never reaches Python.
     "CurveKind::Periodic": "CurveKind.Nurbs",
@@ -4303,6 +4319,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
     "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
+    "ValidationError::EdgeIntoCornerUnparted": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",

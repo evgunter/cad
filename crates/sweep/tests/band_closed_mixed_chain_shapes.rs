@@ -1399,6 +1399,34 @@ fn a_hole_at_a_junctions_section_clears_its_trims_until_its_margin_turns() {
     }
 }
 
+/// **Two cone faces a hair apart are parted by their windows.** The first
+/// outline of [`rounded_outlines_at_their_limits_chamfer_whole`], chamfered:
+/// two quarter cones that end on parallel rulings `200 ε` apart, a flat strip
+/// between them. It is embedded, for a small share of the budget. Red if a
+/// cone face's window is its whole turn: cells past the two rulings, off both
+/// faces, then overlap at every size, and the budget runs out.
+#[test]
+fn two_quarter_cones_a_thin_strip_apart_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let line = 2e-7_f64.max(200.0 * tol().eps());
+    let o = rect(0.3 + line / 2.0, 0.6, [0.3; 4]);
+    let body = prism::<f64>(&o, 0.0, 0.5);
+    let done = chamfer_edges(&at_rest(&body, tol()), &every_edge(&body), 0.1, tol())
+        .map_err(|e| e.error)
+        .expect("the outline chamfers");
+    let report = embedded(
+        &done.body.geometric(),
+        done.body.faces().map(|(k, _)| k).collect(),
+        Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded);
+    assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
+}
+
 /// **Rounded outlines at their limits.** A rectangle whose short sides'
 /// lines are `2e-7` long between their arcs (`200 ε` where the profile
 /// reads `2e-7` as degenerate, at ε = 1e-6) chamfers whole at both

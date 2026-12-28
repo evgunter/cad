@@ -2,8 +2,8 @@
 //!
 //! A [`Measure`](crate::Node::Measure) node is an operation holding ONE
 //! [`MeasurePrimitive`]: a closed-form measurement of two sited
-//! references, or the count of a body's solids. It defines one scalar
-//! output of the primitive's
+//! references, the diameter of one, or the count of a body's solids. It
+//! defines one scalar output of the primitive's
 //! dimension, and that output is **observed** (D10): a function of the
 //! built geometry rather than of what was written, read only by an
 //! [`Assertion`](crate::Node::Assertion), directly or through a
@@ -19,8 +19,8 @@ use geom_core::{Decide, SizedPass};
 use crate::expr::Dimension;
 use crate::node::SitedRef;
 
-/// Which closed-form measurement a measure computes, over which two
-/// references `R`.
+/// Which closed-form measurement a measure computes, over which
+/// references `R`: two, or one for a diameter or a count.
 ///
 /// A [`crate::Node::Measure`] holds one over its reads (a stored
 /// node's [`crate::VarId`]s, authored as [`SitedRef`]s); another
@@ -90,6 +90,14 @@ pub enum MeasurePrimitive<R = SitedRef> {
         /// The body counted.
         of: R,
     },
+    /// **The diameter of what is round** → [`Dimension::Length`]: twice
+    /// the radius of a cylinder's or a sphere's face, or of a circular
+    /// edge, whole or a part of its turn. A face or an edge of any other
+    /// carrier has none and refuses at evaluation.
+    Diameter {
+        /// The face or the edge.
+        of: R,
+    },
 }
 
 /// **The measure primitive as a file holds it**: the live primitives,
@@ -111,6 +119,9 @@ enum MeasurePrimitiveWire<R> {
         inner: R,
     },
     Solids {
+        of: R,
+    },
+    Diameter {
         of: R,
     },
     /// The retired measured minimum ([`RetiredMinClearance`]).
@@ -151,6 +162,7 @@ impl<R> TryFrom<MeasurePrimitiveWire<R>> for MeasurePrimitive<R> {
             MeasurePrimitiveWire::Angle { a, b } => Ok(Self::Angle { a, b }),
             MeasurePrimitiveWire::Gap { outer, inner } => Ok(Self::Gap { outer, inner }),
             MeasurePrimitiveWire::Solids { of } => Ok(Self::Solids { of }),
+            MeasurePrimitiveWire::Diameter { of } => Ok(Self::Diameter { of }),
             MeasurePrimitiveWire::MinClearance { .. } => Err(RetiredMinClearance),
         }
     }
@@ -160,19 +172,19 @@ impl<R> MeasurePrimitive<R> {
     /// The F1 dimension this primitive yields, fixed per primitive.
     pub fn dim(&self) -> Dimension {
         match self {
-            Self::Distance { .. } | Self::Gap { .. } => Dimension::Length,
+            Self::Distance { .. } | Self::Gap { .. } | Self::Diameter { .. } => Dimension::Length,
             Self::Angle { .. } => Dimension::Angle,
             Self::Solids { .. } => Dimension::Count,
         }
     }
 
-    /// The references, in argument order: two for a closed form, one
-    /// for a count.
+    /// The references, in argument order: two for a pair's closed form,
+    /// one for a diameter or a count.
     pub fn refs(&self) -> Vec<&R> {
         match self {
             Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
             Self::Gap { outer, inner } => vec![outer, inner],
-            Self::Solids { of } => vec![of],
+            Self::Solids { of } | Self::Diameter { of } => vec![of],
         }
     }
 
@@ -181,7 +193,7 @@ impl<R> MeasurePrimitive<R> {
         match self {
             Self::Distance { a, b } | Self::Angle { a, b } => vec![a, b],
             Self::Gap { outer, inner } => vec![outer, inner],
-            Self::Solids { of } => vec![of],
+            Self::Solids { of } | Self::Diameter { of } => vec![of],
         }
     }
 
@@ -203,6 +215,7 @@ impl<R> MeasurePrimitive<R> {
                 inner: f(inner)?,
             },
             Self::Solids { of } => MeasurePrimitive::Solids { of: f(of)? },
+            Self::Diameter { of } => MeasurePrimitive::Diameter { of: f(of)? },
         })
     }
 
@@ -225,13 +238,15 @@ impl<R> MeasurePrimitive<R> {
         match self.reads() {
             MeasureReads::Pair { measure, .. } => measure.into(),
             MeasureReads::Solids { .. } => MeasureVerb::Solids,
+            MeasureReads::Diameter { .. } => MeasureVerb::Diameter,
         }
     }
 
     /// **What this primitive reads**: a measure between two references,
-    /// in argument order, or the one body a count of solids reads. The
-    /// one split a reader of either shape makes, so a reader of two
-    /// carriers holds a [`PairMeasure`] and needs no arm for a count.
+    /// in argument order, the one body a count of solids reads, or the
+    /// one face or edge a diameter does. The one split a reader of any
+    /// shape makes, so a reader of two carriers holds a [`PairMeasure`]
+    /// and needs no arm for the others.
     pub fn reads(&self) -> MeasureReads<'_, R> {
         match self {
             Self::Distance { a, b } => MeasureReads::Pair {
@@ -247,6 +262,7 @@ impl<R> MeasurePrimitive<R> {
                 refs: [outer, inner],
             },
             Self::Solids { of } => MeasureReads::Solids { of },
+            Self::Diameter { of } => MeasureReads::Diameter { of },
         }
     }
 }
@@ -267,12 +283,17 @@ pub enum MeasureReads<'a, R> {
         /// The body counted.
         of: &'a R,
     },
+    /// The diameter of one face or edge.
+    Diameter {
+        /// The face or the edge.
+        of: &'a R,
+    },
 }
 
 /// **A measure between two references**: every [`MeasureVerb`] but the
-/// count of solids, which reads one body. A reader that compares two
-/// carriers (the closed forms, the quieting rule, a two-seat
-/// assertion) holds one of these, so a count never reaches it.
+/// count of solids and the diameter, which read one. A reader that
+/// compares two carriers (the closed forms, the quieting rule, a
+/// two-seat assertion) holds one of these, so neither reaches it.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
@@ -342,6 +363,7 @@ impl From<PairMeasure> for MeasureVerb {
 /// | `angle` | a `Face` or an `Edge` |
 /// | `gap` | a `Face`, an `Edge` or a `Vertex` |
 /// | `solids` | a `Body` |
+/// | `diameter` | a `Face` or an `Edge` |
 ///
 /// What stays at evaluation is the carrier CLASS (a cone face in a
 /// `distance`, a pair with no closed form): a surface class is not a
@@ -358,6 +380,8 @@ pub enum MeasureVerb {
     Gap,
     /// [`MeasurePrimitive::Solids`].
     Solids,
+    /// [`MeasurePrimitive::Diameter`].
+    Diameter,
 }
 
 impl MeasureVerb {
@@ -369,6 +393,7 @@ impl MeasureVerb {
             Self::Angle => "angle",
             Self::Gap => "gap",
             Self::Solids => "solids",
+            Self::Diameter => "diameter",
         }
     }
 
@@ -382,7 +407,7 @@ impl MeasureVerb {
                 kind,
                 K::Face | K::Edge | K::Vertex | K::Point | K::Axis | K::Plane | K::Frame
             ),
-            Self::Angle => matches!(kind, K::Face | K::Edge),
+            Self::Angle | Self::Diameter => matches!(kind, K::Face | K::Edge),
             Self::Gap => matches!(kind, K::Face | K::Edge | K::Vertex | K::Plane | K::Frame),
             Self::Solids => matches!(kind, K::Body),
         }

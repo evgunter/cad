@@ -89,7 +89,7 @@ pub use on_carrier::{
     level_clearance,
 };
 pub use periodic_nurbs::{
-    PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
+    PeriodicError, PeriodicNurbs3, PeriodicViewError, interpolate_periodic_columns,
 };
 pub use projection::{Projection2, Projection3, ProjectionRun2, ProjectionRun3};
 
@@ -219,7 +219,7 @@ pub enum Curve3<T: Real> {
     /// see the enum docs on the `Copy` loss).
     Nurbs(Arc<NurbsCurve3<T>>),
 
-    /// **The periodic cubic**: a closed C² cubic spline with no start
+    /// **The periodic spline**: a closed spline with no start
     /// and a period, as a circle has ([`PeriodicNurbs3`]). A closed
     /// fitted section loop is one. It is a kind of its own and not a
     /// [`Curve3::Nurbs`] with a flag: its knots and control points are
@@ -256,9 +256,11 @@ impl<T: SpanLocate> Curve3<T> {
     /// **Whether `other` is this carrier by content**: one kind, and
     /// every value that states it one plain constant
     /// ([`SpanLocate::plain_constant`]) equal to its counterpart. Exact,
-    /// not margined: it answers whether two carriers are one stated
-    /// value, as a restatement verbatim makes them (a split's two
-    /// children), never whether two statements describe one locus. A
+    /// not margined: it answers whether two carriers store one
+    /// value, never whether two statements describe one locus. The rows
+    /// that compare two carriers read it, and no operation does: whether two
+    /// edges are pieces of one curve is asked of their statement
+    /// (`geom_brep::StatedCurve`). A
     /// value carrying anything beyond its constant (an interval wider
     /// than a point, a derivative, a symbol) answers no.
     #[must_use]
@@ -752,7 +754,7 @@ pub enum CurveData<'a, T: Real> {
     Analytic(crate::AnalyticData<T, CurveDatum>),
     /// A spline net, unread.
     Nurbs(&'a Arc<NurbsCurve3<T>>),
-    /// A periodic cubic, unread.
+    /// A periodic spline, unread.
     Periodic(&'a Arc<PeriodicNurbs3<T>>),
 }
 
@@ -855,7 +857,7 @@ impl<T: Real> Line<T> {
     }
 
     /// **The chord from `a` to `b`**, as the line through `a` along
-    /// `b − a` squared ([`UnitVec3::squared`]) and the chord's length:
+    /// `b − a` ([`UnitVec3::chord`]) and the chord's length:
     /// the segment is the span `(0, length)`, in metres. A zero chord has
     /// no direction, and its line is poison.
     #[must_use]
@@ -1018,25 +1020,17 @@ impl<T: Real> Line<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-/// **A stated `f64` direction as the witness, failing loud**: `dir` kept
-/// bit for bit where it is unit within its own rounding
-/// ([`UnitVec3::stated`]), so every reading pinned to the stated bits
-/// reads them. A `dir` that is not unit to rounding is a caller's chord
-/// or a typo, never a direction a line can square in silence: a debug
-/// assertion, and in a release build the direction poisoned, which the
-/// predicate layer refuses. A construction holding a [`UnitVec3`] builds
-/// its line itself, and one holding a chord takes [`Line::chord`]. Test
+/// **The direction along a stated `f64` vector, failing loud** where it
+/// has none ([`UnitVec3::stated`]): a debug assertion, and in a release
+/// build the direction poisoned, which the predicate layer refuses. Test
 /// builds only: at the file boundary the import takes
 /// [`UnitVec3::stated`]'s `None` and refuses typed, and a kernel
 /// construction mints its direction.
 #[must_use]
 pub fn stated_direction(dir: Vec3<f64>) -> UnitVec3<f64> {
     UnitVec3::stated(dir).unwrap_or_else(|| {
-        debug_assert!(
-            false,
-            "a line's stated direction {dir:?} is not unit to rounding"
-        );
-        UnitVec3::squared(Vec3::new(f64::NAN, f64::NAN, f64::NAN))
+        debug_assert!(false, "a line's stated direction {dir:?} names none");
+        UnitVec3::along(Vec3::new(f64::NAN, f64::NAN, f64::NAN))
     })
 }
 
@@ -1193,7 +1187,7 @@ impl<T: Real> Curve3<T> {
 
     /// **The carrier's period, where its parameter repeats**: a circle's
     /// and an ellipse's ([`Circle::period`], [`Ellipse::period`]) and a
-    /// spiric oval's ([`spiric_period`]) and a periodic cubic's
+    /// spiric oval's ([`spiric_period`]) and a periodic spline's
     /// ([`PeriodicNurbs3::period`]), each kind's own statement; a line
     /// and a clamped spline do not repeat (`None`).
     /// Matched exhaustively over the kinds. A renaming by whole periods,
@@ -1240,7 +1234,7 @@ impl<T: Real> Curve3<T> {
         }
     }
 
-    /// **The carrier read as a periodic cubic**: its own
+    /// **The carrier read as a periodic spline**: its own
     /// [`PeriodicNurbs3`], `None` for every other kind.
     #[must_use]
     pub fn as_periodic(&self) -> Option<&PeriodicNurbs3<T>> {
@@ -1255,7 +1249,7 @@ impl<T: Real> Curve3<T> {
     }
 
     /// **The net that holds a whole spline carrier**: a clamped spline's
-    /// own, and a periodic cubic's base opening
+    /// own, and a periodic spline's base opening
     /// ([`PeriodicNurbs3::whole_loop`]), whose hull holds the whole
     /// loop. `None` for the closed forms. For a reading that depends on
     /// neither a span nor the parameter; a reader of a span asks
@@ -1576,7 +1570,7 @@ impl<T: Decide> Curve3<T> {
             Band::least(),
         )
         .map_err(EllipseInvalid::Frame)?;
-        let n = motion.w().get();
+        let n = motion.linear().c2;
         let sine = (u_ref - n * n.dot(u_ref)).norm() / u_ref.norm();
         let refused = |error| {
             EllipseInvalid::Frame(OrthonormalizeError {
@@ -1701,7 +1695,7 @@ impl<T: Real> Curve3<T> {
     /// it); a spiric flips its axis, its `u_ref` and its offset, the
     /// two spellings its docs name as one oval in opposite senses; a
     /// NURBS reverses its net onto its negated knots
-    /// ([`NurbsCurve3::reversed`]); a periodic cubic is the same data
+    /// ([`NurbsCurve3::reversed`]); a periodic spline is the same data
     /// read back ([`PeriodicNurbs3::reversed`]).
     ///
     /// Total, and no arm rounds a number it stores: applied twice it gives
@@ -1995,14 +1989,14 @@ pub fn spiric_radial<T: Real>(major: T, minor: T, offset: T, c: T) -> (T, T) {
 
 impl<T: SpanLocate> Curve3<T> {
     /// **The clamped net a reader of the span `(t0, t1)` reads**: a
-    /// clamped spline's own net, whatever the span; a periodic cubic's
+    /// clamped spline's own net, whatever the span; a periodic spline's
     /// clamped view over the span ([`PeriodicNurbs3::clamped_view`]),
     /// whose interior knots are simple. `None` for the closed forms,
     /// which have no net.
     ///
     /// # Errors
     ///
-    /// [`PeriodicViewError`] where a periodic cubic has no view over the
+    /// [`PeriodicViewError`] where a periodic spline has no view over the
     /// span, an end that is no single point among them.
     pub fn clamped_net(
         &self,
@@ -2345,7 +2339,7 @@ mod tests {
         );
         let tilted = Line {
             origin: Point3::new(0.3, -1.0, 2.0),
-            dir: UnitVec3::squared(Vec3::new(1.0, 2.0, -0.5)),
+            dir: UnitVec3::along(Vec3::new(1.0, 2.0, -0.5)),
         };
         let pair = x.closest_params(&tilted);
         let (p, q) = (x.at(pair.s), tilted.at(pair.t));
@@ -2366,7 +2360,7 @@ mod tests {
         assert_eq!(x.closest_params(&parallel).sin2, 0.0, "parallel lines");
         let point = Line {
             origin: Point3::new(0.0, 1.0, 0.0),
-            dir: UnitVec3::squared(Vec3::new(0.0, 0.0, 0.0)),
+            dir: UnitVec3::along(Vec3::new(0.0, 0.0, 0.0)),
         };
         assert!(
             x.closest_params(&point).sin2.is_nan(),
@@ -2392,32 +2386,28 @@ mod tests {
         );
     }
 
-    /// **A stated `f64` line keeps its direction's bits, and a chord
-    /// stated as a direction fails loud** ([`stated_direction`]): the door
-    /// for a direction unit to rounding, never one that squares a chord.
+    /// **A line stated along any vector runs along its unit vector, and one
+    /// stated along none fails loud** ([`stated_direction`]).
     #[test]
-    fn a_stated_line_keeps_its_bits() {
-        let d = Vec3::new(0.6, 0.8, 0.0);
+    fn a_line_stated_along_a_chord_has_metres_for_its_parameter() {
         let l = Line {
             origin: Point3::new(1.0, 2.0, 3.0),
-            dir: stated_direction(d),
+            dir: stated_direction(Vec3::new(3.0, 0.0, 4.0)),
         };
-        assert_eq!(
-            [l.dir.get().x.to_bits(), l.dir.get().y.to_bits()],
-            [d.x.to_bits(), d.y.to_bits()]
-        );
+        let miss = l.at(5.0) - Point3::new(4.0, 2.0, 7.0);
+        assert!(miss.norm() <= 4.0 * f64::EPSILON * 7.0);
     }
 
     #[test]
     #[cfg(debug_assertions)]
-    #[should_panic(expected = "is not unit to rounding")]
-    fn a_line_stated_along_a_chord_fails_loud() {
-        let _ = stated_direction(Vec3::new(3.0, 0.0, 4.0));
+    #[should_panic(expected = "names none")]
+    fn a_line_stated_along_no_direction_fails_loud() {
+        let _ = stated_direction(Vec3::new(0.0, 0.0, 0.0));
     }
 
     /// **A line carrier reaches `Interval` through its direction's lift**
-    /// (`Curve3`'s walk): its direction is the polar enclosure of
-    /// the stated unit vector, which holds the stated bits, and its point
+    /// (`Curve3`'s walk): its direction reads as an enclosure of
+    /// the `f64` line's, and its point
     /// at `t` encloses the `f64` line's.
     #[test]
     fn a_line_lifts_its_direction_as_a_unit_vector() {
@@ -2856,7 +2846,7 @@ mod tests {
             poses.push((world + off, seam + world * (10.0 * unit())));
         }
         let turn = geom_core::RigidMotion::rotation(
-            geom_core::UnitVec3::squared(Vec3::new(0.3, -0.7, 0.2)),
+            geom_core::UnitVec3::along(Vec3::new(0.3, -0.7, 0.2)),
             1.234,
         )
         .unwrap();
@@ -2869,11 +2859,11 @@ mod tests {
             );
             let turned = e.quarter_turned_where(1.0);
             let (f, t) = (e.frame().motion(), turned.frame().motion());
-            assert_eq!(bits(t.u().get()), bits(f.v().get()), "pose {k}: u");
-            assert_eq!(bits(t.v().get()), bits(-f.u().get()), "pose {k}: v");
-            assert_eq!(bits(t.w().get()), bits(f.w().get()), "pose {k}: w");
+            assert_eq!(bits(t.linear().c0), bits(f.linear().c1), "pose {k}: u");
+            assert_eq!(bits(t.linear().c1), bits(-f.linear().c0), "pose {k}: v");
+            assert_eq!(bits(t.linear().c2), bits(f.linear().c2), "pose {k}: w");
             assert_eq!((turned.semi_u(), turned.semi_v()), (2.0, 5.0), "pose {k}");
-            if bits(f.w().get().cross(f.u().get()).normalize()) != bits(f.v().get()) {
+            if bits(f.linear().c2.cross(f.linear().c0).normalize()) != bits(f.linear().c1) {
                 parted += 1;
             }
         }

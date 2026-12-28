@@ -28,14 +28,14 @@ const ALPHA: f64 = 0.5;
 /// `axis` in the base frame, placed.
 fn cone_at(at: Placed, apex: [f64; 3], axis: Vec3<f64>) -> Surface<f64> {
     let axis = at.vec(axis.normalize());
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             at.point(Point3::new(apex[0], apex[1], apex[2])),
             axis,
             axis.orthonormal_basis().0,
         ),
-        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-    }
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    ))
 }
 
 /// The cone `K`: about `z`, its apex at the origin, placed.

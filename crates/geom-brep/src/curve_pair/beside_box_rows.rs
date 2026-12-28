@@ -55,7 +55,7 @@ fn walked((lo, hi): (f64, f64), radius_moves: bool) -> ([bool; 2], usize) {
             Size::fixture(r),
         ));
         let length = (joint - from).norm();
-        let line = Curve3::line(from, geom_core::UnitVec3::squared((joint - from) / length));
+        let line = Curve3::line(from, geom_core::UnitVec3::along((joint - from) / length));
         let arc = Span::new(&arc, (end.min(start), end.max(start)))
             .joined(SpanEnd::Start, joint, band())
             .joined(SpanEnd::Stop, stop, band());

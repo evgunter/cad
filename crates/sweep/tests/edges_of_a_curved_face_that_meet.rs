@@ -323,15 +323,26 @@ fn a_rim_that_crosses_itself<T: Scalar>() {
             (0.4, 0.0),
             (0.0, 0.0),
         ];
-        let mut crossed = wall.body.clone();
-        plant(&mut crossed, face, &wall.frame, &placed(&wall, &through));
-        let found = found_on(&crossed, face);
-        assert!(
-            found
-                .iter()
-                .any(|e| matches!(e, ValidationError::LoopCrossesItself { .. })),
-            "{name}: crossed: {found:?}"
-        );
+        // Through itself the same way round, so that it winds twice about a
+        // square and no side of it comes out wrong.
+        let (t, w) = (1.0 / 3.0, 2.0 / 3.0);
+        let twice = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (t, 1.0),
+            (t, t),
+            (w, t),
+            (w, w),
+            (0.0, w),
+        ];
+        for (how, rim) in [("through", &through[..]), ("twice", &twice)] {
+            let mut crossed = wall.body.clone();
+            plant(&mut crossed, face, &wall.frame, &placed(&wall, rim));
+            let found = found_on(&crossed, face);
+            let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+            assert!(found.iter().any(crosses), "{name}, {how}: {found:?}");
+        }
     }
 }
 

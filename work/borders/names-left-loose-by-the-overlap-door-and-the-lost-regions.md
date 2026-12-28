@@ -23,11 +23,10 @@ From the review of PR 10872. None changes an answer.
   (`check`, `right_in_every_order`, `assert_right`), each with its own idea of what
   a right table has to hold.
 
-Three faults that its review planted in the borders have no row:
+Two faults that its review planted in the borders have no row:
 
-- `lift` (`crates/topo/src/boolean/nary.rs`) asking a lost line for *Area* where it
-  asks for *Points*, and a closed edge or stretch read as not beside its region
+- A closed edge or stretch read as not beside its region
   (`runs_beside`, `crates/editor-core/src/names/borders.rs`). No body is known that
-  shows either.
+  shows it.
 - In `plane_walls`, a touch left open that is dropped before `Answers::touch` takes
   it. The row for open answers starts at `Answers`, so it does not see that.

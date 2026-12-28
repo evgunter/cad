@@ -119,8 +119,9 @@ impl Frame {
                     },
                 )
             }
-            Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                 (apex, axis, u_ref, Kind::Cone { slope })
             }
             Surface::Sphere { frame, radius } => {
@@ -352,7 +353,7 @@ pub(crate) fn is_cylinder(s: &Surface<f64>) -> bool {
 }
 
 pub(crate) fn is_cone(s: &Surface<f64>) -> bool {
-    matches!(s, Surface::Cone { .. })
+    matches!(s, Surface::Cone(_))
 }
 
 pub(crate) fn is_sphere(s: &Surface<f64>) -> bool {
@@ -1387,8 +1388,8 @@ fn a_frustums_apex<T: Scalar>(scalar: &str) {
     let (k, apex) = at_f64
         .faces()
         .find_map(|(k, _)| match at_f64.face_surface(k) {
-            Ok(Surface::Cone { frame, .. }) => {
-                let apex = frame.origin();
+            Ok(Surface::Cone(cone)) => {
+                let apex = cone.apex();
                 Some((k, apex))
             }
             _ => None,
