@@ -945,20 +945,28 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
         // cone's own ruling tells.
         for short in [0.5, 3.0] {
             let alpha = core::f64::consts::FRAC_PI_2 - short * band().zero();
-            let flat = TangentPiece::Apex(ApexLobe {
-                cone: crate::sector_face::ConeApex {
-                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                    ..cone(p, geom_brep::FaceSense::AGAINST)
-                },
-                carrier: k,
-                vertex: p,
-                nappe: Nappe::Mirror,
-                ends: [(Dir::row(v(1.0, 0.0, 0.0)), e[0]); 2],
-                along: [false; 2],
-                spur: true,
-            });
-            let got = read(p, vec![flat, whole(p, up)]);
-            assert_eq!(got, in_band, "{short} short of flat, on a spline, at {p:?}");
+            let flat = |sense| {
+                TangentPiece::Apex(ApexLobe {
+                    cone: crate::sector_face::ConeApex {
+                        slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+                        ..cone(p, sense)
+                    },
+                    carrier: k,
+                    vertex: p,
+                    nappe: Nappe::Mirror,
+                    ends: [(Dir::row(v(1.0, 0.0, 0.0)), e[0]); 2],
+                    along: [false; 2],
+                    spur: true,
+                })
+            };
+            // A thorn alone has no plane whose side would be in band.
+            for link in [
+                vec![flat(geom_brep::FaceSense::ALONG)],
+                vec![flat(geom_brep::FaceSense::AGAINST), whole(p, up)],
+            ] {
+                let got = read(p, link);
+                assert_eq!(got, in_band, "{short} short of flat, on a spline, at {p:?}");
+            }
         }
     }
 }
