@@ -442,7 +442,6 @@ pub fn arc_forms(
     carrier: &crate::Curve3<Interval>,
     (t0, t1): (f64, f64),
 ) -> Option<Vec<Interval>> {
-    use crate::Conic as _;
     if let Surface::Spheroid { frame, radii } = surface {
         let theta = Interval::from_bounds(t0, t1);
         return Some(vec![off_spheroid_along(

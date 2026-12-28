@@ -149,7 +149,7 @@ fn corner_piece<'a>(
         },
         x: (0.0, 1.0),
         y: (0.0, 1.0),
-        zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+        zero: Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(vertex(1))),
         corner: false,
         dip: iv0(0.0),
         cache: Cache::default(),
@@ -315,7 +315,7 @@ fn a_corner_that_is_not_the_origin_is_read_by_its_value() {
         (Side::XHi, Side::YHi),
     ] {
         let mut far = piece();
-        far.zero = Zero::Point(s, t, vertex(1));
+        far.zero = Zero::Point(s, t, CornerAt::built_at(vertex(1)));
         assert!(
             sign_on(&psi, Some(&on), &far, None, band()).is_none(),
             "the far corner {s:?} {t:?} named as the zero is not signed"

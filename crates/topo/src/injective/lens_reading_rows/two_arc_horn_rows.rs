@@ -469,9 +469,11 @@ fn a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied() {
 /// ([`two_arc_horn`] in each pose over [`AT_V`], each under a tie that
 /// puts `O` on `E`'s face side): `O` an ellipse osculating `E` at `V`
 /// (equal curvature, parting at fourth order), and `O` leaning onto `E`'s
-/// far side by `1e-3` and by `1e-9`, are read exactly as with no tie: the
-/// first order's decided sign stands against the tie, and no cell reads
-/// curves bending alike ([`smaller_cell_reads`]). `O` an ellipse bending
+/// far side so far that it crosses deeper than ε before it bends back, are
+/// read exactly as with no tie: the lean is read by the depth it carries `O`
+/// across, and no cell reads curves bending alike ([`smaller_cell_reads`]). A
+/// lean within that is the angle the tie admits, and the horn is read on `E`
+/// under its tie alone, or left to a smaller cell. `O` an ellipse bending
 /// past `E` at `V` and recrossing it inside [`AT_V`] is `Local`: the
 /// bend over the stretch from `V` turns there, and [`AT_TIP`], which the
 /// crossing is past, reads it. Red
@@ -479,11 +481,13 @@ fn a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied() {
 /// to a smaller one.
 #[test]
 fn a_horn_parting_past_second_order_or_leaning_is_refused_as_untied() {
+    let eps = band().zero();
     for pose in poses() {
         for (other, what) in [
             (Other::Osculating, "osculating"),
-            (Other::Leaning(1e-3), "leaning 1e-3 onto E's far side"),
-            (Other::Leaning(1e-9), "leaning 1e-9 onto E's far side"),
+            // The two bends differ by 2, so a lean `s` runs `s²/4` across.
+            (Other::Leaning(4.0 * eps.sqrt()), "leaning 4 ε deep"),
+            (Other::Leaning(0.1 * eps.sqrt()), "leaning ε/400 deep"),
             (Other::Recrossing, "recrossing"),
         ] {
             let read_with = |kept| {
@@ -512,6 +516,16 @@ fn a_horn_parting_past_second_order_or_leaning_is_refused_as_untied() {
                 assert!(
                     read_alone(&tip),
                     "{pose:?}, {what}: read at the tip: {tip:?}"
+                );
+            } else if what == "leaning ε/400 deep" {
+                assert!(
+                    read_alone(&read) || local(&read),
+                    "{pose:?}, {what}: read, or left to a smaller cell: {read:?}"
+                );
+                let untied = read_with(Kept::None);
+                assert!(
+                    matches!(untied, Err(Some(_))),
+                    "{pose:?}, {what}, untied: {untied:?}"
                 );
             } else {
                 assert!(

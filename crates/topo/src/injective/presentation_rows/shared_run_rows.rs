@@ -125,6 +125,7 @@ impl Drawn {
             extent: None,
             walk: None,
             facts: None,
+            posed: false,
         }
         .with_tier_3_read()
     }
@@ -945,6 +946,7 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
                 extent: None,
                 walk: None,
                 facts: None,
+                posed: false,
             }
             .with_tier_3_read();
             assert!(
