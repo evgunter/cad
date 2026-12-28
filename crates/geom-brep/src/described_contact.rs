@@ -16,7 +16,7 @@
 //! a chamfer turns, and which side of each face its material lies on.
 
 use geom::{BlendForm, NormalSide, Surface};
-use geom_core::{Band, Decide, Indeterminate, MarginDiag, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Lever, MarginDiag, Point3, Real, Sign};
 
 use crate::description::BandRow;
 use crate::dihedral::{MaterialPairing, MixedStations, WedgeRead};
@@ -68,12 +68,12 @@ impl<T: Real> DescribedContact<T> {
             })
     }
 
-    /// Whether a band is certified against `support`'s kind: a plane, a
-    /// cylinder or a sphere, each bending the same at every point.
+    /// Whether a band is certified against `support`'s kind
+    /// ([`crate::blend_fit`]): one whose distance has a closed form.
     #[must_use]
     pub fn serves(support: &Surface<T>) -> bool {
-        use geom::SurfaceKind::{Cylinder, Plane, Sphere};
-        matches!(support.kind(), Plane | Cylinder | Sphere)
+        use geom::SurfaceKind::{Cone, Cylinder, Plane, Sphere, Torus};
+        matches!(support.kind(), Plane | Cylinder | Sphere | Cone | Torus)
     }
 
     /// The row the edge is, which outlives any one reading of its class.
@@ -139,7 +139,7 @@ impl<T: Decide> DescribedContact<T> {
             return WedgeVerdict::Mixed(mixed);
         }
         let support = faces[self.support];
-        let parts = self.parts(support.surface, stations, reach, band);
+        let parts = self.parts(support.surface, walk, stations, reach, band);
         let aligned = matches!(pairings.first(), Some((_, MaterialPairing::Aligned)));
         let seam = |bend| WedgeVerdict::Seam { bend, margin: None };
         match parts {
@@ -172,20 +172,21 @@ impl<T: Decide> DescribedContact<T> {
     /// ([`Self::touch`]); `None` where the bound shows no parting, and
     /// beside a support no band is certified against ([`Self::serves`]).
     ///
+    /// The lever is no longer than the support's least radius, so that a
+    /// contact within ε of the edge, whose own radius is as near, moves the
+    /// margin by no more than ε.
+    ///
     /// # Errors
     ///
     /// The bound's own escalation, in the band.
     fn parts(
         &self,
         support: &Surface<T>,
+        walk: &WedgeWalk<'_, T>,
         stations: &[StationRead<'_, T>],
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<Option<MarginDiag>, Indeterminate> {
-        let toward = match self.side {
-            NormalSide::Along => SurfaceSide::Outer,
-            NormalSide::Against => SurfaceSide::Inner,
-        };
         let arm = stations
             .iter()
             .map(|&(_, station, [f1, f2])| {
@@ -198,10 +199,48 @@ impl<T: Decide> DescribedContact<T> {
         else {
             return Ok(None);
         };
-        // The same at every point of a support that is served.
-        let radius = min_radius_of_curvature_toward(support, station.point(), toward);
+        let Some(radius) = self.least_radius(support, walk, station.point()) else {
+            return Ok(None);
+        };
+        let arm = arm.folded(Lever::curvature_radius(radius));
         let bend = T::one() / self.length - T::one() / radius;
         let decided = crate::dihedral::tube_separation(bend, T::zero(), arm, band)?;
         Ok((decided.sign == Sign::Positive).then_some(decided.margin))
     }
+
+    /// **The least radius at which a served support bends toward the ball
+    /// anywhere on the edge.** It is the same all over each kind but one, and
+    /// `p`, any point of it, says it: a ring's is its tube's inside and its
+    /// hole's outside, and a cone does not bend outward. Inside a cone it is
+    /// the distance from the axis over `cos α`, which changes along the edge,
+    /// so the distance is bounded over the whole of it
+    /// ([`crate::curvature_arm::arms_along`]). `None` along a carrier with no
+    /// such bound.
+    fn least_radius(
+        &self,
+        support: &Surface<T>,
+        walk: &WedgeWalk<'_, T>,
+        p: Point3<T>,
+    ) -> Option<T> {
+        match (support, self.side) {
+            (Surface::Cone(cone), NormalSide::Against) => {
+                let (carrier, span) = walk.course();
+                let (least, _) = crate::curvature_arm::arms_along(support, carrier, span)?;
+                Some(least.length() / cone.slope().cos())
+            }
+            (_, NormalSide::Along) => Some(min_radius_of_curvature_toward(
+                support,
+                p,
+                SurfaceSide::Outer,
+            )),
+            (_, NormalSide::Against) => Some(min_radius_of_curvature_toward(
+                support,
+                p,
+                SurfaceSide::Inner,
+            )),
+        }
+    }
 }
+
+#[cfg(test)]
+mod rows;

@@ -2,10 +2,12 @@
 id: a-bands-edge-on-a-cone-or-a-torus-has-no-certificate
 kind: issue
 title: The edge where a fitted band meets a cone or a torus is not certified from the band's description
-status: open
+status: closed
 priority: P1
 cost: M
 opened: 2026-12-28
+closed: 2026-12-29
+branch: canal/band-edge-kinds
 refs: [a-blend-against-a-cone-or-a-torus-is-not-fitted, a-mugs-handle-cannot-be-filleted-where-it-meets-the-cup]
 ---
 
@@ -29,3 +31,10 @@ does not keep it.
 
 `crates/geom-brep/tests/a_bands_contact_is_read_from_its_description.rs`
 holds today's refusal.
+
+## Closed
+
+`DescribedContact` serves both kinds. Inside a cone the least radius is
+bounded over the whole edge from the edge's own carrier and the cone's
+axis (`curvature_arm::arms_along`), so no certificate keeps anything more
+than it did.

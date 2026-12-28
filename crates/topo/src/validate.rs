@@ -4320,8 +4320,8 @@ pub(crate) fn classify_certify(
             refusal: geom_brep::RowRefusal::UnservedSupport(_),
             ..
         } => {
-            "a blend stands on a face that is no plane, cylinder or sphere, and the check does \
-             not yet read an edge along such a blend"
+            "a blend stands on a face that is no plane, cylinder, sphere, cone or ring torus, \
+             and the check does not yet read an edge along such a blend"
         }
         // The image stored for an arc rim was refused by its own
         // certificate: the edge's stated image is not its image.

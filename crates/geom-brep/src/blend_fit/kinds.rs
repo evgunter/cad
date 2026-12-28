@@ -35,7 +35,7 @@ use NormalSide::{Against, Along};
 /// A support, by the numbers that a drawing gives. Every direction is
 /// unit.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Body {
+pub(crate) enum Body {
     Plane(Point3<f64>, Vec3<f64>),
     Sphere(Point3<f64>, f64),
     Cylinder(Point3<f64>, Vec3<f64>, f64),
@@ -57,7 +57,7 @@ fn any_square_to(v: Vec3<f64>) -> Vec3<f64> {
 }
 
 impl Body {
-    fn surface(self) -> Surface<f64> {
+    pub(crate) fn surface(self) -> Surface<f64> {
         let tol = Tol::witness();
         let frame = |o, a: Vec3<f64>| Frame::new(o, a, any_square_to(a));
         match self {
@@ -90,7 +90,7 @@ impl Body {
     }
 
     /// The body's point nearest `x`, and its outward normal there.
-    fn foot(self, x: Point3<f64>) -> (Point3<f64>, Vec3<f64>) {
+    pub(crate) fn foot(self, x: Point3<f64>) -> (Point3<f64>, Vec3<f64>) {
         match self {
             Self::Plane(o, n) => (x - n * (x - o).dot(n), n),
             Self::Sphere(o, r) => {
@@ -143,17 +143,17 @@ impl Body {
 
 /// A blend all round where two bodies cross, by a point near its spine.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Case {
-    form: BlendForm,
-    bodies: [Body; 2],
-    sides: [NormalSide; 2],
-    length: f64,
+pub(crate) struct Case {
+    pub(crate) form: BlendForm,
+    pub(crate) bodies: [Body; 2],
+    pub(crate) sides: [NormalSide; 2],
+    pub(crate) length: f64,
     near: Point3<f64>,
 }
 
 /// The band of a [`Case`] by the definition: the spine as a chain of
 /// points at the levels, and the feet and the section at each.
-pub(super) struct Oracle {
+pub(crate) struct Oracle {
     case: Case,
     chain: Vec<Point3<f64>>,
 }
@@ -191,12 +191,12 @@ impl Oracle {
         x
     }
 
-    fn tangent(case: &Case, x: Point3<f64>) -> Vec3<f64> {
+    pub(crate) fn tangent(case: &Case, x: Point3<f64>) -> Vec3<f64> {
         let [n, m] = case.bodies.map(|b| b.foot(x).1);
         n.cross(m).normalize()
     }
 
-    fn of(case: Case) -> Self {
+    pub(crate) fn of(case: Case) -> Self {
         let start = Self::settle(&case, case.near);
         let ahead = Self::tangent(&case, start);
         let mut chain = vec![start];
@@ -224,7 +224,7 @@ impl Oracle {
     }
 
     /// The spine's point `t` of the way along the chain.
-    fn spine(&self, t: f64) -> Point3<f64> {
+    pub(crate) fn spine(&self, t: f64) -> Point3<f64> {
         #[allow(clippy::cast_precision_loss)]
         let at = t.rem_euclid(1.0) * self.chain.len() as f64;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -235,7 +235,7 @@ impl Oracle {
         Self::settle(&self.case, a + (b - a) * share)
     }
 
-    fn feet(&self, t: f64) -> [Point3<f64>; 2] {
+    pub(crate) fn feet(&self, t: f64) -> [Point3<f64>; 2] {
         let c = self.spine(t);
         let feet = self.case.bodies.map(|b| b.foot(c));
         match self.case.form {
@@ -338,7 +338,7 @@ fn least(f: impl Fn(f64) -> f64) -> f64 {
 }
 
 impl Case {
-    fn described(&self) -> (BlendDescription<f64>, SpineStretch<f64>) {
+    pub(crate) fn described(&self) -> (BlendDescription<f64>, SpineStretch<f64>) {
         let start = Oracle::settle(self, self.near);
         let support = |k: usize| BlendSupport {
             surface: self.bodies[k].surface(),
@@ -359,7 +359,10 @@ impl Case {
         )
     }
 
-    fn fitted(&self, eps: f64) -> Result<(NurbsSurface<f64>, BlendCertificate), BlendFitError> {
+    pub(crate) fn fitted(
+        &self,
+        eps: f64,
+    ) -> Result<(NurbsSurface<f64>, BlendCertificate), BlendFitError> {
         let (d, stretch) = self.described();
         let fit = fit_to(&d, &stretch, eps)?;
         let held = certifies(&d, &fit, eps).unwrap_or_else(|e| panic!("{self:?}: {e:?}"));
@@ -393,7 +396,7 @@ fn leaning(degrees: f64) -> Vec3<f64> {
 
 /// The parts that the kinds were asked for: each a name, its two bodies,
 /// the sides, a ball's radius, a setback, and a point near the edge.
-pub(super) fn parts() -> Vec<(&'static str, Case)> {
+pub(crate) fn parts() -> Vec<(&'static str, Case)> {
     let p = Point3::new;
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
     let wall = Body::Cylinder(O, z, 0.040);

@@ -468,6 +468,11 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         Self { described, ..self }
     }
 
+    /// The carrier the walk goes along, and the span of it.
+    pub(crate) fn course(&self) -> (&'a geom::Curve3<T>, (T, T)) {
+        (self.carrier, self.span)
+    }
+
     /// The walk's faces, plus's first.
     pub(crate) fn sides(&self) -> [crate::SideFace<'a, T>; 2] {
         [self.plus, self.minus]
