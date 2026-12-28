@@ -4,7 +4,7 @@ kind: issue
 title: Where a face's zero has no value read off a separator, each of the two faces still concedes the shared edge's error for itself
 status: open
 opened: 2026-12-28
-priority: P2
+priority: P1
 ---
 
 ## Finding
@@ -17,9 +17,18 @@ priority: P2
 | `Row` | A curve read by its enclosures alone, under any separator, as a cone's section by a plane near its apex, or a spline face's trim that is no coordinate line | Yes, one |
 | `TorusUnderSphere` | A curve on a torus under a sphere through a shared circle | None in the fast sets |
 
-A side on a straight edge always has a value, on a plane, a ruled wall or a spline.
+A side on a straight edge always has a value under that edge's graph, on a plane, a ruled wall or a spline.
 
-**What it concedes today**, at ε 1e-9 (2026-12-28). I sampled the two faces' images of the shared edge at 17 parameters of every pair of cells certified so, and took the greatest distance from one to the other:
+**A whole body is certified 1.46 ε past itself so.** The review of PR 12028 built and ran it at ε 1e-9, and main certifies it too. It is the bar of `slipped_plane_rows::slipped_round`: a unit square's prism whose side `x = 1` is a hollow cone's wall, drawn in toward its axis by the taper. Its top and that wall share an arc. Each is slipped 0.95 ε into the other and tier 3 passes the body:
+
+| Taper | The top and the wall past each other | Verdict, as built and turned |
+|---|---|---|
+| 0.9 | 1.46 ε | Embedded |
+| 0.6 | 1.32 ε | Embedded |
+
+Both images read `CurvedGraph`. So a plane and a cone on an ordinary round rim reach it.
+
+**What it concedes on the bodies of the test suites**, which nobody slipped, at ε 1e-9 (2026-12-28). I sampled the two faces' images of the shared edge at 17 parameters of every pair of cells certified so, and took the greatest distance from one to the other:
 
 | Test | Set | Case | The two images apart, at most |
 |---|---|---|---|

@@ -270,26 +270,39 @@ fn overhung(rise: f64) -> (Corners, Faces) {
     (corners, faces)
 }
 
-/// **Two planes slipped unlike amounts are held to what they overlap by, read
-/// the way it is least, and not by which of the two slipped the further**
-/// ([`overhung`]): the overlap is how far the one lies past the other along
-/// either one's normal, the less of the two, and each of these pairs is within ε
-/// so, though past it along the normal between them. Both ways about, and with
-/// either face the pair's first. Past ε along both normals the pair is refused,
-/// as with 0.95 ε each. Red if no plane that leans onto a face is asked
+/// What the question says of [`overhung`]'s `X` and `Y`, slipped `x` and `y`
+/// ε into each other, `Y` the pair's first where `turned`.
+fn slipped_boss<T: Scalar>(turned: bool, rise: f64, x: f64, y: f64) -> Embedding {
+    let n = f64::hypot(rise, 1.0);
+    let mut into = [
+        ("X", [0.0, 0.0, 1.0], x),
+        ("Y", [0.0, rise / n, -1.0 / n], y),
+    ];
+    if turned {
+        into.reverse();
+    }
+    asked::<T>(overhung(rise), into, 4096)
+}
+
+/// **Two planes slipped unlike amounts off a shared edge are held to what they
+/// overlap by, read the way it is least, and not by which of the two slipped the
+/// further** ([`overhung`]): the overlap is how far the one lies past the other
+/// along either one's normal, the less of the two, and each of these pairs is
+/// within ε so, though past it along the normal between them. Either face may
+/// slip the further. Red if no plane that leans onto a face is asked
 /// ([`crate::injective`]'s `leaning_planes`), or one is asked for one face alone.
+#[test]
+fn two_planes_slipped_unlike_amounts_are_embedded_either_way_about() {
+    for (x, y) in [(0.95, 0.3), (0.3, 0.95)] {
+        let got = slipped_boss::<f64>(false, 1.0, x, y);
+        assert!(matches!(got, Embedding::Embedded), "{x} and {y}: {got:?}");
+    }
+}
+
+/// [`two_planes_slipped_unlike_amounts_are_embedded_either_way_about`] at more
+/// slopes and with either face the pair's first. Past ε along both normals the
+/// pair is refused, as with 0.95 ε each.
 fn unlike_slips<T: Scalar>() {
-    let of = |turned: bool, rise: f64, x: f64, y: f64| {
-        let n = f64::hypot(rise, 1.0);
-        let mut into = [
-            ("X", [0.0, 0.0, 1.0], x),
-            ("Y", [0.0, rise / n, -1.0 / n], y),
-        ];
-        if turned {
-            into.reverse();
-        }
-        asked::<T>(overhung(rise), into, 4096)
-    };
     for turned in [false, true] {
         for (rise, a, b) in [
             (1.0, 0.95, 0.3),
@@ -298,7 +311,7 @@ fn unlike_slips<T: Scalar>() {
             (1.0, -0.95, -0.95),
         ] {
             for (x, y) in [(a, b), (b, a)] {
-                let got = of(turned, rise, x, y);
+                let got = slipped_boss::<T>(turned, rise, x, y);
                 assert!(
                     matches!(got, Embedding::Embedded),
                     "rising {rise}, {x} and {y}, turned {turned}: {got:?}"
@@ -306,7 +319,7 @@ fn unlike_slips<T: Scalar>() {
             }
         }
         for rise in [0.5, 1.0] {
-            let got = of(turned, rise, 0.95, 0.95);
+            let got = slipped_boss::<T>(turned, rise, 0.95, 0.95);
             let refused = matches!(got, Embedding::Refused(_));
             assert!(refused, "rising {rise}, turned {turned}: {got:?}");
         }
@@ -321,6 +334,55 @@ fn two_planes_slipped_unlike_amounts_are_held_alike_either_way_about() {
 #[test]
 fn two_planes_slipped_unlike_amounts_are_held_alike_either_way_about_at_interval() {
     unlike_slips::<Interval>();
+}
+
+/// [`overhung`], its boss 2 high at one end and 0.7 at the other, so its front
+/// is two triangles: `Y`, on `X`'s corner `E0` alone, and `Z` beside it.
+fn split_front() -> (Corners, Faces) {
+    let (mut corners, _) = overhung(1.0);
+    for (name, p) in &mut corners {
+        match *name {
+            "T0" | "U0" => p[2] = 2.0,
+            "T1" | "U1" => p[2] = 0.7,
+            _ => {}
+        }
+    }
+    let faces: Faces = &[
+        ("bottom", &["B0", "B3", "B2", "B1"]),
+        ("back", &["B0", "B1", "S1", "K1", "U1", "U0", "K0", "S0"]),
+        ("left", &["B0", "S0", "S3", "B3"]),
+        ("right", &["B1", "B2", "S2", "S1"]),
+        ("front", &["B2", "B3", "S3", "S2"]),
+        ("X", &["S0", "K0", "E0", "E1", "K1", "S1", "S2", "S3"]),
+        ("Y", &["E0", "T0", "T1"]),
+        ("Z", &["E0", "T1", "E1"]),
+        ("boss left", &["K0", "U0", "T0", "E0"]),
+        ("boss right", &["K1", "E1", "T1", "U1"]),
+        ("boss top", &["U0", "U1", "T1", "T0"]),
+    ];
+    (corners, faces)
+}
+
+/// **Two planes at a vertex they share alone are held along the one plane
+/// between their corners, so by which of them slipped the further**
+/// ([`split_front`]): each pair here is 1.07 ε past the other along one face's
+/// normal and 0.67 ε along the other's, and is within ε. It is embedded where
+/// the front slipped the further, and refused where the top did. *Not yet* held
+/// alike: no plane that leans onto a face is asked at a vertex
+/// (`work/embedgate/two-planes-at-a-vertex-alone-are-held-by-which-one-slipped-further.md`).
+#[test]
+fn two_planes_slipped_unlike_amounts_at_a_vertex_alone_are_held_by_which_slipped_further() {
+    let of = |x: f64, y: f64| {
+        let n = f64::sqrt(1.3 * 1.3 + 2.0 * 2.0 + 1.0);
+        let into = [
+            ("X", [0.0, 0.0, 1.0], x),
+            ("Y", [-1.3 / n, 2.0 / n, -1.0 / n], y),
+        ];
+        asked::<f64>(split_front(), into, 256)
+    };
+    let (front, top) = (of(0.3, 0.95), of(0.95, 0.3));
+    assert!(matches!(front, Embedding::Embedded), "the front: {front:?}");
+    assert!(matches!(top, Embedding::Refused(_)), "the top: {top:?}");
 }
 
 /// The bar of [`slipped_round`]: its faces, each a cycle about its outward

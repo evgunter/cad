@@ -22,9 +22,18 @@ priority: P1
 - **The gap** (`on_vertex`, `one_vertex`): `present_walls`, `leaving_edge`, `leaves_curve_as`, `curve_onward`, `leaves_line`, `lens_leaves`, `graph_read` (the fold-back's strip), `present_cut_on_an_edge`, `chord_on`.
 - **The zero**: `sign_on`, by `side_on` and by `slid_from` at a corner; `Curved::run_zero`; `curving`.
 
-So a face's corner may stand 2 ε past the separator. The review of PR 10438 showed one such certificate for that PR's new reading, a corner 1.9 ε past the other surface, and the lane sums the two there. The reflex-corner lane measured one of the older ones on 796708a3fed: two corners at a vertex that the pair shares alone, each with a curved edge whose start `leaves_line` admits off the vertex. Two sectors of one plane, their arcs 0.8, 0.5 or 0.3 rad apart and each moved toward the other, are certified at 0.4, 0.6 and 0.9 ε each and refused at 1.1 ε each. No body is known that has it, and none was run for the rest. `one_spread` sums the two faces' images and not this gap.
+So a face's corner may stand 2 ε past the separator. The review of PR 10438 showed one such certificate for that PR's new reading, a corner 1.9 ε past the other surface, and the lane sums the two there. The reflex-corner lane measured one of the older ones on 796708a3fed: two corners at a vertex that the pair shares alone, each with a curved edge whose start `leaves_line` admits off the vertex. Two sectors of one plane, their arcs 0.8, 0.5 or 0.3 rad apart and each moved toward the other, are certified at 0.4, 0.6 and 0.9 ε each and refused at 1.1 ε each. None was run for the rest.
 
-The second and third drop a strip of the face that is presented, where the first certifies a pair: the strip goes unread and a crossing in it is not found. Found by the review of PR 12028. **No body is known that has both at once.**
+**A whole body is certified 1.9 ε past itself so** (measured 2026-12-28, ε 1e-9, `f64`). A slab 4 by 4 by 1, its top cut in two faces `F` and `G` by a trench and a ridge, each running in from one side of the slab to a tip, the two tips at one point `V`. `F` and `G` share `V` alone. The trench's walls are cylinders and the ridge's planes, so each of `F` and `G` has one line and one arc at `V`. Only the arcs in the top are moved, each toward the other face, and tier 3 passes the body:
+
+| Each arc moved | `F` and `G` past each other | Main at 0501866b37a | PR 12028 |
+|---|---|---|---|
+| 0.45 ε | 0.9 ε | Embedded | Embedded |
+| 0.95 ε | 1.9 ε | Embedded, the whole body | Embedded, the whole body |
+
+It is so for tips 0.3, 0.6 and 1.0 half wide where they reach the slab's side, with arcs bent either way. With the ridge's walls cylinders too, so that each corner is two arcs, main says the same and PR 12028 refuses the pair at 0.7 ε each and more. The difference is where a corner is taken to stand: a corner of two curves at the first curve's own end (`present_curves_corner`), whose value carries the slip, and a corner of a line and a curve at the line's end (`present_vertex_corner`), whose value does not. The curve's end is then asked only whether it is within ε of that point (`leaves_line`, by `on_vertex`). `one_spread` sums the two faces' images and not this gap.
+
+The second and third drop a strip of the face that is presented, where the first certifies a pair: the strip goes unread and a crossing in it is not found. Found by the review of PR 12028. **No body is known that has both at once, for those two.**
 
 ## Next
 

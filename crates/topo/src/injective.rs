@@ -25621,6 +25621,9 @@ enum Psi {
         m: Vec3<Interval>,
         t: Vec3<Interval>,
         slope: Interval,
+        /// Whether the edge is a line ([`line_edge`]): `γ` is then one too, and
+        /// the graph's zero set a plane.
+        straight: bool,
         /// The edge's parameters `γ` is its graph over.
         piece: (f64, f64),
         /// **A root**: the carrier's point at a parameter in `piece`,
@@ -26777,6 +26780,17 @@ fn held_to(u: f64, (a, b): (f64, f64)) -> f64 {
 }
 
 impl On {
+    /// The edges `rims` and their ends, on a plane through all of them.
+    fn through(rims: &[&Rim]) -> Self {
+        Self {
+            edges: rims.iter().map(|r| r.key).collect(),
+            vertices: rims.iter().flat_map(|r| r.ends).collect(),
+            whole: true,
+            run: None,
+            banded: Banded::default(),
+        }
+    }
+
     /// Whether the separator vanishes on every cell `a` lies on; with
     /// `whole`, on the side's whole chart line too.
     fn holds(&self, a: &Along, whole: bool) -> bool {
@@ -28560,9 +28574,9 @@ fn slipped_apart(
             Departs::Clear(_) => None,
         };
         let (a, b) = (side(qx, qy)?, side(qy, qx)?);
-        let off = |q| zero_off(&psi, q, true).ok();
+        let off = |q| zero_off(&psi, q).ok();
         let over = certified_lo(spread(off(qx)?, off(qy)?, a)) > band.zero();
-        let held = one_spread(&psi, [qx, qy], true, a, band);
+        let held = one_spread(&psi, [qx, qy], a, band);
         (a == flip(b)).then_some(over && held == OneSpread::Past)
     };
     let planes = planes_through(x, y, near, qx, qy).into_iter();
@@ -28643,18 +28657,18 @@ fn pieces_parted(
     // ([`Presented::on_its_edge`]); the tie reads the pieces as presented.
     let (own_x, own_y) = (qx.on_its_edge(), qy.on_its_edge());
     let (ex, ey) = (own_x.as_ref().unwrap_or(qx), own_y.as_ref().unwrap_or(qy));
-    let straight = shares_straight_edges(x, near);
     // The planes in turn, and where one signs the two apart with their images
     // too far past each other, those that lean onto either face.
-    let past = core::cell::Cell::new(false);
-    let parts = |sep| {
-        let held = read_apart(ex, ey, sep, straight, band);
-        past.set(past.get() || held == Some(OneSpread::Past));
-        held.is_some_and(OneSpread::parts)
-    };
-    let leaning = || leaning_planes(x, near, ex, ey).into_iter();
-    if planes_in_turn(x, y, near, ex, ey).any(parts)
-        || (past.get() && leaning().any(parts))
+    let mut past = false;
+    for sep in planes_in_turn(x, y, near, ex, ey) {
+        match read_apart(ex, ey, sep, band) {
+            Some(OneSpread::Past) => past = true,
+            Some(OneSpread::Within | OneSpread::Unread) => return Depth::Within,
+            None => {}
+        }
+    }
+    let leans = |sep| read_apart(ex, ey, sep, band).is_some_and(OneSpread::parts);
+    if (past && leaning_planes(x, near, ex, ey).into_iter().any(leans))
         || graphs_part(x, y, near, ex, ey, band)
     {
         return Depth::Within;
@@ -28908,7 +28922,7 @@ fn parted_at_its_vertex(
                     every_piece(&rs, |r| {
                         let (a, b) = if first { (q, r) } else { (r, q) };
                         planes_in_turn(x, y, &alone, a, b)
-                            .filter_map(|sep| read_apart(a, b, sep, false, band))
+                            .filter_map(|sep| read_apart(a, b, sep, band))
                             .any(OneSpread::parts)
                     })
                 })
@@ -28940,12 +28954,10 @@ fn parted_at_its_vertex(
 /// within ε of it. What lets the two faces overlap is how far the second's
 /// image lies past the first's, and two images off opposite ways lie up to 2 ε
 /// past each other. So that spread is decided within ε too ([`one_spread`]).
-/// `straight` says that the pair shares straight edges alone.
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
     (psi, on): (Psi, On),
-    straight: bool,
     band: Band,
 ) -> Option<OneSpread> {
     match (
@@ -28956,9 +28968,7 @@ fn read_apart(
             // The one is more than the band off the separator, and the other's
             // image within ε of it.
             (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Some(OneSpread::Within),
-            (Departs::At(side), Departs::At(_)) => {
-                Some(one_spread(&psi, [qx, qy], straight, side, band))
-            }
+            (Departs::At(side), Departs::At(_)) => Some(one_spread(&psi, [qx, qy], side, band)),
         },
         _ => None,
     }
@@ -28983,14 +28993,6 @@ impl OneSpread {
     }
 }
 
-/// **Whether every edge the pair shares is straight.** The graph of one is a
-/// plane, so a side on it has a value under it whatever its face's surface
-/// ([`off_graph`]).
-fn shares_straight_edges(x: &Piece<'_>, near: &Near) -> bool {
-    let line = |&(i, _): &(usize, usize)| x.boundary.edges.get(i).is_some_and(line_edge);
-    !near.edges.is_empty() && near.edges.iter().all(line)
-}
-
 /// **Whether two faces' zeros are one within ε across a separator**
 /// ([`read_apart`]), `side` the side the first stands on: how far the second's
 /// zero lies past the first's toward it ([`spread`]), and nothing where it does
@@ -29004,14 +29006,8 @@ fn shares_straight_edges(x: &Piece<'_>, near: &Near) -> bool {
 /// *Not yet*: a zero with no value read is conceded ε beside the other's, in the
 /// three cases that [`Unread`] names
 /// (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`).
-fn one_spread(
-    psi: &Psi,
-    zeros: [&Presented<'_>; 2],
-    straight: bool,
-    side: Sign,
-    band: Band,
-) -> OneSpread {
-    let (x, y) = match zeros.map(|p| zero_off(psi, p, straight)) {
+fn one_spread(psi: &Psi, zeros: [&Presented<'_>; 2], side: Sign, band: Band) -> OneSpread {
+    let (x, y) = match zeros.map(|p| zero_off(psi, p)) {
         [Ok(x), Ok(y)] => (x, y),
         off => {
             let conceded = off.into_iter().filter_map(Result::err).all(|e| match e {
@@ -29060,10 +29056,14 @@ enum Unread {
 
 /// **How far a face's zero lies off a separator, by value**: `ψ` over `|∇ψ|` at
 /// its corner point, or over its side or curve; under a graph, over its side by
-/// [`off_graph`]. `straight` says that the pair shares straight edges alone.
-fn zero_off(psi: &Psi, p: &Presented<'_>, straight: bool) -> Result<Interval, Unread> {
+/// [`off_graph`].
+fn zero_off(psi: &Psi, p: &Presented<'_>) -> Result<Interval, Unread> {
     let side = |s: Side| match psi {
-        Psi::Graph { run: None, .. } => off_graph(psi, p, s, straight),
+        Psi::Graph {
+            run: None,
+            straight,
+            ..
+        } => off_graph(psi, p, s, *straight),
         Psi::Graph { .. } => Err(Unread::CurvedGraph),
         Psi::Linear { .. } | Psi::Anchored(_) | Psi::Carrier(_) => {
             let (x, y) = p.side_box(s, p.span(s));
@@ -29072,7 +29072,12 @@ fn zero_off(psi: &Psi, p: &Presented<'_>, straight: bool) -> Result<Interval, Un
     };
     let curve = |c: &Curved| {
         c.psi(psi).ok_or(match (&c.form, psi) {
-            (_, Psi::Graph { .. }) if !straight => Unread::CurvedGraph,
+            (
+                _,
+                Psi::Graph {
+                    straight: false, ..
+                },
+            ) => Unread::CurvedGraph,
             (Form::Row(_), _) => Unread::Row,
             (Form::Wall { .. } | Form::Cap { .. }, Psi::Carrier(_)) => Unread::TorusUnderSphere,
             (Form::Harmonic { .. } | Form::Wall { .. } | Form::Cap { .. }, _) => Unread::NoForm,
@@ -29094,8 +29099,8 @@ fn zero_off(psi: &Psi, p: &Presented<'_>, straight: bool) -> Result<Interval, Un
 /// edge.** `ψ` off the graph's root is linear in the point for each slope the
 /// graph holds ([`Psi::corner_value`]), so over a side whose image is straight
 /// ([`straight_side`]) it is read at the two ends, and over a coordinate line of
-/// a spline chart at the control points that hull it. The second only on a
-/// `straight` edge: along a curved one the points stand off the graph by the
+/// a spline chart at the control points that hull it. The second only where the
+/// graph's own edge is `straight`, whatever other edge the cell is near: along a curved one the points stand off the graph by the
 /// curve's own depth, and would read a side on it as far off it.
 fn off_graph(psi: &Psi, p: &Presented<'_>, s: Side, straight: bool) -> Result<Interval, Unread> {
     if straight_side(p, s) {
@@ -29157,9 +29162,8 @@ fn graphs_part(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
-    let straight = shares_straight_edges(x, near);
     graphs_of(x, y, near, qx, qy, band)
-        .filter_map(|sep| read_apart(qx, qy, sep, straight, band))
+        .filter_map(|sep| read_apart(qx, qy, sep, band))
         .any(OneSpread::parts)
 }
 
@@ -30895,13 +30899,7 @@ fn leaning_planes(
         let rim = x.boundary.edges.get(i)?;
         let q0 = pmid(anchor(x, near)?);
         let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
-        let on = On {
-            edges: vec![rim.key],
-            vertices: rim.ends.to_vec(),
-            whole: true,
-            run: None,
-            banded: Banded::default(),
-        };
+        let on = On::through(&[rim]);
         // Off `b` by the sine, with `a` on its positive side.
         let onto = |a: Vec3<f64>, b: Vec3<f64>| Some(unit(perp(a, b))? - b * LEAN);
         let through = |onto_y: bool| {
@@ -31034,13 +31032,6 @@ fn planes_through(
     else {
         return Vec::new();
     };
-    let through = |rims: &[&Rim]| On {
-        edges: rims.iter().map(|r| r.key).collect(),
-        vertices: rims.iter().flat_map(|r| r.ends).collect(),
-        whole: true,
-        run: None,
-        banded: Banded::default(),
-    };
     /// A planar edge's plane, a point and a normal, with the conic
     /// carrier where it holds the edge by construction (a conic's), and
     /// none where only to the band (a spline's).
@@ -31094,7 +31085,7 @@ fn planes_through(
                     (0..rims.len()).filter(|&j| f(j)).map(|j| rims[j]).collect()
                 };
                 let on = if carrier.is_some() {
-                    through(&pick(&on))
+                    On::through(&pick(&on))
                 } else {
                     banded_on(On::default(), &[rims[i]])
                 };
@@ -31142,7 +31133,7 @@ fn planes_through(
                 let r2 = circle.radius().powi(2) + h.powi(2);
                 held.push((
                     Psi::Carrier(Implicit::Sphere { c, r: r2.sqrt() }),
-                    through(&[r]),
+                    On::through(&[r]),
                 ));
             }
         }
@@ -31163,7 +31154,7 @@ fn planes_through(
                 let (hx, hy) = headings()?;
                 Some(lift(bisector(hx, hy, unit(vmid(d))?)?))
             })?;
-            Some((plane, through(&[r])))
+            Some((plane, On::through(&[r])))
         };
         let lines = lines?;
         // A chain of line edges on one line, each meeting the next at a
@@ -31180,7 +31171,7 @@ fn planes_through(
             let (plane, _) = about(r0)?;
             let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
                 rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some(vec![(plane.bare(), banded_on(through(&exact), &other))]);
+            return Some(vec![(plane.bare(), banded_on(On::through(&exact), &other))]);
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
@@ -31209,16 +31200,16 @@ fn planes_through(
                         n: d.cross(*e),
                         q: *q,
                     },
-                    through(&[*r, *s]),
+                    On::through(&[*r, *s]),
                 )])
             }
             ([(q, d), (p, e)], [r, s])
                 if one_line(*d, *e) || stated_parallel(r, s) || line_alike(*d, *e) =>
             {
                 let on = if one_line(*d, *e) || stated_parallel(r, s) {
-                    through(&[*r, *s])
+                    On::through(&[*r, *s])
                 } else {
-                    banded_on(through(&[*r]), &[*s])
+                    banded_on(On::through(&[*r]), &[*s])
                 };
                 Some(vec![(
                     Psi::Linear {
@@ -31961,6 +31952,7 @@ fn graph_pieces<'a>(
         None => None,
     };
     let d = laps.deriv(piece)?;
+    let straight = line_edge(e);
     // The graph over `t`: `t` is a choice, not a premise. Whichever it
     // is, the edge's advance along it over the piece is decided here, the
     // run's in [`graph_run`], and every sign is read against it by
@@ -31976,6 +31968,7 @@ fn graph_pieces<'a>(
             m,
             t,
             slope,
+            straight,
             piece,
             root,
             run,
@@ -32774,6 +32767,7 @@ mod presentation_rows {
             m: Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             t: Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             slope: Interval::from_bounds(0.25, 0.5),
+            straight: false,
             piece: (0.0, 1.0),
             root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
             run: None,
@@ -33191,7 +33185,7 @@ mod presentation_rows {
             _ => unreachable!("a graph"),
         });
         let parted = graphs_of(&x, &x, &near, p, q, band())
-            .any(|sep| read_apart(p, q, sep, false, band()).is_some_and(OneSpread::parts));
+            .any(|sep| read_apart(p, q, sep, band()).is_some_and(OneSpread::parts));
         (piece, parted)
     }
 
@@ -40549,6 +40543,7 @@ mod presentation_rows {
         };
         let on = listing(1);
         let graph = |length: f64, root: Point3<Interval>| Psi::Graph {
+            straight: false,
             m: Vec3::new(iv0(length), iv0(length), iv0(0.0)),
             t: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
             slope: Interval::from_bounds(-0.1 * length, 0.1 * length),
@@ -40652,6 +40647,7 @@ mod presentation_rows {
         };
         let graph =
             |length: f64, (root, from, onto): ((f64, f64), (f64, f64), (f64, f64))| Psi::Graph {
+                straight: false,
                 m: Vec3::new(iv0(length), iv0(length), iv0(0.0)),
                 t: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 slope: Interval::from_bounds(-0.1 * length, 0.1 * length),
@@ -49926,6 +49922,7 @@ mod presentation_rows {
             Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
         );
         let graph = Psi::Graph {
+            straight: false,
             m: x,
             t: y,
             slope: iv0(0.0),
@@ -59269,8 +59266,7 @@ mod presentation_rows {
                 assert!(
                     planes
                         .into_iter()
-                        .all(|sep| read_apart(a, b, sep, false, band())
-                            .is_some_and(OneSpread::parts)),
+                        .all(|sep| read_apart(a, b, sep, band()).is_some_and(OneSpread::parts)),
                     "it parts the two"
                 );
             }
@@ -59439,7 +59435,7 @@ mod presentation_rows {
             let y = quadrant_piece(q.surface, &b, &local, 2, (q.x, q.y));
             let first = planes_through(&x, &y, &near, p, q);
             let all: Vec<bool> = planes_in_turn(&x, &y, &near, p, q)
-                .map(|sep| read_apart(p, q, sep, false, band()).is_some_and(OneSpread::parts))
+                .map(|sep| read_apart(p, q, sep, band()).is_some_and(OneSpread::parts))
                 .collect();
             let (old, new) = all.split_at(first.len());
             (old.contains(&true), new.contains(&true))
@@ -61537,6 +61533,7 @@ mod presentation_rows {
             "the rim's circle not held whole"
         );
         let graph = |piece| Psi::Graph {
+            straight: false,
             m: x,
             t: Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             slope: iv0(0.0),
@@ -61614,6 +61611,7 @@ mod presentation_rows {
         };
         let on = through(vec![edge(1)], true);
         let graph = Psi::Graph {
+            straight: false,
             m: z,
             t: Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             slope: iv0(0.0),
@@ -64443,6 +64441,7 @@ mod presentation_rows {
             "a plane through the curve's middle only, over t in (0.2, 2.8): {through:?}"
         );
         let graph = Psi::Graph {
+            straight: false,
             m: ex(),
             t: ez(),
             slope: iv0(0.0),
@@ -67935,6 +67934,7 @@ mod presentation_rows {
         let (s1, c1) = 1.0f64.sin_cos();
         (
             Psi::Graph {
+                straight: false,
                 m: Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
                 t: Vec3::new(iv0(-s1), iv0(c1), iv0(0.0)),
                 slope: iv0(0.0),
@@ -68463,6 +68463,7 @@ mod presentation_rows {
             panic!("presented");
         };
         let graph = |piece| Psi::Graph {
+            straight: false,
             m: Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             t: ex(),
             slope: iv0(0.0),
@@ -69923,8 +69924,7 @@ mod presentation_rows {
                     let torus_signed = sign_on(&psi, Some(&on), patch, Some(&p), band()).is_some();
                     (
                         torus_signed,
-                        read_apart(&p, patch, (psi, on), false, band())
-                            .is_some_and(OneSpread::parts),
+                        read_apart(&p, patch, (psi, on), band()).is_some_and(OneSpread::parts),
                     )
                 })
                 .collect()
@@ -73993,6 +73993,7 @@ mod rate_rows {
                 (a.min(b), a.max(b))
             };
             let psi = Psi::Graph {
+                straight: false,
                 m: m.map(iv0),
                 t: t.map(iv0),
                 slope: Interval::from_bounds(s0, s1),
@@ -74099,6 +74100,7 @@ mod rate_rows {
         let (m, t) = (Vec3::new(0.6, 0.0, 0.8), Vec3::new(0.48, 0.6, -0.64));
         let v = vbox(Vec3::new(0.6, 0.6, 0.8), 1e-3);
         let psi = Psi::Graph {
+            straight: false,
             m: m.map(iv0),
             t: t.map(iv0),
             slope,
@@ -74163,6 +74165,7 @@ mod rate_rows {
             .get();
         let slope = Interval::from_bounds(-5.0, 5.0);
         let graph = |m: Vec3<Interval>| Psi::Graph {
+            straight: false,
             m,
             t,
             slope,
@@ -74209,6 +74212,7 @@ mod rate_rows {
         // `t` is no unit: the graph's `t` is any direction.
         let long = t * at(1e4);
         let norm = Psi::Graph {
+            straight: false,
             m,
             t: long,
             slope,
@@ -81302,10 +81306,11 @@ mod contact_depth_rows {
     #[test]
     fn a_side_on_a_straight_edge_has_a_value_under_its_graph() {
         let off = 0.6 * band().zero();
-        let graph = |m: Vec3<Interval>, t: Vec3<Interval>| Psi::Graph {
+        let graph = |(m, t): (Vec3<Interval>, Vec3<Interval>), straight| Psi::Graph {
             m,
             t,
             slope: iv0(0.0),
+            straight,
             piece: (0.0, 1.0),
             root: Point3::origin() + m * iv0(-off),
             run: None,
@@ -81325,12 +81330,12 @@ mod contact_depth_rows {
             ..piece(&wall, 0.01)
         };
         for straight in [true, false] {
-            let read = |psi: &Psi, p: &Presented<'_>| zero_off(psi, p, straight);
-            assert!(is_off(read(&graph(y, z), &ruling)), "a ruling, {straight}");
+            let read = |over, p: &Presented<'_>| zero_off(&graph(over, straight), p);
+            assert!(is_off(read((y, z), &ruling)), "a ruling, {straight}");
             let side = piece(&flat, 1.0);
-            assert!(is_off(read(&graph(y, z), &side)), "a plane, {straight}");
-            let spline = read(&graph(z, x), &sheet_cell(&sheet, (0.25, 0.75), 0.1));
-            let round = read(&graph(z, x), &circle);
+            assert!(is_off(read((y, z), &side)), "a plane, {straight}");
+            let spline = read((z, x), &sheet_cell(&sheet, (0.25, 0.75), 0.1));
+            let round = read((z, x), &circle);
             if straight {
                 assert!(is_off(spline), "a spline: {spline:?}");
                 assert_eq!(round.err(), Some(Unread::NoForm), "a circle");
@@ -81349,7 +81354,7 @@ mod contact_depth_rows {
             sheet_cell(&over, (0.25, 0.75), 0.1),
         );
         let held =
-            |zeros, straight| one_spread(&graph(z, x), zeros, straight, Sign::Positive, band());
+            |zeros, straight| one_spread(&graph((z, x), straight), zeros, Sign::Positive, band());
         assert_eq!(
             held([&low, &high], true),
             OneSpread::Past,
@@ -81357,6 +81362,79 @@ mod contact_depth_rows {
         );
         assert_eq!(held([&high, &low], true), OneSpread::Within, "apart");
         assert_eq!(held([&low, &high], false), OneSpread::Unread, "unread");
+    }
+
+    /// **The graph's own edge says whether it is straight, and not every edge the
+    /// cell is near** ([`Psi::Graph`]'s `straight`): a spline sheet and a wall
+    /// square to it, each with a side on one shared line, that line's graph
+    /// between them. Slipped 0.95 of the zero each into the other they are 1.34
+    /// of it past each other and are not parted; at half of it each they are
+    /// within it, and slipped out they are apart. Alike where the pair shares a
+    /// circle too in the cell. Red if a cell near a line and an arc is taken to
+    /// have no value on the line.
+    #[test]
+    fn a_side_on_the_graphs_own_line_is_read_beside_a_shared_arc() {
+        let (x, y, z) = (v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0));
+        // The sheet leaves the line along `y`, and the wall up from it.
+        let sheet = sheet(&|_| 0.5);
+        let rim = |n: u64, carrier: Curve3<Interval>| Rim {
+            key: key(n),
+            arc: Some(RunEdge::new(carrier, (iv0(0.0), iv0(1.0)))),
+            ..Rim::bare()
+        };
+        for slip in [0.95, 0.5, -0.95] {
+            let off = slip * band().zero();
+            let line = Curve3::Line(geom::Line {
+                origin: p3(0.0, 0.0, -off),
+                dir: geom_core::UnitVec3::along(x),
+            });
+            let size = geom_core::Size::fixture(iv0(1.0));
+            let circle = Curve3::circle(p3(5.0, 1.0, 0.0), z, size, x);
+            let wall = Surface::Plane {
+                frame: geom::Frame::new(p3(0.0, off, -off), -y, x),
+            };
+            for beside in [false, true] {
+                let mut edges = vec![rim(1, line.clone())];
+                edges.extend(beside.then(|| rim(2, circle.clone())));
+                let all: Vec<usize> = (0..edges.len()).collect();
+                let near = Near {
+                    edges: all.iter().map(|&i| (i, i)).collect(),
+                    vertices: Vec::new(),
+                };
+                let local = Local {
+                    edges: all,
+                    vertices: Vec::new(),
+                };
+                let b = Boundary {
+                    edges,
+                    ..Boundary::default()
+                };
+                let on = |surface| Piece {
+                    toward: None,
+                    face: FaceKey::default(),
+                    surface,
+                    whole: false,
+                    boundary: &b,
+                    u: (0.25, 0.75),
+                    v: (0.0, 0.1),
+                    local: &local,
+                    ball: Ball::holding(Point3::origin(), Point3::origin()),
+                };
+                let [low, up] = [&sheet, &wall].map(|s| Presented {
+                    zero: Zero::Side(
+                        Side::YLo,
+                        Along {
+                            edges: vec![key(1)],
+                            on_edges: true,
+                            ..Along::default()
+                        },
+                    ),
+                    ..sheet_cell(s, (0.25, 0.75), 0.1)
+                });
+                let parted = graphs_part(&on(&sheet), &on(&wall), &near, &low, &up, band());
+                assert_eq!(parted, slip < 0.9, "{slip}, beside an arc: {beside}");
+            }
+        }
     }
 
     /// **On a spline chart the contact's point is read at the point**:
@@ -90896,6 +90974,7 @@ mod carrier_lap_rows {
         let d = laps.deriv(piece).expect("read");
         let slope = graph_slope(t.dot(d), m.dot(d)).expect("a graph over y");
         let graph = Psi::Graph {
+            straight: false,
             m,
             t,
             slope,
