@@ -3101,7 +3101,37 @@ mod tests {
     /// 7% of interior hits; the crossing reads no box.
     #[test]
     fn a_flat_triangles_interior_hits_are_accepted() {
-        let mut rng = fuzz::start("pick: interior hits on axis-planar triangles");
+        axis_planar_interior_hits(&mut fuzz::start(AXIS_PLANAR));
+    }
+
+    /// The label of [`a_flat_triangles_interior_hits_are_accepted`]'s
+    /// stream.
+    const AXIS_PLANAR: &str = "pick: interior hits on axis-planar triangles";
+
+    /// **A draw of [`a_flat_triangles_interior_hits_are_accepted`] that
+    /// misses its parameter**, pinned red at every ε: on seed
+    /// `0x50a1039edb18f7b5` a hit at 2.8990773847605107 reads
+    /// `t = 2.8990700121127175`, off by 2.5e-6 of the reach where the row
+    /// allows 1e-6 (`work/vgeom/an-axis-planar-pick-reads-its-parameter-off-by-more-than-the-row-allows.md`).
+    /// The random row meets it only on that seed.
+    #[test]
+    fn a_flat_triangles_interior_hits_are_accepted_on_a_found_seed() {
+        test_utils::pinned_red::row(
+            geom_core::Tol::witness().eps(),
+            &test_utils::pinned_red::every_row(),
+            "an axis-planar hit's parameter",
+            &["axis-planar: t = 2.8990700121127175 for a hit at 2.8990773847605107"],
+            || {
+                axis_planar_interior_hits(&mut fuzz::pinned_sweep(
+                    AXIS_PLANAR,
+                    0x50a1_039e_db18_f7b5,
+                ))
+            },
+        );
+    }
+
+    /// The draws [`a_flat_triangles_interior_hits_are_accepted`] reads.
+    fn axis_planar_interior_hits(rng: &mut fuzz::Rng) {
         for _ in 0..fuzz::scaled(20_000) {
             let zc = rng.range(-1.0, 1.0);
             let thick = if rng.below(2) == 0 {
