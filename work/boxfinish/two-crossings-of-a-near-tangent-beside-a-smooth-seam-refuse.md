@@ -4,7 +4,7 @@ kind: issue
 title: Two crossings at 1e-4 beside a smooth seam refuse, where the same loop opened elsewhere answers
 status: closed
 opened: 2026-12-27
-closed: 2026-12-27
+closed: 2026-12-28
 pr: 11931
 priority: P2
 cost: E

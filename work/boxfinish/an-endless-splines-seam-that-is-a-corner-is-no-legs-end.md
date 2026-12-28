@@ -4,9 +4,10 @@ kind: issue
 title: An endless spline whose seam is a corner is answered over in the band's gap, with a meeting that is not on the curve
 status: closed
 opened: 2026-12-27
-closed: 2026-12-27
+closed: 2026-12-28
 priority: P1
 cost: M
+pr: 11931
 ---
 
 Found by the delta review of PR 11867 (2026-12-27). Main answers the same poses the same way (`5ad9b6fdee7`).
