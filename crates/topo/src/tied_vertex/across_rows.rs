@@ -1203,10 +1203,10 @@ fn a_tie_at_a_foot_names_the_pieces_that_leave() {
     let ask = |what: &str,
                body: &Body<f64>,
                ties: &crate::rest_facts::RecordTies<f64>,
-               pairs: &[((VertexKey, usize), (VertexKey, usize))]| {
+               pairs: &[[(VertexKey, usize); 2]]| {
         let n = tied_pieces(body, ties).unwrap_or_else(|e| panic!("{what}: {e}"));
         assert!(n > 0, "{what}: ties");
-        for &((v, i), (w, j)) in pairs {
+        for &[(v, i), (w, j)] in pairs {
             let pair = (beside(body, v)[i], beside(body, w)[j]);
             let got = asked_on(body, ties.clone(), true, pair);
             let embedded = matches!(got, crate::clearance::Embedding::Embedded);
@@ -1226,7 +1226,7 @@ fn a_tie_at_a_foot_names_the_pieces_that_leave() {
             "both rims cut",
             &body,
             &ties,
-            &[((v[0], round), (v[1], flat))],
+            &[[(v[0], round), (v[1], flat)]],
         );
     }
 
@@ -1241,8 +1241,8 @@ fn a_tie_at_a_foot_names_the_pieces_that_leave() {
         &body,
         &ties,
         &[
-            ((v[0], round), (v[2], flat)),
-            ((v[0], round), (v[2], round)),
+            [(v[0], round), (v[2], flat)],
+            [(v[0], round), (v[2], round)],
         ],
     );
 
@@ -1257,7 +1257,7 @@ fn a_tie_at_a_foot_names_the_pieces_that_leave() {
         "one rim cut twice",
         &body,
         &ties,
-        &[((v[0], round), (v[1], flat)), ((v[0], round), (v[2], flat))],
+        &[[(v[0], round), (v[1], flat)], [(v[0], round), (v[2], flat)]],
     );
 }
 
