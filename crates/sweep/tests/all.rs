@@ -251,6 +251,8 @@ mod a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones;
 mod a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones;
 #[path = "a_loop_past_an_open_wedge_is_out_at_a_dual.rs"]
 mod a_loop_past_an_open_wedge_is_out_at_a_dual;
+#[path = "a_loop_that_turns_back_at_a_slit_and_at_a_spur_is_cut.rs"]
+mod a_loop_that_turns_back_at_a_slit_and_at_a_spur_is_cut;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
 mod a_lune_on_a_cap_reads_at_its_width;
 #[path = "a_matched_wall_follows_its_sections.rs"]

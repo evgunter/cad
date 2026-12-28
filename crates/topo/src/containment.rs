@@ -807,6 +807,29 @@ pub(crate) fn polygon_walk<T: Decide>(
     })
 }
 
+/// **Where `q` stands against the polygon through `points`**, in its plane of unit
+/// normal `normal`: the boundary pass ([`ray_walk::on_boundary`]) and then the walk
+/// ([`polygon_walk`]). For a polygon that no loop of a body is whole, as the runs
+/// of `r#loop` that a caller leaves some out of.
+///
+/// # Errors
+///
+/// As [`polygon_walk`], and an escalation where `q` is in band of the boundary.
+pub(crate) fn polygon_side<T: Decide>(
+    r#loop: LoopKey,
+    points: &[Point3<T>],
+    normal: Vec3<T>,
+    q: Point3<T>,
+    band: Band,
+) -> Result<LoopContainment, PointInLoopError> {
+    let on = ray_walk::on_boundary(LoopRead::OnPolygon, points, q, &ROWS, band)
+        .map_err(PointInLoopError::on_margin(r#loop, LoopDecision::Boundary))?;
+    if on {
+        return Ok(LoopContainment::OnBoundary);
+    }
+    polygon_walk(r#loop, points, normal, q, band)
+}
+
 /// **Ray parity over the fixed schedule, in a loop's plane** — the
 /// frame both walks here share, driven by [`ray_walk::walk`]: each
 /// schedule member projected into the plane, gated on the in-plane

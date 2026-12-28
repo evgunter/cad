@@ -46,14 +46,12 @@
 //! along, which the carve reads for the removed fragment's border
 //! (`finish::discarded`).
 
-use geom_brep::LeverBounds;
 use geom_core::ladder::Rung;
-use geom_core::period::Period;
-use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Sign, Tol, Vec3};
 
-use super::sectors::reading_lever;
 use super::{BooleanError, BooleanReduction, NullCopies, Operand};
 use crate::body::Body;
+use crate::containment::{LoopContainment, PointInLoopError};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
@@ -63,7 +61,9 @@ use crate::loop_side::{
     DivisionSide, ToCome, side_of_a_loop_the_division_does_not_cross, side_of_what_is_to_come,
 };
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
+use crate::ray_walk::RayFault;
 use crate::rows::FateRead;
+use crate::stands::Strict;
 
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
@@ -510,16 +510,6 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
     })
 }
 
-/// The sign of `x`, a dimensionless reading levered at `arm`, known
-/// exactly or from both sides: read once where exact, else at both
-/// bounds, a verdict only where the two agree and their straddle of the
-/// band (`FateRead::CornerStraddle`) refused as an in-band sign is
-/// ([`crate::validate::decide_levered`]).
-fn sign_at<T: Decide>(x: T, arm: LeverBounds<T>, band: Band) -> Result<Sign, BooleanError> {
-    crate::validate::decide_levered((FateRead::Corner, FateRead::CornerStraddle), x, arm, band)
-        .map_err(BooleanError::from)
-}
-
 /// Every fate reading asks one question, how the sectors at the point
 /// coincide.
 impl super::refusal_routes::OneQuestion for FateRead {
@@ -538,6 +528,7 @@ impl super::refusal_routes::OneQuestion for FateRead {
             | Self::RunEnd
             | Self::RunOn
             | Self::RunStands
+            | Self::TipSides
             | Self::OnePlace => super::BooleanDecision::Coincidence(
                 super::Coincide::Sectors,
                 super::DeclarationRead::Moot,
@@ -827,27 +818,43 @@ fn normal_at<T: Decide>(
     }
 }
 
+/// The points of a doubled stretch that [`tip_wraps`] asks in turn, as shares of
+/// its length from the corner.
+const STRETCH_SHARES: [f64; 3] = [0.5, 0.25, 0.75];
+
 /// **Whether a corner whose two straight bounds leave along one ray is
 /// a tip the face wraps round**, a slit's or zero-area ring's, rather
 /// than a spur's, which holds nothing: `operand`'s face `f`, the corner
-/// at `h`'s start. The face lies left of each of its loops, so on a
-/// plane face the turns of a loop's corners sum to a whole turn,
-/// counterclockwise about the outward normal for the outline and
-/// clockwise for a ring. A corner whose bounds leave along one ray turns
-/// a half-turn: clockwise round a tip the face wraps, counterclockwise
-/// round a spur. The loop's other corners fix the sum of those
-/// half-turns, which says which they are where all turn one way: a
-/// sliver's outline (`slit::sliver_halves`) turns at two spurs, a
-/// zero-area ring at two tips, an outline with a slit at the tip.
-/// This reads the body as the join left it, not the operand at rest
+/// at `h`'s start.
+///
+/// **It is read on the stretch that the two bounds share, by the loop's other
+/// runs.** The bounds run out along the stretch and back, so they part nothing: both
+/// sides of the stretch are in the loop's face, round a tip, or neither is, at a spur.
+/// Which it is, is whether a point of the stretch is in the polygon of the loop's other
+/// runs, closed along the ray past the stretch's end: in it is in the face for the
+/// outline, and out of it for a ring.
+///
+/// **The point is a witness.** A run of a face's loop may touch the stretch or lie along
+/// it, and none crosses it, so every point of the stretch that no other run comes to
+/// answers alike. One that a run comes to, or that reads in band of one, is passed for
+/// the next of [`STRETCH_SHARES`].
+/// It is not the corner itself, which the loop may come to again. This reads one corner and
+/// nothing of the loop's others, so a loop may turn back at a tip and at a spur.
+///
+/// The loop's role says its sense: each cut and each join decides the turn of what it
+/// walls off before it names the outline ([`Body::planar_run_winding`]), so a loop that
+/// may yet move to another face of the division is a ring in either.
+///
+/// The caller has read the two bounds as one ray; at another corner the answer says
+/// nothing. This reads the body as the join left it, not the operand at rest
 /// ([`crate::sector_shape::SlitTips`]): the join cuts a slit's two edges into the
 /// other operand's flush face too.
 ///
 /// # Errors
 ///
-/// [`BooleanError::SlitFaceGlued`] where the turns are not read: a
-/// curved face, a curved edge on the loop, or half-turns both ways; an
-/// escalation where a turn reads in band.
+/// [`BooleanError::SlitFaceGlued`] where the loop is not read: a
+/// curved face, a curved edge anywhere on the loop, or a run at each point asked; an
+/// escalation where no point answers and one reads in band.
 fn tip_wraps<T: Decide>(
     (body, operand): (&Body<T>, Operand),
     (f, h): (FaceKey, HalfEdgeKey),
@@ -862,17 +869,18 @@ fn tip_wraps<T: Decide>(
     let Some(normal) = crate::face_normal::face_outward_normal(body, f) else {
         return Err(unread());
     };
-    let n = normal.vec();
-    let outer = body.get_face(f).map(|x| x.outer) == Some(loop_of(body, h)?);
+    let own = loop_of(body, h)?;
+    let outer = body.get_face(f).map(|x| x.outer) == Some(own);
     let cycle = body
         .loop_cycle(h)
         .ok_or_else(|| desync("a tip's loop does not walk"))?;
-    // The loop's straight runs, its null scaffolding skipped.
-    let mut runs = Vec::with_capacity(cycle.len());
+    // The loop's straight runs from the corner on, each by its start, its null
+    // scaffolding skipped.
+    let mut starts = Vec::with_capacity(cycle.len());
     for he in cycle {
-        let Some(run) = departure(body, he) else {
+        if departure(body, he).is_none() {
             continue;
-        };
+        }
         let edge = body
             .get_half_edge(he)
             .ok_or_else(|| desync("a tip's loop does not walk"))?
@@ -880,72 +888,56 @@ fn tip_wraps<T: Decide>(
         if !crate::census::edge_is_line(body, edge) {
             return Err(unread());
         }
-        runs.push(run);
-    }
-    // The loop's half-turn corners: how many, and the least of their
-    // levers, each from below (the count claims a side of each mark).
-    let (mut turned, mut halves) = (T::zero(), None::<(i32, Lever<T>)>);
-    for (k, b) in runs.iter().enumerate() {
-        let a = runs[(k + runs.len() - 1) % runs.len()];
-        let (ad, bd) = (a.dir().get(), b.dir().get());
-        let (across, ahead) = (n.dot(ad.cross(bd)), ad.dot(bd));
-        let arm = reading_lever(
-            b.reach().outside_the_arm(),
-            Some(a.reach().outside_the_arm()),
+        starts.push(
+            body.half_edge_start_point(he)
+                .ok_or_else(|| desync("a tip's loop does not walk"))?,
         );
-        if sign_at(across, arm, band)? == Sign::Zero && sign_at(ahead, arm, band)? == Sign::Negative
-        {
-            halves = Some(match halves {
-                Some((count, least)) => (count + 1, least.min(arm.below())),
-                None => (1, arm.below()),
-            });
-        } else {
-            // atan2: turn — the angle between two directions, atan2(cross, dot)
-            turned = turned + across.atan2(ahead);
+    }
+    match stretch_side(own, &starts, normal.vec(), band).ok_or_else(unread)? {
+        Ok(side) => Ok((side == Strict::In) == outer),
+        Err(e @ PointInLoopError::Escalated { .. }) => {
+            Err(contained(e.into(), "a tip's loop is not read"))
         }
+        Err(_) => Err(unread()),
     }
-    // A loop with no half-turn corner has no tip to read.
-    let Some((halves, least)) = halves else {
-        return Err(unread());
-    };
-    // The runs' turning is an angle by construction: one turn of it is
-    // its period. A loop's corners turn one whole turn exactly, and the
-    // other corners' turns are summed as they are, so what is left to
-    // the half-turn corners is a whole number of half-turns but for
-    // their own admission: each lies within the band's zero of a
-    // half-turn at its lever, an angle of at most a quarter turn's
-    // share `(π/2)·ε/L` (an angle up to a quarter turn is at most `π/2`
-    // times its sine), and the `h` of them sum to at most
-    // `(π/2)·h·ε/L`, `L` the least of their levers. A mark stands a
-    // quarter turn from every whole count, so the count is read
-    // (`Period::asked`) on the gap from each mark as a share of a
-    // quarter turn among the `h` corners, levered at `L`: a side it
-    // claims is past `K·ε` there, more than the sum can move it.
-    let turn = Period::<T>::angle();
-    let whole = if outer {
-        turn.length()
-    } else {
-        T::zero() - turn.length()
-    };
-    let shares = T::integer(halves) * turn.half() * T::from_f64(0.5);
-    let count = Period::new(turn.half())
-        .asked(
-            FateRead::Corner,
-            whole - turned,
-            |off| Margin::levered(off / shares, least),
-            band,
-        )
-        .map_err(|stop| match stop.miss {
-            geom_core::period::BranchMiss::Undecided(why) => why.into(),
-            geom_core::period::BranchMiss::OnMark(_) => unread(),
-        })?;
-    if count == -halves {
-        Ok(true)
-    } else if count == halves {
-        Ok(false)
-    } else {
-        Err(unread())
-    }
+}
+
+/// **Where the stretch at the first of `starts` lies against the loop's other runs**
+/// ([`tip_wraps`]): the loop's straight runs by their starts, the corner first, on
+/// the plane of unit normal `normal`. One question, whichever of its points answers.
+/// `None` for fewer than two runs, which share no stretch.
+///
+/// # Errors
+///
+/// An escalation where no point answers and one reads in band, and
+/// [`PointInLoopError::RayExhausted`] where a run is at each.
+fn stretch_side<T: Decide>(
+    own: LoopKey,
+    starts: &[Point3<T>],
+    normal: Vec3<T>,
+    band: Band,
+) -> Option<Result<Strict, PointInLoopError>> {
+    // From the end of the bound that leaves to the start of the one that arrives.
+    let (at, others) = starts.split_first()?;
+    let [out, back] = [others.first()?, others.last()?].map(|p| *p - *at);
+    let stretch = out.normalize() * out.norm().min(back.norm());
+    Some(crate::ray_walk::walk(
+        FateRead::TipSides,
+        STRETCH_SHARES,
+        |share| {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
+            //   table held as f64): a share of the stretch
+            let q = *at + stretch * T::from_f64(share);
+            match crate::containment::polygon_side(own, others, normal, q, band) {
+                Ok(LoopContainment::In) => Ok(Strict::In),
+                Ok(LoopContainment::Out) => Ok(Strict::Out),
+                Ok(LoopContainment::OnBoundary) => Err(RayFault::Unread),
+                Err(e @ PointInLoopError::Escalated { .. }) => Err(RayFault::InBand(e)),
+                Err(e) => Err(RayFault::Blocked(e)),
+            }
+        },
+        || PointInLoopError::RayExhausted { r#loop: own },
+    ))
 }
 
 /// The place at `at` of a direction with no edge behind it (`places`): the
@@ -3974,8 +3966,8 @@ mod bisector_rows {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tip_count_rows {
-    use geom_core::{Band, Decide, ErrorTextReading, Interval, Point3, Tol};
+mod tip_side_rows {
+    use geom_core::{Band, Decide, Interval, Point3, Tol};
 
     use super::tip_wraps;
     use crate::body::Body;
@@ -4010,32 +4002,24 @@ mod tip_count_rows {
     /// each with a `1 mm` side, and no run shorter. Counterclockwise
     /// about `+z`, the first tip first.
     fn two_spikes() -> Vec<(f64, f64)> {
-        two_spikes_with(1e-3)
-    }
-
-    /// [`two_spikes`] with the second tip's short side `side` long, its
-    /// two sides still `0.9e-9 m` apart at that lever.
-    fn two_spikes_with(side: f64) -> Vec<(f64, f64)> {
         vec![
             (0.0, 0.0),
             (1e-3, 0.0),
             (1e-3, -1.0),
             (3.0, -1.0),
-            (3.0 - side, -1.0 + OPENING * 1e-3),
-            (3.0 - side, 1.0),
+            (3.0 - 1e-3, -1.0 + OPENING * 1e-3),
+            (3.0 - 1e-3, 1.0),
             (1.0, 1.0),
             (1.0, OPENING),
         ]
     }
 
     /// A square lamina holding `rim` as a ring of one face and as the
-    /// outline of the face that covers it: `[host, cover, plain]`, the
-    /// first two with their half-edge leaving the rim's first corner,
-    /// the third the lamina's other face, a plain square, with a
-    /// half-edge of its outline.
+    /// outline of the face that covers it: `[host, cover]`, each
+    /// with its half-edge leaving the rim's first corner.
     fn lamina_with<T: Decide + AtRestPolicy>(
         rim: &[(f64, f64)],
-    ) -> (Body<T>, [(FaceKey, HalfEdgeKey); 3]) {
+    ) -> (Body<T>, [(FaceKey, HalfEdgeKey); 2]) {
         let tol = Tol::witness();
         let lift = |&(x, y): &(f64, f64)| Point3::new(x, y, 0.0).map(T::from_f64);
         let outer = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)];
@@ -4097,58 +4081,44 @@ mod tip_count_rows {
                 .into_iter()
                 .find(|&he| body.get_half_edge(he).unwrap().start == tip)
         };
-        let (mut host, mut cover, mut plain) = (None, None, None);
+        let (mut host, mut cover) = (None, None);
         for (f, face) in body.faces() {
             if let [ring] = face.rings.as_slice() {
                 host = Some((f, leaving_tip(*ring).unwrap()));
             } else if let Some(he) = leaving_tip(face.outer) {
                 cover = Some((f, he));
-            } else {
-                plain = Some((f, first_of(face.outer)));
             }
         }
-        (body, [host.unwrap(), cover.unwrap(), plain.unwrap()])
+        (body, [host.unwrap(), cover.unwrap()])
     }
 
-    /// `tip_wraps` on each lane, as text: `wraps`, `spur`, `unread`, or
-    /// the escalated margin's enclosure.
+    /// `tip_wraps` at the rim's first corner, on `face`.
     fn read<T: Decide + AtRestPolicy>(
         rim: &[(f64, f64)],
         face: usize,
         band: Band,
-    ) -> Result<bool, Option<(f64, f64)>> {
+    ) -> Result<bool, &'static str> {
         let (body, faces) = lamina_with::<T>(rim);
         match tip_wraps((&body, Operand::A), faces[face], band) {
             Ok(wraps) => Ok(wraps),
             Err(BooleanError::SlitFaceGlued {
                 gap: SlitFaceGap::TipUnread,
                 ..
-            }) => Err(None),
-            Err(BooleanError::Escalated(diag))
-                if diag.predicate == super::FateRead::Corner.erased() =>
-            {
-                Err(Some(match diag.margin.diagnostic_f64_for_error_text() {
-                    ErrorTextReading::Value(m) => (m, m),
-                    ErrorTextReading::Enclosure { lo, hi } => (lo, hi),
-                    ErrorTextReading::Invalid => panic!("an unreadable margin: {diag:?}"),
-                }))
-            }
+            }) => Err("unread"),
+            Err(BooleanError::Escalated(_)) => Err("in band"),
             Err(other) => panic!("{other:?}"),
         }
     }
 
     const HOST: usize = 0;
     const COVER: usize = 1;
-    const PLAIN: usize = 2;
 
-    /// **A half-turn corner admitted within the band still counts as
-    /// one.** The spike's tip turns [`OPENING`] short of a half-turn,
-    /// which leaves the loop's other corners `2.9e-7` half-turns off a
-    /// whole count: the face the spike is a ring of wraps the tip, and
-    /// the face it outlines holds a spur there. So with two tips. On
-    /// both lanes.
+    /// **A corner admitted within the band as one ray is read.** The spike's two
+    /// sides leave its tip [`OPENING`] apart: the face the spike is a ring of
+    /// wraps the tip, and the face it outlines holds a spur there. So with two
+    /// tips. On both lanes.
     #[test]
-    fn a_tip_admitted_at_a_millimetre_reach_is_counted_as_its_half_turn() {
+    fn a_tip_admitted_at_a_millimetre_reach_is_read() {
         fn row<T: Decide + AtRestPolicy>(lane: &str) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             for (name, rim) in [("one tip", spike()), ("two tips", two_spikes())] {
@@ -4168,52 +4138,92 @@ mod tip_count_rows {
         row::<Interval>("Interval");
     }
 
-    /// **The count is metered at its half-turn corners' levers, not at
-    /// the loop's shortest run.** In a band whose zero holds a quarter
-    /// turn at the spike's `0.2 mm` jog, the one tip, read at its `1 mm`
-    /// lever, is still counted. On both lanes.
-    #[test]
-    fn a_run_shorter_than_the_tips_lever_does_not_meter_the_count() {
-        let band = Band::new(2.5e-4, 9e-4).unwrap();
-        assert_eq!(read::<f64>(&spike(), COVER, band), Ok(false), "f64");
-        assert_eq!(
-            read::<Interval>(&spike(), COVER, band),
-            Ok(false),
-            "Interval"
-        );
+    /// `rim` from its corner `k` on.
+    fn from(rim: &[(f64, f64)], k: usize) -> Vec<(f64, f64)> {
+        let mut rim = rim.to_vec();
+        rim.rotate_left(k);
+        rim
     }
 
-    /// **The half-turn corners share the meter, at the least of their
-    /// levers.** Two tips admitted at `1 mm` each leave the count's gap
-    /// from a mark levered at half a millimetre: in a band that holds
-    /// `0.5 mm` the count escalates as a corner does, quoting it, and in
-    /// a band whose zero holds it the tip is unread, where either tip's
-    /// own corner is a half-turn at its `1 mm` lever and one tip alone
-    /// would count. A second tip admitted at `4 mm` changes nothing: the
-    /// shorter lever meters both. On both lanes.
+    /// **Each half-turn of a loop is read by itself.** Two lobes on one shared
+    /// side, with a slit off the upper one: the loop turns back at the shared
+    /// side's start, a corner that it comes to twice, and at the slit's end.
+    /// The face it outlines goes round the first, between its lobes, and holds a spur
+    /// at the second; the face it is a ring of is the other way about. On both
+    /// lanes.
     #[test]
-    fn two_admitted_tips_are_counted_at_half_their_least_lever() {
-        fn row<T: Decide + AtRestPolicy>(lane: &str) {
-            for (name, rim) in [
-                ("both at 1 mm", two_spikes()),
-                ("one at 1 mm, one at 4 mm", two_spikes_with(4e-3)),
+    fn a_loop_that_turns_back_both_ways_is_read_at_each_corner() {
+        // Counterclockwise about `+z`, the shared side's start first.
+        let rim = [
+            (0.5, 2.0),
+            (1.0, 2.0),
+            (1.0, 2.75),
+            (0.5, 2.75),
+            (0.5, 2.5),
+            (0.0, 2.5),
+            (0.0, 2.0),
+            (0.0, 2.5),
+            (0.5, 2.5),
+            (0.5, 2.0),
+            (0.5, 1.5),
+            (1.5, 1.5),
+            (1.5, 2.0),
+        ];
+        fn row<T: Decide + AtRestPolicy>(rim: &[(f64, f64)], lane: &str) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            // The corner, and whether the ring's face and the outline's wrap it.
+            for (k, name, host, cover) in [
+                (0, "the shared side's start", false, true),
+                (6, "the slit's end", true, false),
             ] {
-                let in_band = Band::new(3e-4, 7e-4).unwrap();
-                let Err(Some((lo, hi))) = read::<T>(&rim, COVER, in_band) else {
-                    panic!(
-                        "{lane}, {name}: a count in band: {:?}",
-                        read::<T>(&rim, COVER, in_band)
-                    );
-                };
-                assert!(
-                    lo - 1e-9 < 5e-4 && 5e-4 < hi + 1e-9 && hi - lo < 1e-9,
-                    "{lane}, {name}: half a millimetre, [{lo:e}, {hi:e}]"
-                );
-                let on_mark = Band::new(6e-4, 9e-4).unwrap();
+                let rim = from(rim, k);
                 assert_eq!(
-                    read::<T>(&rim, COVER, on_mark),
-                    Err(None),
-                    "{lane}, {name}: on the mark"
+                    read::<T>(&rim, HOST, band),
+                    Ok(host),
+                    "{lane}, {name}: ring"
+                );
+                assert_eq!(
+                    read::<T>(&rim, COVER, band),
+                    Ok(cover),
+                    "{lane}, {name}: outline"
+                );
+            }
+        }
+        row::<f64>(&rim, "f64");
+        row::<Interval>(&rim, "Interval");
+    }
+
+    /// A loop that runs out along `+x` from its first corner, the origin, to
+    /// `(1, 0)` and back in from `(2, 0)`, counterclockwise about `+z`. A corner
+    /// of it touches that stretch from above, at `(x, y)`. With `round`, its other runs go
+    /// round the stretch.
+    fn touched((x, y): (f64, f64), round: bool) -> Vec<(f64, f64)> {
+        let (left, right) = ((x - 0.1, 0.5), (x + 0.1, 0.5));
+        let mut rim = vec![(0.0, 0.0), (1.0, 0.0)];
+        rim.extend(if round {
+            [(1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0), left, (x, y), right]
+        } else {
+            [(0.95, 0.5), right, (x, y), left, (x - 0.1, 1.0), (1.5, 1.0)]
+        });
+        rim.extend([(2.0, 1.0), (2.0, 0.0)]);
+        rim
+    }
+
+    /// **A run at the stretch's halfway point is passed for another point of
+    /// the stretch**, whether it is on the point or in band of it. On both
+    /// lanes.
+    #[test]
+    fn a_blocked_halfway_point_is_passed_for_another() {
+        fn row<T: Decide + AtRestPolicy>(lane: &str) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            for (y, round) in [0.0, 5e-9]
+                .into_iter()
+                .flat_map(|y| [(y, true), (y, false)])
+            {
+                assert_eq!(
+                    read::<T>(&touched((0.5, y), round), COVER, band),
+                    Ok(round),
+                    "{lane}, {y:e} off it, {round}"
                 );
             }
         }
@@ -4221,17 +4231,97 @@ mod tip_count_rows {
         row::<Interval>("Interval");
     }
 
-    /// **A loop with no half-turn corner has no tip.** The lamina's
-    /// plain square face turns a whole turn at its four corners, which
-    /// leaves a count of none: unread, never a tip wrapped. The caller
-    /// asks only at a corner it has read as a half-turn by the same two
-    /// runs at the same lever, so this is reached by a direct call
-    /// alone.
+    /// **A stretch that another run lies along is unread**, and one that a run
+    /// lies along in band escalates: never a side. On both lanes.
     #[test]
-    fn a_loop_with_no_half_turn_corner_is_unread() {
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        assert_eq!(read::<f64>(&spike(), PLAIN, band), Err(None));
-        assert_eq!(read::<Interval>(&spike(), PLAIN, band), Err(None));
+    fn a_stretch_that_another_run_lies_along_is_no_tip() {
+        // The loop comes to its first corner again and runs out along the same
+        // stretch, `y` off it.
+        let along = |y: f64| {
+            vec![
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, -1.0),
+                (-1.0, -1.0),
+                (-1.0, y),
+                (1.0, y),
+                (1.0, 1.0),
+                (2.0, 1.0),
+                (2.0, 0.0),
+            ]
+        };
+        fn row<T: Decide + AtRestPolicy>(on: &[(f64, f64)], near: &[(f64, f64)], lane: &str) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            assert_eq!(
+                read::<T>(on, COVER, band),
+                Err("unread"),
+                "{lane}: along it"
+            );
+            assert_eq!(
+                read::<T>(near, COVER, band),
+                Err("in band"),
+                "{lane}: in band of it"
+            );
+        }
+        let (on, near) = (along(0.0), along(5e-9));
+        row::<f64>(&on, &near, "f64");
+        row::<Interval>(&on, &near, "Interval");
+    }
+
+    /// **Over a box the stretch is asked one question, and says what every
+    /// member says**, whichever of its points answers: a corner of the loop drawn
+    /// about each point in turn.
+    #[test]
+    fn a_stretchs_side_records_what_every_member_records() {
+        use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
+        type Rim = Vec<(Off, Off)>;
+        fn side<T: Decide>(p: T, rim: &Rim) -> Option<bool> {
+            let starts: Vec<Point3<T>> = rim
+                .iter()
+                .map(|&(x, y)| Point3::new(off(p, x), off(p, y), T::zero()))
+                .collect();
+            let own = LoopKey::from(slotmap::KeyData::from_ffi((1 << 32) | 1));
+            let band = members::band(Tol::witness());
+            super::stretch_side(own, &starts, geom_core::Vec3::unit_z(), band)
+                .unwrap()
+                .ok()
+                .map(|side| side == crate::stands::Strict::In)
+        }
+        let tol = Tol::witness();
+        let (mut draw, mut tally) = (Draw(0x1128_0211), Tally::default());
+        let mut said = std::collections::BTreeMap::new();
+        for _ in 0..3_000 {
+            let still = |v: f64| (v, 0.0, 0.0);
+            let half = draw.half(tol);
+            // The corner that touches it, at a point asked and never past it.
+            let x = draw.pick(&[0.25, 0.5, 0.75]);
+            let (along, moves) = (draw.near(tol), draw.pick(&[0.0, 1.0, -1.0]));
+            let up = draw.near(tol).abs() + half;
+            let rim: Rim = touched((x, 0.0), draw.pick(&[true, false]))
+                .into_iter()
+                .map(|at| {
+                    if at == (x, 0.0) {
+                        ((x, along.clamp(-0.05, 0.05), moves), (0.0, up, moves))
+                    } else {
+                        (still(at.0), still(at.1))
+                    }
+                })
+                .collect();
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| {
+                    let got = side::<Interval>(p, &rim);
+                    *said.entry(got).or_insert(0) += 1;
+                    got
+                },
+                |p| side::<f64>(p, &rim),
+                || format!("{rim:?} ±{half:e}"),
+            );
+        }
+        eprintln!("{said:?} {tally:?}");
+        assert!(said.keys().flatten().count() == 2, "both sides: {said:?}");
+        tally.holds("tip_wraps", 800);
     }
 }
 

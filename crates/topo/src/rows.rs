@@ -572,6 +572,9 @@ geom_core::decisions! {
         /// its line, and beside its ends as asked. Asked of all of these
         /// together.
         RunStands,
+        /// Whether a stretch that a face's loop runs out along and back lies in what
+        /// the loop's other runs go round. Asked of its points in turn.
+        TipSides,
         /// Whether two kept vertices that touch a dropped face stand at one place.
         OnePlace,
     }

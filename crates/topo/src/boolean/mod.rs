@@ -486,6 +486,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a cut across its face a hole lies on",
     ),
     (
+        crate::rows::FateRead::TipSides.erased(),
+        "whether a face goes round the end of a slit in it",
+    ),
+    (
         crate::rows::FateRead::RunStands.erased(),
         "whether a point lies on an edge that two solids' shared face is divided along",
     ),
@@ -1139,7 +1143,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RunEnd => {
                 "whether a corner lies short of the end of an edge that a shared face is divided along"
             }
-            R::RingSide | R::RunStands => return None,
+            R::RingSide | R::RunStands | R::TipSides => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -4415,9 +4419,9 @@ pub enum SlitFaceGap {
     /// side without separating a pending pair (`join::best_arc`).
     ArcsSeparate,
     /// A fate cut through the dropped one of the two flush faces ends at
-    /// the slit's tip, where the face's turn is not read: a curved face,
-    /// a curved edge on the tip's loop, or half-turns both ways
-    /// (`fate::tip_wraps`).
+    /// the slit's tip, where it is not read whether the face goes round it: a curved
+    /// face, a curved edge on the tip's loop, or other edges in the way all along
+    /// the slit (`fate::tip_wraps`).
     TipUnread,
 }
 
@@ -4433,8 +4437,8 @@ impl SlitFaceGap {
                  separating a pending pair"
             }
             Self::TipUnread => {
-                "a cut through the dropped flush face ends at its tip, where the face's turn is \
-                 not read"
+                "a cut through the dropped flush face ends at its tip, where whether the face goes \
+                 round it is not read"
             }
         }
     }
