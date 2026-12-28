@@ -114,6 +114,10 @@ fn lumps() -> Vec<Lump> {
         framed("no touch", vec![Disc((0.1, 0.1), r, 3)], 2),
         framed("a side", vec![Disc(at(SIDE - r), r, 2)], 2),
         framed("a corner's two sides", vec![Disc(corner, r, 3)], 3),
+        Lump {
+            hole: vec![(0.4, -1.0), (0.4, 0.4), (-0.4, 0.4), (-0.4, -1.0)],
+            ..framed("three sides", vec![Disc((0.0, 0.0), r, 3)], 4)
+        },
         framed("all four sides", vec![Disc((0.0, 0.0), SIDE, 3)], 5),
         framed(
             "two discs",

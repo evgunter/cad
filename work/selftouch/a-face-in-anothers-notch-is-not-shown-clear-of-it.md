@@ -4,7 +4,7 @@ kind: issue
 title: Two faces near one plane, one in the other's notch or hole, are not shown to stand clear
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -34,6 +34,11 @@ the angle's to 1 mm over it: driven to depth 6, 14 leaves certify and the 2 besi
 Read again as boxes of 1e-5 m ending at flush, each is undecided at `CensusRead::CornerOffPlane`,
 `PlaneEqRead::Offset` and `CensusRead::SharesInterior`, the readings of the two tops alone, and none
 of them is final. The two solids' own pair leaves nothing there.
+
+**It refuses a plain part**: a frame and a round peg that touches one wall of its hole, united, and stood on a plate.
+The frame's top and the half of the peg's wall that is away from the touch share the plane of the top: the wall's upper
+rim lies in it, inside the hole. Nothing parts them, so the union refuses `JoinedTouchUnsettled`
+(`work/boxfinish/a-round-boss-that-touches-a-wall-of-its-pocket-along-a-line-refuses.md`).
 
 **What may cure it:** another reading of the two outlines, taken in one plane:
 no side of one is within the band of a side of the other, and neither holds a

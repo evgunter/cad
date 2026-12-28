@@ -36,6 +36,10 @@ on main as well. Whether one does follows the order of the join's segments
 and refuse in one drawn order of six. So an edit that changes the order alone
 can turn a build into this refusal.
 
+**A round peg in a square hole meets it**: a frame and a peg that touches all four sides, one solid under a lid, on a
+plate. Where every arc of the peg ends on a touch (2 or 4 arcs), the union with the plate refuses, in both orders: 46 of
+101 drawn. With 3 arcs it builds. `EACH=1 round_count 32 33` on `boxfinish/probe-round-plug-in-a-square-hole`.
+
 **Done when** a segment on a conic hands in a point inside its own arc. The
 arc is read when the segment is joined (`SegmentPair`, `Leave`), so the
 reading has to come first, or be asked again then.
