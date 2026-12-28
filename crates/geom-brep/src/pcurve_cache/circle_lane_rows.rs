@@ -813,7 +813,10 @@ fn a_cone_sections_form_stays_within_its_bound() {
         surface.clone(),
         cone_section_circle(&surface, 0.003, 1.0, 1e-7),
     ));
-    let mut s = fuzz::pinned_sweep("pcurve_cache::circle_lane_rows::cone_coefficients", 0x8c10_e941_79e0_da84);
+    let mut s = fuzz::pinned_sweep(
+        "pcurve_cache::circle_lane_rows::cone_coefficients",
+        0x8c10_e941_79e0_da84,
+    );
     for i in 0..600 {
         let alpha = match s.below(3) {
             0 => s.log_uniform(1e-4, 0.05),
