@@ -281,9 +281,12 @@ pub struct WedgeReach<'a, T: Decide> {
     unfinished: bool,
     /// Each face's cover asked for so far: held by the faces asked, since
     /// most edges ask for none.
-    covers: RefCell<BTreeMap<FaceKey, KeptBound<Rc<Cover<T>>>>>,
-    stations: RefCell<SecondaryMap<FaceKey, Rc<Stations<T>>>>,
+    covers: RefCell<BTreeMap<FaceKey, HeldCover<T>>>,
+    stations: RefCell<SecondaryMap<FaceKey, geom_core::work::Held<Rc<Stations<T>>>>>,
 }
+
+/// A face's cover, with what reading it cost.
+type HeldCover<T> = geom_core::work::Held<KeptBound<Rc<Cover<T>>>>;
 
 /// A face's boundary stations.
 struct Stations<T: Decide> {
@@ -403,8 +406,16 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     /// once, and each lone vertex. Collected on first ask.
     fn face_stations(&self, face: FaceKey) -> Rc<Stations<T>> {
         if let Some(stations) = self.stations.borrow().get(face) {
-            return Rc::clone(stations);
+            return Rc::clone(stations.read());
         }
+        let held = geom_core::work::Held::here(|| self.stations_read(face));
+        let stations = Rc::clone(held.read());
+        self.stations.borrow_mut().insert(face, held);
+        stations
+    }
+
+    /// [`Self::face_stations`], read.
+    fn stations_read(&self, face: FaceKey) -> Rc<Stations<T>> {
         let view = self.points.body.proven_face(face);
         let (mut edges, mut lone) = (std::collections::BTreeMap::new(), Vec::new());
         for (_, members, _) in view.boundary_by_loop() {
@@ -417,7 +428,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                 }
             }
         }
-        let stations = Rc::new(Stations {
+        Rc::new(Stations {
             of: geom_brep::BoundaryStations::of_boundary(
                 edges.values().filter_map(|&(edge, _)| {
                     let curve = edge.certified()?;
@@ -425,11 +436,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                 }),
                 lone,
             ),
-        });
-        self.stations
-            .borrow_mut()
-            .insert(face, Rc::clone(&stations));
-        stations
+        })
     }
 
     /// [`wedge_reach`] of the edge on `carrier` over `interval` between
@@ -491,10 +498,10 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
     /// asks for the cover ([`KeptBound`]).
     fn cover(&self, face: FaceKey) -> Option<Rc<Cover<T>>> {
         if let Some(kept) = self.covers.borrow().get(&face) {
-            return kept.read();
+            return kept.read().read();
         }
-        let kept = KeptBound::of(|| self.cover_read(face));
-        let cover = kept.first();
+        let kept = geom_core::work::Held::here(|| KeptBound::of(|| self.cover_read(face)));
+        let cover = kept.read().first();
         self.covers.borrow_mut().insert(face, kept);
         cover
     }

@@ -147,7 +147,7 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// holds its prior to ([`PriorRefusal::Options`]).
     pub(crate) boolean_sweep: topo::SweepStrategy,
     /// The allowance its refusals were made at ([`refusals_hold_at`]).
-    pub(crate) allowance: geom_core::WorkAllowance,
+    pub(crate) allowance: geom_core::WorkAllowance<'static>,
     /// **The run refused before building anything** ([`Self::refused_whole`]):
     /// every node carries one refusal the run raised up front — a
     /// tolerance conflict, a parameter box or a seed its scalar cannot
@@ -5281,7 +5281,7 @@ pub struct EvalOptions {
     /// is the record of a run at any.
     ///
     /// [`geom_core::WorkAllowance::ONE`] by default.
-    pub allowance: geom_core::WorkAllowance,
+    pub allowance: geom_core::WorkAllowance<'static>,
     /// **Whether a refused operation is asked what builds in its place**:
     /// a blend too big for its face then says the size that fits
     /// ([`crate::FailureLever::Slot`]), found by building blends, up to
@@ -5344,7 +5344,7 @@ pub struct Stop {
     /// The member budget each evaluation the door runs is held to.
     pub member_budget: u64,
     /// What each evaluation the door runs lets a question spend.
-    pub allowance: geom_core::WorkAllowance,
+    pub allowance: geom_core::WorkAllowance<'static>,
 }
 
 impl Default for Stop {
@@ -6250,7 +6250,7 @@ pub(crate) struct PriorSeat {
     /// The allowance its refusals were made at, where it serves any: a
     /// drive's store does, and a refusal holds only for the allowance
     /// that made it. `None` for an evaluation, which serves values alone.
-    refused_at: Option<geom_core::WorkAllowance>,
+    refused_at: Option<geom_core::WorkAllowance<'static>>,
     table: Option<u64>,
 }
 

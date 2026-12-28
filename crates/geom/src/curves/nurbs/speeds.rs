@@ -150,6 +150,7 @@ pub(crate) mod speed_cuts {
 
     thread_local! {
         static TAKEN: Cell<u64> = const { Cell::new(0) };
+        // kept-result: instrument — a test's count of cuts
         static RUN: RefCell<Option<(SpeedCuts, HashSet<Window>)>> = const { RefCell::new(None) };
     }
 

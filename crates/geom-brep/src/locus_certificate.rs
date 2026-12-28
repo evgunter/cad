@@ -126,6 +126,7 @@ struct Proof<T: Real> {
 /// (`topo::kept_reading`).
 #[cfg(any(test, feature = "read-pins-testing"))]
 #[derive(Default)]
+// kept-result: instrument — a mark that a test build sets
 pub(crate) struct ProvedAgain(std::sync::OnceLock<()>);
 
 #[cfg(any(test, feature = "read-pins-testing"))]

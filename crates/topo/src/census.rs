@@ -12798,6 +12798,7 @@ pub(crate) enum Undecided {
 /// sentence is built once and kept.
 fn witness_too_close(decision: Option<crate::LoopDecision>) -> &'static str {
     type Sentences = Vec<(Option<crate::LoopDecision>, String)>;
+    // kept-result: free — words
     static SENTENCES: std::sync::LazyLock<Sentences> = std::sync::LazyLock::new(|| {
         core::iter::once(None)
             .chain(crate::LoopDecision::ALL.map(Some))
@@ -14618,17 +14619,20 @@ fn read_touch<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     ties: &Ties,
-    read: &core::cell::RefCell<std::collections::BTreeMap<TouchUnit, Option<Unrest<T>>>>,
+    read: &core::cell::RefCell<std::collections::BTreeMap<TouchUnit, geom_core::work::Held<Option<Unrest<T>>>>>,
     site: TouchSite,
     band: Band,
 ) -> Option<Unrest<T>> {
     let unit = site.unit(body, geo, ties);
-    if let Some(&known) = read.borrow().get(&unit) {
-        return known;
+    if let Some(known) = read.borrow().get(&unit) {
+        return *known.read();
     }
-    let (verdict, at) = site.verdict_at(body, geo, ties, band);
-    let got = verdict.unrest(at);
-    read.borrow_mut().insert(unit, got);
+    let held = geom_core::work::Held::here(|| {
+        let (verdict, at) = site.verdict_at(body, geo, ties, band);
+        verdict.unrest(at)
+    });
+    let got = *held.read();
+    read.borrow_mut().insert(unit, held);
     got
 }
 
@@ -19200,7 +19204,7 @@ struct RestReader<'a, T: Real> {
     body: &'a Body<T>,
     geo: Geo<T>,
     ties: Ties,
-    read: core::cell::RefCell<std::collections::BTreeMap<TouchUnit, Option<Unrest<T>>>>,
+    read: core::cell::RefCell<std::collections::BTreeMap<TouchUnit, geom_core::work::Held<Option<Unrest<T>>>>>,
     band: Band,
 }
 

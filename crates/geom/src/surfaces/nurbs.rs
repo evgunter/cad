@@ -542,7 +542,7 @@ pub struct NurbsSurface<T: Real> {
     area_floor: OnceLock<Held<T>>,
     /// The surface's own digest (`content`), which what it keeps is known
     /// by.
-    // kept: free — a digest, which counts nothing
+    // kept-result: free — a digest, which counts nothing
     content: OnceLock<u128>,
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.

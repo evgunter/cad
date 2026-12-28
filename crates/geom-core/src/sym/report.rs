@@ -108,7 +108,9 @@ thread_local! {
     /// How many levels below a blocked residual [`explain`] walks
     /// (zero: no explanation is rendered).
     static EXPLAIN: Cell<usize> = const { Cell::new(0) };
+    // kept-result: instrument — a report's
     static SHAPES: RefCell<Vec<DecisionShape>> = const { RefCell::new(Vec::new()) };
+    // kept-result: instrument — a report's
     static NAMES: RefCell<BTreeMap<u128, String>> = const { RefCell::new(BTreeMap::new()) };
 }
 

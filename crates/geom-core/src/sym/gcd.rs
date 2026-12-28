@@ -109,6 +109,7 @@ impl Work {
 /// The primes the images are taken over: the largest below `2^62`,
 /// found once by a deterministic Miller–Rabin.
 fn primes() -> &'static [u64] {
+    // kept-result: free — integer arithmetic
     static PRIMES: OnceLock<Vec<u64>> = OnceLock::new();
     PRIMES.get_or_init(|| {
         let mut out = Vec::new();

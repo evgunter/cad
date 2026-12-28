@@ -161,6 +161,7 @@ pub fn screw_took_general_route<T: Real>(surface: &crate::Surface<T>, stage: &'s
 /// The stages reported ([`screw_took_general_route`]): one list for the
 /// process, as a stage may run on another thread than the one that asked.
 #[cfg(any(test, feature = "test-support"))]
+// kept-result: instrument — a test's list
 static GENERAL_ROUTES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
 
 /// `run`'s answer, and the stages that read a screw's wall by the general
@@ -171,6 +172,7 @@ static GENERAL_ROUTES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::n
 #[cfg(any(test, feature = "test-support"))]
 pub fn general_routes_of<R>(run: impl FnOnce() -> R) -> (R, Vec<&'static str>) {
     use std::sync::{Mutex, PoisonError};
+    // kept-result: instrument — a test's lock
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let take = || {

@@ -664,6 +664,7 @@ struct Global {
     eps_source: EpsilonSource,
 }
 
+// kept-result: free — the run's tolerance
 static GLOBAL: OnceLock<Global> = OnceLock::new();
 
 /// The process-environment lookup used by `get()`'s self-initialization.

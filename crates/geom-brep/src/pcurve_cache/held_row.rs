@@ -43,6 +43,7 @@ pub struct HeldRow {
     row: Pcurve<Interval>,
     span: (f64, f64),
     pieces: usize,
+    // kept-result: free — the empty cells, each charged as it is read
     held: OnceLock<Box<[Piece]>>,
 }
 

@@ -30,6 +30,7 @@ use crate::props::AtRestPolicy;
 
 std::thread_local! {
     /// The gate reading the call in flight on this thread took.
+    // kept-result: instrument — a test's meter
     static GATE: RefCell<Option<GateReading>> = const { RefCell::new(None) };
 }
 

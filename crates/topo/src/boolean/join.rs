@@ -1513,6 +1513,7 @@ pub(super) struct Connected {
 std::thread_local! {
     /// The order the next joins take their segments in
     /// ([`join_segments_in_order`]).
+    // kept-result: instrument — an order that a test sets
     static SEGMENT_ORDER: core::cell::RefCell<Option<Vec<usize>>> =
         const { core::cell::RefCell::new(None) };
 }

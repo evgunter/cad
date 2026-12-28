@@ -256,6 +256,7 @@ thread_local! {
     /// The bridge each of this thread's grafts ran, in call order: the
     /// witness a test reads to tell which one a graft took, where both
     /// mint the same certificates.
+    // kept-result: instrument — a test's list
     static BRIDGES: core::cell::RefCell<Vec<BridgeKind>> = const { core::cell::RefCell::new(Vec::new()) };
 }
 

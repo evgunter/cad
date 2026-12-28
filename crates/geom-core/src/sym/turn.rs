@@ -210,6 +210,7 @@ fn constant(sess: &mut Session, op: SymOp, p: i128, s: i128) -> Option<Form> {
 /// The key of the atom `sin(π/6)`, the one constant atom whose value is
 /// rational.
 fn sixth() -> Option<u128> {
+    // kept-result: free — symbolic arithmetic, which the unit leaves out
     static KEY: std::sync::OnceLock<Option<u128>> = std::sync::OnceLock::new();
     *KEY.get_or_init(|| {
         let arg = times(Rat::new(1, 6, 0)?, INDET_PI);

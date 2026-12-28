@@ -4548,6 +4548,7 @@ thread_local! {
     /// [`finish_output`] call, while this thread is armed
     /// ([`arm_output_stage_points`]); `None` unarmed, and nothing is
     /// recorded.
+    // kept-result: instrument — a test's list
     static OUTPUT_STAGE_POINTS: core::cell::RefCell<Option<Vec<StagePoints>>> =
         const { core::cell::RefCell::new(None) };
 }
@@ -4593,6 +4594,7 @@ thread_local! {
     /// [`place_found`]) stated them, while this thread is armed
     /// ([`arm_carried_minted`]); `None` unarmed, and nothing is
     /// recorded.
+    // kept-result: instrument — a test's list
     static CARRIED_MINTED: core::cell::RefCell<Option<Vec<CarriedMinted>>> =
         const { core::cell::RefCell::new(None) };
 }
@@ -5471,7 +5473,7 @@ pub(super) struct Incidence {
     /// Each pair of edges a division asked of, the lesser key first, and
     /// whether the two are one path: `None` where that did not read
     /// ([`Interior::is_copy`]).
-    paths: std::cell::RefCell<BTreeMap<[EdgeKey; 2], Option<bool>>>,
+    paths: std::cell::RefCell<BTreeMap<[EdgeKey; 2], geom_core::work::Held<Option<bool>>>>,
     /// Each chord the join minted along an edge of the operand's own,
     /// with that edge (`join::Connected::along`), still whole. That the
     /// chord runs the edge from end to end is decided before the join: the
@@ -5597,10 +5599,13 @@ impl<T: geom::StoresFoot> Interior<'_, T> {
             return Ok(true);
         }
         let pair = if e <= t { [e, t] } else { [t, e] };
-        let known = self.incidence.paths.borrow().get(&pair).copied();
+        let known = (self.incidence.paths.borrow().get(&pair)).map(|held| *held.read());
         let read = known.unwrap_or_else(|| {
-            let read = crate::census::edges_are_one_path(self.clone, (e, t), self.band).ok();
-            self.incidence.paths.borrow_mut().insert(pair, read);
+            let held = geom_core::work::Held::here(|| {
+                crate::census::edges_are_one_path(self.clone, (e, t), self.band).ok()
+            });
+            let read = *held.read();
+            self.incidence.paths.borrow_mut().insert(pair, held);
             read
         });
         read.ok_or(PathUnread)

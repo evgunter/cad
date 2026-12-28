@@ -474,6 +474,7 @@ impl<T: geom_brep::ScalarLanes + Bounds> BoxReads<T> {
 /// ([`geom_core::k_stats::replay_or_derive`]), so an operation's record
 /// does not say whether an earlier one had asked.
 #[derive(Clone, Debug)]
+// kept-result: charged — by the record beside the boxes, which a read replays
 pub struct HeldBoxes<T: Real>(Arc<OnceLock<(Arc<BodyBoxes<T>>, geom_core::k_stats::Replayable)>>);
 
 impl<T: Real> Default for HeldBoxes<T> {

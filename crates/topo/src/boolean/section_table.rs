@@ -242,7 +242,7 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     pairs: BTreeMap<PairKey, Held<T>>,
     lane: Option<T::SsiLane>,
     region: Option<ExtentBall<T>>,
-    feet: RefCell<BTreeMap<FootKey, HeldFoot<T>>>,
+    feet: RefCell<BTreeMap<FootKey, geom_core::work::Held<HeldFoot<T>>>>,
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
@@ -494,7 +494,8 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
             he,
             pair: Self::key(a, b),
         };
-        if let Some((held_by, held)) = self.feet.borrow().get(&key) {
+        if let Some(foot) = self.feet.borrow().get(&key) {
+            let (held_by, held) = foot.read();
             return if *held_by == lane {
                 held.clone()
             } else {
@@ -503,8 +504,9 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
                 ))
             };
         }
-        let answer = read();
-        self.feet.borrow_mut().insert(key, (lane, answer.clone()));
+        let foot = geom_core::work::Held::here(|| (lane, read()));
+        let (_, answer) = foot.read().clone();
+        self.feet.borrow_mut().insert(key, foot);
         answer
     }
 

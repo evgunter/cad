@@ -40,7 +40,7 @@ fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
 ///
 /// At a factor of 0, which is no factor.
 #[must_use]
-pub fn work_factor(factor: u32) -> crate::WorkAllowance {
+pub fn work_factor(factor: u32) -> crate::WorkAllowance<'static> {
     assert!(factor > 0, "a work factor is at least 1");
     crate::WorkAllowance::times(
         core::num::NonZeroU32::new(factor).unwrap_or(core::num::NonZeroU32::MIN),

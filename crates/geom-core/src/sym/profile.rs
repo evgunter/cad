@@ -625,14 +625,17 @@ thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
     static NOTE: Cell<Option<FreezeCause>> = const { Cell::new(None) };
     static ORIGIN: Cell<Origin> = const { Cell::new(Origin::Decision) };
+    // kept-result: instrument — a report's
     static PROFILE: RefCell<SymProfile> = RefCell::new(SymProfile::default());
 
     /// The `Opaque` ids the session now installed has minted, flushed
     /// into [`SymProfile::opaque_ids`] when it ends.
+    // kept-result: instrument — a report's
     static OPAQUE_LEAF: RefCell<BTreeSet<u128>> = const { RefCell::new(BTreeSet::new()) };
 
     /// The place ids the session now installed has minted, flushed into
     /// [`SymProfile::place_ids`] when it ends.
+    // kept-result: instrument — a report's
     static PLACE_LEAF: RefCell<BTreeSet<u128>> = const { RefCell::new(BTreeSet::new()) };
 
     /// **Which RETRY attempt is running** (`sym::SymRetry`) — 0 for the
@@ -644,6 +647,7 @@ thread_local! {
     /// **What this session has already seen, by digest**, one set per
     /// [`Seen`] kind, emptied together as a session starts
     /// ([`seen_before`]).
+    // kept-result: instrument — a report's
     static SEEN: RefCell<[BTreeSet<u128>; 3]> =
         const { RefCell::new([BTreeSet::new(), BTreeSet::new(), BTreeSet::new()]) };
 
@@ -654,6 +658,7 @@ thread_local! {
     /// records only then), the first refusal noted since it began, and
     /// the deepest atom level entered.
     static CLASSIFYING: Cell<bool> = const { Cell::new(false) };
+    // kept-result: instrument — a report's
     static READ_NOTE: RefCell<Option<String>> = const { RefCell::new(None) };
     static READ_DEEPEST: Cell<usize> = const { Cell::new(0) };
 
@@ -671,6 +676,7 @@ thread_local! {
     /// The substitution step running (`algebra`'s `site!`), and the
     /// label [`reduce_exit`] builds from it and the refusal's note.
     static REDUCE_SITE: Cell<&'static str> = const { Cell::new("") };
+    // kept-result: instrument — a report's
     static REDUCE_LABELS: RefCell<BTreeMap<RefusalKey, &'static str>> =
         const { RefCell::new(BTreeMap::new()) };
     static ROOT_BRANCH: Cell<Option<&'static str>> = const { Cell::new(None) };

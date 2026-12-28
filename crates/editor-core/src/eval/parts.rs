@@ -189,7 +189,7 @@ pub(crate) struct Refusals {
     pub doc: Arc<ProfileDoc>,
     /// What its evaluation was allowed to spend, and every part's below
     /// it: a tree is of one run.
-    pub allowance: geom_core::WorkAllowance,
+    pub allowance: geom_core::WorkAllowance<'static>,
     /// The part's nodes its evaluation refused.
     pub nodes: BTreeSet<RecipeNodeId>,
     /// Each part it instantiates, by its row's key.
@@ -771,7 +771,7 @@ pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
     /// What the run lets each question spend
     /// ([`super::EvalOptions::allowance`]), inherited: a part's
     /// questions are asked by the same call.
-    allowance: geom_core::WorkAllowance,
+    allowance: geom_core::WorkAllowance<'static>,
     /// The second computing frame ([`super::EvalOptions::computing_twist`]),
     /// inherited so a part's constructions turn too (each by its own
     /// node's [`super::ComputingTwist::for_node`]).
@@ -823,7 +823,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
     }
 
     /// This store, its descents allowed what `allowance` allows.
-    pub(crate) fn with_allowance(self, allowance: geom_core::WorkAllowance) -> Self {
+    pub(crate) fn with_allowance(self, allowance: geom_core::WorkAllowance<'static>) -> Self {
         Self { allowance, ..self }
     }
 

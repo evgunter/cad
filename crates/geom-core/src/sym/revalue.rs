@@ -89,6 +89,7 @@ pub struct Question {
 }
 
 thread_local! {
+    // kept-result: instrument — the re-valuation recorder's list
     static RECORDER: RefCell<Option<Vec<Decision>>> = const { RefCell::new(None) };
 }
 

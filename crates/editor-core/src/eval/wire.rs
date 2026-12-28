@@ -373,7 +373,7 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     pub boolean_sweep: topo::SweepStrategy,
     /// What the run lets each question spend
     /// ([`super::EvalOptions::allowance`]).
-    pub allowance: geom_core::WorkAllowance,
+    pub allowance: geom_core::WorkAllowance<'static>,
     /// What stops a refused op's search for what builds in its place;
     /// `None` where the run asks for none
     /// ([`super::EvalOptions::remedies`]).

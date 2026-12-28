@@ -62,6 +62,7 @@ const WORDS: usize = 17;
 /// holds. Kept for the life of the process, one row per degree asked
 /// for.
 fn summed_row(n: usize) -> &'static [Expansion] {
+    // kept-result: free — integer arithmetic
     static ROWS: [OnceLock<Vec<Expansion>>; BINOMIAL_FINITE_MAX + 1] =
         [const { OnceLock::new() }; BINOMIAL_FINITE_MAX + 1];
     ROWS[n].get_or_init(|| {

@@ -276,11 +276,13 @@ thread_local! {
     static CURRENT: Cell<Predicate> = const { Cell::new(crate::UNNAMED_PREDICATE) };
     /// The installed sample sink, if any.
     #[cfg(feature = "probe")]
+    // kept-result: instrument — the samples a run records
     static SINK: RefCell<Option<Vec<MarginSample>>> = const { RefCell::new(None) };
     /// The frame stack: one [`Frame`] per open [`Bracket`] on this
     /// thread, innermost last (module docs; NAMING-DESIGN N5:
     /// evaluations record their verdict vectors so the verdict-diff
     /// engine can attribute flips). Empty whenever no bracket is open.
+    // kept-result: free — what decisions recorded, which no reading hands out
     static FRAMES: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
     /// The id the next opened frame takes: unique per thread for the
     /// life of the thread, so a guard can tell its own frame from any
@@ -784,6 +786,7 @@ fn classify_saying(
 macro_rules! watch_slot {
     () => {
         thread_local! {
+            // kept-result: instrument — what a test watches
             static WATCH: RefCell<Option<Shared>> = const { RefCell::new(None) };
         }
 
@@ -1073,6 +1076,7 @@ pub mod margin_watch {
 /// its ceiling, and clears it; it is never set in a gating run, and
 /// with the feature off none of this compiles.
 #[cfg(feature = "identity-pass-testing")]
+// kept-result: instrument — what a test sets
 static IDENTITY_PASS: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 
 /// Sets [`IDENTITY_PASS`] (empty clears it). Test-only.

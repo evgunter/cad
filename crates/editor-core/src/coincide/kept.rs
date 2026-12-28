@@ -84,7 +84,7 @@ pub(super) struct Inputs {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Limits {
     member_budget: u64,
-    allowance: geom_core::WorkAllowance,
+    allowance: geom_core::WorkAllowance<'static>,
 }
 
 impl Limits {

@@ -847,6 +847,7 @@ fn next_rung<I, A, E>(
 /// The cfg without the variable does not compile.
 #[cfg(any_first_mutant)]
 fn mutant_fires(caller: &std::panic::Location<'_>) -> bool {
+    // kept-result: instrument — a row's own plan
     static PLAN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let plan =
         PLAN.get_or_init(|| std::fs::read_to_string(env!("AFM_PLAN_FILE")).unwrap_or_default());

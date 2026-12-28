@@ -49,7 +49,7 @@ type Keys = Option<(ContentKey, NamingKey)>;
 struct Terms {
     /// The build of the part it copies.
     copies: Option<Arc<super::parts::Refusals>>,
-    allowance: WorkAllowance,
+    allowance: WorkAllowance<'static>,
     remedies: bool,
 }
 
@@ -212,7 +212,7 @@ pub(crate) struct KeptRun<T: topo::AtRestPolicy + Decide> {
     store: KeptResults<T>,
     charges: Carried<T>,
     run: kept::Run<Place, Keys, Made<T>>,
-    allowance: WorkAllowance,
+    allowance: WorkAllowance<'static>,
     remedies: bool,
     #[cfg(any(test, feature = "test-support"))]
     before: Option<Before>,

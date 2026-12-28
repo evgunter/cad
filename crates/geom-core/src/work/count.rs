@@ -49,6 +49,7 @@ std::thread_local! {
     /// How many searches are open in this thread's tally.
     static SEARCHES: Cell<u32> = const { Cell::new(0) };
     /// The tally that this thread's work goes to.
+    // kept-result: free — the count itself
     static TALLY: RefCell<Tally> = const { RefCell::new(Tally::new(false, false)) };
 }
 

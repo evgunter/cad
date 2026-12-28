@@ -53,25 +53,32 @@ pub(crate) use count::uncounted;
 /// the factor it was made at ([`crate::descent::Capped::factor`]), for
 /// its reader.
 ///
+/// **It is handed down for as long as the call runs** (`'a`), so what a
+/// caller lends it can be a borrow: its stop is to be one
+/// (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
+/// An allowance that is stored lends nothing, `WorkAllowance<'static>`.
+///
 /// It is an argument, never ambient and never part of a tolerance: a
 /// refusal that depends on it is part of what a function returns. It
 /// does not reach a budget its caller states itself (a measurement's),
 /// nor a bound that is part of a construction ([`Allowed::fixed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct WorkAllowance {
+pub struct WorkAllowance<'a> {
     factor: NonZeroU32,
+    lent: core::marker::PhantomData<&'a ()>,
 }
 
-impl WorkAllowance {
+impl WorkAllowance<'_> {
     /// Every cap as its question states it.
-    pub const ONE: Self = Self {
-        factor: NonZeroU32::MIN,
-    };
+    pub const ONE: Self = Self::times(NonZeroU32::MIN);
 
     /// Every cap times `factor`.
     #[must_use]
     pub const fn times(factor: NonZeroU32) -> Self {
-        Self { factor }
+        Self {
+            factor,
+            lent: core::marker::PhantomData,
+        }
     }
 
     /// **`cap` under this allowance** ([`Allowed::limit`]).
@@ -84,7 +91,7 @@ impl WorkAllowance {
     }
 }
 
-impl Default for WorkAllowance {
+impl Default for WorkAllowance<'_> {
     fn default() -> Self {
         Self::ONE
     }

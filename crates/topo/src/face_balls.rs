@@ -41,7 +41,7 @@ pub(crate) fn face_ball<T: ScalarLanes>(
 pub struct FaceBalls<'b, T: ScalarLanes> {
     body: &'b Body<T>,
     band: Band,
-    read: BTreeMap<FaceKey, Option<ExtentBall<T>>>,
+    read: BTreeMap<FaceKey, geom_core::work::Held<Option<ExtentBall<T>>>>,
     /// Each ball's record, where every asker replays it.
     replayed: Option<BTreeMap<FaceKey, Replayable>>,
 }
@@ -92,17 +92,19 @@ impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
             return *self
                 .read
                 .entry(face)
-                .or_insert_with(|| face_ball(body, face, band));
+                .or_insert_with(|| geom_core::work::Held::here(|| face_ball(body, face, band)))
+                .read();
         };
         // A ball whose record does not stand here is read again, and that
         // reading is the one kept.
-        let held = (self.read.get(&face).copied())
+        let held = (self.read.get(&face).map(|ball| *ball.read()))
             .zip(records.get(&face))
             .filter(|(_, record)| record.stands_here());
         match replay_or_derive(held, || face_ball(body, face, band)) {
             Got::Held(ball) => ball,
             Got::Derived(ball, record) => {
-                self.read.insert(face, ball);
+                // Its record charges it.
+                self.read.insert(face, geom_core::work::Held::here(|| ball));
                 records.insert(face, record);
                 ball
             }

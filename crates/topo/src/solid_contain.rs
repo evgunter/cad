@@ -6000,6 +6000,7 @@ type InfinityReading = Result<Result<Strict, SideUnread<PointInSolidError>>, Poi
 /// rays read it. A side it holds is the answer of the ray that read it,
 /// which ended the walk or refused the query on it; a refusal it holds
 /// only ends a later ray as it ended the first.
+// kept-result: inside — one query's own hold on what its selection charged it for
 type QueryInfinity = core::cell::OnceCell<InfinityReading>;
 
 /// How the selection's signed volume is measured for its side at
@@ -6032,6 +6033,7 @@ enum Measure {
 /// would need it.
 #[derive(Clone, Debug, Default)]
 struct SelectionInfinity(
+    // kept-result: charged — by the record beside the reading, which a read replays
     std::sync::OnceLock<(Band, InfinityReading, geom_core::k_stats::Replayable)>,
 );
 

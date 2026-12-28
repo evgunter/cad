@@ -683,6 +683,7 @@ fn bern_weights(da: usize, db: usize) -> HeldWeights {
     }
     static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<Held<BernWeights>>>> =
         std::sync::OnceLock::new();
+    // kept-result: free — the empty slots, each a `Held` once filled
     let grid = GRID.get_or_init(|| (0..N * N).map(|_| std::sync::OnceLock::new()).collect());
     HeldWeights::Kept(
         grid[da * N + db]
@@ -709,6 +710,7 @@ fn large_weights(da: usize, db: usize) -> Arc<Held<BernWeights>> {
         usize,
         std::collections::BTreeMap<(usize, usize), Arc<Held<BernWeights>>>,
     );
+    // kept-result: charged — every table in it is a `Held`
     static STORE: std::sync::Mutex<Store> =
         std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
     // A panic elsewhere leaves no half-written entry: every write is one

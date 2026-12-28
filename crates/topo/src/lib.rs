@@ -272,6 +272,7 @@ thread_local! {
     /// one entry per cut-in in call order
     /// ([`test_support::take_cut_ins`]): the witness a test reads to
     /// count the cuts, which no result holds.
+    // kept-result: instrument — a test's list
     static CUT_INS: core::cell::RefCell<Vec<[usize; 2]>> = const { core::cell::RefCell::new(Vec::new()) };
 }
 

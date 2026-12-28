@@ -1276,10 +1276,11 @@ struct Gated<T: AtRestPolicy> {
     mints: geom_core::sym::MintScope,
     /// The record of the node that made the leaf, whose registrations the
     /// gate reads ([`Replay::door_closed`]).
+    // kept-result: free — a symbolic record, handed in
     door: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
     /// What the gate decided and what that left, kept for every reader of
     /// this value.
-    // kept: charged — by the record beside it, where a reader is served
+    // kept-result: charged — by the record beside it, where a reader is served
     run: std::sync::OnceLock<GateRun<T>>,
 }
 

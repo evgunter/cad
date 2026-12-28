@@ -1901,7 +1901,7 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
 type InFrames = RefCell<Vec<([Option<(f64, f64)>; 6], Stations)>>;
 
 /// One partner's frames, by station.
-type Stations = std::collections::BTreeMap<(u32, u32), (Seat, Rc<Held>)>;
+type Stations = std::collections::BTreeMap<(u32, u32), geom_core::work::Held<(Seat, Rc<Held>)>>;
 
 /// **[`NurbsBoxes`]' readings in one frame, each made on its first use.**
 #[derive(Debug)]
@@ -2182,10 +2182,13 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             all.push((ends, Stations::new()));
             all.len() - 1
         });
-        let (seat, held) = all[k].1.entry((ku, kv)).or_insert_with(|| {
-            let seat = self.frame_at(turns, (u, v), domain);
-            (seat, Rc::new(Held::over(self.cell_knots())))
+        let found = all[k].1.entry((ku, kv)).or_insert_with(|| {
+            geom_core::work::Held::here(|| {
+                let seat = self.frame_at(turns, (u, v), domain);
+                (seat, Rc::new(Held::over(self.cell_knots())))
+            })
         });
+        let (seat, held) = found.read();
         let seated = Self {
             surface: self.surface,
             grid: self.grid,

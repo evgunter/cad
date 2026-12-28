@@ -8149,7 +8149,9 @@ pub mod read_points {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static OPEN: AtomicUsize = AtomicUsize::new(0);
+    // kept-result: instrument — a test's list
     static READS: Mutex<Vec<(usize, FaceKey, bool)>> = Mutex::new(Vec::new());
+    // kept-result: instrument — a test's lock
     static GATE: Mutex<()> = Mutex::new(());
 
     pub(super) fn note<T: geom_core::Real>(body: &crate::Body<T>, face: FaceKey, regional: bool) {

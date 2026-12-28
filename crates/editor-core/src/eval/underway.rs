@@ -171,7 +171,7 @@ pub(super) struct Of<T: topo::AtRestPolicy + Decide> {
     pub(super) tolerance: geom_core::Tolerance,
     pub(super) lane: RunLane,
     pub(super) boolean_sweep: topo::SweepStrategy,
-    pub(super) allowance: geom_core::WorkAllowance,
+    pub(super) allowance: geom_core::WorkAllowance<'static>,
     pub(super) prior_refused: Option<PriorRefusal>,
     /// The document's nodes, in its order.
     pub(super) order: Vec<RecipeNodeId>,

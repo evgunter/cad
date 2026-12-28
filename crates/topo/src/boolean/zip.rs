@@ -300,6 +300,7 @@ thread_local! {
     /// The stored points of the keys each [`share_points`] class rebinds,
     /// in call order, with the reach its records allow
     /// ([`take_shared_points`]).
+    // kept-result: instrument — a test's list
     static SHARED: core::cell::RefCell<Vec<SharedClass>> =
         const { core::cell::RefCell::new(Vec::new()) };
 }

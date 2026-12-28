@@ -3518,6 +3518,7 @@ pub use crate::real::SymRegistration;
 
 thread_local! {
     /// The installed session, if any (module docs: no session, no tier).
+    // kept-result: free — symbolic arithmetic, which the unit leaves out
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
 }
 

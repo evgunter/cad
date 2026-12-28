@@ -266,14 +266,14 @@ const END_ROUNDINGS: f64 = 64.0;
 struct Memo<T: Real> {
     /// The curve's own digest (`content`), which the cells below are known
     /// by.
-    // kept: free — a digest, which counts nothing
+    // kept-result: free — a digest, which counts nothing
     content: OnceLock<u128>,
     /// `speed_lower_bound`.
     speed: OnceLock<Held<geom_core::InfSpeed<T>>>,
     /// `speed_upper_bound`.
     speed_sup: OnceLock<Held<geom_core::SupSpeed<T>>>,
     /// Each span's speed pieces, read ([`SpeedSpans`]).
-    // kept: free — the table's rows, whose cells are charged as they are read
+    // kept-result: free — the table's rows, whose cells are charged as they are read
     speed_spans: OnceLock<SpeedSpans<T>>,
     /// `accel_upper_bound`.
     accel: OnceLock<Held<T>>,

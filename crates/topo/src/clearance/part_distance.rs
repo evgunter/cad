@@ -1277,7 +1277,7 @@ fn piece_of<'a>(
             edge: None,
             mid: carrier.eval(middle((t0, t1))),
             enc: Point3::new(line, line, line),
-            ends: core::cell::OnceCell::new(),
+            ends: geom_core::work::OnceHere::new(),
         }
     });
     let floor = carrier_floor(surface, &stretch.enc)
@@ -2384,7 +2384,7 @@ struct Feet<'a> {
     /// search starts: read by guesses alone.
     last: Option<(f64, f64)>,
     /// [`Self::seed`]'s places of the chart and its points there, once asked.
-    seeds: core::cell::OnceCell<Vec<Seed>>,
+    seeds: geom_core::work::OnceHere<Vec<Seed>>,
 }
 
 impl<'a> Feet<'a> {
@@ -2400,7 +2400,7 @@ impl<'a> Feet<'a> {
             level,
             seen: std::collections::BTreeMap::new(),
             last: None,
-            seeds: core::cell::OnceCell::new(),
+            seeds: geom_core::work::OnceHere::new(),
         }
     }
 
@@ -2937,7 +2937,7 @@ struct Stretch<'a> {
     mid: Point3<Interval>,
     enc: Point3<Interval>,
     /// [`Self::ends`]'s, once asked.
-    ends: core::cell::OnceCell<[Point3<Interval>; 2]>,
+    ends: geom_core::work::OnceHere<[Point3<Interval>; 2]>,
 }
 
 impl<'a> Stretch<'a> {
@@ -2953,7 +2953,7 @@ impl<'a> Stretch<'a> {
             edge: None,
             mid: carrier.eval(middle(t)),
             enc,
-            ends: core::cell::OnceCell::new(),
+            ends: geom_core::work::OnceHere::new(),
         })
     }
 
@@ -2964,7 +2964,7 @@ impl<'a> Stretch<'a> {
             edge: None,
             mid: p,
             enc: p,
-            ends: core::cell::OnceCell::new(),
+            ends: geom_core::work::OnceHere::new(),
         }
     }
 

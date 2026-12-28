@@ -46,6 +46,7 @@ use super::{
 /// presentation for each side of each pair over two levels.
 #[derive(Default)]
 pub(crate) struct KeptCells {
+    // kept-result: free — addresses
     of: OnceCell<Of>,
     this: RefCell<Level>,
     last: RefCell<Level>,

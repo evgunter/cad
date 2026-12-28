@@ -5267,6 +5267,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     let mut operands = limb2_memo::operands(carrier, surface, locus);
     limb2_memo::derived(&mut operands, twin, frame);
     let operands = std::rc::Rc::new(operands);
+    // kept-result: free — a key, which is words
     let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band).on(grid));
     // A curved closed form is read first on its dyadic spans, each
     // enclosed alone (`limb2_quick`); a reading that clears is the
