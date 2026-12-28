@@ -101,7 +101,7 @@ fn cylinder() -> geom::Surface<f64> {
 /// The bound along `edge`, a line or a curve with no bend.
 fn tag(edge: EdgeKey, line: bool) -> Bound<f64> {
     Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line,
         circle: false,
         bend: Vec3::zero(),
