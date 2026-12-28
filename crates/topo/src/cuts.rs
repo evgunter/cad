@@ -423,13 +423,14 @@ pub(crate) struct TakenOff<T: geom_core::Real> {
     rims: BTreeMap<SurfaceKey, BTreeMap<EdgeKey, Rim>>,
     /// The corners the cuts ended at.
     freed: BTreeSet<VertexKey>,
-    /// Those of them that are inside an edge now that the cuts are off.
+    /// Those of them that are inside an edge now that the cuts are off, and
+    /// the corner that each such edge starts and ends at, where it is closed.
     places: Vec<Place<T>>,
     /// What taking them off joined.
     trace: Trace,
 }
 
-/// A corner that a cut made on an edge of its wall.
+/// A corner on an edge of a wall.
 #[derive(Clone, Copy, Debug)]
 struct Place<T> {
     vertex: VertexKey,
@@ -680,7 +681,9 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         whole: &BTreeMap<EdgeKey, (Curve3<T>, (T, T))>,
         band: Band,
     ) -> Result<BTreeSet<[VertexKey; 2]>, ReplaceFaceError<T>> {
-        let mut now: Vec<(Place<T>, T)> = Vec::new();
+        let stands = |p: &&Place<T>| !self.freed.contains(&p.vertex);
+        let stands = self.places.iter().filter(stands);
+        let mut now: Vec<(Place<T>, T)> = stands.map(|p| (*p, p.at)).collect();
         for (&v, corner) in &trace.corners {
             let place = self.places.iter().find(|p| Some(p.vertex) == corner.was);
             let Some((place, (curve, (t0, t1)))) =
@@ -1105,6 +1108,15 @@ fn places<T: Decide + crate::props::AtRestPolicy>(
                 (foot - t0) / (t1 - t0)
             };
             out.push(Place { vertex, edge, at });
+            if a == b && !freed.contains(&a) {
+                let at = T::zero();
+                let start = Place {
+                    vertex: a,
+                    edge,
+                    at,
+                };
+                out.push(start);
+            }
         }
     }
     out

@@ -566,6 +566,38 @@ fn two_lines_of_one_wall_are_laid_again() {
     }
 }
 
+/// **Two seams that pass each other on a loop round both walls shell.** A
+/// frustum about `z`, 10 mm at `z = 0` and half a millimetre less for each up,
+/// has a rod of 6 mm out of its top, tilted 0.1 rad. Each wall has one seam, so
+/// their loop has two corners and two arcs, one of 0.4 mm and one of the rest
+/// of the turn, and once the seams have passed, each arc runs between the same
+/// two corners as the other did.
+#[test]
+fn two_seams_that_pass_on_a_loop_round_both_walls_shell() {
+    let (t, tol, still) = (0.001, Tol::witness(), Vec3::new(0.0, 0.0, 0.0));
+    // The rod's seam meets the loop 1.4395 rad round from the way it tilts,
+    // and on the inset walls 1.4185.
+    for turn in [1.429_f64, 1.429 + PI] {
+        let of = |t: f64| {
+            let cone = placed(
+                &frustum((BIG, 0.5, 0.011), t),
+                Vec3::unit_x(),
+                FRAC_PI_2,
+                still,
+            );
+            let spin = 90.0 + (turn - 1.429).to_degrees();
+            let rod = rod_of_arcs(0.006 - t, (0.0, 0.040 - t), 1, spin);
+            let rod = placed(&rod, Vec3::unit_y(), 0.1, still);
+            united(&cone, &placed(&rod, Vec3::unit_z(), -turn, still))
+        };
+        let body = of(0.0);
+        let want = volume(&body) - volume(&of(t));
+        let rel = 1e-9 + 6e-3 * tol.eps() / want;
+        let label = format!("a rod out of a frustum, turned {turn}");
+        shells_as_said(&label, &body, (t, 5.0), &[], (want, rel));
+    }
+}
+
 /// **A cut comes off only where what it meets on its wall changes.** The
 /// run's seam passes well through a branch on its one side; on the other, the
 /// surface of a second branch, carried on to where that branch is not, comes
