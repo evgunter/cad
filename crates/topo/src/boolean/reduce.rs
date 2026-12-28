@@ -2535,9 +2535,10 @@ struct InFace {
 /// either side of it.
 ///
 /// A vertex of any of them parts a piece where it is recorded inside the face and
-/// is decided to stand on the piece's line, short of both its ends ([`parts_at`]). The new vertex stands beside it on the piece's own line, which
-/// stays straight, and on a point key of its own, so that the join takes it out again
-/// where the result has no corner there.
+/// is decided to stand on the piece's line, short of both its ends ([`parts_at`]). The
+/// new vertex stands beside it on the piece's own line, which stays straight, and on a
+/// point key of its own, so that the join takes it out again where the result has no
+/// corner there.
 ///
 /// Only a planar face's lines are parted. On a curved one the result's gate
 /// refuses what two such edges leave ([`BooleanError::LineWedges`]).

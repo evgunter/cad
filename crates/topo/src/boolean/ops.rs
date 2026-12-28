@@ -1533,27 +1533,20 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
 /// gate has decided that the sheets on a line of the result pair against the material
 /// when each edge is taken whole** ([`LineWedgeFault::Overlap`]).
 ///
-/// Two edges of one operand that run along each other in a face of the other, and
-/// share no vertex, each cut that face by itself, and the join pairs the sheets of
-/// each edge with it. Taken whole, that is most often right: the result keeps one of
-/// the two, or keeps them on two solids. Where it is not, the gate finds it, and the
-/// op is asked again with those lines parted at each other's ends
-/// ([`super::reduce::part_in_face`]). A parting makes vertices and short pieces that
-/// later readings have to tell apart, so an op that builds without one is not asked
-/// for one.
+/// Parted, two edges of one operand that run along each other in a face of the other,
+/// and share no vertex, are cut at each other's ends ([`super::reduce::part_in_face`]).
+/// An undecided overlap does not ask again: it is the op's escalation. The verdict that
+/// asked stays on the record with the first run's.
 ///
-/// Only a decided overlap asks again. One that is undecided is the op's escalation,
-/// and over a box the box is split. The verdict that asked stays on the record with
-/// the first run's, since it chose what is built.
-///
-/// **Where the second run refuses, the first refusal speaks**, and the second leaves
-/// nothing but what it could not decide: over a box, a member that decides it may
-/// build, so the box does not answer for it with the first refusal.
+/// **Where the second run refuses, the first refusal speaks**, and of the second every
+/// reading that it left escalated stands: over a box, a member that decides it may
+/// build. *Not yet:* a question it left open with no escalation
+/// (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F104), but for what it left open: the op's answer is then the first run's refusal"
+    reason = "reader door, spliced whole where the parted run builds and dropped where it refuses (ledger row F104), but for every reading it left escalated: the op's answer is then the first run's refusal"
 )]
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
@@ -1759,8 +1752,8 @@ impl SeamEdges {
 /// The operands' own edges are read the same way
 /// ([`super::slit::CutRoots::authored`]). No join
 /// chord runs along a cut: the no-crossings path cuts in only where the
-/// first pass found no crossing, and the crossings path only where no
-/// first-pass section on a face it cuts lies in the plane its cut runs
+/// run that cuts found no crossing, and the crossings path only where no
+/// section of that run on a face it cuts lies in the plane its cut runs
 /// in, chosen before it cuts in ([`interior_cuts::closing_meridians`]);
 /// and the meridian crosses each
 /// circle it cuts through transversally (`apply_cut_ins` refuses a
@@ -2364,16 +2357,9 @@ fn fused_through(map: &SeamCorrespondence, merges: &Fusions) -> SeamCorresponden
     out
 }
 
-/// **Which pass of the pipeline runs** ([`boolean_pipeline`]): two things that an
-/// op may be asked again with, each at most once.
-///
-/// - **Its lines parted** ([`boolean_door`]), where the op's own gate refused it
-///   with them whole.
-/// - **Cut-ins** ([`through_the_join`]), in either of those. The run over the cut
-///   operands reads the lines as the run that cut them did.
-///
-/// So the door asks at most twice and each of those cuts in at most once: four runs,
-/// and no loop.
+/// **What one run of the pipeline is asked with** ([`boolean_pipeline`]): how it takes
+/// the lines ([`boolean_door`]), and what was cut into its operands
+/// ([`through_the_join`]), which are taken over them as the run that cut them took them.
 #[derive(Clone, Copy)]
 pub(super) struct Pass<'a> {
     /// What the cut-ins made in each operand, in the re-entry over them: they
@@ -2551,8 +2537,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if let Ok(cuts) = cut_in_made(apply_cut_ins(&mut a2, &mut b2, &cut_ins, band, tol))? {
                 // A closing that cannot decide which part of a face bounded
                 // by section curves alone keeps its outline leaves the op
-                // uncut: the first pass goes on, and the guard's refusal
-                // is raised as it would have been.
+                // uncut: this run goes on, and the guard's refusal is
+                // raised as it would have been.
                 match reenter_cut_in(op, (&a2, &b2), decls, strategy, (&cuts, pass.lines), tol) {
                     Err(BooleanError::CutOutlineUndecided { .. }) => {}
                     reentered => {
@@ -8643,7 +8629,7 @@ struct SphereCutIn<T: Real> {
     /// The section the cut is across.
     section: CutSection<T>,
     /// The normal of the meridian plane the cut runs in, where the
-    /// crossings path chose one clear of the face's first-pass sections
+    /// crossings path chose one clear of the sections on the face
     /// ([`interior_cuts::closing_meridians`]). `None`: the section's
     /// own, the plane through its centre's direction ([`CutSection`]).
     meridian: Option<Vec3<T>>,

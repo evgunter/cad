@@ -962,6 +962,16 @@ how a touch is kept.
   that a tie says meet at one place may touch at another
   that the census could not read
   (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
+- **A boolean is done a second time where its own gate finds that the
+  sheets on a line of the result pair against the material.** What changes
+  is that two edges of one operand that run along each other in a face of
+  the other, and share no vertex, are parted at each other's ends
+  (`boolean/reduce.rs`, `part_in_face`). Where the second run builds, its
+  result is the answer. Where it refuses too, the first refusal speaks, and
+  of the second every reading that it left escalated stands on the record,
+  so that a box is split and not refused (`boolean/ops.rs`,
+  `boolean_door`). *Not yet*: a question left open with no escalation
+  (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
   recorded. It is reported unless it is structural.
