@@ -416,7 +416,11 @@ lines.
 
 - **An operand's vertex keeps its name**, wherever the other operand
   meets it, and where several members have a vertex there it is the
-  `Merged` of them.
+  `Merged` of them. So it is where one operand holds several vertices at a
+  point and the result one: two parts of a tool that touch at a corner. The
+  set is a corner of its own, whatever else the result holds of either. Where
+  a corner of the other operand is there too, the vertex is named for one
+  operand's alone.
 - **Where one face meets one line, it is a `Crossing`** with its
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
@@ -431,8 +435,9 @@ lines.
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where
   its faces bound none of those edges. So is a seam along which a cut
-  united its tool's parts (`[topo.cut-material]`). A face that bounds no
-  line there is not cited.
+  united its tool's parts (`[topo.cut-material]`). A seam between two faces of
+  one operand that runs along edges of that operand is those edges' line. A
+  face that bounds no line there is not cited.
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward
@@ -463,6 +468,15 @@ order:
 
 A member edge that such a set lists keeps its own name, qualified by its
 ends, for any stretch outside the set: they are different cells.
+
+**An edge between two distinct faces of one operand, along no edge that they
+share, is named from its two faces, as a seam is**, whatever the operation.
+At a union the other operand filled the gap between the two and was
+consumed. A lump whose parts touch along a line holds two edges there and
+shares neither, so where it is cut from a slab, the walls left on either side
+of the line meet in such an edge. Nothing in the names asks why an edge lies
+past the end of the one that its faces share: that the body is right is the
+kernel's to say.
 
 **A cut that united its tool's parts** (`[topo.cut-material]`) reads each
 edge it keeps of the united tool by the same rule, over the parts' edges
