@@ -138,3 +138,4 @@
 - 2026-12-28 — **Took EMBED's `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss`.** It is built after PR 10438, on that PR's `OffBy`; the row says what is missing, which is a bound for a line against a cone.
 
 - 2026-12-28: **Answered:** the notes above from EMBEDSMOOTH (2026-12-23, 2026-12-26), SECT (2026-12-25), SECTARMS and IMPORTGATE (2026-12-26), on their logs and in the last section of `the-at-rest-gate-certifies-embedding`. CENSUSREAD, PARTING, SCALAR and the review of PR 11690 left theirs in that row, and are answered on their logs too (OVOID's, for the last).
+- 2026-12-28 — (two-walls lane) When main next reaches `embedgate/gate`: PR 12038 and PR 10402 each write `As::Past` in `injective::present_curved_as` and `Through::strict`. Keep one copy of each, with both callers: `rim_read_on` (a plane's corner, for the carrier arm) and `tied_rim` (any chart's corner, for the tied-vertex arm, which returns it as a `TiedRim`).

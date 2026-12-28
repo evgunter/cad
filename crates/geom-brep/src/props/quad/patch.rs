@@ -683,7 +683,9 @@ fn nurbs_patch<T: Decide, R>(
 mod tests {
     use super::super::net::{RVec3, lines_collapsed_by};
     use super::*;
-    use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
+    use crate::props::quad::test_target::{
+        CALIBRATING_FACE_WORK, met, patch, raised_in_u, to_target,
+    };
 
     use geom_core::Tol;
     use geom_core::test_support::RawEnds as _;
@@ -864,14 +866,18 @@ mod tests {
     }
 
     /// **The budget is cumulative, at the lane.** Never accepted, the
-    /// one-span quarter cylinder, one weight a rounding off its row so that
+    /// one-span quarter cylinder, raised past the high-order rule
+    /// ([`raised_in_u`]) and one weight a rounding off its row so that
     /// its weights do not stand still along `v`, runs its composite arm to its
     /// budget, the calibrating face's work ([`CALIBRATING_FACE_WORK`]): rounds
     /// 0 to 6 spend 3.5e6 of the 1.425e7, round 7 takes 1.05e7 more, and round
     /// 8 would take it past.
     #[test]
     fn a_never_accepted_face_stops_at_its_cumulative_wall() {
-        let (ku, kv, net, mut w) = one_span_quarter_cylinder();
+        let (_, kv, net, w) = one_span_quarter_cylinder();
+        let (ku, net, mut w) = raised_in_u(2, &net, &w);
+        // The raising rounds a row's two weights alike.
+        assert!(w.chunks(2).all(|row| row[0] == row[1]), "{w:?}");
         let run = |w: &[f64]| {
             nurbs_patch_face_rounds::<f64>(
                 &patch(&ku, &kv, &net, w),
