@@ -46,12 +46,11 @@ fn moved(body: &Body<f64>, by: &Affine3<f64>) -> Body<f64> {
 fn level(body: &Body<f64>, z: f64, up: f64, but: &[FaceKey]) -> FaceKey {
     let holds = |f: FaceKey| {
         let normal = crate::face_normal::face_outward_normal(body, f)?;
-        let outer = body.get_face(f)?.outer;
-        let crate::entity::LoopBoundary::Cycle { first } = body.get_loop(outer)?.boundary else {
+        let geom::Surface::Plane { frame } = body.get_surface(body.get_face(f)?.surface).ok()?
+        else {
             return None;
         };
-        let start = at(body, body.get_half_edge(first)?.start);
-        (normal.vec().z * up > 0.99 && (start.z - z).abs() < 1e-9).then_some(())
+        (normal.vec().z * up > 0.99 && (frame.origin().z - z).abs() < 1e-9).then_some(())
     };
     body.faces()
         .map(|(f, _)| f)
