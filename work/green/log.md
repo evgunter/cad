@@ -1002,3 +1002,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 
 (BOXFINISH orchestrator)
 - 2026-12-28: read the 12-28 nightly (189 failing, 23 new); filed main-red-twenty-three-new-nightly-rows-at-2d867c8eb8 (P1).
+- 2026-12-28 — (GREEN, lane A, round 13) The 12-27 nightly's seventeen unrowed reds, row closed. Five settled on main (ONEROUND's PR 11853, OVOID's PR 11690, BOXFINISH's PR 11829). Eleven pinned at main's stop, one re-blessed, each bisected, with P2 rows on the owners: ONEROUND (PRs 11713 twice, 11711, 11605), BOXFINISH (PR 11156 twice; the bored triangle red since PR 11263), BYPIECE (two rows red since PR 11151), SECTARMS (PR 10478: the clipped belly; the tipped rod's new build was judged sound and re-blessed) and LEVER (the heading red since PR 11210). None traces to nearpoint.
