@@ -60,6 +60,9 @@ pub enum ChartKind<T: Real = f64> {
         /// The radius.
         r: T,
     },
+    /// Elliptic cylinder; u = the section's eccentric anomaly, v = metres
+    /// along the axis.
+    EllipticCylinder,
     /// Spheroid; v = parametric latitude.
     Spheroid,
     /// Torus; v = minor angle (periodic).
@@ -89,8 +92,11 @@ impl<T: Real> Chart<T> {
         let kind = match inverse.arm() {
             ChartArm::Plane => return None,
             ChartArm::Cylinder { radius } => ChartKind::Cylinder { r: radius },
-            ChartArm::Cone { slope } => ChartKind::Cone { slope },
+            ChartArm::Cone(cone) => ChartKind::Cone {
+                slope: cone.slope(),
+            },
             ChartArm::Sphere { radius } => ChartKind::Sphere { r: radius },
+            ChartArm::EllipticCylinder { .. } => ChartKind::EllipticCylinder,
             ChartArm::Spheroid { .. } => ChartKind::Spheroid,
             ChartArm::Torus { major, minor } => ChartKind::Torus { major, minor },
             ChartArm::Spindle { major, minor } => ChartKind::Spindle { major, minor },
@@ -138,7 +144,9 @@ impl<T: Real> Chart<T> {
     /// metres, which is the only honest unit to compare against ε.
     pub fn v_lever(&self) -> Option<T> {
         match self.kind {
-            ChartKind::Cylinder { .. } | ChartKind::Cone { .. } => Some(T::one()),
+            ChartKind::Cylinder { .. } | ChartKind::EllipticCylinder | ChartKind::Cone { .. } => {
+                Some(T::one())
+            }
             ChartKind::Sphere { r } => Some(r),
             ChartKind::Spheroid => None,
             ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => Some(minor),
@@ -158,6 +166,7 @@ impl<T: Real> Chart<T> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
             | ChartKind::Spheroid
             | ChartKind::Spindle { .. } => false,
         }
@@ -212,6 +221,7 @@ impl Chart<f64> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
             | ChartKind::Spheroid
             | ChartKind::Torus { .. } => {
                 unreachable!("Chart::poles: only a spindle sheet has sheet apexes")
@@ -255,14 +265,14 @@ mod tests {
 
     #[test]
     fn cone_mirror_nappe_u_of() {
-        let chart = Chart::of(&Surface::Cone {
-            frame: geom::Frame::new(
+        let chart = Chart::of(&Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 1.0, 0.0),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        })
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )))
         .unwrap();
         let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
         assert!(
@@ -332,9 +342,11 @@ mod tests {
     /// different points. On a 45° cone from the origin, radius = height.
     #[test]
     fn radial_varies_along_a_cone_whose_kind_carries_no_radius() {
-        let c = z_chart(|apex, axis, u_ref| Surface::Cone {
-            frame: geom::Frame::new(apex, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        let c = z_chart(|apex, axis, u_ref| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            ))
         });
         for h in [3.0, 9.0] {
             let d = c.radial(Point3::new(0.0, h, h));

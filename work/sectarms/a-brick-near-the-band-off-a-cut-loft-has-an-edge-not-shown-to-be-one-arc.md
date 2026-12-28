@@ -24,8 +24,9 @@ that end or within the tolerance of it".
 | 0.97 | `EdgeUndescribed`, edge `7v11` | builds |
 | -0.97 | builds | `OneRecordUncertified`, edge `13v3` |
 
-It builds from 0.85 to 0.95, and at 0.99 it refuses before this edge is
-reached (`a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result`).
+It builds from 0.85 to 0.95. At -0.99 the brick first refuses by this edge too, and
+the other 0.99 poses by the rim's vertex or the result's checks
+(`a-brick-just-inside-the-band-off-a-cut-loft-is-refused-by-its-results-checks-in-one-order`).
 Both refusals are typed limits, and no body is wrong.
 `a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit` holds
 the second.

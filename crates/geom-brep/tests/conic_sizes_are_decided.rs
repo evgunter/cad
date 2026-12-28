@@ -184,10 +184,10 @@ fn the_audits_open_sites_refuse_past_the_range() {
         "two spheres of 1e154: {got:?}"
     );
 
-    let cone = Surface::Cone {
-        frame: frame(0.0),
-        slope: geom::ConeSlope::fixture_half_angle(1.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(0.0),
+        geom::ConeSlope::fixture_half_angle(1.5),
+    ));
     let got = geom_brep::intersect::cone_sphere_section(
         &cone,
         &sphere(1e300, 1e300),
@@ -202,10 +202,10 @@ fn the_audits_open_sites_refuse_past_the_range() {
     let got = geom_brep::intersect::cone_torus_section(&cone, &wide, fixture_lever(1e300), band());
     assert!(past_the_range(&got), "a coaxial torus of 1e300: {got:?}");
 
-    let steep = Surface::Cone {
-        frame: frame(0.0),
-        slope: geom::ConeSlope::fixture_half_angle(1.55),
-    };
+    let steep = Surface::Cone(geom::Cone::at_apex(
+        frame(0.0),
+        geom::ConeSlope::fixture_half_angle(1.55),
+    ));
     let far = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1e307), Vec3::unit_z(), Vec3::unit_x()),
     };

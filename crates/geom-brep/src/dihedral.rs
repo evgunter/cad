@@ -464,8 +464,7 @@ pub(crate) fn decide_nonzero_reported<N: Names, T: Decide, A: geom_core::MarginT
 /// predicate `geom_brep::WedgeRead::Arm` — the folded lever arm is collapsed
 /// (coincident with zero, in-band, or poisoned), so no angle can
 /// classify at this site (the collapsed-arm gate, module docs) —
-/// escalate-never-guess, D4 ¶3; or [`WedgeRung::Kind`], before either: a
-/// face of a kind whose curvature is not read ([`crate::unbuilt_kind`]).
+/// escalate-never-guess, D4 ¶3.
 pub fn classify_dihedral<T: Decide>(
     s1: &Surface<T>,
     s2: &Surface<T>,
@@ -520,9 +519,7 @@ fn read_dihedral<T: Decide>(
 /// [`read_dihedral`] of two faces each read by its kind ([`FaceJet`]),
 /// which is the whole-edge fold's class reading too: each face's chart
 /// normal, levered over the reach folded with both faces' curvature arms
-/// ([`folded_lever_arm`]'s fold). Every reader of a class passes here or
-/// at [`classify_seam`]'s analytic face, so the two ask the kind
-/// ([`FirstOrderEscalation::Kind`]) and no caller has to.
+/// ([`folded_lever_arm`]'s fold).
 pub(crate) fn read_faces<T: Decide>(
     f1: FaceJet<'_, T>,
     f2: FaceJet<'_, T>,
@@ -531,11 +528,6 @@ pub(crate) fn read_faces<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, Decided), FirstOrderEscalation> {
-    for face in [&f1, &f2] {
-        if let FaceJet::Implicit(surface) = face {
-            curvature_read(surface, band)?;
-        }
-    }
     let [g1, g2] = FaceJet::normals_about([f1, f2], p, tangent);
     let arm = reach.folded(f1.arm(p)).folded(f2.arm(p));
     let (class, margin) = wedge_of(g1, g2, arm, band)?;
@@ -548,18 +540,6 @@ pub(crate) fn read_faces<T: Decide>(
         DihedralClass::Smooth => Dihedral::Tangent(Tangency(reading)),
     };
     Ok((dihedral, margin))
-}
-
-/// Refuses a surface of a kind whose curvature is not read, so that no
-/// arm is folded from its poison.
-fn curvature_read<T: Real>(surface: &Surface<T>, band: Band) -> Result<(), FirstOrderEscalation> {
-    match crate::unbuilt_kind(surface) {
-        Some(kind) => Err(FirstOrderEscalation::Kind(
-            kind,
-            crate::dihedral_side::unread(WedgeRead::Arm, band),
-        )),
-        None => Ok(()),
-    }
 }
 
 /// What a decided dihedral read at its point: each face's implicit
@@ -759,6 +739,28 @@ impl<T: Real> Reading<T> {
     }
 }
 
+/// **Which way two faces that touch at `p` face each other**, read
+/// without their class: their outward normals aligned or opposed
+/// ([`smooth_pairing`]), for an edge whose touch is known and not measured
+/// ([`crate::DescribedContact`]).
+///
+/// # Errors
+///
+/// As [`Tangency::pairing`].
+pub(crate) fn faces_pairing<T: Decide>(
+    [f1, f2]: [FaceJet<'_, T>; 2],
+    senses: [crate::FaceSense; 2],
+    p: Point3<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<MaterialPairing, WedgeEscalation> {
+    Tangency(Reading {
+        gradients: [f1.normal(p), f2.normal(p)],
+        arm: reach.folded(f1.arm(p)).folded(f2.arm(p)).below(),
+    })
+    .pairing(senses, band)
+}
+
 /// **A station on an edge**: a point of its carrier and the carrier's
 /// derivative there, which is the direction the edge's `he_plus` walks
 /// it. Minted only by a carrier at a parameter ([`Station::on`]), so a
@@ -941,9 +943,6 @@ pub enum WedgeRung {
     /// holds it ([`WedgeEscalation::ran_out`])
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
     Span,
-    /// A face of an analytic kind whose curvature is not read yet
-    /// ([`crate::unbuilt_kind`]), so no arm meters the wedge beside it.
-    Kind(geom::SurfaceKind),
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `geom_brep::WedgeRead::Arm`).
     Arm,
@@ -965,17 +964,13 @@ pub enum WedgeRung {
 
 impl WedgeRung {
     /// **Whether the rung is a limit of the kernel's reading of a
-    /// face** ([`Self::Normal`], [`Self::Image`], [`Self::Span`],
-    /// [`Self::Kind`])
+    /// face** ([`Self::Normal`], [`Self::Image`], [`Self::Span`])
     /// rather than a decision on a margin of the wedge: no size of the
     /// wedge and no tolerance moves it, so a refusal at it ends in no
     /// way through yet, not in a sized or levered recourse.
     #[must_use]
     pub const fn is_chart_limit(self) -> bool {
-        matches!(
-            self,
-            Self::Normal | Self::Image | Self::Span | Self::Kind(_)
-        )
+        matches!(self, Self::Normal | Self::Image | Self::Span)
     }
 }
 
@@ -1074,15 +1069,11 @@ impl WedgeEscalation {
             .then(|| crate::recourse::span_ending(&self.diag, self.ran_out(), at))
     }
 
-    /// The escalation, raised at the station of sample `station`: none for
-    /// a face's kind, which is every station's alike.
+    /// The escalation, raised at the station of sample `station`.
     #[must_use]
     pub const fn at_station(self, station: u32) -> Self {
         Self {
-            station: match self.rung {
-                WedgeRung::Kind(_) => None,
-                _ => Some(station),
-            },
+            station: Some(station),
             ..self
         }
     }
@@ -1132,9 +1123,9 @@ impl From<LeverEscalation> for WedgeEscalation {
 
 /// **The rungs the must-carry rule can raise**
 /// ([`must_carry_over_edge`]): the first-order arm and wedge, the
-/// class over the span, the second-order bend, and a face's kind before
-/// any of them. It reads no sign, pairing or end, so a reader of its
-/// escalation matches these five and no others.
+/// class over the span and the second-order bend. It reads no sign,
+/// pairing or end, so a reader of its escalation matches these four and
+/// no others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MustCarryRung {
     /// [`WedgeRung::Arm`].
@@ -1146,8 +1137,6 @@ pub enum MustCarryRung {
     /// [`WedgeRung::Span`]: the stations' class not proved over the whole
     /// edge ([`crate::contact`]).
     Span,
-    /// [`WedgeRung::Kind`].
-    Kind(geom::SurfaceKind),
 }
 
 impl From<MustCarryRung> for WedgeRung {
@@ -1157,7 +1146,6 @@ impl From<MustCarryRung> for WedgeRung {
             MustCarryRung::Wedge => Self::Wedge,
             MustCarryRung::Bend => Self::Bend,
             MustCarryRung::Span => Self::Span,
-            MustCarryRung::Kind(kind) => Self::Kind(kind),
         }
     }
 }
@@ -1251,7 +1239,6 @@ impl From<FirstOrderEscalation> for WedgeEscalation {
         match escalation {
             FirstOrderEscalation::Lever(lever) => lever.into(),
             FirstOrderEscalation::NoTangentPlane(diag) => LeverEscalation::reading(diag).into(),
-            FirstOrderEscalation::Kind(kind, diag) => Self::at(WedgeRung::Kind(kind), diag),
         }
     }
 }
@@ -1262,7 +1249,6 @@ impl From<FirstOrderEscalation> for MustCarryEscalation {
         match escalation {
             FirstOrderEscalation::Lever(lever) => lever.into(),
             FirstOrderEscalation::NoTangentPlane(diag) => LeverEscalation::reading(diag).into(),
-            FirstOrderEscalation::Kind(kind, diag) => Self::at(MustCarryRung::Kind(kind), diag),
         }
     }
 }
@@ -1310,9 +1296,6 @@ pub enum SeamEscalation {
     /// The arm gate or the wedge's own reading escalated, as
     /// [`classify_dihedral`]'s.
     Lever(LeverEscalation),
-    /// An analytic face of a kind whose curvature is not read
-    /// ([`WedgeRung::Kind`]), with the unread arm's escalation.
-    Kind(geom::SurfaceKind, Indeterminate),
     /// A face's point was read off a fit and the wedge reads smooth there:
     /// another admitted fit's point may read otherwise, so no smooth
     /// verdict is every admitted fit's ([`crate::FitAllowance::admits_zero`]).
@@ -1446,7 +1429,6 @@ impl From<FirstOrderEscalation> for SeamEscalation {
             FirstOrderEscalation::NoTangentPlane(diag) => {
                 Self::Lever(LeverEscalation::reading(diag))
             }
-            FirstOrderEscalation::Kind(kind, diag) => Self::Kind(kind, diag),
         }
     }
 }
@@ -1491,7 +1473,6 @@ fn seam_face_reading<'a, T: Decide>(
             return Err(SeamEscalation::SplineReadAsAnalytic);
         }
         SeamFace::Analytic(s) => {
-            curvature_read(s, band)?;
             let arm = curvature_lever_arm(s, p);
             return Ok(SeamFaceReading {
                 normal: implicit_gradient(s, p),
@@ -1517,7 +1498,8 @@ fn seam_face_reading<'a, T: Decide>(
     // A smooth class is one over the farther face's reach, so what turn at the
     // chart's own seam is none is read there too: else the two ends of the
     // chart, one point, could answer apart. An analytic face's arm may cap
-    // the class shorter, and the turn is then read the stricter.
+    // the class shorter, and the turn is then read the stricter. A Zero passes
+    // there and a definite turn is a crease, refused.
     let turn_over = || {
         let far = reach.above(band).unwrap_or_else(|| reach.below());
         net_reach.max(far)
@@ -1555,10 +1537,6 @@ pub(crate) enum FirstOrderEscalation {
     /// angle, is defined there. Carries the wedge decision's own
     /// escalation, which is what [`classify_dihedral`] reports.
     NoTangentPlane(Indeterminate),
-    /// A face of a kind whose curvature is not read
-    /// ([`crate::unbuilt_kind`]), asked before the arm, with the unread
-    /// arm's escalation.
-    Kind(geom::SurfaceKind, Indeterminate),
 }
 
 /// [`classify_dihedral`], keeping the wedge decision's reporting
@@ -1706,7 +1684,7 @@ fn wedge_reads_zero_at_the_offer<N: geom_core::decision::Names, T: Decide>(
 /// `crate::certify` reaches it directly and through
 /// [`tangent_second_order`], the
 /// smooth-join constructors through [`must_carry_over_edge`], which
-/// composes it, and `topo::boolean::contact_verify` directly. The SSI
+/// composes it, and `topo::contact_verify` directly. The SSI
 /// point decisions do not read it: their arm is
 /// `crate::ssi::point_arm`'s, from the surfaces' largest principal
 /// curvature, which this fold's [`curvature_lever_arm`] is not on a
@@ -3373,7 +3351,7 @@ mod tests {
         assert_eq!(
             (
                 proved.source().margin.rejected_sign(),
-                proved.source().margin.proven()
+                proved.source().margin.marked_proven()
             ),
             (Some(Sign::Zero), true),
             "the proved zero is a gate's rejection: {proved:?}"
@@ -3855,10 +3833,10 @@ mod tests {
         );
 
         let (sin, cos) = std::f64::consts::FRAC_PI_4.sin_cos();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+        ));
         let ruling = Vec3::new(sin, 0.0, cos);
         let tangent = plane(Vec3::new(cos, 0.0, -sin), ruling);
         let len = (2.0 * (band().zero() * band().escalate()).sqrt() / 0.01).sqrt();
@@ -3922,13 +3900,13 @@ mod tests {
     fn an_out_of_lane_in_band_sagitta_escalates_and_a_definite_one_is_under_determined() {
         let b = band();
         let (s, c) = std::f64::consts::FRAC_PI_4.sin_cos();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+        ));
         let ruling = Vec3::new(s, 0.0, c);
         let tangent = plane(Vec3::new(c, 0.0, -s), ruling);
-        let carrier = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::checked(ruling));
+        let carrier = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::along(ruling));
         assert!(
             !crate::tangent_certificate_lane(&carrier, &cone, &tangent),
             "the witness is out of lane"
@@ -4506,10 +4484,10 @@ mod tests {
     /// chart normal.
     #[test]
     fn cone_apex_escalates_at_the_arm_gate() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
+        ));
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(
             &cone,
@@ -4549,10 +4527,10 @@ mod tests {
 
         use crate::recourse::{Reading, RefusedArm};
 
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
+        ));
         let s1 = plane(Vec3::unit_z(), Vec3::unit_x());
         let err = classify_dihedral(
             &cone,
@@ -5822,14 +5800,13 @@ mod seam_rows {
         assert_ne!(got, Ok(DihedralClass::Smooth), "the flat triangle");
     }
 
-    /// **A spheroid face is refused by its kind at every reading of a
-    /// class**, on either side of the pair and at a corner and a tangency
-    /// alike: the class at a point, a seam's and the must-carry rule's over
-    /// an edge. Red where one folds the poison arm, which reads as an
-    /// invalid margin.
+    /// **A class beside a spheroid is read, and by its own curvature**, on
+    /// either side of the pair, at a point, at a seam and by the must-carry
+    /// rule over an edge: its equator's plane crosses it, and a cylinder
+    /// about its axis touches it all round. Red where a face's arm is
+    /// poison, which reads as an invalid margin.
     #[test]
-    fn every_class_beside_a_spheroid_refuses_on_its_kind() {
-        const KIND: geom::SurfaceKind = geom::SurfaceKind::Spheroid;
+    fn every_class_beside_a_spheroid_is_read() {
         let up = |o| geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x());
         let spheroid = Surface::Spheroid {
             frame: up(ORIGIN),
@@ -5848,13 +5825,14 @@ mod seam_rows {
         );
         let p = rim.eval(0.0);
         let reach = || crate::ReachBounds::exact(fixture_lever(1.0));
-        for other in [&across, &along] {
+        for (other, class) in [
+            (&across, DihedralClass::Transverse),
+            (&along, DihedralClass::Smooth),
+        ] {
             for [a, b] in [[&spheroid, other], [other, &spheroid]] {
                 assert_eq!(
-                    classify_dihedral(a, b, p, reach(), band())
-                        .expect_err("no class is read")
-                        .rung(),
-                    WedgeRung::Kind(KIND)
+                    classify_dihedral(a, b, p, reach(), band()).map(|d| d.class()),
+                    Ok(class)
                 );
                 let seam = classify_seam(
                     [SeamFace::Analytic(a), SeamFace::Analytic(b)],
@@ -5864,17 +5842,9 @@ mod seam_rows {
                     Some(NurbsLane::certified()),
                     band(),
                 );
-                assert!(
-                    matches!(seam, Err(SeamEscalation::Kind(KIND, _))),
-                    "{seam:?}"
-                );
+                assert_eq!(seam, Ok(class));
                 let rule = must_carry_over_edge(a, b, &rim, 0.0, 1.0, reach(), band());
-                assert!(
-                    matches!(rule, MustCarryVerdict::InBand(e)
-                        if e.rung() == MustCarryRung::Kind(KIND)
-                            && e.escalation().station().is_none()),
-                    "{rule:?}"
-                );
+                assert!(!matches!(rule, MustCarryVerdict::InBand(_)), "{rule:?}");
             }
         }
     }

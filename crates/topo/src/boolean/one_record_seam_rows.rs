@@ -13,7 +13,7 @@ use geom_brep::{EdgeDescription, FaceSense, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Indeterminate, Point2, Point3, Tol, Vec3};
 
-use super::describe_edges;
+use crate::describe::describe_edges;
 use crate::entity::EdgeKey;
 use crate::merge_faces::{DescribeRefusal, EdgeDescribeFailure};
 use crate::test_support::{barrel, barrel_solid, straight_barrel};
@@ -452,19 +452,14 @@ fn a_wall_bounded_loosely_whole_answers_at_a_finer_cut() {
 }
 
 /// **A body's edge on such a bend refuses with the radius it was read at**,
-/// and not as an edge that nothing is read of.
+/// and not as an edge that nothing is read of. The two columns of control
+/// stand as far apart as bends the wall there at about ε.
 #[test]
 fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
-    let sharp = cornered(0.1);
-    let mut knots = sharp.knot_values_u().values().to_vec();
-    let at = knots.iter().rposition(|&k| k == 0.25).unwrap();
-    knots[at] += 1e-13;
-    let wall = renetted(
-        &sharp,
-        knots,
-        sharp.control().to_vec(),
-        sharp.weights().to_vec(),
-    );
+    let straight = straight_barrel();
+    let apart = (straight.control()[5 * 3] - straight.control()[4 * 3]).norm();
+    let half = 0.5 * (band().zero() / 6.5).sqrt() / apart;
+    let wall = drawn(&[(4, 0.5 - half), (5, 0.5 + half)], 1..=8);
     let (mut body, edge, _) = cut_at(&wall, 0.25);
     let got = describe(&mut body, edge);
     assert!(

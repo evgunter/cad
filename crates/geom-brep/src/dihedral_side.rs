@@ -726,15 +726,14 @@ pub fn interior_crease_at<T: Decide>(
 /// - *One line*: both are iso lines ([`Pcurve::IsoLine`]) stated by the same
 ///   numbers, read as structure. A curve of space that a chart carries at two
 ///   places has two images, and an image of another form is not compared.
-/// - *Beside it*: the line is decided off both ends of the domain of the
-///   channel it holds, where a closed chart's seam is, so the chart goes on at
-///   either side; and its stretch stays in the other channel's domain, so the
-///   radius speaks for all of it.
+/// - *All of it*: its stretch stays in the domain of the coordinate that moves
+///   along it, so the radius speaks for the whole edge.
 /// - *The radius* ([`crate::NurbsLane::bend_radius_beside`], `bend`) is a lower
 ///   bound, over the chart's cells cut finer until one cut shows it
 ///   ([`crate::CellResolution::LADDER`]). There is none where the chart may have
-///   no normal, or where a knot line of full multiplicity lies in the strip or
-///   meets the line, its ends included. The strip is as wide as the band, so a
+///   no normal, where the strip runs past an end of the domain (at a closed
+///   chart's seam, that is), or where a knot line of full multiplicity lies in
+///   the strip or meets the line, its ends included. The strip is as wide as the band, so a
 ///   crease this line may lie on is one that [`interior_crease_at`] refuses at
 ///   a point of it.
 ///
@@ -773,15 +772,9 @@ pub fn one_smooth_line<T: Decide>(
         return Ok(false);
     }
     let (arm_u, arm_v) = chart.stretch_sup();
-    let u = (chart.knot_values_u().domain(), arm_u);
-    let v = (chart.knot_values_v().domain(), arm_v);
-    let ((held, held_arm), (run, run_arm)) = match line.axis {
-        crate::ssi::ChartAxis::U => (u, v),
-        crate::ssi::ChartAxis::V => (v, u),
-    };
-    let off = |end: T| {
-        let gap = held_arm.to_meters((line.value - end).abs());
-        near_as(WedgeChartRead::Line, gap, band).is_none()
+    let (run, run_arm) = match line.axis {
+        crate::ssi::ChartAxis::U => (chart.knot_values_v().domain(), arm_v),
+        crate::ssi::ChartAxis::V => (chart.knot_values_u().domain(), arm_u),
     };
     let (a, b) = (*at0 + *rate * t0, *at0 + *rate * t1);
     let (low, high) = (a.min(b), a.max(b));
@@ -791,7 +784,7 @@ pub fn one_smooth_line<T: Decide>(
         near_as(WedgeChartRead::Line, run_arm.to_meters(past), band),
         Some(Ok(_))
     );
-    let Some(bend) = bend.filter(|_| off(held.0) && off(held.1) && stays) else {
+    let Some(bend) = bend.filter(|_| stays) else {
         return Ok(false);
     };
     let strip = crate::BesideLine {
@@ -1159,24 +1152,18 @@ pub(crate) fn chart_station_jets<T: Decide>(
         let (c0, c1) = (runs_at[0], runs_at[last]);
         let (near0, near1) = (in_chart(c0), in_chart(c1));
         // Whether the chart closes across its two ends in `dir`: their
-        // points through the station, and their control rows (the end
-        // curves of a clamped chart), the farther apart. The rows carry
-        // the ends' own coordinates, which the points through the station
-        // only sum to, so a stack its ends are a step apart reads the step.
-        // Not [`crate::spline_net_closes`], whose fold of an undecided net
-        // into an open one would read a side here where this escalates, and
-        // which does not read the weights the station's two points do.
+        // points through the station, and how far apart its two sides stand
+        // as curves, the farther. The sides carry the ends' own coordinates,
+        // which the points through the station only sum to, so a stack its
+        // ends are a step apart reads the step. The measure is
+        // [`crate::spline_net_closes`]'s; that fold reads a net in band as
+        // open, which would read a side here where this escalates.
         let closed = || {
-            let (nu, nv) = chart.control_counts();
-            let control = chart.control();
-            let rows = match dir {
-                ChartDir::U => (0..nv)
-                    .map(|j| (control[j] - control[(nu - 1) * nv + j]).norm())
-                    .fold(T::from_f64(0.0), |m, d| m.max(d)),
-                ChartDir::V => (0..nu)
-                    .map(|i| (control[i * nv] - control[i * nv + nv - 1]).norm())
-                    .fold(T::from_f64(0.0), |m, d| m.max(d)),
-            };
+            let axis = dir.pick((crate::ChartAxis::U, crate::ChartAxis::V));
+            let rows = crate::pcurve_cache::sides_apart(chart, axis)
+                .into_iter()
+                .flatten()
+                .fold(T::zero(), |most, apart| most.max(apart));
             crate::dihedral::decide_magnitude_reported(
                 WedgeChartRead::Closed,
                 Margin::of((on_line(c0) - on_line(c1)).norm().max(rows)),
