@@ -113,7 +113,11 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     if verdict.grown.is_empty() {
         return Ok(Vec::new());
     }
-    reach(body, &verdict.grown, band)?;
+    // Read on a copy with its images complete: a band carved above has none
+    // yet, and the reach would meet the whole torus where the band is.
+    let read = topo::completed_to_read(body, tol)
+        .map_err(|findings| BlendError::NotFinished { findings })?;
+    reach(&read, &verdict.grown, band)?;
     let mut faces = Vec::with_capacity(verdict.grown.len());
     for run in &verdict.grown {
         // Planned against the body as the runs before it left it: they
