@@ -125,15 +125,109 @@ shorter cone's face, and has not left it. Its head ended early because the one
 foot it read was on the cone's other nappe, 5.06 ε off and no part of the face.
 That is `a-heads-end-may-miss-a-nearer-foot-at-a-crease-or-beside-a-boundary`.
 
-**Whose it is.** EMBED's, both parts: the rest's reading and the cell's. No cell
-pair, tie or run of the walk is in it. The switch is a trace and not a fix. The
-apex is held at the band beside a point door that reads which nappe a station is
-on, and a finer clearance has to say what that door may read there. Of
-the three that clear, the two of 20° and 50° then wait for a section ellipse read
-in closed form (EMBEDGATE's, on `embedgate/section-ellipse-in-closed-form`). The
-third's section edge was not traced: a plane that far off the axis cuts a 45° cone
-in a hyperbola.
+**Whose it is.** The apex is EMBEDGATE's since 2026-12-28, since main's merge
+into the gate loses bodies to it (below). The other nappe's foot stays EMBED's, in
+`a-heads-end-may-miss-a-nearer-foot-at-a-crease-or-beside-a-boundary`. Of the three
+unions that clear, the two of 20° and 50° then wait for a section ellipse read in
+closed form (`embedgate/section-ellipse-in-closed-form`). The third's section edge
+was not traced: a plane that far off the axis cuts a 45° cone in a hyperbola.
+
+## The merge into the gate loses five rows' bodies to it (2026-12-28)
+
+On `embedgate/merge-main-6` at `0c9489d2fe`: a 40° cone wedge of 4.5 rad split by
+a plane through its apex, three planes
+(`review_5956_r1_probes::r1_a_wedge_over_a_half_turn_splits_through_its_apex_without_panicking`,
+`r1_one_pose_per_family_lands`), and the slit cone split through its apex
+(`a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds`,
+`a_split_through_the_apex_reversed_or_near_the_slit_builds`). The edge of each
+rest lies **on the other face's own cone**, past where that face is trimmed.
+
+Four switches in a scratch tree, at 1e-9 and 1.37e-12:
+
+| Switch | Wedge, of 3 planes | Slit cone, 2 rows | Union, 0.6 |
+|---|---|---|---|
+| none | 0 build | red at their first plane | low end 6.58 ε |
+| **A.** a cell is clear of the apex where its ball does not hold it | 1 | red at their second plane | 9.96 ε |
+| A, and 16 times the cuts (1e-9) | 1 | red at their second plane | 9.96 ε |
+| B. the same of a set read by feet (`cuts_in_one_piece`) | 0 | red at their first plane | 6.58 ε |
+| A and B | 3 | red at their second plane | 9.96 ε |
+| C. each trim's certified error a thousandth of what it is | 0 | red at their first plane | 6.58 ε, at 1e-9 |
+| **A and C** | **3** | **green** | the rest clears |
+
+**So two terms hold a rest down, and both have to go.** With the apex out of the
+way, what is left is the strip beside a trim that no cell is placed in. A stop is
+cleared past its certified error, which for an edge read within ε of its face is ε
+(`a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss`). The rest
+starts 0.94 ε past the band, so a strip ε wide reaches back inside it. For the 0.6
+union the geometry gives 9.962 ε for the nearest point of that strip, and 65,536
+cuts read 9.9621.
+
+After A and C the 0.6 union spends the walk's 65,536 pairs, on the gate, which had
+no PR 10264.
+
+## When may a cell near the apex be placed off the face
+
+**A. Where its ball does not hold the apex**, by certified distance. That is what
+the reading's argument uses, and no more:
+1. *The patch is connected, and holds neither the apex nor a point of the trim.*
+   Every stop is cleared by the same ball. The face's border in its cone is its
+   trim, so a connected set of the cone less the apex and the trim is in the face
+   whole or off it whole. How far the apex is does not enter.
+2. *Its station is on the side the door says.* The door reads a cone's nappe by the
+   sign of the station's height over the apex, at the trim's certified error and
+   not at the band, and refuses where that does not decide. `placement_band`'s docs
+   already carry this for a path's station, which may be as near the apex as the
+   apex's own error as a stop.
+
+**A face that holds the apex, or an edge that ends there**, asks nothing new. The
+apex is then a vertex of the face (tier 3), so a stop, and each ruling to it is one:
+a cell nearer either than its error stays undecided. The concession falls from
+`K·ε` to about ε, and not to nothing.
+
+**What would have to be wrong** for a cell that holds part of the face to read
+`Outside`: a trim edge that stands farther from where it is read than its certified
+error, or a nappe decided inside the reading's own rounding. The second is why the
+door's band needs a floor if C makes the trim's error rounding, which the row on
+that error says.
+
+**`Outside` alone, to begin with.** The switch let a cell read `Inside` there too.
+`shown_to_cross` takes `Inside` for a proof that two faces cross, and a crossing
+shown within the band of a shared apex is a question of its own.
+
+**C is not a scale.** The switch only shows which term is left. The fix is that
+row's: carry the measured miss to the trim's error, with the floor.
+
+**B is not needed** where A and C are had. It would free the wedge without C, but not
+the slit cone or the union, whose edges start within 10 ε of the plane through the
+apex: there a ball of the band's radius does meet the other nappe.
+
+## Who reads it
+
+`clear_of_singular` has one caller, `cell_region_lifted`. Production reaches it by
+`Regions::ask` (`clearance.rs`) alone:
+
+| Reader | Takes |
+|---|---|
+| the walk's pair, discharged as off its face | `Outside` |
+| the least-separation bracket (`Bracket::outside`) | `Outside` |
+| `distance_to_face`, a part's and a rest's | `Outside` drops the cell, `Inside` gives a high end |
+| `shown_to_cross` | `Inside` |
+| `a_point_clear_of` and `stands_within`, a whole face's | `Inside` |
+
+**The cone alone should change.** A sphere's poles are not read here. A ring torus
+never comes near its axis. A spindle's apexes and axis and a spline's collapsed side
+are read here too, but their faces' stations are placed at the band
+(`placement_band`, `chart_clearance`), so a finer clearance would gain them nothing.
+
+## What it frees
+
+- **By A and C:** the gate's five bodies above, at both ε.
+- **By A, to `Departure` along a section edge:** the unions of 20° and 50°, which
+  the ellipse branch embedded before PR 10220, and the 1.1 union.
+- **By A and C, not yet asked with PR 10264:** the 0.6 union.
+- **Not freed:** the 1.1 difference, EMBED's.
 
 ## Close when
 
-None of the five is refused for its edge's rest, held by a row.
+None of the four unions, nor a split of the wedge or of the slit cone, is refused
+for its edge's rest, held by rows.
