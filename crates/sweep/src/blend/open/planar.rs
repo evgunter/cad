@@ -850,13 +850,12 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
             .and_then(|h| body.get_half_edge(h))
             .is_some_and(|h| h.start == vertex);
         let q_a = trim_a.foot(p, starts_on_a);
-        let RimStation { tangent, ball } =
-            RimStation::of(&l.blend.record.band, p).ok_or_else(|| {
-                disagrees(
-                    EntityId::Edge(l.edge()),
-                    "a band about a circular rim has no axis",
-                )
-            })?;
+        let RimStation { tangent, ball } = RimStation::of(&l.blend, p).ok_or_else(|| {
+            disagrees(
+                EntityId::Edge(l.edge()),
+                "a band about a circular rim has no axis",
+            )
+        })?;
         let spine = match (l.blend.record.band, ball) {
             (BandRecord::Torus { tube, .. }, Some(ball)) => Some(SpineAt {
                 point: ball.centre,
