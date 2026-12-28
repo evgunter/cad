@@ -1940,6 +1940,8 @@ mod a_plane_near_a_needle_cones_apex;
 mod a_saddle_cut_by_its_tangent_plane;
 #[path = "a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read.rs"]
 mod a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read;
+#[path = "a_touch_is_read_alike_where_a_height_is_boxed.rs"]
+mod a_touch_is_read_alike_where_a_height_is_boxed;
 #[path = "a_tube_over_a_box_leaves_no_reading_undecided.rs"]
 mod a_tube_over_a_box_leaves_no_reading_undecided;
 #[path = "fallback_rows_review_head.rs"]
@@ -2039,6 +2041,8 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
+#[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
+mod two_like_rods_record_over_a_box_as_their_members_do;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 
