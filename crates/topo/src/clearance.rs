@@ -794,22 +794,25 @@ impl<'w, T: Real> Window<'w, T> {
     }
 }
 
-/// **The walk's depth budget**: a cell at `2^-40` of its window's area is
+/// **The walk's depth budget**: a cell forty cuts made from its window is
 /// not split again ([`Budgets::max_cell_depth`], `at_depth_budget`), and the
 /// pair that would have split it refuses the rest of its subtree. The
 /// injectivity question alone goes past it, a bounded number of times
 /// ([`FINE_SPLITS`]).
 ///
 /// A recorded run dial (E6's "run config like K"), not a constant of
-/// nature. It is read per cell, not per pair: each cell may be halved
-/// forty times, on either axis, whatever its partner has taken. Halved
-/// evenly, a cell at `2^-40` of its window's area is `2^-20` of it on
-/// each axis, about six decimal digits of each parameter; halved on one
-/// axis alone, `2^-40` of that axis, twelve digits, near where a
-/// carrier's own evaluation stops carrying information at `f64`. Forty
-/// is the old per-pair count kept as the new per-cell one; what it buys
-/// is measured (EMBEDCONE's `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`),
-/// not derived.
+/// nature. It is read per cell, not per pair: each cell may be cut
+/// forty times, on either axis, whatever its partner has taken, and a cut
+/// costs one wherever it lands: a count and not a width, so the sliver a
+/// chart line's cut leaves ([`injective::line_cut`]) may still be cut
+/// along its length. Halved evenly, such a cell is `2^-20` of its window
+/// on each axis, about six decimal digits of each parameter; halved on
+/// one axis alone, `2^-40` of that axis, twelve digits, near where a
+/// carrier's own evaluation stops carrying information at `f64`. What
+/// forty buys is measured (EMBEDCONE's
+/// `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`,
+/// where one count per pair starved a cell of its partner's cuts), not
+/// derived.
 // work-bound: construction — a walk that finds a violation reports the first that it meets, and which that is turns on how far the cells are cut; one that finds none refuses as `EngineRefusal::Budget`, at `CellBudget::Depth`
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
@@ -851,7 +854,7 @@ pub const GATE_BUDGETS: Budgets = Budgets {
 /// as its enclosure's diameter in metres, may be cut on, within
 /// [`FINE_SPLITS`].
 ///
-/// The budget is a share of the face, so on a large face it stops at cells
+/// The budget is a count of cuts, so on a large face it stops at cells
 /// far wider than what is to be told apart. What a cell holds is decided
 /// once the cell is about as wide as the band, `Kε` with `K = 10`, and
 /// sixteen is the next power of two. A wider bound loses certificates
@@ -2621,7 +2624,7 @@ impl StrangerPart {
 fn at_the_depth<W: core::fmt::Write + ?Sized>(f: &mut W, max_cell_depth: u32) -> core::fmt::Result {
     write!(
         f,
-        "with a cell at 2^-{max_cell_depth} of its window's area, the depth budget"
+        "with a cell cut {max_cell_depth} times, the depth budget"
     )
 }
 
@@ -2951,24 +2954,17 @@ impl DischargeWidths {
 /// dials either.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budgets {
-    /// The depth budget, per cell ([`DEFAULT_MAX_CELL_DEPTH`]): a cell at
-    /// `2^-max_cell_depth` of its window's area (`at_depth_budget`) is not
+    /// The depth budget, per cell ([`DEFAULT_MAX_CELL_DEPTH`]): a cell
+    /// `max_cell_depth` cuts made from its window (`at_depth_budget`) is not
     /// split. At the shipped depth or a deeper one the injectivity question
     /// may cut a cell still wide in ε on past it, a counted number of times
     /// ([`FINE_CELL`], [`FINE_SPLITS`]), and the lengths below are of a
     /// chain down to the budget. `0` refuses every split, so a pair is
-    /// decided at its root or refused; `d` lets each cell of a pair be halved `d` times, so a
-    /// chain of midpoint splits from a root is at most `2d` long (a cell
-    /// paired with itself halves its one cell, so its splits count
-    /// against both sides at once). A touching split may cut a cell at a
-    /// reflex chart corner's line rather than its midpoint
-    /// (`cut_at`); each such cut is made once per corner along a chain
-    /// (the corner is on a side after it), so a chain is at most `2d`
-    /// long plus one per reflex corner of the two faces. A touching cell
-    /// beside one shared line may be cut off its middle too (`shared_cut`),
-    /// leaving each part at most `5/6` of the cell (`3π/8` of a turn of at
-    /// least the floor, `0.9·π/2`), so such cuts reach the budget within
-    /// `ln 2 / ln(6/5)`, about `3.8`, times as many cuts as halvings.
+    /// decided at its root or refused; `d` lets each cell of a pair be cut
+    /// `d` times, so a chain of splits from a root is at most `2d` long (a
+    /// cell paired with itself halves its one cell, so its splits count
+    /// against both sides at once). A cut costs one wherever `cut_at` puts
+    /// it: at the midpoint, a chart line or beside a shared one.
     ///
     /// The pair's own split count (`CellPair::depth`) is a second
     /// currency read against this dial and [`CUSP_DEPTH`]: where the
@@ -4744,7 +4740,7 @@ where
                     unreachable!("a pair the certificate reads meets, is near or is routed")
                 };
                 // `CUSP_DEPTH` is read against the pair's split count, not
-                // a cell's area: the dial counts the pair's halvings
+                // a cell's: the dial counts the pair's halvings
                 // whichever cell took them.
                 let outcome = match outcome {
                     Outcome::Cusp { shared } if pair.depth >= CUSP_DEPTH => {
@@ -4980,7 +4976,7 @@ where
         // walk reaches there is shown then rather than after both cells
         // have gone as deep again, past the pair budget. That last place
         // reads the dial in the pair's split count, a second currency
-        // beside the cells' area ([`Budgets::max_cell_depth`]).
+        // beside the cells' own ([`Budgets::max_cell_depth`]).
         //
         // A probe that finds nothing below changes no answer, so no
         // `Holds` and no `Exceeded` can rest on it. Above, a probe the
@@ -5001,8 +4997,8 @@ where
         let budget = walk.budgets.max_cell_depth;
         let probe_here = pair.fresh
             || pair.depth == budget
-            || at_depth_budget(pair.a.u, pair.a.v, x.u, x.v, budget)
-            || at_depth_budget(pair.b.u, pair.b.v, y.u, y.v, budget);
+            || at_depth_budget(pair.a.cuts, budget)
+            || at_depth_budget(pair.b.cuts, budget);
         let mut split = Open {
             below: false,
             above: false,
@@ -7116,8 +7112,8 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
 /// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
-/// exception: [`window_of`] puts it on the canonical turn, the grid
-/// every whole-sphere face is split on.
+/// exception: [`window_of`] puts it on the canonical turn, which
+/// [`turn_start`] then starts off the face's lines as any other.
 fn within_turn<T: CertifiedBounds>(turn: TurnWindow<T>) -> (f64, f64) {
     let ends = turn.window();
     let Some((lo, hi)) = lifted_ends((ends.lo, ends.hi)) else {
@@ -7164,6 +7160,73 @@ fn measured_allowance<T: geom_core::Certifies>(
         })
         .fold(0.0_f64, |widest, row| widest.max(envelope(row)));
     crate::cover::RowAllowance::measured(envelope)
+}
+
+/// **A face's window on a periodic axis, started off the face's lines
+/// where the face leaves room for it**: a seam, or a gap round the turn. No
+/// line of the face then lies in the strip by which a whole turn's end
+/// overlaps its start. A face that spans the turn with no seam keeps `w`,
+/// and a line in that strip is read at both ends
+/// (`work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md`).
+/// Any whole turn holds the face, so the start concedes nothing.
+///
+/// The current means, where the window `w` on `axis` is the canonical turn
+/// ([`full_turn`]):
+///
+/// - on a face with a seam on the axis (an edge it uses twice, a line of
+///   the axis whose first use certifies), the turn from the seam's far
+///   bound, the farthest of its edges' where several store it;
+/// - on a face whose outer loop's stored hull ([`Boundary::extent`])
+///   leaves a gap round the turn and is not already inside the window, off
+///   that strip at both its ends, the turn from inside the gap
+///   ([`injective::start_in_gap`]), which holds the hull as stored.
+///
+/// Both end outward ([`injective::turn_from`]), a whole turn wherever in
+/// its enclosure the seam lies and whatever the turn rounds to.
+pub(crate) fn turn_start(
+    surface: &Surface<Interval>,
+    boundary: &Boundary,
+    axis: Axis,
+    w: (f64, f64),
+) -> (f64, f64) {
+    if !injective::periodic(surface, axis) || w != full_turn() {
+        return w;
+    }
+    let mut seams = boundary.edges.iter().filter_map(|e| {
+        let ats: Vec<Interval> = e
+            .uses
+            .iter()
+            .filter_map(|u| u.iso)
+            .filter(|i| i.held == axis && !i.full)
+            .map(|i| i.at)
+            .collect();
+        (ats.len() == 2 && ats[0].is_certified()).then(|| ats[0])
+    });
+    let seam = seams.next().map(|first| {
+        // A seam split into edges is one line that each edge stores: past
+        // every one of them that reaches over the bound.
+        let mut others: Vec<Interval> = seams
+            .map(|at| injective::wrap(at, certified_hi(first)))
+            .collect();
+        others.sort_by(|a, b| certified_lo(*a).total_cmp(&certified_lo(*b)));
+        others.into_iter().fold(certified_hi(first), |start, at| {
+            if certified_lo(at) <= start {
+                start.max(certified_hi(at))
+            } else {
+                start
+            }
+        })
+    });
+    let gap = || {
+        let (lo, hi) = boundary.extent?[axis.index()];
+        // The strip the window's two ends share, at its start (up to its
+        // end moved a turn back) and at its end (from `TURN` on).
+        let strip = certified_hi(injective::wrap_by(Interval::from_bounds(w.1, w.1), -1.0));
+        let clear = strip < lo && hi < injective::TURN;
+        let gap = injective::TURN - (hi - lo);
+        (!clear && gap > 0.0).then_some(injective::start_in_gap(gap, lo))
+    };
+    seam.or_else(gap).map_or(w, injective::turn_from)
 }
 
 /// **Which carriers are admitted, and the argument for each window.**
@@ -7347,9 +7410,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                     if south { lo } else { v.0.max(lo) },
                     if north { hi } else { v.1.min(hi) },
                 );
-                // A face the door gives a whole turn takes the whole
-                // sphere's turn: either turn holds every angle, and this
-                // one puts the grid where every whole-sphere face has it.
+                // A face the door gives a whole turn takes the canonical
+                // one, as a whole-sphere face does: either turn holds every
+                // angle, and `turn_start` places both alike.
                 if matches!(u.turn, TurnWindow::Whole(_)) {
                     return (full_turn(), v);
                 }
@@ -7402,6 +7465,14 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     if !(u.0.is_finite() && u.1.is_finite() && v.0.is_finite() && v.1.is_finite()) {
         return unsupported("a face whose carrier window is not a finite rectangle");
     }
+    let (u, v) = if matches!(region, Region::Trimmed) {
+        (
+            turn_start(&charted, &boundary, Axis::U, u),
+            turn_start(&charted, &boundary, Axis::V, v),
+        )
+    } else {
+        (u, v)
+    };
     // Read through a motion, the window's carrier is the stored one
     // mapped into the question's frame, then lifted; its rectangle is the
     // stored one's, a rigid motion keeping every chart parameter.
@@ -9861,6 +9932,9 @@ struct Cell {
     /// [`CellRegion::Outside`] ([`RegionMemo::ask`]), since the cap's
     /// points are none of its image's.
     capped: bool,
+    /// How many cuts made the cell from its window, whatever each left:
+    /// the count the depth budget is read on ([`at_depth_budget`]).
+    cuts: u32,
 }
 
 impl Cell {
@@ -9891,6 +9965,7 @@ impl Cell {
                 v,
                 enc: image,
                 capped: false,
+                cuts: 0,
             };
         };
         let pad = Interval::from_bounds(-cap.outset, cap.outset);
@@ -9899,6 +9974,7 @@ impl Cell {
             v,
             enc: Point3::new(image.x + pad, image.y + pad, image.z + pad),
             capped: true,
+            cuts: 0,
         }
     }
 
@@ -9911,6 +9987,7 @@ impl Cell {
             v,
             enc: enclosure(surface, u, v),
             capped: false,
+            cuts: 0,
         }
     }
 
@@ -9936,8 +10013,7 @@ impl Cell {
     /// the same rule.
     ///
     /// An axis the window spans no width of reads `0` here, so it is
-    /// never the axis halved; [`at_depth_budget`] reads the same axis as whole
-    /// (`1`), since no cut narrows it. Both read [`share`].
+    /// never the axis halved ([`share`]).
     fn relative<T: Real>(&self, root: &Window<'_, T>) -> (f64, f64) {
         (
             share(self.u, root.u).unwrap_or(0.0),
@@ -10990,6 +11066,21 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
     (u != v).then_some(v)
 }
 
+/// `axis`, or the other one where no float lies strictly between the
+/// cell's sides on it: such an axis is at its own floor, and a cut there
+/// would leave a copy of the cell.
+fn splittable(cell: Rect, axis: Axis) -> Axis {
+    let (lo, hi) = match axis {
+        Axis::U => cell.0,
+        Axis::V => cell.1,
+    };
+    if lo.next_up() < hi {
+        axis
+    } else {
+        axis.other()
+    }
+}
+
 /// The axis `cell` of `root` is halved on.
 fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     let (ru, rv) = match axes {
@@ -11099,10 +11190,10 @@ const LEAN: f64 = 2.0;
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves**: at the line on that axis of one of the face's reflex
 /// chart corners the cell holds, inside it or on a side that line
-/// crosses, the line enclosed within the touch of the cut
-/// ([`injective::corner_cut`]), and at the midpoint where it holds
-/// none, where that line is enclosed wider, or where it does not
-/// strictly split the cell.
+/// crosses ([`injective::corner_cut`]); else at the near bound of a line
+/// whose enclosure the cell ends in ([`injective::line_cut`]); and at the
+/// midpoint where there is neither, or it does not strictly split the
+/// cell.
 ///
 /// No presentation reads a cell with a reflex corner strictly inside:
 /// the face's part of it is the cell less a quadrant
@@ -11117,7 +11208,9 @@ const LEAN: f64 = 2.0;
 /// The axis is the one halving would take ([`Axes::Metric`]).
 ///
 /// Where it holds no such corner, at [`shared_cut`]'s place where there
-/// is one, `shared` the cell's face's edges the pair is near.
+/// is one, `shared` the cell's face's edges the pair is near; else, where
+/// the cell ends inside a chart line's enclosure off the face, at that
+/// line's near bound ([`injective::line_cut`]).
 fn cut_at<T: Real>(
     cell: Cell,
     root: &Window<'_, T>,
@@ -11130,6 +11223,10 @@ fn cut_at<T: Real>(
         .or_else(|| {
             let (shared, band) = shared?;
             shared_cut(cell, root, axis, shared, band)
+        })
+        .or_else(|| {
+            injective::line_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
+                .filter(|&at| lo < at && at < hi)
         })
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
@@ -11260,7 +11357,10 @@ fn split_by<T: Real>(
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
+        let axis = splittable(
+            (cell.u, cell.v),
+            named.unwrap_or_else(|| split_axis(cell, root, axes)),
+        );
         let at = match axes {
             Axes::Metric => {
                 let shared = near.map(|(n, band)| (n.side(split_b), band));
@@ -11305,7 +11405,7 @@ fn split_self<T: Real>(
     budget: DepthLimit,
 ) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis = split_axis(cell, w, Axes::Metric);
+    let axis = splittable((cell.u, cell.v), split_axis(cell, w, Axes::Metric));
     let (lo, hi) = cell.along(axis);
     let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), budget)?;
     let depth = pair.depth + 1;
@@ -11337,35 +11437,32 @@ fn halves<T: Real>(
     at: f64,
     budget: DepthLimit,
 ) -> Result<[Cell; 2], Uncut> {
-    cut(
-        (cell.u, cell.v),
-        (root.u, root.v),
-        axis,
-        at,
-        budget.of(&cell),
-    )
-    .map(|parts| parts.map(|(u, v)| Cell::on(root, u, v)))
+    cut((cell.u, cell.v), cell.cuts, axis, at, budget.of(&cell)).map(|parts| {
+        parts.map(|(u, v)| Cell {
+            cuts: cell.cuts + 1,
+            ..Cell::on(root, u, v)
+        })
+    })
 }
 
 /// A cell's `u` and `v` ranges, or a window's.
 type Rect = ((f64, f64), (f64, f64));
 
-/// **The cell `u × v` of a window `root`, cut on `axis` at `at`**: its
+/// **The cell `u × v`, made by `cuts` cuts, cut on `axis` at `at`**: its
 /// two parts, or why there are none. The budget, where it has one, is read
-/// first, on the CELL ([`at_depth_budget`]): a cell at it is [`Uncut::Depth`]
-/// wherever the cut would land, and a cell above it is cut, even where
-/// the cut is a reflex corner's line ([`cut_at`]) that leaves one part a
-/// sliver past the budget. Then the grid: `at` not strictly inside the
-/// cell is [`Uncut::Grid`]. A part is read by its own area from then
-/// on, so a sliver is at the budget sooner than its sibling.
+/// first ([`at_depth_budget`]): a cell at the depth budget is [`Uncut::Depth`]
+/// wherever the cut would land. Then the grid: `at` not strictly inside the
+/// cell is [`Uncut::Grid`], so no cut makes an empty part and a copy of the
+/// cell. Each part costs one cut, wherever the cut fell: a sliver a
+/// line's cut leaves may be cut along its length as often as its sibling.
 fn cut(
     (u, v): Rect,
-    root: Rect,
+    cuts: u32,
     axis: Axis,
     at: f64,
     budget: Option<u32>,
 ) -> Result<[Rect; 2], Uncut> {
-    if budget.is_some_and(|budget| at_depth_budget(u, v, root.0, root.1, budget)) {
+    if budget.is_some_and(|budget| at_depth_budget(cuts, budget)) {
         return Err(Uncut::Depth);
     }
     let (lo, hi) = match axis {
@@ -11383,37 +11480,18 @@ fn cut(
 
 /// The share of a window's span `(rlo, rhi)` that `(lo, hi)` takes on
 /// one axis; `None` where the window spans no width there. Read by
-/// [`Cell::relative`] (as `0`, never the axis halved) and [`at_depth_budget`]
-/// (as `1`, an axis no cut narrows).
+/// [`Cell::relative`] as `0`, never the axis halved.
 fn share((lo, hi): (f64, f64), (rlo, rhi): (f64, f64)) -> Option<f64> {
     (rhi > rlo).then(|| (hi - lo) / (rhi - rlo))
 }
 
-/// **Whether the cell `u × v` of a window `ru × rv` is at the depth
-/// budget `budget`** ([`Budgets::max_cell_depth`]): whether a halving
-/// would take it below `2^-budget` of the window's area, read to the
-/// nearest halving — its area share under `2^-budget·√2`.
-///
-/// Area, so the budget is one cell's and counts its halvings on both
-/// axes together; the cell's own, so one cell's halvings do not spend
-/// its partner's. To the nearest halving, so a cell halved `k` times on
-/// a dyadic window is at the budget exactly when `k >= budget`, and the
-/// rounding of a cell's bounds on a window that is not dyadic moves no
-/// cell across it. An axis the window spans no width of counts whole
-/// ([`share`]). The one predicate both the split ([`cut`]) and the
-/// walk's probe read.
-fn at_depth_budget(
-    u: (f64, f64),
-    v: (f64, f64),
-    ru: (f64, f64),
-    rv: (f64, f64),
-    budget: u32,
-) -> bool {
-    let area = share(u, ru).unwrap_or(1.0) * share(v, rv).unwrap_or(1.0);
-    // `2^-budget`, exact; past the exponent range it is 0, which no area
-    // is under.
-    let budget = 0.5f64.powi(i32::try_from(budget).unwrap_or(i32::MAX));
-    area < budget * core::f64::consts::SQRT_2
+/// **Whether a cell made by `cuts` cuts is at the depth budget `budget`**
+/// ([`Budgets::max_cell_depth`]): the count of the cuts on both axes that
+/// made it from its window, the cell's own, so one cell's cuts do not
+/// spend its partner's. The one predicate both the split ([`cut`]) and
+/// the walk's probe read.
+const fn at_depth_budget(cuts: u32, budget: u32) -> bool {
+    cuts >= budget
 }
 
 // ------------------------------------------------------ the lane door
@@ -17450,6 +17528,11 @@ mod seated_windows {
 
     use super::{Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which};
 
+    /// Whether `w` is a whole turn, wherever it starts.
+    fn whole_turn((lo, hi): (f64, f64)) -> bool {
+        (lo, hi) == crate::injective::turn_from(lo)
+    }
+
     /// **A torus face's window is its loop's chart rectangle only on the
     /// loop's bounded side.** The patch `[0.3, 1.9] × [−0.7, 0.8]` and its
     /// complement have one loop and the same images; the patch's window
@@ -17503,10 +17586,11 @@ mod seated_windows {
             &crate::clearance::PointTies::of(&body),
         )
         .unwrap();
-        assert_eq!(
-            (w.u, w.v),
-            (crate::injective::full_turn(), crate::injective::full_turn()),
-            "the complement's window is the whole tube"
+        assert!(
+            whole_turn(w.u) && whole_turn(w.v),
+            "the complement's window is the whole tube: {:?} × {:?}",
+            w.u,
+            w.v
         );
     }
 
@@ -17521,7 +17605,6 @@ mod seated_windows {
     #[test]
     fn a_torus_windows_side_reads_alike_reverted_and_across_the_seam() {
         let at = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let full = (crate::injective::full_turn(), crate::injective::full_turn());
         let turn = core::f64::consts::TAU;
         for us in [(0.3, 1.9), (5.8, 6.9), (-0.4, 0.4)] {
             let vs = (-0.7, 0.8);
@@ -17555,7 +17638,12 @@ mod seated_windows {
                             w.v
                         );
                     } else {
-                        assert_eq!((w.u, w.v), full, "complement {us:?} rev={rev}");
+                        assert!(
+                            whole_turn(w.u) && whole_turn(w.v),
+                            "complement {us:?} rev={rev}: {:?}x{:?}",
+                            w.u,
+                            w.v
+                        );
                     }
                 }
             }
@@ -19498,7 +19586,7 @@ mod lens_pencil_rows {
             }
             let (mut u, mut v) = (w.u, w.v);
             let mut best = (f64::INFINITY, 0.0, 0.0);
-            for _ in 0..6 {
+            for _ in 0..9 {
                 for a in 0..=64 {
                     for b in 0..=64 {
                         let (pu, pv) = (
@@ -20149,6 +20237,7 @@ mod collapse_rows {
             v,
             enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
             capped: false,
+            cuts: 0,
         }
     }
 
@@ -20217,6 +20306,7 @@ mod collapse_rows {
             v,
             enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
             capped: false,
+            cuts: 0,
         }
     }
 
@@ -20752,7 +20842,7 @@ mod depth_budget_rows {
         AtDepth, Budgets, Cell, CellBudget, CellFloor, CellPair, CellReceipt, ClearanceBound,
         DEFAULT_MAX_CELL_DEPTH, DepthLimit, EngineRefusal, Fine, Open, Rect, Side, Sweep, Taken,
         Task, Uncut, Unsplit, Walk, Which, Window, at_depth_budget, cell_box, cut, diameter, share,
-        split,
+        split, splittable,
     };
     use crate::FaceKey;
     use crate::injective::Axis;
@@ -20769,7 +20859,7 @@ mod depth_budget_rows {
                 Axis::U => cell.0,
                 Axis::V => cell.1,
             };
-            match cut(cell, root, axis, geom::mid_param(lo, hi), Some(budget)) {
+            match cut(cell, taken, axis, geom::mid_param(lo, hi), Some(budget)) {
                 Ok([part, _]) => cell = part,
                 Err(Uncut::Depth) => return taken,
                 Err(Uncut::Grid) => panic!("{root:?}: the grid at {taken} cuts"),
@@ -20788,8 +20878,7 @@ mod depth_budget_rows {
     /// next is refused**, at dials 0, 1, 6 and 40: on a dyadic window,
     /// on windows whose spans and offsets are not dyadic, and on a very
     /// thin one, halved on one axis or alternating. Red where the budget
-    /// is a halving loose or tight, or read without its half-halving of
-    /// slack (a non-dyadic window's cut rounds a cell below its share).
+    /// is a halving loose or tight.
     #[test]
     fn a_window_takes_exactly_its_dials_halvings() {
         let roots: [Rect; 6] = [
@@ -20820,8 +20909,7 @@ mod depth_budget_rows {
 
     /// **An axis the window spans no width of counts whole**: a
     /// window one parameter wide on `u` takes the dial's halvings on
-    /// `v`, and the walk's axis rule never picks the empty axis. Red
-    /// where the empty axis reads as no area (every cell at the budget).
+    /// `v`, and the walk's axis rule never picks the empty axis.
     #[test]
     fn an_axis_the_window_does_not_span_counts_whole() {
         let root: Rect = ((0.5, 0.5), (0.0, 1.0));
@@ -20829,22 +20917,44 @@ mod depth_budget_rows {
         for budget in [1, 6, 40] {
             assert_eq!(cuts_to_the_budget(root, budget, Axis::V, false), budget);
         }
-        assert!(!at_depth_budget(root.0, (0.0, 0.5), root.0, root.1, 6));
     }
 
-    /// **A corner cut is read on the cell, not on its sliver**: a
-    /// never-halved window cut `1e-13` from its side is cut, at dial
-    /// 40, though the sliver it leaves is past the budget; the sliver is
-    /// then at the budget and its sibling is not. Red where the budget
-    /// reads the parts the cut would make (the cut is then refused at
-    /// the depth budget on a cell nowhere near it).
+    /// **A corner cut costs one cut, whatever it leaves**: a never-cut
+    /// window cut `1e-13` from its side is cut, at dial 40, and the
+    /// sliver it leaves is then cut along its length as its sibling is.
+    /// Red where the budget reads a cell's area: the sliver, `2^-43` of
+    /// its window, is then at the budget at birth.
     #[test]
     fn a_corner_cut_is_read_on_the_cell_not_its_sliver() {
         let root: Rect = ((0.0, 1.0), (0.0, 1.0));
         let [sliver, rest] =
-            cut(root, root, Axis::U, 1e-13, Some(40)).expect("the whole window is cut");
-        assert!(at_depth_budget(sliver.0, sliver.1, root.0, root.1, 40));
-        assert!(!at_depth_budget(rest.0, rest.1, root.0, root.1, 40));
+            cut(root, 0, Axis::U, 1e-13, Some(40)).expect("the whole window is cut");
+        for part in [sliver, rest] {
+            assert_eq!(
+                cut(part, 1, Axis::V, 0.5, Some(40)).map(|_| ()),
+                Ok(()),
+                "{part:?}"
+            );
+        }
+    }
+
+    /// **An axis no float splits gives way to the other**: a cell an ulp
+    /// wide on `u` is cut on `v`; one two ulps wide is still cut on `u`;
+    /// one an ulp wide on both is refused at the grid, by its midpoint
+    /// too, and never made into a copy of itself and an empty part. Red
+    /// where [`splittable`] answers the axis it was given.
+    #[test]
+    fn an_axis_no_float_splits_gives_way_to_the_other() {
+        let ulps = |n: u32| (0..n).fold(1.0_f64, |x, _| x.next_up());
+        let axis = |u, v| splittable(((1.0, u), (1.0, v)), Axis::U);
+        assert_eq!(axis(ulps(1), 2.0), Axis::V);
+        assert_eq!(axis(ulps(2), 2.0), Axis::U);
+        let cell = ((1.0, ulps(1)), (1.0, ulps(1)));
+        for a in [Axis::U, Axis::V] {
+            let a = splittable(cell, a);
+            let mid = geom::mid_param(1.0, ulps(1));
+            assert_eq!(cut(cell, 0, a, mid, Some(40)), Err(Uncut::Grid));
+        }
     }
 
     /// **The budget is read before the grid**: a cell at the budget whose
@@ -20853,11 +20963,10 @@ mod depth_budget_rows {
     /// read first.
     #[test]
     fn the_budget_is_read_before_the_grid() {
-        let root: Rect = ((0.0, 1.0), (0.0, 1.0));
         let cell: Rect = ((0.0, 0.5), (0.0, 1.0));
-        assert_eq!(cut(cell, root, Axis::U, 0.75, Some(1)), Err(Uncut::Depth));
-        assert_eq!(cut(cell, root, Axis::U, 0.75, Some(2)), Err(Uncut::Grid));
-        assert!(cut(cell, root, Axis::U, 0.25, None).is_ok());
+        assert_eq!(cut(cell, 1, Axis::U, 0.75, Some(1)), Err(Uncut::Depth));
+        assert_eq!(cut(cell, 1, Axis::U, 0.75, Some(2)), Err(Uncut::Grid));
+        assert!(cut(cell, 1, Axis::U, 0.25, None).is_ok());
     }
 
     /// `f` of two whole walls that share nothing, and the pair of them.
@@ -21168,8 +21277,7 @@ mod depth_budget_rows {
         let report = sweep.run(&windows, &windows, true, |c| {
             let (ra, rb) = ((c.x.u, c.x.v), (c.y.u, c.y.v));
             offered.push((
-                at_depth_budget(c.ca.u, c.ca.v, ra.0, ra.1, budget)
-                    || at_depth_budget(c.cb.u, c.cb.v, rb.0, rb.1, budget),
+                at_depth_budget(c.ca.cuts, budget) || at_depth_budget(c.cb.cuts, budget),
                 halvings(&c.ca, ra) + halvings(&c.cb, rb),
             ));
             Err::<(), _>("no witness".to_owned())

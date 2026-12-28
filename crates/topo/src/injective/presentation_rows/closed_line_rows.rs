@@ -191,6 +191,7 @@ fn untied(arms: &[Arm], at: u64, stored: Stored) -> Boundary {
         }
     });
     Boundary {
+        posed: false,
         closes: false,
         unmet: None,
         corners: Vec::new(),

@@ -1341,9 +1341,7 @@ mod kind_rows {
         let face_off = |v| {
             body.faces()
                 .map(|(k, _)| k)
-                .find(|&f| {
-                    !crate::cell::incident(&body, [Cell::Vertex(v), Cell::Face(f)])
-                })
+                .find(|&f| !crate::cell::incident(&body, [Cell::Vertex(v), Cell::Face(f)]))
                 .expect("a face off the corner")
         };
         let (ox, top) = (edge(o, x), edge(xy, xyz));

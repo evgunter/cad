@@ -1488,7 +1488,7 @@ fn boss_over_a_rim(
     let mut block =
         crate::test_support_fixtures::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-1.0, 0.0), tol());
     // The block's top, by its plane's height, and a half-edge of its loop.
-    let flat = |f| match block.face_surface(f) {
+    let flat = |f| match block.proven_face(f).surface() {
         Ok(geom::Surface::Plane { frame }) => {
             frame.axis().z.abs() == 1.0 && frame.origin().z == 0.0
         }
