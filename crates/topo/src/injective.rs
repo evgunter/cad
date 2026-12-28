@@ -5034,7 +5034,9 @@ fn at_the_tie(
 /// A corner of a curve and a coordinate line is presented by the line
 /// ([`present_corner`]), so its other side is straight in the chart. That side
 /// is not the curve, and is on the plane of the tie's ray and parting only by
-/// chance: the arm finds no tied side there, in a cell of any size.
+/// chance: the arm finds no tied side there, in a cell of any size. A corner
+/// of two curves is presented as a quadrant whose axes lean off both, and the
+/// arm finds none there either.
 ///
 /// [`on_its_tie`] holds of a side [`tied_rim`] read, which is the tie's own
 /// edge. On the other face, as `px` or `py` has it, it is a defence that no
@@ -5077,7 +5079,8 @@ struct TiedRim<'a>(Presentation<'a>);
 /// where the corner is not one the curve's reading takes ([`As::Past`]). It
 /// does not take the two edges as one run ([`Curved::run`]): the other edge is
 /// then not decided onto the curve's face side, and the argument below is of a
-/// corner where it is.
+/// corner where it is. The other edge may be a line of the chart or a second
+/// curve: the argument is of its side alone.
 ///
 /// **The region holds the face's part of the cell.** [`present_corner`]
 /// argues that for a corner read from its shared curve, the other edge decided
@@ -5085,8 +5088,8 @@ struct TiedRim<'a>(Presentation<'a>);
 /// the pair shares names only the zero.
 ///
 /// **That side is decided strictly, at first order** ([`Through::strict`]).
-/// A straight angle and a horn, which [`leaving`] and [`horn_graph`] read at
-/// order two, concede a depth of their own, and the arm concedes one already:
+/// A straight angle and a horn, which [`leaving`], [`leaves_curve`] and
+/// [`horn_graph`] read at order two, concede a depth of their own, and the arm concedes one already:
 /// a pair is granted one distance (`crates/topo/README.md`, "A side is read
 /// at the order of contact").
 ///
@@ -17683,8 +17686,9 @@ struct Through {
     one_run: Option<StraightRun>,
     /// The curve is read on past the vertex for the tied-vertex arm
     /// ([`As::Past`]), and the other edge off it only where it leaves
-    /// strictly at order one: neither at order two ([`leaving`]) nor as a
-    /// horn ([`horn_graph`]), which each concede a depth of their own.
+    /// strictly at order one: neither at order two ([`leaving`],
+    /// [`leaves_curve`]) nor as a horn ([`horn_graph`], [`horn_tied`]), which
+    /// each concede a depth of their own.
     strict: bool,
     /// The curve's other end read as a second corner
     /// ([`far_through`]): `span` is then continued past both ends.
@@ -19545,7 +19549,9 @@ fn leaves_curve_as(
     // other periodic chart does: a cone's focal row has no second
     // derivative read (`geom_brep::NoSecondRate`), and the others' rows no
     // form past the vertex, so each reads the run. At a vertex shared alone
-    // [`graph_read`] reads the run ([`curve_onward`]) instead.
+    // [`graph_read`] reads the run ([`curve_onward`]) instead, or the curve
+    // read on past the vertex, which takes no order two
+    // ([`Through::strict`]).
     // At a curve's far end read from both ends ([`far_through`]) that
     // corner needs no reading of its own, and a cylinder's chart reaches
     // it too: the needle's fillet at `1°` reads its
@@ -19553,7 +19559,7 @@ fn leaves_curve_as(
     // with that withheld off a plane (`sweep`'s
     // `band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds`).
     let near_columns = (a.of((vertex[0], vertex[1])), a.of((start[0], start[1])));
-    let graph = (th.corner.on != OnShared::Both)
+    let graph = (th.corner.on != OnShared::Both && !th.strict)
         .then(|| OverGraph::of((tau_a, tau_b), curve_jet, side, near_columns))
         .flatten();
     let metres_per_unit = speed[0].max(speed[1]);
@@ -23903,7 +23909,8 @@ fn graph(
 /// ([`Through::one_run`]), read as one run there too. At a vertex the
 /// pair shares alone the curved other edge is read as one run on any
 /// chart, at any angle: the curve alone has no zero on the shared cell
-/// there.
+/// there. The one exception is the curve read on for the tied-vertex arm
+/// ([`Through::strict`]), which asks for no such zero.
 ///
 /// **A curve with no form past the vertex** ([`Through::stops`]) is read
 /// up to it and never past it. Its run stops at the vertex
@@ -24354,7 +24361,8 @@ fn graph_read(
                 // the face's side, but past a curve with no form past the
                 // vertex, which is read on as one run or folded back, or at
                 // a vertex the pair shares alone, which is read on only as
-                // one run; else, on a chart with no
+                // one run but for the tied-vertex arm, which reads the curve
+                // past the vertex itself ([`tied_rim`]); else, on a chart with no
                 // periodic axis, at a vertex the pair shares alone, for
                 // two wall images on a torus ([`walls_run`]) or for two
                 // edges that are one run ([`StraightRun`]), with the curve
@@ -24445,8 +24453,12 @@ fn graph_read(
                         .edges
                         .get(ei)
                         .is_some_and(|e| walls_run(surface, e, o));
-                if leaves == Some(Leaves::Face) && !th.stops && th.corner.on != OnShared::Alone {
+                let alone = th.corner.on != OnShared::Alone || th.strict;
+                if leaves == Some(Leaves::Face) && !th.stops && alone {
                     None
+                } else if th.strict {
+                    // The curve read on, and nothing else.
+                    return None;
                 } else if leaves == Some(Leaves::Undecided) {
                     // A tied horn left to a smaller cell ([`leaves_curve`]),
                     // not one run with the curve, which [`curve_onward`]

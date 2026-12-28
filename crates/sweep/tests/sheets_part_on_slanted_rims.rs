@@ -249,7 +249,7 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// each other out to about `√(4·K·ε)`, where they are apart. Beside what
 /// two faces share distance does not decide, so a pair of cells there is
 /// the certificate's. `A ∖ B` and `A ∩ B` are `Embedded`, and so is `A ∪ B`
-/// at the three tilts here with `A` cut flat. Every other such body is refused at that
+/// at seven of the nine tilts. Every other such body is refused at that
 /// vertex: `A ∪ B` as `Uncertified`, `Departure`, and `B ∖ A` as a
 /// `TangentContact` read against the side tier 3 kept.
 ///
@@ -258,12 +258,12 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// wall lies nowhere under it ([`walls_either_side_of_bs_cut`]). The two meet
 /// on that plane alone, where the rods' sections are tangent at the crossing,
 /// one inside the other. `A`'s wall has a corner there, of its section by
-/// `B`'s cut and of its own rim.
-/// A rim cut flat is straight in the wall's chart, and the corner is read
-/// from the section, an ellipse (`topo::injective`'s `tied_rims`); where both
-/// are ellipses no reading takes it. A flat cut is not enough at every tilt of
-/// `B`'s: at (0, 0.004) and (0, 0.05) `A ∪ B` is refused at `A`'s flat cap
-/// against `B`'s wall, and at (0, 1.3) at two pieces of `B`'s cut cap
+/// `B`'s cut and of its own rim, and is read from the section, an ellipse
+/// (`topo::injective`'s `tied_rims`), whether the other rim is straight in the
+/// wall's chart, cut flat, or a second ellipse. At tilts (0.45, 0.5) and
+/// (0.5, 0.45), and beside the row's own at (0, 0.004) and (0, 0.05), `A ∪ B` is
+/// refused at a flat cap against a wall, and at (0, 1.3) at two pieces of `B`'s
+/// cut cap
 /// (`work/embedgate/the-crossing-rims-flat-cap-against-the-outer-wall-is-refused-at-tilts-a-corners-quadrant-leans-past.md`).
 ///
 /// Red where distance reads a pair of cells beside the vertex: the
@@ -272,15 +272,15 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
-    // Pinned red at ε 1e-6: `A ∪ B` at tilts (0.2, 0.5) spends the pair
-    // budget beside the shared vertex rather than refusing there
+    // Pinned red at ε 1e-6: `A ∪ B` at tilts (−0.3, 0.6) is refused in cells
+    // beside the shared vertex that do not hold it
     // (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-6],
         "the crossing rims at ε 1e-6",
         &[
-            "tilts (0.2, 0.5) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
+            "tilts (-0.3, 0.6) A∪B: Refused(Uncertified {",
             "a: FaceKey(5v1), b: FaceKey(8v7)",
         ],
         no_body_at_the_crossing_rims_is_told_it_crosses_as_written,
@@ -370,7 +370,9 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
-                    "A∪B" if t_a == 0.0 => assert!(
+                    // At these two a flat cap stands 0.05 rad off a wall, less
+                    // than a corner's quadrant leans.
+                    "A∪B" if !matches!((t_a, t_b), (0.45, 0.5) | (0.5, 0.45)) => assert!(
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),

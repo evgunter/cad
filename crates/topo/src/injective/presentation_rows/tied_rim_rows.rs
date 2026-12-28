@@ -268,6 +268,31 @@ impl Pair {
         self
     }
 
+    /// This pair with the first wall's ruling a second arc,
+    /// `v = slope·sin u + bend·(1 − cos u)` on the rim's other side of the
+    /// vertex. The wall lies past both arcs, the way it stands: `slope` past
+    /// the rim's own puts the arc onto the wall's side of the rim run on.
+    fn with_arc(mut self, slope: f64, bend: f64) -> Self {
+        let up = self.to[0] > 0.0;
+        let (ends, span) = if up {
+            ([11, V], (-1.0, 0.0))
+        } else {
+            ([V, 11], (0.0, 1.0))
+        };
+        let image = harmonic([0.0, bend], 1.0, (-bend, slope, 0.0));
+        let mut arc = harmonic_rim(11, ends, image, span);
+        arc.uses[0].plus = self.walls[0].edges[0].uses[0].plus;
+        self.walls[0].edges[1] = arc;
+        // The far ends, whose chords a corner of two curves is read over.
+        let (u, w) = (self.to[0], -self.to[0]);
+        let at_w = slope * w.sin() + bend * (1.0 - w.cos());
+        for (key, p) in [(10, on_cyl(u, M * u.sin())), (11, on_cyl(w, at_w))] {
+            self.walls[0].vertices.insert(vertex(key), p);
+        }
+        self.both_sides = true;
+        self
+    }
+
     /// `f` of the two walls' cells reaching `s` from the vertex.
     fn cells<R>(&self, s: f64, f: impl Fn(&Piece<'_>, &Piece<'_>) -> R) -> R {
         let local = Local {
@@ -543,5 +568,86 @@ fn a_rims_corner_is_read_over_what_the_cell_reaches() {
             let p = p.tied(RIMS, OUTSIDE.parting());
             assert!(!read(&p, s), "{s}: beside an edge at {height}");
         }
+    }
+}
+
+/// The slopes of a second arc that leaves the vertex onto the first wall's
+/// side of the rim run on, and of one that leaves it off that side: the wall
+/// stands above the rim.
+fn slopes(along: f64) -> (f64, f64) {
+    // On the rim's other side `u` has the sign of `-along`, and over the rim
+    // run on is over `M*sin(u)`.
+    (M - along * 0.4, M + along * 0.4)
+}
+
+/// **A wall's corner of two arcs is parted at the tie of the one**, the other
+/// arc decided onto the wall's side of the rim run on: the second cylinder
+/// outside the first, round it and inside it. Red if a curved second edge is
+/// read on only as one run with the rim ([`Through::strict`]).
+#[test]
+fn a_corner_of_two_arcs_is_parted_at_the_tie_of_one() {
+    for (second, along) in [
+        (OUTSIDE, 1.0),
+        (OUTSIDE, -1.0),
+        (ROUND, 1.0),
+        (INSIDE, -1.0),
+    ] {
+        let p = pair(second, along, APART, Ruling::Onto)
+            .with_arc(slopes(along).0, 0.0)
+            .tied(RIMS, second.parting());
+        for s in SIZES {
+            assert_eq!(p.certified(s), [true; 2], "{second:?}, {along}, {s}");
+        }
+    }
+}
+
+/// **A corner of two arcs is never parted where the second wall meets it**:
+/// the second wall on the first's side of the rims' plane, which touches it
+/// along the ruling through the vertex; nor under a tie turned the other way,
+/// or with none. Red if the rims' parting stands for the walls', or is read
+/// against no fact.
+#[test]
+fn a_corner_of_two_arcs_is_never_parted_from_a_wall_that_meets_it() {
+    for (second, along) in [(OUTSIDE, 1.0), (ROUND, 1.0), (INSIDE, -1.0)] {
+        let made =
+            |stands| pair(second, along, stands, Ruling::Onto).with_arc(slopes(along).0, 0.0);
+        let parting = second.parting();
+        for s in SIZES {
+            let meeting = made([Stands::Above; 2]).tied(RIMS, parting);
+            assert_eq!(meeting.certified(s), [false; 2], "{second:?}, {s}: meeting");
+            let turned = made(APART).tied(RIMS, -parting);
+            assert_eq!(turned.certified(s), [false; 2], "{second:?}, {s}: turned");
+            assert_eq!(
+                made(APART).certified(s),
+                [false; 2],
+                "{second:?}, {s}: untied"
+            );
+        }
+    }
+}
+
+/// **The second arc is asked to leave onto the wall's side strictly, at order
+/// one**: not an arc on the rim's far side, where the wall has more than a
+/// straight angle, nor one that goes on along the rim's own tangent and bends
+/// onto the wall's side past it. Red if its side is not asked, or is read at
+/// order two ([`Through::strict`]).
+#[test]
+fn a_second_arc_is_read_off_the_rim_only_where_it_leaves_onto_the_walls_side() {
+    for along in [1.0, -1.0] {
+        let read = |slope: f64, bend: f64| {
+            let p = pair(OUTSIDE, along, APART, Ruling::Onto)
+                .with_arc(slope, bend)
+                .tied(RIMS, OUTSIDE.parting());
+            SIZES.map(|s| {
+                p.cells(s, |x, _| {
+                    let tie = &x.boundary.facts.as_ref().expect("a tie").ties[&vertex(V)][0];
+                    tied_rim(x, vertex(V), tie, band()).is_some()
+                })
+            })
+        };
+        let (onto, off) = slopes(along);
+        assert_eq!(read(onto, 0.0), [true; 2], "{along}: onto");
+        assert_eq!(read(off, 0.0), [false; 2], "{along}: off");
+        assert_eq!(read(M, 0.5), [false; 2], "{along}: along the rim's tangent");
     }
 }
