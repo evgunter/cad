@@ -4,7 +4,7 @@ kind: issue
 title: Read as written, the rule on caps makes a drive over a box, or a range search, one question, so every operation in it would share one cap
 status: open
 opened: 2026-12-28
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -30,4 +30,5 @@ replays, and the caller states them.
 operations is the caller's search, stopped by the budget that it states, and each question that an
 operation asks is still a question of its own. It decides what a cap covers, so it is Ev's.
 
-**P2:** nothing is refused by the count yet. It has to be settled before it is.
+**P1:** nothing is refused by the count yet, and it has to be settled before anything is, so it holds
+up `a-reached-cap-has-no-typed-refusal-of-its-own`.

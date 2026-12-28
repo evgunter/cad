@@ -2,10 +2,12 @@
 id: which-searches-does-no-question-hold
 kind: unit
 title: Every search runs inside a question: the work that no question holds today is traced, and each loop of questions is placed
-status: dispatched
+status: closed
 opened: 2026-12-28
 priority: P1
 cost: M
+closed: 2026-12-28
+pr: 11996
 ---
 
 `docs/DESIGN.md` `[failure]` puts one cap on each question, and says that a loop which asks
