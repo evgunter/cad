@@ -36,3 +36,7 @@ The 12-28 nightly (run 52231440220, main at 2d867c8eb8) fails 189 tests, 23 of t
 | `sweep::all self_intersection_proves_injectivity::large_turned_balls_are_read_at_their_own_radius` | least  |
 | `test-utils::all deny_unknown_fields_census::every_deny_unknown_fields_attribute_has_a_named_field_to_deny` | 1E-06 default least  |
 | `test-utils::all hand_written_impl_census::every_hand_written_walk_is_held_to_its_declaration` | 1E-06 default least  |
+
+## Lane B's ten (GREEN, lane B, round 13)
+
+- `sweep::all a_body_cut_in_two_unites_again::a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim`: **settled** on main by BOXFINISH's PR 11987 (`a6d0ef67f34`, "A circle alone in its loop is parted whole"), which names this row. Passes at 1e-9, 1e-6 and 1.37e-12 on main `97d835719df` (run locally).
