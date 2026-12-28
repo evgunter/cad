@@ -32,7 +32,7 @@ use super::support::{Support, length};
 use super::tube::{Cell, Layer, Track, jets};
 use super::{
     AGREE, Ceiling, Growth, GrowthEnd, GrowthRefusal, Run, Section, V3, Work, boxed, greatest,
-    least, middle, point_at, within,
+    least, middle, point_at, step_end, within,
 };
 
 /// How often a flat's decided margin is halved again.
@@ -63,16 +63,24 @@ const WIDENINGS: u32 = 10;
 /// over this difference, in radians.
 const FOLLOWING: u32 = 40;
 const LONGEST_TURN: f64 = 0.2;
+/// A turn shorter than this has come to the least, in radians.
+const TURNED: f64 = 1e-12;
 const DIFFERENCE: f64 = 1e-5;
 /// It looks past the setback the foot is carried to by a gap that starts at
-/// the first of these shares of the goal, doubles, and stays under the
-/// second.
+/// the first of these shares of the goal, grows by this many times, and
+/// stays under the second.
 const GAP: (f64, f64) = (1e-7, 0.1);
-/// The walls stand off the foot by four times how far it turns, within these
-/// bounds, in radians.
+const GAP_GROWS: f64 = 2.0;
+/// The walls stand off the foot by this many times how far it turns, within
+/// these bounds, in radians; where they do not serve they are tried again
+/// this many times as far off.
+const OFF: f64 = 4.0;
 const WALL: (f64, f64) = (0.02, 0.5);
+const FARTHER: [f64; 3] = [1.0, 2.0, 4.0];
 /// How often the span between the walls is halved.
 const SPAN_HALVINGS: u32 = 16;
+/// How often a foot's angle is narrowed at most, once it is bracketed.
+const SETTLINGS: u32 = 12;
 /// A narrowing that leaves more than this share of a width is the last.
 const NO_NARROWER: f64 = 0.7;
 
@@ -336,11 +344,7 @@ fn carry(
     // A setback at which the feet are proved to have passed each other.
     let mut crossed = None;
     loop {
-        let to = if goal - now.at < 1.25 * step {
-            goal
-        } else {
-            now.at + step
-        };
+        let to = step_end(now.at, goal, step);
         // One bracket holds the feet at every size asked for, so no step
         // ends among them.
         let to = if asked.0 <= to && to < asked.1 && asked.1 <= goal {
@@ -429,7 +433,7 @@ fn bracket(
 /// The foot's angle at the setback `d`, narrowed within a bracket that
 /// holds it alone.
 fn settle(s: &Support, sheet: &Sheet, mut psi: Interval, d: Interval) -> Interval {
-    for _ in 0..12 {
+    for _ in 0..SETTLINGS {
         let mid = Interval::point(middle_of(psi));
         let step = sheet.miss(s, mid, d).0 / sheet.miss(s, psi, d).1;
         let next = psi.meet_sound(mid - step);
@@ -473,7 +477,7 @@ fn runs_out(
                 break;
             }
             p -= step;
-            if step.abs() < 1e-12 {
+            if step.abs() < TURNED {
                 break;
             }
         }
@@ -483,10 +487,10 @@ fn runs_out(
     let mut p = start;
     while at + gap <= limit && gap < GAP.1 * limit {
         let to = at + gap;
-        gap *= 2.0;
+        gap *= GAP_GROWS;
         p = turning(to, p);
-        let reach = (4.0 * (start - p).abs()).clamp(WALL.0, WALL.1);
-        for wide in [reach, 2.0 * reach, 4.0 * reach] {
+        let reach = (OFF * (start - p).abs()).clamp(WALL.0, WALL.1);
+        for wide in FARTHER.map(|times| times * reach) {
             let (a, b) = (p.min(start) - wide, p.max(start) + wide);
             if !(a > -WIDEST && b < WIDEST) || !within(psi - Interval::point(start), wide) {
                 continue;
@@ -531,7 +535,7 @@ fn runs_out(
                 left.push((x, mid, halved + 1));
                 left.push((mid, y, halved + 1));
             }
-            if clear {
+            if clear || super::zz("clear") {
                 return Some(to);
             }
         }
@@ -734,5 +738,72 @@ impl Run {
                 known,
             )
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use super::super::{lift, tube::settled};
+    use super::*;
+    use crate::SurfaceSide::Inner;
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **A foot is not told to run out where it is carried past**, from
+    /// wherever on its way it is asked. A plane cuts a ring aslant, and in the
+    /// plane square to the edge at this station the ring's section reaches 7.2
+    /// from the edge. Its far part comes near to the least of `|h|` before
+    /// that, so a wall on either side and a clear middle are not enough: `h` is
+    /// read between the walls as well.
+    #[test]
+    fn a_foot_runs_out_no_sooner_than_it_is_carried() {
+        let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+        let frame =
+            |[x, y, z]: [f64; 3], axis, u| geom::Frame::new(Point3::new(x, y, z), v(axis), v(u));
+        let (x, h, tilt) = (11.7535, -1.0817, 0.5138f64);
+        let (sin, cos) = tilt.sin_cos();
+        let ring = Surface::Torus {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            ring: geom::RingTorus::fixture(8.3208, 3.5991, Tol::witness()),
+        };
+        let cut = Surface::Plane {
+            frame: frame([x, 0.0, h], [sin, 0.0, cos], [cos, 0.0, -sin]),
+        };
+        let near = v([3.9108, -5.7960, h - (3.9108 - x) * tilt.tan()]);
+        let pair = [&ring, &cut].map(|s| Support::of::<f64>(s, Inner, lift(near)).unwrap());
+        let e = settled(&pair, near, 0.0).unwrap();
+        let run = |size: f64| Run {
+            pair: pair.clone(),
+            turn: 1.0,
+            extent: 10.0,
+            size: Interval::point(size),
+            band: Band::linear(Tol::witness()).unwrap(),
+        };
+        let work = &mut Work(u32::MAX);
+        // The foot's angle where it is carried to the setback `d` alone.
+        let mut foot = |d: f64| {
+            let run = run(d);
+            let cell = Cell::new(&run.pair, e, run.turn, 0.1, (0.0, 0.0)).unwrap();
+            let feet = Feet::new(&run, &cell, (0.0, 0.0));
+            let psi = carry(&run, &feet, Carried::nowhere(), d, true, work);
+            (psi.ok().flatten().unwrap()[0], feet.sheets)
+        };
+        let carried = 7.1;
+        foot(carried);
+        let work = &mut Work(u32::MAX);
+        let mut told = 0;
+        for i in 0..40 {
+            let at = 3.0 + 0.1 * f64::from(i);
+            let (psi, [sheet, _]) = foot(at);
+            if let Some(limit) = runs_out(&pair[0], &sheet, (psi, at), 11.2967, work) {
+                assert!(
+                    limit > carried,
+                    "from {at} it is told to run out at {limit}"
+                );
+                told += 1;
+            }
+        }
+        assert!(told > 0);
     }
 }

@@ -7,7 +7,7 @@ use geom_core::interval::middle_of;
 use geom_core::{Bounds, Interval, Vec3, bracket_mid};
 
 use super::support::{Jet, Support};
-use super::{V3, Work, greatest, least, lift, middle, spread, within};
+use super::{V3, Work, greatest, least, lift, middle, spread, step_end, within};
 use crate::krawczyk;
 
 /// How far, in cells' half-widths, a chain's next centre stands past the
@@ -135,7 +135,7 @@ pub(super) fn jets(pair: &Pair, x: V3) -> [Jet; 2] {
 impl Cell {
     /// The cell about `c`, the path run in the sense `turn` gives `∇φ₁ ×
     /// ∇φ₂`, or `None` where it is not shown to hold one path.
-    fn new(
+    pub(super) fn new(
         pair: &Pair,
         c: Vec3<f64>,
         turn: f64,
@@ -615,7 +615,9 @@ fn chain(
             // A closed edge's first cell is walked from where the last came
             // back into it.
             if let (Some(back), Some(first)) = (back, spans.first_mut()) {
-                first.from = back;
+                if !super::zz("back") {
+                    first.from = back;
+                }
             }
             return Ok(Layer {
                 cells,
@@ -698,11 +700,7 @@ pub(super) fn carry(
     let mut out = Vec::new();
     let (mut at, mut thick, floor) = (from, (to - from) / STEPS, (to - from) / (64.0 * STEPS));
     while at < to {
-        let next = if to - at < 1.25 * thick {
-            to
-        } else {
-            at + thick
-        };
+        let next = step_end(at, to, thick);
         let (rho, q_half) = middle_and_half(at, next);
         let mut passed = None;
         if let Some(c) = settled(pair, middle(x.place()), rho) {

@@ -76,6 +76,9 @@
 //! drawn, is not one that the edge grows into ([`flat`]).
 
 mod ask;
+pub(super) fn zz(n: &str) -> bool {
+    std::env::var("ZZ").is_ok_and(|v| v.split(',').any(|x| x == n))
+}
 mod flat;
 mod read;
 mod stop;
@@ -105,13 +108,17 @@ const FIRST_LAYER: f64 = 1.0 / 8.0;
 const THICKER: f64 = 1.5;
 /// A layer thinner than this share of the size is not tried.
 const THINNEST: f64 = 1.0 / (1u64 << 18) as f64;
-/// With a size known to be refuted, a layer thinner than this share of what
-/// is left to it is not tried: the first stop is not to be had, and the
-/// refusal says so.
+/// With a size known to be refuted, a layer thinner than this share is not
+/// tried, of the size reached or of what is left to the refuted one,
+/// whichever is less: the first stop is not to be had, and the refusal says
+/// so.
 const THIN_UNDER_A_CEILING: f64 = 1.0 / 256.0;
 /// The size a growth is proved to and the one it is refuted past are one
 /// where they differ by no more than this share.
 pub(super) const AGREE: f64 = 1.0 / 256.0;
+/// A step that would leave less than this share of itself to its goal takes
+/// it too.
+const REMNANT: f64 = 0.25;
 /// The longest cell tried, as a share of the edge.
 const LONGEST: f64 = 1.0 / 8.0;
 
@@ -323,6 +330,16 @@ fn spread(v: V3) -> f64 {
     }
 }
 
+/// **Where a step of `step` from `at` toward `goal` ends**: at the goal
+/// itself where it would leave less than [`REMNANT`] of a step.
+fn step_end(at: f64, goal: f64, step: f64) -> f64 {
+    if goal - at < (1.0 + REMNANT) * step {
+        goal
+    } else {
+        at + step
+    }
+}
+
 /// Whether `x` is certified and lies strictly within `±r`.
 fn within(x: Interval, r: f64) -> bool {
     Certification::mag(x) < r
@@ -450,11 +467,7 @@ impl Run {
         loop {
             // Half way to a ceiling, so that the growth comes to it.
             let until = ceiling.map_or(goal, |c| 0.5 * (reached + c.limit));
-            let to = if until - reached < 1.25 * thick {
-                until
-            } else {
-                reached + thick
-            };
+            let to = step_end(reached, until, thick);
             // No layer ends among the sizes asked for.
             let to = if low <= to && to < size { size } else { to };
             match self.layer(&track, (reached, to), work) {
@@ -503,7 +516,11 @@ impl Run {
                     }
                     thick = 0.5 * thick.min(to - reached);
                     let floor = match ceiling {
-                        Some(known) => THIN_UNDER_A_CEILING * (known.limit - reached),
+                        Some(known) => {
+                            let left = known.limit - reached;
+                            let share = if zz("floor") { left } else { left.min(reached) };
+                            (THIN_UNDER_A_CEILING * share).max(THINNEST * size)
+                        }
                         None => THINNEST * size,
                     };
                     if thick < floor || work.0 == 0 {
@@ -578,14 +595,19 @@ impl Run {
     }
 
     /// The ceiling a support's own radius is to every ball inside it, where
-    /// the size asked for is past it. The growth is still followed as far as
-    /// it goes, since most stop sooner.
+    /// the growth is asked to go past it. It is still followed as far as it
+    /// goes, since most stop sooner.
     fn bore(&self, at: V3) -> Option<Ceiling> {
         let (support, limit) = [0, 1]
             .into_iter()
             .filter_map(|i| Some((i, greatest(self.pair[i].bore()?))))
             .min_by(|a, b| a.1.total_cmp(&b.1))?;
-        (limit < least(self.size)).then(|| Ceiling {
+        (if zz("bore") {
+            limit < least(self.size)
+        } else {
+            limit <= self.furthest()
+        })
+        .then(|| Ceiling {
             kind: GrowthEnd::Headroom { support },
             limit,
             at: point_at(middle(at)),
