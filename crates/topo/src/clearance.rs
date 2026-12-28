@@ -2805,6 +2805,11 @@ impl Stalls {
     /// same, one that stalled is read before one that did not, and then the
     /// first. So the order of the faces does not decide between a gap and a
     /// budget.
+    ///
+    /// **A walk stopped in its first level** has no whole level behind it: the
+    /// candidates have all taken nothing, and the first open one known to have
+    /// stalled is named. There the order may decide, since a candidate the walk
+    /// had not come to has no bracket yet.
     fn gap(
         &self,
         stop: CellBudget,
@@ -17739,6 +17744,34 @@ mod bracket_rows {
                 let (cavity, _) = walked(&order, budgets, AtStall::WalksAndNames);
                 assert_eq!(cavity, gap, "{budgets:?}");
             }
+        }
+    }
+
+    /// **A walk stopped in its first level names a pair that it knows to have
+    /// stalled**, whatever the pair it stopped on. The two pairs above, on a
+    /// budget that the first split of all does not fit, and on one that the
+    /// second does not. At the first, the later pair's bracket was never read:
+    /// where that is the stalled pair, the budget is named. Red if a first level
+    /// with no whole one before it names no gap.
+    #[test]
+    fn a_walk_stopped_in_its_first_level_names_a_stall_it_has_read() {
+        let (zero, k) = (band().zero(), band().escalate());
+        let (stalled, open) = (facing(0.5 * k, false), facing(0.5 * zero, true));
+        for (max_pairs, order, names_the_gap) in [
+            (2, [&stalled, &open], true),
+            (2, [&open, &stalled], false),
+            (3, [&stalled, &open], true),
+            (3, [&open, &stalled], true),
+        ] {
+            let (got, receipt) = walked(&order, budgets(12, max_pairs), AtStall::WalksAndNames);
+            assert!(receipt.splits < 2, "in the first level: {receipt:?}");
+            let gap = matches!(got, BoundVerdict::Refused(EngineRefusal::BandGap { .. }));
+            let budget = matches!(got, BoundVerdict::Refused(EngineRefusal::Budget { .. }));
+            assert_eq!(
+                (gap, budget),
+                (names_the_gap, !names_the_gap),
+                "{max_pairs}: {got:?}"
+            );
         }
     }
 
