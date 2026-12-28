@@ -2435,7 +2435,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
+    geom_core::steplog::within_res('O', "merge_coplanar_faces", "", || {
+    geom_core::steplog::within_res('O', "merge_coplanar_faces", "", || {
         self.merge_coplanar_faces_staged(tol, true, &[])
+    })
+    })
     }
 
     /// [`Body::merge_coplanar_faces`] over a Boolean's result, without

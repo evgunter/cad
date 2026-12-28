@@ -7372,12 +7372,16 @@ struct Tier1Report {
 /// A non-empty vector of every [`ValidationError`] found, in the
 /// documented deterministic order.
 pub fn validate<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate", "", || {
+geom_core::steplog::within_res('O', "validate", "", || {
     let report = tier1(body);
     if report.errors.is_empty() {
         Ok(())
     } else {
         Err(report.errors)
     }
+})
+})
 }
 
 /// Validates a body as a **tier-2 "closed solid"**: all of tier 1
@@ -7399,6 +7403,8 @@ pub fn validate<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationError>> {
 /// A non-empty vector of every [`ValidationError`] found, tier 1 first,
 /// in the documented deterministic order.
 pub fn validate_closed<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_closed", "", || {
+geom_core::steplog::within_res('O', "validate_closed", "", || {
     let (mut errors, scaffolding) = closed_by_tier(body);
     errors.extend(scaffolding);
     if errors.is_empty() {
@@ -7406,6 +7412,8 @@ pub fn validate_closed<T: Real>(body: &Body<T>) -> Result<(), Vec<ValidationErro
     } else {
         Err(errors)
     }
+})
+})
 }
 
 /// [`validate_closed`]'s findings split by tier: `(tier 1, tier 2)`,
@@ -7856,7 +7864,15 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
     body: &Body<T>,
     tol: Tol,
 ) -> Result<(), Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_geometric", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
+geom_core::steplog::within_res('O', "validate_geometric", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
     validate_geometric_certificate(body, tol).map(|_| ())
+})
+})
+})
+})
 }
 
 /// **[`validate_geometric`], handing back the enclosure its check 7
@@ -7928,10 +7944,18 @@ pub fn validate_geometric_certificate<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_geometric_certificate", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
+geom_core::steplog::within_res('O', "validate_geometric_certificate", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
     validate_composed(body, None, tol).map(|(certificate, _, handed)| {
         handed.left_to_the_gate();
         certificate
     })
+})
+})
+})
+})
 }
 
 /// **The composed door's two halves, the one home of the pair**: the
@@ -7947,6 +7971,8 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
     boxes: Option<&crate::face_boxes::Finishing<'_, T>>,
     tol: Tol,
 ) -> Result<Composed<'b, T>, Vec<ValidationError>> {
+geom_core::steplog::within_res('U', "validity", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
     let _door = geom_core::steplog::d("validate_composed", "");
     // This pair is the composition that
     // `validate_geometric_certified`'s privacy exists to enforce: no
@@ -7976,6 +8002,8 @@ fn validate_composed<'b, T: geom_core::CertifiedBounds + crate::props::Certified
         }
         Err(errors) => Err(errors),
     }
+})
+})
 }
 
 /// [`validate_composed`]'s clean verdict: check 7's certificate, and the
@@ -8013,10 +8041,14 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::Geometric<'_, T>, Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "geometric", "", || {
+geom_core::steplog::within_res('O', "geometric", "", || {
     structural_via(body, tol, PlusVCheck::NotMade).map(|(_, facts, handed)| {
         handed.left_to_the_gate();
         crate::Geometric::new(body, std::sync::Arc::new(facts))
     })
+})
+})
 }
 
 /// **Tier 3's facts on construction state the merge alone separates
@@ -8301,7 +8333,15 @@ pub fn validate_geometric_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<(), Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_geometric_structural", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
+geom_core::steplog::within_res('O', "validate_geometric_structural", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
     validate_geometric_certificate_structural(body, tol).map(|_| ())
+})
+})
+})
+})
 }
 
 /// [`validate_geometric_certificate`] holding no certified lane —
@@ -8323,10 +8363,18 @@ pub fn validate_geometric_certificate_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_geometric_certificate_structural", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
+geom_core::steplog::within_res('O', "validate_geometric_certificate_structural", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
     structural_via(body, tol, PlusVCheck::Through(None)).map(|(certificate, _, handed)| {
         handed.left_to_the_gate();
         certificate_of_a_clean_verdict(certificate)
     })
+})
+})
+})
+})
 }
 
 /// The structural battery's clean verdict: check 7's certificate,
@@ -9161,7 +9209,11 @@ pub fn contact_marks<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     body: &Body<T>,
     tol: Tol,
 ) -> Result<slotmap::SecondaryMap<EdgeKey, ContactMark>, Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "contact_marks", "", || {
+geom_core::steplog::within_res('O', "contact_marks", "", || {
     contact_marks_via(body, tol, Some(CertifiedLanes::<T>::held().quad))
+})
+})
 }
 
 /// **[`contact_marks`] holding NO quadrature lane** — the same pass at
@@ -9181,7 +9233,11 @@ pub fn contact_marks_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<slotmap::SecondaryMap<EdgeKey, ContactMark>, Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "contact_marks_structural", "", || {
+geom_core::steplog::within_res('O', "contact_marks_structural", "", || {
     contact_marks_via(body, tol, None)
+})
+})
 }
 
 /// The marks pass with its quadrature lane as an argument — the shared
@@ -13719,7 +13775,11 @@ pub fn validate_pseudomanifold<T: geom_core::CertifiedBounds + crate::props::Cer
     contacts: &crate::boolean::ContactRecords,
     tol: Tol,
 ) -> Result<(), Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_pseudomanifold", "", || {
+geom_core::steplog::within_res('O', "validate_pseudomanifold", "", || {
     validate_pseudomanifold_certificate(body, contacts, tol).map(|_| ())
+})
+})
 }
 
 /// **[`validate_pseudomanifold`] holding neither of its two lanes** — no
@@ -13767,7 +13827,11 @@ pub fn validate_pseudomanifold_structural<
     contacts: &crate::boolean::ContactRecords,
     tol: Tol,
 ) -> Result<(), Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_pseudomanifold_structural", "", || {
+geom_core::steplog::within_res('O', "validate_pseudomanifold_structural", "", || {
     validate_pseudomanifold_certificate_structural(body, contacts, tol).map(|_| ())
+})
+})
 }
 
 /// **[`validate_pseudomanifold`], handing back the certificate its
@@ -13805,8 +13869,12 @@ pub fn validate_pseudomanifold_certificate<
     contacts: &crate::boolean::ContactRecords,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_pseudomanifold_certificate", "", || {
+geom_core::steplog::within_res('O', "validate_pseudomanifold_certificate", "", || {
     let lanes = CertifiedLanes::<T>::held();
     pseudomanifold_certificate_via(body, contacts, tol, Some(lanes.quad), Some(lanes.region))
+})
+})
 }
 
 /// [`validate_pseudomanifold_structural`]'s certificate form — the
@@ -13838,7 +13906,11 @@ pub fn validate_pseudomanifold_certificate_structural<
     contacts: &crate::boolean::ContactRecords,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
+geom_core::steplog::within_res('O', "validate_pseudomanifold_certificate_structural", "", || {
+geom_core::steplog::within_res('O', "validate_pseudomanifold_certificate_structural", "", || {
     pseudomanifold_certificate_via(body, contacts, tol, None, None)
+})
+})
 }
 
 /// **The bar a finished body's gate paid on its contact records**
@@ -14380,6 +14452,8 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     where
         T: crate::props::AtRestPolicy,
     {
+    geom_core::steplog::within_res('O', "moved_by", "", || {
+    geom_core::steplog::within_res('O', "moved_by", "", || {
         // Logged, at every scalar: the finish is carried, and nothing
         // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
@@ -14393,6 +14467,8 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             held: self.held.clone(),
             boxes: crate::face_boxes::HeldBoxes::default(),
         })
+    })
+    })
     }
 
     /// **Its face boxes** ([`crate::FinishedBody::held_boxes`]).
@@ -14467,7 +14543,15 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     where
         T: geom_core::Bounds,
     {
+    geom_core::steplog::within_res('O', "measure", "", || {
+    geom_core::steplog::within_res('U', "volume", "", || {
+    geom_core::steplog::within_res('O', "measure", "", || {
+    geom_core::steplog::within_res('U', "volume", "", || {
         self.kept.sign.of(&self.body).measure(question)
+    })
+    })
+    })
+    })
     }
 
     /// **[`validate_pseudomanifold`] over this body**, the same pass with
@@ -14496,6 +14580,8 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     where
         T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
     {
+    geom_core::steplog::within_res('O', "validate_pseudomanifold", "", || {
+    geom_core::steplog::within_res('O', "validate_pseudomanifold", "", || {
         census_verdict(
             &self.body,
             contacts,
@@ -14503,6 +14589,8 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             tol,
             Some(CertifiedLanes::<T>::held().region),
         )
+    })
+    })
     }
 }
 

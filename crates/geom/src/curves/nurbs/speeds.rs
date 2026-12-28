@@ -10,7 +10,8 @@
 //! brackets, its projection), hold cells of their own.
 
 use geom_core::SpanLocate;
-use std::sync::{Arc, OnceLock};
+use crate::memo::Held as OnceLock;
+use std::sync::Arc;
 
 use super::{NurbsCurve3, proved_below, spans_met};
 

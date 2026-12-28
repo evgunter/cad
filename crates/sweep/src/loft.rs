@@ -2298,7 +2298,11 @@ pub fn loft_body<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
+geom_core::steplog::within_res('O', "loft_body", "", || {
+geom_core::steplog::within_res('O', "loft_body", "", || {
     loft_body_construction(sections, places, matching, v_degree, tol)?.leaf(tol)
+})
+})
 }
 
 /// **[`loft_body`] before its finish**: the built body in construction
@@ -2343,7 +2347,11 @@ pub fn loft_profiles<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
+geom_core::steplog::within_res('O', "loft_profiles", "", || {
+geom_core::steplog::within_res('O', "loft_profiles", "", || {
     loft_profiles_construction(sections, matching, v_degree, tol)?.leaf(tol)
+})
+})
 }
 
 /// **[`loft_body`] matched in order, before its walls' turns are read**:
@@ -2473,7 +2481,11 @@ pub fn sweep_body<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
+geom_core::steplog::within_res('O', "sweep_body", "", || {
+geom_core::steplog::within_res('O', "sweep_body", "", || {
     sweep_body_construction(profile, plane, path, stations, v_degree, tol)?.leaf(tol)
+})
+})
 }
 
 /// **[`sweep_body`] before its finish**: the built body in construction

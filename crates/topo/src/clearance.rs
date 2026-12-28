@@ -5642,6 +5642,8 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
     budgets: Budgets,
 ) -> Result<MinSeparation, MinSeparationRefusal> {
+geom_core::steplog::within_res('O', "min_separation", "", || {
+geom_core::steplog::within_res('O', "min_separation", "", || {
     k_stats::unlogged("F41", || {
         for (side, which) in [(a, Which::First), (b, Which::Second)] {
             if side.faces.is_empty() {
@@ -5790,6 +5792,8 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
             meets: None,
         })
     })
+})
+})
 }
 
 /// [`min_separation`]'s root pass: every pair of a window of `a` and one
@@ -10425,6 +10429,10 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+geom_core::steplog::within('O', "embedded", "", || {
+geom_core::steplog::within('U', "embedding", "", || {
+geom_core::steplog::within('O', "embedded", "", || {
+geom_core::steplog::within('U', "embedding", "", || {
     let door = geom_core::steplog::d("embedded", core::any::type_name::<T>());
     door.at("faces", faces.len());
     let lane = ClearanceLane::<T>::certified();
@@ -10490,6 +10498,10 @@ pub fn embedded<
         verdict,
         receipt: report.receipt,
     }
+}, |r| match &r.verdict { Embedding::Refused(e) => Some(geom_core::steplog::head(e)), _ => None })
+}, |r| match &r.verdict { Embedding::Refused(e) => Some(geom_core::steplog::head(e)), _ => None })
+}, |r| match &r.verdict { Embedding::Refused(e) => Some(geom_core::steplog::head(e)), _ => None })
+}, |r| match &r.verdict { Embedding::Refused(e) => Some(geom_core::steplog::head(e)), _ => None })
 }
 /// **Which point set a side of a clearance selects** (ERROR-DESIGN E3):
 /// a body reference its material, a face reference its face alone.

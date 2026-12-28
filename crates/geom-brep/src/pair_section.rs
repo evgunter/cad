@@ -1715,6 +1715,8 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
     let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
@@ -1809,6 +1811,8 @@ pub fn pair_section<T: Decide>(
             why: route(ka, kb).note,
         })),
     }
+})
+})
 }
 
 /// Which side of a cone pair the cone stands on, `ka` the first kind.
@@ -1889,7 +1893,11 @@ pub fn spline_pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     spline_pair::classified(a, b, known, lane, band)
+})
+})
 }
 
 /// **Whether the value builds the section of kinds `a` and `b` by
@@ -2633,6 +2641,8 @@ impl<T: Decide> PairSection<T> {
     where
         T: geom::StoresFoot + Decide<Value: geom::StoresFoot>,
     {
+    geom_core::steplog::within_res('U', "section", "", || {
+    geom_core::steplog::within_res('U', "section", "", || {
         let marched = || {
             let lane = lane.ok_or(CarryError::Refused(CarryRefusal::NoLane {
                 scalar: T::NAME,
@@ -2640,6 +2650,8 @@ impl<T: Decide> PairSection<T> {
             lane.march(self, band)
         };
         self.listed(marched, band)
+    })
+    })
     }
 
     /// **The section read whole, where its classification lists no

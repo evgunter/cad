@@ -1209,7 +1209,11 @@ pub fn split_reduce<F: crate::FinishedBody>(
 where
     F::Scalar: geom_core::Decide,
 {
+geom_core::steplog::within_res('O', "split_reduce", "", || {
+geom_core::steplog::within_res('O', "split_reduce", "", || {
     reduce(operand, plane, tol)
+})
+})
 }
 
 /// [`split_reduce`]'s pipeline over a body.
@@ -1497,6 +1501,8 @@ pub fn split<F: crate::FinishedBody>(
 where
     F::Scalar: geom_core::Decide,
 {
+geom_core::steplog::within_res('O', "split", "", || {
+geom_core::steplog::within_res('O', "split", "", || {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
     let records = crate::FinishedBody::records(operand);
     // The pipeline reads the operand as one solid; its pieces are kept
@@ -1622,6 +1628,8 @@ where
         coincidences,
         made: [above_made, below_made],
     })
+})
+})
 }
 
 /// **The operand's solids**, for an operand holding two or more: the

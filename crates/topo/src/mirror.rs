@@ -102,12 +102,16 @@ pub fn mirror_body<T: Decide>(
     reflection: &Reflection<T>,
     tol: Tol,
 ) -> Result<Body<T>, TransformError> {
+geom_core::steplog::within_res('O', "mirror_body", "", || {
+geom_core::steplog::within_res('O', "mirror_body", "", || {
     let band = Band::linear(tol).map_err(TransformError::Band)?;
     let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?.body;
     inside_out.pcurves.clear();
     inside_out.joints.clear();
     place_stated_images(&mut inside_out, band)?;
     Ok(inside_out.reverted())
+})
+})
 }
 
 /// Places again every image an edge's description states that the map

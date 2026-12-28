@@ -38,6 +38,7 @@ pub(crate) const CAPACITY: usize = 4096;
 /// counts.
 pub(crate) struct Memo<K, V> {
     map: HashMap<K, V>,
+    epoch: u64,
     /// What the entries weigh together, never past `room` but where one
     /// alone is.
     weight: usize,
@@ -56,6 +57,7 @@ impl<K, V> Memo<K, V> {
     pub(crate) fn weighing(room: usize, weigh: fn(&K, &V) -> usize) -> Self {
         Self {
             map: HashMap::new(),
+            epoch: 0,
             weight: 0,
             room,
             weigh,
@@ -130,61 +132,92 @@ impl Words {
 
 /// The memo's value at `key`, or `compute`'s, which is then kept, the
 /// memo cleared first where it has no room for it.
-pub(crate) fn read<K: Eq + Hash, V: Clone>(
+pub(crate) fn read<K: Eq + Hash + 'static, V: Clone + 'static>(
     memo: &'static LocalKey<RefCell<Memo<K, V>>>,
     key: K,
     compute: impl FnOnce() -> V,
 ) -> V {
-    let hit = memo.with(|m| {
-        let mut m = m.borrow_mut();
-        let hit = m.map.get(&key).cloned();
-        if hit.is_some() {
-            m.counts.0 += 1;
-            geom_core::steplog::leaf(geom_core::steplog::HIT, 1);
-        } else {
-            m.counts.1 += 1;
-            geom_core::steplog::leaf(geom_core::steplog::MISS, 1);
-        }
-        hit
-    });
-    if let Some(hit) = hit {
-        return hit;
-    }
-    let value = compute();
-    memo.with(|m| {
-        let mut m = m.borrow_mut();
-        let weight = (m.weigh)(&key, &value);
-        if m.weight.saturating_add(weight) > m.room {
+    use geom_core::steplog;
+    // Scratch: one test runs at a time, so one memo serves every thread in turn.
+    let shared = shared(memo);
+    let hit = {
+        let mut m = shared.borrow_mut();
+        if m.epoch != steplog::epoch() {
+            m.epoch = steplog::epoch();
             m.map.clear();
             m.weight = 0;
         }
-        m.weight = m.weight.saturating_add(weight);
-        m.map.insert(key, value.clone());
-    });
+        let hit = m.map.get(&key).cloned();
+        if hit.is_some() {
+            m.counts.0 += 1;
+            steplog::leaf(steplog::HIT, 1);
+        } else {
+            m.counts.1 += 1;
+            steplog::leaf(steplog::MISS, 1);
+        }
+        hit
+    };
+    let id = steplog::entry(core::ptr::from_ref(shared) as usize, core::any::type_name::<(K, V)>(), &key);
+    if let Some(hit) = hit {
+        steplog::read(id, true);
+        return hit;
+    }
+    let computing = steplog::computing_by(id, &compute);
+    let value = compute();
+    drop(computing);
+    steplog::read(id, false);
+    let mut m = shared.borrow_mut();
+    let weight = (m.weigh)(&key, &value);
+    if m.weight.saturating_add(weight) > m.room {
+        m.map.clear();
+        m.weight = 0;
+    }
+    m.weight = m.weight.saturating_add(weight);
+    m.map.insert(key, value.clone());
     value
+}
+
+/// The one memo that stands for `memo` on every thread. Sound only where one
+/// thread runs at a time, as the scratch runs have it.
+#[allow(unsafe_code)]
+fn shared<K: 'static, V: 'static>(
+    memo: &'static LocalKey<RefCell<Memo<K, V>>>,
+) -> &'static RefCell<Memo<K, V>> {
+    static ALL: std::sync::Mutex<Vec<(usize, usize)>> = std::sync::Mutex::new(Vec::new());
+    // A thread-local's name is a constant, so its address is each use's own.
+    // Its value's place in the thread's block is the same on every thread.
+    let at = memo.with(|m| core::ptr::from_ref(m) as usize).wrapping_sub(geom_core::steplog::anchor());
+    let mut all = ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(&(_, held)) = all.iter().find(|(k, _)| *k == at) {
+        return unsafe { &*(held as *const RefCell<Memo<K, V>>) };
+    }
+    let new: &'static RefCell<Memo<K, V>> = memo.with(|m| {
+        let m = m.borrow();
+        Box::leak(Box::new(RefCell::new(Memo::weighing(m.room, m.weigh))))
+    });
+    all.push((at, core::ptr::from_ref(new) as usize));
+    new
 }
 
 /// This thread's hits and misses of `memo` so far.
 #[cfg(test)]
-pub(crate) fn counts<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64, u64) {
-    memo.with(|m| m.borrow().counts)
+pub(crate) fn counts<K: 'static, V: 'static>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64, u64) {
+    shared(memo).borrow().counts
 }
 
 /// What `memo` weighs on this thread.
 #[cfg(test)]
-pub(crate) fn weight<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> usize {
-    memo.with(|m| m.borrow().weight)
+pub(crate) fn weight<K: 'static, V: 'static>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> usize {
+    shared(memo).borrow().weight
 }
 
 /// Empties this thread's `memo`, so the next read of every key
 /// computes.
 #[cfg(test)]
-pub(crate) fn clear<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
-    memo.with(|m| {
-        let mut m = m.borrow_mut();
-        m.map.clear();
-        m.weight = 0;
-    });
+pub(crate) fn clear<K: 'static, V: 'static>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) {
+    let mut m = shared(memo).borrow_mut();
+    m.map.clear();
+    m.weight = 0;
 }
 
 #[cfg(test)]

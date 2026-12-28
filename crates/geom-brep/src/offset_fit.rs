@@ -1217,6 +1217,8 @@ pub fn fit_offset_at(
     band: Band,
     allowance: WorkAllowance,
 ) -> Result<(NurbsSurface<f64>, FitRecord), OffsetFitError> {
+geom_core::steplog::within_res('U', "offset fit", "", || {
+geom_core::steplog::within_res('U', "offset fit", "", || {
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if !d.is_finite() || d == 0.0 || !(tolerance > 0.0) || !tolerance.is_finite() {
         return Err(OffsetFitError::InvalidRequest { d, tolerance });
@@ -1279,6 +1281,8 @@ pub fn fit_offset_at(
             need,
         },
     ))
+})
+})
 }
 
 /// The refinement loop `fit_offset_at` runs from the seed schedule
@@ -1449,6 +1453,8 @@ pub fn certify_offset_at(
     tolerance: f64,
     band: Band,
 ) -> Result<OffsetCertificate, OffsetFitError> {
+geom_core::steplog::within_res('U', "offset fit", "", || {
+geom_core::steplog::within_res('U', "offset fit", "", || {
     let _door = geom_core::steplog::d("certify_offset_at", "");
     // The doors are derived too, on the same ladder: the patch being
     // fittable at all is part of what the certificate states.
@@ -1483,6 +1489,8 @@ pub fn certify_offset_at(
         normal_floor: reg.floor,
         curvature_reach: coll.reach,
     })
+})
+})
 }
 
 /// **Where a derivation at `tol` decides**: the run's target and band,

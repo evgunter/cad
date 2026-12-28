@@ -866,7 +866,11 @@ pub fn draft_faces<F: crate::FinishedBody>(
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
+geom_core::steplog::within_res('O', "draft_faces", "", || {
+geom_core::steplog::within_res('O', "draft_faces", "", || {
     draft_faces_at(body, walls, draft, tol)
+})
+})
 }
 
 /// One wall as the plan holds it: the selected faces on one surface with

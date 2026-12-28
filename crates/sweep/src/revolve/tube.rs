@@ -345,7 +345,11 @@ pub fn tube_along_arc<T: Decide + topo::AtRestPolicy>(
     minor_radius: T,
     tol: Tol,
 ) -> Result<Revolved<T>, TubeError> {
+geom_core::steplog::within_res('O', "tube_along_arc", "", || {
+geom_core::steplog::within_res('O', "tube_along_arc", "", || {
     build(frame, major_radius, window, minor_radius, None, tol)
+})
+})
 }
 
 /// The hollow tube body: `minor_radius` is the OUTER minor radius and
@@ -384,7 +388,11 @@ pub fn tube_along_arc_hollow<T: Decide + topo::AtRestPolicy>(
     wall: T,
     tol: Tol,
 ) -> Result<Revolved<T>, TubeError> {
+geom_core::steplog::within_res('O', "tube_along_arc_hollow", "", || {
+geom_core::steplog::within_res('O', "tube_along_arc_hollow", "", || {
     build(frame, major_radius, window, minor_radius, Some(wall), tol)
+})
+})
 }
 
 /// Both doors' body (module docs). `wall` present ⇔ hollow.

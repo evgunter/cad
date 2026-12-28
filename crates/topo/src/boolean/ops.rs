@@ -888,7 +888,11 @@ pub fn union<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
+geom_core::steplog::within_res('O', "union", "", || {
+geom_core::steplog::within_res('O', "union", "", || {
     boolean_op_with(BooleanOp::Union, a, b, SweepStrategy::Realized, tol)
+})
+})
 }
 
 /// A ∩* B (module docs).
@@ -912,7 +916,11 @@ pub fn intersect<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
+geom_core::steplog::within_res('O', "intersect", "", || {
+geom_core::steplog::within_res('O', "intersect", "", || {
     boolean_op_with(BooleanOp::Intersect, a, b, SweepStrategy::Realized, tol)
+})
+})
 }
 
 /// A ∖* B (module docs).
@@ -936,7 +944,11 @@ pub fn subtract<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
+geom_core::steplog::within_res('O', "subtract", "", || {
+geom_core::steplog::within_res('O', "subtract", "", || {
     boolean_op_with(BooleanOp::Subtract, a, b, SweepStrategy::Realized, tol)
+})
+})
 }
 
 /// The shared pipeline (module docs), each operand's own records
@@ -1006,6 +1018,8 @@ pub fn boolean_op_with<F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
+geom_core::steplog::within_res('O', "boolean_op_with", "", || {
+geom_core::steplog::within_res('O', "boolean_op_with", "", || {
     boolean_placed(op, (Placed::own(a), Placed::own(b)), strategy, tol)
         .map(|(result, _)| result)
         .map_err(|refusal| match refusal {
@@ -1014,6 +1028,8 @@ where
                 unreachable!("an operand in the computing frame is taken unmoved")
             }
         })
+})
+})
 }
 
 /// **A finished operand where it stands** (`[placement.frame]`): its
@@ -1151,6 +1167,8 @@ pub fn boolean_placed<'p, F: crate::FinishedBody>(
 where
     F::Scalar: Decide + Bounds,
 {
+geom_core::steplog::within_res('O', "boolean_placed", "", || {
+geom_core::steplog::within_res('O', "boolean_placed", "", || {
     let taken = |placed: Placed<'p, F>, operand| {
         placed
             .taken(tol)
@@ -1173,6 +1191,8 @@ where
             .map_err(PlacedBooleanError::Boolean)?,
     };
     Ok((result, read))
+})
+})
 }
 
 /// [`boolean_op_with`], its coincidences `given` where they are a fold

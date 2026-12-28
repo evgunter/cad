@@ -1758,7 +1758,11 @@ pub fn shell<F: crate::FinishedBody>(
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
+geom_core::steplog::within_res('O', "shell", "", || {
+geom_core::steplog::within_res('O', "shell", "", || {
     shell_open(body, thickness, &[], tol, allowance)
+})
+})
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
@@ -1794,7 +1798,11 @@ pub fn shell_open<F: crate::FinishedBody>(
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
+geom_core::steplog::within_res('O', "shell_open", "", || {
+geom_core::steplog::within_res('O', "shell_open", "", || {
     shell_open_at(body, thickness, open_faces, tol, allowance)
+})
+})
 }
 
 /// [`shell_open`] at its scalar: the body of the door

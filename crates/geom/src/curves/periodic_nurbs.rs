@@ -71,7 +71,8 @@ use geom_core::lift::{HeldBrackets, HoldsBrackets};
 use geom_core::period::Period;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{Interval, Point3, Real, Vec3};
-use std::sync::{Arc, OnceLock};
+use crate::memo::Held as OnceLock;
+use std::sync::Arc;
 
 use super::fit::FitError;
 use super::nurbs::NurbsCurve3;

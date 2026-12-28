@@ -98,9 +98,13 @@ pub fn offset_surfaces_together<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
+geom_core::steplog::within_res('O', "offset_surfaces_together", "", || {
+geom_core::steplog::within_res('O', "offset_surfaces_together", "", || {
     let source = crate::SourceGeometry::of(body);
     let moved = offset_surfaces_together_staged(body, moves, band, tol, allowance, true)?;
     Ok(OffsetOutcome::of(source, moved))
+})
+})
 }
 
 /// [`offset_surfaces_together`], ending with the join where `join` is

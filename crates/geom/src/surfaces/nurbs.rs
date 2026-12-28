@@ -44,7 +44,8 @@ use geom_core::spline::{
     self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanLocate, SplineError, Weights,
 };
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
-use std::sync::{Arc, OnceLock};
+use crate::memo::Held as OnceLock;
+use std::sync::Arc;
 
 use crate::memo::{Table, kept, session_memo};
 use crate::net;

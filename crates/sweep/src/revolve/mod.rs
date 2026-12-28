@@ -1303,9 +1303,13 @@ pub fn revolve<T: Decide + topo::AtRestPolicy>(
     revolution: Revolution<T>,
     tol: Tol,
 ) -> Result<Revolved<T>, RevolveError> {
+geom_core::steplog::within_res('O', "revolve", "", || {
+geom_core::steplog::within_res('O', "revolve", "", || {
     revolve_construction(profile, axis, revolution, tol)?
         .leaf(tol)
         .map_err(|findings| RevolveError::NotFinished { findings })
+})
+})
 }
 
 /// **[`revolve`] before its finish**: the built body in construction

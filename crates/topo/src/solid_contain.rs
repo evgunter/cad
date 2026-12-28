@@ -1729,7 +1729,11 @@ pub fn point_in_solid<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
+geom_core::steplog::within_res('O', "point_in_solid", "", || {
+geom_core::steplog::within_res('O', "point_in_solid", "", || {
     point_in_solid_faces(&SolidFaces::of_body(body)?, q, band, tol)
+})
+})
 }
 
 /// [`point_in_solid`]'s selection read as given ([`SolidFaces::read_as_given`]):
@@ -1769,8 +1773,12 @@ pub fn point_in_solid_of<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
+geom_core::steplog::within_res('O', "point_in_solid_of", "", || {
+geom_core::steplog::within_res('O', "point_in_solid_of", "", || {
     let sel = SolidFaces::of(body, solid)?;
     point_in_solid_faces(&sel, q, band, tol)
+})
+})
 }
 
 /// One solid's faces, selected once and probed many times — what the
@@ -2278,6 +2286,8 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
+geom_core::steplog::within_res('O', "point_in_solid_faces", "", || {
+geom_core::steplog::within_res('O', "point_in_solid_faces", "", || {
     if sel.faces().is_empty() {
         return Err(PointInSolidError::ZeroVolumeBody);
     }
@@ -2295,6 +2305,8 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
             Err(refusal)
         }
     })
+})
+})
 }
 
 /// **Where `q` stands to `query`'s selection before any ray**: the

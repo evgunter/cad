@@ -670,7 +670,15 @@ pub fn mass_properties<F: crate::FinishedBody>(
 where
     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
 {
+geom_core::steplog::within_res('O', "mass_properties", "", || {
+geom_core::steplog::within_res('U', "volume", "", || {
+geom_core::steplog::within_res('O', "mass_properties", "", || {
+geom_core::steplog::within_res('U', "volume", "", || {
     measure_body(body, tol, question)
+})
+})
+})
+})
 }
 
 pub(crate) use raw_door::{
@@ -815,7 +823,15 @@ pub fn mass_properties_structural<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
 ) -> Result<MassProperties<F::Scalar>, MassPropsError> {
+geom_core::steplog::within_res('O', "mass_properties_structural", "", || {
+geom_core::steplog::within_res('U', "volume", "", || {
+geom_core::steplog::within_res('O', "mass_properties_structural", "", || {
+geom_core::steplog::within_res('U', "volume", "", || {
     measure_body_structural(body, tol)
+})
+})
+})
+})
 }
 
 /// **A resolution the model defines**: `len` meters, refused typed where
@@ -9002,7 +9018,11 @@ pub fn classify_shells<F: crate::FinishedBody>(
 where
     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
 {
+geom_core::steplog::within_res('O', "classify_shells", "", || {
+geom_core::steplog::within_res('O', "classify_shells", "", || {
     classify_body(body, tol)
+})
+})
 }
 
 /// [`classify_shells`] holding NO quadrature lane — the same
@@ -9024,7 +9044,11 @@ pub fn classify_shells_structural<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
 ) -> Result<Vec<ShellClassification<F::Scalar>>, ShellClassifyError> {
+geom_core::steplog::within_res('O', "classify_shells_structural", "", || {
+geom_core::steplog::within_res('O', "classify_shells_structural", "", || {
     classify_body_structural(body, tol)
+})
+})
 }
 
 /// [`classify_shells`] restricted to `shells` — the same classification,
@@ -9060,7 +9084,11 @@ pub fn classify_shells_of<F: crate::FinishedBody>(
 where
     F::Scalar: CertifiedPolicy + geom_core::CertifiedBounds,
 {
+geom_core::steplog::within_res('O', "classify_shells_of", "", || {
+geom_core::steplog::within_res('O', "classify_shells_of", "", || {
     classify_body_of(body, shells, tol)
+})
+})
 }
 
 /// The per-shell classification through `quad` — the shared body of

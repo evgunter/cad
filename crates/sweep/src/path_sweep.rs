@@ -652,6 +652,8 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     legs: &[PathLeg<T>],
     tol: Tol,
 ) -> Result<PathSwept<T>, PathSweepError> {
+geom_core::steplog::within_res('O', "path_sweep", "", || {
+geom_core::steplog::within_res('O', "path_sweep", "", || {
     let band = Band::linear(tol).map_err(PathSweepError::Band)?;
     if profile.loops().is_empty() {
         return Err(PathSweepError::EmptyProfile);
@@ -905,6 +907,8 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         start_rims,
         slabs,
     })
+})
+})
 }
 
 /// Per slab, per loop, per run: whether the slab's wall of the run is a

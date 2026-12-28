@@ -3732,6 +3732,8 @@ pub fn cylinder_sphere_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let wrong = || SsiError::WrongLane {
         expected: "a cylinder and a sphere in ℝ³ on their implicit pair",
     };
@@ -3757,6 +3759,8 @@ pub fn cylinder_sphere_ssi(
         domain,
         band,
     )
+})
+})
 }
 
 /// **The ℝ³ march of a decided cylinder × sphere pose**, from the
@@ -3780,6 +3784,8 @@ pub(crate) fn march_cylinder_sphere(
     domain: SsiDomain,
     band: Band,
 ) -> Result<Vec<SsiBranch>, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let (a, b) = pose.operands();
     checked(
         [("sphere", pose.sphere()), ("cylinder", pose.cylinder())],
@@ -3820,6 +3826,8 @@ pub(crate) fn march_cylinder_sphere(
     #[cfg(not(debug_assertions))]
     let _ = tubes;
     Ok(branches)
+})
+})
 }
 
 /// **sphere × torus** — the ℝ³ implicit-pair arm, as
@@ -3837,6 +3845,8 @@ pub fn sphere_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let wrong = || SsiError::WrongLane {
         expected: "a sphere and a torus in ℝ³ on their implicit pair",
     };
@@ -3856,6 +3866,8 @@ pub fn sphere_torus_ssi(
         domain,
         band,
     )
+})
+})
 }
 
 /// **The ℝ³ march of a decided sphere × torus pose** over `domain`, in
@@ -3870,6 +3882,8 @@ pub fn march_sphere_torus(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     checked([("sphere", pose.sphere()), ("torus", pose.torus())], domain)?;
     past_the_gap(
         TangentPair::SphereTorus,
@@ -3878,6 +3892,8 @@ pub fn march_sphere_torus(
         domain,
         band,
     )
+})
+})
 }
 
 /// **cylinder × torus** — the ℝ³ implicit-pair arm, as
@@ -3896,6 +3912,8 @@ pub fn cylinder_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let wrong = || SsiError::WrongLane {
         expected: "a cylinder and a torus in ℝ³ on their implicit pair",
     };
@@ -3915,6 +3933,8 @@ pub fn cylinder_torus_ssi(
         domain,
         band,
     )
+})
+})
 }
 
 /// **The ℝ³ march of a decided cylinder × torus pose** over `domain`,
@@ -3929,6 +3949,8 @@ pub fn march_cylinder_torus(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     checked(
         [("cylinder", pose.cylinder()), ("torus", pose.torus())],
         domain,
@@ -3940,6 +3962,8 @@ pub fn march_cylinder_torus(
         domain,
         band,
     )
+})
+})
 }
 
 /// The plane × torus march's lane, as its wrong-lane refusal names it.
@@ -3964,6 +3988,8 @@ pub fn plane_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let wrong = || SsiError::WrongLane {
         expected: PLANE_TORUS_LANE,
     };
@@ -3971,6 +3997,8 @@ pub fn plane_torus_ssi(
         .ok_or_else(wrong)?
         .map_err(|e| SsiError::of_torus_pose(TorusPair::PlaneTorus, e))?;
     march_plane_torus(&pose, domain, band)
+})
+})
 }
 
 /// **The ℝ³ march of a decided plane × torus pose** over `domain`, in
@@ -3986,6 +4014,8 @@ pub fn march_plane_torus(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     if matches!(pose.stance(), crate::PtStance::Closed) {
         return Err(SsiError::WrongLane {
             expected: PLANE_TORUS_LANE,
@@ -3999,6 +4029,8 @@ pub fn march_plane_torus(
         domain,
         band,
     )
+})
+})
 }
 
 /// **torus × torus** — the ℝ³ implicit-pair arm, as
@@ -4018,6 +4050,8 @@ pub fn torus_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let wrong = || SsiError::WrongLane {
         expected: "two tori in ℝ³ on their implicit pair",
     };
@@ -4035,6 +4069,8 @@ pub fn torus_torus_ssi(
         domain,
         band,
     )
+})
+})
 }
 
 /// **The ℝ³ march of a decided torus × torus pose** over `domain`, in
@@ -4049,6 +4085,8 @@ pub fn march_torus_torus(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let (a, b) = pose.operands();
     checked([("first torus", a), ("second torus", b)], domain)?;
     past_the_gap(
@@ -4058,6 +4096,8 @@ pub fn march_torus_torus(
         domain,
         band,
     )
+})
+})
 }
 
 /// **cone × torus** — the ℝ³ implicit-pair arm, as
@@ -4078,6 +4118,8 @@ pub fn cone_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let wrong = || SsiError::WrongLane {
         expected: "a cone and a torus in ℝ³ on their implicit pair",
     };
@@ -4091,6 +4133,8 @@ pub fn cone_torus_ssi(
         .ok_or_else(wrong)?
         .map_err(SsiError::of_cone_torus_pose)?;
     march_decided_cone_torus(&pose, domain, band)
+})
+})
 }
 
 /// **The ℝ³ march of a decided cone × torus pose** over `domain`, in the
@@ -4109,8 +4153,12 @@ pub fn march_cone_torus(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     checked([("cone", pose.cone()), ("torus", pose.torus())], domain)?;
     march_decided_cone_torus(pose, domain, band)
+})
+})
 }
 
 /// [`march_cone_torus`] past the door's own checks: the pose's
@@ -4162,6 +4210,8 @@ pub fn cone_ruled_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     use crate::pair_section::{ConeRead, ConeRuledPose, ConeStance};
     let wrong = || SsiError::WrongLane {
         expected: "a cone against a cylinder, a cone or a sphere in ℝ³ on their implicit pair",
@@ -4199,6 +4249,8 @@ pub fn cone_ruled_ssi(
         domain,
         band,
     )
+})
+})
 }
 
 /// **The ℝ³ march of a decided cone pair's pose** (a cone against a
@@ -4238,6 +4290,8 @@ pub(crate) fn march_cone_ruled(
     domain: SsiDomain,
     band: Band,
 ) -> Result<Vec<SsiBranch>, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let (a, b) = pose.operands();
     checked([("first operand", a), ("second operand", b)], domain)?;
     let wrong = SsiError::WrongLane {
@@ -4315,6 +4369,8 @@ pub(crate) fn march_cone_ruled(
     #[cfg(not(debug_assertions))]
     let _ = (tubes, ball, ruled);
     Ok(branches)
+})
+})
 }
 
 /// **The point a march ends a crossing tangency's arcs at** (C2's node
@@ -4382,6 +4438,8 @@ pub(crate) fn march_cylinder_cylinder(
     domain: SsiDomain,
     band: Band,
 ) -> Result<Vec<SsiBranch>, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     let (a, b) = pose.operands();
     checked([("cylinder", a), ("cylinder", b)], domain)?;
     if pose.tangency().is_some() {
@@ -4425,6 +4483,8 @@ pub(crate) fn march_cylinder_cylinder(
     #[cfg(not(debug_assertions))]
     let _ = tubes;
     Ok(branches)
+})
+})
 }
 
 /// **The door's own checks**: the operands, by name, shown finite and
@@ -4722,7 +4782,11 @@ pub fn plane_nurbs_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+geom_core::steplog::within_res('U', "section", "", || {
+geom_core::steplog::within_res('U', "section", "", || {
     plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS)
+})
+})
 }
 
 /// [`plane_nurbs_ssi`] under a step budget of `max_steps` a branch.

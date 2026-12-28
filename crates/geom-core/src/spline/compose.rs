@@ -639,7 +639,12 @@ fn bern_weights(da: usize, db: usize) -> HeldWeights {
     static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<BernWeights>>> =
         std::sync::OnceLock::new();
     let grid = GRID.get_or_init(|| (0..N * N).map(|_| std::sync::OnceLock::new()).collect());
-    HeldWeights::Kept(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+    let slot = &grid[da * N + db];
+    crate::steplog::tabled("BernWeights", &(da, db), slot.get().is_some(), || {
+        let w = build_bern_weights(da, db);
+        let _ = slot.set(w);
+    });
+    HeldWeights::Kept(slot.get_or_init(|| build_bern_weights(da, db)))
 }
 
 /// [`bern_weights`] past the slots, through the bounded store.
@@ -657,12 +662,16 @@ fn large_weights(da: usize, db: usize) -> Arc<BernWeights> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     };
-    if let Some(held) = lock().1.get(&(da, db)) {
-        return Arc::clone(held);
+    let held = lock().1.get(&(da, db)).cloned();
+    if let Some(held) = held {
+        crate::steplog::tabled("BernWeights", &(da, db), true, || drop(build_bern_weights(da, db)));
+        return held;
     }
     // Built with the store open to other threads; two that build one pair
     // build one table.
-    let table = Arc::new(build_bern_weights(da, db));
+    let mut table = None;
+    crate::steplog::tabled("BernWeights", &(da, db), false, || table = Some(build_bern_weights(da, db)));
+    let table = Arc::new(table.unwrap_or_else(|| build_bern_weights(da, db)));
     let size = (da + 1) * (db + 1);
     let mut store = lock();
     if store.0 + size > LARGE_WEIGHTS_MAX {

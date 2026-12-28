@@ -303,6 +303,8 @@ pub fn plane_section<F: crate::FinishedBody>(
 where
     F::Scalar: geom_core::Decide,
 {
+geom_core::steplog::within_res('O', "plane_section", "", || {
+geom_core::steplog::within_res('O', "plane_section", "", || {
     let band = geom_core::Band::linear(tol)
         .map_err(|e| SectionError::Split(SplitError::Reduce(SplitReduceError::from(e))))?;
     let (red, completed, _fragments) = split_scratch(operand, plane, tol)?;
@@ -432,6 +434,8 @@ where
             .map(|(outline, holes)| SectionRegion { outline, holes })
             .collect(),
     })
+})
+})
 }
 
 /// **Which walked below loops are a closed keel's two sides**: two loops

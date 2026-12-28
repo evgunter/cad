@@ -2110,7 +2110,11 @@ pub fn take<T: AtRestPolicy>(
     leaf: &Arc<T::Leaf>,
     tol: Tol,
 ) -> Result<Arc<T::Finished>, NotFinished> {
+geom_core::steplog::within_res('O', "take", "", || {
+geom_core::steplog::within_res('O', "take", "", || {
     T::take(leaf, tol)
+})
+})
 }
 
 #[cfg(debug_assertions)]
@@ -2162,7 +2166,15 @@ pub fn finishes_on_this_thread() -> u64 {
 ///
 /// [`NotFinished`]: every finding the scalar's gate made.
 pub fn finish<T: AtRestPolicy>(built: Built<T>, tol: Tol) -> Result<T::Finished, NotFinished> {
+geom_core::steplog::within_res('O', "finish", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
+geom_core::steplog::within_res('O', "finish", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
     T::finish(built, tol)
+})
+})
+})
+})
 }
 
 /// **A `⊔`'s graft finished at its scalar**
@@ -2176,7 +2188,15 @@ pub fn finish_assembled<T: AtRestPolicy>(
     assembled: Assembled<T>,
     tol: Tol,
 ) -> Result<Censused<T>, NotFinished> {
+geom_core::steplog::within_res('O', "finish_assembled", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
+geom_core::steplog::within_res('O', "finish_assembled", "", || {
+geom_core::steplog::within_res('U', "validity", "", || {
     T::finish_assembled(assembled, tol)
+})
+})
+})
+})
 }
 
 /// **Why a body is not a finished body**: the non-empty list of what

@@ -1940,8 +1940,12 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
+geom_core::steplog::within_res('O', "replace_face_offset", "", || {
+geom_core::steplog::within_res('O', "replace_face_offset", "", || {
     let _door = geom_core::steplog::d("replace_face_offset", "");
     replace_faces_offset(body, &[face], d, tol, allowance)
+})
+})
 }
 
 /// [`replace_face_offset`] for a CHART: every face carrying one surface
@@ -1988,9 +1992,13 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
+geom_core::steplog::within_res('O', "replace_faces_offset", "", || {
+geom_core::steplog::within_res('O', "replace_faces_offset", "", || {
     let source = crate::SourceGeometry::of(body);
     let moved = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
     Ok(OffsetOutcome::of(source, moved))
+})
+})
 }
 
 /// **Each boundary edge's planned verdict** for moving one non-cone

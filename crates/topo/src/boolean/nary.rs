@@ -644,7 +644,11 @@ pub fn nary_boolean<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> NaryRun<T> {
+geom_core::steplog::within('O', "nary_boolean", "", || {
+geom_core::steplog::within('O', "nary_boolean", "", || {
     nary_boolean_apart(op, members, &Apart::default(), sweep, tol)
+}, |_| None)
+}, |_| None)
 }
 
 /// [`nary_boolean`] over members some pairs of which are certified
@@ -663,6 +667,8 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> NaryRun<T> {
+geom_core::steplog::within('O', "nary_boolean_apart", "", || {
+geom_core::steplog::within('O', "nary_boolean_apart", "", || {
     let placed: Vec<NaryPlaced<'_, T>> = members
         .iter()
         .map(|m| NaryPlaced {
@@ -673,6 +679,8 @@ pub fn nary_boolean_apart<T: Decide + Bounds + AtRestPolicy>(
     nary_placed(op, &placed, apart, sweep, tol)
         .map(|(run, _)| run)
         .unwrap_or_else(|_| unreachable!("a member in the computing frame is taken unmoved"))
+}, |_| None)
+}, |_| None)
 }
 
 /// **The members an n-ary run read**, each in the run's computing frame
@@ -711,6 +719,8 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> NaryPlacedRun<'m, T> {
+geom_core::steplog::within('O', "nary_placed", "", || {
+geom_core::steplog::within('O', "nary_placed", "", || {
     let taken = members
         .iter()
         .enumerate()
@@ -738,6 +748,8 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
     };
     drop(read);
     Ok((run, taken))
+}, |_| None)
+}, |_| None)
 }
 
 /// [`nary_boolean`]'s body, filling `run`'s judgements and steps as it

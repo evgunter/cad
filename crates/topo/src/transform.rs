@@ -520,7 +520,11 @@ pub fn transform_rigid<T: Decide>(
     body: &Body<T>,
     motion: &RigidMotion<T>,
 ) -> Result<Body<T>, TransformError> {
+geom_core::steplog::within_res('O', "transform_rigid", "", || {
+geom_core::steplog::within_res('O', "transform_rigid", "", || {
     map_isometry(body, &Isometry::Proper(*motion)).map(|mapped| mapped.body)
+})
+})
 }
 
 /// **One surface read at a rigid motion**: `motion ∘ s`, the datum a

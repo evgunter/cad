@@ -168,11 +168,15 @@ pub fn fillet_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
 where
     F::Scalar: Bounds,
 {
+geom_core::steplog::within_res('O', "fillet_edges", "", || {
+geom_core::steplog::within_res('O', "fillet_edges", "", || {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
     fillet_edges_inner(body, &meets, radius, Ask::Refusal, tol).map_err(|error| BlendRefusal {
         verb: BlendKind::Fillet,
         error,
     })
+})
+})
 }
 
 /// **What builds in a refused blend's place**: `refused`, the refusal a
@@ -984,11 +988,15 @@ pub fn chamfer_edges<F: topo::FinishedBody, M: Into<Meet> + Copy>(
 where
     F::Scalar: Bounds,
 {
+geom_core::steplog::within_res('O', "chamfer_edges", "", || {
+geom_core::steplog::within_res('O', "chamfer_edges", "", || {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
     chamfer_edges_inner(body, &meets, distance, Ask::Refusal, tol).map_err(|error| BlendRefusal {
         verb: BlendKind::Chamfer,
         error,
     })
+})
+})
 }
 
 /// [`chamfer_edges`] behind the door: the whole request, refusing

@@ -917,6 +917,8 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     known: geom_brep::KnownPair<T>,
     cleared: &dyn Fn() -> bool,
 ) -> Section<T> {
+geom_core::steplog::within('U', "section", "", || {
+geom_core::steplog::within('U', "section", "", || {
     use geom::Surface as S;
     let marched = move |s: &geom_brep::PairSection<T>| {
         unless_cleared(cleared, || of_carried(s.carry(lane, band).as_ref()))
@@ -970,6 +972,8 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
         }
         _ => Section::Intractable,
     }
+}, |r| match r { Section::Components { .. } | Section::Unmarched => None, r => Some(geom_core::steplog::head(r)) })
+}, |r| match r { Section::Components { .. } | Section::Unmarched => None, r => Some(geom_core::steplog::head(r)) })
 }
 
 /// **Two spline faces, read whole** ([`geom_brep::spline_pair_section`]

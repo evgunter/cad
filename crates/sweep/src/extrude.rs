@@ -1171,6 +1171,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     extrusion: Extrusion<T>,
     tol: Tol,
 ) -> Result<Extruded<T>, ExtrudeError> {
+geom_core::steplog::within_res('O', "extrude", "", || {
+geom_core::steplog::within_res('O', "extrude", "", || {
     let band = Band::linear(tol).map_err(ExtrudeError::Band)?;
     if profile.loops().is_empty() {
         return Err(ExtrudeError::EmptyProfile);
@@ -1339,6 +1341,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         walls,
         reversed: reverse,
     })
+})
+})
 }
 
 /// Sweeps one loop of the seed face: struts, one wall per run

@@ -182,7 +182,8 @@ use geom_core::spline::{
 };
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use crate::memo::Held as OnceLock;
+use std::sync::Arc;
 
 use crate::cover::{ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
