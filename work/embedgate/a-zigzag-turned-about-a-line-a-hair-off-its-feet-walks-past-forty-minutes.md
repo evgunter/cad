@@ -12,8 +12,13 @@ cost: M
 
 `a_profile_touching_its_axis_twice_revolves::a_line_refused_without_building_is_refused_by_the_build`
 (`crates/sweep/tests/a_profile_touching_its_axis_twice_revolves.rs`, a slow
-row that came from main, 0.75 s there) gives no answer in 40 minutes on the
-gate, at the default ε.
+row that came from main) gives no answer in 40 minutes on the gate, at the
+default ε.
+
+**Main takes 0.75 s for the whole row** (its entry in `.config/nextest.toml`),
+since main's finish does not ask the embedding question. What main's question
+would say of this body, and in what time, was not measured, so this is the cost
+of asking and not known to be a cost of the gate's own readings.
 
 It revolves three profiles about lines on and beside their feet. One of the
 builds is the whole cost: the zigzag, which touches its axis at two single
