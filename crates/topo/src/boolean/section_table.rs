@@ -427,6 +427,23 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         }
     }
 
+    /// **The cover a held pair was read over** (C3): `Some(Some(cover))`
+    /// where its door handed it its own region, `Some(None)` where it was
+    /// read over a ball, `None` for a pair the table does not hold.
+    #[cfg(test)]
+    pub(super) fn held_cover(
+        &self,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
+    ) -> Option<Option<&geom::cover::Cover<T>>> {
+        self.pairs
+            .get(&Self::key(a, b))
+            .map(|held| match &held.region {
+                Over::Cover { cover, .. } => Some(cover),
+                Over::Ball(_) => None,
+            })
+    }
+
     /// **The operation's region, for a pair of kinds `ka` and `kb`** (C3,
     /// C5): the ball where the operands' covers meet, for a pair traced in
     /// ℝ³ ([`geom_brep::pair_section::traced_in_r3`]) or one whose closed

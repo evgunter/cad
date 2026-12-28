@@ -975,6 +975,8 @@ mod face_read_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod region_rows {
+    use core::f64::consts::FRAC_PI_2;
+
     use geom_core::{Band, Point3, Tol};
 
     use crate::face_boxes::Indexed;
@@ -1154,6 +1156,115 @@ mod region_rows {
                     (near - lo).abs() < 1e-12 && 1.3 < far && far <= hi + 1e-12,
                     "{what}: a generator's ends at [{near}, {far}] along the axis, \
                      against the window [{lo}, {hi}] reaching [0.55, 1.3]"
+                );
+            }
+        }
+    }
+
+    /// **Every pair traced in ℝ³ but the cone pairs is read over the
+    /// region its own faces can share** (C3, `pair_domains`): a drum of
+    /// radius 1 and height 2 about `z`, against a drum of radius 0.4 and
+    /// length 2.4 about `x` at height 1.8, both turned 0.3 about `(1, 2,
+    /// 3)` and moved off the axes (so no face, axis or box is aligned with
+    /// the world's), in both member orders. The two walls (two cylinders),
+    /// which cross, and the upright drum's top cap against the lying wall
+    /// (a plane and a cylinder), which it cuts, are each held over a
+    /// cover, the hull of the pair's face meets widened by the band, and
+    /// not over the operation's ball; the cylinder pairs' and the plane ×
+    /// cylinder pairs' poses are read across that cover's ball, which is
+    /// narrower than the operation's, and so is the ball a reader outside
+    /// the table reads the held pair across (`SectionTable::pair_ball`:
+    /// the guard's own classifier, the sphere cut-in). Red where any of
+    /// these pairs is handed the operation's region again, or a reader
+    /// outside the table reads the operation's.
+    #[test]
+    fn every_traced_pair_but_the_cone_pairs_is_read_over_its_own_region() {
+        use geom::SurfaceKind as K;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let upright = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 2.0, tol);
+        let lying = crate::test_support_fixtures::seamless_drum::<f64>(0.4, 2.4, tol);
+        let unit = |v: geom_core::Vec3<f64>| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band).unwrap()
+        };
+        let motion = |m: geom_core::RigidMotion<f64>| crate::Isometry::Proper(m);
+        // About `x` at height 1.8, from `x = −1.2` to `1.2`.
+        let laid = geom_core::RigidMotion::rotation(unit(geom_core::Vec3::unit_y()), FRAC_PI_2)
+            .unwrap()
+            .translated(geom_core::Vec3::new(-1.2, 0.0, 1.8))
+            .unwrap();
+        let lying = crate::transform::map_isometry(&lying, &motion(laid)).unwrap();
+        let turn = geom_core::RigidMotion::rotation(unit(geom_core::Vec3::new(1.0, 2.0, 3.0)), 0.3)
+            .unwrap()
+            .translated(geom_core::Vec3::new(0.2, -0.1, 0.3))
+            .unwrap();
+        let [upright, lying] =
+            [upright, lying].map(|b| crate::transform::map_isometry(&b, &motion(turn)).unwrap());
+        for upright_first in [true, false] {
+            let (a, b) = if upright_first {
+                (&upright, &lying)
+            } else {
+                (&lying, &upright)
+            };
+            let (table, _) = super::section_door(
+                &Indexed::fresh(a, band),
+                &Indexed::fresh(b, band),
+                &super::Glue::none(),
+                None,
+                band,
+            );
+            let whole = table
+                .region_for(K::Cylinder, K::Cylinder)
+                .expect("the operands overlap");
+            let mut read = std::collections::BTreeSet::new();
+            for (fa, _) in a.faces() {
+                for (fb, _) in b.faces() {
+                    let (ka, kb) = (
+                        a.proven_face(fa).expect_described().kind(),
+                        b.proven_face(fb).expect_described().kind(),
+                    );
+                    let what = format!("upright first {upright_first}, {ka:?} × {kb:?}");
+                    let Some(cover) = table.held_cover((a, fa), (b, fb)) else {
+                        continue;
+                    };
+                    let cover = cover.unwrap_or_else(|| panic!("{what}: read over a ball"));
+                    let own = geom_brep::ExtentBall::of_cover(cover);
+                    assert!(
+                        own.radius() < whole.radius(),
+                        "{what}: its own region {own:?} is narrower than the operation's {whole:?}"
+                    );
+                    // The readers outside the table (the guard's own
+                    // classifier, the sphere cut-in) read the same ball.
+                    let outside = table.pair_ball((a, fa), (b, fb));
+                    assert!(
+                        outside.is_some_and(|o| (o.center() - own.center()).norm() < 1e-12
+                            && (o.radius() - own.radius()).abs() < 1e-12),
+                        "{what}: read outside the table across {outside:?}, its own region's ball {own:?}"
+                    );
+                    let Some(Ok(section)) = table.held((a, fa), (b, fb)) else {
+                        continue;
+                    };
+                    let posed = match section.pose() {
+                        geom_brep::PairPose::CylinderCylinder(p) => p.region(),
+                        geom_brep::PairPose::PlaneCylinder(p) => p.region(),
+                        _ => continue,
+                    };
+                    assert!(
+                        (posed.center() - own.center()).norm() < 1e-12
+                            && (posed.radius() - own.radius()).abs() < 1e-12,
+                        "{what}: posed across {posed:?}, its own region's ball {own:?}"
+                    );
+                    read.insert(if ka == kb {
+                        "two cylinders"
+                    } else {
+                        "a plane and a cylinder"
+                    });
+                }
+            }
+            for w in ["two cylinders", "a plane and a cylinder"] {
+                assert!(
+                    read.contains(w),
+                    "upright first {upright_first}: a {w} pose read over its own region, of {read:?}"
                 );
             }
         }
