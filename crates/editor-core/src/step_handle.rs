@@ -14,13 +14,15 @@
 //! valid, one loop placed twice resolves to two ids, and a reshape that
 //! changes the prefix refuses it.
 
-use profile::{CoordinateAxis, FormLowered, FormTarget, PieceRole, RoleList, Step, Verb};
+use profile::{
+    CoordinateAxis, FormLowered, FormTarget, PieceRole, RoleList, Step, TargetKind, Verb,
+};
 
 use crate::names::ProfileEdgeRef;
 use crate::node::StepId;
 use crate::program::{
-    LoopProgram, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, StepIdFault,
-    program_index,
+    LoopEntry, LoopProgram, ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramStep,
+    ProgramTarget, StepIdFault, program_index,
 };
 
 /// Where a target-taking step ends, value erased: the kernel's target
@@ -112,6 +114,7 @@ pub fn shape_of_recorded<T: geom_core::Real>(step: &Step<T>) -> StepShape {
 pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
     use profile::StepForm as F;
     match step {
+        ProgramStep::Start(_) => F::Start,
         ProgramStep::At(_) => F::At,
         ProgramStep::Angle(_) => F::Angle,
         ProgramStep::Toward { .. } => F::Toward,
@@ -126,7 +129,11 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::EllipseTo {
             winding, target, ..
         } => F::EllipseTo(*winding, target_of_program(target)),
-        ProgramStep::ArcOnto(t) => F::ArcOnto(target_of_program(t)),
+        ProgramStep::ArcOnto(t) => F::ArcOnto(match t {
+            ProgramDirectedTarget::Point { .. } => TargetKind::Point,
+            ProgramDirectedTarget::Start { .. } => TargetKind::Start,
+            ProgramDirectedTarget::StartArriving => TargetKind::StartArriving,
+        }),
         ProgramStep::Fillet(_) => F::Fillet,
         ProgramStep::FilletArc { spec, .. } => F::FilletArc(arc_of_program(spec)),
         ProgramStep::ArcFillet { spec, .. } => F::ArcFillet(arc_of_program(spec)),
@@ -142,7 +149,7 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
 /// **How a step found from the pen lowers** ([`pen_run`]): the one map
 /// from a pen step's shape to what `crate::trace` lowers it to, read by
 /// that lowering and by the walk of a program's shape
-/// ([`ProfileProgram::structure`]).
+/// ([`ProfileProgram::partition`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PenRun {
     /// `along_trace`: a `toward` along the trace the step before ran
@@ -181,7 +188,7 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
         F::LineTo(TargetShape::OnTrace) => PenRun::Leg,
         F::ArcTo(profile::ArcForm::Center(_, TargetShape::OnTrace)) => PenRun::Arc,
         // `line_to` a coordinate is erased as the kernel's own step.
-        F::LineTo(t) | F::EllipseTo(_, t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
+        F::LineTo(t) | F::EllipseTo(_, t) if pen(t) => PenRun::NotARun,
         F::ArcTo(a) | F::FilletArc(a) | F::ArcFillet(a) if arc_pen(a) => PenRun::NotARun,
         F::ArcFilletArc(a, b) if arc_pen(a) || arc_pen(b) => PenRun::NotARun,
         _ => return None,
@@ -232,7 +239,7 @@ fn arc_of_program<S>(spec: &ProgramArcData<S>) -> ArcShape {
 
 impl<S> LoopProgram<S> {
     /// **This loop's program, values erased**: one [`StepShape`] per
-    /// authored step, in program order; a block's are its body's.
+    /// authored step, in program order.
     #[must_use]
     pub fn shape(&self) -> Vec<StepShape> {
         match self {
@@ -241,7 +248,17 @@ impl<S> LoopProgram<S> {
             LoopProgram::CircleSplit { n, .. } => vec![StepShape::CircleSplit { n: *n as usize }],
             LoopProgram::Ellipse { .. } => vec![StepShape::Ellipse],
             LoopProgram::Rectangle { .. } => vec![StepShape::Rectangle],
-            LoopProgram::Each { body, .. } => body.shape(),
+        }
+    }
+}
+
+impl<S> LoopEntry<S> {
+    /// **The entry's steps, values erased** ([`LoopProgram::shape`]).
+    #[must_use]
+    pub fn shape(&self) -> Vec<StepShape> {
+        match self {
+            LoopEntry::Drawn(drawn) => drawn.shape(),
+            LoopEntry::Each { body, .. } => body.shape(),
         }
     }
 }
@@ -305,12 +322,11 @@ impl AuthoredStep {
         &self.prefix
     }
 
-    /// Whether this is an address in `program`: its prefix is
-    /// `program`'s own.
+    /// Whether this is an address in `entry`: its prefix is that of
+    /// `entry`'s own steps.
     #[must_use]
-    pub fn is_in<S>(&self, program: &LoopProgram<S>) -> bool {
-        let shape = program.shape();
-        shape.get(..self.prefix.len()) == Some(self.prefix.as_slice())
+    pub fn is_in<S>(&self, entry: &LoopEntry<S>) -> bool {
+        entry.shape().starts_with(&self.prefix)
     }
 }
 
@@ -338,7 +354,7 @@ pub enum StepHandleRefusal {
         /// The role asked for.
         role: PieceRole,
     },
-    /// The stated loop is a block ([`LoopProgram::Each`]), drawn once
+    /// The stated loop is a block ([`LoopEntry::Each`]), drawn once
     /// per value of its index: a handle names no member.
     Repeated {
         /// The loop the author stated.
@@ -461,7 +477,7 @@ impl ProfileProgram {
                 role,
             });
         }
-        if let Some((&index, _)) = self.loops.get(loop_ as usize).and_then(LoopProgram::block) {
+        if let Some((&index, _)) = self.loops.get(loop_ as usize).and_then(LoopEntry::block) {
             return Err(StepHandleRefusal::Repeated { loop_, index });
         }
         Ok(ProfileEdgeRef::Piece {
@@ -487,17 +503,18 @@ impl ProfileProgram {
 /// [`StepHandleRefusal::OffProgram`] for an address that is not a step
 /// of its loop's new program.
 pub fn keep_grid<S>(
-    loops: &[LoopProgram<S>],
+    loops: &[LoopEntry<S>],
     keep: &[Vec<(AuthoredStep, StepId)>],
 ) -> Result<Vec<Vec<Option<StepId>>>, StepHandleRefusal> {
     keep.iter()
         .enumerate()
         .map(|(li, kept)| {
             let loop_ = program_index(li);
-            let lp = loops.get(li);
-            let mut row = vec![None; lp.map_or(0, LoopProgram::authored_steps)];
+            // A loop the program does not have holds no step.
+            let entry = loops.get(li);
+            let mut row = vec![None; entry.map_or(0, LoopEntry::authored_steps)];
             for (h, id) in kept {
-                if !lp.is_some_and(|lp| h.is_in(lp)) {
+                if !entry.is_some_and(|entry| h.is_in(entry)) {
                     return Err(StepHandleRefusal::OffProgram {
                         loop_,
                         index: h.index(),

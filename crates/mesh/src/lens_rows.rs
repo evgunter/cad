@@ -637,7 +637,7 @@ fn the_lens_budget_refuses_typed_when_it_is_spent() {
     match cut_at(&body, UNEQUAL[0], 0).0 {
         Err(TessellateError::ChordLensUncut { face, edge }) => {
             assert!(
-                matches!(body.face_surface(face), Ok(geom::Surface::Cone { .. })),
+                matches!(body.face_surface(face), Ok(geom::Surface::Cone(_))),
                 "the refusing face {face:?} is the cone"
             );
             let carrier = crate::boundary::edge_curve(&body, edge)

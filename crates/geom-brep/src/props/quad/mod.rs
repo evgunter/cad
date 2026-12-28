@@ -7,10 +7,11 @@
 //!
 //! # The lanes
 //!
-//! Five engines; each one's docs carry its rule and its honesty pads:
+//! Six engines; each one's docs carry its rule and its honesty pads:
 //!
 //! - [`rotational`]: [`rotational_cut_face_rounds`], a face on a chart
-//!   of revolution (the cylinder, the sphere, the torus) with a curved
+//!   of revolution (the cylinder, the sphere, the torus, and the elliptic
+//!   cylinder, a cylinder stretched) with a curved
 //!   trim, by the Green form
 //!   on its harmonic pcurves (on the transcendental-free trig enclosures,
 //!   `props::trig`) and its projected ones (on the curved rims' Taylor
@@ -23,13 +24,22 @@
 //!   whole UV rectangle — [`patch_flux_exact`](patch::patch_flux_exact)'s
 //!   per-span Newton–Cotes, with composite rounds behind it;
 //! - [`rational`]: `rational_patch`, the same rectangle through the
-//!   quotient statement;
+//!   quotient statement: along strips where the weights stand still along
+//!   `v`, by the high-order rule of [`ellipse`], whose remainder is bounded
+//!   over a complex ellipse, and by a grid of midpoints where that declines
+//!   a cell;
+//! - [`patch`]: [`ScrewPatch`], the same rectangle on a wall that a screw
+//!   sweeps, from its flat section and one span of its turn;
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
 //!   second Green-form boundary integral, on the image's chord polygon,
 //!   on a polynomial chart or on a rational one: exactly in `v` where
 //!   its weights are constant along `v` (or, transposed, along `u`), by
 //!   a composite inner rule where they vary both ways.
+//!
+//! A spheroid's face takes none of them: it is read on its sphere
+//! ([`super::spheroid_face_rounds`]), and `spheroid_rim` is what an edge
+//! of it adds to its area.
 //!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
@@ -67,6 +77,7 @@
 mod area;
 mod cells;
 mod cover;
+mod ellipse;
 mod green;
 mod net;
 mod patch;
@@ -76,7 +87,10 @@ mod rotational;
 mod run;
 pub use run::QuadRead;
 mod series;
+pub(super) mod spheroid_rim;
+mod strip;
 mod trimmed;
+mod wall;
 
 pub use area::boundary_chord_perimeter_lo;
 
@@ -86,11 +100,12 @@ pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]
 pub use patch::nurbs_patch_face;
-pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
+pub use patch::{ScrewPatch, nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
-    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TorusMemberQ, TrimEdgeQ, UnplacedFaceQ,
-    rotational_cut_face_rounds, rotational_material_sign, torus_cover_by_count, torus_region_cover,
+    RegionClaimQ, RegionMemberQ, RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ,
+    UnplacedFaceQ, region_cover_by_area, region_cover_by_count, rotational_cut_face_rounds,
+    rotational_material_sign,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use rotational::{LaneWork, lane_work_by};
@@ -163,6 +178,48 @@ pub(super) mod test_target {
         weights: &[f64],
     ) -> PatchNet<'a> {
         PatchNet::new(ku, kv, control, weights).unwrap()
+    }
+
+    /// **A one-span patch with its `u` raised to degree 5**, past the
+    /// high-order rule's window, so that a wall whose weights move both ways
+    /// is read on the grid: for a row about the grid's rounds. It traces the
+    /// same surface, to the rounding of its new points.
+    #[allow(clippy::cast_precision_loss)]
+    pub(in crate::props) fn raised_in_u(
+        nv: usize,
+        control: &[RVec3],
+        weights: &[f64],
+    ) -> (KnotVector, Vec<RVec3>, Vec<f64>) {
+        const DEGREE: core::num::NonZeroUsize = core::num::NonZeroUsize::new(5).unwrap();
+        let mut rows: Vec<Vec<[f64; 4]>> = (control.chunks(nv).zip(weights.chunks(nv)))
+            .map(|(row, ws)| {
+                (row.iter().zip(ws))
+                    .map(|(p, &w)| [w * p[0].lo(), w * p[1].lo(), w * p[2].lo(), w])
+                    .collect()
+            })
+            .collect();
+        while rows.len() <= DEGREE.get() {
+            let n = rows.len();
+            let raised = (0..=n).map(|i| {
+                let t = i as f64 / n as f64;
+                let at = |i: usize, j: usize| rows.get(i).map_or([0.0; 4], |row| row[j]);
+                (0..nv)
+                    .map(|j| {
+                        let (a, b) = (at(i.wrapping_sub(1), j), at(i, j));
+                        core::array::from_fn(|k| t * a[k] + (1.0 - t) * b[k])
+                    })
+                    .collect()
+            });
+            rows = raised.collect();
+        }
+        let flat: Vec<[f64; 4]> = rows.into_iter().flatten().collect();
+        (
+            KnotVector::unit_segment(DEGREE),
+            (flat.iter())
+                .map(|&[x, y, z, w]| [x / w, y / w, z / w].map(crate::props::bracket::pt))
+                .collect(),
+            flat.iter().map(|p| p[3]).collect(),
+        )
     }
 
     /// The bounds of a run, however it ended.

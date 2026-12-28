@@ -370,6 +370,13 @@ impl<T: Real> ConeSlope<T> {
         self.0.slope_sin_cos()
     }
 
+    /// **`(cos α, sin α)` as the unit pair it is**: the generator's
+    /// direction in its meridian plane, the axis first.
+    #[must_use]
+    pub fn heading(self) -> geom_core::UnitVec2<T> {
+        geom_core::UnitVec2::of_slope(self.0)
+    }
+
     /// `sin α = k/√(1 + k²)`.
     #[must_use]
     pub fn sin(self) -> T {
@@ -863,14 +870,14 @@ mod cone_slope_rows {
     /// alike.
     #[test]
     fn a_slope_renders_as_its_number() {
-        let cone = crate::Surface::Cone {
-            frame: crate::Frame::new(
+        let cone = crate::Surface::Cone(crate::Cone::at_apex(
+            crate::Frame::new(
                 geom_core::Point3::origin(),
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            slope: ConeSlope::fixture(0.5),
-        };
+            ConeSlope::fixture(0.5),
+        ));
         let text = format!("{cone:?}");
         assert!(text.contains("slope: 0.5 }"), "{text}");
         assert!(!text.contains("ConeSlope("), "{text}");
@@ -906,18 +913,19 @@ mod cone_slope_rows {
             wide.try_lifted(&CertifiedPoint).is_none(),
             "a widened slope has no one point"
         );
-        let cone = crate::Surface::Cone {
-            frame: crate::Frame::new(
+        let cone = crate::Surface::Cone(crate::Cone::at_apex(
+            crate::Frame::new(
                 geom_core::Point3::new(1.0, 2.0, 3.0),
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-            slope: a,
-        };
+            a,
+        ));
         let lifted: crate::Surface<Interval> = cone.fixture_at(Embed);
-        let crate::Surface::Cone { slope, .. } = lifted else {
+        let crate::Surface::Cone(cone) = lifted else {
             panic!("a cone lifts to a cone");
         };
+        let slope = cone.slope();
         assert_eq!(slope.get().lo().to_bits(), x.to_bits());
     }
 

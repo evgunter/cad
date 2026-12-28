@@ -8,6 +8,7 @@
 test_utils::gated_to![
     "crates/topo/src/validate.rs",
     "crates/topo/src/validate/loops_meet_arc_rows.rs",
+    "crates/topo/src/edges_apart.rs",
     "crates/geom/src/curves/on_carrier.rs",
     "crates/geom-brep/src/curve_pair/span.rs",
     "crates/geom-core/src/k_stats.rs",
@@ -211,8 +212,25 @@ fn two<T: geom::StoresFoot>((body, outer, ring): &Built<T>) -> (RingOuterVerdict
 }
 
 /// What it says of the outline against itself.
-fn own<T: geom::StoresFoot>(b: &Built<T>) -> (RingOuterVerdict, Recorded) {
-    bracketed(|| loop_own_contact(&b.0, b.1, &|_| true, band()))
+fn own<T: geom_brep::ScalarLanes + geom::StoresFoot>(b: &Built<T>) -> (RingOuterVerdict, Recorded) {
+    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    let (body, outer, _) = b;
+    let face = body.get_loop(*outer).unwrap().face;
+    let edges = body.edges().map(|(edge, _)| edge).collect();
+    bracketed(|| match edges_stand_apart(body, [face], &edges, band()) {
+        Ok(()) => RingOuterVerdict::Disjoint,
+        Err(found) => match found.how {
+            HowEdgesMeet::Meet => {
+                let [ring_edge, outer_edge] = found.edges;
+                RingOuterVerdict::Contact(RingContact::EdgesMeet {
+                    ring_edge,
+                    outer_edge,
+                })
+            }
+            HowEdgesMeet::Undecided(source) => RingOuterVerdict::Escalated(source),
+            HowEdgesMeet::Unread(why) => RingOuterVerdict::Unread(why),
+        },
+    })
 }
 
 fn boxed<R>(half: f64, work: impl FnOnce(Lane) -> R) -> R {
@@ -493,7 +511,7 @@ fn a_box_answers_an_outline_and_a_hole_with_arcs_as_every_member_does() {
     eprintln!("loops-meet-arcs: {seen:?}");
 }
 
-/// **The same of one loop against itself** ([`loop_own_contact`]), most drawn
+/// **The same of one loop against itself** ([`crate::edges_apart`]), most drawn
 /// with a notch whose floor comes near the far side or through it.
 #[test]
 fn a_box_answers_a_loop_against_itself_as_every_member_does() {
@@ -672,11 +690,11 @@ fn an_outline_of_one_circle_at_some_members_is_read_arc_by_arc() {
     }
 }
 
-/// **One loop against itself is one question too** ([`loop_own_contact`]):
+/// **One loop against itself is one question too** ([`crate::edges_apart`]):
 /// apart, with a corner rounded or not, and met where a notch runs through
-/// the far side. Off a plane nothing is asked and nothing recorded.
+/// the far side.
 ///
-/// Red with the arms' readings left on the record.
+/// Red with the pairs' readings left on the record.
 #[test]
 fn a_loop_against_itself_leaves_one_answer() {
     let plain = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)].map(|(x, y)| Pt(k(x), k(y)));
@@ -709,12 +727,6 @@ fn a_loop_against_itself_leaves_one_answer() {
     ] {
         assert_eq!(said(&build(out, None, 0.0).unwrap()), want, "{out:?}");
     }
-    let (mut body, outer, _) = build::<f64>(&plain, None, 0.0).unwrap();
-    let face = body.get_loop(outer).unwrap().face;
-    let wall = crate::test_support_fixtures::CylFrame::canonical(1.0).surface(Tol::witness());
-    let wall = body.add_surface(wall);
-    body.faces.get_mut(face).unwrap().surface = wall;
-    assert_eq!(said(&(body, outer, None)), ("apart", Vec::new()));
 }
 
 /// **A slot whose round end draws level with a wall is apart over a

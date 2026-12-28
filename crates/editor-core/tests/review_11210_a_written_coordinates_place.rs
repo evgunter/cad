@@ -16,7 +16,7 @@ use geom_core::{Interval, Tol};
 type Steps = Vec<ProgramStep<Formula>>;
 
 fn at(x: f64, y: f64) -> ProgramStep<Formula> {
-    ProgramStep::At(len2([x, y]))
+    ProgramStep::Start(len2([x, y]))
 }
 fn toward(dx: f64, dy: f64) -> ProgramStep<Formula> {
     ProgramStep::Toward {
@@ -42,7 +42,7 @@ fn swept<T: editor_core::OwnRecord + topo::AtRestPolicy>(
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -270,7 +270,7 @@ fn a_leg_onto_a_flat_trace_is_placed_or_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(block, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let mut built = 0;
@@ -285,16 +285,19 @@ fn a_leg_onto_a_flat_trace_is_placed_or_refused() {
             let (doc, profile) = fixture::insert(
                 doc.clone(),
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::Chain(vec![
-                        at(0.0, y0),
-                        toward(1.0, slope),
-                        ProgramStep::LineTo(ProgramTarget::OnTrace {
-                            face: 0,
-                            crossing: TraceCrossing::first(TracePassage::Enter),
-                        }),
-                        to(0.5, 590.0),
-                        home(),
-                    ])],
+                    loops: vec![
+                        LoopProgram::Chain(vec![
+                            at(0.0, y0),
+                            toward(1.0, slope),
+                            ProgramStep::LineTo(ProgramTarget::OnTrace {
+                                face: 0,
+                                crossing: TraceCrossing::first(TracePassage::Enter),
+                            }),
+                            to(0.5, 590.0),
+                            home(),
+                        ])
+                        .into(),
+                    ],
                     ids: Vec::new(),
                     on: Some(DrawnOn {
                         frame: frame.clone(),

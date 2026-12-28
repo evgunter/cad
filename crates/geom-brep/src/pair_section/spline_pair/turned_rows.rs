@@ -1,6 +1,5 @@
 //! **Rows on two walls held apart in their own frames**
-//! ([`OwnFrames`]), each in three
-//! placements: as it is drawn, turned 45° about `y`, and turned 0.7 rad
+//! ([`OwnFrames`]), each in three placements: as it is drawn, turned 45° about `y`, and turned 0.7 rad
 //! about an axis that keeps none of the world's.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -56,10 +55,12 @@ fn net(s: &Surface<f64>) -> NurbsSurface<f64> {
 const HOME: Vec3<f64> = Vec3::new(0.0, 0.0, 0.0);
 
 /// **A pair of walls turned together is read as it was where it was
-/// drawn**: the same arcs, over as many cells to within a quarter and a few. The bulged wall
-/// against a level sheet close under its top, against a leaning bent one,
-/// and against itself turned across it at 45°, where no one frame is
-/// square to both.
+/// drawn**: the same arcs, over as many cells to within a quarter and a
+/// few. The bulged wall against a level sheet close under its top, against
+/// a leaning bent one, and against itself turned 0.8 rad across it. These
+/// poses keep to that bound; one whose arc halves its tube in one placement
+/// and not in another takes several times the cells
+/// (`work/sectarms/a-low-angle-pairs-arc-certifies-as-drawn-and-escalates-once-turned.md`).
 ///
 /// Red against: the world's axes read in place of the walls' own, which run
 /// out of cells under the third placement.
@@ -121,6 +122,66 @@ fn walls_nearly_parallel_are_apart_by_their_gap_in_every_placement() {
             assert_eq!(apart(a, b, 1.1 * gap), [Some(false); 3], "lean {lean}");
         }
     }
+}
+
+/// **A wall that bends is apart from a flat one along the flat one's
+/// normal**, where its own middle's shows nothing: the bulged wall, which
+/// leaves its foot at a slope of 0.3, and a flat sheet of that slope over
+/// it, nearest at the foot. The gap over the pair is an interval, and the
+/// distance asked is held against its near end.
+///
+/// Red against: the first wall's frame alone, or the second's, and the
+/// gap's far end read.
+#[test]
+fn a_wall_that_bends_is_apart_along_a_flat_partners_normal() {
+    let bulged = net(&wall(1.0));
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = [-1.0, 1.0].map(|x| [0.0, 2.0].map(|z| pt(x, 1.02 + 0.3 * z, z)));
+    let sheet = NurbsSurface::new(k(), k(), control.concat(), vec![1.0; 4]).unwrap();
+    let gap = 0.02 / 1.09_f64.sqrt();
+    for (a, b) in [(&bulged, &sheet), (&sheet, &bulged)] {
+        assert_eq!(apart(a, b, 0.0), [Some(true); 3]);
+        assert_eq!(apart(a, b, 0.9 * gap), [Some(true); 3]);
+        assert_eq!(apart(a, b, 1.1 * gap), [Some(false); 3]);
+    }
+}
+
+/// **Where a wall refuses its box, nothing is known**: a window that
+/// leaves the chart.
+///
+/// Red against: a refused box read as one that is not apart.
+#[test]
+fn a_refused_box_is_no_answer() {
+    let bulged = net(&wall(1.0));
+    let far = turned(&bulged, PLACED[0], Vec3::new(0.0, 9.0, 0.0));
+    let whole = UvWindow::new(0.0, 1.0, 0.0, 1.0).unwrap();
+    let off = UvWindow::new(0.5, 1.5, 0.0, 1.0).unwrap();
+    let own = OwnFrames::of([&bulged, &far].map(NurbsBoxes::new));
+    assert_eq!(own.apart([off, whole], 0.0), None);
+    assert_eq!(own.apart([whole, whole], 0.0), Some(true));
+}
+
+/// **A wall with no normal along the middle of its chart is read in the
+/// frame beside it**: a flat strip whose `x` runs as `(2u − 1)³`, so that it
+/// stands still at `u = ½` and nowhere else, and a second one over it.
+///
+/// Red against: a frame looked for along the way to the chart's middle
+/// alone, which finds none here and takes the world's axes.
+#[test]
+fn a_wall_with_no_normal_along_its_middle_is_read_beside_it() {
+    let (ku, kv) = (
+        vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        vec![0.0, 0.0, 1.0, 1.0],
+    );
+    let strip = |y: f64| {
+        let control = [-1.0, 1.0, -1.0, 1.0].map(|x| [0.0, 2.0].map(|z| pt(x, y, z)));
+        let (ku, kv) = (
+            KnotVector::clamped(ku.clone(), 3),
+            KnotVector::clamped(kv.clone(), 1),
+        );
+        NurbsSurface::new(ku.unwrap(), kv.unwrap(), control.concat(), vec![1.0; 8]).unwrap()
+    };
+    assert_eq!(apart(&strip(0.0), &strip(0.02), 0.0), [Some(true); 3]);
 }
 
 /// **A wall whose corner is a pole is read in the frame beside it.** The

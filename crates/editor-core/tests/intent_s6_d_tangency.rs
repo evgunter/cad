@@ -23,10 +23,10 @@ use crate::intent_s6_c_trace::{
 use editor_core::coincide::{self, Proof, Recourse, Rung};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    Dimension, DocEdit, DrawnOn, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName,
-    TraceCrossing, TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges, all_faces,
-    all_vertices, edge_carrier_kind, face_carrier_kind, vertex_position,
+    Dimension, DocEdit, DrawnOn, EvalOptions, Formula, FreeVar, LoopProgram, Node, Operand,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    StableName, TraceCrossing, TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges,
+    all_faces, all_vertices, edge_carrier_kind, face_carrier_kind, vertex_position,
 };
 use geom::{CurveKind, SurfaceKind};
 use geom_core::Tol;
@@ -101,7 +101,7 @@ fn boss_tracing(
     let (doc, footprint) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame,
@@ -224,6 +224,79 @@ fn a_boss_traced_off_the_walls_axis_is_tangent_by_construction() {
         ],
     );
     assert!(proven(&proof), "{proof:?}");
+}
+
+/// **A part's extruded wall is one as well**: the boss traced on the wall
+/// of an instance of the cylinder, and of an instance of a part that
+/// itself instances it. The wall's name is in the part's ids, so what
+/// swept it is read there. Handed no part, the door cannot know.
+#[test]
+fn a_boss_traced_on_a_parts_wall_is_tangent_by_construction() {
+    use editor_core::VarId;
+    let tol = Tol::witness();
+    let instance = |part| {
+        Node::instantiate_part(
+            part,
+            Operand::Var(VarId::WORLD),
+            editor_core::stand().bundle(),
+        )
+    };
+    let (cylinder, drum) = standing(RADIUS, None);
+    // Both names are the part's own, whatever instances it.
+    let read = eval(&cylinder);
+    let wall = face(&read, drum, SurfaceKind::Cylinder);
+    let seam = all_vertices(&read, drum)
+        .into_iter()
+        .find(|v| {
+            let p = vertex_position(&read, drum, v).expect("a vertex");
+            (p.x - RADIUS).abs() < 1e-12 && p.z.abs() < 1e-12
+        })
+        .expect("a vertex at (r, 0, 0)");
+    let mut store = fixture::resolver::PartStore::new();
+    let (part, _) = store.insert_part((cylinder, drum), tol);
+    let holder = ProfileDoc::empty_derived("s6d_holder", tol);
+    let (holder, held) = fixture::insert(holder, instance(part));
+    let holder = editor_core::test_support::assemble_world_copies(holder, tol);
+    assert!(
+        holder.product().is_some(),
+        "{held:?} is the holder's product"
+    );
+    let nested = store.insert(holder, tol);
+    let opts = fixture::resolver::with_resolver(store);
+    for part in [part, nested] {
+        let host = ProfileDoc::empty_derived("s6d_host", tol);
+        let (host, copy) = fixture::insert(host, instance(part));
+        let frame = pose(PoseDef::Through {
+            axis: axis_off(copy, wall.clone()),
+            point: plain(pose(PoseDef::Point {
+                of: read_off(copy, seam.clone()),
+            })),
+        });
+        let (host, boss) = boss_tracing(host, frame, read_off(copy, wall.clone()), boss_steps());
+        let members = [copy, boss].map(|body| Operand::output(body, 0).into());
+        let (host, union) = fixture::insert(
+            host,
+            Node::Union {
+                members: editor_core::Bodies::spelled(members.to_vec()),
+            },
+        );
+        let ev = fixture::run(&host, &opts);
+        assert!(
+            ev.node_error(union).is_none(),
+            "the union builds: {:?}",
+            ev.node_error(union).map(|e| e.kind.to_string())
+        );
+        let rows: Vec<_> = (ev.value(union).expect("the union").coincidences.iter())
+            .filter(|row| row.relation == topo::Relation::SurfaceTangent)
+            .cloned()
+            .collect();
+        assert_eq!(rows.len(), 1, "one tangency");
+        let proofs = crate::coincidence_door::proofs_with(&host, &opts, union, &rows);
+        assert!(proven(&proofs[0]), "{proofs:?}");
+        let blind = EvalOptions::default();
+        let proofs = crate::coincidence_door::proofs_with(&host, &blind, union, &rows);
+        assert!(unproven(&proofs[0]), "{proofs:?}");
+    }
 }
 
 /// **The extrude's heading through each frame move that keeps it**: a
@@ -364,7 +437,7 @@ fn a_leg_aimed_at_written_data_is_unproven() {
     for target in [ProgramTarget::Start, ProgramTarget::StartArriving] {
         // The side after the start runs on along the close only where
         // the arrival is declared.
-        let mut steps = vec![ProgramStep::At(len2([1.0, RADIUS]))];
+        let mut steps = vec![ProgramStep::Start(len2([1.0, RADIUS]))];
         if target == ProgramTarget::StartArriving {
             steps.push(to(1.5, RADIUS));
             steps.push(to(1.5, -0.25));
@@ -541,13 +614,19 @@ fn a_boss_on_a_revolved_band_is_unproven() {
     let (doc, half) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
-                ProgramStep::LineTo(point(len(RADIUS), 0.0)),
-                ProgramStep::LineTo(point(Formula::add(len(RADIUS), t).expect("a length"), 1.0)),
-                ProgramStep::LineTo(point(len(0.0), 1.0)),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(len2([0.0, 0.0])),
+                    ProgramStep::LineTo(point(len(RADIUS), 0.0)),
+                    ProgramStep::LineTo(point(
+                        Formula::add(len(RADIUS), t).expect("a length"),
+                        1.0,
+                    )),
+                    ProgramStep::LineTo(point(len(0.0), 1.0)),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -600,14 +679,17 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
     let (doc, half) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, -R])),
-                ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, R])),
-                    b: scl(1.0),
-                }),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(len2([0.0, -R])),
+                    ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+                        target: ProgramTarget::Point(len2([0.0, R])),
+                        b: scl(1.0),
+                    }),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -623,10 +705,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
     );
     let ev = eval(&doc);
     let shell = face(&ev, sphere, SurfaceKind::Sphere);
-    let lifted = editor_core::Frame {
-        translation: [0.0, 0.0, 0.5],
-        ..editor_core::Frame::IDENTITY
-    };
+    let lifted = editor_core::test_support::shift([0.0, 0.0, 0.5]);
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(sphere, 0),
@@ -634,7 +713,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
         Tol::witness(),
     );
     let steps = vec![
-        ProgramStep::At(len2([0.0, -0.25])),
+        ProgramStep::Start(len2([0.0, -0.25])),
         ProgramStep::Toward {
             dx: scl(0.0),
             dy: scl(1.0),

@@ -55,3 +55,10 @@ trace read it as one branch from the `v = 0` side to the `v = 1`; the
 1×2 trace samples the line differently and its fitted carrier falls on
 the far side of the same limb-3 edge. The row now covers two fixtures,
 and the μ 0.2 row is pinned to the refusal with this file as its reason.
+
+## Note 2026-12-26 (PR 11476)
+
+ε 1e-12 is below the least admitted ε now. At that least, 1.37e-12, the
+row run with `μ` 0.1 passes on PR 11476, which encloses the carrier's
+ends. Whether that enclosure is what cured it was not checked: main was
+not run.

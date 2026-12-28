@@ -91,7 +91,7 @@ chart's map into sketch coordinates (`eval/wire/trace.rs`'s
 
 - `crates/editor-core/src/program.rs`: `LoopProgram`,
   `authored_steps`, `resolve_with`, `loop_shape`, `shape`, `drawn`,
-  `partition`, `structure`, `pieces`; 11 `LoopProgram::Rectangle`
+  `partition`, `pieces`; 11 `LoopProgram::Rectangle`
   match sites, so about as many arms.
 - `crates/editor-core/src/step_handle.rs` (1 site),
   `crates/viewer/src/pane/profile.rs` (1) and `crates/viewer/src/sketch.rs`
@@ -135,8 +135,8 @@ chart's map into sketch coordinates (`eval/wire/trace.rs`'s
    vertex points and carrier centres reach the lowering without a
    `from_f64` site. If the lane's walk can differ from the witness's,
    stop and report.
-3. **The static doors.** `ProfileProgram::shape`, `partition`,
-   `structure` and `pieces` answer without an evaluation, and a
+3. **The static doors.** `ProfileProgram::shape`, `partition`
+   and `pieces` answer without an evaluation, and a
    `SetProgram` that keeps named steps calls `partition` (`edit.rs`,
    the `Reshaped` door). A `Boundary` loop's pieces are not known
    without the body. How those doors answer for it is listed as an open

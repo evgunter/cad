@@ -52,6 +52,8 @@
 //! # What it serves, and what it refuses
 //!
 //! - A **selected wall** is a plane ([`DraftError::NotPlanar`]).
+//! - A **selected wall** is no support of a blend
+//!   ([`DraftError::BlendSupport`]): the draft would not move the blend.
 //! - A **face that meets a drafted wall**, along an edge or at a vertex,
 //!   is a plane ([`DraftError::NeighbourNotPlanar`]): the line the wall
 //!   would meet a curved face in becomes a conic or a spline this pass
@@ -93,9 +95,11 @@
 //! each other and nothing further, so the draft asks the rest. Every face
 //! it changes is flat, and four readings together answer:
 //!
-//! 1. **each changed face's boundary is simple**, and its loops stand
-//!    apart: no loop meets itself away from the vertices its edges share,
-//!    and no two loops meet;
+//! 1. **no two edges of a changed face meet** away from the vertices they
+//!    share, in one loop or in two. An edge that crosses itself, as a
+//!    spline can, is not read
+//!    (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`),
+//!    and what 2 to 4 say rests on there being none;
 //! 2. **the loops nest as they have to**: every hole is inside the outer
 //!    loop and outside every other hole. With 1, the face is one region
 //!    of its plane, and the parity by which a line cuts it is right;
@@ -299,6 +303,14 @@ pub enum DraftError<T: Real> {
         /// Its kind.
         kind: geom::SurfaceKind,
     },
+    /// A selected wall is a support that a blend was made against, which
+    /// the draft would not move with it ([`crate::ReplaceFaceError::BlendSupport`]).
+    BlendSupport {
+        /// The wall.
+        wall: FaceKey,
+        /// The blend's face.
+        band: FaceKey,
+    },
     /// A face that meets a selected wall is not a plane.
     NeighbourNotPlanar {
         /// The wall.
@@ -462,7 +474,7 @@ pub enum DraftError<T: Real> {
     Carry {
         /// The carry's refusal.
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The drafted body did not finish, so it was discarded.
     NotValid {
@@ -516,6 +528,17 @@ impl<T: Real> DraftError<T> {
                     f,
                     " is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
                     kind.adjective()
+                )
+            }
+            Self::BlendSupport { wall, band } => {
+                f.write_str("the blend at ")?;
+                f.cell(Face(*band))?;
+                f.write_str(" was made against ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    ", and a draft does not move the blend with it. Recourse: draft the wall \
+                     first, then blend"
                 )
             }
             Self::NeighbourNotPlanar {
@@ -802,6 +825,7 @@ impl<T: Real> DraftError<T> {
             Self::NeighbourNotPlanar {
                 wall, neighbour, ..
             } => vec![Face(*wall), Face(*neighbour)],
+            Self::BlendSupport { wall, band } => vec![Face(*wall), Face(*band)],
             Self::WallInPart { wall, left_out } => vec![Face(*wall), Face(*left_out)],
             Self::Corner { vertex, walls, .. } => core::iter::once(Vertex(*vertex))
                 .chain(walls.iter().map(|&wall| Face(wall)))
@@ -1008,6 +1032,13 @@ fn selection<T: Decide>(
             None => groups.push((face.surface, face.sense, vec![wall])),
         }
     }
+    let bands = body.bands_on(selected.iter().copied());
+    if let Some(on) = bands.iter().find(|on| !selected.contains(&on.band)) {
+        return Err(DraftError::BlendSupport {
+            wall: on.support,
+            band: on.band,
+        });
+    }
     for &wall in selected {
         let key = proven(&body.faces, wall, EntityId::Face).surface;
         for vertex in vertices_of(body, wall) {
@@ -1135,7 +1166,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     // farthest point.
     let line = geom::Line {
         origin: pivot,
-        dir: UnitVec3::checked(t),
+        dir: UnitVec3::along(t),
     };
     let arm = faces
         .iter()
@@ -1194,7 +1225,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         return Err(DraftError::MeetsNeutral { wall });
     }
 
-    let outward = UnitVec3::checked(after);
+    let outward = UnitVec3::along(after);
     let axis = if record.sense.same_sense() {
         outward
     } else {
@@ -1258,52 +1289,28 @@ impl<T: Real> Plan<T> {
 }
 
 impl<T: geom_brep::ScalarLanes> Plan<T> {
-    /// The two faces that meet where two edges or vertices of `face`'s
-    /// boundary do: the ones across them from `face`, a drafted wall
-    /// first. An edge between two faces that stand still is moved at an
-    /// end, by the wall there. Where neither side has a drafted wall, or
-    /// both have one and the same, `face` stands for one of them.
-    fn named_at_a_contact(
+    /// The two faces that meet where two edges of `face`'s boundary do: the
+    /// ones across them from `face`, a drafted wall first. An edge between
+    /// two faces that stand still is moved at an end, by the wall there.
+    /// Where neither side has a drafted wall, or both have one and the same,
+    /// `face` stands for one of them.
+    fn named_where_edges_meet(
         &self,
         staged: &Body<T>,
         face: FaceKey,
-        contact: crate::validate::RingContact,
+        [a, b]: [EdgeKey; 2],
     ) -> (FaceKey, FaceKey) {
-        use crate::validate::RingContact as C;
-        let (a, b) = match contact {
-            C::Vertex {
-                ring_vertex,
-                outer_vertex,
-            } => (Cell::Vertex(ring_vertex), Cell::Vertex(outer_vertex)),
-            C::VertexOnEdge {
-                ring_vertex,
-                outer_edge,
-            } => (Cell::Vertex(ring_vertex), Cell::Edge(outer_edge)),
-            C::OuterVertexOnEdge {
-                outer_vertex,
-                ring_edge,
-            } => (Cell::Edge(ring_edge), Cell::Vertex(outer_vertex)),
-            C::Edge {
-                ring_edge,
-                outer_edge,
-            }
-            | C::EdgesMeet {
-                ring_edge,
-                outer_edge,
-            } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
-        };
-        let across = |cell: Cell| {
+        let across = |edge: EdgeKey| {
             let drafted = |f: &FaceKey| self.wall_of(*f).is_some();
-            let mut beside = faces_at(staged, cell);
-            let at_an_end = match cell {
-                Cell::Edge(edge) if !beside.iter().any(drafted) => {
-                    let (from, to) = crate::query::edge_ends(staged, edge);
-                    [from, to]
-                        .into_iter()
-                        .flat_map(|v| staged.faces_of_vertex_linked(v))
-                        .find(drafted)
-                }
-                _ => None,
+            let mut beside = crate::edge_faces(staged, edge).to_vec();
+            let at_an_end = if beside.iter().any(drafted) {
+                None
+            } else {
+                let (from, to) = crate::query::edge_ends(staged, edge);
+                [from, to]
+                    .into_iter()
+                    .flat_map(|v| staged.faces_of_vertex_linked(v))
+                    .find(drafted)
             };
             beside.retain(|&f| f != face);
             beside.sort_by_key(|f| !drafted(f));
@@ -1616,8 +1623,8 @@ fn untouched_records<T: Real>(
 /// together as two walls of one may.
 ///
 /// Two planar faces are read by the shell's own reading
-/// ([`crate::shell::walls_cross`]), which is right for faces whose
-/// boundaries are simple ([`loops_stand_apart`]). A planar face and a
+/// ([`crate::shell::walls_cross`]), which is right for faces whose edges
+/// cross neither each other ([`loops_stand_apart`]) nor themselves. A planar face and a
 /// curved one are clear where their loci are proved apart
 /// ([`crate::census::faces_apart`]), and are otherwise asked of the
 /// clearance engine.
@@ -1702,51 +1709,31 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     Ok(())
 }
 
-/// **The boundary of every changed face is simple, and its loops stand
-/// apart**: read edge against edge, within a loop
-/// ([`crate::validate::loop_own_contact`]) and between two
-/// ([`crate::validate::ring_outer_contact`]), as the at-rest gate reads a
-/// hole against its outer loop.
+/// **No two edges of a changed face meet away from a corner they share**:
+/// each edge that moved read against every other edge of the face,
+/// of its own loop or another ([`crate::edges_apart`]).
 fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     staged: &Body<T>,
     plan: &Plan<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
-    use crate::validate::{RingOuterVerdict, loop_own_contact, ring_outer_contact};
-    let moved = |edge: EdgeKey| plan.specs.iter().any(|&(e, _)| e == edge);
-    for face in plan.changed_walls_first() {
-        let loops: Vec<LoopKey> = staged
-            .proven_face(face)
-            .loops()
-            .map(|(lp, ..)| lp)
-            .collect();
-        for (i, &lp) in loops.iter().enumerate() {
-            let own = core::iter::once_with(|| loop_own_contact(staged, lp, &moved, band));
-            let with_rest = loops[i + 1..]
-                .iter()
-                .map(|&ring| ring_outer_contact(staged, lp, ring, band));
-            for read in own.chain(with_rest) {
-                match read {
-                    RingOuterVerdict::Disjoint => {}
-                    RingOuterVerdict::Contact(contact) => {
-                        let (wall, other) = plan.named_at_a_contact(staged, face, contact);
-                        return Err(DraftError::Interfere { wall, other });
-                    }
-                    RingOuterVerdict::Escalated(source) => {
-                        return Err(DraftError::Undecided {
-                            wall: None,
-                            question: DraftQuestion::Interference,
-                            source,
-                        });
-                    }
-                    RingOuterVerdict::Unread(why) => {
-                        return Err(DraftError::BoundaryUnread { face, why });
-                    }
-                }
+    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    let moved = plan.specs.iter().map(|&(e, _)| e).collect();
+    edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
+        let face = found.face;
+        match found.how {
+            HowEdgesMeet::Meet => {
+                let (wall, other) = plan.named_where_edges_meet(staged, face, found.edges);
+                DraftError::Interfere { wall, other }
             }
+            HowEdgesMeet::Undecided(source) => DraftError::Undecided {
+                wall: None,
+                question: DraftQuestion::Interference,
+                source,
+            },
+            HowEdgesMeet::Unread(why) => DraftError::BoundaryUnread { face, why },
         }
-    }
-    Ok(())
+    })
 }
 
 /// The cell pairs the clearance engine may read for one pair of faces: a

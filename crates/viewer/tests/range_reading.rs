@@ -60,7 +60,7 @@ fn extruded<const N: usize>(
     let (doc, profile) = common::inserted(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr(points)],
+            loops: vec![LoopProgram::polygon_expr(points).into()],
             ids: Vec::new(),
             on: None,
         }),
