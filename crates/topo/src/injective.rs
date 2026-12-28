@@ -28172,8 +28172,11 @@ fn first_order(
                 // The whole of the face's part of the cell again, on the
                 // face's side of its corner's rim read on. The pair shares
                 // the vertex alone, so there is no crease to hold it to.
-                let rim = at.and_then(|at| Some((rim_read_on(of, at.0.0, band)?, at)));
-                if rim.is_some_and(|(p, at)| tangent_side(of, &on, &p, at, band).is_some()) {
+                let parted = |at: ((VertexKey, _), _)| {
+                    rim_read_on(of, at.0.0, band)
+                        .is_some_and(|p| tangent_side(of, &on, &p, at, band).is_some())
+                };
+                if at.is_some_and(parted) {
                     return Outcome::Certified { corner: true };
                 }
                 continue;
