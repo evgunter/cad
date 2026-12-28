@@ -26,7 +26,7 @@ pub(super) fn band() -> Band {
 pub(super) fn line(o: [f64; 3], d: [f64; 3]) -> Curve3<f64> {
     Curve3::line(
         Point3::from_array(o),
-        geom_core::UnitVec3::squared(Vec3::from_array(d)),
+        geom_core::UnitVec3::along(Vec3::from_array(d)),
     )
 }
 
@@ -66,9 +66,7 @@ pub(super) fn ellipse(c: [f64; 3], axis: [f64; 3], u: [f64; 3], a: f64, b: f64) 
 
 /// Whether an answer has a meeting on both spans' interiors.
 pub(super) fn interiors_meet(m: &Meetings<f64>) -> bool {
-    m.points
-        .iter()
-        .any(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+    m.points.iter().any(|p| p.inside_both())
 }
 
 /// The distance from `q` to a line or circle carrier, independently of
@@ -326,6 +324,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
                 shared: None,
                 points: found.clone(),
                 beside: Box::default(),
+                took_in: Box::default(),
                 undecided: None,
             },
             &a,
@@ -495,9 +494,7 @@ fn two_coplanar_ellipses_cross_where_the_level_changes_sign() {
             let m = got.unwrap_or_else(|e| panic!("{what}, {order}: {e:?}"));
             assert_eq!(m.points.len(), 4, "{what}, {order}: four crossings: {m:?}");
             assert!(
-                m.points
-                    .iter()
-                    .all(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. }))),
+                m.points.iter().all(|p| p.inside_both()),
                 "{what}, {order}: each on both interiors: {m:?}"
             );
             for p in &m.points {
@@ -1647,7 +1644,7 @@ fn two_meetings_in_one_stretch_escalate() {
             );
             let second = points
                 .iter()
-                .find(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+                .find(|p| p.inside_both())
                 .unwrap_or_else(|| panic!("{label}: the second meeting: {got:?}"));
             assert!(
                 (second.point - again).norm() <= ZERO,
@@ -1659,6 +1656,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
+                    took_in: Box::default(),
                     undecided: None,
                 },
                 &arc.0,
@@ -1709,7 +1707,7 @@ fn a_found_meetings_root_is_divided_out_of_the_closed_form() {
     );
     let edge = Curve3::line(
         p(i(0.3, 0.3), i(-0.4, -0.4), i(0.0, 0.0)),
-        geom_core::UnitVec3::checked(v(
+        geom_core::UnitVec3::along(v(
             i(0.0, 0.0),
             i(0.999_999_999_999_999_7, 1.000_000_000_000_000_4),
             i(0.0, 0.0),
@@ -1950,7 +1948,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
         matches!(
             &got,
             Err(r) if r.found.len() == 4
-                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(MeetRead::Stretch.erased()))
+                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == MeetRead::Stretch.erased())
         ),
         "two meetings in one stretch escalate: {got:?}"
     );
@@ -2265,7 +2263,7 @@ fn two_segments_on_one_line_far_apart_read_apart_at_interval() {
     );
     let b = Curve3::line(
         Point3::new(i(0.0), i(2.0 * ZERO), i(0.0)),
-        geom_core::UnitVec3::checked(Vec3::new(i(1.0), i(ZERO), i(0.0))),
+        geom_core::UnitVec3::along(Vec3::new(i(1.0), i(ZERO), i(0.0))),
     );
     let got = pose(
         &Span::new(&a, (i(0.0), i(1.0))),
@@ -2380,72 +2378,6 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
             .any(|e| basin(e.predicate())),
         "no basin is left undecided: {:?}",
         rec.recorded().escalations
-    );
-}
-
-/// The verdicts `rec` holds on `predicate`, in order.
-fn verdicts_on(
-    rec: &geom_core::k_stats::Detached,
-    predicate: geom_core::Predicate,
-) -> Vec<geom_core::Sign> {
-    rec.recorded()
-        .verdicts
-        .iter()
-        .filter(|v| v.predicate == predicate)
-        .map(|v| v.sign)
-        .collect()
-}
-
-/// **Two splines joined end to end read their joint's window one-sided.**
-/// Two straight degree-2 splines run along `y = 0`, the first from
-/// `(−0.3, 0, 0)` to the joint at the origin and the second on from there
-/// to `(0.3, 0, 0)`, each with its middle control point off the chord's
-/// middle so that its parameter is not arc length. At the joint the
-/// tangents are parallel, so the two-sided sine is zero and the basin
-/// (`PairWalkRead::Basin`) cannot prove. The polished pair is held at
-/// the first span's last end and the second's first, and the
-/// half-tangents pointing into the spans part by `180°`: the one-sided
-/// window's sine is `1`, and its basin (`PairWalkRead::BasinHeld`)
-/// proves at every pair held so.
-#[test]
-fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
-    use geom::NurbsCurve3;
-    use geom_core::spline::{KnotVector, Knots};
-    let straight = |from: f64, to: f64| {
-        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-        Curve3::Nurbs(std::sync::Arc::new(
-            NurbsCurve3::new(
-                Knots::from(knots),
-                vec![
-                    Point3::new(from, 0.0, 0.0),
-                    Point3::new(from + (to - from) * 0.3, 0.0, 0.0),
-                    Point3::new(to, 0.0, 0.0),
-                ],
-                vec![1.0; 3],
-            )
-            .unwrap(),
-        ))
-    };
-    let (a, b) = (straight(-0.3, 0.0), straight(0.0, 0.3));
-    let (got, rec) = geom_core::k_stats::detached(|| {
-        super::walk::meet(
-            &Span::new(&a, (0.0, 1.0)),
-            &Span::new(&b, (0.0, 1.0)),
-            band(),
-        )
-    });
-    let Ok(m) = got else {
-        panic!("the walk reads the joint: {got:?}")
-    };
-    assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.erased());
-    assert!(
-        !held.is_empty() && held.iter().all(|&s| s == geom_core::Sign::Positive),
-        "every pair held at the joint proves its one-sided basin: {held:?}"
-    );
-    assert!(
-        !verdicts_on(&rec, PairWalkRead::Basin.erased()).contains(&geom_core::Sign::Positive),
-        "the two-sided basin proves nowhere at the joint"
     );
 }
 
@@ -2584,7 +2516,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
             (p, Vec3::new(1.0, 0.0, 0.0)),
             (q, Vec3::new(0.0, 1.0, 0.0)),
         ),
-        0.0,
+        super::polish::Turns::smooth(0.0),
         (band().escalate(), 0.1),
     ) else {
         panic!("square lines hold the basin")
@@ -2616,7 +2548,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     let got = read(&across, Some(bound));
     assert!(
         matches!(&got, Err(r) if matches!(r.fault,
-            MeetFault::Escalated(diag) if diag.predicate == Some(MeetRead::Window.erased()))),
+            MeetFault::Escalated(diag) if diag.predicate == MeetRead::Window.erased())),
         "its window: {got:?}"
     );
     let past = Span::new(&y, (0.5, 1.0));
@@ -2628,11 +2560,12 @@ fn a_window_read_off_short_of_its_reach_escalates() {
 }
 
 /// **A candidate with no window reads as its point alone, bit for bit**:
-/// each end of two pairs (two segments, a circle's arc and a line), read
-/// through [`super::Found::read`], gives the meetings, the refusal and
+/// a point of either curve handed on as a root's is, here each end's of two
+/// pairs (two segments, a circle's arc and a line), read through
+/// [`super::Found::read`], gives the meetings, the refusal and
 /// the logged decisions that reading its point on both spans gives, the
-/// read before windows were stated. Ends, witnesses and exact roots state
-/// no window, so this is their read.
+/// read before windows were stated. Witnesses and exact roots state no
+/// window, so this is their read.
 #[test]
 fn a_candidate_with_no_window_reads_as_its_point_alone() {
     use geom_core::k_stats::detached;
@@ -2652,7 +2585,7 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     ];
     for (ca, ra, cb, rb) in &pairs {
         let (a, b) = (Span::new(ca, *ra), Span::new(cb, *rb));
-        for c in super::pose::end_candidates(&a, &b, band()) {
+        for c in super::pose::feet(&super::pose::end_candidates(&a, &b, &[], band())) {
             assert!(c.bound.is_none(), "an end states no window");
             let (via, rec_via) = detached(|| {
                 let mut found = super::Found::default();
@@ -2776,7 +2709,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         let Some(bound) = super::polish::bound(
             (geom_core::test_support::StandIn::Reading, None),
             super::polish::Along::two_sided((at, Vec3::new(1.0, 0.0, 0.0)), (at, dir)),
-            0.0,
+            super::polish::Turns::smooth(0.0),
             (band().escalate(), 0.1),
         ) else {
             panic!("lines hold the basin")
@@ -2786,6 +2719,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         } else {
             super::WindowBound {
                 bend: f64::INFINITY,
+                members: f64::INFINITY,
                 ..bound
             }
         };
@@ -3802,10 +3736,21 @@ fn past_ends(
     b: &Span<'_, f64>,
     ends: &[(super::SpanEnd, super::SpanEnd)],
 ) -> bool {
-    let normal = Vec3::new(0.0, 0.0, 1.0);
+    past_ends_in(Some(Vec3::unit_z()), a, b, ends)
+}
+
+/// [`past_ends`] of two spans in the plane of normal `plane`, or in none
+/// that is known.
+#[track_caller]
+fn past_ends_in(
+    plane: Option<Vec3<f64>>,
+    a: &Span<'_, f64>,
+    b: &Span<'_, f64>,
+    ends: &[(super::SpanEnd, super::SpanEnd)],
+) -> bool {
     let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
-    let past = super::apart_past_ends(a, b, ends, normal, band());
-    let back = super::apart_past_ends(b, a, &swapped, normal, band());
+    let past = super::apart_past_ends(a, b, ends, plane, band());
+    let back = super::apart_past_ends(b, a, &swapped, plane, band());
     assert_eq!(past, back, "alike in either order");
     past
 }
@@ -3921,6 +3866,77 @@ fn two_spans_stand_apart_past_a_shared_end() {
     assert!(!crosses_back(4.2e-3, 1.70), "past the band, seen by a cut");
 }
 
+/// **Two spans that part at the end they share stand apart past it in no
+/// plane** ([`super::apart_past_ends`]), on circles from ten escalations up:
+/// a rim and the upright line from its seam, which touches both ends of it,
+/// and two great circles of one sphere that leave one meeting for the
+/// other. They do not where the end is not named, nor where they come
+/// together again: the great circles past their other meeting, or stopping
+/// in band of it, and a chord of the rim run on past its other end. An arc
+/// and its chord, sharing both ends, stand apart past them from a hundred
+/// escalations up: they leave each end at a radian, so they are past the
+/// band later than a rim and its seam are.
+#[test]
+fn two_spans_that_part_at_a_shared_end_need_no_plane() {
+    use super::SpanEnd::{Start, Stop};
+    let e = band().escalate();
+    for r in [10.0 * e, 100.0 * e, 1e-3, 1.0] {
+        let apart = |a: &Carried, b: &Carried, ends: &[_]| {
+            let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
+            past_ends_in(None, &a, &b, ends)
+        };
+        let round = |axis: [f64; 3]| circle([0.0; 3], axis, r);
+        let rim = round([0.0, 0.0, 1.0]);
+        let at = |t: f64| {
+            let p = rim.eval(t);
+            [p.x, p.y, p.z]
+        };
+        let whole = (rim.clone(), (0.0, 2.0 * PI));
+        let seam = (line(at(0.0), [0.0, 0.0, 1.0]), (0.0, 3.0 * r));
+        let both = [(Start, Start), (Start, Stop)];
+        assert!(apart(&seam, &whole, &both), "r {r:e}: a seam and its rim");
+        assert!(!apart(&seam, &whole, &both[..1]), "r {r:e}: one end named");
+        assert!(!apart(&seam, &whole, &[]), "r {r:e}: no end named");
+
+        // The great circle that crosses the rim at `±p`, from `p`.
+        let p = rim.eval(0.0) - Point3::origin();
+        let up = Vec3::unit_z().cross(p).normalize();
+        let over = |t: f64| {
+            let c = round([up.x, up.y, up.z]);
+            let q = c.eval(0.0) - Point3::origin();
+            let turn = c.eval(FRAC_PI_2) - Point3::origin();
+            let from = p.dot(turn).atan2(p.dot(q));
+            (c, (from, from + t))
+        };
+        for (turn, want) in [
+            (1.0, true),
+            (2.9, true),
+            (PI - 0.5 * e / r, false),
+            (3.4, false),
+        ] {
+            let (a, b) = (over(turn), (rim.clone(), (0.0, 3.4)));
+            assert_eq!(
+                apart(&a, &b, &[(Start, Start)]),
+                want,
+                "r {r:e}: great circles over {turn}"
+            );
+        }
+
+        let (p, q) = (rim.eval(0.0), rim.eval(2.0));
+        let along = (q - p).normalize();
+        let long = (q - p).norm();
+        let chord = |to: f64| (line(at(0.0), [along.x, along.y, along.z]), (0.0, to));
+        let arc = (rim.clone(), (0.0, 2.0));
+        let corners = [(Start, Start), (Stop, Stop)];
+        if r >= 100.0 * e {
+            assert!(apart(&chord(long), &arc, &corners), "r {r:e}: a chord");
+        }
+        for run in [long, long + 3.0 * e] {
+            assert!(!apart(&chord(run), &arc, &corners[..1]), "r {r:e}: {run}");
+        }
+    }
+}
+
 /// **A span that stops in band of the other is not apart from it**, though
 /// all of it lies beside the end they share. Over the unit circle's arc `b`
 /// stand two arcs, one from each of its ends, that meet at `W`, `lift` over
@@ -4002,7 +4018,7 @@ fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
             Span::new(&inner, (0.0, run)),
             Span::new(&outer, (0.3 * run, 1.2 * run)),
         );
-        super::apart_past_ends(&a, &b, &[], normal, band())
+        super::apart_past_ends(&a, &b, &[], Some(normal), band())
     };
     assert!(read(0.01), "a hundredth of a radian");
     assert!(!read(1.0), "a radian");

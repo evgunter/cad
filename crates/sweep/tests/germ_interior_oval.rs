@@ -22,7 +22,7 @@ use topo::construction::Construct;
 use geom_core::{Affine3, Mat3, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop, test_support::bulge_loop};
 use revolve_common::{axis_y, validated};
-use sweep::test_support::finished;
+use sweep::test_support::{corners, finished};
 use sweep::{Revolution, revolve};
 use topo::{AtRestBody, Body};
 
@@ -61,10 +61,7 @@ fn bracket_xz(pts: &[(f64, f64)], half_y: f64) -> Body<f64> {
         .expect("the bracket profile validates");
     sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 2.0 * half_y,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0 * half_y, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bracket extrudes")
@@ -122,27 +119,12 @@ fn dome() -> AtRestBody<f64> {
 }
 
 fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
-    let lp = ProfileLoop::polygon([
-        Point2::new(x.0, y.0),
-        Point2::new(x.1, y.0),
-        Point2::new(x.1, y.1),
-        Point2::new(x.0, y.1),
-    ]);
-    let plane = profile::SketchPlane::xy_at(Point3::new(0.0, 0.0, z.0));
-    let vp = profile::Profile::new(plane, vec![lp])
-        .validate(Tol::witness())
-        .expect("the box profile validates");
-    sweep::extrude(
-        &vp,
-        sweep::Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+    sweep::test_support::prism_at(
+        corners(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]),
+        z.0,
+        z.1 - z.0,
         Tol::witness(),
     )
-    .expect("the box extrudes")
-    .body
-    .into_body()
 }
 
 /// The cap direction: azimuth 90° off the dome's seam, latitude 30°.
@@ -577,7 +559,7 @@ fn oval_lens_volume() -> f64 {
 
 /// **The lens is far above the row's tolerance**, so the row above
 /// tells the true union from the lens counted twice. The bracket: the
-/// segment at `y = 0` (`≈ 0.0147 m²`) over a width of at most the chord
+/// segment at `y = 0` (`≈ 0.0332 m²`) over a width of at most the chord
 /// `2·√(0.25 − 0.45²) ≈ 0.436 m` bounds it above, and it is not a
 /// sliver below.
 #[test]
@@ -707,10 +689,7 @@ fn wedge_above_the_donut() -> AtRestBody<f64> {
         .expect("the wedge profile validates");
     let wedge = sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 6.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(6.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the wedge extrudes")
@@ -971,10 +950,7 @@ fn a_plane_clear_of_the_bumps_net_never_reaches_the_certificate() {
         .expect("the wedge profile validates");
         sweep::extrude(
             &vp,
-            sweep::Extrusion::Distance {
-                depth: 6.0,
-                side: ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(6.0, ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("the wedge extrudes")

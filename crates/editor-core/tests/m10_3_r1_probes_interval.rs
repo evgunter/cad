@@ -89,13 +89,14 @@ fn slab_with(dist: Distribution, nominal: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -121,16 +122,17 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let p2 = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -138,6 +140,7 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
         profile: p2.into(),
         distance: Formula::sub(len(c), Formula::named(name("q"), Dimension::Length))
             .expect("length minus length"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -312,10 +315,11 @@ fn an_unsplittable_box_refuses_resolution_or_certifies_and_the_receipt_holds() {
         assert!(
             matches!(
                 leaf.reason,
-                RefusalReason::Budget {
-                    kind: BudgetKind::Resolution | BudgetKind::Depth { .. },
-                    ..
-                }
+                RefusalReason::Resolution(_)
+                    | RefusalReason::Budget {
+                        kind: BudgetKind::Depth { .. },
+                        ..
+                    }
             ),
             "unexpected refusal at the grid floor: {:?}",
             leaf.reason
@@ -475,11 +479,13 @@ fn evidence_only_e2e_consumer_walk() {
         let p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                    .expect("finite plate corners"),
+                    .expect("finite plate corners")
+                    .into(),
                 LoopProgram::Circle {
                     centre: [len(1.0), len(1.0)],
                     radius: Formula::named(name("hole_r"), Dimension::Length),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -487,6 +493,7 @@ fn evidence_only_e2e_consumer_walk() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: Formula::named(name("depth"), Dimension::Length),
+            slide: editor_core::straight(),
         });
         r.doc
     };

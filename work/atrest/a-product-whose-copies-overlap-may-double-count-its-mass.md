@@ -1,11 +1,12 @@
 ---
 id: a-product-whose-copies-overlap-may-double-count-its-mass
 kind: issue
-title: The mass of a product whose copies overlap counts the overlap twice, and the measurement says nothing
-status: open
+title: The mass of a product whose copies overlap is the sum over its copies, and nothing says so
+status: closed
 opened: 2026-10-21
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 
@@ -34,8 +35,13 @@ body alone (read in the code, and not run from Python).
 `docs/guide/assembly.md` measures an assembly by exactly
 `product(stand, ev).mass_properties(..)`.
 
-**To decide.** The overlap itself stays a finding and no refusal
-(`crates/topo/README.md`, C6). What is open is what a measurement of such
-a body answers: a typed refusal, or the sum with the overlap said beside
-it. The surface area has the same question, and an assertion that quiets
-an overlap leaves the sum as wrong as before.
+## Decided
+
+The sum is the right answer, and what was missing is the sentence that
+says so: `[topology.amounts]` in `docs/DESIGN.md`. An amount is a sum
+over a body's solids, each counted whole. The overlap stays a finding of
+`run_checks`, and the amount of the merged material is the union's. The
+doors' docs and `docs/guide/assembly.md` say it, and
+`a_products_amounts_add_over_its_copies`
+(`crates/editor-core/tests/docm5_subject.rs`) holds volume and area to
+it, apart, touching, overlapping and in one place.

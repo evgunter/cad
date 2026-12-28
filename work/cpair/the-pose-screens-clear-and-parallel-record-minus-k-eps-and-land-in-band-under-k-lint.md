@@ -127,3 +127,5 @@ zero-clearance samples this row counted leave rule 1 and the definite
 twins. A true gap of less than `e` past the reach is still in band, as
 any gap is. This has not been re-measured by a sweep. `_parallel` and `_tilt` are not
 changed, so the row's question still stands for them.
+
+- 2026-12-26 (DEMOS) — The `demo/lily_walls` readings here (`0.342·Kε` among them) cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

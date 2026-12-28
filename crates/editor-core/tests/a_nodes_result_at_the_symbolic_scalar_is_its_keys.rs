@@ -437,10 +437,13 @@ fn cylinder(label: &str, tol: Tol) -> ProfileDoc {
     let (doc, profile) = crate::fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
-                radius: crate::fixture::len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                    radius: crate::fixture::len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -450,6 +453,7 @@ fn cylinder(label: &str, tol: Tol) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     crate::fixture::place(doc, body).0
@@ -624,10 +628,13 @@ fn family_of_cylinders(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
     let (doc, profile) = crate::fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
-                radius: crate::fixture::len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                    radius: crate::fixture::len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -640,6 +647,7 @@ fn family_of_cylinders(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: editor_core::straight(),
         },
     );
     // The binder yields the extrude: a binder that yields nothing is
@@ -1020,10 +1028,13 @@ fn a_leaf_served_its_values_counts_its_products_gather() {
     let (doc, profile) = crate::fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
-                radius: crate::fixture::len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                    radius: crate::fixture::len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1033,6 +1044,7 @@ fn a_leaf_served_its_values_counts_its_products_gather() {
         Node::Extrude {
             profile: profile.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = crate::fixture::insert(doc, crate::fixture::stood(body));

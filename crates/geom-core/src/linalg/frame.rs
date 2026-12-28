@@ -308,9 +308,8 @@ fn refused_direction(e: UnitVec3Error, input: FrameInput) -> FrameError {
 /// Evaluation order (fixed, D9): `aim = target − eye`; the aim length
 /// is decided; `ẑ = aim / |aim|`; `perp = roll_reference × ẑ`; then
 /// `RigidMotion::from_aim`'s order, which decides `perp`'s length,
-/// squares it against the aim, crosses, and stores the frame through
-/// the keep (so it is within the mint invariant's `8u` of a rotation at
-/// every roll, however near the aim).
+/// squares it against the aim and crosses, so the frame is a rotation to
+/// rounding at every roll, however near the aim.
 ///
 /// # Errors
 ///
@@ -513,9 +512,7 @@ mod tests {
         .map(f64::to_bits)
     }
 
-    /// The seven rigidity residuals `RigidMotion::check_rigid` decides
-    /// on
-    /// (columns unit, columns mutually orthogonal, `det = +1`), as raw
+    /// The seven rigidity residuals (columns unit, columns mutually orthogonal, `det = +1`), as raw
     /// numbers: a frame constructor that returns a non-rigid map is a
     /// bug here, not downstream.
     fn rigidity_residuals(a: &impl Placed) -> [f64; 7] {
@@ -603,7 +600,7 @@ mod tests {
         for (eye, target, r) in aim_cases() {
             let f = point_at(eye, target, r, Tol::witness()).unwrap();
             let aim = (target - eye).normalize();
-            let (x, y, z) = (f.u().get(), f.v().get(), f.w().get());
+            let (x, y, z) = (f.linear().c0, f.linear().c1, f.linear().c2);
             assert!((z.x - aim.x).abs() <= 1e-15);
             assert!((z.y - aim.y).abs() <= 1e-15);
             assert!((z.z - aim.z).abs() <= 1e-15);
@@ -779,9 +776,9 @@ mod tests {
             ]
             .map(f64::to_bits)
         );
-        // The stated orientation consequence: det = −1 exactly, so the
-        // rigidity door's determinant residual is −2 — a mirror is an
-        // isometry that a rigid-motion check refuses, by design.
+        // The stated orientation consequence: det = −1 exactly, so its
+        // determinant residual is −2 — a mirror is an isometry and no
+        // rigid motion.
         assert_eq!(m.linear.determinant(), -1.0);
         assert_eq!(rigidity_residuals(&m)[6], -2.0);
         // A reflection is its own inverse — composed with an

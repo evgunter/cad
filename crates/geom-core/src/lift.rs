@@ -63,10 +63,7 @@ impl sealed::Sealed for Embed {}
 #[cfg(any(test, feature = "test-support"))]
 impl<U: Real> Lift<f64, U> for Embed {
     fn of(&self, x: f64) -> U {
-        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-        //   lift::Embed, the sealed lift a test fixture's walk takes: the bare door
-        //   as a value, its f64 whatever datum its caller's f64-built geometry stores
-        U::from_f64(x)
+        crate::test_support::fixture(x)
     }
 }
 
@@ -428,6 +425,36 @@ impl<T: CertifiedEnclosure> Walk<T> for Brackets<'_> {
     }
 }
 
+/// **Each number's certified ends as an `Interval`**
+/// ([`crate::SpanLocate::structure_ends`]), noting where one has none
+/// ([`crate::scalar_map::Reads::structure_brackets`]): [`Brackets`] at a
+/// scalar that decides and may not certify, where it reads the value part.
+pub struct StructureBrackets<'a>(&'a core::cell::Cell<bool>);
+
+impl<'a> StructureBrackets<'a> {
+    pub(crate) fn new(missing: &'a core::cell::Cell<bool>) -> Self {
+        Self(missing)
+    }
+}
+
+impl sealed::Sealed for StructureBrackets<'_> {}
+
+impl<T: crate::SpanLocate> Lift<T, Interval> for StructureBrackets<'_> {
+    fn of(&self, x: T) -> Interval {
+        x.structure_ends().map_or_else(
+            || {
+                self.0.set(true);
+                Interval::from_f64(f64::NAN)
+            },
+            Interval::from,
+        )
+    }
+}
+
+impl<T: crate::SpanLocate> Walk<T> for StructureBrackets<'_> {
+    type To = Interval;
+}
+
 /// **A record's numbers, listed in its walk's order**
 /// ([`crate::scalar_map::numbers`]): each number kept, at its scalar.
 pub(crate) struct Listing<'a, T>(pub(crate) &'a core::cell::RefCell<Vec<T>>);
@@ -459,6 +486,23 @@ impl<T: crate::Decide> Lift<T, T> for Resting {
 }
 
 impl<T: crate::Decide> Walk<T> for Resting {
+    type To = T;
+}
+
+/// **Each number's slope as one that holds while a gap stays zero**
+/// ([`crate::Decide::slope_resting_on`]): the walk of a form's data
+/// ([`crate::scalar_map::slope_resting_on`]). It moves no value.
+pub(crate) struct SlopeResting<T>(pub(crate) T);
+
+impl<T> sealed::Sealed for SlopeResting<T> {}
+
+impl<T: crate::Decide> Lift<T, T> for SlopeResting<T> {
+    fn of(&self, x: T) -> T {
+        x.slope_resting_on(self.0)
+    }
+}
+
+impl<T: crate::Decide> Walk<T> for SlopeResting<T> {
     type To = T;
 }
 

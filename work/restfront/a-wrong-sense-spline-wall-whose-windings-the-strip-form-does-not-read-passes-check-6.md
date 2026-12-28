@@ -1,7 +1,7 @@
 ---
 id: a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6
 kind: issue
-title: A wrong-sense spline wall whose loops wind a chart closed in both channels, or wind by a sum that is not zero, still passes check 6 unread
+title: A spline cup's side, where its one loop winds the wall round to a collapsed side, is not read, so check 6 refuses the cup
 status: open
 opened: 2026-12-21
 priority: P3
@@ -50,3 +50,43 @@ each today: a ringed face at the spline lane's ring guard, as the
 closed-channel tube is (QUAD's `a-ringed-spline-face-has-no-volume-lane`),
 and a one-loop cup at the rectangle lane's refusal of a winding loop
 (`topo::props::quad_lane`'s `trim_rectangle`). Neither is measured.
+
+## The two kinds, told apart (2026-12-24)
+
+The strip form is gone: a face whose loops wind one channel of a chart open
+across it is read at a point between them (`topo::spline_trim::side`). The
+two kinds above now have a name each:
+
+- **Loops that wind one channel of a chart closed in both, their windings
+  summing to zero**, read `ChartSideUnread::Unencoded`. They bound two bands
+  of the chart, and the traversal describes the one under one sense and the
+  other under the other. So it encodes no side, as a sphere's lune does not,
+  and there is nothing for check 6 to hold the bit against.
+- **Windings that do not sum to zero**, or that wind both channels, read
+  `Chain(NoClosedLift)` still. Such loops bound nothing on the chart, unless
+  a collapsed side closes them (the spline cup). This is what is left of
+  this row. `side_rows`' `the_windings_that_are_read` pins both.
+
+## Refused, and no longer passed (2026-12-25)
+
+Check 6 refuses a face whose windings do not sum to zero
+(`ValidationError::SplineSideUnread`, `SplineSideWhy::Chain(NoClosedLift)`),
+so no wrong-sense wall of that kind passes it. Loops that encode no side
+still pass, there being nothing to hold the bit against.
+
+**What is left is the sound cup**: a tube drawn to a point, whose one rim
+winds the wall. Its side is not read under either bit. Two are built in
+`a_seamless_spline_tube_reads_its_sense`:
+
+- with nothing at the point, it is refused for that as well, a chart
+  singularity that no vertex stands at (`ChartSingularityUndecided`);
+- **with a wrap edge up to the point, so that a vertex stands there, it is
+  refused for its side alone** (built by PR 10970's review). `topo::geometric`
+  passed it, and refuses it since. `validate_geometric` refused it before, at
+  check 7 (`VolumeUncomputable`), so no finished body is lost. What asks
+  `geometric` is construction state: `draft.rs`, `shell.rs`'s cavity and
+  `clearance.rs`.
+
+Reading the collapsed side as the run that closes the chain is what ends it.
+P3 still fits: no operation is known to build such a cup, and check 7 has to
+learn its volume before one could finish.

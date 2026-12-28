@@ -130,6 +130,7 @@ fn block_past(form: BlendForm, past: &[(f64, f64)]) -> Body<f64> {
     let extrusion = Extrusion::Distance {
         depth: 1.0,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     extrude(&profile, extrusion, tol())
         .unwrap()
@@ -266,7 +267,7 @@ fn blended_on(mut body: Body<f64>, form: BlendForm, by: Fit) -> Blended {
         let image = Pcurve::iso_line_for_tests([start.z.round(), 0.0], [0.0, run]).unwrap();
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(key, image),
-            carrier: Curve3::Nurbs(Arc::new(carrier)),
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
             param_start,
             param_end,
         };
@@ -287,7 +288,7 @@ fn blended_on(mut body: Body<f64>, form: BlendForm, by: Fit) -> Blended {
                 pair,
                 selector: CurveSelector::Structural(Structural::BandRow(row)),
             },
-            carrier: Curve3::line(start, UnitVec3::exact_z()),
+            carrier: geom_brep::StatedCurve::new(Curve3::line(start, UnitVec3::exact_z())),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -423,7 +424,7 @@ fn a_caps_joints_and_the_demanded_description_are_the_bands() {
 fn a_moved_and_a_mirrored_band_still_names_its_supports() {
     for form in FORMS {
         let of = blended(form);
-        let axis = UnitVec3::squared(Vec3::new(0.3, -0.5, 0.8));
+        let axis = UnitVec3::along(Vec3::new(0.3, -0.5, 0.8));
         let motion =
             RigidMotion::rotation_then_translation(axis, 0.7, Vec3::new(5.0, -2.0, 1.0)).unwrap();
         let moved = topo::transform_rigid(&of.body, &motion).unwrap();
@@ -590,6 +591,7 @@ fn beside(y0: f64) -> Body<f64> {
     let extrusion = Extrusion::Distance {
         depth: 1.0,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     extrude(&profile, extrusion, tol())
         .unwrap()
@@ -661,7 +663,7 @@ fn a_glue_restates_a_band_whose_foot_is_stored_as_its_chart_row() {
         assert!(start.y.abs() < 1e-6, "the foot on y = 0");
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(key, BlendFoot::First.image()),
-            carrier: Curve3::line(start, UnitVec3::exact_z()),
+            carrier: geom_brep::StatedCurve::new(Curve3::line(start, UnitVec3::exact_z())),
             param_start: 0.0,
             param_end: 1.0,
         };

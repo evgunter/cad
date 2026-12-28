@@ -11,7 +11,7 @@
 use demo_tour::booleans::at_rest;
 use pncad::authoring::{p2, validated};
 use pncad::geom_core::{Point2, Point3, Tol, Vec2};
-use pncad::prelude::{ArcSweep, BlendError, Center, ConstructedLoop, Open, SketchPlane, Start};
+use pncad::prelude::{ArcSweep, BlendError, Center, ConstructedLoop, SketchPlane, Start, start};
 use pncad::prelude::{fillet_edges, mass_properties, subtract, validate_geometric};
 use pncad::sweep::blend::{BlendRefusal, FILLET3_CLEARANCE_SPLIT_RECOURSE, what_builds};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
@@ -29,8 +29,7 @@ fn tol() -> Tol {
 /// link longer than the PR's lantern triple.
 fn vase() -> (Body<f64>, Rims) {
     let t = tol();
-    let meridian: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.25, 0.0))
+    let meridian: ConstructedLoop<f64> = start(Point2::new(0.25, 0.0))
         .line_to(Point2::new(0.8, 0.0), t)
         .expect("base annulus")
         .line_to(Point2::new(1.0, 0.6), t)
@@ -57,8 +56,7 @@ const VASE_RIMS: [usize; 4] = [1, 2, 3, 4];
 /// boolean operand.
 fn ball(x: f64, y: f64, rad: f64) -> AtRestBody<f64> {
     let t = tol();
-    let meridian: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.0, -rad))
+    let meridian: ConstructedLoop<f64> = start(Point2::new(0.0, -rad))
         .arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
@@ -134,8 +132,8 @@ const ROLL: f64 = 0.05;
 /// on a fixture with no relation to the zone, the lantern or the bud.
 /// One call must build every band, stay tier-3 valid, and measure the
 /// volume of the sequential composition — checked in TWO
-/// sequential orders (bottom-up and top-down), since the refresh runs
-/// against a differently-carved body in each. The bodies store the bands
+/// sequential orders (bottom-up and top-down), since each rim is
+/// then carved on a differently-carved body. The bodies store the bands
 /// in different orders, so `mass_properties` adds the same terms in
 /// different orders and the volumes agree as such sums do
 /// ([`summation_close`]). That the bodies are one body is P2's.
@@ -307,8 +305,7 @@ fn p3_the_boundary_refusal_names_the_split_exactly_when_it_is_splittable() {
 /// reachable.** A ball subtracted into the vase's top annulus mints a
 /// plane face carrying both a pip ring and a revolution-wall cycle.
 /// It builds, and the body is the closed form: the vase less the half
-/// ball below its top. The blend gate's mixed arm (`shared_support_gate`) is already rowed on the
-/// dome-topped boss (`ring_clearance_forms`).
+/// ball below its top.
 #[test]
 fn p4_a_ball_subtracted_into_a_revolves_cap_builds_its_closed_form() {
     let vase = pncad::topo::finish(pncad::topo::Built::of(vase().0), tol())
@@ -345,8 +342,7 @@ fn p4_a_ball_subtracted_into_a_revolves_cap_builds_its_closed_form() {
 /// each other well before either band is geometrically impossible.
 fn pinched_vase() -> (Body<f64>, Rims) {
     let t = tol();
-    let meridian: ConstructedLoop<f64> = Open
-        .at(Point2::new(0.25, 0.0))
+    let meridian: ConstructedLoop<f64> = start(Point2::new(0.25, 0.0))
         .line_to(Point2::new(1.0, 0.0), t)
         .expect("base annulus")
         .line_to(Point2::new(1.0, 1.0), t)

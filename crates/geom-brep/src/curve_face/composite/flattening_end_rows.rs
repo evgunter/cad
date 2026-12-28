@@ -18,7 +18,7 @@ fn over(t: f64, z: f64) -> Point3<f64> {
 
 use crate::curve_face::Held;
 use crate::curve_face::carrier_distance::{Leaves, departure};
-use crate::curve_face::cross::Walked;
+use crate::curve_face::cross::{Walked, WindowOf};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
 
@@ -57,7 +57,7 @@ fn assert_refused_at(net: &NurbsCurve3<f64>, t0: f64, band: Band) {
         walked.held.is_empty()
             && matches!(
                 walked.windows[..],
-                [((lo, _), MeetFault::Unsettled(Unsettled::Tangency), _)] if lo == t0
+                [((lo, _), WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Tangency)), _)] if lo == t0
             ),
         "{walked:?}"
     );
@@ -253,7 +253,7 @@ fn a_side_read_widths_past_an_end_counts_its_roundings_growth() {
         walked.held.is_empty()
             && matches!(
                 walked.windows[..],
-                [((_, hi), MeetFault::Unsettled(Unsettled::Tangency), _)] if hi == stop
+                [((_, hi), WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Tangency)), _)] if hi == stop
             ),
         "{walked:?}"
     );
@@ -335,7 +335,7 @@ fn a_steep_end_on_a_span_of_twelve_bands_refuses() {
         walked.held.is_empty()
             && matches!(
                 walked.windows[..],
-                [((lo, _), MeetFault::Unsettled(Unsettled::Tangency), _)] if lo == start
+                [((lo, _), WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Tangency)), _)] if lo == start
             ),
         "{walked:?}"
     );

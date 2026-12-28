@@ -28,8 +28,8 @@ use geom_brep::keys::SurfaceKey;
 use geom_brep::{
     BandRow, Bend, BlendFoot, CertifyError, Convexity, CurveSelector, DescribedContact, EdgeCurve,
     EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, FaceSense, MixedStations, NurbsLane,
-    RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeRung, WedgeVerdict,
-    WedgeWalk, edge_wedge_over,
+    PcurveCache, RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeRung,
+    WedgeVerdict, WedgeWalk, edge_wedge_over,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -223,6 +223,13 @@ impl Beside {
         DescribedContact::read(self.row(), [face(self.band), face(self.across)])
     }
 
+    /// The band's image of the edge on `carrier`, as its face holds it.
+    fn held(&self, carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> SideImage<f64> {
+        let image = self.foot.image();
+        let on = &self.arena[self.band];
+        SideImage::of_edge(PcurveCache::certify(image, t0, t1, carrier, on, band()).unwrap())
+    }
+
     /// The wedge over `(t0, t1)` with the band the plus face, the senses
     /// the band's first, read from the description where `read`.
     fn wedge(&self, senses: [FaceSense; 2], (t0, t1): (f64, f64), read: bool) -> WedgeVerdict {
@@ -238,7 +245,7 @@ impl Beside {
             t0,
             t1,
         )
-        .on_charts(Some(SideImage::of_edge(self.foot.image())), None)
+        .on_charts(Some(self.held(&carrier, (t0, t1))), None)
         .bounded_by(Some(NurbsLane::certified()))
         .described_by(read.then(|| self.described()).flatten());
         edge_wedge_over(&walk, reach(), band())
@@ -269,7 +276,7 @@ impl Beside {
                     pair: self.pair(),
                     selector: CurveSelector::Structural(Structural::BandRow(self.row())),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },
@@ -457,7 +464,7 @@ fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
             other => panic!("{other:?}"),
         }
     };
-    let image = || Some(SideImage::of_edge(edge.foot.image()));
+    let image = || Some(edge.held(&carrier, (0.0, RUN)));
     // The ramp rises from the floor, material below both.
     let ramp = WedgeWalk::along_edge(
         face(edge.band, FaceSense::ALONG),
@@ -560,14 +567,14 @@ fn a_support_no_band_is_certified_against_is_refused_by_name() {
     assert!(answers(spline(0.0), spline(0.0)));
     assert!(!answers(spline(0.0), spline(0.01 * eps())));
     assert!(!answers(spline(0.0), floor()), "a plane is no net");
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(1.0, 0.0, -1.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(0.5),
-    };
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     for support in [spline(0.0), cone] {
         let edge = Beside::of(band(support.clone()), BlendFoot::First, support.clone());
         assert!(edge.described().is_some());
@@ -802,7 +809,7 @@ fn a_fitted_bands_edges_read_as_described() {
                     span.0,
                     span.1,
                 )
-                .on_charts(Some(SideImage::of_edge(foot.image())), None)
+                .on_charts(Some(edge.held(&row, span)), None)
                 .bounded_by(Some(NurbsLane::certified()))
                 .described_by(edge.described());
                 let read = edge_wedge_over(&walk, small_reach(), band());

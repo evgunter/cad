@@ -139,14 +139,15 @@ pub(super) fn section(
         band,
         pose.ball().certified_diameter(),
     ) {
-        Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
+        Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::undecided_on(why)),
         Sweep::Declined(Declined::Apex) => Err(SectionError::Pinched {
             predicate: crate::ssi::residual::SingularPointRead::AtApex.erased(),
         }),
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {
                 r.all().map_err(super::super::whole_reading_refused)
-            })?;
+            })
+            .inspect_err(|_| declined.rests())?;
             super::never_empty_in_band(&out, declined, (pose.net(), &form), band)?;
             let partner = Bracketed {
                 surface: &partner,

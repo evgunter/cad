@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Tol};
-use profile::{ArcSweep, Center, Open, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{ArcSweep, Center, Profile, ProfileLoop, SketchPlane, Start, start};
 use sweep::blend::{BlendArm, BlendRequest, ChainClosure, Convexity, fillet_edges, run_battery};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::query::{self, CurveKind, CurveKindSet, SurfaceKindSet};
@@ -57,7 +57,7 @@ fn crease_h() -> f64 {
 fn waist() -> ProfileLoop<f64> {
     let t = tol();
     let h = crease_h();
-    Open.at(Point2::new(0.5 * D, h))
+    start(Point2::new(0.5 * D, h))
         .arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
@@ -85,7 +85,7 @@ fn waist() -> ProfileLoop<f64> {
 fn lens() -> ProfileLoop<f64> {
     let t = tol();
     let h = crease_h();
-    Open.at(Point2::new(0.5 * D, h))
+    start(Point2::new(0.5 * D, h))
         .arc_to(
             Center {
                 c: Point2::new(D, 0.0),
@@ -111,16 +111,9 @@ fn extruded(lp: ProfileLoop<f64>) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .expect("the profile validates");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: L,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the profile extrudes")
-    .body
+    extrude(&profile, Extrusion::straight(L, ExtrudeSide::Along), tol())
+        .expect("the profile extrudes")
+        .body
 }
 
 /// A rod of radius `R` about `(cx, 0, z)`, `z ∈ [0, L]`.
@@ -129,16 +122,9 @@ fn rod(cx: f64) -> AtRestBody<f64> {
     let p = Profile::new(SketchPlane::xy(), vec![disc.into()])
         .validate(tol())
         .expect("the disc validates");
-    extrude(
-        &p,
-        Extrusion::Distance {
-            depth: L,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the disc extrudes")
-    .body
+    extrude(&p, Extrusion::straight(L, ExtrudeSide::Along), tol())
+        .expect("the disc extrudes")
+        .body
 }
 
 /// The straight edges between two cylinders.
@@ -287,7 +273,7 @@ fn carve_and_check(source: &AtRestBody<f64>, side: &Side, what: &str) {
         );
     }
     assert_eq!(
-        verdict.end_faces.len(),
+        verdict.end_faces.iter().count(),
         4,
         "{what}: each crease is cut off at both caps"
     );

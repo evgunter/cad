@@ -149,10 +149,9 @@ fn image(
     face: &geom::ApproxSurface<f64>,
     map: &Affine3<f64>,
 ) -> (geom::SurfaceDescription<f64>, NurbsSurface<f64>) {
-    let (base, d) = face
-        .description()
-        .offset()
-        .expect("an offset describes this surface");
+    let geom::SurfaceDescription::Offset { base, d } = face.description() else {
+        panic!("the fixture describes an offset")
+    };
     (
         geom::SurfaceDescription::Offset {
             base: Arc::new(base.map_points(|p| map.transform_point(p))),
@@ -304,13 +303,20 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
                 });
             let after = approx_on(&moved, key);
             let (description, fit) = image(&face, &map);
-            let (want, want_d) = description
-                .offset()
-                .expect("an offset describes this surface");
-            let (got, got_d) = after
-                .description()
-                .offset()
-                .expect("an offset describes this surface");
+            let geom::SurfaceDescription::Offset {
+                base: want,
+                d: want_d,
+            } = &description
+            else {
+                panic!("the fixture describes an offset")
+            };
+            let geom::SurfaceDescription::Offset {
+                base: got,
+                d: got_d,
+            } = after.description()
+            else {
+                panic!("the fixture describes an offset")
+            };
             assert!(
                 same_net(got, want) && got_d.to_bits() == want_d.to_bits(),
                 "d = {d}, {name}: the description maps exactly"

@@ -161,9 +161,9 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
 use super::parallel_face::{FaceAlignment, ParallelFace, SectorReach, face_alignment};
 use super::{
-    KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
-    TangencyReadings,
+    KnifeEdge, KnifeEdgeSite, SectorReading, SplitPlane, SplitReduceError, TangencyReadings,
 };
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::face_reach::UncoveredFace;
@@ -308,7 +308,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                             .map_err(|e| match e {
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
                                     "a {kind:?} wall reached rule (a)'s bend, which only a \
-                                     cylinder or a cone reaches"
+                                     cylinder, round or elliptic, or a cone reaches"
                                 ),
                                 geom_brep::WallBendError::Lever(escalation) => {
                                     sliver(escalation.diag())
@@ -698,7 +698,9 @@ fn spline_edge_smooth<T: crate::props::AtRestPolicy>(
         .unwrap_or_else(|| unreachable!("{edge:?} of the orbit has both its halves"));
     let side = |h, s| seam_face(body, h, s, Some(curve), band).ok_or(SplineWedge::NoNormal);
     let faces = [side(he, s_own)?, side(mate, s_mate)?];
-    match seam_reading(faces, curve.mid_point(), extent, band) {
+    let middle = geom::mid_param(curve.params().0, curve.params().1);
+    let tangent = geom_brep::Station::on(curve.carrier(), middle).tangent();
+    match seam_reading(faces, curve.mid_point(), Some(tangent), extent, band) {
         Ok(geom_brep::DihedralClass::Smooth) => Ok(true),
         Ok(geom_brep::DihedralClass::Transverse) => Ok(false),
         Err(SeamUnread::Lever(e)) => Err(SplineWedge::Undecided(e.diag())),
@@ -1198,7 +1200,7 @@ mod tests {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.erased()),
+            geom_brep::EntersRead::Enters.erased(),
             "{label}"
         );
         assert_eq!(

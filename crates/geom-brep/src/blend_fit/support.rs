@@ -60,7 +60,9 @@ impl Shape {
                     radius: radius.get(),
                 },
             ),
-            Surface::Cone { .. }
+            Surface::Cone(_)
+            | Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)

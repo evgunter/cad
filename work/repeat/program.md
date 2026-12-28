@@ -2,13 +2,14 @@
 id: repeat
 kind: program
 title: REPEAT — a profile repeats part of itself with each k, lowered to a flat program
-status: ready
+status: active
 opened: 2026-11-22
 group: kernel/sketch
 prefix: repeat/
 tag: (REPEAT orchestrator)
+budget: 60
 paths: [crates/editor-core/src/program.rs, crates/editor-core/src/repetition.rs, crates/editor-core/src/step_handle.rs, crates/editor-core/src/eval/anchor.rs, crates/editor-core/src/names/role.rs]
-keep_out: [opened 2026-11-22 by PROFILE's cut of the repetition build Ev ruled on PR 7263 - the parent row came from profile by git mv with its id kept, every path above is shared - program.rs is DOCTAIL's and SELFREF's (SELFREF U1 reshapes ProgramStep's point arguments in the same file and is coupled with every unit here - announce on selfref's log), eval/anchor.rs and eval/mod.rs are BORDERS' and TALLY's, names/role.rs is DOCTAIL's and REFS', edit.rs mint.rs and persist/* are DOCTAIL's - run scripts/work.py territory on your branch and announce the seam in the PR where the changes are coupled, crates/profile/* is PROFILE's and nothing here changes it (the lowering hands the kernel a flat program), the viewer half and the Python half are their owners' rows (vseam and pydoor) parked on the units here, docs/PATHS-DESIGN.md and docs/DESIGN.md are ratified design - a re-word forced by an approved change lands with it and a change to what a clause decides is an [ev] PR]
+keep_out: [opened 2026-11-22 by PROFILE's cut of the repetition build Ev ruled on PR 7263 - the parent row came from profile by git mv with its id kept, every path above is shared - program.rs is DOCTAIL's and SELFREF's (SELFREF U1 reshapes ProgramStep's point arguments in the same file and is coupled with every unit here - announce on selfref's log), eval/anchor.rs and eval/mod.rs are BORDERS' and TALLY's, names/role.rs is DOCTAIL's and REFS', edit.rs mint.rs and persist/* are DOCTAIL's - run scripts/work.py territory on your branch and announce the seam in the PR where the changes are coupled, crates/profile/src/path* is PROFILE's and is rebuilt here by the walk units (announce each landing), the viewer half and the Python half are their owners' rows (vseam and pydoor) parked on the units here, docs/PATHS-DESIGN.md and docs/DESIGN.md are ratified design - a re-word forced by an approved change lands with it and a change to what a clause decides is an [ev] PR]
 ---
 
 The build Ev ruled on PR 7263 (2026-11-21: "(a) is good! this plan
@@ -22,11 +23,13 @@ Cut out of PROFILE, which was over its 30-point budget before this
 build was priced, along the seam between the lattice (PROFILE: the
 kernel `profile` crate, validation, the fillet family) and the document
 layer's program representation (this track: `program.rs`'s vocabulary,
-its addresses and names, and the lowering). Nothing here changes the
-`profile` crate.
+its addresses and names, and the lowering). The rebuild of the
+walk's state (PR 8631) came here with it, and is in the `profile` crate.
 
-Nobody holds it. It opens `ready` because its first two units are
-dispatchable.
+**The budget is 60.** The run and the ring cannot start until the walk's
+state is rebuilt (`the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`),
+so a split would leave one track with nothing to dispatch and give the
+rest to nobody sooner.
 
 ## Charter
 
