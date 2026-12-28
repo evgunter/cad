@@ -2797,3 +2797,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 11:43Z **PR 12004's joint list is worked in**, on the gate's tip with 10699; checks and breaks run, one push to come. Filed from it, each P2: a rim cut at its own vertex, a slit half a turn from the seam (it lies on both ends of the wall's window), and near-tangent legs. The lane couldn't reproduce the last, so it has seven poses from the first reviewer's logs.
 
 2026-12-28 11:45Z **PR 12019 merged**, hosted run green (tests only, the torus-meridian lane's). Check-in done, next 13:15Z.
+
+2026-12-28 11:45Z **PR 12022 merged** (the cause of the rests beside a cone's apex, in EMBED's rows).
