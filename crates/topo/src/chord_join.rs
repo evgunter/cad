@@ -4052,6 +4052,7 @@ fn carried_arc<T: geom::StoresFoot>(
 /// run between its ends, and says nothing where it does. A drawn fit is
 /// symmetric, so that is its middle: the half of a round plug in a square hole
 /// touches a side there.
+// work-bound: unspendable — no loop: a share of a span, and any point off a touch says one side
 const INSIDE_A_SEGMENT: u32 = OFF_THE_MIDDLE[1];
 
 /// The parameter at [`INSIDE_A_SEGMENT`] of a span.
