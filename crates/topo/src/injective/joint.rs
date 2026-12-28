@@ -271,6 +271,9 @@ impl EmptyCell {
 pub(super) struct Cover {
     lo: f64,
     hi: f64,
+    /// The vertex at its low end and at its high one, by key: `None` where the
+    /// end is a line's bound, or no vertex's.
+    vertices: [Option<VertexKey>; 2],
 }
 
 impl Cover {
@@ -278,6 +281,7 @@ impl Cover {
     pub(super) const WHOLE: Self = Self {
         lo: f64::NEG_INFINITY,
         hi: f64::INFINITY,
+        vertices: [None; 2],
     };
 
     /// An edge from its low end to its high one, `along` the axis it runs on:
@@ -287,8 +291,8 @@ impl Cover {
     /// too ([`JointEnd::gives_up`]).
     pub(super) fn edge(
         along: Axis,
-        (low, low_joint): (Interval, Option<JointEnd>),
-        (high, high_joint): (Interval, Option<JointEnd>),
+        (first, low, low_joint): (VertexKey, Interval, Option<JointEnd>),
+        (last, high, high_joint): (VertexKey, Interval, Option<JointEnd>),
         cut: (f64, f64),
         periodic: [bool; 2],
     ) -> Self {
@@ -305,6 +309,7 @@ impl Cover {
         Self {
             lo: far(low_joint).map_or(certified_hi(low), |end| end.0),
             hi: far(high_joint).map_or(certified_lo(high), |end| end.1),
+            vertices: [Some(first), Some(last)],
         }
     }
 
@@ -318,11 +323,28 @@ impl Cover {
     /// the key's, which the
     /// body's certificates bind within `4ε` (the parent's docs, "the
     /// joint").
-    pub(super) fn across_vertex(a: Interval, b: Interval) -> Self {
+    pub(super) fn across_vertex(vertex: VertexKey, a: Interval, b: Interval) -> Self {
         Self {
             lo: min_bound(certified_lo(a), certified_lo(b)),
             hi: max_bound(certified_hi(a), certified_hi(b)),
+            vertices: [Some(vertex); 2],
         }
+    }
+
+    /// A range of no edge, `[lo, hi]`.
+    #[cfg(test)]
+    pub(super) fn stated(lo: f64, hi: f64) -> Self {
+        Self {
+            lo,
+            hi,
+            vertices: [None; 2],
+        }
+    }
+
+    /// This range with `vertices` at its ends.
+    #[cfg(test)]
+    pub(super) fn between(self, vertices: [Option<VertexKey>; 2]) -> Self {
+        Self { vertices, ..self }
     }
 
     /// From an edge's end `end` on past the vertex there to the far bound of
@@ -335,7 +357,7 @@ impl Cover {
     /// nothing before its own certain start. That the end and the line meet at
     /// one vertex is the key's, as in [`Self::across_vertex`].
     pub(super) fn past_corner(
-        end: Interval,
+        (vertex, end): (VertexKey, Interval),
         away: f64,
         side: Side,
         line: Interval,
@@ -346,11 +368,13 @@ impl Cover {
                 Self {
                     lo: min_bound(lo, certified_lo(line)),
                     hi,
+                    vertices: [None, Some(vertex)],
                 }
             } else {
                 Self {
                     lo,
                     hi: max_bound(hi, certified_hi(line)),
+                    vertices: [Some(vertex), None],
                 }
             }
         })
@@ -360,6 +384,11 @@ impl Cover {
     /// certain.
     pub(super) fn span(self) -> (f64, f64) {
         (self.lo, self.hi)
+    }
+
+    /// The vertex at its low end and at its high one.
+    pub(super) fn vertices(self) -> [Option<VertexKey>; 2] {
+        self.vertices
     }
 }
 

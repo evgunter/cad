@@ -508,7 +508,7 @@ impl<T: Decide> Lift<T> {
     /// ([`Lift::joint_reading`]). The meet of two held lines has one
     /// spelling ([`Lift::corner`]), which this, [`Lift::exit_point`] and
     /// [`Lift::stored_corners`] each read. A face's chart extent
-    /// (`clearance::extent_of`) meets a corner of its own, where a held
+    /// (`clearance::hulls_of`) meets a corner of its own, where a held
     /// line meets any row moving monotonically on it: the overlap of the
     /// two rows' end enclosures, which this meet does not reach.
     ///
