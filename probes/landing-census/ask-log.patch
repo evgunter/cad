@@ -1,0 +1,85 @@
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 7d51990a2ae..e4a0e3a23db 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -14083,6 +14083,36 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+                 })
+             })
+             .collect();
++        // MEASUREMENT ONLY: a line for each solid refused, to $CAD_REFUSAL_LOG:
++        // the test's binary and name, the scalar, the number of faces, the kinds
++        // of the faces the finding names, the finding.
++        if let Some(path) = std::env::var_os("CAD_REFUSAL_LOG") {
++            use std::io::Write as _;
++            for finding in &findings {
++                let text = format!("{finding:?}").replace(['\n', '\t'], " ");
++                let mut kinds: Vec<String> = body
++                    .faces()
++                    .filter(|(f, _)| text.contains(&format!("{f:?}")))
++                    .map(|(f, _)| {
++                        let kind = body.face_surface(f).map(|s| format!("{:?}", s.kind()));
++                        format!("{f:?}={}", kind.unwrap_or_else(|_| "none".to_owned()))
++                    })
++                    .collect();
++                kinds.sort();
++                let line = format!(
++                    "{} {}\t{}\t{}\t{}\t{text}\n",
++                    std::env::var("NEXTEST_BINARY_ID").unwrap_or_default(),
++                    std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
++                    std::any::type_name::<T>(),
++                    body.faces().count(),
++                    kinds.join(" "),
++                );
++                let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
++                if let Ok(mut file) = file {
++                    let _ = file.write_all(line.as_bytes());
++                }
++            }
++        }
+         if findings.is_empty() {
+             Ok(())
+         } else {
+@@ -14764,7 +14794,42 @@ where
+         return None;
+     }
+     let body = of.body();
+-    let crossing = match embedded_at_rest(of, faces, asked, band, GATE_BUDGETS).verdict {
++    // MEASUREMENT ONLY: a line for each solid asked, whichever door asks, to
++    // $CAD_ASK_LOG: the test, the scalar, the faces, the seconds, the candidate
++    // face pairs, the cell pairs discharged, the splits, the verdict.
++    let measured = std::time::Instant::now();
++    let count = faces.len();
++    let report = embedded_at_rest(of, faces, asked, band, GATE_BUDGETS);
++    if let Some(path) = std::env::var_os("CAD_ASK_LOG") {
++        use std::io::Write as _;
++        let text = format!("{:?}", report.verdict).replace(['\n', '\t'], " ");
++        let mut kinds: Vec<String> = body
++            .faces()
++            .filter(|(f, _)| text.contains(&format!("{f:?}")))
++            .map(|(f, _)| {
++                let kind = body.face_surface(f).map(|s| format!("{:?}", s.kind()));
++                format!("{f:?}={}", kind.unwrap_or_else(|_| "none".to_owned()))
++            })
++            .collect();
++        kinds.sort();
++        let line = format!(
++            "{} {}\t{}\t{count}\t{:.3}\t{}\t{}\t{}\t{}\t{}\n",
++            std::env::var("NEXTEST_BINARY_ID").unwrap_or_default(),
++            std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
++            std::any::type_name::<T>(),
++            measured.elapsed().as_secs_f64(),
++            report.receipt.candidates,
++            report.receipt.discharged,
++            report.receipt.splits,
++            kinds.join(" "),
++            text.chars().take(400).collect::<String>(),
++        );
++        let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
++        if let Ok(mut file) = file {
++            let _ = file.write_all(line.as_bytes());
++        }
++    }
++    let crossing = match report.verdict {
+         Embedding::Embedded => return None,
+         Embedding::Refused(refusal) => {
+             return Some(ValidationError::EmbeddingUncertified {

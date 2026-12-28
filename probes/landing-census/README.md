@@ -107,6 +107,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `no-verdict.tsv`: the 34 of them with no verdict, and whether a refused body
   already shows before the cap (`raw/undec.py`).
 - `raw/missing.py`: the slow tests of a build that no run of the census has asked;
+- `ask-log.patch`: refusal-log.patch and a line for each body the gate is asked, to
+  `CAD_ASK_LOG`: its faces, seconds, cell pairs and verdict. It sits in the one function every
+  door asks through, so a door added later is counted too. For the run on merge 6.
 - `refusal-log.patch`: logs each solid the at-rest gate refuses, to
   `CAD_REFUSAL_LOG=<file>`. Measurement only; it applies to the gate at
   `50f58971d5`. With `slow-set.nextest.toml`, the cap, it is for the run of the
