@@ -2928,3 +2928,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 15:10Z **The gate's known losses asked on merge 6 (0c9489d2fe, not yet the tip)**, `on-merge-6.tsv`: of 139 tests 21 are cured and 108 still have a refused body. Of those 108, main's own `embedded` meets the same refusal in 50, and embeds 3 (the cone wedge, a flipped curved face, a turned sliver): those three first, on the tip. Tests held against PRs that are in, or closed (10477), have no holder and are being listed.
 
 2026-12-28 15:12Z **PR 12015 (a cone face's window) accepted at 96407d2ef21**, delta read: the clamp that never acted is out, bricks at both ends of 39 walls, the second reader has rows. In its hosted run, then main.
+
+2026-12-28 15:13Z **PR 10609 merged into the gate, tip 59d702505e2** (15:12Z).
