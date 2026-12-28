@@ -2765,3 +2765,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 11:19Z **PR 10803 (thin round tubes) merged into main** (56f232cf010), by hand past main's large-balls red, with a comment there.
 
 2026-12-28 11:19Z **PR 10463 closed as covered by main** (corrected probe: 20,000 random cone faces, 41,799 cells that hold some of the face, none read empty, no crossing certified). **PR 12018** adds three refused cone unions and differences to EMBED's row; it merges on its lint. The cones lane traces why their brackets stop at 6.6 to 11.7 ε.
+
+2026-12-28 11:20Z **PR 10452 closed as covered by main; PR 12019** keeps its one body with no counterpart (a cone wedge and a box, the cone face two sectors at the apex, `Embedded` at all three ε) as a tests-only PR, read and merging on its hosted run.
