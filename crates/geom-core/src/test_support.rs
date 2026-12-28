@@ -229,8 +229,8 @@ pub fn fixture<T: Real>(x: f64) -> T {
 /// only square to the axes, where a sum over coordinates happens to cancel.
 #[must_use]
 pub fn askew(angle: f64) -> Affine3<f64> {
-    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
-    Affine3::rotation_about_axis(Point3::new(0.4, -0.7, 0.2), axis, angle)
+    let axis = crate::Vec3::new(0.3, -0.5, 0.8).normalize();
+    Affine3::rotation_about_axis(crate::Point3::new(0.4, -0.7, 0.2), axis, angle)
 }
 
 /// **A matrix a suite holds, admitted as the rigid motion it is** at

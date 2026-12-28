@@ -305,6 +305,8 @@ fn a_column_off_the_tangent_counts_its_slope() {
         }
         // Turned by `yaw` in the plane, a point a metre along the lowest
         // ruling stands `yaw²/1.4` over the lower rod, of radius 0.7.
+        // The cell is short along it, since what the yaw moves over the cell's
+        // height is a box once turned.
         for (sink, over, parts) in [(sunk, sunk, false), (0.0, 0.1 * eps, true)] {
             let (sin, cos) = (1.4 * over).sqrt().sin_cos();
             let mut askew = pair(pose, sink, 0.0, ON, [PLATE, ROD]).on_a_rod(pose);
@@ -317,7 +319,7 @@ fn a_column_off_the_tangent_counts_its_slope() {
                 radius: geom::Radius::fixture(at(1.0), Tol::witness()),
             };
             for u in ON_A_ROD {
-                let got = askew.apart_over(((-0.1, 0.1), (0.99, 1.01)), (u, (0.999, 1.0)));
+                let got = askew.apart_over(((-0.1, 0.1), (0.99, 1.01)), (u, (1.0 - 1e-6, 1.0)));
                 assert_eq!(got, parts, "{pose:?}, askew, sunk {sink}, {u:?}");
             }
         }

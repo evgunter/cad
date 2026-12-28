@@ -2527,3 +2527,56 @@ mod stretch_rows {
         assert!(got.is_err(), "a gap in band: {got:?}");
     }
 }
+
+#[cfg(test)]
+mod name_rows {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{Named, named_at};
+    use crate::census::{CensusRead, gap_is_zero_as};
+    use crate::rest_facts::TiePoint;
+    use geom_core::{Band, Margin, Point3, Tol, Vec3};
+
+    /// **An end has one name or none** ([`named_at`]): of the points named
+    /// on a line, one at its end is the end's; two there that nothing joins
+    /// are no one name, in either order; two vertices there that a record
+    /// joins are one; one in band leaves the end undecided, unless it is
+    /// joined to the one that is there; and with none near there is none. Red
+    /// where the first found is taken, or a name in band is passed over.
+    #[test]
+    fn an_ends_name_is_the_only_one_there() {
+        let tol = Tol::witness();
+        let (eps, band) = (tol.eps(), Band::linear(tol).unwrap());
+        let body: crate::Body<f64> =
+            crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut vertices = body.vertices().map(|(v, _)| v);
+        let (v, w) = (vertices.next().unwrap(), vertices.next().unwrap());
+        let (m, n) = (TiePoint::Meeting(0), TiePoint::Meeting(1));
+        let (x, y) = (TiePoint::Vertex(v), TiePoint::Vertex(w));
+        let read = |names: &[(TiePoint, f64)], pairs: &[[crate::VertexKey; 2]]| {
+            let named: Vec<_> = (names.iter())
+                .map(|&(name, off)| (name, Point3::origin() + Vec3::unit_x() * (off * eps)))
+                .collect();
+            let end = named_at(&body, pairs, &named, |p, cause| {
+                let gap = Margin::norm3(p - Point3::origin());
+                gap_is_zero_as(CensusRead::TouchLineEnd, gap, band, cause)
+            });
+            match end {
+                Ok(Named::One(name)) => format!("{name:?}"),
+                Ok(Named::NotOne) => "not one".to_owned(),
+                Ok(Named::Nothing) => "nothing".to_owned(),
+                Err(cause) => format!("undecided, {}", cause.len()),
+            }
+        };
+        let of = |name: TiePoint| format!("{name:?}");
+        assert_eq!(read(&[(m, 0.3), (n, 1e6)], &[]), of(m));
+        assert_eq!(read(&[(m, 0.3), (n, 0.5)], &[]), "not one");
+        assert_eq!(read(&[(n, 0.5), (m, 0.3)], &[]), "not one");
+        assert_eq!(read(&[(x, 0.3), (y, 0.5)], &[]), "not one");
+        assert_eq!(read(&[(x, 0.3), (y, 0.5)], &[[w, v]]), of(x));
+        assert_eq!(read(&[(m, 0.3), (n, 4.0)], &[]), "undecided, 1");
+        assert_eq!(read(&[(x, 0.3), (y, 4.0)], &[[v, w]]), of(x));
+        assert_eq!(read(&[(m, 4.0)], &[]), "undecided, 1");
+        assert_eq!(read(&[(m, 1e6)], &[]), "nothing");
+    }
+}

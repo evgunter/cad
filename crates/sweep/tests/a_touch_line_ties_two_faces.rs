@@ -241,7 +241,7 @@ fn a_touch_line_that_ends_at_a_corner_is_read_at_its_link() {
         matches!(
             found[..],
             [ValidationError::EmbeddingUncertified {
-                refusal: topo::EngineRefusal::TangencyUnread { .. },
+                refusal: topo::clearance::EngineRefusal::TangencyUnread { .. },
                 ..
             }]
         ),
