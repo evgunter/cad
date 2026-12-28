@@ -3664,7 +3664,7 @@ fn assert_part_rows(
     fn rows<K: Copy + PartialEq>(
         walk: impl Iterator<Item = K>,
         twins: &[(K, K)],
-    ) -> (Vec<(K, K)>, Vec<(K, K)>) {
+    ) -> [Vec<(K, K)>; 2] {
         let (mut own, mut hollow) = (Vec::new(), Vec::new());
         for key in walk {
             match twins.iter().find(|&&(twin, _)| twin == key) {
@@ -3672,7 +3672,7 @@ fn assert_part_rows(
                 None => own.push((key, key)),
             }
         }
-        (own, hollow)
+        [own, hollow]
     }
     let walked = boundary_edges(body, faces);
     let seam = |edge: &topo::EdgeKey| walked.iter().filter(|&e| e == edge).count() > 1;
@@ -3681,9 +3681,9 @@ fn assert_part_rows(
     let bounds = walked.iter().copied().filter(|edge| !seam(edge));
     let edges = rows(bounds, &record.inner_edges);
     let vertices = rows(ends.map(|(_, vertex)| vertex), &record.inner_vertices);
-    let got = (part.edges.clone(), part.hollow_edges.clone());
+    let got = [part.edges.clone(), part.hollow_edges.clone()];
     assert_eq!(got, edges, "{what}: the edge rows are not the boundary");
-    let got = (part.vertices.clone(), part.hollow_vertices.clone());
+    let got = [part.vertices.clone(), part.hollow_vertices.clone()];
     assert_eq!(
         got, vertices,
         "{what}: the vertex rows are not the boundary"

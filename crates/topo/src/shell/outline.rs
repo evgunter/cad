@@ -22,6 +22,7 @@
 
 use geom_brep::FaceSense;
 use geom_core::k_stats::decide;
+use geom_core::ladder::{Aborts, Refusal};
 use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, Tol};
 
 use super::{
@@ -30,6 +31,7 @@ use super::{
 };
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
+use crate::containment::LoopContainment;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface, MefSite, NewCurve};
 use crate::euler_ring::MekrSite;
@@ -296,29 +298,86 @@ impl Regions {
         region: FaceKey,
         band: Band,
     ) -> Result<bool, ShellError<T>> {
+        let place = |at| {
+            let placed = crate::contain::placement_unheld(body, region, at, band);
+            placed.map(|(placed, ..)| match placed {
+                CurvedPlacement::Trim(Some(FaceContainment::In)) => VertexPlaced::Inside,
+                CurvedPlacement::Trim(Some(FaceContainment::Out)) => VertexPlaced::Outside,
+                // On the boundary, or not placed: the next corner is read.
+                CurvedPlacement::Trim(_) | CurvedPlacement::OffCarrier => VertexPlaced::On(()),
+            })
+        };
+        self.side_of(body, outline, place, crate::contain::ContainError::refusal)
+    }
+
+    /// Whether loop `outer` of a flat face holds loop `inner`, which it
+    /// neither crosses nor touches, by the first corner of `inner` that
+    /// places, as [`Self::lies_in`] reads one.
+    fn holds<T: Decide + crate::props::AtRestPolicy>(
+        &self,
+        body: &Body<T>,
+        (outer, inner): (LoopKey, LoopKey),
+        plane: geom::Frame<T>,
+        band: Band,
+    ) -> Result<bool, ShellError<T>> {
+        let place = |at| {
+            let placed = crate::point_in_loop(body, outer, plane, at, band);
+            placed.map(|placed| match placed {
+                LoopContainment::In => VertexPlaced::Inside,
+                LoopContainment::Out => VertexPlaced::Outside,
+                LoopContainment::OnBoundary => VertexPlaced::On(()),
+            })
+        };
+        self.side_of(body, inner, place, crate::PointInLoopError::refusal)
+    }
+
+    /// Each of `holes` with the innermost of `outers` that holds it. The
+    /// loops are a flat face's, and none crosses or touches another, so of
+    /// two that hold one hole, one holds the other.
+    fn nested<T: Decide + crate::props::AtRestPolicy>(
+        &self,
+        body: &Body<T>,
+        (outers, holes): (&[LoopKey], &[LoopKey]),
+        plane: geom::Frame<T>,
+        band: Band,
+    ) -> Result<Vec<(LoopKey, LoopKey)>, ShellError<T>> {
+        let mut placed = Vec::with_capacity(holes.len());
+        for &hole in holes {
+            let mut innermost: Option<LoopKey> = None;
+            for &outer in outers {
+                if self.holds(body, (outer, hole), plane, band)?
+                    && innermost.map_or(Ok(true), |held| {
+                        self.holds(body, (held, outer), plane, band)
+                    })?
+                {
+                    innermost = Some(outer);
+                }
+            }
+            placed.push((innermost.ok_or_else(|| self.refuse(PARTS_UNREAD))?, hole));
+        }
+        Ok(placed)
+    }
+
+    /// Whether `outline` lies inside, by the first of its corners that `place`
+    /// places.
+    fn side_of<T: Decide, E>(
+        &self,
+        body: &Body<T>,
+        outline: LoopKey,
+        mut place: impl FnMut(Point3<T>) -> Result<VertexPlaced<()>, E>,
+        standing: impl Fn(&E) -> Result<Refusal, Aborts>,
+    ) -> Result<bool, ShellError<T>> {
         let corners = cycle_of(body, outline)
             .into_iter()
-            .map(|he| start(body, he));
-        let read = |corner| {
-            let at = body.resolve_vertex_point(corner, crate::live::Proven);
-            let placed = crate::contain::placement_unheld(body, region, at, band);
-            loop_side::sided(loop_side::of_reading(
-                placed.map(|(placed, ..)| match placed {
-                    CurvedPlacement::Trim(Some(FaceContainment::In)) => VertexPlaced::Inside,
-                    CurvedPlacement::Trim(Some(FaceContainment::Out)) => VertexPlaced::Outside,
-                    // On the boundary, or not placed: the next corner is read.
-                    CurvedPlacement::Trim(_) | CurvedPlacement::OffCarrier => VertexPlaced::On(()),
-                }),
-                crate::contain::ContainError::refusal,
-            ))
-        };
+            .map(|he| body.resolve_vertex_point(start(body, he), crate::live::Proven));
+        let read = |at| loop_side::sided(loop_side::of_reading(place(at), &standing));
         let asked = ShellRead::OutlinePlaced;
         match loop_side::side_of_a_loop_the_division_does_not_cross(asked, corners, read) {
             Ok(DivisionSide::Inside) => Ok(true),
             Ok(DivisionSide::Outside) => Ok(false),
             Ok(DivisionSide::Unsaid) => Err(self.refuse(PLACE_UNREAD)),
-            Err(refused) => Err(match refused.refusal() {
-                Ok(geom_core::ladder::Refusal::Margin(source)) => ShellError::Escalated { source },
+            Err(refused) => Err(match standing(&refused) {
+                Ok(Refusal::Margin(source)) => ShellError::Escalated { source },
                 _ => self.refuse(PLACE_UNREAD),
             }),
         }
@@ -703,7 +762,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
     let mut outers: Vec<(RimOutline, LoopKey)> = Vec::new();
     let mut holes: Vec<(RimOutline, LoopKey)> = Vec::new();
     let record = view.record();
-    for key in core::iter::once(record.outer).chain(record.rings.iter().copied()) {
+    for key in record.loop_keys() {
         let clear = lie.outlines.iter().find(|o| o.key == key);
         let clear = clear.and_then(|o| Some((o, o.clear?)));
         let (of, outer) = if let Some((outline, of)) = clear {
@@ -770,10 +829,7 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
         let placed: Vec<(LoopKey, LoopKey)> = match (&outers[..], &holes[..], facing(of)) {
             (_, [], _) => Vec::new(),
             (&[outer], holes, _) => holes.iter().map(|&hole| (outer, hole)).collect(),
-            (outers, holes, Some(plane)) => {
-                crate::splitting::nested_in_plane(body, outers, holes, plane, band)
-                    .ok_or_else(unread)?
-            }
+            (outers, holes, Some(plane)) => regions.nested(body, (outers, holes), plane, band)?,
             // Off a plane a hole lies in the loop that stands for it.
             (outers, holes, None) => {
                 let stands = |key| stands_for(body, key, twins);
