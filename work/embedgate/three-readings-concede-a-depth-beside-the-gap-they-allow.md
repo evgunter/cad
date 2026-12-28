@@ -22,7 +22,7 @@ priority: P1
 - **The gap** (`on_vertex`, `one_vertex`): `present_walls`, `leaving_edge`, `leaves_curve_as`, `curve_onward`, `leaves_line`, `lens_leaves`, `graph_read` (the fold-back's strip), `present_cut_on_an_edge`, `chord_on`.
 - **The zero**: `sign_on`, by `side_on` and by `slid_from` at a corner; `Curved::run_zero`; `curving`.
 
-So a face's corner may stand 2 ε past the separator. The review of PR 10438 showed one such certificate for that PR's new reading, a corner 1.9 ε past the other surface, and the lane sums the two there. No body was run for the older readings. `one_spread` sums the two faces' images and not this gap.
+So a face's corner may stand 2 ε past the separator. The review of PR 10438 showed one such certificate for that PR's new reading, a corner 1.9 ε past the other surface, and the lane sums the two there. The reflex-corner lane measured one of the older ones on 796708a3fed: two corners at a vertex that the pair shares alone, each with a curved edge whose start `leaves_line` admits off the vertex. Two sectors of one plane, their arcs 0.8, 0.5 or 0.3 rad apart and each moved toward the other, are certified at 0.4, 0.6 and 0.9 ε each and refused at 1.1 ε each. No body is known that has it, and none was run for the rest. `one_spread` sums the two faces' images and not this gap.
 
 The second and third drop a strip of the face that is presented, where the first certifies a pair: the strip goes unread and a crossing in it is not found. Found by the review of PR 12028. **No body is known that has both at once.**
 

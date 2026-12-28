@@ -28256,7 +28256,6 @@ fn slipped_apart(
     if !(line_edge(edge) && on_it(qx) && on_it(qy)) {
         return None;
     }
-    let with = Spread::of(x, y, near);
     // Whether the pair is past ε under a plane, where it signs them apart.
     let past = |(psi, on): (Psi, On)| {
         let side = |p, q| match sign_on(&psi, Some(&on), p, Some(q), band)? {
@@ -28266,7 +28265,7 @@ fn slipped_apart(
         let (a, b) = (side(qx, qy)?, side(qy, qx)?);
         let off = |q| zero_off(&psi, q, true).ok();
         let over = certified_lo(spread(off(qx)?, off(qy)?, a)) > band.zero();
-        let held = one_spread((&psi, &on), [qx, qy], with, a, band);
+        let held = one_spread(&psi, [qx, qy], true, a, band);
         (a == flip(b)).then_some(over && held == OneSpread::Past)
     };
     let planes = planes_through(x, y, near, qx, qy).into_iter();
@@ -28347,12 +28346,12 @@ fn pieces_parted(
     // ([`Presented::on_its_edge`]); the tie reads the pieces as presented.
     let (own_x, own_y) = (qx.on_its_edge(), qy.on_its_edge());
     let (ex, ey) = (own_x.as_ref().unwrap_or(qx), own_y.as_ref().unwrap_or(qy));
-    let with = Spread::of(x, y, near);
+    let straight = shares_straight_edges(x, near);
     // The planes in turn, and where one signs the two apart with their images
     // too far past each other, those that lean onto either face.
     let past = core::cell::Cell::new(false);
     let parts = |sep| {
-        let held = read_apart(ex, ey, sep, with, band);
+        let held = read_apart(ex, ey, sep, straight, band);
         past.set(past.get() || held == Some(OneSpread::Past));
         held.is_some_and(OneSpread::parts)
     };
@@ -28612,7 +28611,7 @@ fn parted_at_its_vertex(
                     every_piece(&rs, |r| {
                         let (a, b) = if first { (q, r) } else { (r, q) };
                         planes_in_turn(x, y, &alone, a, b)
-                            .filter_map(|sep| read_apart(a, b, sep, Spread::of(x, y, &alone), band))
+                            .filter_map(|sep| read_apart(a, b, sep, false, band))
                             .any(OneSpread::parts)
                     })
                 })
@@ -28643,13 +28642,13 @@ fn parted_at_its_vertex(
 /// the cell is one the separator is built through and tier 3 holds the face
 /// within ε of it. What lets the two faces overlap is how far the second's
 /// image lies past the first's, and two images off opposite ways lie up to 2 ε
-/// past each other. So that spread is decided within ε too ([`one_spread`]),
-/// `with` what it is read with.
+/// past each other. So that spread is decided within ε too ([`one_spread`]).
+/// `straight` says that the pair shares straight edges alone.
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
     (psi, on): (Psi, On),
-    with: Spread<'_>,
+    straight: bool,
     band: Band,
 ) -> Option<OneSpread> {
     match (
@@ -28661,7 +28660,7 @@ fn read_apart(
             // image within ε of it.
             (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Some(OneSpread::Within),
             (Departs::At(side), Departs::At(_)) => {
-                Some(one_spread((&psi, &on), [qx, qy], with, side, band))
+                Some(one_spread(&psi, [qx, qy], straight, side, band))
             }
         },
         _ => None,
@@ -28687,25 +28686,12 @@ impl OneSpread {
     }
 }
 
-/// **What the spread of a pair's two zeros is read with** ([`one_spread`]).
-#[derive(Clone, Copy, Default)]
-struct Spread<'a> {
-    /// The two faces' records.
-    facts: [Option<&'a Facts>; 2],
-    /// Whether every edge the pair shares is straight. The graph of one is a
-    /// plane, so a side on it has a value under it whatever its face's surface
-    /// ([`off_graph`]).
-    straight: bool,
-}
-
-impl<'a> Spread<'a> {
-    fn of(x: &Piece<'a>, y: &Piece<'a>, near: &Near) -> Self {
-        let line = |&(i, _): &(usize, usize)| x.boundary.edges.get(i).is_some_and(line_edge);
-        Self {
-            facts: [x, y].map(|p| p.boundary.facts.as_ref()),
-            straight: !near.edges.is_empty() && near.edges.iter().all(line),
-        }
-    }
+/// **Whether every edge the pair shares is straight.** The graph of one is a
+/// plane, so a side on it has a value under it whatever its face's surface
+/// ([`off_graph`]).
+fn shares_straight_edges(x: &Piece<'_>, near: &Near) -> bool {
+    let line = |&(i, _): &(usize, usize)| x.boundary.edges.get(i).is_some_and(line_edge);
+    !near.edges.is_empty() && near.edges.iter().all(line)
 }
 
 /// **Whether two faces' zeros are one within ε across a separator**
@@ -28714,22 +28700,21 @@ impl<'a> Spread<'a> {
 /// not. Two zeros off the separator alike, or apart, overlap nowhere.
 ///
 /// Each zero is read by its value ([`zero_off`]), whatever [`sign_on`] took it
-/// for zero by. Where those values do not decide, as over a family whose
-/// enclosures are wide, what tier 3 recorded of the two does
-/// ([`recorded_off`]): each residual is a bound on that zero's distance off the
-/// cell the separator is built through, so their sum is one on the spread.
+/// for zero by. So a family whose enclosures are wider than ε is not held here,
+/// and is parted whole where it can be ([`flat_walls_part`]), or in smaller
+/// members.
 ///
 /// *Not yet*: a zero with no value read is conceded ε beside the other's, in the
 /// three cases that [`Unread`] names
 /// (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`).
 fn one_spread(
-    (psi, on): (&Psi, &On),
+    psi: &Psi,
     zeros: [&Presented<'_>; 2],
-    with: Spread<'_>,
+    straight: bool,
     side: Sign,
     band: Band,
 ) -> OneSpread {
-    let (x, y) = match zeros.map(|p| zero_off(psi, p, with.straight)) {
+    let (x, y) = match zeros.map(|p| zero_off(psi, p, straight)) {
         [Ok(x), Ok(y)] => (x, y),
         off => {
             let conceded = off.into_iter().filter_map(Result::err).all(|e| match e {
@@ -28744,10 +28729,6 @@ fn one_spread(
         }
     };
     if is_zero(spread(x, y, side), band) {
-        return OneSpread::Within;
-    }
-    let [x, y] = [0, 1].map(|i| recorded_off(on, zeros[i], with.facts[i]?, band));
-    if x.zip(y).is_some_and(|(x, y)| is_zero(x + y, band)) {
         OneSpread::Within
     } else {
         OneSpread::Past
@@ -28865,44 +28846,6 @@ fn straight_side(p: &Presented<'_>, s: Side) -> bool {
     }
 }
 
-/// **How far a face's zero lies off the cell a separator is built through, at
-/// most, as tier 3 recorded it** ([`one_spread`]): on a side, the greatest of
-/// check 5's residuals of its edges ([`Facts::on_plane`]); at a corner, the
-/// residual of the cell it is spelled from and that edge's end pin
-/// ([`Origin`]). Each is counted by how its zero was decided
-/// ([`geom_brep::Recorded::count`]). `None` where one is not held, or the zero is
-/// on a cell the separator does not hold ([`On::holds`]).
-///
-/// **Where the residual is short of the whole zero.** Check 5 reads an edge over
-/// its own span, so a side that runs on past its edge's end is held there by no
-/// residual; nor is a corner spelled from another edge than the one a plane goes
-/// through, by the pin of that one's own end. Only plane faces have these
-/// residuals, and between two planes neither loses an overlap: how far the one
-/// lies past the other is linear along the edge's line, the piece on the edge
-/// itself is asked the same spread, and past the edge's end the overlap lies
-/// between points of the two boundaries, which other pieces hold and are asked
-/// for.
-fn recorded_off(on: &On, p: &Presented<'_>, facts: &Facts, band: Band) -> Option<Interval> {
-    let along = |a: &Along| {
-        let held = |e: &EdgeKey| Some(facts.on_plane.get(e)?.as_ref()?.count(band));
-        let edges: Option<Vec<Interval>> = a.edges.iter().map(held).collect();
-        (on.holds(a, false) && a.vertex.is_none())
-            .then(|| edges?.into_iter().reduce(Interval::max))?
-    };
-    match &p.zero {
-        Zero::Side(_, a) | Zero::Past(_, a) => along(a),
-        Zero::Point(_, _, v) if on.holds(&Along::at(v.key()), false) => {
-            let from = p.origin?;
-            let pin = match from.at {
-                anchored::Anchor::At(_) => at(0.0),
-                anchored::Anchor::Through(_) => from.pin?.1.count(band),
-            };
-            Some(from.held?.count(band) + pin)
-        }
-        _ => None,
-    }
-}
-
 /// **Two pieces read apart under one of the shared edge's graphs**
 /// ([`graphs_of`], [`read_apart`]): each graph is read for its own
 /// signs, and one that does not part the pair certifies nothing. The
@@ -28917,9 +28860,9 @@ fn graphs_part(
     qy: &Presented<'_>,
     band: Band,
 ) -> bool {
-    let with = Spread::of(x, y, near);
+    let straight = shares_straight_edges(x, near);
     graphs_of(x, y, near, qx, qy, band)
-        .filter_map(|sep| read_apart(qx, qy, sep, with, band))
+        .filter_map(|sep| read_apart(qx, qy, sep, straight, band))
         .any(OneSpread::parts)
 }
 
@@ -32886,9 +32829,8 @@ mod presentation_rows {
             Psi::Graph { piece, .. } => piece,
             _ => unreachable!("a graph"),
         });
-        let parted = graphs_of(&x, &x, &near, p, q, band()).any(|sep| {
-            read_apart(p, q, sep, Spread::default(), band()).is_some_and(OneSpread::parts)
-        });
+        let parted = graphs_of(&x, &x, &near, p, q, band())
+            .any(|sep| read_apart(p, q, sep, false, band()).is_some_and(OneSpread::parts));
         (piece, parted)
     }
 
@@ -58964,7 +58906,7 @@ mod presentation_rows {
                 assert!(
                     planes
                         .into_iter()
-                        .all(|sep| read_apart(a, b, sep, Spread::default(), band())
+                        .all(|sep| read_apart(a, b, sep, false, band())
                             .is_some_and(OneSpread::parts)),
                     "it parts the two"
                 );
@@ -59134,9 +59076,7 @@ mod presentation_rows {
             let y = quadrant_piece(q.surface, &b, &local, 2, (q.x, q.y));
             let first = planes_through(&x, &y, &near, p, q);
             let all: Vec<bool> = planes_in_turn(&x, &y, &near, p, q)
-                .map(|sep| {
-                    read_apart(p, q, sep, Spread::default(), band()).is_some_and(OneSpread::parts)
-                })
+                .map(|sep| read_apart(p, q, sep, false, band()).is_some_and(OneSpread::parts))
                 .collect();
             let (old, new) = all.split_at(first.len());
             (old.contains(&true), new.contains(&true))
@@ -69600,7 +69540,7 @@ mod presentation_rows {
                     let torus_signed = sign_on(&psi, Some(&on), patch, Some(&p), band()).is_some();
                     (
                         torus_signed,
-                        read_apart(&p, patch, (psi, on), Spread::default(), band())
+                        read_apart(&p, patch, (psi, on), false, band())
                             .is_some_and(OneSpread::parts),
                     )
                 })
@@ -81007,49 +80947,6 @@ mod contact_depth_rows {
                 assert_eq!(round.err(), Some(Unread::CurvedGraph), "a circle");
             }
         }
-    }
-
-    /// **Where the two values do not decide, tier 3's records do**
-    /// ([`one_spread`], [`recorded_off`]): two planes known to five ε, as a
-    /// family's motion leaves them, each on the edge that the separator goes
-    /// through. Their residuals there of three tenths of ε each hold them within
-    /// one, and six tenths each do not, nor does either with no record. Red if
-    /// the records are not read, or not summed.
-    #[test]
-    fn a_spread_that_no_value_decides_is_held_by_what_tier_3_recorded() {
-        let eps = band().zero();
-        let loose = Interval::from_bounds(-5.0 * eps, 5.0 * eps);
-        let (x, y) = (v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0));
-        let flat = Surface::Plane {
-            frame: geom::Frame::new(Point3::origin() + y * loose, y, x),
-        };
-        let p = piece(&flat, 1.0);
-        let on = On {
-            edges: vec![key(1)],
-            ..On::default()
-        };
-        let psi = Psi::Linear {
-            n: y,
-            q: Point3::origin(),
-        };
-        let record = |off: f64| {
-            let by = geom_brep::DecidedBy::Value;
-            let mut facts = Facts::default();
-            let held = geom_brep::Recorded::stated(iv0(off * eps), by);
-            facts.on_plane.insert(key(1), Some(held));
-            facts
-        };
-        let read = |a: Option<&Facts>, b: Option<&Facts>| {
-            let with = Spread {
-                facts: [a, b],
-                straight: true,
-            };
-            one_spread((&psi, &on), [&p, &p], with, Sign::Positive, band())
-        };
-        let (less, more) = (record(0.3), record(0.6));
-        assert_eq!(read(Some(&less), Some(&less)), OneSpread::Within);
-        assert_eq!(read(Some(&more), Some(&more)), OneSpread::Past);
-        assert_eq!(read(Some(&less), None), OneSpread::Past);
     }
 
     /// **On a spline chart the contact's point is read at the point**:

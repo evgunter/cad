@@ -19,7 +19,20 @@ priority: P2
 
 A side on a straight edge always has a value, on a plane, a ruled wall or a spline.
 
-@@MEASURED@@
+**What it concedes today**, at ε 1e-9 (2026-12-28). I sampled the two faces' images of the shared edge at 17 parameters of every pair of cells certified so, and took the greatest distance from one to the other:
+
+| Test | Set | Case | The two images apart, at most |
+|---|---|---|---|
+| `a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out` | fast | `CurvedGraph` | 1.4e-5 ε |
+| `a_two_arc_spheres_cavity_holds_across_its_poles` | fast | `CurvedGraph` | 4.8e-7 ε |
+| `an_embedded_triangle_loft_holds` | fast | `CurvedGraph` | 1.6e-7 ε |
+| `a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it` | fast | `CurvedGraph` | 1.1e-7 ε |
+| `a_small_cross_drilled_rod_is_embedded_turned` | slow | `CurvedGraph` | 1.5e-2 ε |
+| `the_unions_solid_is_embedded_where_a_seam_pierces_its_wall` | slow | `CurvedGraph` | 1.4e-2 ε |
+| `a_ball_through_a_wall_is_embedded_in_every_op` | slow | `CurvedGraph` | 8.8e-3 ε |
+| `the_ops_of_a_box_face_within_eps_of_a_virtual_apex_are_embedded` | slow | `Row` | 6.8e-7 ε |
+
+The four fast tests are all that there are in the fast sets of topo and sweep, but for rows on hand-built faces, and the same four at 1e-6 and 1.37e-12. The slow ones are the greatest of some twenty in the first part of the slow set, which I stopped short, so there may be greater. These are samples and not bounds. Some pairs gave no reading: their cells hold stretches of the edge that do not face each other.
 
 ## Next
 
