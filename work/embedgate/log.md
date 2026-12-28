@@ -2811,3 +2811,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 12:02Z **EMBEDCORNER's PR 11495 asked on the gate** (line-and-arc lane): the fact is ours already (`EdgeAlongFace`), but 10 of its 108 results are refused, a drilled pocket among them: a face whose corner is a straight angle is cut in two, and neither half is asked the partner's carrier. A prototype of about ten lines builds all 108 at three ε. Goes on as one PR into the gate, **letter H, dual**, drawn at its freeze, ahead of Join P2. The doubt that 11495 refuses a valid thin sheet is withdrawn. PR 12024 puts a proposal on EMBEDCORNER's log (one fact and one reading, the gate's; their call) and merges on its lint.
 
 2026-12-28 12:06Z **PR 12021 is in the gate** (the 12 ε fingers pinned, no arena keys; tip d1c19b1dd4d). **PR 12024 merged** into main (the note to EMBEDCORNER).
+
+2026-12-28 12:14Z **PR 10438 (a corner past a straight angle) goes to its two reviewers** on the shared machine, at 9dd9ff839e2 (H; drawn on the 24th; brief 219d7b04703). Its table is of an earlier merge; the counts run again, and will say which of the 36 bodies main frees by itself now.
