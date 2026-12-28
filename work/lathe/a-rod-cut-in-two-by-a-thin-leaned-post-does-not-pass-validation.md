@@ -46,6 +46,59 @@ gap decided along it is the proof, as for every direction in
 iteration wants the point as well. It would serve every pair of face kinds, a rod cut by
 a leaning slab among them. *Not tried.*
 
+## The poses
+
+Each body is a disc of radius `r` about `o` in the plane of `x` and `y`, extruded
+along `v` (metres). The result is the rod less the post, `topo::subtract(&rod,
+&post, tol)`, at ε 1e-6 and 1e-9.
+
+Case 6:
+
+```text
+rod   r 0.20121668361847495
+      o ( 0.22803518940029793, -0.40434072922996506,  2.022854405566148)
+      x ( 0.6364142385799143,   0.7670218498886816,   0.08157449801312114)
+      y ( 0.7634819881163118,  -0.6113279123980602,  -0.2082629043900841)
+      v (-0.3473477180159068,   0.615899809008743,   -3.0812519045839295)
+post  r 1
+      o ( 0.12405275643425244, -0.21996421750312248,  1.100447108779975)
+      x (-0.025635755074543163,-0.7161013534062155,   0.697525382843911)
+      y (-0.06416234807458396,  0.6974946655851159,   0.7137116956936205)
+      v (-0.24810551286850488,  0.43992843500624496, -2.20089421755995)
+```
+
+Case 29:
+
+```text
+rod   r 0.5171945347009215
+      o (-0.31128818528928265,  0.5088282297299415,  -0.08177431030148578)
+      x ( 0.4288776229080339,   0.8459347181640163,   0.3169517899831464)
+      y ( 0.5189419303525407,  -0.5178987001021865,   0.6800589749091209)
+      v ( 0.8140777105435821,  -1.3306824347784072,   0.21385534837966744)
+post  r 1
+      o (-0.40703885527179107,  0.6653412173892036,  -0.10692767418983372)
+      x (-0.6649072768182549,   0.33483801121119977, -0.6676689445243509)
+      y ( 0.1224256438646377,   0.9306555989487658,   0.3448073634214367)
+      v ( 0.8140777105435821,  -1.3306824347784072,   0.21385534837966744)
+```
+
+**The plane `d·p = c` that parts the two solids**, and so each undecided pair of
+their faces. It is the best of 3601 directions in the plane of the thin way and the
+axis, over the sampled points, so the gap is a little more than the true one:
+
+| case | `d` | `c` | gap | undecided face pairs |
+|---|---|---|---|---|
+| 6 | (−0.99748, −0.04983, 0.05058) | 0.0576 | 5.6 mm | a round wall and an end |
+| 29 | (0.69516, 0.23130, −0.68063) | −0.0268 | 69 mm | wall and wall; each solid's wall and an end of the other |
+
+**Where the trial went in**: `census::backstop_face_proximity`
+(`crates/topo/src/census.rs`), whose `faces_stand_apart(x, y, &[], band)` offers a
+pair no direction but its own. The trial gathered each solid's elliptic walls' lesser
+semi-axes once, before the loop over pairs, and passed those of the two solids in
+place of `&[]`. The pair of solids is undecided only for its faces
+(`backstop_instance_containment`). `Separation::certify`
+(`crates/topo/src/separation.rs`) passes `&[]` as well, and was not tried.
+
 ## Done when
 
 Both poses pass `validate_pseudomanifold`, as a row, and a rod cut in two by a
