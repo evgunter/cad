@@ -383,7 +383,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
             for &e in struts {
-                let e = e.unwrap();
+                let e = e.own().unwrap();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")
@@ -817,4 +817,54 @@ fn an_interior_line_rim_is_one_row_of_both_slab_walls() {
         }
     }
     assert_eq!(rims, 8, "two interior rings of four rims");
+}
+
+/// **An arc rim between two slabs reads one class with its stored images
+/// and without them**: a disc lofted straight up through three sections and
+/// one lofted out and in again, its interior section's arcs a smooth join
+/// and a crease. With every image taken away an edge's is derived, and its
+/// derivation certifies an arc's. Red (undecided) where that certificate is
+/// dropped before the contact reader, which alone reads a smooth join.
+#[test]
+fn an_arc_rim_between_slabs_reads_alike_without_its_stored_images() {
+    use topo::construction::Construct as _;
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (shape, middle, smooth) in [
+        (Shape::Circle, 1.0, true),
+        (Shape::Circle, 1.4, false),
+        (Shape::FullTurn, 1.0, true),
+        (Shape::FullTurn, 1.4, false),
+    ] {
+        let lofted = loft(
+            shape,
+            &[0.0, 1.0, 2.0],
+            |i| if i == 1 { middle } else { 1.0 },
+        );
+        let stored = lofted.body.into_body();
+        let mut bare = stored.clone();
+        let rows: Vec<_> = bare.pcurves().map(|(he, _)| he).collect();
+        for he in rows {
+            bare.detach_pcurve(he);
+        }
+        let rims: Vec<_> = stored
+            .edges()
+            .filter(|&(e, _)| {
+                let curve = stored.edge(e).unwrap().certified().unwrap();
+                matches!(curve.carrier(), Curve3::Circle(..)) && curve.carrier().eval(0.0).z == 1.0
+            })
+            .map(|(e, _)| e)
+            .collect();
+        assert!(!rims.is_empty(), "the middle section's arcs");
+        for e in rims {
+            for (what, body) in [("stored", &stored), ("derived", &bare)] {
+                let got = topo::edge_wedge(body, e, band).expect("a certified edge");
+                let reads = match got {
+                    geom_brep::WedgeVerdict::Seam { .. } => smooth,
+                    geom_brep::WedgeVerdict::Crease { .. } => !smooth,
+                    _ => false,
+                };
+                assert!(reads, "{shape:?} {what}, middle {middle}: {got:?}");
+            }
+        }
+    }
 }

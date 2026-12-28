@@ -232,8 +232,8 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// takes the mated direction back through the target body's motion, so
 /// the chart decides one direction fewer (`topo::PoseQueryRead::UnitNorm` 0/5 -> 0/4).
 /// Nothing else moved. `profile::Gate::SegmentGap` is the tab profile's own
-/// validation, over its line pairs that share no vertex (a pair that
-/// shares one is not read; `profile::seg`'s `line_line`).
+/// validation, the screen of its line pairs that share no vertex
+/// (`profile::seg`'s `line_line`): counted here, and on no record.
 ///
 /// **Every mint reads incidence first** (D3): as on the boss,
 /// `geom_brep::ChartIncidence::Cylinder` 16/4 and `geom_brep::ChartIncidence::Line`
@@ -283,6 +283,14 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// **An extrude holds two slides**, so each extrude of a profile that
 /// holds an arc is asked whether it leans: `ExtrusionRead::Obliquity`
 /// 2/0, proved, a straight extrude's slides being the constant zero.
+///
+/// **A pair's screens come first** (`profile::seg`'s `line_arc`): each line
+/// × arc pair asks whether the carriers miss, then whether either keeps clear
+/// of the other's carrier, before it asks how the carriers meet, so a pair
+/// that is not clear reads the miss twice. `profile::Gate::ChordSide` 2/12 ->
+/// 2/19, `profile::Gate::CarrierLineCircle` 0/3 -> 0/5, and
+/// `profile::Gate::CircleExtremePastArc` and
+/// `profile::Gate::CircleFootPastSegment` 0/2, new.
 const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
     (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
@@ -296,11 +304,13 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
     (geom_brep::CertifyRead::EndpointEnd.erased(), [36, 0]),
     (geom_brep::CertifyRead::EndpointStart.erased(), [36, 0]),
-    (profile::Gate::CarrierLineCircle.erased(), [0, 3]),
+    (profile::Gate::CarrierLineCircle.erased(), [0, 5]),
     (geom_brep::CertifyRead::OnSurface1.erased(), [126, 18]),
     (geom_brep::CertifyRead::OnSurface2.erased(), [126, 18]),
     (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
-    (profile::Gate::ChordSide.erased(), [2, 12]),
+    (profile::Gate::ChordSide.erased(), [2, 19]),
+    (profile::Gate::CircleExtremePastArc.erased(), [0, 2]),
+    (profile::Gate::CircleFootPastSegment.erased(), [0, 2]),
     // Two of the four were theorems through the registered rim; the
     // rim is not registered, and the D-tab's bulge outruns the
     // coefficient ring, so the gap reads them numerically.
@@ -550,12 +560,15 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
         &[
             (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
             (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
+            // The screens of its line × arc pair (the d-tab's table says how).
             (profile::Gate::ArcSpan.erased(), [6, 0]),
+            (profile::Gate::CircleExtremePastArc.erased(), [0, 1]),
+            (profile::Gate::CircleFootPastSegment.erased(), [0, 1]),
             (editor_core::AssertionRead::Bound.erased(), [0, 1]),
             (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
             (geom_brep::CertifyRead::EndpointEnd.erased(), [24, 0]),
             (geom_brep::CertifyRead::EndpointStart.erased(), [24, 0]),
-            (profile::Gate::CarrierLineCircle.erased(), [0, 1]),
+            (profile::Gate::CarrierLineCircle.erased(), [0, 2]),
             (geom_brep::CertifyRead::MappedSource.erased(), [126, 0]),
             (geom_brep::CertifyRead::OnSurface1.erased(), [90, 0]),
             (geom_brep::CertifyRead::OnSurface2.erased(), [90, 0]),

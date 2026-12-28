@@ -6,7 +6,8 @@ status: parked
 opened: 2026-12-23
 priority: P2
 cost: M
-blocked_on: [flag-and-pivot-pose-kinds]
+blocked_on: [a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes]
+refs: [flag-and-pivot-pose-kinds]
 ---
 
 Split from `a-residual-in-two-placed-poses-names-no-solve`, whose rule
@@ -20,3 +21,7 @@ the general words.
 
 Once `flag-and-pivot-pose-kinds` lands, the finding offers those kinds
 as candidates under the same check.
+
+2026-12-24: the two kinds are built (PR 10782), and a mate of either is
+not yet a construction the first rung reads, so naming one would not
+quiet the finding. The row waits on that.

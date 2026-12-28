@@ -1864,13 +1864,13 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         );
     }
 
-    // What the census could not look at is counted by finding, and
+    // What the check could not look at is counted by finding, and
     // "clear" is never said beside it.
     for (quiet, label) in [
-        (0, "at rest: 2 finding(s) the census could not look at"),
+        (0, "at rest: 2 finding(s) the check could not look at"),
         (
             3,
-            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the census could not look at",
+            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the check could not look at",
         ),
     ] {
         let blind = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1878,11 +1878,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
             quiet,
             could_not_look: 2,
         }))
-        .expect("a finding the census could not look at badges");
+        .expect("a finding the check could not look at badges");
         assert_eq!(
             blind.tone(),
             frame::Tone::Advisory,
-            "what the census could not look at is a finding, not a failure"
+            "what the check could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }

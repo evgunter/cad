@@ -103,7 +103,7 @@ fn carriers() -> Vec<Carried> {
             "cone",
             Surface::Cone {
                 frame: frame(),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
             [p(slope, 0.0, 1.0), p(0.0, 2.0 * slope, 2.0)],
         ),

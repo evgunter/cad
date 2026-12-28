@@ -1348,6 +1348,10 @@ fn claim_walk<T: AtRestPolicy>(
     }
 }
 
+/// How many ε [`undetermined`] reads.
+// work-bound: cap — the refusal names no ε that decides the claim
+const EPS_READS: usize = 2;
+
 /// **The refusal of a claim no narrower enclosure could decide**, told off
 /// the round `at`: what it would hold at ([`Claim::holds_at`]), and an ε
 /// that decides it as it stands, where one is found. The volume has to be
@@ -1370,7 +1374,7 @@ fn undetermined(
         // from_f64: concrete — an f64 bound, as its point
         let point = Interval::from_f64;
         let (mut finer, mut change) = (eps, at.read.change);
-        for _ in 0..2 {
+        for _ in 0..EPS_READS {
             finer = certified_lo(point(finer) * point(clear) / point(change));
             if !(finer < eps && finer > geom_core::tolerance::eps_min(band.k())) {
                 return None;
@@ -5763,6 +5767,11 @@ pub fn face_reading_structural(
     face_reading_with(body, face, tol, None, resolution)
 }
 
+/// The most rounds [`face_reading_with`] reads.
+#[cfg(any(test, feature = "test-support"))]
+// work-bound: unspendable — a lane's own schedule ends first, and the reading asserts that it did
+const ROUNDS_READ: usize = 64;
+
 #[cfg(any(test, feature = "test-support"))]
 fn face_reading_with(
     body: &Body<f64>,
@@ -5797,7 +5806,7 @@ fn face_reading_with(
         // did not would read here as a bound reached, not a round met.
         let mut ended = false;
         let mut round = Some(0);
-        for _ in 0..64 {
+        for _ in 0..ROUNDS_READ {
             let Some(at) = round else {
                 ended = true;
                 break;
@@ -5810,7 +5819,7 @@ fn face_reading_with(
             }
             round = run.next_round();
         }
-        assert!(ended, "a face's schedule ran past 64 rounds");
+        assert!(ended, "a face's schedule ran past {ROUNDS_READ} rounds");
     }
     let c = run.terms().told();
     Ok(FaceReading {
@@ -6491,12 +6500,40 @@ fn closed_form_about<U: Decide>(
     {
         return read;
     }
-    let (moved, carried) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
+    carried_closed_form(surface, loops, held, sense, band, about).ok_or_else(unmoved)?
+}
+
+/// **A closed-form face carried by `−about` and read there**, for a kind
+/// that is not read about a point as stored (a plane's own way, or
+/// [`geom_brep::props::curved_face_about`]), at the walk's scalar ([`closed_form_about`]) and at
+/// the interval scalar ([`quad_lane::closed_form`]) alike. A sphere's
+/// anchor offset is read from its record as stored, before the carry, as
+/// a plane's is: the offset does not move with the point, and the carried
+/// centre rounds at its own distance from it, a radius off. `None` for a
+/// kind with no analytic datum to move ([`quad_lane::moved_by`]).
+fn carried_closed_form<U: Decide>(
+    surface: &Surface<U>,
+    loops: &[Vec<LoopEdge<U>>],
+    held: &[Point3<U>],
+    sense: geom_brep::FaceSense,
+    band: Band,
+    about: Point3<U>,
+) -> Option<Result<FaceContribution<U>, PropsError>> {
+    let (moved, moved_loops) = quad_lane::moved_by(surface, loops, about)?;
     let held: Vec<Point3<U>> = held
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &carried, &held, sense, band)
+    if let Surface::Sphere { frame, radius } = surface
+        && let Some(anchor) = geom_brep::props::loops_anchor(loops)
+    {
+        let offset = geom_brep::props::sphere_offset(&anchor, frame.origin(), radius.get());
+        let loops: Vec<&[LoopEdge<U>]> = moved_loops.iter().map(Vec::as_slice).collect();
+        return Some(geom_brep::props::sphere_face_at_offset(
+            &moved, &loops, &held, offset, sense, band,
+        ));
+    }
+    Some(closed_form_of(&moved, &moved_loops, &held, sense, band))
 }
 
 /// **The vertex a shell or region is read about**, on the face `face`:
@@ -10523,11 +10560,19 @@ pub trait AtRestPolicy:
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished>;
 
+    /// **The node that made `leaf` has closed with `record`**: where `leaf`
+    /// is a `⊔`'s replay at a box scalar, its gate, which runs where it is
+    /// first read, reads that record and no reader's ([`crate::Replay`]).
+    /// Nothing for a leaf that another node made, or any other leaf, whose
+    /// door ran its gate.
+    fn leaf_door_closed(_leaf: &Self::Leaf, _record: &std::sync::Arc<geom_core::sym::NodeRecord>) {}
+
     /// **What a `⊔`'s gate decided over `leaf`**, where `leaf` is a
     /// `⊔`'s replay at a box scalar: the gate's one run
-    /// ([`crate::Replay`]'s), read and not logged, for a reader of the
-    /// `⊔`'s census verdict. Each taker logs that run's record
-    /// ([`AtRestPolicy::take`]); a census verdict is no taker. `None`
+    /// ([`crate::Replay`]'s), read, for a reader of the `⊔`'s census
+    /// verdict. Each taker enters that run's decisions, on its log and in
+    /// its symbolic record ([`AtRestPolicy::take`]); a census verdict is no
+    /// taker, and enters none. `None`
     /// for any other leaf, and at a scalar whose leaf is the finished
     /// body ([`AtRestPolicy::leaf_as_finished`]).
     fn leaf_census(
@@ -11110,6 +11155,10 @@ impl AtRestPolicy for geom_core::interval::Interval {
         crate::finish::box_leaf::take(leaf, tol)
     }
 
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::finish::box_leaf::door_closed(leaf, record);
+    }
+
     fn leaf_census(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
@@ -11287,6 +11336,10 @@ where
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
         crate::finish::box_leaf::take(leaf, tol)
+    }
+
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::finish::box_leaf::door_closed(leaf, record);
     }
 
     fn leaf_census(
@@ -11527,6 +11580,10 @@ where
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
         crate::over_base::take(leaf, tol)
+    }
+
+    fn leaf_door_closed(leaf: &Self::Leaf, record: &std::sync::Arc<geom_core::sym::NodeRecord>) {
+        crate::over_base::leaf_door_closed(leaf, record);
     }
 
     fn leaf_census(

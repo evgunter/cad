@@ -34,12 +34,9 @@ pub(super) fn wall_surface<T: Decide>(
             frame: frame.chart().with_origin(frame.foot3(seg.a)),
             radius,
         },
-        WallKind::Cone {
-            apex_axial,
-            half_angle,
-        } => Surface::Cone {
+        WallKind::Cone { apex_axial, slope } => Surface::Cone {
             frame: frame.chart().with_origin(frame.foot3_at(apex_axial)),
-            half_angle,
+            slope,
         },
         WallKind::Sphere { center_sk, radius } => Surface::Sphere {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),

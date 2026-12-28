@@ -103,7 +103,7 @@ fn probe_mirror_nappe_cone_rim_certifies_at_azimuth_plus_pi() {
     let apex = Point3::new(1.0, 2.0, 3.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let h: f64 = -0.4;
     let rho = h.abs() * half_angle.tan();
@@ -139,7 +139,7 @@ fn probe_apex_level_rim_refuses() {
     let apex = Point3::new(0.0, 0.0, 0.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let carrier = Curve3::circle(
         apex,

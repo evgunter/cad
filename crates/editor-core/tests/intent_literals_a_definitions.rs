@@ -210,6 +210,26 @@ fn a_file_holding_a_definition_cycle_refuses_at_load() {
     );
 }
 
+/// A file whose index counts by a length refuses at load, as a defined
+/// variable reading one at the wrong kind does.
+#[test]
+fn a_file_whose_index_counts_by_a_length_refuses_at_load() {
+    let doc = w_and_h("intent-literals-a-index-count-kind");
+    let def = VarDecl::Index {
+        count: Formula::count(3),
+        after: None,
+    };
+    let doc = declare(&doc, "k", def);
+    let (w, k) = (id(&doc, "w"), id(&doc, "k"));
+    let err = load_doctored(&doc, |snap| {
+        snap["vars"][k.0.to_string()]["def"]["Index"]["count"] = wire_var(w, "Count");
+    });
+    let PersistError::Snapshot(SnapshotError::DefinitionVarKind { var, read, .. }) = err else {
+        panic!("not DefinitionVarKind: {err:?}")
+    };
+    assert_eq!((var.id(), read.id()), (k, w));
+}
+
 // --------------------------------------------------------------- row 2
 
 /// Row 2: with `h := 2·w` and a measure of `h`, the sensitivity has one

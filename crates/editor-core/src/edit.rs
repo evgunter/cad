@@ -8135,7 +8135,13 @@ fn check_definition<P: crate::program::ProfilePayload>(
         check_acyclic(new, None)?;
         return check_source_readers(new, id);
     }
-    let Some(expr) = new.var(id).and_then(|v| v.def().defined()) else {
+    // An index is defined by its count, and by the index it comes after:
+    // either can close a cycle.
+    let Some(expr) = new.var(id).and_then(|v| {
+        let def = v.def();
+        def.defined()
+            .or_else(|| def.index().map(|index| &index.count))
+    }) else {
         return Ok(());
     };
     let var = new.spoken_var(id);

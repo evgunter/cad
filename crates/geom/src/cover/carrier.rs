@@ -114,8 +114,8 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { radius, .. } => Some(Self::Wall {
                 radius: radius.get(),
             }),
-            Surface::Cone { half_angle, .. } => {
-                let (sin, cos) = half_angle.sin_cos();
+            Surface::Cone { slope, .. } => {
+                let (sin, cos) = slope.sin_cos();
                 Some(Self::Lines { sin, cos })
             }
             Surface::Sphere { .. }
@@ -348,7 +348,7 @@ mod rows {
     use geom_core::{Interval, Point3, Real as _, Size, Vec3};
 
     use super::{Arc, Meridian, arc_forms, least_magnitude, rebased};
-    use crate::{Curve3, Frame, HalfAngle, Surface};
+    use crate::{ConeSlope, Curve3, Frame, Surface};
 
     fn iv(x: f64) -> Interval {
         Interval::from_f64(x)
@@ -389,7 +389,7 @@ mod rows {
                     Vec3::new(wide(0.0, self.w.1), iv(1.0), iv(0.0)),
                     v(1.0, 0.0, 0.0),
                 ),
-                half_angle: HalfAngle::fixture(wide(self.alpha, self.w.2)),
+                slope: ConeSlope::fixture_half_angle(wide(self.alpha, self.w.2)),
             }
         }
 
@@ -421,11 +421,8 @@ mod rows {
     }
 
     /// The cone's two line forms at `(ρ, h)`, [`Meridian::signed`]'s.
-    fn both_lines(
-        half_angle: &HalfAngle<Interval>,
-        (rho, h): (Interval, Interval),
-    ) -> [Interval; 2] {
-        let (sin, cos) = half_angle.sin_cos();
+    fn both_lines(slope: &ConeSlope<Interval>, (rho, h): (Interval, Interval)) -> [Interval; 2] {
+        let (sin, cos) = slope.sin_cos();
         let (p, q) = Meridian::Lines { sin, cos }.signed(rho, h);
         [p, q.expect("a cone's second line")]
     }
@@ -435,15 +432,15 @@ mod rows {
     /// The floor [`arc_forms`] gives over [`SPAN`], and the
     /// apex form's and the re-based form's each alone.
     fn floors(surface: &Surface<Interval>, curve: &Curve3<Interval>) -> [f64; 3] {
-        let (Surface::Cone { frame, half_angle }, Curve3::Circle(c)) = (surface, curve) else {
+        let (Surface::Cone { frame, slope }, Curve3::Circle(c)) = (surface, curve) else {
             panic!("a cone and a circle");
         };
         let (arc, mo) = Arc::about(frame, c, SPAN);
         let forms = arc_forms(surface, curve, SPAN).expect("a cone and a circle");
         [
             forms.try_into().expect("a cone's two forms"),
-            both_lines(half_angle, arc.read(mo)),
-            both_lines(half_angle, rebased(&arc, mo)),
+            both_lines(slope, arc.read(mo)),
+            both_lines(slope, rebased(&arc, mo)),
         ]
         .map(|[p, q]: [Interval; 2]| least_magnitude(p).min(least_magnitude(q)))
     }

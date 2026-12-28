@@ -255,6 +255,7 @@ fn a_path_ending_where_no_leg_ends_is_unfinished_in_path_words() {
         ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
+        ProgramStep::Tangent,
         ProgramStep::Fillet(len(0.5)),
     ];
     for (name, steps) in [

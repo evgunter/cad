@@ -53,3 +53,11 @@ the default ε (release build, main `ee432949322`):
 The probe is `box-probe-C.rs.txt`, and its report `box-check-C.md`, under
 `analysis/design-fork/sect-ball-cylinder-latency/` on the branch of that
 name. (SECT orchestrator)
+
+## The same reading where nothing is as wide as the box (BOXFINISH, 2026-12-25)
+
+A rod with a bell leaves `ConicQuadricRead::SubSide` open 28 times at `f64` and over a box alike. There
+it is the walk's own cuts beside a tangency, tried and passed over, and no answer rests on them
+(`work/boxfinish/a-tangent-pairs-walk-leaves-every-cut-it-tried-open-on-the-record.md`). The boxed
+radius above is another case: its enclosure is as wide as the box. Which of the walk's readings it stops on
+(a cut, or the root found) was not traced here.

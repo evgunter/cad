@@ -41,7 +41,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -103,9 +103,9 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
                 w.dot(w) - radius.get() * radius.get(),
             )
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let d = frame.axis().normalize();
-            let c2 = half_angle.cos().powi(2);
+            let c2 = slope.cos().powi(2);
             let w = b - frame.origin();
             let (dw, dv) = (d.dot(w), d.dot(v));
             (
@@ -225,12 +225,12 @@ fn traced(
     region: ExtentBall<f64>,
     link: f64,
 ) -> Trace {
-    let Surface::Cone { frame, half_angle } = *cone else {
+    let Surface::Cone { frame, slope } = *cone else {
         panic!("the oracle rules a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis().normalize());
     let (n, m) = axis.orthonormal_basis();
-    let (s, c) = half_angle.sin_cos();
+    let (s, c) = slope.sin_cos();
     let (centre, radius) = (region.center(), region.radius());
     let mut points = Vec::new();
     let mut ruling_of = Vec::new();
@@ -1167,7 +1167,7 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");
@@ -2062,6 +2062,83 @@ fn crossing_rod(theta: f64, r: f64) -> Surface<f64> {
     let (at, n, g) = crossing_point();
     let axis = Vec3::unit_x() * theta.cos() + g * theta.sin();
     cylinder(at + n * r, axis, r)
+}
+
+/// **A crossing is never refused for its pick of ruling**
+/// (`RulingRead::TangencyRuling`). The closed form's two rulings meet in
+/// two places, and a pair walked toward either is refused by an older
+/// reading while the pick is still far from its band: a partner whose
+/// ruling closes on the unit cone's (a rod, and a cone from 2 away), and
+/// one whose apex closes on the crossing. Each refusal names one of those
+/// readings ([`before_the_pick`]), each pair whose rulings have closed to
+/// `1e-3` is refused, and each pair that builds has its node at the
+/// crossing.
+#[test]
+fn a_pair_closing_on_one_ruling_is_refused_before_its_pick() {
+    let (at, n, g) = crossing_point();
+    let z = unit_cone();
+    let across = |w: f64| g * w.cos() + Vec3::unit_x() * w.sin();
+    let cone = |w: f64, beta: f64, from: f64| {
+        let along = across(w);
+        cone_about(at - along * from, along * beta.cos() + n * beta.sin(), beta)
+    };
+    let mut poses = Vec::new();
+    for w in [0.9, 0.3, 0.15, 0.07, 1e-3, 1e-4, 1e-6, 1e-9, 0.0] {
+        let closed = w <= 1e-3;
+        let rod = cylinder(at + n * 0.2, across(w), 0.2);
+        poses.push((format!("a rod at {w:e}"), rod, closed));
+        poses.push((format!("a cone at {w:e}"), cone(w, 0.6, 2.0), closed));
+    }
+    for from in [1.0, 0.3, 0.1, 1e-3, 1e-4, 1e-6, 1e-9] {
+        let near = cone(1.2, 0.2, from);
+        poses.push((format!("an apex {from:e} away"), near, false));
+    }
+    let mut nodes = 0;
+    for (what, partner, closed) in &poses {
+        for (a, b) in [(&z, partner), (partner, &z)] {
+            match read(a, b, region()) {
+                Ok(SectionRead::Built(section)) => {
+                    assert!(!closed, "{what}: built with its rulings closed");
+                    for node in section.nodes() {
+                        let off = (node.point - at).norm();
+                        assert!(off < 1e-12, "{what}: its node is {off:e} off");
+                        nodes += 1;
+                    }
+                }
+                Ok(SectionRead::Elsewhere(_)) => {
+                    assert!(!closed, "{what}: read elsewhere with its rulings closed");
+                }
+                Err(e) => assert!(before_the_pick(&e), "{what}: refused otherwise: {e:?}"),
+            }
+        }
+    }
+    assert!(nodes >= 8, "only {nodes} crossings were read");
+}
+
+/// Whether `e` is one of the readings asked before a crossing's ruling is
+/// picked: the sweep's own, of the discriminant's double root and of where
+/// the ball cuts a sheet, or its cap on the cells it parts the turn into;
+/// and the pose's, of a partner's axis along a ruling, of either apex on
+/// the other surface and of the cone's form there.
+fn before_the_pick(e: &SectionError) -> bool {
+    use geom_brep::{ConeDecision, RulingRead};
+    let read = match e {
+        SectionError::Spent(cap) => return cap.to_string().contains("cells of the ruling's turn"),
+        SectionError::Escalated(why) => why.predicate,
+        SectionError::Pinched { predicate } => Some(*predicate),
+        _ => None,
+    };
+    let before = [
+        RulingRead::Tangency.erased(),
+        RulingRead::Discriminant.erased(),
+        RulingRead::Cut.erased(),
+        RulingRead::CutStraddle.erased(),
+        ConeDecision::GeneratorAlongAxis.erased(),
+        ConeDecision::PartnerApexOnCone.erased(),
+        ConeDecision::ApexOnPartner.erased(),
+        ConeDecision::ApexForm.erased(),
+    ];
+    read.is_some_and(|read| before.contains(&read))
 }
 
 /// A rigid motion off the unit cone's frame: the axis turned to

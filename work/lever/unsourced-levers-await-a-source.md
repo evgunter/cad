@@ -165,3 +165,28 @@ The `topo::boolean::ops` entry above (`SphereRecut` holds `arm` alone) is gone: 
 
 The `topo::solid_contain` entry is gone: `latitude_after`,
 `latitude_extremes` and `sphere_chart_trim` are deleted.
+
+## Evidence (2026-12-25): `plane_misses` answers a wrong `true`
+
+Worked by hand from the text of `topo::boolean::trace::plane_misses`
+(`crates/topo/src/boolean/trace.rs`, the `Surface::Plane` arm). **Not
+run.** The note above says one plane stored with two origins gives two
+verdicts. One of the two is a decided wrong answer, not a refusal.
+
+At the default band (zero at 1e-9, escalating at 1e-8), take the frame's
+plane through `point` with normal `n`, and a plane face tilted 5e-5 rad
+to it:
+
+- **Origin stored 1e-5 from `point`, along `n`.** The tilt is levered at
+  1e-5, so its margin is 5e-5 × 1e-5 = 5e-10, which reads `Zero`. The
+  arm then asks `off(origin, 0)`, whose gap is 1e-5, past the band. It
+  returns `Ok(true)`: the plane misses.
+- **The same plane, origin stored 1 away along itself.** The margin is
+  5e-5 × 1 = 5e-5, which reads `Positive`. It returns `Ok(false)`: the
+  planes meet.
+
+The second is right: the planes meet in a line about 1e-5 / 5e-5 = 0.2
+from `point`. On the first, editor-core's `traced`
+(`crates/editor-core/src/trace.rs`) refuses `TraceStepFault::NoTrace`
+for a face that has a trace. Whether that line lies on the face depends
+on the face's extent, which this reading does not consult.

@@ -50,3 +50,5 @@ It is not latent any more. Since PR 7776 halves the tube's cover, the widest run
 The other repair considered is to halve the cover until each box clears the band, which would put the band and the extent into the cover's inputs, and so into what a reader re-derives it from. Whether a narrower rung clears here is not measured. `crates/geom-brep/README.md` C2 has the ladder decide once, on the chosen radius, so descending past an in-band rung restates that sentence.
 
 2026-12-24: still so on main; `climb_tube` in `ssi/certify.rs` returns a proved rung's escalation.
+
+2026-12-25: no row pins the two donuts any more. The rung that escalated above was a minted edge's own proof. Since PR 10303 a section edge reads its component's certificate, so placement 2 builds in both orders at ε 1e-6, and `TUBE_IN_BAND` is gone from the row. `climb_tube` is as it was, so the finding stands, and the witness above is the one left.

@@ -58,9 +58,10 @@ takes one it asks what the loops wind round at the other clear points **of
 the same level of its search**. One that they wind round otherwise ends the
 reading as `ChartSideUnread::NoOneRegion` (`side_rows`'
 `loops_that_cross_read_no_side`, `one_edge_that_crosses_itself_reads_no_side`
-and `a_bodys_loop_that_crosses_itself_reads_no_side`). **It refuses nothing
-yet**: check 6 passes a face whose side is unread, until SCALAR's next unit
-makes it refuse (`a-mean-width-or-thickness-is-not-a-distance-margin`).
+and `a_bodys_loop_that_crosses_itself_reads_no_side`). **Check 6 refuses such
+a face** (2026-12-25), as a defect: `ValidationError::SplineSideUnread` with
+`SplineSideWhy::NoOneRegion`, whichever way its bit says
+(`check_6_refuses_a_side_that_it_does_not_read`).
 
 The first level is all that most faces are asked. Its points stand beside
 the middle of each edge, or beside four places of a loop of one edge, on

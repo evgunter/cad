@@ -2,8 +2,10 @@
 id: a-periodic-views-cover-reads-the-views-frozen-end-knot-for-the-windows-end
 kind: issue
 title: A periodic cubic's cover over a window restricts its end pieces to the clamped view's end knots, which carry no tangent, and not to the window's own ends
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-25
+pr: 11080
 priority: P3
 cost: M
 ---
@@ -66,3 +68,11 @@ stands for the window's end and holds less than it. Either the periodic
 arm hands the window's ends to the view's cover in place of the knot, or
 a cover is declared a value-channel structure (DL5.3) and holds no
 tangent to get wrong.
+
+## Closed, 2026-12-25
+
+A loop's view is cut at its ends in the scalar, so its end knots are the
+window's own ends, and `held_at` answers the same value either way. The
+fixture above is the row `a_loops_cover_ends_with_its_windows_motion`
+(`crates/geom/src/cover/tests.rs`): inside the two turns, whole turns off, from
+a knot, and over the base turn.

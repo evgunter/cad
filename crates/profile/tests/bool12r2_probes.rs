@@ -93,9 +93,9 @@ fn d_shape_forward(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .line_to(Point2::new(0.0, -1.0), t)
         .unwrap();
     if declared {
-        p.continue_to(Start.arrives_tangent(), t)
+        p.tangent().line_to(Start.arrives_tangent(), t)
     } else {
-        p.continue_to(Start, t)
+        p.tangent().line_to(Start, t)
     }
 }
 
@@ -414,15 +414,16 @@ fn r2_lily_lattice_table_is_bit_identical_to_the_raw_table() {
             path = if turns(i - 1) {
                 path.line_to(Point2::new(v.0, v.1), t).expect("corner")
             } else {
-                path.continue_to(Point2::new(v.0, v.1), t)
+                path.tangent()
+                    .line_to(Point2::new(v.0, v.1), t)
                     .expect("subdivision")
             };
         }
         let closed = match (turns(7), turns(0)) {
             (true, true) => path.line_to(Start, t),
             (true, false) => path.line_to(Start.arrives_tangent(), t),
-            (false, true) => path.continue_to(Start, t),
-            (false, false) => path.continue_to(Start.arrives_tangent(), t),
+            (false, true) => path.tangent().line_to(Start, t),
+            (false, false) => path.tangent().line_to(Start.arrives_tangent(), t),
         }
         .unwrap_or_else(|e| panic!("shoulder {shoulder}: {e}"));
 

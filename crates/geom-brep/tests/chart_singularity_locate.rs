@@ -307,7 +307,7 @@ fn a_cone_rim_holds_its_apex_on_one_side() {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
     };
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -442,7 +442,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
     }
 }
 

@@ -40,7 +40,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
     };
     let cone = Surface::Cone {
         frame: geom::Frame::new(o, z, x),
-        half_angle: geom::HalfAngle::fixture(PI / 6.0),
+        slope: geom::ConeSlope::fixture_half_angle(PI / 6.0),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
@@ -80,7 +80,7 @@ fn a_partial_edge_reads_the_family_its_whole_carrier_does() {
             "a cone generator",
             geom::pole_form::cone_generator(
                 geom_core::RigidMotion::squared_about(o, geom::stated_direction(z), x),
-                PI / 6.0,
+                geom::ConeSlope::fixture_half_angle(PI / 6.0),
             ),
             &cone,
             (0.0, 1.0),

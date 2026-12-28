@@ -5,15 +5,15 @@
 //! topology attached: the part of the carrier an edge covers.
 //!
 //! **Two readings, one composition.** Whether a point is on a span is two
-//! questions, each read at the point's foot over the span
-//! ([`Span::foot`], [`geom::Curve3::foot_within`], found from the point
-//! and a seed as a step of the question, so a foot is never another
-//! point's). Whether the point lies on the carrier is the carrier's own
-//! reading ([`geom::Foot::on_carrier`]): on by the
-//! foot's gap, off only by a lower bound on the distance from the whole
-//! carrier. Where the foot sits against the span's ends is this module's
-//! reading, [`Span::place`], which asks nothing of the whole carrier.
-//! [`Span::read`] composes the two, once, and decides nothing of its
+//! questions, each read at the point's foot over the span ([`Span::foot`],
+//! [`geom::Curve3::foot_within`], found from the point and a seed as a step
+//! of the question, so a foot is never another point's). Whether the point
+//! lies on the carrier is the carrier's own reading
+//! ([`geom::Foot::on_carrier`]): on by the foot's gap, or on a line and a
+//! circle by the exact distance, off only by a lower bound on the distance
+//! from the whole carrier. Where the foot sits against the span's ends is
+//! this module's reading, [`Span::place`], which asks nothing of the whole
+//! carrier. [`Span::read`] composes the two, once, and decides nothing of its
 //! own; [`Span::contact`] is its answer as a side of a meeting (C5,
 //! `crates/geom-brep/README.md`).
 //!
@@ -1164,18 +1164,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **A foot's place is a choice of which points to read**, so its
     /// verdicts are off the record. The list rests on it: one left
     /// undecided, or poisoned, gives none, and hands its escalation on.
-    ///
-    /// An endless span has its middle alone, since an ended one's overlap
-    /// with it is that span.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F67): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
     )]
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
-        if !self.ended {
-            return ts;
-        }
         for t in feet {
             let place = k_stats::unlogged_but_escalations(
                 "F67",

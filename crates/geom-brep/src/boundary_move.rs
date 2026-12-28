@@ -213,9 +213,9 @@ pub fn face_excess(
         }
         Surface::Torus { ring, .. } => ringed(ring.minor_radius()),
         Surface::Spindle { sheet, .. } => ringed(sheet.minor_radius()),
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let slant = slant(frame.origin(), loops);
-            excess(Interval::tau() * half_angle.get().cos() * slant, zero)
+            excess(Interval::tau() * slope.cos() * slant, zero)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let Some(chart) = surface.spline_chart() else {
@@ -506,7 +506,7 @@ mod tests {
             (
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
                 },
                 vec![vec![rim]],
                 (PI * 49.0 * FRAC_1_SQRT_2, PI * FRAC_1_SQRT_2 * 7.0),

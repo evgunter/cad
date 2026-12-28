@@ -530,16 +530,18 @@ fn a_crossings_bracket_encloses_the_models_root() {
                 panic!("{label}: a searched crossing states its reach");
             };
             assert!(
-                reach.along() <= (hi - lo) * speed_at(lo) * 100.0 + f64::MIN_POSITIVE,
+                geom_core::test_support::metres_of(reach.along())
+                    <= (hi - lo) * speed_at(lo) * 100.0 + f64::MIN_POSITIVE,
                 "{label}: the reach is the bracket's length at a bound on the carrier's speed: {:e}",
-                reach.along()
+                geom_core::test_support::metres_of(reach.along())
             );
             // From below: the reach covers the bracket, at half the
             // carrier's least speed at its ends (a zero reach is red).
             assert!(
-                reach.along() >= 0.5 * (hi - lo) * speed_at(lo).min(speed_at(hi)),
+                geom_core::test_support::metres_of(reach.along())
+                    >= 0.5 * (hi - lo) * speed_at(lo).min(speed_at(hi)),
                 "{label}: the reach covers the bracket: {:e} for ({lo:e}, {hi:e})",
-                reach.along()
+                geom_core::test_support::metres_of(reach.along())
             );
         }
     }

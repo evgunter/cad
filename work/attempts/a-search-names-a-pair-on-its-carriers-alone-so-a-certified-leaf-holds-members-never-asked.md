@@ -19,6 +19,9 @@ none was driven.**
   (`verify_distinct`: the table then reads `line.span`), and a coaxial pair
   along its circle, which is read off the carriers
   (`boolean::coaxial_circle`).
+  One that `unglued` then drops, for a circle that an edge crosses, is
+  still named as standing, though it glues nothing (`decided_glue`'s
+  `tangent`): `distinct` had answered before the guard was asked.
 - **The section door** (`boolean::glue::section_door`, `bool_section_pairs`).
   It names a pair for a coincidence of its carriers: coaxial, one radius,
   axes that meet.

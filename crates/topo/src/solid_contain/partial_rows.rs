@@ -144,8 +144,13 @@ fn cone<T: Decide + crate::props::AtRestPolicy>() -> (Body<T>, FaceKey, FaceGeo<
         origin: Point3::origin(),
         dir: UnitVec3::exact_z(),
     };
-    let geo =
-        partial_cone(&body, face, (axis, T::from_f64(alpha)), band()).expect("the partial cone");
+    let geo = partial_cone(
+        &body,
+        face,
+        (axis, geom::ConeSlope::fixture_half_angle_at(alpha)),
+        band(),
+    )
+    .expect("the partial cone");
     (body, face, geo)
 }
 

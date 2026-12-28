@@ -391,6 +391,16 @@ pub enum Makes {
     /// Each member of the first read, a family, changed by itself, by the
     /// others where there are any.
     EachMember,
+    /// The copies of each member of the read, a family: a pattern of it.
+    Copies,
+}
+
+impl Makes {
+    /// Whether it makes a result of each member of a family, which goes
+    /// where that member was.
+    fn by_member(self) -> bool {
+        matches!(self, Self::EachMember | Self::Copies)
+    }
 }
 
 /// **What an operation made**, as the lists take it.
@@ -401,6 +411,14 @@ pub enum Results {
     /// Families, each a result per member of the family it changed
     /// ([`Makes::EachMember`]).
     EachMember(Vec<Operand>),
+    /// A family of copies of a family ([`Makes::Copies`]), keyed by its keys
+    /// and then by the copy, the first standing where the member does.
+    Copies {
+        /// The copies.
+        family: Operand,
+        /// How many there are of each member.
+        count: i64,
+    },
 }
 
 /// **What the lists that show an operation's reads become**: the one rule
@@ -424,6 +442,12 @@ pub enum Results {
 /// **An operation on each member** puts each result in the place of the
 /// member it changed. A list that shows none of the members it leaves
 /// alone, the tool's entry included.
+///
+/// **A pattern of a family** brings into a list the copies of what the list
+/// held, and no others: of the whole family, all; of a member, its own,
+/// written out one by one; and of a family less some, none of those left
+/// out, but where another body stands for one ([`LeftOut`]), which its first
+/// copy alone would stand on.
 ///
 /// **A `⊔` that is an operand**, or that one lists, cannot list the result.
 /// A union or a cut takes the other operands out of it instead, which
@@ -459,8 +483,17 @@ pub enum Piece {
     Result,
     /// The result of one member, read at these indices.
     Member(Vec<Formula>),
-    /// The result of each member of a family but those at these indices.
-    Family(Vec<Vec<Formula>>),
+    /// The result of each member of a family but those left out.
+    Family(Vec<LeftOut>),
+}
+
+/// A member that an entry leaves out.
+#[derive(Debug, Clone)]
+pub struct LeftOut {
+    /// Its indices.
+    pub key: Vec<Formula>,
+    /// Whether the list shows another body where it stood, made of it.
+    pub stood_for: bool,
 }
 
 /// **A list that shows an operand and cannot give it up.**
@@ -792,6 +825,28 @@ fn material_in(doc: &Doc<ProfileProgram>, reads: Vec<ReadBody>, body: &Body) -> 
     false
 }
 
+/// Whether one of `reads` is made of `body` and stands where it does: not
+/// a copy of it placed elsewhere, but for a pattern's first, which stands
+/// where the body does.
+fn stands_there(doc: &Doc<ProfileProgram>, reads: Vec<ReadBody>, body: &Body) -> bool {
+    let mut seen: Vec<ReadBody> = Vec::new();
+    let mut next = reads;
+    while let Some(read) = next.pop() {
+        if bodies(doc, &read).contains(body) {
+            return true;
+        }
+        let copy = doc.node(read.node).is_some_and(Node::makes_a_copy);
+        let first = crate::world::repeats(doc, read.node) && read.covers.covers(0);
+        if read.piece.is_none() && (!copy || first) && !seen.contains(&read) {
+            let steps = leads_to(doc, &read).into_iter();
+            let made_of = steps.filter(|(_, by)| *by != By::Cutting);
+            next.extend(made_of.map(|(read, _)| read));
+            seen.push(read);
+        }
+    }
+    false
+}
+
 /// **The nodes through which the product holds all of `body`**, or of what
 /// takes its place: down its lists, their copies and pieces, and what a
 /// feature made of one. An intersection holds only what it shares, and a cut
@@ -881,7 +936,7 @@ impl<'d> Planning<'d> {
             let whole = reads.iter().flatten().filter(|read| read.piece.is_none());
             whole.flat_map(|read| nest(doc, read.node)).collect()
         };
-        let cuts = matches!(makes, Makes::Cut | Makes::EachMember);
+        let cuts = makes == Makes::Cut || makes.by_member();
         Self {
             doc,
             makes,
@@ -898,7 +953,7 @@ impl<'d> Planning<'d> {
     /// that shapes the product, the tools stay.
     fn read(&self, list: RecipeNodeId) -> Vec<Read> {
         let (first, others) = (self.taken).split_at(self.first.len().min(self.taken.len()));
-        let cuts = matches!(self.makes, Makes::Cut | Makes::EachMember);
+        let cuts = self.makes == Makes::Cut || self.makes.by_member();
         let taken = if self.tools.contains(&list) {
             others
         } else if cuts && !self.nested.contains(&list) && self.shaping.contains_key(&list) {
@@ -921,9 +976,34 @@ impl<'d> Planning<'d> {
             .unwrap_or_default()
     }
 
+    /// The members that `entry` of `list` leaves out.
+    fn left_out(&self, list: RecipeNodeId, entry: &Entry) -> Vec<LeftOut> {
+        let doc = self.doc;
+        let shown = shows(doc, list, &entry.reads);
+        let others: Vec<ReadBody> = entries(doc, list)
+            .iter()
+            .filter(|other| other.reads != entry.reads)
+            .filter_map(|other| shows(doc, list, &other.reads))
+            .collect();
+        let stood_for = |key: &[VarId]| {
+            let family = shown.as_ref()?.node;
+            let member = *crate::world::members_read(doc, list, family, key)?.first()?;
+            let of_it = bodies_of_member(doc, family, member).into_iter();
+            let mut of_it = of_it.map(|body| (family, Some(body)));
+            Some(of_it.any(|body| stands_there(doc, others.clone(), &body)))
+        };
+        let keys = entry.reads.left_out().iter();
+        keys.zip(entry.written.afresh.left_out())
+            .map(|(read, key)| LeftOut {
+                key: key.clone(),
+                stood_for: stood_for(read).unwrap_or(false),
+            })
+            .collect()
+    }
+
     /// Whether `entry` is of the family that each member's result changes.
     fn of_the_family(&self, list: RecipeNodeId, entry: &Entry) -> bool {
-        self.makes == Makes::EachMember && left(self.doc, list, entry, &self.first).is_some()
+        self.makes.by_member() && left(self.doc, list, entry, &self.first).is_some()
     }
 
     /// `list` cannot give up the first body that it would, for `why`.
@@ -1025,6 +1105,37 @@ impl Plan {
         })
     }
 
+    /// The lists that `is_it` finds a piece of, the product's slot as the
+    /// world.
+    fn holding_a(&self, is_it: impl Fn(&Piece) -> bool) -> Vec<RecipeNodeId> {
+        let slot = self.slot.iter().filter(|slot| slot.iter().any(&is_it));
+        let lists = self
+            .lists
+            .iter()
+            .filter(|list| list.pieces.iter().any(&is_it));
+        slot.map(|_| RecipeNodeId::WORLD)
+            .chain(lists.map(|list| list.list))
+            .collect()
+    }
+
+    /// The lists that get the copies of a member written out one by one.
+    pub fn written_out(&self) -> Vec<RecipeNodeId> {
+        self.holding_a(|piece| matches!(piece, Piece::Member(_)))
+    }
+
+    /// The lists that leave the copies of a member out one by one.
+    pub fn left_out(&self) -> Vec<RecipeNodeId> {
+        self.holding_a(|piece| match piece {
+            Piece::Family(less) => less.iter().any(|left| !left.stood_for),
+            _ => false,
+        })
+    }
+
+    /// The lists that get anything of the family's copies.
+    pub fn of_the_family(&self) -> Vec<RecipeNodeId> {
+        self.holding_a(|piece| matches!(piece, Piece::Member(_) | Piece::Family(_)))
+    }
+
     /// Whether the product slot comes to read the result alone.
     pub fn slot_is_the_result(&self) -> bool {
         matches!(self.slot.as_deref(), Some([Piece::Result]))
@@ -1041,7 +1152,7 @@ impl Planning<'_> {
             .map(|list| (list, self.read(list)))
             .filter(|(_, entries)| entries.iter().any(|(_, left)| left.is_some()))
             .filter(|(list, entries)| {
-                self.makes != Makes::EachMember
+                !self.makes.by_member()
                     || entries
                         .iter()
                         .any(|(entry, _)| self.of_the_family(*list, entry))
@@ -1109,7 +1220,7 @@ impl Planning<'_> {
     ) -> Option<(RecipeNodeId, Body)> {
         let doc = self.doc;
         // Each member's result is made of that member and the tools.
-        let made_of = if self.makes == Makes::EachMember {
+        let made_of = if self.makes.by_member() {
             &self.taken[self.first.len()..]
         } else {
             &self.taken[..]
@@ -1140,7 +1251,7 @@ impl Planning<'_> {
             .map(|var| Entry::of(doc, var))
             .filter(|entry| left(doc, RecipeNodeId::WORLD, entry, &self.taken).is_some())
             .filter(|entry| {
-                self.makes != Makes::EachMember || self.of_the_family(RecipeNodeId::WORLD, entry)
+                !self.makes.by_member() || self.of_the_family(RecipeNodeId::WORLD, entry)
             });
         for (&list, entries) in &changes {
             let held = |why| self.held(&changes, list, why);
@@ -1160,7 +1271,7 @@ impl Planning<'_> {
                     .iter()
                     .all(|(_, left)| left.as_ref().is_some_and(Vec::is_empty))
                 {
-                    let cut = matches!(self.makes, Makes::Cut | Makes::EachMember);
+                    let cut = self.makes == Makes::Cut || self.makes.by_member();
                     let why = if cut && !self.tools.contains(&list) {
                         Why::CutAway
                     } else {
@@ -1177,7 +1288,7 @@ impl Planning<'_> {
                 return Vec::new();
             }
             if self.of_the_family(list, entry) {
-                let of_family = || Piece::Family(entry.written.afresh.left_out().to_vec());
+                let of_family = || Piece::Family(self.left_out(list, entry));
                 return vec![member_of(doc, list, entry).map_or_else(of_family, Piece::Member)];
             }
             let shown = self.shown(list, entry);
@@ -1187,7 +1298,7 @@ impl Planning<'_> {
                 let mut cut = self.first.iter().flat_map(|read| bodies(doc, read));
                 self.makes == Makes::Cut && cut.any(|body| shown.contains(&body))
             };
-            let here = self.makes != Makes::EachMember
+            let here = !self.makes.by_member()
                 && (stands.is_some_and(|body| shown.contains(&body)) || is_cut());
             if here && !core::mem::replace(given, true) {
                 vec![Piece::Result]
@@ -1200,7 +1311,7 @@ impl Planning<'_> {
             let mut first = self.first.iter().flat_map(|read| bodies(doc, read));
             match self.makes {
                 Makes::Joined | Makes::Shared => stands == Some(*body),
-                Makes::Cut | Makes::EachMember => first.any(|first| first == *body),
+                Makes::Cut | Makes::EachMember | Makes::Copies => first.any(|first| first == *body),
             }
         };
         // What a list becomes, and the bodies in it that give way to a result.
@@ -1314,6 +1425,12 @@ fn member_of(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Entry) -> Op
     Some(values.into_iter().map(Formula::count).collect())
 }
 
+/// The keys of the first `count` copies of the member at `key`.
+fn copies_of(key: &[Formula], count: i64) -> impl Iterator<Item = Vec<Formula>> {
+    let key = key.to_vec();
+    (0..count).map(move |copy| [&key[..], &[Formula::count(copy)]].concat())
+}
+
 /// `pieces` as a list writes them, the results being `results`.
 pub fn written(pieces: Vec<Piece>, results: &Results) -> Vec<Written> {
     pieces
@@ -1327,7 +1444,25 @@ pub fn written(pieces: Vec<Piece>, results: &Results) -> Vec<Written> {
                 .collect(),
             (Piece::Family(less), Results::EachMember(families)) => families
                 .iter()
-                .map(|family| Spell::less(BodyRead::plain(family.clone()), less.clone()))
+                .map(|family| {
+                    let keys = less.iter().map(|left| left.key.clone()).collect();
+                    Spell::less(BodyRead::plain(family.clone()), keys)
+                })
+                .collect(),
+            (Piece::Result, Results::Copies { family, .. }) => {
+                vec![Spell::all(BodyRead::plain(family.clone()))]
+            }
+            // The copies of a member that is out are out, but where another
+            // body stands for it: the first copy alone would stand on that.
+            (Piece::Family(less), Results::Copies { family, count }) => {
+                let keys = less.iter().flat_map(|left| {
+                    let out = if left.stood_for { 1 } else { *count };
+                    copies_of(&left.key, out)
+                });
+                vec![Spell::less(BodyRead::plain(family.clone()), keys.collect())]
+            }
+            (Piece::Member(at), Results::Copies { family, count }) => copies_of(&at, *count)
+                .map(|key| Spell::One(BodyRead::indexed(family.clone(), key)))
                 .collect(),
             (Piece::Member(at), Results::EachMember(families)) => families
                 .iter()

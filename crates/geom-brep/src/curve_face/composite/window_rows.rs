@@ -456,7 +456,7 @@ fn cone_and_plane() -> [(Surface<f64>, Vec3<f64>, Vec3<f64>); 2] {
         (
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope: geom::ConeSlope::fixture_half_angle(half),
             },
             Vec3::new(half.sin(), 0.0, half.cos()),
             Vec3::new(half.cos(), 0.0, -half.sin()),

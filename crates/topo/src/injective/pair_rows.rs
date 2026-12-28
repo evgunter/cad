@@ -57,6 +57,7 @@ fn apart(above: Half, below: Half) -> bool {
                     stops: Vec::new(),
                     open: false,
                     side: None,
+                    wedge: None,
                 },
             ),
             corner: false,
@@ -127,7 +128,11 @@ fn a_dip_and_an_overlap_of_the_sides_are_within_eps_together() {
 /// sides are added by size, or each is held within ε for itself.
 #[test]
 fn two_sides_off_the_plane_concede_what_they_overlap() {
-    assert!(!apart(half(-0.9, 0.0), half(0.9, 0.0)), "over one another");
+    // One overlap of 0.9 ε, whichever side makes it, is within ε.
+    for (above, below) in [(-0.9, 0.0), (0.0, 0.9), (-0.45, 0.45)] {
+        assert!(apart(half(above, 0.0), half(below, 0.0)), "0.9 ε in all");
+    }
+    assert!(!apart(half(-0.9, 0.0), half(0.9, 0.0)), "0.9 ε each");
     assert!(apart(half(0.9, 0.0), half(0.9, 0.0)), "both up");
     assert!(apart(half(0.9, 0.9), half(0.9, 0.0)), "both up, and a dip");
     assert!(

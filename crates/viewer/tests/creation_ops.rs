@@ -1469,7 +1469,14 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     assert_eq!(first, sections[0], "the first pick is the first section");
     assert_eq!(then, sections[1..], "the later picks, in pick order");
 
-    let op = loft_op(first, &then, Some(0.02), Notation::CANONICAL).expect("the steps are lengths");
+    let op = loft_op(
+        first,
+        &then,
+        Some(0.02),
+        pncad::document::LoftMatch::InOrder,
+        Notation::CANONICAL,
+    )
+    .expect("the steps are lengths");
     assert!(
         tools.commits_open_tool(&op),
         "the loft is the loft tool's edit"
@@ -1562,6 +1569,7 @@ fn a_lofts_step_is_read_off_its_sections() {
         node(1),
         &[node(2), node(3), node(4)],
         Some(0.0028),
+        pncad::document::LoftMatch::InOrder,
         Notation::DEFAULT,
     );
     let Ok(SessionOp::AddLoft { then, .. }) = op else {

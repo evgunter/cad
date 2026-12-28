@@ -347,7 +347,11 @@ fn vf_reading(
                 declaration: topo::StaleDeclaration::VertexOnFace { vertex, face },
             } => (*vertex, *face) == (record.vertex, record.face),
             topo::ValidationError::CensusUnsupported {
-                subject: topo::CensusSubject::Entity(topo::EntityId::Face(face)),
+                subject:
+                    topo::CensusSubject::CellOfPair {
+                        cell: topo::EntityId::Face(face),
+                        ..
+                    },
                 ..
             } => *face == record.face,
             _ => false,

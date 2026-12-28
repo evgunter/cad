@@ -76,7 +76,7 @@ enum Chart {
         frame: geom::Frame<f64>,
         apex: Point3<f64>,
         axis: UnitVec3<f64>,
-        half_angle: geom::HalfAngle<f64>,
+        slope: geom::ConeSlope<f64>,
         u_ref: Vec3<f64>,
     },
 }
@@ -94,13 +94,13 @@ impl Chart {
                     u_ref,
                 })
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
                 Some(Self::Cone {
                     frame,
                     apex,
                     axis,
-                    half_angle,
+                    slope,
                     u_ref,
                 })
             }
@@ -140,9 +140,7 @@ impl Chart {
     fn surface(self) -> Surface<f64> {
         match self {
             Self::Sphere { frame, radius, .. } => Surface::Sphere { frame, radius },
-            Self::Cone {
-                frame, half_angle, ..
-            } => Surface::Cone { frame, half_angle },
+            Self::Cone { frame, slope, .. } => Surface::Cone { frame, slope },
         }
     }
 
@@ -835,16 +833,13 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
             reach: core::f64::consts::PI,
         },
         Chart::Cone {
-            apex,
-            axis,
-            half_angle,
-            ..
+            apex, axis, slope, ..
         } => Ray {
             // The azimuth is squared about the axis, so the generator
             // swings in one frame's plane ([`geom::pole_form::cone_generator`]).
             carrier: crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
                 geom_core::RigidMotion::squared_about_stated(apex, axis, d),
-                half_angle.get(),
+                slope,
             )),
             from: 0.0,
             sign: nappe,
@@ -1555,7 +1550,7 @@ mod meetings_are_the_kernels {
         let half_angle = core::f64::consts::FRAC_PI_4;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")
@@ -1694,7 +1689,7 @@ mod meetings_are_the_kernels {
         );
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let Some(chart) = Chart::of(&cone) else {
             unreachable!("a cone has a chart")

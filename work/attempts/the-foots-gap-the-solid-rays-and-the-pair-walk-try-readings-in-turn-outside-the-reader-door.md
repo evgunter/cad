@@ -389,6 +389,8 @@ them were not bisected. (BOXFINISH read-door lane)
   - `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`:
     door shut, certified/parted/budget 16/32/16 → 16/35/13.
   Priority and status left as they are. (boxfinish/plate-past-the-junction lane)
+  *These counts are back, or better, with PR 10503:* door open, nothing parts,
+  and ±0.05, ±0.1 and ±0.2 certify whole in 1, 2 and 5 leaves (6 at 1e-6).
 - 2026-12-22 — **Four more readers of the kind, in the at-rest census's
   region readings** (BOXFINISH, PR 9751, by reading). `chart_region`'s own
   question, the matched trims, the region walk and the interior witness, is

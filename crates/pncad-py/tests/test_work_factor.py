@@ -7,16 +7,23 @@ turned by 0.8, its walls saddles whose offset has to be fitted. A wall's
 fit gets to 6.2e-9 m within the sample cap and to 2.5e-9 m within twice
 it, against the default tolerance of 1e-9 m, still falling.
 
-And `Evaluation.needed_work_factor`: what the answers needed. Its document is
+And `AtRestEvidence.capped`, the same attribute for a node that a part
+refuses beside its product, and `Evaluation.needed_work_factor`: what the answers needed. Its document is
 that of `crates/editor-core/tests/an_evaluation_reports_the_factor_it_needed.rs`,
 a block cut out of a loft whose `x` wall bows, shelled, which needs 2.
 """
 
 import math
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 
+import pncad
 from pncad import (
+    CheckId,
     Doc,
+    DocRef,
     EvaluationError,
     Formula,
     Frame,
@@ -26,8 +33,10 @@ from pncad import (
     ReachedCap,
     Start,
     StationMove,
+    Workspace,
     evaluate,
     m,
+    run_checks,
 )
 from placing import against
 
@@ -183,6 +192,34 @@ class TestWorkFactor(unittest.TestCase):
             run.needed_work_factor(needs_2)
         self.assertEqual(refused.exception.node, needs_2)
         self.assertEqual(refused.exception.capped.work_factor, 1)
+
+    def test_a_host_reads_the_cap_that_a_part_reached(self):
+        # Broken by a `capped` that is `None` on `cap_reached`, or that the
+        # carrying evidence answers as its own.
+        part, needs_2, needs_1 = bowed()
+        part.set_product(part.place(needs_1, part.world))
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, ignore_errors=True)
+        store = Workspace(str(directory))
+        store.create(part)
+        doc = Doc("host-of-a-capped-part")
+        ref = DocRef(part.id, pncad.content_pin(part))
+        doc.set_product(doc.insert(Node.instantiate_part(ref, doc.world)))
+
+        def at_rest(factor):
+            report = run_checks(doc, evaluate(doc, resolver=store, work_factor=factor))
+            return [f.evidence.at_rest for f in report.findings if f.check == CheckId.AtRest]
+
+        (evidence,) = at_rest(1)
+        self.assertEqual((evidence.variant, evidence.capped), ("carried", None))
+        finding = evidence.carried.finding
+        self.assertEqual(finding.variant, "cap_reached")
+        self.assertIsNone(finding.carried)
+        with self.assertRaises(EvaluationError) as refused:
+            evaluate(part).value(needs_2)
+        self.assertIsInstance(finding.capped, ReachedCap)
+        self.assertEqual(finding.capped, refused.exception.capped)
+        self.assertEqual(at_rest(finding.capped.work_factor * 2), [])
 
     def test_a_factor_is_a_whole_number_of_at_least_one(self):
         for error, given in [

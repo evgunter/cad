@@ -224,6 +224,74 @@ as soon as they have settled. Asked for a node past them, it refuses with
 a standing of its own (`NodeStanding::NotAsked`), so a door that asked
 for too little is told so and never reads a node as missing or failed.
 
+## Results that outlive a run
+
+**An operation belongs to what it reads, and not to the run that began
+it.** That is the principle. A caller that evaluates one document again
+and again holds a `KeptResults` for it, and each run (`evaluate_kept`) is
+served from it and adds to it (`src/eval/resident.rs`, over the slots of
+`src/eval/kept.rs`).
+
+- **Nothing is worked out twice under equal keys**, at once or in turn. A
+  step whose result another run is working out waits for it, and gives its
+  seat back meanwhile, so what does not read it goes on.
+- **An equal key is an equal result, with its record.** What an operation
+  reads and no key says is held beside the result, and asked before it is
+  served; `src/eval/resident.rs` lists it.
+- **At most two versions of one node run at once for the document's runs.**
+  The newest starts beside at most one that it replaced, and otherwise waits
+  for one of them to end; those asked for between are never started. An
+  operation cannot be stopped part-way, so ten edits to what a slow one reads
+  start it three times at most.
+- **A trial is beside the document's runs, and none of them**
+  (`RunOf::Trial`): an act tried on a scratch copy before it is pressed, or
+  a round of a takeover. What the document's runs made serves it, and what it
+  made serves them, so an act that was tried is pressed for nothing. It
+  moves none of the states below, and its operations are not counted among
+  the two versions above, so that nobody waits for one that it does not itself
+  need, another trial neither. What bounds them is who runs them: a thread
+  that runs trials has one at a time, since a stopped run is over once its
+  operation is.
+- **A run that is given up for a newer one finishes what it has running and
+  places it** (`Place`, `InstantiatePart`), so that a window has a body to
+  draw, and begins nothing else. It places one body, never a family of
+  copies, which may cost any amount. **A run that is canceled places
+  nothing**, and says that it was canceled (`CancelToken::give_up`,
+  `CancelToken::cancel`). What either finished is kept.
+- **What is held is handed out before anything works**, wherever it is in
+  the document's order and at one seat as at many (`src/eval/crew.rs`), so a
+  window never waits for a body that an edit did not reach. A run that is
+  canceled, given up or over its budget hands it out too, since it costs
+  nothing. So does a run over a prior. A stopped run that finds all it needs
+  held is whole. One over its budget is not: that is said of the document,
+  whatever was held.
+- **What is kept is the last three committed runs' states** (two in a
+  browser's page), **and one version more of each node**, and nothing is
+  weighed. So a drag leaves nothing behind it, and an undo runs nothing, nor
+  does the one after it. What a trial used stays as long as its caller holds
+  on to it (`KeptResults::trying`), which is while the act can be pressed. The
+  rule is written once (`src/eval/kept.rs`).
+- **A refusal is kept as an answer is**, but for a family's own: its members
+  are kept each, and what refuses the family is asked again.
+- **What can serve no other run is not kept**: that a part was not found, or
+  the build of one that lacks a part; a refusal whose search for what builds
+  in its place was cut short by a stop; and a clearance that nothing holds to
+  the rebuild it read.
+- **A run over kept results has threads of its own** for every seat, the
+  first included, since a slow step of the run it replaced may still be
+  going.
+- A run in a symbolic session or under a shape report takes and leaves
+  nothing.
+
+**A drive has a store of its own** (`src/eval/store.rs`). It holds
+the results of one document over many boxes, so its key holds the box; it
+keeps every box's result until the drive ends, where this one keeps a few
+states; and its leaves never wait for each other, since they share one
+pool, where a run here has threads of its own and may. None of that needs a
+second store (`work/ux/a-drives-store-and-a-documents-could-be-one.md`). *In
+neither*: a part's own nodes, which are worked out inside the part's build
+(`work/ux/an-edit-throws-away-a-parts-finished-work-when-it-stops-the-run.md`).
+
 ## Whose a name is
 
 An instance's copy carries its part's names as the part spells them, in

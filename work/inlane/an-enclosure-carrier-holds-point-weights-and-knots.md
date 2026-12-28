@@ -292,3 +292,30 @@ red together; they then need another node that fails at `Interval`,
 not a re-baseline to a pass.
 
 **2026-12-24 (tracker clean-up):** Of the rows this one cites, `a-stand-in-plan-refusal-is-unreachable` is now in `the-f64-appliers-poison-where-the-projective-arm-refuses-typed`, `a-miss-in-clip-to-answers-its-input-rather-than-poison` in `sym-interval-takes-clip-to-as-the-identity`, and `the-three-span-row-is-blind-to-an-unsound-end-clip` in `the-fit-rows-check-an-f64-chain-inside-an-enclosure-with-slack`.
+
+## 2026-12-25: what it stops, and today's counts (from LATHE)
+
+**No drive over a loft with an arc section runs at all**, whether or not its
+box touches the arc. The weight `cos(Δ/2)` is an enclosure at `Interval` by
+rounding alone, so `Net`'s door refuses it (`SplineError::CarrierWeightNotAPoint`,
+`weight_channel` in `crates/geom/src/net.rs`; the weight is made in
+`crates/sweep/src/skin.rs`). `an_arc_loft_refuses_the_root_under_a_box_elsewhere`
+(`crates/editor-core/tests/e6_drive_over_a_loft_at_interval.rs`) pins it.
+
+`scripts/gates/knots-f64-interim.counts` at `86366678bd`, knots and weights
+together, tests included: 673 (726 in October) in 43 holders (44).
+
+**Readers of the weights alone are few in `src`**, by grep and not studied:
+
+- geom-brep: `pcurve_cache.rs` (twin net, image and chart weights, the
+  shared-row test), `nurbs_iso.rs`, `carrier_net.rs`, `patch_carrier.rs`,
+  `ssi/boundary.rs`, `ssi/certify.rs`;
+- topo: `offset_derive.rs`, `props/quad_lane.rs`; sweep: `skin.rs`;
+- geom: `curves/nurbs.rs`, `surfaces/nurbs.rs`; geom-core:
+  `spline/plan_inputs.rs`.
+
+So a slice that lifts the door for the weights and leaves the knots points
+may be all that a loft of arcs needs, where its walls' knots are points. Not
+checked: whether the door can be lifted for one without the other. LATHE
+looks into that.
+

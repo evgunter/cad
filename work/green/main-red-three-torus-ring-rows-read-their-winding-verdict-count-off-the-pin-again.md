@@ -54,3 +54,15 @@ pin moves in the fast sets; these rows are in the slow set.
 
 Left open here for GREEN: what moved the counts up to 11,441,280 and back
 before `30322aaef42` was not looked at.
+
+## A fifth move, not traced (2026-12-25, filed by CONESLOPE, PR 10890)
+
+Main `d62e6b56e91` reads three counts far under the pins, and the PR's head reads the same three. The nightly at `977a256b551` passes these rows, so the move came after it.
+
+| row | reads | pin |
+|---|---|---|
+| `a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does` | 14,668,800 | 22,225,920 |
+| `a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does` | 19,130,880 | 28,773,120 |
+| `a_torus_ring_run_winds_its_island_as_the_oracle_does` | 19,146,240 | 27,959,040 |
+
+These are in fortieths of a verdict, as the pins are now.

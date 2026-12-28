@@ -506,7 +506,7 @@ fn either_way(
 /// one curve, and where two ends on one curve are not asked what lies
 /// between them.
 #[test]
-fn an_overlap_past_the_escalation_is_a_run_or_a_refusal() {
+fn an_overlap_past_the_escalation_is_a_run() {
     let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
     let round = circle([0.0; 3], [0.0, 0.0, 1.0], 0.5);
     let mut wrong = Vec::new();
@@ -522,8 +522,7 @@ fn an_overlap_past_the_escalation_is_a_run_or_a_refusal() {
             let over = Span::new(c, (long - l / r, long + 0.83));
             for (pose, b) in [("inside", &inside), ("over the end", &over)] {
                 for met in either_way(&a, b) {
-                    let silent = met.as_ref().is_ok_and(|met| !met.shares_a_run());
-                    if silent || (l > 2.1 * band().escalate() && met.is_err()) {
+                    if !met.as_ref().is_ok_and(Meetings::shares_a_run) {
                         wrong.push(format!("{what}, {pose}, {l:e}: {met:?}"));
                     }
                 }
@@ -773,21 +772,16 @@ fn off_an_end(rng: &mut Rng) -> f64 {
 /// circle's, each on a carrier of its own naming, the second's ends set
 /// about the first's ([`off_an_end`]), so that no two ends stand in the
 /// band's gap of each other. By the overlap's true length: past the
-/// escalation it is a run or a refusal, and no longer than the zero it is no
-/// run. A refusal is owed only between one and 2.3 escalations: of the
-/// overlap, or of an end inside the other span. Up to two, the point halfway
-/// is in the gap of both ends. Past two it was measured, up to 2.26: a touch
-/// names its point up to the zero from the end that it reads at. Red where a
-/// witness is taken from a foot past its span (halfway to one just outside is
-/// in the gap of the end), and where a short overlap is answered by its ends
-/// alone.
+/// escalation it is a run, and no longer than the zero it is no run. None is
+/// refused. Red where a run is shown by a point halfway, which refuses an
+/// overlap of up to about twice the escalation, and where a short overlap is
+/// answered by its ends alone.
 #[test]
 fn two_spans_of_one_curve_are_read_as_they_overlap() {
     let mut rng = fuzz::start("two_spans_of_one_curve_are_read_as_they_overlap");
     let (z, e) = (band().zero(), band().escalate());
     let settled = |d: f64| d.abs() < 0.9 * z || d.abs() > 1.02 * e;
-    let halfway_in_the_gap = |d: f64| d > e && d < 2.3 * e;
-    let (mut runs, mut none, mut short) = (0, 0, 0);
+    let (mut runs, mut none) = (0, 0);
     for draw in 0..fuzz::scaled(600) {
         let r = rng.log_uniform(0.3, 10.0);
         let turned = rng.range(-1.0, 1.0);
@@ -830,15 +824,7 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
                 "draw {draw}: {lo:e} to {hi:e} on {long:e}; {}",
                 fuzz::replay()
             );
-            let met = match meet(p, q, band()) {
-                Ok(met) => met,
-                Err(r) => {
-                    let mut near = inside.into_iter().chain([overlap]);
-                    assert!(near.any(halfway_in_the_gap), "{label}: {r:?}");
-                    short += 1;
-                    continue;
-                }
-            };
+            let met = meet(p, q, band()).unwrap_or_else(|r| panic!("{label}: {r:?}"));
             let run = met.shares_a_run();
             if overlap > e {
                 assert!(run, "{label}: a run of {overlap:e}: {met:?}");
@@ -849,10 +835,7 @@ fn two_spans_of_one_curve_are_read_as_they_overlap() {
             }
         }
     }
-    assert!(
-        runs > 0 && none > 0 && short > 0,
-        "{runs} runs, {none} without and {short} refused"
-    );
+    assert!(runs > 0 && none > 0, "{runs} runs and {none} without");
 }
 
 /// **Two arcs of one circle meet on one record in every lane**, where an end

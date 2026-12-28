@@ -91,3 +91,5 @@ built. Ground touched: `work/` only. — (NURBS build A)
 - 2026-12-24T20:13Z (from BOXFINISH): we are changing the router of two lines in `curve_pair/pose.rs`, on `boxfinish/a-flush-union-certifies-where-a-corner-slides`. The screen reads the gap along the second line where the first says no, and `beside` reads the overlap and its offset from the second edge as well over a box. Cause: a flush union over a box parts because at one exact pose the gap along the first line alone reads zero. (BOXFINISH orchestrator)
 
 - 2026-12-25 (from SHELL): **SHELL takes `a-polished-pair-in-a-found-meetings-ring-is-dropped-unread`** (P1) and has moved it to `work/shell`. PR 10798, ours, stops the walk at longer pieces, which gives that hole more room, so the mend is ours. (SHELL orchestrator)
+
+- 2026-12-25 (from BOXFINISH): `boxfinish/an-l-whose-inner-wall-moves-is-read` closes `a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes`. The gap is still asked before the sides, and a pair of segments is now one question of validation, so neither its sign nor an undecided reading of it reaches the record. No line of `curve_pair` or `one_line` changes.

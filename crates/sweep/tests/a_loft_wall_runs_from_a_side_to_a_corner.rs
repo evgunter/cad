@@ -553,6 +553,47 @@ fn a_holes_wall_runs_to_a_corner() {
     watertight("hole", &l);
 }
 
+/// **Two struts may be one edge across a slab and part in another**: a
+/// square, a square and a pentagon, whose first side runs down to a corner
+/// of the second square and on to a corner of the first. The lower slab
+/// has four walls and the upper five.
+#[test]
+fn struts_that_join_in_one_slab_part_in_another() {
+    let (square, pentagon) = (regular(4, 3.0, 0.0), regular(5, 2.0, 0.02));
+    let outlines = [&square, &square, &pentagon];
+    let twice: (usize, &[usize]) = (4, &[0, 1, 2, 2, 3]);
+    let struts = vertex_struts(&[&[twice, twice, (5, &[0, 1, 2, 3, 4])]]);
+    for upside_down in [false, true] {
+        let what = format!("upside down {upside_down}");
+        let mut order = [0, 1, 2];
+        let mut struts = struts.clone();
+        if upside_down {
+            order.reverse();
+            if let LoftMatch::Struts(list) = &mut struts {
+                list.iter_mut().for_each(|s| s.ends.reverse());
+            }
+        }
+        let sections: Vec<_> = order.map(|i| vec![polygon(outlines[i])]).to_vec();
+        let l = built(&what, &sections, &stacked_at(&[0.0, 1.0, 2.0]), &struts);
+        // 13 vertices; three rings and nine struts; nine walls and two caps.
+        assert_eq!(census(&l), (13, 22, 11), "{what}");
+        let edges: Vec<usize> = (0..2)
+            .map(|s| {
+                l.seam_edges[0]
+                    .iter()
+                    .filter(|by| by[s].own().is_some())
+                    .count()
+            })
+            .collect();
+        assert_eq!(edges, if upside_down { [5, 4] } else { [4, 5] }, "{what}");
+        let want = spanned_volume(3, &l.struts, 1, |i, _, k, t| {
+            along(outlines[order[i]], i as f64, k, t)
+        });
+        holds(&what, &l, want, 1e-9);
+        watertight(&what, &l);
+    }
+}
+
 /// **What refuses**: two struts that share both ends in a slab, a corner
 /// under a skin of v-degree 2, and a corner that is an end of the side
 /// its wall runs from.
@@ -575,28 +616,41 @@ fn what_no_wall_can_be_built_on_refuses() {
         }
         other => panic!("a strut written twice refuses, got {other:?}"),
     }
-    // A square, a square and a pentagon: the pentagon's side runs down to
-    // a corner of the first square through a corner of the second.
-    let pentagon = [
-        (3.0, 0.0),
-        (0.0, 3.0),
-        (-3.0, 0.5),
-        (-3.0, -0.5),
-        (0.0, -3.0),
-    ];
+    // Two struts that are one edge across the lower slab, and end part way
+    // along a side of it, where only a strut could name the edge.
+    let up = stacked_at(&[0.0, 1.0, 2.0]);
+    let pentagon = regular(5, 3.0, 0.02);
     let three = vec![
         vec![polygon(&square)],
         vec![polygon(&square)],
         vec![polygon(&pentagon)],
     ];
-    let struts = vertex_struts(&[&[twice, twice, (5, &[0, 1, 2, 3, 4])]]);
-    let up = stacked_at(&[0.0, 1.0, 2.0]);
+    let half = StrutEnd::Within {
+        side: 0,
+        fraction: 0.5,
+    };
+    let v = StrutEnd::Vertex;
+    let struts = LoftMatch::Struts(
+        [
+            [v(0), v(0), v(0)],
+            [half, half, v(1)],
+            [half, half, v(2)],
+            [v(1), v(1), v(2)],
+            [v(2), v(2), v(3)],
+            [v(3), v(3), v(4)],
+        ]
+        .map(|ends| Strut {
+            loop_index: 0,
+            ends: ends.to_vec(),
+        })
+        .to_vec(),
+    );
     let got = loft_body::<f64>(&three, &up, &struts, 1, tol());
     assert!(
         matches!(
             got,
             Err(LoftError::Skin(SkinError::StrutsShareASlab {
-                wall: 2,
+                wall: 1,
                 slab: 0,
                 ..
             }))

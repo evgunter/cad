@@ -138,6 +138,7 @@ fn a_path_wrong_before_its_last_step_is_not_quiet() {
             to(2.0, 0.0),
             ProgramStep::Cusp,
             ProgramStep::Line(len(1.0)),
+            ProgramStep::Tangent,
             ProgramStep::Fillet(len(0.1)),
         ],
         vec![

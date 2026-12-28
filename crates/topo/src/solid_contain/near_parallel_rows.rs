@@ -98,7 +98,7 @@ pub(crate) fn ell<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// `q` against the L: inside, and how far from the nearest face's plane.
-fn in_ell([w, v, e, d, h]: Stations<f64>, turn: Turn, q: [f64; 3]) -> (bool, f64) {
+pub(crate) fn in_ell([w, v, e, d, h]: Stations<f64>, turn: Turn, q: [f64; 3]) -> (bool, f64) {
     let p: [f64; 3] =
         core::array::from_fn(|k| turn[0][k] * q[0] + turn[1][k] * q[1] + turn[2][k] * q[2]);
     let inside = p[2] > 0.0
@@ -318,18 +318,17 @@ fn the_points_a_lower_bound_misread_are_outside_over_a_box() {
     }
 }
 
-/// **A distance known by its bounds is passed on the lower, met on the
-/// upper, and else unplaced** ([`Reach::between`]). At every ε. Red where
-/// either bound is read alone.
+/// **A line edge is passed on its distance's lower bound, met on the
+/// upper, and else unplaced** ([`Reach::of_line`]), and only the unplaced
+/// one leaves an escalation. At every ε. Red where either bound is read
+/// alone, and where the distance is asked for its sign (5 ε is met and
+/// leaves one).
 #[test]
 fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
-    use geom_core::test_support::StandIn::Reading;
     let band = Band::linear(Tol::witness()).unwrap();
-    let door = crate::census::magnitude_door::<_, f64>(Reading, band);
-    let door = |m: f64| door(m * band.zero()).map_err(geom_core::Escalation::erased);
     let read = |lo: f64, hi: f64| {
-        let straddle = |lo, hi| geom_core::k_stats::straddle(Reading, lo, hi, band).erased();
-        match Reach::between(door(lo), || door(hi), straddle) {
+        let ends = [lo, hi].map(|m| m * band.zero());
+        match Reach::of_line(ends, SCHEDULE_ROWS, band) {
             Reach::Past => "past",
             Reach::Within(gap) if gap.is_zero() => "zero",
             Reach::Within(_) => "in band",
@@ -344,7 +343,42 @@ fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
         (0.0, 32.0, "unplaced"),
         (5.0, 32.0, "unplaced"),
     ] {
+        let frame = geom_core::k_stats::Bracket::open();
         assert_eq!(read(lo, hi), want, "{lo} to {hi}");
+        let open = frame.finish().escalations.len();
+        assert_eq!(open, usize::from(want == "unplaced"), "{lo} to {hi}");
+    }
+}
+
+/// **A line edge whose one bound places it over a box leaves no
+/// escalation of the other** ([`Reach::of_line`]). An enclosure is met
+/// ends by ends, so a loose reading of one pair widens the lower bound
+/// upwards and the upper one downwards: a box of cut heights read
+/// `[0.5 ε, 0.17]` and `[0, 0.5 ε]` for an edge half an ε off. At every ε.
+/// Red where the two bounds are two decisions.
+#[test]
+fn a_loose_bound_beside_the_one_that_places_the_edge_leaves_nothing() {
+    use geom_core::Interval;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let of = |lo: f64, hi: f64| Interval::from_bounds(lo * eps, hi * eps);
+    for (near, far, want) in [
+        (of(0.5, 1e6), of(0.0, 0.5), "met"),
+        (of(5.0, 1e6), of(0.0, 5.0), "met"),
+        (of(20.0, 1e6), of(0.0, 21.0), "past"),
+        (of(0.5, 1e6), of(0.0, 21.0), "unplaced"),
+    ] {
+        let frame = geom_core::k_stats::Bracket::open();
+        let read = match Reach::of_line([near, far], SCHEDULE_ROWS, band) {
+            Reach::Past => "past",
+            Reach::Within(_) => "met",
+            Reach::Unplaced(_) => "unplaced",
+        };
+        let left = frame.finish();
+        assert_eq!(read, want, "{near:?}, {far:?}");
+        let open = usize::from(want == "unplaced");
+        assert_eq!(left.escalations.len(), open, "{near:?}, {far:?}");
+        assert_eq!(left.verdicts.len(), 1 - open, "{near:?}, {far:?}");
     }
 }
 

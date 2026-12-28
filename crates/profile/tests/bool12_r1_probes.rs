@@ -97,7 +97,7 @@ fn r1_the_seam_arrival_escalation_inherits_the_junction_tail() {
 #[test]
 fn r1_the_d_shape_rotations_cannot_swap_verbs() {
     let t = Tol::witness();
-    // Forward, with `line_to` instead of `continue_to`: the departure
+    // Forward, with a bare `line_to`, no `.tangent()` before it: the departure
     // at (0,-1) is a DERIVED collinear direction, so the departure
     // refuses before the seam is reached.
     let forward_line_to = Open
@@ -124,15 +124,16 @@ fn r1_the_d_shape_rotations_cannot_swap_verbs() {
         ),
         "{forward_line_to:?}"
     );
-    // Reverse, with `continue_to` instead of `line_to`: the closing leg
+    // Reverse, with `.tangent()` before its `line_to`: the closing leg
     // departs the arc's end at a CORNER, so `Start` is off its ray.
-    let reverse_continue_to = Open
+    let reverse_after_tangent = Open
         .at(Point2::new(0.0, 0.0))
         .angle(-FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(0.0, -2.0), t)
+        .tangent()
+        .line_to(Point2::new(0.0, -2.0), t)
         .unwrap()
         .arc_to(
             Bulge {
@@ -142,13 +143,14 @@ fn r1_the_d_shape_rotations_cannot_swap_verbs() {
             t,
         )
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t);
+        .tangent()
+        .line_to(Start.arrives_tangent(), t);
     assert!(
         matches!(
-            reverse_continue_to,
+            reverse_after_tangent,
             Err(PathError::ContinuationTargetOffRay { .. })
         ),
-        "{reverse_continue_to:?}"
+        "{reverse_after_tangent:?}"
     );
 }
 
@@ -335,7 +337,7 @@ fn r1_the_sharp_arc_seam_is_told_to_use_a_target_it_cannot_take() {
     };
     let msg = err.to_string();
     println!("R1: sharp-arc seam -> {msg}");
-    assert!(msg.contains("Start.arrives_tangent()"), "{msg}");
+    assert!(msg.contains("`arrives_tangent`"), "{msg}");
     // The recourse is real: the same chain closes with it.
     let closed = Open
         .at(Point2::new(0.0, 0.0))
@@ -520,7 +522,8 @@ fn r1_the_seam_cusp_names_a_departure_recourse() {
         .unwrap()
         .line(2.0, t)
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t);
+        .tangent()
+        .line_to(Start.arrives_tangent(), t);
     let err = match refused {
         Err(e @ PathError::JunctionCusp { .. }) => e,
         other => panic!("{other:?}"),

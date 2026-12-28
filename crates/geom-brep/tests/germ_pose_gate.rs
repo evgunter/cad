@@ -57,7 +57,7 @@ fn at_apex(lever: f64) -> Reach<f64> {
 fn cone_z(half_angle: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 
@@ -210,7 +210,7 @@ fn a_refused_pose_carries_the_arms_own_grounds() {
     let cone = cone_z(PI_6);
     let through = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     let kind = route(SurfaceKind::Cone, SurfaceKind::Cone);
     for (a, b) in [(&cone, &through), (&through, &cone)] {

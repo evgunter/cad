@@ -263,9 +263,6 @@ pub enum ProgramStep<S = crate::VarId> {
     Line(S),
     /// `line_to(target)`.
     LineTo(ProgramTarget<S>),
-    /// `continue_to(target)` — the declared point-target straight
-    /// continuation; `Start` targets close the loop.
-    ContinueTo(ProgramTarget<S>),
     /// `arc_to(spec)` — the sharp arc leg, every §2c mode in the one
     /// unified spec record (derived quantities re-derived at replay).
     ArcTo(ProgramArcData<S>),
@@ -2186,7 +2183,7 @@ macro_rules! step_roles {
             P::Tangent | P::Cusp | P::CloseTo | P::AlongTrace { .. } => {}
             P::Turn(e) => $out.push((A::TurnVal, e)),
             P::Line(e) => $out.push((A::Length, e)),
-            P::LineTo(t) | P::ContinueTo(t) | P::ArcOnto(t) => {
+            P::LineTo(t) | P::ArcOnto(t) => {
                 target_roles!(t, false, $out)
             }
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
@@ -2654,7 +2651,6 @@ where
         ProgramStep::Turn(e) => Step::Turn(res(e)?),
         ProgramStep::Line(e) => Step::Line(res(e)?),
         ProgramStep::LineTo(t) => Step::LineTo(res_target(t, res)?),
-        ProgramStep::ContinueTo(t) => Step::ContinueTo(res_target(t, res)?),
         ProgramStep::ArcTo(spec) => Step::ArcTo(res_spec(spec, res)?),
         ProgramStep::EllipseTo {
             c,
@@ -4327,9 +4323,7 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         }
         (P::Tangent, P::Tangent) | (P::Cusp, P::Cusp) | (P::CloseTo, P::CloseTo) => true,
         (P::AlongTrace { sense: a }, P::AlongTrace { sense: b }) => a == b,
-        (P::LineTo(x), P::LineTo(y))
-        | (P::ContinueTo(x), P::ContinueTo(y))
-        | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
+        (P::LineTo(x), P::LineTo(y)) | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
         (
             P::EllipseTo {
@@ -4394,7 +4388,6 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             | P::Turn(_)
             | P::Line(_)
             | P::LineTo(_)
-            | P::ContinueTo(_)
             | P::ArcTo(_)
             | P::EllipseTo { .. }
             | P::ArcOnto(_)
@@ -4624,7 +4617,6 @@ impl<S> ProgramStep<S> {
             ProgramStep::Turn(a) => ProgramStep::Turn(f(a)?),
             ProgramStep::Line(l) => ProgramStep::Line(f(l)?),
             ProgramStep::LineTo(t) => ProgramStep::LineTo(t.try_map_slots(f)?),
-            ProgramStep::ContinueTo(t) => ProgramStep::ContinueTo(t.try_map_slots(f)?),
             ProgramStep::ArcTo(spec) => ProgramStep::ArcTo(spec.try_map_slots(f)?),
             ProgramStep::EllipseTo {
                 c,
@@ -5381,7 +5373,6 @@ impl LoopProgram<Formula> {
                 Step::Turn(delta) => ProgramStep::Turn(ang_lit(*delta)?),
                 Step::Line(len) => ProgramStep::Line(len_lit(*len)?),
                 Step::LineTo(t) => ProgramStep::LineTo(target_lit(t)?),
-                Step::ContinueTo(t) => ProgramStep::ContinueTo(target_lit(t)?),
                 Step::ArcTo(spec) => ProgramStep::ArcTo(spec_lit(spec)?),
                 Step::EllipseTo {
                     c,

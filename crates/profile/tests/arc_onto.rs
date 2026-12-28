@@ -165,7 +165,7 @@ fn from_the_entry_the_derived_departure_is_starts_direction() {
         "an undeclared north arrival at an entry that leaves north",
     );
     assert!(
-        msg.contains("Start.arrives_tangent()"),
+        msg.contains("Start, arriving tangent (`arrives_tangent`)"),
         "the recourse names the token: {msg}"
     );
     let lp = closes(
@@ -210,7 +210,7 @@ fn from_a_leg_end_the_derived_departure_is_junction_checked() {
         "a derived departure along the incoming leg",
     );
     assert!(
-        msg.contains(".tangent().arc_to(End { p })"),
+        msg.contains("or arc by its end (`End`)"),
         "the recourse names the tangent-departing spelling: {msg}"
     );
     // The recourse builds that very arc: it arrives along (0, 1).
@@ -399,7 +399,7 @@ fn start_with_a_director_is_the_classified_sharp_seam() {
         "a director along Start's own direction",
     );
     assert!(
-        msg.contains("Start.arrives_tangent()"),
+        msg.contains("Start, arriving tangent (`arrives_tangent`)"),
         "the recourse is the token: {msg}"
     );
     let lp = closes(&with(d.to_vec(), &[toward(-1.0, 1.0)]), "a sharp seam");
@@ -513,7 +513,7 @@ fn the_token_on_the_stadium_refuses_at_the_departure() {
         PathErrorKind::JunctionTurnWithinTolerance,
         "arc_onto's tangent closer on the stadium",
     );
-    assert!(msg.contains(".tangent().arc_to(End { p })"), "{msg}");
+    assert!(msg.contains("or arc by its end (`End`)"), "{msg}");
     closes(
         &with(
             stadium,

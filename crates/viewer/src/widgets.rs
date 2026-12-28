@@ -3202,7 +3202,7 @@ pub(crate) fn path_step_fields(
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
-        Step::LineTo(target) | Step::ContinueTo(target) | Step::ArcOnto(target) => {
+        Step::LineTo(target) | Step::ArcOnto(target) => {
             target_fields(ui, salt, (args, row, false), None, target);
         }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
@@ -4068,6 +4068,7 @@ mod roster_tests {
                 "app.rs",
                 "app/leave.rs",
                 "pane/create.rs",
+                "pane/loft.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
                 "pane/status.rs",
@@ -7716,8 +7717,8 @@ pub(crate) fn offer_controls_on_a_line(
 }
 
 /// A button no wider than `room`, its label whole on hover where it is
-/// cut, and what it `says` beside that; greyed with why while its act is being `checked`. Whether it was
-/// clicked.
+/// cut, and what it `says` beside that; greyed with why while its act is
+/// being `checked`. Whether it was clicked.
 fn cut_button(
     ui: &mut egui::Ui,
     (label, says): (&str, Option<&str>),

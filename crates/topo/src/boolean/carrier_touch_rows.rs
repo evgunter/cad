@@ -264,7 +264,7 @@ fn an_elliptic_edge_is_not_cleared_of_a_ball_on_it_in_either_storage() {
         for k in 0..=8 {
             let at = reference.eval(0.3 + 0.9 * f64::from(k) / 8.0);
             assert!(
-                !edge_clear_of_ball(&body, edge, at, 1e-3, band()).unwrap(),
+                edge_clear_of_ball(&body, edge, at, 1e-3, band()).unwrap() == Some(false),
                 "b_in_major = {b_in_major}: the ball about {at:?} on the arc is cleared of it"
             );
             let Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) = reference else {
@@ -274,7 +274,7 @@ fn an_elliptic_edge_is_not_cleared_of_a_ball_on_it_in_either_storage() {
             let axis = frame.axis();
             let above = at + axis * 0.05;
             assert!(
-                edge_clear_of_ball(&body, edge, above, 1e-3, band()).unwrap(),
+                edge_clear_of_ball(&body, edge, above, 1e-3, band()).unwrap() == Some(true),
                 "b_in_major = {b_in_major}: the ball 0.05 above the plane is not cleared"
             );
         }
@@ -513,7 +513,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
         "the ball inside the ellipse lies in the edge's box"
     );
     assert!(
-        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap() == Some(true),
         "the gate does not clear the elliptic edge of the ball inside the ellipse"
     );
     assert_eq!(
@@ -529,7 +529,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
         "the cover reads the ball inside the ellipse at {near}, not its gauge's 0.0096"
     );
     assert!(
-        !edge_clear_of_ball(&body, edge, carrier.eval(1.204), 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, carrier.eval(1.204), 1e-2, band()).unwrap() == Some(false),
         "the gate clears the elliptic edge of a ball its end enters"
     );
 }
@@ -553,7 +553,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_by_its_co
         + Vec3::new(tilt.cos(), 0.0, -tilt.sin()) * 1.0
         + Vec3::new(0.0, 1.0, 0.0) * 0.45;
     assert!(
-        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, at, 1e-2, band()).unwrap() == Some(true),
         "the gate does not clear the elliptic edge of the ball inside the ellipse"
     );
     assert_eq!(
@@ -622,11 +622,11 @@ fn a_ball_beside_a_spline_or_spiric_edge_is_cleared_of_it() {
         "the ball beside the spiric lies inside its box"
     );
     assert!(
-        edge_clear_of_ball(&body, edge, beside, 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, beside, 1e-2, band()).unwrap() == Some(true),
         "the ball beside the spiric edge is not cleared of it"
     );
     assert!(
-        !edge_clear_of_ball(&body, edge, spiric.eval(0.3), 1e-2, band()).unwrap(),
+        edge_clear_of_ball(&body, edge, spiric.eval(0.3), 1e-2, band()).unwrap() == Some(false),
         "the ball on the spiric edge is cleared of it"
     );
     let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();

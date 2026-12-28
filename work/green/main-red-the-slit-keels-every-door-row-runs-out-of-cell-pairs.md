@@ -99,3 +99,9 @@ closed at both ends, at rest, slab ∖ trench: Refused(Sliver { predicate: "topo
 
 `the_slit_reads_crossing_its_floor_at_interval` still stops at the cell-pair
 budget there. When the refusal changed is not bisected.
+
+## The third row stops elsewhere now (2026-12-25)
+
+`asymmetric_keels_subtract_as_a_valid_slit` no longer spends its cell pairs:
+it refuses as a `Sliver` at `SelfGap`, on main at `25653778f81` and already at
+`eceb1b21f0e`, with the same keys. The other two rows read as above.

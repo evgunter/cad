@@ -58,7 +58,7 @@ fn wall(origin: Point3<S>, axis: Vec3<S>, r: f64) -> Surface<S> {
 fn cone() -> Surface<S> {
     Surface::Cone {
         frame: frame(Point3::origin(), v([0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]),
-        half_angle: geom::HalfAngle::fixture(lit(core::f64::consts::FRAC_PI_4)),
+        slope: geom::ConeSlope::fixture_half_angle(lit(core::f64::consts::FRAC_PI_4)),
     }
 }
 

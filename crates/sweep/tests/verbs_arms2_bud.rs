@@ -385,15 +385,13 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     };
     run_battery(&req, band()).expect("the coaxial mouth passes the battery");
 
-    // Plant the tilt on the cone wall, apex and half-angle verbatim.
-    let (cone_face, apex, half_angle) = source
+    // Plant the tilt on the cone wall, apex and slope verbatim.
+    let (cone_face, apex, slope) = source
         .faces()
         .find_map(|(k, _)| match *source.face_surface(k).ok()? {
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let apex = frame.origin();
-                Some((k, apex, half_angle))
+                Some((k, apex, slope))
             }
             _ => None,
         })
@@ -410,7 +408,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
                         Vec3::new(tilt.sin(), tilt.cos(), 0.0),
                         Vec3::new(tilt.cos(), -tilt.sin(), 0.0),
                     ),
-                    half_angle,
+                    slope,
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },

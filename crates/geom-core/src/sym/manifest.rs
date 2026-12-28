@@ -228,14 +228,14 @@ use super::{AtomInfo, Session, SymOp, indet_atom, signed};
 /// How many atom arguments deep `positive` looks before it declines.
 /// The normalisation chains this rule is for are two deep — a `sqrt`
 /// atom over a polynomial, under a reciprocal — and `sqrt` of `sqrt` of
-/// `sqrt` is three; the cap is set well clear of both at four.
+/// `sqrt` is three; the depth is set well clear of both at four.
 ///
 /// **What it bounds, honestly**: the DEPTH of the atom-argument
 /// recursion, and nothing else. It does not bound BREADTH — a term
 /// with many atom indeterminates is walked in full at each level — and
 /// there is no memo, so an atom appearing twice is tested twice. The
 /// predicate is therefore linear in the sub-tree it reaches, not
-/// constant per node; what the cap buys is a bound on that sub-tree's
+/// constant per node; what this buys is a bound on that sub-tree's
 /// depth, so a pathological chain cannot make one node's test walk the
 /// whole session. Declining past it is the conservative direction.
 // work-bound: construction — an atom nested deeper is not shown positive, and a fold that needs it is not made; the symbolic question reads it, and what it leaves unproved is built by its other spelling

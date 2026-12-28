@@ -27,6 +27,7 @@ fn resting() -> (Body<f64>, ContactRecords) {
                 .unwrap_or_default()
         },
         &|solid| Some(u32::from(solid == second)),
+        Band::linear(tol).expect("the tolerance has a band"),
     );
     assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
     assert!(!recorded.records.is_empty(), "the bricks touch");

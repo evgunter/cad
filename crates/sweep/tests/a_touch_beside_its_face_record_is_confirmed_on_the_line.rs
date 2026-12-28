@@ -288,6 +288,7 @@ fn a_meeting_the_faces_trim_leaves_out_is_not_a_touch() {
         let pair = (edge_mid(&p.body, at), p.wall);
         let faces = [(p.wall, p.cap)];
         topo::test_support::edge_face_record_confirms(&p.body, pair, &faces, tol())
+            .map_err(Box::new)
     };
     let gap = 3.0 * Band::linear(tol()).unwrap().zero();
     let p = pose(&disc(0.7), &boss(vec![rim(0.0)], 1.0), 1.0);
@@ -298,7 +299,10 @@ fn a_meeting_the_faces_trim_leaves_out_is_not_a_touch() {
     let p = pose(&disc(0.8 + gap), &boss(vec![rim(0.0)], 1.0), 1.0);
     let up = alone(&p, UP);
     assert!(
-        matches!(up, Err(ValidationError::CensusEscalated { .. })),
+        matches!(
+            up.as_ref().map_err(|e| &**e),
+            Err(ValidationError::CensusEscalated { .. })
+        ),
         "the upper arc, in band of the wall's end: {up:?}"
     );
     let turn = geom_core::Arc2 {

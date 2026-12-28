@@ -956,7 +956,10 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         if let Some(body) = var.def().source() {
             return source_read_fault(snapshot, id, body);
         }
-        let expr = var.def().defined()?;
+        let expr = var
+            .def()
+            .defined()
+            .or_else(|| var.def().index().map(|index| &index.count))?;
         let var = snapshot.spoken_var(id);
         snapshot
             .var_read_faults(expr)

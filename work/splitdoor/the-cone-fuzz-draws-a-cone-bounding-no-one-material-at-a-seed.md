@@ -148,3 +148,8 @@ did not read it.)
 `CAD_FUZZ_SEED=0x951e080a1758fb21 CAD_FUZZ_EFFORT=1`: `ε 1e-6, cone 0`, split and conic (hosted run 49897011967, 2026-12-16). Not replayed on main.
 
 The fuzz is now `crates/topo/src/boolean/cone_fuzz.rs`. PR 9326 made `one_material` re-read at a tenth of its step, down to `MATERIAL_FLOOR`, and pinned its seed `0x91772ce9534bf9d6` there. This row's seeds from 2026-12-16 on were red after that. So replay every seed first: the older ones may pass, and what is left says whether the draw or the check is at fault.
+
+**Another seed** (2026-12-25, SCALAR's `scalar/four-rows-red-on-main`, whose
+diff in `topo` is two rows of other files): `CAD_FUZZ_SEED=0x995fc7e10dc6fc5b
+CAD_FUZZ_EFFORT=1` in a run at the default ε, `ε 1e-6, cone 35`, split and
+conic: "the drawn cone bounds no one material (a fixture defect)".

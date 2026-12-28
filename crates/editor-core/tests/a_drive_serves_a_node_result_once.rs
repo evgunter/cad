@@ -538,7 +538,13 @@ fn a_served_refusal_is_the_refusal_a_run_records() {
 /// reads the door's census (`Carry::kept`), and the door reads no
 /// variable. `h`'s tolerance is a tenth of the run's ε, so the tool's
 /// edges certify over the box at every ε row.
-fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
+fn a_door_and_its_reader(
+    tol: Tol,
+) -> (
+    ProfileDoc,
+    editor_core::RecipeNodeId,
+    editor_core::RecipeNodeId,
+) {
     use editor_core::{
         Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, Node, UnitSym, VarName,
     };
@@ -592,27 +598,21 @@ fn a_door_and_its_reader(tol: Tol) -> (ProfileDoc, editor_core::RecipeNodeId) {
             tool: tool.into(),
         },
     );
-    let _ = door;
-    (doc, cut)
+    (doc, door, cut)
 }
 
-/// **A door's census is run by a reader in every leaf**: two leaves on
-/// one store, the root box and its half along `h`, the second's
-/// subtract (a new key: it reads `h`) logging what a leaf with no store
-/// logs, and leaving the symbolic record it leaves. Every reader logs
-/// what a door's census decided (`product::Census`), and its symbolic
-/// record is still its first reader's alone, which is why the store
-/// keeps such a door out
-/// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+/// **A door is served with its census, and its readers hold it**: two
+/// leaves on one store, the root box and its half along `h`. The second
+/// is served the door, whose census the first leaf's subtract asked for.
+/// The second's subtract (a new key: it reads `h`) logs what a leaf with
+/// no store logs, and leaves the symbolic record that one leaves.
 ///
-/// Mutant: the store serving and publishing a value that carries a
-/// census, and a node that reads one (`Carry::touches_census` taken out
-/// of `eval_node_in` and `eval_node`), leaves the second leaf's subtract
-/// a record without what the census counted.
+/// Red where a census is counted in its first reader alone
+/// (`sym::MintScope::kept` leaving that reader its record as well).
 #[test]
-fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
+fn a_served_doors_readers_hold_its_census() {
     let tol = Tol::witness();
-    let (doc, cut) = a_door_and_its_reader(tol);
+    let (doc, door, cut) = a_door_and_its_reader(tol);
     let (root, half, _) = root_and_half(&doc);
     let shared = table();
     let in_session = |on: &Arc<DriveMemo>, run: &dyn Fn() -> Evaluation<Sym<Interval>>| {
@@ -651,9 +651,13 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let fresh = in_session(&shared, &|| {
         evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
     });
+    let census = |ev: &Evaluation<Sym<Interval>>| {
+        let door = ev.value(door).expect("the door builds");
+        door.carry.census.clone().expect("the door is censused")
+    };
     assert!(
-        second.reused > 0,
-        "the second leaf was served what reads no h"
+        Arc::ptr_eq(&census(&first), &census(&second)),
+        "the second leaf was served the door, its census with it"
     );
     assert_eq!(
         log(&second),
@@ -967,6 +971,51 @@ fn a_drive_served_some_nodes_and_computing_others_reads_as_one_with_no_store() {
         assert_eq!(off.certified(), mixed.certified(), "seed {seed}");
         assert_eq!(off.refused(), mixed.refused(), "seed {seed}");
         assert_eq!(off.decisions(), mixed.decisions(), "seed {seed}: the total");
+    }
+}
+
+/// **A drive over a door is one drive, its store on or off, on one thread
+/// or many**: two blocks joined and two readers of the join, beside the
+/// plate whose bands split the box. No leaf's box moves the join, so with
+/// the store on one leaf builds it and every other is served it, and
+/// which leaf's reader counts it first follows the schedule. Every leaf's
+/// receipt and the total are the same, and a leaf that finds the join
+/// claimed compares its own with the held one, record and all
+/// (`store::Duplicate::check`).
+#[test]
+fn a_drive_over_a_door_is_the_same_with_its_store_on_or_off() {
+    use editor_core::{Bodies, Node};
+    let tol = Tol::witness();
+    let (doc, _, _) = crate::m10_4_stackup_interval::plate(
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+        Some(crate::m10_4_stackup_interval::band(0.12)),
+    );
+    let (doc, a) = crate::blocks::block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
+    let (doc, b) = crate::blocks::block_on(doc, a, (0.0, 2.0), (0.0, 2.0), 3.0, 1.0);
+    let (doc, door) = crate::fixture::insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let members = || Bodies::spelled(vec![door.into()]);
+    let (doc, _) = crate::fixture::insert(doc, Node::Union { members: members() });
+    let (doc, _) = crate::fixture::insert(doc, Node::Intersect { members: members() });
+    let off = driven(&doc, capped(4, false, MemoDial::Off), tol);
+    assert!(
+        off.certified().len() + off.refused().len() > 1,
+        "premise: the drive splits"
+    );
+    for parallel in [false, true] {
+        let on = driven(&doc, capped(4, parallel, MemoDial::Nodes), tol);
+        assert_eq!(off.serialize(), on.serialize(), "parallel {parallel}");
+        assert_eq!(off.certified(), on.certified(), "parallel {parallel}");
+        assert_eq!(off.refused(), on.refused(), "parallel {parallel}");
+        assert_eq!(
+            off.decisions(),
+            on.decisions(),
+            "parallel {parallel}: the total"
+        );
     }
 }
 

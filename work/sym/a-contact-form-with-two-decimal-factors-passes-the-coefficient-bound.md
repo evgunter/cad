@@ -19,3 +19,5 @@ The contact reader proves a touch over a wide box by one identity, the dihedral'
 - by `10 · 0.1` with the bound at 512 bits: proved, 4.4 s for the test against 4.0 s.
 
 It refuses and does not certify wrongly, so this is reach and not soundness. Closes when such a touch is proved, or the bound's cost is measured and kept.
+
+**An arc rim of two walls cut otherwise is left undecided too** (2026-12-25, PR 10925). In `a_touch_along_an_arc_is_proved_over_a_wide_box` (`crates/geom-brep/src/contact/tests/arc_rim_rows.rs`) a cone above an arc and the same cone below it touch, their lean `0.3 ± 0.01`, the lower one's written by another formula that is equal at every member. With each wall one sub-arc the touch is proved. With the lower one on two sub-arcs it is undecided. With one formula for both leans, one sub-arc against two reads the touch up to `± 0.2`. The cause was not traced. Two candidates: the finer copy's control points are rounded, so its sine is no exact identity, and then no bound on the coefficients helps; or the products of those literals pass `COEFF_BITS`, as above.

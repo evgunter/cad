@@ -29,7 +29,8 @@ fn subdivided(x0: f64) -> Vec<ProgramStep<Formula>> {
     vec![
         ProgramStep::At(len2([x0, 0.0])),
         ProgramStep::LineTo(to(x0 + 1.0, 0.0)),
-        ProgramStep::ContinueTo(to(x0 + 2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(x0 + 2.0, 0.0)),
         ProgramStep::LineTo(to(x0 + 2.0, 2.0)),
         ProgramStep::LineTo(to(x0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),

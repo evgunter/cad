@@ -1333,7 +1333,7 @@ fn a_slender_tank_whose_apex_stands_past_the_reach_builds() {
             "only at the least ε, and only by its chart residual: {e:?}"
         ),
     }
-    let far = frustum(1.0, -0.5 / tol.rounding_reach(), 1.0)
+    let far = frustum(1.0, -0.5 / tol.rounding_reach().get(), 1.0)
         .expect("a frustum whose apex stands twice the reach off builds");
     assert!(
         topo::validate_geometric(&far, tol).is_ok(),

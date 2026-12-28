@@ -146,10 +146,23 @@ target space. What it does depends on what the poses are:
 | two frames | makes them coincide |
 | two points | is a ball joint |
 | two directions | makes them parallel |
+| two pivots | seats a rim on a rim: coaxial, and centre on centre |
+| two flags | lays two faces in one plane with an edge of each on one line |
 
-For a plane, an axis or a direction you say which way it faces:
+For a plane, an axis, a pivot or a direction you say which way it faces:
 `sense=MateSense.Opposed` for two faces resting on each other, and
 `MateSense.Same` for two laid flush, or two axes running one way.
+
+**A flag mate has no sense**: as read, its two faces look the same way.
+To stack a block on a plate with their front edges on one line, flip one
+side:
+
+```text
+Mate(PoseDef.flag(block, bottom, low_edge),
+     PoseDef.flip(PoseDef.flag(plate, top, front_edge)))
+```
+
+Without the flip the block stands inside the plate, and nothing refuses.
 
 **A mate says where a copy sits, and nothing about contact.** Whether
 two copies touch is decided from the geometry (section 4).
@@ -158,7 +171,14 @@ two copies touch is decided from the geometry (section 4).
 
 **What the mates leave free is set by values.** A plane mate leaves two
 slides and a spin, so you write `MateValue(Coord.slide("x"), by)`, and
-`Coord.spin()` for the turn beside a mate.
+`Coord.spin()` for the turn beside a mate. An axis mate leaves
+`Coord.slide()`, along the axis, and `Coord.spin()`.
+
+A pivot mate leaves only `Coord.spin()`. A flag mate leaves only
+`Coord.slide()`, along the target's edge. Seen from outside the target's
+face, with the face to your left, a positive slide moves the copy the way
+you look along the edge, whichever side is flipped. `Coord.slide("x")`
+beside a flag mate refuses `mate_no_chart`.
 
 - Slides run along the target space's axes, tilted by the smallest turn
   that brings the copy's face onto the target where the two are not
@@ -374,7 +394,7 @@ more:
 | `mate_unpinned` | a freedom is left unset |
 | `mate_overconstrained` | something is fixed twice: two plane mates both fix a normal, or a value sets what a mate already does |
 | `mate_no_chart` | a slide is written beside a point mate and a direction mate, which leave the copy nowhere to slide |
-| `mate_unoriented` | a plane, axis or direction mate has no `sense`, or a point or frame mate has one |
+| `mate_unoriented` | a plane, axis, pivot or direction mate has no `sense`, or a point, flag or frame mate has one |
 | `mate_reversed` | a side is read through a mirror. Write the other `sense` instead |
 
 `space_mismatch` refuses a mate whose `to` reads a body in another space

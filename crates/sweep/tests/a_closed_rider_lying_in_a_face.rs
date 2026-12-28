@@ -384,17 +384,16 @@ fn a_small_closed_rim_in_a_plane_face_divides_it() {
     }
 }
 
-/// **A small closed rim on the sphere divides its face** where the
-/// face's mass properties read the disc: the ball less a keel whose
-/// rim has radius `ρ`, the keel scaled with it. Where the disc's solid
-/// angle levered by the radius, `π ρ² / R`, is within ten ε, the result
-/// gate's sphere lane reads the hole's area in band and refuses
-/// `VolumeUncomputable`
-/// (`work/nearpoint/a-small-hole-in-a-sphere-face-reads-its-solid-angle-levered-by-the-radius-against-the-band.md`):
-/// a correct body it does not measure, never a wrong one.
+/// **A small closed rim on the sphere divides its face at every scale
+/// clear of the tolerance**, as one in a plane face does: the ball less
+/// a keel whose rim has radius `ρ`, the keel scaled with it. The result
+/// gate's sphere lane reads the disc's area as its mean width, about
+/// `ρ`, so it stays clear of the band down to rims a few hundred ε
+/// across. *Breaks if* a hole's area is read as its solid angle levered
+/// by the radius, `π ρ² / R`: at an ε of `1e-6` the last two rims then
+/// refuse `VolumeUncomputable`.
 #[test]
 fn a_small_closed_rim_on_a_sphere_divides_its_face() {
-    let eps = tol().eps();
     let ball = finished("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()), tol());
     for rho in [0.55, 1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 5e-4] {
         let k = rho / 0.55;
@@ -407,21 +406,6 @@ fn a_small_closed_rim_on_a_sphere_divides_its_face() {
         let volume = 4.0 / 3.0 * PI * SQRT_2.powi(3) - area * 2.0 * PI * (apex.0 + b.0 + c.0) / 3.0;
         let what = format!("the ball less the keel at ρ = {rho:e}");
         let r = subtract(&ball, &keel, tol());
-        if PI * rho * rho / SQRT_2 < 10.0 * eps {
-            assert!(
-                matches!(
-                    &r,
-                    Err(BooleanError::ResultInvalid { findings })
-                        if matches!(
-                            findings.as_slice(),
-                            [topo::ValidationError::VolumeUncomputable { .. }]
-                        )
-                ),
-                "{what}: {:?}, not the sphere lane's limit",
-                r.map(drop)
-            );
-            continue;
-        }
         holds(&what, r, volume, 1);
     }
 }

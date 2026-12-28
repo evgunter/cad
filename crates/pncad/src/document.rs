@@ -399,10 +399,11 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
-    LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding,
-    NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun,
-    RunWatch, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway,
-    ValuePayload, WrittenUnits, evaluate, evaluate_seen, failure_notation,
+    KeptResults, LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue,
+    PriorRefusal, PriorRun, RunOf, RunWatch, SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped,
+    StrutFault, Underway, ValuePayload, WrittenUnits, evaluate, evaluate_kept, evaluate_seen,
+    failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance

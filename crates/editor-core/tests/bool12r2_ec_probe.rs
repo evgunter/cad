@@ -38,7 +38,8 @@ fn d_shape() -> Vec<profile::Step<f64>> {
         .unwrap()
         .line_to(Point2::new(0.0, -1.0), t)
         .unwrap()
-        .continue_to(Start.arrives_tangent(), t)
+        .tangent()
+        .line_to(Start.arrives_tangent(), t)
         .unwrap()
         .program
 }
@@ -90,7 +91,6 @@ fn r2_the_declared_arrivals_lift_to_the_document() {
                 matches!(
                     s,
                     ProgramStep::LineTo(ProgramTarget::StartArriving)
-                        | ProgramStep::ContinueTo(ProgramTarget::StartArriving)
                         | ProgramStep::ArcTo(ProgramArcData::End {
                             target: ProgramTarget::StartArriving
                         })

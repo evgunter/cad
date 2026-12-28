@@ -194,6 +194,8 @@ partial_mirror! {
         Vertex => "a pick, which the pose is read off",
         Faces => "a reference, never a pose",
         Edges => "a reference, never a pose",
+        Pivot => "no pick yet: a rim, a cone, or a face then its vertex",
+        Flag => "no pick yet: a face then its edge",
         Space => "a placement's target, never a pose: a mate reads geometry",
     ],
 }
@@ -798,14 +800,14 @@ pub fn reads(kind: VarKind) -> Vec<EntityKind> {
 
 /// **The two senses a mate of `kind` may be read in**, as the editor
 /// words them, the default first, each with whether it turns `to` round:
-/// a plane, an axis or a direction mate's sense
-/// ([`editor_core::MateSense::Opposed`] where turned), and a frame turned
-/// over, a flip on its `to` (DESIGN `[placement.mates]`); `None` for a
+/// a plane, an axis, a pivot or a direction mate's sense
+/// ([`editor_core::MateSense::Opposed`] where turned), and a flag or a
+/// frame turned over, a flip on its `to` (DESIGN `[placement.mates]`); `None` for a
 /// kind with no sense (a point, [`pose::PoseAdmits::Sensed`]).
 ///
 /// A plane opens `opposed`, two faces resting together, and `flush`
-/// lays them level, normals the same way. An axis and a direction open
-/// `same`, the two running one way, and a frame opens `same`, its axes
+/// lays them level, normals the same way. An axis, a pivot and a
+/// direction open `same`, the two running one way, and a flag or a frame opens `same`, its axes
 /// on the target's: turned, an edge mated to an edge would stand its
 /// copy upside down.
 #[must_use]
@@ -816,7 +818,7 @@ pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     let (same, opposed) = (MateSense::Same, MateSense::Opposed);
     Some(match kind {
         VarKind::Plane => [(opposed.said_of(kind), true), (same.said_of(kind), false)],
-        VarKind::Frame => [("same", false), ("turned over", true)],
+        VarKind::Flag | VarKind::Frame => [("same", false), ("turned over", true)],
         _ => [(same.said_of(kind), false), (opposed.said_of(kind), true)],
     })
 }
@@ -827,8 +829,12 @@ pub(crate) fn sense_does(kind: VarKind, turned: bool) -> &'static str {
     match (kind, turned) {
         (VarKind::Plane, true) => "Rests one face against the other: for parts that touch.",
         (VarKind::Plane, false) => "Lays the two faces level, facing the same way.",
-        (VarKind::Frame, false) => "Stands the copy the same way up as what it is mated to.",
-        (VarKind::Frame, true) => "Turns the copy upside down against what it is mated to.",
+        (VarKind::Flag | VarKind::Frame, false) => {
+            "Stands the copy the same way up as what it is mated to."
+        }
+        (VarKind::Flag | VarKind::Frame, true) => {
+            "Turns the copy upside down against what it is mated to."
+        }
         (_, false) => "Points the two the same way.",
         (_, true) => "Points the two opposite ways, which turns the copy end for end.",
     }

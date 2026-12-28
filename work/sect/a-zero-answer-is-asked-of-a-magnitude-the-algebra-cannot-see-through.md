@@ -44,3 +44,20 @@ margin.
 Not of this shape: the sites that need the magnitude to be positive
 (a zero refuses there whichever is asked), those that read `f64`, and the
 norms of vectors, which have no one sign to ask.
+
+## Two more, with the first body known to fail by them (2026-12-25, cured)
+
+`crates/geom-brep/src/pcurve_cache.rs`, `ChartIncidence::Point` and `ChartIncidence::Line`: the distance of a corner and of
+an edge from their planar face, which tier 3's checks 3 and 5 ask (`topo::validate::vertex_on_plane`, `edge_on_plane`). The
+body is a slab on a tilted sketch plane, along a vector that leans by half of ε over a boxed rise of 0.95 to 1.05, at ε 1e-6.
+Its finish left four corners undecided, each distance in `[0, 0.0106]` or `[0, 0.0036]`, and with those cured it left edges
+undecided the same way.
+
+**Measured on the four corners**, each form decided alone: the signed height over the plane as stored reads Zero; its size
+does not, and neither does the signed height over the plane slid to the corner, which has a quotient in it.
+
+So over a box the distance is one question behind the reader door: by its number, and where that does not decide, by whether
+the signed heights over the stored plane are all `Zero` (`distance_from_plane`). A point scalar's code and record are what
+they were, and the box's record holds the same one answer.
+
+Real leans finish, and so does this one at the other two ε. Rises from ±0.1 mm to ±5 cm were refused and ±1 µm was not.

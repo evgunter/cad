@@ -465,7 +465,7 @@ fn a_collapsed_vertex_has_no_one_chart_point() {
     );
     let cone = Surface::Cone {
         frame,
-        half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+        slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
     };
     let sphere = Surface::Sphere {
         frame,

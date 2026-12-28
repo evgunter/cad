@@ -318,7 +318,7 @@ fn a_body_ten_and_a_half_eps_across_is_refused_for_the_edge_across_it() {
     for (what, raw) in [("slab", slab(t, tol)), ("needle", needle(t, tol))] {
         let errors = topo::finish(topo::Built::of(raw), tol).expect_err(what);
         assert!(!errors.is_empty(), "{what}: named");
-        for error in &errors {
+        for error in errors.iter() {
             assert!(
                 matches!(
                     error,

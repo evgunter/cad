@@ -624,6 +624,13 @@ pub enum Refusal {
         /// The family, as the document held it at the refusal.
         node: SpokenNode,
     },
+    /// A family that is no pattern's copies, one body for each member of
+    /// one (each copy cut, split or mirrored), where one body or a
+    /// pattern's copies are placed.
+    SeveralBodies {
+        /// The node named, as the document held it at the refusal.
+        node: SpokenNode,
+    },
     /// The step that clears a body could not be measured — its input's
     /// landed value is not one body with a width
     /// ([`combine::StepClearFault`]).
@@ -1008,6 +1015,7 @@ impl Refusal {
                 each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
+            Self::SeveralBodies { node } => Self::SeveralBodies { node: again(node) },
             Self::NoSteps { node } => Self::NoSteps { node: again(node) },
             Self::StepsEditStale { node } => Self::StepsEditStale { node: again(node) },
             Self::BundleStale { node } => Self::BundleStale { node: again(node) },
@@ -1221,6 +1229,7 @@ impl Refusal {
             | Self::WrongNodeKind { .. }
             | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
             | Self::Frame(_)
@@ -1297,6 +1306,7 @@ impl Refusal {
             | Self::WrongNodeKind { .. }
             | Self::NoSteps { .. }
             | Self::PickedMember { .. }
+            | Self::SeveralBodies { .. }
             | Self::NotABodyRead { .. }
             | Self::StepClear(_)
             | Self::Frame(_)
@@ -1757,6 +1767,12 @@ impl Refusal {
                 node(held),
                 " is a family, and a selection reads one body: pick on one drawn member \
                  of it, once the document has landed"
+            ),
+            Self::SeveralBodies { node: held } => say!(
+                out,
+                node(held),
+                " is several bodies, one for each copy, and this takes one body or a \
+                 pattern's own copies: unite them into one body first"
             ),
             Self::NotABodyRead { read } => match &**read {
                 Operand::Name(name) => say!(

@@ -223,7 +223,8 @@ fn a_curve_built_from_a_viewed_one_is_viewed_as_itself() {
         (net.base_opening(), "a loop's opening"),
         (back.base_opening(), "a loop's opening, run back"),
         (
-            net.clamped_view((0.5, 2.5)).unwrap(),
+            net.clamped_view((Dual64::constant(0.5), Dual64::constant(2.5)))
+                .unwrap(),
             "a loop's clamped view",
         ),
     ] {

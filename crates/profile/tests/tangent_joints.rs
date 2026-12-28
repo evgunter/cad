@@ -698,6 +698,7 @@ fn boss(r: f64) -> ConstructedLoop<f64> {
             t,
         )
         .unwrap()
+        .tangent()
         .arc_fillet(
             profile::Radius {
                 r,

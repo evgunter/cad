@@ -30,6 +30,44 @@ pub(crate) fn index(doc: ProfileDoc, name: &str, count: Formula) -> (ProfileDoc,
     (doc, id)
 }
 
+/// **An index redefined to read itself back refuses at the door**, as a
+/// definition does: over `{i in 0..2, j in 0..2: …}`, `i` put after `j`,
+/// and `i` counted by itself or by `j`.
+#[test]
+fn an_index_redefined_to_read_itself_back_refuses_as_a_cycle() {
+    let doc = ProfileDoc::empty_derived("g-index-cycle", Tol::witness());
+    let (doc, i) = index(doc, "i", Formula::count(2));
+    let doc = fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::new("j").unwrap(),
+            def: VarDecl::Index {
+                count: Formula::count(2),
+                after: Some(Formula::var(i, Dimension::Count)),
+            },
+        },
+    )
+    .0;
+    let j = doc.var_named("j").expect("the index is declared");
+    let read = |var: VarId| Formula::var(var, Dimension::Count);
+    for (count, after) in [
+        (Formula::count(2), Some(read(j))),
+        (read(i), None),
+        (read(j), None),
+    ] {
+        let edit = DocEdit::DefineVar {
+            var: i.into(),
+            def: VarDecl::Index { count, after },
+            fresh: Vec::new(),
+        };
+        let refused = editor_core::apply(&doc, &edit, Tol::witness()).map(|_| ());
+        assert!(
+            matches!(refused, Err(editor_core::EditError::DefinitionCycle { .. })),
+            "{refused:?}"
+        );
+    }
+}
+
 /// `text` parsed over the document's named variables.
 fn formula(doc: &ProfileDoc, text: &str) -> Formula {
     let params: BTreeMap<VarName, Dimension> = doc

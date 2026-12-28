@@ -1,0 +1,51 @@
+---
+id: a-leafs-time-over-a-rod-and-half-ball-goes-to-discharging-the-signs-that-place-a-ray-crossing
+kind: issue
+title: A leaf's time over a rod and half ball goes to discharging signs, most of them placing an edge's root in the ball's trim
+status: open
+priority: P2
+cost: M
+opened: 2026-12-25
+---
+
+**Measured** on `472a7d84634` of `boxfinish/a-half-ball-on-a-rod-certifies`, a dev
+build at opt-level 1: the document of a rod of radius 1 joined with a half ball on
+its cap, the rod's length 2 free within a half-width. One leaf takes about 15 s.
+At 1e-3 the box certifies in 16 leaves and 463 s.
+
+Fourteen stack samples of one leaf at a half-width of 1e-6, every sample the
+drive's one working thread:
+
+| on the stack | samples |
+|---|---|
+| `discharge_checked` and `discharge_in` (`crates/geom-core/src/sym.rs`) | 14 |
+| `form_in`, or `poly_subst_square`, or a `gcd` straight under it | 14 |
+| a polynomial `gcd` | 8 |
+| `place_root`, by `between_ends` and `walk_pieces` (`crates/geom-brep/src/curve_face/carrier_distance.rs`) | 10 |
+| of those, a ray's crossing asked of the ball's region (`crates/topo/src/sphere_region.rs`) | 8 |
+
+So the time is in discharging signs symbolically, and most of it is in placing an
+edge's root in a face's trim. Fourteen samples show where the time is, and not
+its exact shares.
+
+**Not known:** how many signs are discharged and how many are the same question
+again; whether they need the symbolic rung at all, or a numeric reading would
+decide them; what the time is in a release build.
+
+A lane that drove the same shape without the changes above reports 97 s for a box
+of half-width 1e-8 that built, and 52 s for one of 1e-3 that refused (BOXFINISH,
+2026-12-25). Its build was not compared with this one.
+
+## How to take the samples
+
+Build a dev binary that drives the document with one leaf allowed, run it, and
+every second or so read its stacks:
+
+    gdb -p <pid> -batch -nx -ex "thread apply all bt 90"
+
+Count each function once a sample. gdb stops the process while it reads, so the
+leaf took 128 s of wall time under it.
+
+**Done when** the leaf's time is attributed by count (signs discharged, by asker,
+and how many repeat), and the largest part of it is either cured or shown to be
+needed.

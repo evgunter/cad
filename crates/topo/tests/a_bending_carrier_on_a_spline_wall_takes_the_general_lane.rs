@@ -317,7 +317,7 @@ fn a_band_scale_pose_ends_in_its_incidence_lever_at_interval() {
 /// quarter up the wall, which the row then misses. The stored row keeps
 /// its own term, never the lane's gap, which is a statement about a
 /// fresh image alone.
-fn a_stored_row_off_its_wall_keeps_its_term<T: AtRestPolicy + geom_core::Bounds>() {
+fn a_stored_row_off_its_wall_keeps_its_term<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     for rim in RIMS {
         let (body, bottom, got) = minted::<T>(rim, 0.0);
         let row = match got {

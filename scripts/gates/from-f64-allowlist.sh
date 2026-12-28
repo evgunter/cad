@@ -15,7 +15,8 @@
 #   a number the source wrote   `Real::lit(geom_core::lit!(..))`
 #   an integer                  `Real::integer(n)`
 #   a share (a knot, a break)   `Real::share(geom_core::Share)`
-#   a setting of the run        `geom_core::BandWidth::at`
+#   a setting of the run        `geom_core::BandWidth::at`,
+#                               `geom_core::RoundingReach::at`
 #   an authored value           the document's parameter door
 #                               (`editor_core::expr::authored`), and the
 #                               programmatic author's (`pncad::real`)
@@ -190,7 +191,7 @@ FROM_F64_RULES=(UNMARKED STALE CLASS WHERE TESTDOOR UNITSPAN)
 
 from_f64_rule_message() {
   case "$1" in
-    UNMARKED) printf '%s' "a from_f64 site that is neither a literal nor marked. A number the source wrote enters through Real::lit(geom_core::lit!(..)), an integer through Real::integer, a share that f64 structure holds (a knot, a break) through Real::share(Share::of(i, n)), a band through BandWidth::at, an authored value through the document's parameter door, a test's number through geom_core::test_support::fixture; i of n along a span is Real::station(t0, t1, i, n), formed at T; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A point of the concrete Interval is marked '// from_f64: concrete — <why the f64 is exact>'; a site that cannot move yet is marked '// from_f64: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
+    UNMARKED) printf '%s' "a from_f64 site that is neither a literal nor marked. A number the source wrote enters through Real::lit(geom_core::lit!(..)), an integer through Real::integer, a share that f64 structure holds (a knot, a break) through Real::share(Share::of(i, n)), a band through BandWidth::at, the rounding reach through RoundingReach::at, an authored value through the document's parameter door, a test's number through geom_core::test_support::fixture; i of n along a span is Real::station(t0, t1, i, n), formed at T; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A point of the concrete Interval is marked '// from_f64: concrete — <why the f64 is exact>'; a site that cannot move yet is marked '// from_f64: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
     STALE) printf '%s' "a '// from_f64:' marker covers no site (the walk up from every site stops before it, or its site is gone): remove it in the change that removed its site, or move it into the statement it is about" ;;
     CLASS) printf '%s' "a '// from_f64:' marker has an unknown class, an empty reason, does not parse as 'CLASS — REASON', or is owed to no work item under work/ that owns it (a status line, not closed)" ;;
     WHERE) printf '%s' "a '// from_f64:' marker's class may not stand at its site: a door only as the one site FROM_F64_DOORS names by file, function and argument (crate-private if it takes an f64, but for FROM_F64_PUBLIC_DOORS), a scalar impl only in a fn from_f64 or fn from_computed under an impl of Real, concrete exactly at a receiver spelled Interval; anything else is owed(<work item>)" ;;
@@ -271,11 +272,13 @@ FROM_F64_DOORS=(
   crates/geom-core/src/constant.rs:share:s.get__
   crates/geom-core/src/test_support.rs:fixture:x
   crates/geom-core/src/predicate.rs:at:self.0
+  crates/geom-core/src/tolerance.rs:at:self.0
   crates/editor-core/src/expr.rs:authored:value
   crates/pncad/src/authoring.rs:real:x
 )
 FROM_F64_PUBLIC_DOORS=(
   crates/geom-core/src/predicate.rs:at
+  crates/geom-core/src/tolerance.rs:at
   crates/pncad/src/authoring.rs:real
   crates/geom-core/src/test_support.rs:fixture
 )

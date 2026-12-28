@@ -216,6 +216,14 @@ impl<T: topo::AtRestPolicy> Held<T> {
         }
     }
 
+    /// **The node whose value holds this has closed with `record`**
+    /// ([`topo::AtRestPolicy::leaf_door_closed`]).
+    pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
+        if let Self::Leaf(leaf) = self {
+            T::leaf_door_closed(leaf, record);
+        }
+    }
+
     /// **What it holds under an isometry**, of the same kind
     /// ([`topo::FinishedBody::moved_by`], [`topo::LeafBody::moved_by`]):
     /// the verdict carried and the session box asked again.

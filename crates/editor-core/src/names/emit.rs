@@ -44,8 +44,7 @@ use crate::node::RecipeNodeId;
 ///    [`Self::UnsupportedJoin`], [`Self::UnsupportedUnionName`],
 ///    [`Self::HoldingsUnread`], [`Self::LostRegionsUnread`],
 ///    [`Self::SeamVertexPartners`], [`Self::SharedRim`],
-///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`],
-///    [`Self::ClosedCarrierUnread`] and
+///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`] and
 ///    [`Self::CarrierUnplaced`], reached from recipes nothing is wrong
 ///    with,
 ///    where the emitter has no rule for a construction the recipe
@@ -274,18 +273,6 @@ pub enum NamingError {
         node: RecipeNodeId,
         /// That face, in the operand's body.
         face: FaceKey,
-    },
-    /// A **closed joined edge on a carrier with no period**: the flush
-    /// rule reads a closed edge over its carrier's whole period
-    /// (`names/README.md`, "Flush edges"), and a carrier with none (a
-    /// spline closed on itself) gives it no span to read. The join
-    /// refuses to close one (`topo::BooleanError::JoinCarrierUnsupported`),
-    /// so no body reaches here today.
-    ClosedCarrierUnread {
-        /// The joined edge.
-        edge: EdgeKey,
-        /// Its carrier's kind.
-        carrier: geom::CurveKind,
     },
     /// A **point the flush reading cannot place along a curved edge**:
     /// whether edge `edge` holds a point is read at the point's
@@ -885,12 +872,6 @@ impl crate::spoken::Say for NamingError {
                 ),
                 "), and no rule chooses which one names it"
             ),
-            Self::ClosedCarrierUnread { edge, carrier } => write!(
-                f,
-                "{UNRULED_FRAMING}: joined edge {edge} is closed on its {} carrier, which has \
-                 no period to read the operand edges it lies along over",
-                carrier.name()
-            ),
             Self::CarrierUnplaced { edge, carrier } => write!(
                 f,
                 "{UNRULED_FRAMING}: edge {edge} runs on a {} carrier, which gives no \
@@ -1039,7 +1020,6 @@ impl NamingError {
             | Self::SeamVertexPartners { .. }
             | Self::SharedRim { .. }
             | Self::ChordOffRim { .. }
-            | Self::ClosedCarrierUnread { .. }
             | Self::CarrierUnplaced { .. }
             | Self::MemberEdgeTied { .. }
             | Self::UnsupportedCrossingSenses { .. }
@@ -2332,13 +2312,6 @@ mod display_tests {
                 ],
             ),
             (
-                NamingError::ClosedCarrierUnread {
-                    edge: EdgeKey::default(),
-                    carrier: geom::CurveKind::Nurbs,
-                },
-                vec!["closed on its", "no period"],
-            ),
-            (
                 NamingError::CarrierUnplaced {
                     edge: EdgeKey::default(),
                     carrier: geom::CurveKind::Nurbs,
@@ -2498,7 +2471,6 @@ mod display_tests {
                 NamingError::SeamVertexPartners { .. } => 8,
                 NamingError::Band(_) => 9,
                 NamingError::MemberEdgeTied { .. } => 10,
-                NamingError::ClosedCarrierUnread { .. } => 11,
                 NamingError::Settle(_) => 12,
                 NamingError::CarrierUnplaced { .. } => 13,
                 NamingError::PartnerUnread { .. } => 14,
@@ -2514,8 +2486,8 @@ mod display_tests {
                 NamingError::BandVerdictsDisagree { .. } => 24,
                 NamingError::JoinedPieceOffRoot { .. } => 25,
                 NamingError::PastWidth { .. } => 26,
-                NamingError::HoldingsUnread { .. } => 27,
-                NamingError::LostRegionsUnread(_) => 28,
+                NamingError::HoldingsUnread { .. } => 11,
+                NamingError::LostRegionsUnread(_) => 27,
             }
         };
         let covered: std::collections::BTreeSet<usize> =

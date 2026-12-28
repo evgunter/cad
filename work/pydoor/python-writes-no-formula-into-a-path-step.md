@@ -34,7 +34,7 @@ formula at every one of these roles; Rust writes one directly.
 The one Python door that writes a chain step as a formula is
 `pncad.Chain` (`crates/pncad-py/src/py/trace.rs`, over
 `pncad::trace::Chain`), whose vocabulary is `at`, `angle`, `toward`,
-`line`, `line_to`, `continue_to`, `arc_about` and `along_trace`, and
+`tangent`, `line`, `line_to`, `arc_about` and `along_trace`, and
 which only `Node.drawn_profile` and `Doc.draw_on_face` take.
 
 ## Options

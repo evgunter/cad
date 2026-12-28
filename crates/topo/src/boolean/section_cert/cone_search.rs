@@ -50,6 +50,8 @@ test_utils::gated_to![
     "crates/geom-core/src/tolerance.rs",
     "crates/geom-core/src/real.rs",
     "crates/geom-core/src/linalg/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use super::search_kit::{band, find, label, matched, near_cells, offset, unit_vec};
@@ -182,7 +184,7 @@ pub(super) struct Frame {
     pub(super) a: Vec3<f64>,
     pub(super) e1: Vec3<f64>,
     pub(super) e2: Vec3<f64>,
-    pub(super) alpha: f64,
+    pub(super) slope: geom::ConeSlope<f64>,
 }
 
 impl Frame {
@@ -193,13 +195,22 @@ impl Frame {
     pub(super) fn radial(&self, u: f64) -> Vec3<f64> {
         self.e1 * u.cos() + self.e2 * u.sin()
     }
+    /// `(sin α, cos α)` off the slope, spelled here rather than read off
+    /// `geom::ConeSlope::sin_cos`, as [`Self::radial`] is.
+    pub(super) fn sin_cos(&self) -> (f64, f64) {
+        own_sin_cos(self.slope)
+    }
+    /// The half-angle, for a pose drawn or told by the angle it stands off.
+    pub(super) fn alpha(&self) -> f64 {
+        self.slope.half_angle()
+    }
     pub(super) fn at(&self, u: f64, t: f64) -> Point3<f64> {
-        let (s, c) = self.alpha.sin_cos();
+        let (s, c) = self.sin_cos();
         self.apex + (self.a * c + self.radial(u) * s) * t
     }
     /// The chart point of a point on the carrier.
     pub(super) fn chart(&self, q: Point3<f64>) -> (f64, f64) {
-        let (s, c) = self.alpha.sin_cos();
+        let (s, c) = self.sin_cos();
         let d = q - self.apex;
         let t = d.dot(self.a) / c;
         let r = across(d, self.a) / (t * s);
@@ -208,7 +219,7 @@ impl Frame {
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(self.apex, self.a, self.e1),
-            half_angle: geom::HalfAngle::fixture(self.alpha),
+            slope: self.slope,
         }
     }
 }
@@ -227,8 +238,20 @@ pub(super) fn random_cone(rng: &mut Rng) -> Frame {
         a,
         e1,
         e2,
-        alpha: rng.range(0.25, 1.2),
+        slope: drawn(rng),
     }
+}
+
+/// A slope whose half-angle is drawn evenly between a narrow and a wide
+/// cone's.
+fn drawn(rng: &mut Rng) -> geom::ConeSlope<f64> {
+    geom::ConeSlope::fixture_half_angle(rng.range(0.25, 1.2))
+}
+
+/// A slope's `(sin α, cos α)`, the oracle's own spelling.
+pub(super) fn own_sin_cos(slope: geom::ConeSlope<f64>) -> (f64, f64) {
+    let long = slope.get().hypot(1.0);
+    (slope.get() / long, 1.0 / long)
 }
 
 /// `v`'s part square to the unit `a`, by the cross product (the oracle's
@@ -271,7 +294,7 @@ struct Pose {
 }
 
 fn plane_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
-    let beta = (PI / 2.0 - k.alpha + offset(rng)).clamp(1e-3, PI / 2.0);
+    let beta = (PI / 2.0 - k.alpha() + offset(rng)).clamp(1e-3, PI / 2.0);
     let phi = rng.range(0.0, TAU);
     let mut n = k.a * beta.cos() + k.radial(phi) * beta.sin();
     if rng.unit() < 0.5 {
@@ -281,7 +304,7 @@ fn plane_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     let p0 = k.apex - n * m;
     // Every generator's crossing with the plane: one sign throughout is
     // the ellipse, bounded by the farthest; else the branches' vertices.
-    let (s, c) = k.alpha.sin_cos();
+    let (s, c) = k.sin_cos();
     let lam: Vec<f64> = (0..3600)
         .map(|i| {
             let g = k.a * c + k.radial(TAU * f64::from(i) / 3600.0) * s;
@@ -325,7 +348,7 @@ fn sphere_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
     } else {
         k.e1
     };
-    let (s, c) = k.alpha.sin_cos();
+    let (s, c) = k.sin_cos();
     let line = |w: Vec3<f64>| delta.cross(w).norm();
     let near = [delta.norm(), line(k.a * c + r * s), line(k.a * c - r * s)][rng.below(3)];
     let shift = sc * offset(rng);
@@ -354,7 +377,7 @@ fn coaxial_cylinder_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
             ),
             radius: geom::Radius::fixture(rc, geom_core::Tol::witness()),
         },
-        window: 1.4 * rc / k.alpha.sin(),
+        window: 1.4 * rc / k.sin_cos().0,
         count: Count::Parallels(&[2]),
         margin: None,
     })
@@ -368,23 +391,23 @@ fn coaxial_cone_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
         } else {
             rng.range(0.2, 1.5) * if rng.unit() < 0.5 { 1.0 } else { -1.0 }
         };
-    let alpha2 = rng.range(0.25, 1.2);
-    let (t1, t2) = (k.alpha.tan(), alpha2.tan());
+    let slope2 = drawn(rng);
+    let (t1, t2) = (k.slope.get(), slope2.get());
     if (t1 - t2).abs() < 0.15 {
         return None;
     }
     let far = [d * t2 / (t1 + t2), d * t2 / (t2 - t1)]
         .iter()
-        .fold(0.0f64, |w, h| w.max(h.abs() / k.alpha.cos()));
+        .fold(0.0f64, |w, h| w.max(h.abs() / k.sin_cos().1));
     (far < 20.0 * k.scale).then(|| Pose {
-        what: format!("coaxial cone d {d} α₂ {alpha2}"),
+        what: format!("coaxial cone d {d} slope {slope2:?}"),
         partner: Surface::Cone {
             frame: geom::Frame::new(
                 k.apex + k.a * d,
                 if rng.unit() < 0.5 { k.a } else { -k.a },
                 k.e1,
             ),
-            half_angle: geom::HalfAngle::fixture(alpha2),
+            slope: slope2,
         },
         window: 1.3 * far,
         count: Count::Parallels(&[2]),
@@ -393,7 +416,7 @@ fn coaxial_cone_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
 }
 
 fn coaxial_torus_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
-    let (s, c) = k.alpha.sin_cos();
+    let (s, c) = k.sin_cos();
     let sc = k.scale;
     let z = sc * rng.range(-2.0, 2.0);
     let r = sc * rng.range(0.1, 0.5);
@@ -431,7 +454,7 @@ fn parallel_cylinder_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
             ),
             radius: geom::Radius::fixture(rc, geom_core::Tol::witness()),
         },
-        window: 1.3 * (e + rc) / k.alpha.sin(),
+        window: 1.3 * (e + rc) / k.sin_cos().0,
         count: Count::Exact,
         margin: Some(shift),
     })
@@ -698,8 +721,8 @@ fn the_cone_arms_agree_with_the_traced_section() {
             }
             for b in bad {
                 failures.push(format!(
-                    "{name}: cone apex {:?} axis {:?} α {}; {}: {b}",
-                    k.apex, k.a, k.alpha, pose.what
+                    "{name}: cone apex {:?} axis {:?} slope {:?}; {}: {b}",
+                    k.apex, k.a, k.slope, pose.what
                 ));
             }
         }
@@ -737,7 +760,7 @@ fn near_axis_balls_agree_with_the_closed_form() {
         let (b1, b2) = a.orthonormal_basis();
         let phi = rng.range(0.0, TAU);
         let u = b1 * phi.cos() + b2 * phi.sin();
-        let alpha = rng.range(0.25, 1.2);
+        let slope = drawn(&mut rng);
         let apex = Point3::new(
             rng.range(-scale, scale),
             rng.range(-scale, scale),
@@ -745,7 +768,7 @@ fn near_axis_balls_agree_with_the_closed_form() {
         );
         let (h, e) = (scale, frac * scale);
         let centre = apex + a * h + u * e;
-        let (s, c) = alpha.sin_cos();
+        let (s, c) = own_sin_cos(slope);
         let (near, far) = ((h * s - e * c).abs(), (h * s + e * c).abs());
         let gap = 0.5 * (far - near);
         let (rho, want): (f64, &[Class]) = match rng.below(3) {
@@ -755,13 +778,13 @@ fn near_axis_balls_agree_with_the_closed_form() {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, a, b1),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope,
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(centre, a, b1),
             radius: geom::Radius::fixture(rho, geom_core::Tol::witness()),
         };
-        let what = format!("L {scale}, e/L {frac}, α {alpha}, ρ {rho}, want {want:?}");
+        let what = format!("L {scale}, e/L {frac}, slope {slope:?}, ρ {rho}, want {want:?}");
         let reach = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(apex, 5.0 * scale));
         match classify(
             &cone,

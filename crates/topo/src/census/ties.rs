@@ -7,11 +7,11 @@
 
 use geom_core::{Band, Indeterminate, Margin, Sign};
 
-use super::{edge_geo, edge_is_line};
+use super::{PairFindings, edge_geo, edge_is_line};
 use crate::body::Body;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::boolean::{ContactKind, ContactRecords};
-use crate::entity::{EdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, VertexKey};
 use crate::rest_facts::{MeetingPart, MeetingTie, RecordTies, SlitTie, SpanTie, TiePoint};
 use crate::validate::{UnreadTie, ValidationError};
 
@@ -327,7 +327,11 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         let over = match tied_over(body, &slit, (&out.ties, &met), &pairs, band) {
             Ok(over) => over,
             Err(cause) => {
-                slit_sides.push(ValidationError::CensusEscalated { cause });
+                slit_sides.push(ValidationError::CensusEscalated {
+                    a: EntityId::Edge(slit.edge),
+                    b: EntityId::Face(slit.face),
+                    cause,
+                });
                 continue;
             }
         };
@@ -371,7 +375,8 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         let slit = match meeting.edges.iter().map(cut).collect::<Result<Vec<_>, _>>() {
             Ok(cut) => cut.contains(&false),
             Err(cause) => {
-                slit_sides.push(ValidationError::CensusEscalated { cause });
+                let [a, b] = meeting.edges.map(EntityId::Edge);
+                slit_sides.push(ValidationError::CensusEscalated { a, b, cause });
                 places.push(None);
                 continue;
             }
@@ -576,13 +581,14 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     pairs: &[[VertexKey; 2]],
     band: Band,
 ) -> Result<([TiePoint; 2], Vec<ValidationError>), SlitUnread> {
-    let (Some(line), Some(plane)) = (super::line_edge(geo, e), super::planar_face(geo, f)) else {
+    let (Some(line), Some(plane)) = (geo.line_edge(e), super::planar_face(geo, f)) else {
         return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
     };
-    let mut undecided = Vec::new();
+    let findings = || PairFindings::of(EntityId::Edge(e), EntityId::Face(f));
+    let mut undecided = findings();
     let read = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
     if !undecided.is_empty() {
-        return Err(SlitUnread::Undecided(undecided));
+        return Err(SlitUnread::Undecided(undecided.into_iter().collect()));
     }
     if read.unread {
         return Err(SlitUnread::Kind(UnreadTie::EdgeFace));
@@ -603,7 +609,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         let (mut here, mut open) = (Vec::new(), Vec::new());
         for &(name, p) in &named {
             let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
-            let mut cause = Vec::new();
+            let mut cause = findings();
             match super::signed_is_zero_as(super::CensusRead::SpanGap, gap, band, &mut cause) {
                 Some(true) => here.push(name),
                 Some(false) => {}
@@ -617,7 +623,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         // A name in band changes the pick unless it is the end's own point.
         let changes = |&(y, _): &(TiePoint, _)| !end.is_some_and(|x| one(x, y));
         if let Some((_, cause)) = open.into_iter().find(changes) {
-            return Err(SlitUnread::Undecided(cause));
+            return Err(SlitUnread::Undecided(cause.into_iter().collect()));
         }
         let crossed = match bound.at {
             super::CutAt::Crossing(g) | super::CutAt::CurvedCrossing(g) => Some(g),
@@ -1158,7 +1164,7 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
         // A curved pair, read by the census's own curved meeting: along one
         // carrier, meeting at a point inside both edges (a crossing, or a
         // touch), or not read.
-        let mut errors = Vec::new();
+        let mut errors = PairFindings::of(EntityId::Edge(a), EntityId::Edge(b));
         return match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
             Some(Some(super::curved::Interior {
                 overlap: true,
@@ -2226,7 +2232,7 @@ mod overlap_rows {
                     assert!(
                         matches!(
                             found[..],
-                            [ValidationError::CensusEscalated { cause }]
+                            [ValidationError::CensusEscalated { cause, .. }]
                                 if cause.predicate == Some(super::super::CensusRead::SpanGap.erased())
                         ),
                         "the pick's own decision: {found:?}"
