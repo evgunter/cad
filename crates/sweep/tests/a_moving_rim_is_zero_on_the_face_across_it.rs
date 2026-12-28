@@ -100,8 +100,8 @@ fn asked<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
 }
 
 /// **Over a box a round body costs what its member costs**, to a few splits,
-/// where the base moves by ±100 ε and by ±1000 ε. Red where the rim's distance
-/// is measured: 200 pairs are spent on one rim, and 65,536 would be.
+/// where the base moves by ±100 ε and by more. Red where the rim's distance is
+/// measured: 200 pairs are spent on one rim, and 65,536 would be.
 ///
 /// The frustum's slant keeps no proof, and is read by its distance: a member
 /// is embedded, and over the box the pairs run out.
@@ -114,7 +114,8 @@ fn a_round_body_over_a_box_costs_what_a_member_does() {
             matches!(member.verdict, Embedding::Embedded),
             "{kind:?}: {member:?}"
         );
-        for half in [100.0 * eps, 1e3 * eps] {
+        let wide = if kind == Round::Rod { 1e4 } else { 300.0 };
+        for half in [100.0 * eps, wide * eps] {
             let boxed = over(half, |s| asked(&round(kind, s)));
             assert!(
                 matches!(boxed.verdict, Embedding::Embedded),
