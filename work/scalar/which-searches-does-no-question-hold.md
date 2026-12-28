@@ -33,8 +33,8 @@ the code before the cap ends anything (Ev, PR 11000, 2026-12-28).
 share below is of work and not of time (`stepcost/README-3.md` on `scalar/what-a-step-costs-2`, which
 never merges; the kernel there is main `02e2b622d81`). **Read**: main `405b44efc9`, by a list of every
 `loop` and `while` outside tests in `geom-core`, `geom`, `geom-brep`, `topo`, `sweep`, `mesh` and
-`editor-core`. Each one says below which it was. A unit is an interval operation or half a margin; the counts at
-1.37e-12 leave the margins out.
+`editor-core`. Each one says below which it was. The unit is `[failure]`'s: one an interval operation, two a
+margin. Only the fits' counts below 1e-9 leave the margins out.
 
 ### 1. What ran under no question
 
@@ -57,10 +57,10 @@ face or edge, by a list that the body fixes. The searches there that nothing hol
 
 | search | share | its bound today | the question that it belongs to |
 |---|---|---|---|
-| an edge's wedge at rest (`WedgeWalk`, `geom-brep/src/edge_wedge.rs`), with the contact cover in it (`explore`, `contact.rs`, 7%) | 16% | `SPAN_HALVINGS`, `SPAN_STATIONS`; `DEPTH`, `READS` | this edge's wedge |
+| the reading of an edge's wedge at rest (`WedgeWalk`, `geom-brep/src/edge_wedge.rs`), with the contact cover in it (`explore`, `contact.rs`, 7%) | 16% | `SPAN_HALVINGS`, `SPAN_STATIONS`; `DEPTH`, `READS` | this edge's wedge |
 | `climb_tube`, and `narrowest_proving` after it | 11% | `SSI_TUBE_RUNGS`, 20 rungs, floor in ε | the edge's certificate, or the section that it certifies |
 | the touch of two walls along an edge (`touch_enclosure`, `pcurve_cache.rs`) | 6% | `TOUCH_ROUNDS`, 12 | the edge's certificate |
-| `refine_by_certificate` (`ssi/refine.rs`) outside its tubes | under 4% | `max_steps`, 20,000 samples | the section |
+| `refine_by_certificate` (`ssi/refine.rs`), its tubes with it | under 4% | `max_steps`, 20,000 samples | the section |
 | a pcurve row read over halved spans (`read`, `pcurve_cache.rs`) | 1.4% | `WORK` | the row's certificate |
 
 **The corpus's 89% was not sampled**: the build of `editor-core` ran out of memory here (8.5 GB). By
@@ -70,7 +70,7 @@ face or edge, by a list that the body fixes. The searches there that nothing hol
 
 | loop | what fixes its length | where it belongs |
 |---|---|---|
-| `Banked::closed_loops` (`ssi/handle.rs`); the same in `march_seeds` (`ssi.rs`) | nothing but the sweep that made the seeds: up to `SSI_MAX_CELLS` (200,000) seeds, each marched up to 20,000 steps, fitted and certified. No count is kept over the loop | the section: `Section::read_all`, `ImplicitSection::all`, or the ℝ³ door |
+| `Banked::closed_loops` (`ssi/handle.rs`); the same in `march_seeds` (`ssi.rs`) | nothing but the sweep that made the seeds: up to `SSI_MAX_CELLS` (200,000) seeds, each that no tube holds yet marched up to 20,000 steps, fitted and certified. No count is kept over the loop | the section: `Section::read_all`, `ImplicitSection::all`, or the ℝ³ door |
 | `Ends::branches` (`ssi/ends.rs`) | the crossings that the boundary pass found | the section |
 | `refine_by_certificate`, and the grades inside it | rounds until the certificate holds; the samples about double | the section |
 | `climb_tube`, `narrowest_proving`; `node_ends`, `cube_ends`, `crossing_cube`, which halve a reach down to a floor in ε | at most 20 rungs or some 40 halvings, each a cover and a one-arc proof with searches of their own | the edge's certificate, or the section |
