@@ -70,9 +70,21 @@ enum Asked {
 /// What the verdict door reads of a prism over `profile`, `h` tall, in
 /// `pose`, at the scalar `$t`, over the faces `$which` names ([`Asked`]):
 /// the verdict and the walk's receipt, with the prism's bottom and top
-/// faces.
+/// faces. `$door`, where it is given, is asked in [`embedded`]'s place, its
+/// cells to the depth `$depth`.
 macro_rules! asked {
-    ($t:ty, $profile:expr, $h:expr, $pose:expr, $which:expr) => {{
+    ($t:ty, $profile:expr, $h:expr, $pose:expr, $which:expr) => {
+        asked!(
+            $t,
+            $profile,
+            $h,
+            $pose,
+            $which,
+            embedded,
+            DEFAULT_MAX_CELL_DEPTH
+        )
+    };
+    ($t:ty, $profile:expr, $h:expr, $pose:expr, $which:expr, $door:path, $depth:expr) => {{
         let pose: Pose = $pose;
         let mut body = crate::Body::<$t>::new();
         let ops = prism_ops(
@@ -92,7 +104,7 @@ macro_rules! asked {
         // each other, which tier 3 refuses first.
         let (g, near) = crate::validate::ConstructionFacts::geometric_but_self_near(&body, tol())
             .unwrap_or_else(|e| panic!("{pose:?}: the slab is geometric: {e:?}"));
-        let report = embedded(
+        let report = $door(
             &g,
             match $which {
                 Asked::Caps => caps.to_vec(),
@@ -101,7 +113,7 @@ macro_rules! asked {
             },
             band(),
             Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_depth: $depth,
                 max_cell_pairs: PAIRS,
                 max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
@@ -213,6 +225,28 @@ fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
         ),
         "the whole slab refuses at a strut with no rest: {got:?}"
     );
+}
+
+/// **A cavity's question walks on where [`embedded`] refuses, and ends in the
+/// same refusal** (`embedded_cavity`): the caps of the turned slab above, asked
+/// through each door to a depth of three. Red if the cavity's door refuses at
+/// the stall, which splits nothing, or if it names the depth it ran out at.
+#[test]
+fn a_cavitys_question_walks_on_and_names_the_caps_as_the_verdict_door_does() {
+    let k = band().escalate();
+    let h = k * (1.0 + 1e-9);
+    let (at_once, _, _, _) = asked!(f64, rect(), h, Pose::Turned, Asked::Caps);
+    let (cavity, receipt, _, _) = asked!(
+        f64,
+        rect(),
+        h,
+        Pose::Turned,
+        Asked::Caps,
+        crate::clearance::embedded_cavity,
+        3
+    );
+    assert!(receipt.splits > 0, "it walks on: {receipt:?}");
+    assert_eq!(cavity, at_once);
 }
 
 /// Whether the bracket `(lo, hi)` holds a distance `d` stated in closed

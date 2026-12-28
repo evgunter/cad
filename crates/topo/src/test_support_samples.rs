@@ -2911,7 +2911,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ValidationError::SelfContactUnread {
             solid: crate::entity::SolidKey::default(),
             cells: [crate::Cell::Face(face); 2],
-            kind: crate::UnreadTie::FaceFace,
+            kind: crate::UnreadTie::FaceFaceEndUnrecorded,
         },
     ));
     let ContainError::ArcEndClearOfCorners(gaps) = arc_end_clear_of_corners(true) else {

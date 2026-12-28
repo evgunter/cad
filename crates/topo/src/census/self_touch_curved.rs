@@ -160,7 +160,7 @@ fn read(body: &Body<f64>, corner: VertexKey, ties: &Ties) -> (TouchUnread, Touch
     };
     (
         planar,
-        self_touch_verdict(body, &geo, ties, s, &keys, at, band()),
+        self_touch_verdict(body, &geo, ties, s, &keys, &[], at, band()),
     )
 }
 
@@ -362,7 +362,7 @@ fn a_corner_beside_an_edge_on_its_posts_ruling_is_read() {
         let at = geo.vmap[&corner];
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
         let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces");
-        let link = Link::tangent_of(&body, &geo, &holds, at, band()).expect("a link");
+        let link = Link::tangent_of(&body, &geo, &holds, &[], at, band()).expect("a link");
         let mut held = 0;
         for s in link.cone().sectors.iter().filter(|s| !s.closed) {
             let ends = s.wedges.first().zip(s.wedges.last());
@@ -708,7 +708,7 @@ fn pinched_lamina() -> (Body<f64>, [FaceKey; 2], [EdgeKey; 2]) {
 /// other way's reach.
 #[test]
 fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
-    use crate::link::TangentPiece;
+    use crate::link::{Along, TangentPiece};
     let (body, faces, [line, arc]) = pinched_lamina();
     let geo = snapshot(&body);
     let p = Point3::origin();
@@ -722,14 +722,15 @@ fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
             };
             let [(out, from), (back, to)] = horn.ends;
             assert!(
-                [from.edge, to.edge] == [line, arc] || [from.edge, to.edge] == [arc, line],
+                [from.edge, to.edge] == [line, arc].map(Along::from)
+                    || [from.edge, to.edge] == [arc, line].map(Along::from),
                 "{f:?}: from one edge to the other"
             );
             let (out, back) = (out.unit().get(), back.unit().get());
             assert!((out - back).norm() < 1e-12, "{f:?}: one ray");
             for (way, bound) in horn.ends {
                 let right = out.x > 0.0;
-                let straight = bound.edge == line;
+                let straight = bound.edge == line.into();
                 assert_eq!(
                     (bound.line, bound.circle),
                     (straight, !straight),
@@ -1379,9 +1380,10 @@ fn a_pinched_face_read_off_its_tangent_point_does_not_close() {
             let pieces = tangent_sectors(&body, &geo, f, p, held, band());
             assert_eq!(pieces.map(|p| p.len()), Ok(2), "{f:?} at {x}: two passes");
         }
-        Link::tangent_of(&body, &geo, &holds, p, band()).map_or_else(TouchVerdict::from, |link| {
-            rest::one_material_tangent(&link, band())
-        })
+        Link::tangent_of(&body, &geo, &holds, &[], p, band())
+            .map_or_else(TouchVerdict::from, |link| {
+                rest::one_material_tangent(&link, band())
+            })
     };
     let at = read(0.0);
     assert!(matches!(at, TouchVerdict::Rest(_)), "at the pinch: {at:?}");
@@ -1726,7 +1728,8 @@ fn a_solid_touching_itself_at_a_spline_crease_corner_is_read() {
         let ties = Ties::default();
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let verdict =
+            self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         let found: Vec<_> =
             census_and_certify(&body, &Default::default(), band(), Tol::witness(), None)
                 .into_iter()
@@ -1977,7 +1980,7 @@ fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         if rest {
             assert!(matches!(got, TouchVerdict::Rest(_)), "{what}: {got:?}");
         } else {
@@ -2073,7 +2076,8 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let verdict =
+            self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         assert_eq!(
             verdict,
             TouchVerdict::Unread(TouchUnread::InBand),
@@ -2156,7 +2160,7 @@ fn a_box_edge_off_a_whole_ball_rests_wherever_its_lone_vertex_stands() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).unwrap();
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         assert!(matches!(got, TouchVerdict::Rest(_)), "gap {gap:e}: {got:?}");
     }
 }

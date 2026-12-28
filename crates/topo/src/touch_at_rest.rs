@@ -678,6 +678,84 @@ fn record_face<T: Real>(body: &Body<T>, f: FaceKey) -> (&geom::Surface<T>, bool)
     (face.expect_described(), face.sense().same_sense())
 }
 
+/// **The straight line two faces of a confirmed face–face record touch
+/// along, where it is one stretch inside both**, and that stretch of it: the
+/// line and the runs of it as the record's confirm reads them
+/// ([`tangent_pair_at_rest`], [`line_runs_through_faces`]), every run
+/// read. The gate's tie of the two faces ([`crate::rest_facts::TouchTie`])
+/// reads it, and decides nothing of the touch itself, which the confirm did.
+///
+/// # Errors
+///
+/// What is in band or is not read, as a census pass reports it. Else the
+/// inner error is what the pair reads instead:
+///
+/// - [`crate::UnreadTie::FaceFacePoint`] where they are two cylinders on
+///   skew axes, or a sphere on a plane, a cylinder or a sphere with no
+///   circle derived: they touch at a point, if anywhere;
+/// - [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, where the
+///   kernel derives no line for any other two, and where the two could meet
+///   again off the line (`rest_facts::meet_along_one_line`);
+/// - [`crate::UnreadTie::FaceFaceNotOneTouch`] where the line is not one
+///   stretch inside both;
+/// - [`crate::UnreadTie::FaceFaceUnread`] where they are read apart, or not
+///   tangent: the record's confirm refuses either first.
+#[allow(clippy::type_complexity)] // the line and its stretch, and each way it is none
+pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    [a, b]: [FaceKey; 2],
+    band: Band,
+) -> Result<Result<(geom::Curve3<T>, (T, T)), crate::UnreadTie>, Vec<crate::ValidationError>> {
+    use crate::UnreadTie::{
+        FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint, FaceFaceUnread,
+    };
+    // A sphere touches a plane, a cylinder or another sphere at one point,
+    // but for the circle of a coaxial pair, which is derived. Against a cone
+    // or a torus it may seat along a circle that is not.
+    let at_a_point = |a, b| {
+        use geom::Surface::{Cylinder, Plane, Sphere};
+        let of = |f| record_face(body, f).0;
+        matches!(of(a), Sphere { .. })
+            && matches!(of(b), Plane { .. } | Cylinder { .. } | Sphere { .. })
+    };
+    let kind = |kind| Ok(Err(kind));
+    let (carrier, overlap) = match tangent_pair_at_rest(body, a, b, band) {
+        Ok(RestTangent::Locus {
+            carrier, overlap, ..
+        }) if carrier.as_line().is_some()
+            && crate::rest_facts::meet_along_one_line(
+                record_face(body, a).0,
+                record_face(body, b).0,
+            ) =>
+        {
+            (carrier, overlap)
+        }
+        Ok(RestTangent::Locus { .. }) => return kind(FaceFaceCurvedLocus),
+        Ok(RestTangent::NoLocus { skew }) => {
+            return kind(if skew || at_a_point(a, b) || at_a_point(b, a) {
+                FaceFacePoint
+            } else {
+                FaceFaceCurvedLocus
+            });
+        }
+        Ok(RestTangent::Apart | RestTangent::NotTangent(_)) => return kind(FaceFaceUnread),
+        Err(refusal) => {
+            return Err(vec![crate::census::pair_lane_refused(a, b, refusal)]);
+        }
+    };
+    let runs = line_runs_through_faces(
+        [(body, a), (body, b)],
+        &carrier,
+        overlap,
+        (band, true),
+        crate::census::line_unread(a, b),
+    )?;
+    match runs[..] {
+        [run] if run.interior => Ok(Ok((carrier, run.span))),
+        _ => kind(FaceFaceNotOneTouch),
+    }
+}
+
 /// A record's tangent line known to run through both faces' interiors
 /// ([`rest_line_in_both_faces`], the only constructor): what
 /// [`tangent_table_at_rest`] reads, so the sides are never read for a

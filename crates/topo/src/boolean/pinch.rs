@@ -118,7 +118,10 @@ impl<T: geom_core::Real> PassEnd<T> {
     /// Whether two that lie along one ray lie there as their face keeps them,
     /// and do not bend apart ([`crate::link::kept_along`]).
     fn kept_with(&self, other: &Self) -> bool {
-        crate::link::kept_along((self.edge, self.line), (other.edge, other.line))
+        crate::link::kept_along(
+            (self.edge.into(), self.line),
+            (other.edge.into(), other.line),
+        )
     }
 }
 

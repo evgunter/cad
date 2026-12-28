@@ -1017,10 +1017,10 @@ outside another (C2).
 that the census confirmed and a shared point key are ties. The gate reads
 the sides at every tie, and keeps beside tier 3's facts what the question
 reads there: each face's run from a tied vertex, the ties between the
-edges that leave two vertices a record makes one, and those between the
-edges at a vertex and an edge that a record ties it inside. A point whose
-sides cross or do not read refuses (`BoundaryCrossesItself`). The
-question then reads the tied cells as one, and examines everything else
+edges that leave two vertices a record or a key makes one, and those
+between the edges at a vertex and an edge that a record ties it inside. A
+point whose sides cross or do not read refuses (`BoundaryCrossesItself`).
+The question then reads the tied cells as one, and examines everything else
 of both faces:
 
 - **Two vertices** on one point key, or tied by a record, are one vertex.
@@ -1099,12 +1099,34 @@ of both faces:
     faces lie on the two sides of the cylinder that it sweeps along its
     axis, that cylinder is tried, held to the ties.
 
-A record or a key names each end of a shared span, and never where it
-lies. Edges tied in pairs are one edge only where every pair has a record
-of its own. Across a tie no edge's class holds, since the faces of two
-tied edges are not two sides of one wedge. A tie of any other kind
-refuses, and so does a record that is held on its citation
-(`SelfContactUnread`).
+- **Two faces that touch along a straight line** inside both part beside
+  that line. No edge is minted on it.
+  - *Beside the line* each cell of one face is read against the other's
+    carrier. One sign of the second derivative across the line bounds how
+    far the cell can pass the carrier, and that length is decided within ε.
+    No face is slit and no cell is cut at the line. It is read for a plane
+    and a cylinder, or two cylinders: tangent along a line, they meet
+    nowhere else.
+  - *Which side the material is on* that reading does not say, and a rod
+    inside a solid rod parts from it too. Tier 3′ confirmed the record by the
+    gap beside the line being empty.
+  - *At each end* the gate reads the sides with both faces cut along the
+    line (`src/link/README.md`).
+  - *An end* is a point both faces hold by name: a recorded point, or a
+    vertex that is a corner of both. The vertex needs no record and no link
+    of its own. A link is read where a tie makes one point of two, and a
+    shared vertex is one already.
+  - The line has to be one stretch inside both faces. More than one, a
+    curve or a point refuses, each under its own name (`UnreadTie`), and a
+    reading in band refuses undecided.
+
+A record or a key names each end of a shared span or a touch line, and never
+where it lies. Edges tied in pairs are one edge only where every pair has a
+record of its own. Across a tie no edge's class holds, since the faces of two
+tied edges are not two sides of one wedge. A tie of any other kind refuses,
+and so does a record that is held on its citation (`SelfContactUnread`). A
+record that is no tie is named ahead of a link that does not decide without
+it.
 
 **Everything is decided at the one band, and nothing that tier 3 decided
 is decided again.** An edge's class, a tied vertex, a pole: the question

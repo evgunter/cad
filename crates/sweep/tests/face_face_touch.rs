@@ -359,25 +359,22 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
     }
 }
 
-/// **A decided tangent touch is tied, and the floor holding both its edges
-/// refuses typed at its link.** The rod on the plate
+/// **A touch line with an end that no record names is no tie, and refuses by
+/// that name.** The rod on the plate
 /// ([`a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`]), bridged
 /// holding only its face–face record ([`bridging`]): the bridge's floor
 /// `z = 0.6`, pinched where the rod's wall meets the plate's face, has two
 /// rim edges tangent at (0, 2, 0.6), the plate's line and the rod's arc,
 /// inside both and at no vertex. The bridge's door decides that meeting and
 /// its record cites the decision (`DecisionSite::MintedEdgesMeet`), so the
-/// point is named, the question can cut both edges there (the arc is a
-/// circle on the floor's plane and a coordinate line of the rod's cylinder),
-/// and the two are decided apart to second order each way: a tie. Tier 3′'s
-/// link at the point then does not read the floor, which holds both edges
-/// there
-/// (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`):
-/// `BoundaryCrossesItselfUndecided`, naming the point. The gate reports one
-/// finding per solid, and behind this one the landed touch line's `FaceFace`
-/// is unread too.
+/// point is named, the two edges are a tie, and the floor reads as the two
+/// horns between them. The touch line runs from there down to the rod's
+/// bottom cap at (0, 2, 0.25), whose circle touches the plate with its record
+/// dropped. So the line is no tie, and the finding names the two faces and
+/// the end. The gate reports one finding per solid. Behind this one, the link
+/// at (0, 2, 0.6) is not cut along the line and does not decide.
 #[test]
-fn a_bridges_floor_pinched_at_the_rods_touch_refuses_typed_at_its_link() {
+fn a_bridges_floor_pinched_at_the_rods_touch_refuses_on_its_lines_unrecorded_end() {
     let got = bridging(1.0, 0.0, 0.0, false, true);
     let Err(topo::BooleanError::ResultInvalid { findings }) = &got else {
         panic!(
@@ -388,13 +385,12 @@ fn a_bridges_floor_pinched_at_the_rods_touch_refuses_typed_at_its_link() {
     assert!(
         matches!(
             findings.as_slice(),
-            [topo::ValidationError::BoundaryCrossesItselfUndecided {
-                witness,
-                why: topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable),
+            [topo::ValidationError::SelfContactUnread {
+                kind: topo::UnreadTie::FaceFaceEndUnrecorded,
                 ..
-            }] if witness == "(0.0, 2.0, 0.6)"
+            }]
         ),
-        "∪ bridge: the tangent ties, and the floor's link refuses typed: {findings:?}"
+        "∪ bridge: the line's lower end is off the record: {findings:?}"
     );
 }
 
@@ -1433,7 +1429,7 @@ fn a_rod_on_a_plate_as_two_solids_is_not_a_same_solid_touch() {
 /// tier 3′'s link does not read
 /// (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`,
 /// pinned by
-/// [`a_bridges_floor_pinched_at_the_rods_touch_refuses_typed_at_its_link`]).
+/// [`a_bridges_floor_pinched_at_the_rods_touch_refuses_on_its_lines_unrecorded_end`]).
 /// Once it builds, this row should read that body too, less its face–face
 /// record: the census then finds the one tangent-line touch.
 #[test]

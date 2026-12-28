@@ -1174,6 +1174,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EdgesMeetingTransversal => {
                 "whether two edges of one solid cross at first order where a record ties them"
             }
+            R::TouchLineEnd => {
+                "whether a point a record names is an end of the line two faces of one solid touch along"
+            }
             R::TiedArcsSense => "whether two edges along one curve run the same way",
             R::EdgesLineGap => "whether two straight edges of one solid lie on one line",
             R::SpanOrder => "the order of two points along a straight edge",
