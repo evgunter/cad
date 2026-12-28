@@ -247,7 +247,20 @@ least ε, near a kilometre off, on a flat cone (found in PR 12045's review). The
 door now decides it of the station's own point, and refuses where it does not
 decide (`RuledFaceRegion::contains_beside`).
 
+## Two equal cones (2026-12-28)
+
+The union of two equal cones at one apex refuses beside it in all eight that were
+asked: 10° and 30°, each turned by half the angles' sum, by 0.02, by a tenth of
+the sum, and aslant. All are `BracketBudget`, 4,096 pairs, at `SelfGap`, after 356
+to 1,047 splits at 1e-9, and `Floor` at 1.37e-12. A alone and A with the section
+ellipse in closed form leave each as it was, on a scratch merge of the two. The
+10° pair turned by 0.02 takes 23,423 splits and 69 s at 1e-6 before it stops.
+
+**What they need** was not traced. By its shape it is C: the two cones' own
+rulings cross at the apex and share one more, so a rest starts between trims that
+each keep a strip of ε.
+
 ## Close when
 
-None of the four unions, nor a split of the wedge or of the slit cone, is refused
+None of the four unions, nor of the eight of equal cones, nor a split of the wedge or of the slit cone, is refused
 for its edge's rest, held by rows.
