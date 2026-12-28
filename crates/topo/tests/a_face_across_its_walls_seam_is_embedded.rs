@@ -241,13 +241,13 @@ fn a_boxed_closed_wall_is_embedded() {
 }
 
 /// **A face cut a little short of its wall's seam, or a little past it, is
-/// embedded**: by a part of ε, by five ε, and by a tenth of a micrometre.
+/// embedded**: by a part of ε, by five and by a hundred.
 ///
 /// *Breaks if* the window of a face that stops short of the seam holds the
 /// seam's other side: two cells there are apart by the little it stops short.
 #[test]
 fn a_face_cut_a_little_off_its_walls_seam_is_embedded() {
-    for off in [0.14 * tol().eps(), 5.0 * tol().eps(), 1e-7] {
+    for off in [0.14, 5.0, 100.0].map(|k| k * tol().eps()) {
         let body = solid(&barrel(1.0, 0.0), ChartAxis::U, (off, 0.5));
         for wall in walls(&body).0 {
             let read = asked("off the seam", &body, vec![wall]);
