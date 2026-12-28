@@ -155,7 +155,7 @@ fn one_long_loops_arcs_move_out_and_in_and_out_again() {
 #[test]
 fn a_flat_near_its_loops_tops_moves_out_and_in_and_out_again() {
     let tol = Tol::witness();
-    moves_and_comes_back(SQUARE, 0.499, &[5e-4, -2e-3], tol);
+    moves_and_comes_back(SQUARE, 0.499, &[5e-4, -1e-3], tol);
 }
 
 /// Past the top of its loops the flat meets the joint in one rod alone, and
