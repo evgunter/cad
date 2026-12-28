@@ -2772,12 +2772,15 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // side was taken where the cone read `q` on its plane strictly
         // inside it is a face `q` may be read off.
         let mut face = Vec::new();
+        // Whether the cone's own reading of `q`'s side of each plane decided.
+        let mut decided = Vec::with_capacity(self.sectors.len());
         let (read, certified): (Vec<(Against<T>, bool)>, Vec<bool>) = self
             .sectors
             .iter()
             .enumerate()
             .map(|(k, s)| {
                 let read = self.settle_side(s, q, rd);
+                decided.push(read.is_ok());
                 let decided_off = matches!(read, Ok(Sign::Positive | Sign::Negative));
                 // A given side is taken where the cone's own reading did not
                 // decide its sign, or a departure gave it.
@@ -2845,6 +2848,14 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Against::Inside | Against::Bound => (None, None),
             })
             .unzip();
+        // The sides that place a crossing on a ray that two sectors share. One
+        // given where the cone reads the plane in band was read over a length
+        // that `q` may not run, and places nothing.
+        let at_a_ray: Vec<_> = sides
+            .iter()
+            .zip(&decided)
+            .map(|(side, decided)| side.filter(|_| *decided))
+            .collect();
         // Every reference reads one material where the cone closes, so any
         // reference that reads would answer alike. That is a premise about
         // the input, not a theorem of the rule
@@ -2907,7 +2918,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 let end = end(w, &self.sectors[t], s);
                 let crossed = match self.crossing(s, sides[k], q, end, reach[k], rd) {
                     Err(Unsettled::Unplaced) => self
-                        .crossing_at_a_shared_ray(k, &sides, q, end, rd)
+                        .crossing_at_a_shared_ray(k, &at_a_ray, q, end, rd)
                         .ok_or(Unsettled::Unplaced),
                     read => read,
                 };
@@ -3014,9 +3025,10 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// the other, and the cone closing, both wind alike: the two are read as one
     /// way round, the first sector's plane crossed first.
     ///
-    /// `None` where the crossing is not met so, where more sectors than two end
-    /// on the ray, or where a reading that this needs is in band or decided zero
-    /// (the two lie in one plane).
+    /// `sides` are `q`'s of every plane, `None` where the cone's own reading of
+    /// one is in band. `None` where the crossing is not met so, where more
+    /// sectors than two end on the ray, or where a reading that this needs is in
+    /// band or decided zero (the two lie in one plane).
     fn crossing_at_a_shared_ray(
         &self,
         k: usize,

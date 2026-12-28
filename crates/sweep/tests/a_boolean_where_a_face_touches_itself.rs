@@ -11,8 +11,12 @@
 
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session;
-use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol};
-use sweep::test_support::{at_rest, prism_at};
+use geom_core::test_support::rigid;
+use geom_core::{
+    Affine3, Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Real as _, RigidMotion, Sym,
+    SymBudget, Tol, Vec3,
+};
+use sweep::test_support::{at_rest, ball_poled_z_at, prism_at};
 use topo::test_support::{self as fx, finished};
 use topo::{
     AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, EdgePieceClass,
@@ -489,6 +493,83 @@ fn a_crescent_beside_the_faces_own_edge_is_an_overlap() {
     );
 }
 
+/// A slab under a block and a corner that spans `span` degrees, the slab's top
+/// a face that touches itself at (0, 0, 1), where the block's edge runs through
+/// along `x`.
+fn beside_a_line<T: Scalar>(span: [f64; 2]) -> AtRestBody<T> {
+    let k = T::from_f64;
+    let raise = |base: &[(f64, f64)], (from, to): (f64, f64)| {
+        let at = |&(x, y): &(f64, f64)| [k(4.0 * x), k(4.0 * y), k(4.0 * from)];
+        let base: Vec<_> = base.iter().map(at).collect();
+        prism(&base, [T::zero(), T::zero(), k(4.0 * (to - from))])
+    };
+    let ray = |degrees: f64| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        (0.5 * cos, 0.5 * sin)
+    };
+    let block = raise(
+        &[(-0.9, 0.0), (0.9, 0.0), (0.9, 1.2), (-0.9, 1.2)],
+        (1.0, 2.0),
+    );
+    let corner = raise(&[(0.0, 0.0), ray(span[0]), ray(span[1])], (1.0, 2.0));
+    let slab = raise(
+        &[(-0.6, -0.15), (0.6, -0.15), (0.6, 0.6), (-0.6, 0.6)],
+        (0.0, 1.0),
+    );
+    unite(&unite(&block, &corner), &slab)
+}
+
+/// A ball of radius 0.12 through (0, 0, 1) whose seam leaves that point along
+/// `x` both ways, turned by `turn` about `z`. Its centre is `lean` about `x`
+/// from 252° off straight above the point: behind the block's wall, and below
+/// the slab's top.
+fn ball_along_x<T: Scalar>(lean: T, turn: T) -> AtRestBody<T> {
+    let r = T::from_f64(0.12);
+    let (o, one) = (T::zero(), T::one());
+    let (x, y, z) = (
+        Vec3::new(one, o, o),
+        Vec3::new(o, one, o),
+        Vec3::new(o, o, one),
+    );
+    let about = |body: &Body<T>, axis, by| {
+        let turned = Affine3::rotation_about_axis(Point3::new(o, o, o), axis, by);
+        topo::transform_rigid(body, &rigid(&turned, tol())).unwrap()
+    };
+    let moved = |body: &Body<T>, by| {
+        topo::transform_rigid(body, &RigidMotion::translation(by).unwrap()).unwrap()
+    };
+    // The seam's middle, at `r·x`, comes to the origin with the poles along `x`,
+    // the centre above it.
+    let ball = ball_poled_z_at(r, Vec3::new(o, o, o), tol());
+    let ball = about(&ball, y, T::from_f64(std::f64::consts::FRAC_PI_2));
+    let ball = moved(&ball, z * r);
+    let ball = about(&ball, x, T::from_f64(252.0_f64.to_radians()) + lean);
+    at_rest(&moved(&about(&ball, z, turn), z), tol())
+}
+
+/// **An edge that leaves along the partner's own edge is read off both faces
+/// there.** The ball's seam leaves the touching point along the block's edge,
+/// and parts from the slab's top and the block's wall only by its bend. The
+/// face's other corner spans the ray and does not hold it. `b` first alone: a
+/// plane that meets a ball's own face at a point of its seam is not read
+/// (`CurvedPierceUnsupported`). Red where a crossing on a ray that two faces
+/// share is not placed: each refuses `VertexReadTwice`.
+#[test]
+fn a_ball_whose_edge_leaves_along_the_partners_is_read_off_both_faces() {
+    let a = beside_a_line([225.0, 315.0]);
+    let b = ball_along_x(0.0, 0.0);
+    // What the ball has in common with each of the three pieces, summed.
+    let both = 0.007_238_229_473_870_88;
+    let (va, vb) = (volume(&a), volume(&b));
+    for (k, want) in [(1, va + vb - both), (3, both), (5, vb - both)] {
+        let got = said(operate(k, &a, &b));
+        let Builds(v) = got else {
+            panic!("{}: {got:?}", OPS[k].0)
+        };
+        assert!((v - want).abs() < 1e-9, "{}: {v}, want {want}", OPS[k].0);
+    }
+}
+
 /// A partner of the least document whose pose moves by one amount.
 #[derive(Clone, Copy, Debug)]
 enum Moved {
@@ -519,24 +600,61 @@ impl Moved {
 /// What one operation of [`recorded`] came to.
 type Read = (Option<BooleanErrorKind>, Recorded, Vec<EdgePieceClass>);
 
-/// Each operation on the least document's first solid and `moved`: why it
-/// refused, what it put on the record, and the class of each edge beside a
-/// vertex that the two solids share, none where the reduction refuses.
-fn recorded<T: Scalar>(moved: Moved, by: T) -> Vec<Read> {
-    let a = touching::<T>(6.0, 3.0);
-    let b = moved.by(by);
+/// Each operation of [`OPS`] on `a` and `b`: why it refused, what it put on
+/// the record, and the class of each edge beside a vertex that the two solids
+/// share, none where the reduction refuses.
+fn recorded<T: Scalar>((a, b): &(AtRestBody<T>, AtRestBody<T>)) -> Vec<Read> {
     (0..OPS.len())
         .map(|op| {
             let bracket = Bracket::open();
-            let refused = operate(op, &a, &b).err().map(|why| why.kind());
+            let refused = operate(op, a, b).err().map(|why| why.kind());
             let log = bracket.finish();
-            let (x, y) = if OPS[op].1 { (&b, &a) } else { (&a, &b) };
+            let (x, y) = if OPS[op].1 { (b, a) } else { (a, b) };
             let kind = [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract][op / 2];
             let classes = topo::boolean_reduce(kind, x, y, tol())
                 .map_or_else(|_| Vec::new(), |reduced| reduced.edge_classes);
             (refused, log, classes)
         })
         .collect()
+}
+
+/// The box `mid ± half` against its members at both ends and the middle: how
+/// many of the operations it closes, and how many edges those class, each as
+/// every member does and on the same record.
+fn as_its_members(
+    what: &str,
+    (mid, half): (f64, f64),
+    over: impl FnOnce(Sym<Interval>) -> (AtRestBody<Sym<Interval>>, AtRestBody<Sym<Interval>>),
+    member: impl Fn(f64) -> (AtRestBody<f64>, AtRestBody<f64>),
+) -> (usize, usize) {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (over, _) = with_session(budget, || {
+        let by = ParamSymbol::new(test_utils::symbol_id("moved"));
+        let (lo, hi) = (mid - half, mid + half);
+        recorded(&over(Sym::param_over(
+            by,
+            Interval::from_bounds(lo, hi),
+            lo,
+            hi,
+        )))
+    });
+    let closed: Vec<_> = (0..OPS.len())
+        .filter(|&k| over[k].1.escalations.is_empty())
+        .collect();
+    for at in [mid - half, mid, mid + half] {
+        let members = recorded(&member(at));
+        for &k in &closed {
+            let (over, member, op) = (&over[k], &members[k], OPS[k].0);
+            assert_eq!(over.0, member.0, "{op}, {what} at {at}");
+            assert_eq!(over.1.verdicts, member.1.verdicts, "{op}, {what} at {at}");
+            assert_eq!(over.2, member.2, "{op}, {what} at {at}");
+        }
+    }
+    let classed = closed.iter().map(|&k| over[k].2.len()).sum();
+    (closed.len(), classed)
 }
 
 /// **A box of poses records what its members do**: a box's far wall moves,
@@ -549,38 +667,42 @@ fn recorded<T: Scalar>(moved: Moved, by: T) -> Vec<Read> {
 /// a box makes and a member does not.
 #[test]
 fn a_box_of_poses_records_what_its_members_do() {
-    let half = 1e-3;
     for (moved, close) in [
         (Moved::Wall(5.0), 6),
         (Moved::Wall(5.5), 6),
         (Moved::Turned, 5),
     ] {
-        let budget = SymBudget {
-            max_terms: 4096,
-            max_degree: 128,
-        };
-        let (over, _) = with_session(budget, || {
-            let by = ParamSymbol::new(test_utils::symbol_id("moved"));
-            let range = Interval::from_bounds(-half, half);
-            recorded(moved, Sym::param_over(by, range, -half, half))
-        });
-        let (mut closed, mut classed) = (0, 0);
-        for at in [-half, 0.0, half] {
-            for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(moved, at)) {
-                if !over.1.escalations.is_empty() {
-                    continue;
-                }
-                closed += 1;
-                assert_eq!(over.0, member.0, "{k:?}, {moved:?} at {at}");
-                assert_eq!(
-                    over.1.verdicts, member.1.verdicts,
-                    "{k:?}, {moved:?} at {at}"
-                );
-                assert_eq!(over.2, member.2, "{k:?}, {moved:?} at {at}");
-                classed += over.2.len();
-            }
-        }
-        assert!(closed >= 3 * close, "{moved:?}: {closed} close");
+        let (closed, classed) = as_its_members(
+            &format!("{moved:?}"),
+            (0.0, 1e-3),
+            |by| (touching(6.0, 3.0), moved.by(by)),
+            |by| (touching(6.0, 3.0), moved.by(by)),
+        );
+        assert!(closed >= close, "{moved:?}: {closed} close");
         assert!(classed > 0, "{moved:?}: no edge is classed");
     }
+}
+
+/// **A box of balls along the partner's edge records what its members do.** The
+/// ball leans about the block's edge, its seam leaving along it at every member;
+/// and it turns about the point, its seam leaving along that edge at one member and
+/// beside it at the others, which no reading of the box can place, so the box
+/// does not close.
+#[test]
+fn a_box_of_balls_along_an_edge_records_what_its_members_do() {
+    let line = || beside_a_line([225.0, 315.0]);
+    let (closed, classed) = as_its_members(
+        "leaning",
+        (0.0, 1e-3),
+        |by| (beside_a_line([225.0, 315.0]), ball_along_x(by, Sym::zero())),
+        |by| (line(), ball_along_x(by, 0.0)),
+    );
+    assert!(closed > 0 && classed > 0, "{closed} close, {classed} edges");
+    let (closed, _) = as_its_members(
+        "turning",
+        (0.0, 1e-3),
+        |by| (beside_a_line([225.0, 315.0]), ball_along_x(Sym::zero(), by)),
+        |by| (line(), ball_along_x(0.0, by)),
+    );
+    assert_eq!(closed, 0, "the turn is left open");
 }
