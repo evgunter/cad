@@ -228,22 +228,25 @@ and a spline face, whose normal no point of its edge gives.
 
 ## Closed 2026-12-28: a fourth rung reads a point inside a curved face
 
-`crates/topo/src/stands.rs` (`curved_offer`), read where no other rung
-answers and taken only where `curved_face_containment` says `In`:
+`crates/topo/src/stands.rs` (`curved_offer`), asked last by both callers and
+taken only where `curved_face_containment` says `In`:
 - a spline face offers the first point of its chart's grid that its trim
   holds. Mid-operation its new edges have no chart image yet, so the trim is
   then read on a copy of the body with those images filled in;
 - any other curved face offers points stepped inward from its edges'
   middles, moved onto its carrier.
 
-In the role read it comes after `seam_germ_side`, and is not taken where it
-puts both loops on one side: a point of a region's inside may lie past a
-section loop that the join left uncut, as on the die slab of height 0.7.
+A whole shell is asked after its lines (`beside_edges`), a section loop's
+regions after the seam (`seam_germ_side`). There the point is not taken where
+it puts both loops on one side: a point of a region's inside may lie past a
+section loop that the join left uncut.
 
 A refusal about such a point is left unread and is not one of the witnesses
 the reading counts, so the rung can only add a side.
 
-Of the poses above, the well under a ball, the die slab, the pip and the
-wrap edge from pole to pole had come to answer by `seam_germ_side`. Rows for
-what refused until now: `crates/sweep/tests/a_curved_face_shows_its_inside.rs`
-(a ball's two parts, and a notch in a round and in a spline wall).
+What it answers that nothing did is a notched loft and its piece: their
+difference and meet, and the sides their union reads
+(`crates/sweep/tests/a_curved_face_shows_its_inside.rs`). It does not answer
+the grooved plate of
+`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`,
+whose face off the boundary is a flat one that lies on it in part.

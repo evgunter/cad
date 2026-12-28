@@ -241,7 +241,14 @@ fn beside_the_crease<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     let shell = slab.get_face(face).unwrap().shell;
     let other = (&indexed, Operand::B);
-    let read = complex_side(&slab, &[face], other, Some((shell, settled)), band(), tol());
+    let read = complex_side(
+        &slab,
+        &[face],
+        super::Asked::Shell(shell, settled),
+        other,
+        band(),
+        tol(),
+    );
     match read.unwrap() {
         Against::Off(side) => Some(Some(side)),
         Against::NoSide => Some(None),
