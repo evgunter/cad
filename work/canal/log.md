@@ -543,3 +543,9 @@ the blend's source for each refusal's words, and `GrownBand::of` raised three
 through a closure. Written out at their raise sites, on top of the merge with
 main 57dae86f478. The gate runs no `editor-core` row for a diff of `sweep`
 and `geom-brep` alone, so a blend PR runs `refusal_concision` by hand.
+
+14:40Z. Reach's seven faults were put in again on 409a6dbcbdb, and each
+turned a row red; so did a spent budget that reads clear (10 of 14 rows). An
+eighth, dropping a support's edge's leftover windows, stayed green: filed as
+`no-row-holds-the-windows-left-when-a-supports-edge-runs-out-of-work`, and does
+not hold the merge.
