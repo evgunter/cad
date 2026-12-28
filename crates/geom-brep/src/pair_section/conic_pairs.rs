@@ -10,7 +10,7 @@
 //! bounds its pair, so those pairs are read over that side's own ball and never the
 //! region. A plane has no bounded side, so plane × cylinder is read over
 //! the region its reader hands it alone (C3; inside the Boolean the
-//! region its own faces can share, a cover): its tilt row is levered
+//! operation's region for now, `crate::reads_its_own_region`): its tilt row is levered
 //! across the region from its foot on the wall's axis, a cover by its
 //! window along that axis ([`Reach`]), a loop clear of the region's ball
 //! is not listed,

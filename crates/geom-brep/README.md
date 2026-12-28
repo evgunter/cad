@@ -258,7 +258,9 @@ accounting of the whole domain shows that none was missed.
   reads the cover's ball. *Not yet*: the cone pairs (a cone against a
   cylinder or another cone) are still read over one ball for the whole
   operation, and decide their apex where no face holds it
-  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
+  and so is a plane and a cylinder of either kind
+  (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`);
   inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord, the vertex fan at a cone's
   apex and the pierce germ there, each through `chord_join` at the cone

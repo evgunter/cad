@@ -51,12 +51,13 @@
 //! march's, is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
-//! that band. Every pair traced in ℝ³ but the cone pairs is read over the
-//! region its own faces can share (C3), which the glue door builds and
-//! hands it as a cover ([`SectionReader::read`], [`PairRegion`],
-//! `glue::section_door`, `geom_brep::reads_its_own_region`); the cone
-//! pairs, and a traced pair one of whose face pairs has no cover, over
-//! the operation's region; any other over none. The readers outside the
+//! that band. A pair that `geom_brep::reads_its_own_region` (every pair
+//! traced in ℝ³ but the cone pairs and a plane and a cylinder of either
+//! kind) is read over the region its own faces can share (C3), which the
+//! glue door builds and hands it as a cover ([`SectionReader::read`],
+//! [`PairRegion`], `glue::section_door`); the other traced pairs, and one
+//! of whose face pairs has no cover, over the operation's region; any
+//! other over none. The readers outside the
 //! table read a held pair across its region's ball, and a pair the table
 //! does not hold across the operation's ([`SectionTable::pair_ball`]). An
 //! empty table (`Default`) is a reduction that read no section: a
@@ -117,7 +118,8 @@ pub(super) enum PairRegion<T: Real> {
     /// `geom_brep::reads_its_own_region`.
     Own(geom::cover::Cover<T>),
     /// The operation's region (C5): a traced pair that does not read its
-    /// own yet (the cone pairs, `geom_brep::reads_its_own_region`), or one
+    /// own yet (the cone pairs, and a plane and a cylinder of either kind,
+    /// `geom_brep::reads_its_own_region`), or one
     /// of whose face pairs has a cover on neither side
     /// (`glue::pair_domains`).
     Operation,
@@ -342,7 +344,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// corners they share handed in, which the guard reads and the table
     /// does not, and the guard refuses a held spline pair rather than
     /// read it.
-    pub(crate) fn read(
+    pub(super) fn read(
         &mut self,
         (ka, sa): (SurfaceKey, &geom::Surface<T>),
         (kb, sb): (SurfaceKey, &geom::Surface<T>),
