@@ -1817,7 +1817,7 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
                 Err(refusal) => &refusal.found,
             };
             match answer {
-                _ if *touched || !found.is_empty() => Answers::Moot,
+                _ if *touched || !found.is_empty() => Answers::Denied,
                 Ok(found) if !conic || matches!(found.pose, Pose::Apart) => Answers::Shown,
                 Ok(_) | Err(_) => Answers::Unsaid,
             }

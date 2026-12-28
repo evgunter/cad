@@ -292,8 +292,8 @@ fn r2_generator_parallel_schedule_member() {
         a2.abs() < 1e-12,
         "the fixture must make that schedule member generator-parallel: A = {a2:e}"
     );
-    // The door must still answer correctly: the arm abandons that ray
-    // and the schedule retries.
+    // The door must still answer correctly: that ray crosses the cone at one
+    // point, or runs beside it.
     let pts = samples(300, (-1.6, -0.4, -1.6), (1.6, 0.8, 1.6));
     let truth = |q: Point3<f64>| {
         let rho = (q.x * q.x + q.z * q.z).sqrt();

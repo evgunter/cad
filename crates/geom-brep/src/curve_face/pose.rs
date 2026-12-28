@@ -167,7 +167,7 @@ pub enum Pose<T: Real> {
 
 impl<T: Decide> Pose<T> {
     /// **Whether no member can be read clear where the pose is this**
-    /// ([`Answers::Moot`]). A conic's `Tangent` says so: where its bound is the
+    /// ([`Answers::Denied`]). A conic's `Tangent` says so: where its bound is the
     /// whole turn's, the touch is on that turn; and its touch over a plane is on
     /// the run, or joined to an end of it by a stretch read off the plane
     /// ([`reaches`]), where the run, which climbs on from there, was read clear
@@ -478,7 +478,7 @@ pub fn pose<T: ScalarLanes>(
         || arm(span, surface, band),
         |read| match read {
             Ok(Pose::Apart) => Answers::Shown,
-            Ok(pose) if pose.meets(span) => Answers::Moot,
+            Ok(pose) if pose.meets(span) => Answers::Denied,
             _ => Answers::Unsaid,
         },
     )
@@ -496,10 +496,12 @@ pub(super) enum Answers {
     /// whose roots are searched: another member's search may refuse where this
     /// one found none.
     Shown,
-    /// Nothing rests on the bound. No member can be shown it (of a clearance: the
-    /// pose says so, [`Pose::meets`], or each has a meeting on the run), or the
-    /// reader answers alike whichever its member was shown.
-    Moot,
+    /// No member can be shown it. Of a clearance: the pose says so
+    /// ([`Pose::meets`]), or each has a meeting on the run.
+    Denied,
+    /// The reader answers alike whichever its member was shown, and what the
+    /// reading leaves is on no record of its own.
+    Alike,
     /// Neither.
     Unsaid,
 }
@@ -517,7 +519,7 @@ pub(super) enum Answers {
 ///
 /// **Whether anything rests on a clearance that did not show.** Where every
 /// member has a point on the surface of what the clearance bounds
-/// ([`Answers::Moot`]), nothing rests on the reading and it leaves nothing.
+/// ([`Answers::Denied`]), nothing rests on the reading and it leaves nothing.
 /// Anywhere else a member may have been shown clear, and an undecided reading
 /// goes on the record, the box's cue to split. Decided not clear, it holds of
 /// every member and leaves nothing: the answer is what `read` reads.
@@ -580,7 +582,7 @@ fn past_a_bound<R>(
     // Ahead of the reading behind it, as it was asked: a leaf is split or refused
     // by the first question that it leaves open (`editor_core::drive`), and a
     // split may show the bound where that reading is a sliver at every width.
-    if !matches!(says, Answers::Moot) && bound.undecided().is_some() {
+    if !matches!(says, Answers::Denied | Answers::Alike) && bound.undecided().is_some() {
         let _ = bound.rests();
     }
     read.splice()
@@ -740,7 +742,7 @@ pub(super) fn off_the_elliptic_wall<T: Decide>(
 
 /// **Whether a line's run stands clear of a cone** ([`off_the_surface`]): by
 /// the least its residual is over the run (`super::line_quadric`'s
-/// `cone_stand_off`), whichever way it leans, along a generator's direction
+/// `ConeRun::stand_off`), whichever way it leans, along a generator's direction
 /// too.
 pub(super) fn off_the_cone<T: Decide>(
     line: geom::Line<T>,
@@ -748,7 +750,10 @@ pub(super) fn off_the_cone<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> geom_core::k_stats::OneSided {
-    stands_off(super::line_quadric::cone_stand_off(line, cone, run), band)
+    stands_off(
+        super::line_quadric::ConeRun::of(line, cone, run).stand_off(),
+        band,
+    )
 }
 
 /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
@@ -2492,7 +2497,7 @@ pub(super) enum ConeRead<T: Real> {
 ///   within the spread (`EdgeFacePose::ConeApexSpread`, which must be
 ///   in the zero band: past it, a meter that refused);
 /// - **across it** off the apex (`EdgeFacePose::ConeAcross`): the run meets the
-///   cone only by crossing it. Shown by `super::line_quadric`'s `one_way`, the
+///   cone only by crossing it. Shown by `super::line_quadric`'s `ConeRun::one_way`, the
 ///   least slope that the residual has at a root on the run, over the run, less
 ///   what the slope changes by: the run then crosses once at most, whichever way
 ///   the lead's sign falls, so a line parallel to a generator that crosses the
@@ -2654,10 +2659,9 @@ pub(super) fn line_cone_read<T: Decide>(
             }),
         };
     }
-    let factor = super::line_quadric::cone_factor(line, (cone, slope), (lo, hi));
     let across = geom_core::k_stats::one_sided(
         EdgeFacePose::ConeAcross,
-        Margin::of(super::line_quadric::one_way(&centred, (lo, hi), factor).clear),
+        Margin::of(super::line_quadric::ConeRun::of(line, (cone, slope), (lo, hi)).one_way()),
         band,
         "a proof: a run shown to go one way meets the cone only by crossing it, once at most, \
          and the rungs find the same where they find two roots or none",
@@ -2726,7 +2730,7 @@ pub(super) fn line_cone_read<T: Decide>(
         past,
         |read| match read {
             Ok(ConeRead::Two | ConeRead::Apart) => Answers::Shown,
-            Ok(ConeRead::Lies(_)) => Answers::Moot,
+            Ok(ConeRead::Lies(_)) => Answers::Denied,
             _ => Answers::Unsaid,
         },
     )

@@ -8,6 +8,7 @@ priority: P3
 cost: M
 refs: [4135]
 closed: 2026-12-27
+pr: 11982
 branch: boxfinish/a-line-parallel-to-a-cones-generator-has-its-root
 ---
 

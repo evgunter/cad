@@ -1,5 +1,5 @@
 //! **A line that goes one way across a cone over its run**
-//! (`EdgeFacePose::ConeAcross`, `line_quadric::one_way`), parallel to a
+//! (`EdgeFacePose::ConeAcross`, `line_quadric::ConeRun::one_way`), parallel to a
 //! generator or not: its one root against the cone's quadric form in exact
 //! arithmetic, and over a box against its members.
 
@@ -7,12 +7,11 @@
 
 use geom_core::test_support::RawEnds;
 use geom_core::test_support::members::{Tally, trial};
-use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Margin, Point3, Real, Tol, UnitVec3, Vec3};
 
 use super::OnSpan;
-use super::line_quadric::{
-    ConeRoots, cone_factor, cone_stand_off, line_cone_quadratic, line_cone_roots, one_way,
-};
+use super::pose::EdgeFacePose;
+use super::line_quadric::{ConeRoots, ConeRun, line_cone_roots};
 use crate::exact_q::Q;
 use crate::roots::Unsettled;
 
@@ -178,7 +177,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
     );
 }
 
-/// **A slope of rounding is not read to go one way** (`line_quadric::one_way`):
+/// **A slope of rounding is not read to go one way** (`line_quadric::ConeRun::one_way`):
 /// lines along a cone's own generator, turned off it by about its rounding and
 /// stated up to a thousand kilometres from the run that they are read over.
 /// Where the reading clears the least ε's band, the exact slope has one sign at
@@ -209,16 +208,9 @@ fn a_slope_of_rounding_is_not_read_to_go_one_way() {
         };
         let (lo, hi) = asked.run;
         let held = geom::ConeSlope::fixture(slope);
-        let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
-        let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
-        let read = one_way(&centred, asked.run, factor);
-        if read.clear > 1.37e-11 {
-            assert_eq!(
-                asked.inward(lo),
-                asked.inward(hi),
-                "{asked:?}: {}",
-                read.clear
-            );
+        let clear = ConeRun::of(asked.line, (asked.cone, held), asked.run).one_way();
+        if clear > 1.37e-11 {
+            assert_eq!(asked.inward(lo), asked.inward(hi), "{asked:?}: {clear}");
         }
     }
 }
@@ -492,13 +484,10 @@ fn a_box_over_a_turn_leaves_its_members_record() {
         let past = |length: f64| {
             let asked = segment(from, along, (0.0, length), slope);
             let held = geom::ConeSlope::fixture(slope);
+            let run = ConeRun::of(asked.line, (asked.cone, held), asked.run);
             match turn {
-                Turn::Way => {
-                    let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
-                    let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
-                    one_way(&centred, asked.run, factor).clear - least
-                }
-                Turn::Clear => cone_stand_off(asked.line, (asked.cone, held), asked.run) - least,
+                Turn::Way => run.one_way() - least,
+                Turn::Clear => run.stand_off() - least,
             }
         };
         let lengths: Vec<f64> = (1..=40).map(|k| f64::from(k) * 0.1).collect();
@@ -579,8 +568,8 @@ fn a_lead_in_the_band_is_left_open_behind_the_test_a_split_shows() {
         let open: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         (got.is_ok(), open)
     };
-    let lead = super::pose::EdgeFacePose::ConeLead.erased();
-    let across = super::pose::EdgeFacePose::ConeAcross.erased();
+    let lead = EdgeFacePose::ConeLead.erased();
+    let across = EdgeFacePose::ConeAcross.erased();
     let (answered, open) = read((-1.0, 0.0));
     let at = |row| open.iter().position(|&p| p == row);
     assert!(!answered && at(across).is_some(), "{open:?}");
@@ -628,4 +617,146 @@ fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
             one => panic!("at {off}: {one:?}"),
         }
     }
+}
+
+/// **A narrow wall is met where it is crossed, however far its apex**: runs a metre
+/// long that cross a needle's wall, by slopes from a tenth to a millionth with the
+/// apex up to ten kilometres off, about axes of any direction. Each run has thirty
+/// zeros of the band inside the wall and thirty outside, at the least ε: across it
+/// from end to end, or into it at the middle and out again. None is read to miss, and
+/// a crossing answered is on the run. A shallow one refuses, where the slack of its
+/// root is past the band.
+///
+/// Red where a run's end is read off its distance from the apex, whose square
+/// rounds by far more than the wall is off.
+#[test]
+fn a_needles_wall_is_met_however_far_its_apex() {
+    let eps = 1.37e-12;
+    let deep = 30.0 * eps;
+    let mut r = test_utils::fuzz::start("runs through a needle's wall");
+    for decade in 1..=6 {
+        for n in 0..test_utils::fuzz::scaled(400) {
+            let slope = 10f64.powi(-decade) * r.log_uniform(0.8, 1.25);
+            let height = (0.4 / slope).min(1e4);
+            let axis = UnitVec3::along(Vec3::new(
+                r.range(-1.0, 1.0),
+                r.range(-1.0, 1.0),
+                r.range(0.1, 1.0),
+            ));
+            let (u, v) = axis.get().orthonormal_basis();
+            let half = slope.atan();
+            let along = axis.get() * half.cos() + u * half.sin();
+            let out = u * half.cos() - axis.get() * half.sin();
+            let on = Point3::origin() + along * (height / half.cos());
+            let pair = n % 2 == 0;
+            // The chord that dips `deep` into the wall from as far outside it.
+            let aside = (4.0 * deep * height * slope).sqrt();
+            let (from, to) = if pair {
+                let middle = on - out * deep;
+                (middle - v * aside - along, middle + v * aside + along)
+            } else {
+                (on - out * deep, on + out * deep + along)
+            };
+            let asked = Asked {
+                line: geom::Line {
+                    origin: from,
+                    dir: UnitVec3::along(to - from),
+                },
+                cone: geom::Line {
+                    origin: Point3::origin(),
+                    dir: axis,
+                },
+                slope,
+                run: (0.0, (to - from).norm()),
+            };
+            let inside = |t: f64| asked.inside(t);
+            let (lo, hi) = asked.run;
+            let mid = f64::midpoint(lo, hi);
+            assert!(if pair {
+                inside(mid)
+            } else {
+                inside(lo) && !inside(hi)
+            });
+            match asked.read(band(eps)) {
+                Some(Ok(ConeRoots::Miss)) => {
+                    panic!("slope {slope:e}, pair {pair}: missed {asked:?}")
+                }
+                Some(Ok(ConeRoots::One((t, _)))) => {
+                    assert!(lo <= t && t <= hi, "slope {slope:e}: {t} off {asked:?}");
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// **A run stands off a cone by no more than is read of it**: drawn runs across,
+/// beside and along drawn cones, on either nappe and past the apex, each read to
+/// stand off by `d` at the least. The residual `ρ cos α − |h| sin α`, read at 65
+/// places of the run, is nowhere less than `d` in size.
+///
+/// Red where the form's factor leaves out a term, which is then half of it beside
+/// the wall, and where the dip about a vertex on the run is left out.
+#[test]
+fn a_run_stands_off_by_no_less_than_it_is_read_to() {
+    let mut r = test_utils::fuzz::start("runs that stand off a cone");
+    let mut beside = 0;
+    for _ in 0..test_utils::fuzz::scaled(4000) {
+        let slope = r.log_uniform(1e-1, 1e1);
+        let half = slope.atan();
+        let mut within = |by: f64| Vec3::new(r.range(-by, by), r.range(-by, by), r.range(-by, by));
+        // Half of them start by the wall, and run about its generator.
+        let wall = Vec3::new(half.sin(), 0.0, half.cos());
+        let near = within(0.3);
+        let (from, along) = if near.x > 0.0 {
+            (wall * 2.0 + near, wall + within(0.3))
+        } else {
+            (within(2.0), within(1.0))
+        };
+        let run = (0.0, 0.5 + near.z.abs());
+        let asked = segment(from.to_array(), along.to_array(), run, slope);
+        let held = geom::ConeSlope::fixture(slope);
+        let read = ConeRun::of(asked.line, (asked.cone, held), asked.run).stand_off();
+        if read <= 0.0 {
+            continue;
+        }
+        let residual = |k: u32| {
+            let p = asked.line.at(run.1 * f64::from(k) / 64.0);
+            (p.x.hypot(p.y) * half.cos() - p.z.abs() * half.sin()).abs()
+        };
+        let least = (0..=64).map(residual).fold(f64::INFINITY, f64::min);
+        assert!(read <= least + 1e-12, "{asked:?}: read {read}, {least}");
+        beside += usize::from(read > 0.7 * least);
+    }
+    assert!(beside > test_utils::fuzz::scaled(4000) / 20, "{beside}");
+}
+
+/// **An answer that the rungs left something open beside is not said once**: a
+/// clearance undecided over a box, in front of a reading that finds the same and
+/// leaves a question of its own. Both stay open on the record.
+#[test]
+fn an_answer_with_a_question_open_beside_it_is_not_closed() {
+    use super::pose::{Answers, off_the_cone, past_a_clearance};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let k = Interval::from_f64;
+    // Beside the cone at its left end, and across it at its right.
+    let line = geom::Line {
+        origin: Point3::new(Interval::from_bounds(0.9, 1.2), k(0.0), k(1.0)),
+        dir: UnitVec3::along(Vec3::unit_y()),
+    };
+    let cone = geom::Line {
+        origin: Point3::origin(),
+        dir: UnitVec3::exact_z(),
+    };
+    let slope = geom::ConeSlope::fixture(k(RIGHT));
+    let bracket = geom_core::k_stats::Bracket::open();
+    let clear = off_the_cone(line, (cone, slope), (k(0.0), k(0.1)), band);
+    let half = Interval::from_bounds(0.0, 1.0);
+    let read = || geom_core::k_stats::decide(EdgeFacePose::ConeLead, Margin::of(half), band).is_ok();
+    past_a_clearance(clear, || true, read, |_| Answers::Shown);
+    let log = bracket.finish();
+    let open: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+    let both = [EdgeFacePose::Clearance, EdgeFacePose::ConeLead].map(|row| row.erased());
+    assert_eq!(open, both);
 }

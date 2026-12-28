@@ -8,6 +8,7 @@ priority: P2
 cost: M
 refs: [the-cone-poses-read-elsewhere-have-no-germ-frame, three-cone-poses-have-no-section]
 closed: 2026-12-27
+pr: 11982
 branch: boxfinish/a-line-parallel-to-a-cones-generator-has-its-root
 ---
 

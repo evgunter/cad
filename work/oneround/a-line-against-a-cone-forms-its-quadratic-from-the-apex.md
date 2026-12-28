@@ -28,3 +28,26 @@ With the cone's charge deleted and the apex form kept, `sweep::revolve` of the p
 Re-poses the cone's quadratic, deletes `ConeCharge` and the cone slack, counts what moves on the lane's battery (`analysis/oneround/line-foot/battery` on the PR's branch) with narrow cones added, and reports a class of valid bodies that newly refuses before it lands.
 
 **Order, 2026-12-24 (orchestrator).** Parked on the cone's storage. A point of the cone's own beside the run, computed from a stored apex 1e7 m away, rounds at the apex's scale, so this re-posing is only as good as what is stored. A cone stored at the piece has that point.
+
+## 2026-12-28: what stays wrong at `f64` until a cone is stored at its piece (BOXFINISH, PR 11982)
+
+PR 11982 asks two things of a run ahead of this quadratic: whether it stands clear of the cone, and whether it goes one
+way across it (`line_quadric::ConeRun`). They read the run's two ends by their offset across the axis and their height,
+so nothing of the size of `h²` cancels, and they carry no charge. The offset itself still rounds at the apex's
+distance, by about `2⁻⁵³ h`. The depth rung and the root meter keep `ConeCharge` and this quadratic.
+
+**Where that is past the band, a crossing is read as a miss at `f64`, and main refuses it.** 300,000 drawn runs at a
+narrow wall, judged in exact rationals: 41 dropped, each of a slope near 1e-6, its apex more than 10 km off, at the
+least ε, at most 9.4e-11 m deep. None with the apex within 10 km. Drawn on purpose farther out (slopes 1e-5 to 1e-7,
+apexes to a million kilometres), 8,966 of 1,500,000.
+
+**Over a box none is certified.** Each of those 8,966, read at `Interval` over a box of no width, and of 1e-16 up to ε
+either way, escalates or refuses.
+
+One, 68 ε deep at ε 1.37e-12:
+- the line from (119.47753992083226, -229.19374391576497, 162.6768465763871) along (0.49066798768581016,
+  0.7794115308529052, -0.38956718474980456), from 0 to 0.24547857195180248;
+- the cone of slope 6.116417621854647e-7 with its apex at (-791189.8141357951, -1257200.5123812712,
+  628424.8433793044) and its axis (-0.4906683463431476, -0.7794111484626771, 0.3895674980654466).
+
+A cone stored at its piece has a point of its own beside the run, and the offset from that rounds at the piece's size.

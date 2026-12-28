@@ -1,5 +1,5 @@
 //! **A cone's seam that runs parallel to a generator of the other solid's
-//! cone** (`geom_brep`'s `line_quadric::one_way`): the ruling crosses that
+//! cone** (`geom_brep`'s `line_quadric::ConeRun`): the ruling crosses that
 //! double cone at one point, or stands beside it, and either way the bodies
 //! build. Two cones of one slope about one axis are the common way to it: a
 //! wall of one thickness that flares, cut or put together again, and the two
@@ -260,4 +260,59 @@ fn a_tapered_tube_cut_in_two_unites_again() {
     );
     let shared = intersect(&lower, &upper, tol());
     assert!(matches!(shared, Ok(BooleanResult::Empty)), "{shared:?}");
+}
+
+/// **A bar sunk a little into the wall of a slightly tapered shaft is not read
+/// apart from it**: a level square bar laid across the shaft, one corner edge
+/// inside the wall at its middle and both its ends outside, by 16 to 10,000 zeros
+/// of the band, by tapers from a ten-thousandth to a millionth, whose apexes stand
+/// up to thousands of kilometres off. The two overlap, so a union is one solid, a
+/// meet is not empty and neither is cut whole: each operation gives that, or
+/// refuses.
+///
+/// Red where the edge is read against the cone off its distance from the apex.
+#[test]
+fn a_bar_sunk_in_a_slightly_tapered_shaft_is_not_apart_from_it() {
+    let eps = tol().eps();
+    let mut poses = vec![(2.4e-5, 2.848, 16.5)];
+    for taper in [3e-4, 1e-4, 1e-5, 3e-6, 1e-6] {
+        for radius in [0.7, 1.31, 2.848] {
+            poses.extend([16.0, 160.0, 2500.0].map(|deep| (taper, radius, deep)));
+        }
+    }
+    let mut asked = 0;
+    for (taper, radius, deep) in poses {
+        let outline = [(0.0, 0.0), (radius, 0.0), (radius - taper, 1.0), (0.0, 1.0)];
+        // At the least ε the narrowest are no body: a rim is off its own cone.
+        let Ok(shaft) = std::panic::catch_unwind(|| turned(&outline)) else {
+            continue;
+        };
+        let bar = block((0.0, 0.2), (0.0, 0.2), (-0.3, 0.3));
+        let at = Vec3::new(radius - taper / 2.0 - deep * eps, 0.5, 0.0);
+        let lean = Affine3::rotation_about_axis(
+            Point3::origin(),
+            Vec3::unit_z(),
+            -core::f64::consts::FRAC_PI_4,
+        );
+        for about in [0.3, 2.1, 4.4] {
+            let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), about);
+            let bar = moved(&bar, &(turn * Affine3::translation(at) * lean));
+            let what =
+                format!("taper {taper:e}, radius {radius}, {deep} zeros deep, turned {about}");
+            for (a, b) in [(&shaft, &bar), (&bar, &shaft)] {
+                asked += 1;
+                if let Ok(BooleanResult::Body(made)) = union(a, b, tol()) {
+                    assert_eq!(made.body.solids().count(), 1, "{what}: united");
+                }
+                assert!(
+                    !matches!(intersect(a, b, tol()), Ok(BooleanResult::Empty)),
+                    "{what}: met"
+                );
+                if let Ok(BooleanResult::Body(made)) = subtract(a, b, tol()) {
+                    assert_ne!(made.body.faces().count(), a.faces().count(), "{what}: cut");
+                }
+            }
+        }
+    }
+    assert!(asked > 30, "{asked} poses");
 }

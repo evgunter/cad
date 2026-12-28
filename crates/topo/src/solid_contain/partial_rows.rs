@@ -219,17 +219,13 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
     at::<geom_core::Interval>();
 }
 
-/// **A trimmable cone's generator-parallel rung is levered over the run
-/// its ball about the apex makes**: on the cone face of half-angle π/4
-/// up to its rim at `z = 2`, the ball's radius is `2√2`, so the ray's run
-/// reaches `2√2` either way from the apex's foot on it, where the lead is
-/// read and levered. A ray 0.5 outside a generator, turned toward the
-/// axis by `φ` so that the lead coefficient times that reach is 15 of the
-/// band's zero thresholds, has its lead decided and its crossings read.
-/// Red against the ball read at half its radius, whose run's reach puts
-/// the lead in band, so the ray grazes.
+/// **A trimmable cone is read as far as its ball about the apex reaches**: on the
+/// cone face of half-angle π/4 up to its rim at `z = 2`, the ball's radius is
+/// `2√2`. A ray along the generator at azimuth 0 crosses the cone once, at height
+/// 1.8 and azimuth 40°, 2.25 past the apex's foot on it. Red against the ball read
+/// at half its radius, whose run ends 0.75 past the foot, so the crossing is lost.
 #[test]
-fn a_trimmable_cones_generator_rung_is_levered_over_its_balls_run() {
+fn a_trimmable_cones_crossing_is_read_out_to_its_balls_reach() {
     let alpha = core::f64::consts::FRAC_PI_4;
     let (body, face) = crate::test_support_fixtures::cone_cap(alpha, 2.0, Tol::witness());
     let charts = SolidFaces::of_body(&body).expect("its faces").charts;
@@ -241,16 +237,16 @@ fn a_trimmable_cones_generator_rung_is_levered_over_its_balls_run() {
         matches!(geos[0].1, FaceGeo::Cone { .. }),
         "a trimmable cone face"
     );
-    let reach = 2.0 * 2f64.sqrt();
-    let phi = 15.0 * band().zero() / reach;
-    let d = Vec3::new((alpha - phi).sin(), 0.0, (alpha - phi).cos());
-    let n = Vec3::new(1.0, 0.0, -1.0) * core::f64::consts::FRAC_1_SQRT_2;
-    let ray = geom::Ray::new(
-        Point3::new(1.0, 0.0, 1.0) + n * 0.5 - d * 0.5,
-        geom::stated_direction(d),
-    );
-    assert!(
-        carrier_roots(&RayFaces::every(&geos), &ray, 10.0, band(), SCHEDULE_ROWS).is_ok(),
-        "the lead decides over the run, and the crossings read"
-    );
+    let azimuth = 40f64.to_radians();
+    let at = Point3::new(1.8 * azimuth.cos(), 1.8 * azimuth.sin(), 1.8);
+    let d = Vec3::new(1.0, 0.0, 1.0) * core::f64::consts::FRAC_1_SQRT_2;
+    let ray = geom::Ray::new(at - d * 3.0, geom::stated_direction(d));
+    let Ok((roots, missed)) =
+        carrier_roots(&RayFaces::every(&geos), &ray, 10.0, band(), SCHEDULE_ROWS)
+    else {
+        panic!("the ray grazes");
+    };
+    assert!(missed.is_empty(), "the ray crosses the cone");
+    let at: Vec<f64> = roots.iter().map(|r| r.t).collect();
+    assert!(matches!(at[..], [t] if (t - 3.0).abs() < 1e-9), "{at:?}");
 }

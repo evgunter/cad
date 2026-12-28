@@ -7,6 +7,7 @@ opened: 2026-12-27
 priority: P1
 cost: H
 closed: 2026-12-27
+pr: 11982
 branch: boxfinish/a-line-parallel-to-a-cones-generator-has-its-root
 ---
 

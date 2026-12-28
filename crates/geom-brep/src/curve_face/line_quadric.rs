@@ -194,10 +194,6 @@ pub(super) fn line_method<T: Decide>(
     use super::pose::{Formed, LineConeForm};
     match (form, surface.clone()) {
         (Formed::LineQuadratic { roots }, _) => Ok(Walked::closed(roots.to_vec())),
-        (Formed::LineCone(LineConeForm::Parallel), _) => Ok(Walked::whole(
-            (t0, t1),
-            MeetFault::Unsettled(Unsettled::Degenerate),
-        )),
         (Formed::LineCone(form), geom::Surface::Cone(cone)) => {
             let slope = cone.slope();
             let cone = geom::Line {
@@ -206,10 +202,16 @@ pub(super) fn line_method<T: Decide>(
             };
             let mut walked = Walked::closed(Vec::new());
             let read = match form {
+                LineConeForm::Parallel => {
+                    return Ok(Walked::whole(
+                        (t0, t1),
+                        MeetFault::Unsettled(Unsettled::Degenerate),
+                    ));
+                }
                 LineConeForm::OneWay => {
                     cone_root_read(line, (cone, slope), (t0, t1), band).to_vec()
                 }
-                _ => cone_roots_read(line, (cone, slope), (t0, t1), band).to_vec(),
+                LineConeForm::Twice => cone_roots_read(line, (cone, slope), (t0, t1), band).to_vec(),
             };
             for (t, slack, held) in read {
                 if held {
@@ -1092,7 +1094,7 @@ impl<T: geom_core::Real> ConeRoots<T> {
 ///   gap: the lane refuses [`Unsettled::AtApex`] rather than place the
 ///   roots there.
 /// - **`EdgeFacePose::ConeAcross`** — whether the run meets the cone only by
-///   crossing it. Shown by [`one_way`], it has one root on the run at most, read
+///   crossing it. Shown by [`ConeRun::one_way`], it has one root on the run at most, read
 ///   without the lead's sign ([`ConeRoots::One`]), so a line parallel to a
 ///   generator is answered wherever it crosses the cone. Not shown, the rungs
 ///   below read the run, and two roots or a miss are the same answer.
@@ -1203,7 +1205,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         // ray one attempt of `k_stats::read_in_turn`, which records the one answer.
         |read| match read {
             Ok(Ok(ConeRoots::Miss)) => Answers::Shown,
-            Ok(Ok(_)) => Answers::Moot,
+            Ok(Ok(_)) => Answers::Alike,
             _ => Answers::Unsaid,
         },
     )
@@ -1292,31 +1294,108 @@ fn roots_held<T: Decide, const N: usize>(
     read
 }
 
-/// **The most that the quadratic exceeds the residual by over a run**
-/// ([`line_cone_quadratic`]): `G = res·(ρ cos α + |h| sin α)` in magnitude, and
-/// the factor is convex along the line, so its greatest is at an end. By the
-/// apex's distance alone a needle's would be as far off as its apex.
-pub(super) fn cone_factor<T: Decide>(
-    line: geom::Line<T>,
-    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
-    (lo, hi): (T, T),
-) -> T {
-    let (sin, cos) = slope.sin_cos();
-    let factor = |t: T| {
-        let p = line.at(t);
-        let height = (p - cone.origin).dot(cone.dir.get());
-        cone.distance(p) * cos + height.abs() * sin
-    };
-    factor(lo).max(factor(hi))
+/// **A run read against a cone's wall at its two ends**, for what decides that it
+/// meets the wall nowhere, or once at most ([`Self::stand_off`],
+/// [`Self::one_way`]).
+///
+/// **A run's end is asked of the wall by its distance from the axis and its height,
+/// and never by its distance from the apex**, which stands as far off as the cone is
+/// narrow. At an end `t`, `w` the line's point less the apex:
+///
+/// - `u = w − â(w·â)` is how the point stands off the axis, `ρ = |u|`, and
+///   `h = w·â` its height;
+/// - the form `G = h² sin²α − ρ² cos²α` is the double cone's, zero on it, and half
+///   its slope along the line is `h h′ sin²α − (u·u′) cos²α`, `u′` and `h′` the
+///   line's direction parted the same way.
+///
+/// On the wall `h sin α` is as long as `ρ cos α`, so each term is of the size of
+/// `ρ²`. What rounds at the apex's distance is `u` alone: it moves the point by
+/// about `2⁻⁵³ h`, and every reading with it, as the residual changes by no more
+/// than the point moves. The form off `w` itself ([`line_cone_quadratic`]) is a
+/// difference of squares of the size of `h²`, whose rounding is `h/ρ` times that.
+#[derive(Clone, Copy)]
+pub(super) struct ConeRun<T> {
+    /// `G` at the two ends.
+    ends: [T; 2],
+    /// Half its slope there.
+    slopes: [T; 2],
+    /// What half its slope changes by over the run, in size.
+    change: T,
+    /// The run's length.
+    length: T,
+    /// The most, over the run, of the factor `ρ cos α + |h| sin α` between `G` and
+    /// the residual `ρ cos α − |h| sin α`: convex along the line, so it is at an end.
+    factor: T,
 }
 
-/// **A run that goes one way across a cone** ([`one_way`]).
-pub(super) struct OneWay<T> {
-    /// The least of half the quadratic's slope over the run, positive where
-    /// the slope keeps one sign there.
-    least: T,
-    /// How far the run clears the reading, a length.
-    pub(super) clear: T,
+impl<T: Decide> ConeRun<T> {
+    pub(super) fn of(
+        line: geom::Line<T>,
+        (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
+        run: (T, T),
+    ) -> Self {
+        let (lo, hi) = super::ascending(run);
+        let axis = cone.dir.get();
+        let parted = |v: Vec3<T>| {
+            let height = v.dot(axis);
+            (v - axis * height, height)
+        };
+        let ((sin, cos), (sin2, cos2)) = (slope.sin_cos(), slope.squares());
+        let (aside, along) = parted(line.dir.get());
+        let ends = [lo, hi].map(|t| parted(line.at(t) - cone.origin));
+        let factor = |(across, height): (Vec3<T>, T)| across.norm() * cos + height.abs() * sin;
+        let length = hi - lo;
+        Self {
+            ends: ends.map(|(u, h)| h.powi(2) * sin2 - u.norm_squared() * cos2),
+            slopes: ends.map(|(u, h)| h * along * sin2 - u.dot(aside) * cos2),
+            change: (along.powi(2) * sin2 - aside.norm_squared() * cos2).abs() * length,
+            length,
+            factor: factor(ends[0]).max(factor(ends[1])),
+        }
+    }
+
+    /// The least of half the form's slope over the run, positive where the slope
+    /// keeps one sign there: the slope is linear, so it is read at the ends.
+    pub(super) fn least(&self) -> T {
+        least_between(self.slopes)
+    }
+
+    /// **How far the run clears going one way across the cone**, off the apex: the
+    /// form is monotone over the run where its slope keeps one sign, and has then
+    /// one root there at most.
+    ///
+    /// - At a root the residual's own slope is the form's over the factor between
+    ///   them: at least `2m/f`, `m` [`Self::least`] and `f` the factor's greatest.
+    ///   The margin is that slope over the run's length `ℓ`, by half, a length: a
+    ///   run that clears it crosses the cone at a root, and grazes it nowhere.
+    /// - It takes off what half the slope changes by over the run, so the line's
+    ///   other root, where it has one, is farther past the run than the run is
+    ///   long.
+    ///
+    /// The lead divides nothing. A line parallel to a generator has none, and its
+    /// slope is one over the whole line.
+    pub(super) fn one_way(&self) -> T {
+        (self.least() - self.change) * self.length / self.factor
+    }
+
+    /// **How far the run stands off the cone at the least**, a bound under it: the
+    /// form's least magnitude over the run, on the greatest factor. Negative where
+    /// the ends stand on two sides.
+    ///
+    /// Where the ends have one sign, the form is least at the nearer to the cone,
+    /// or at its vertex where the run holds that. The vertex is then past an end by
+    /// `g²/|A|`, `g` half the slope there and `A` the lead, and the lesser of the
+    /// two slopes is no more than half of `|A|ℓ`, what they differ by: so by no more
+    /// than `gℓ/2`. A run that goes one way has no vertex on it, and the bound is
+    /// its least.
+    ///
+    /// A line parallel to a generator beside its own nappe stands off the cone by
+    /// one distance all along, and no other rung reads it.
+    pub(super) fn stand_off(&self) -> T {
+        let turned = (T::zero() - self.least()).max(T::zero());
+        let dip = turned * self.length / T::from_f64(2.0);
+        (least_between(self.ends) - dip) / self.factor
+    }
 }
 
 /// The least magnitude of what reads `ends` at a run's two ends and is linear
@@ -1325,64 +1404,8 @@ fn least_between<T: Decide>([x, y]: [T; 2]) -> T {
     x.min(y).max(T::zero() - x.max(y))
 }
 
-/// **Whether a line's run goes one way across a cone**, off the apex: the
-/// quadratic `G = A s² + 2B s + C` ([`line_cone_quadratic`]) is monotone over
-/// the run where its slope `2(A s + B)` keeps one sign, and has then one root
-/// there at most.
-///
-/// - The slope is linear, so half its least over the run, `m`, is read at the
-///   ends ([`least_between`]).
-/// - At a root the residual's own slope is `G`'s over the factor between them,
-///   at most `factor` over the run ([`cone_factor`]): at least `2m/factor`. The
-///   margin is that slope over the run's length `ℓ`, by half, a length: a run
-///   that clears it crosses the cone at a root, and grazes it nowhere.
-/// - The margin takes off `|A|·ℓ`, what `A s + B` changes by over the run:
-///   `(m − |A|ℓ)·ℓ/factor`. So the line's other root, where it has one, is
-///   farther past the run than the run is long.
-///
-/// `A` is taken in magnitude and divides nothing. At `A = 0`, a line parallel to
-/// a generator, the slope is one over the whole line.
-pub(super) fn one_way<T: Decide>(centred: &Centred<T>, (lo, hi): (T, T), factor: T) -> OneWay<T> {
-    let [a, b, _] = centred.coeffs;
-    let least = least_between([lo, hi].map(|t| a * (t - centred.shift) + b));
-    let length = hi - lo;
-    let steady = least - a.abs() * length;
-    OneWay {
-        least,
-        clear: steady * length / factor,
-    }
-}
-
-/// **How far a line's run stands off a cone at the least**, a bound under it:
-/// the quadratic's least magnitude over the run, on the factor between it and
-/// the residual ([`cone_factor`]). Negative where the ends stand on two sides.
-///
-/// Where the ends have one sign, the quadratic is least at the nearer to the cone,
-/// or at its vertex where the run holds that. The vertex is then past an end by
-/// `g²/|A|`, `g` half the slope there, and the least of the two slopes is no more
-/// than half of `|A|ℓ`, what they differ by: so by no more than `gℓ/2`. A run
-/// that goes one way has no vertex on it, and the bound is its least.
-///
-/// A line parallel to a generator beside its own nappe stands off the cone by
-/// one distance all along, and no other rung reads it.
-pub(super) fn cone_stand_off<T: Decide>(
-    line: geom::Line<T>,
-    cone: (geom::Line<T>, geom::ConeSlope<T>),
-    run: (T, T),
-) -> T {
-    let (lo, hi) = super::ascending(run);
-    let (centred, _) = line_cone_quadratic(line, cone.0, cone.1, (lo, hi));
-    let [a, b, c] = centred.coeffs;
-    let two = T::from_f64(2.0);
-    let at = [lo, hi].map(|t| t - centred.shift);
-    let ends = at.map(|s| (a * s + two * b) * s + c);
-    let turned = T::zero() - least_between(at.map(|s| a * s + b));
-    let dip = turned.max(T::zero()) * (hi - lo) / two;
-    (least_between(ends) - dip) / cone_factor(line, cone, (lo, hi))
-}
-
 /// **The one root of a run shown to go one way across the cone**
-/// ([`one_way`]), as [`cone_roots_read`] reads its two: the root nearer the
+/// ([`ConeRun::one_way`]), as [`cone_roots_read`] reads its two: the root nearer the
 /// foot, `−C/(B ± √disc)` with `B`'s sign ([`crate::quartic::quadratic_near_root`]), which
 /// divides by no `A`.
 ///
@@ -1401,7 +1424,7 @@ fn cone_root_read<T: Decide>(
 ) -> [(T, T, bool); 1] {
     let (lo, hi) = super::ascending((t0, t1));
     let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
-    let least = one_way(&centred, (lo, hi), T::one()).least;
+    let least = ConeRun::of(line, (cone, slope), (lo, hi)).least();
     let disc = centred.disc().max(least.max(T::zero()).powi(2));
     let [_, b, c] = centred.coeffs;
     let t = centred.shift + crate::quartic::quadratic_near_root(b, c, disc);
