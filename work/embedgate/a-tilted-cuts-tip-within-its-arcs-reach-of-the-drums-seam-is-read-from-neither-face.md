@@ -2,8 +2,9 @@
 id: a-tilted-cuts-tip-within-its-arcs-reach-of-the-drums-seam-is-read-from-neither-face
 kind: issue
 title: A tilted cut's tip within its arcs' reach of the drum's seam is read from neither face, so the bigger side refuses Departure
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P3
 cost: M
 ---
@@ -48,3 +49,10 @@ these four finish without it too, so something the gate took in since
 
 Left open for the turned body alone: a split asks its sides as built, and the
 refusal at φ 0.4 above shows once turned. It was not asked again on that tip.
+
+## Closed (2026-12-28)
+
+The turned bodies were asked again on the gate's tip `964c5cc40d` with `bowed`:
+all 70 cuts, both sides, at three turns about a generic axis, are embedded, the
+one at ψ 1e-1, φ 0.4 among them. Which reading takes the tip there was not
+traced.
