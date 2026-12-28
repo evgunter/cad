@@ -2914,3 +2914,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:45Z **PR 10464 merged into main** (d9d1190aedf), hosted kernel run read and compiled with main 501200d73bc.
 
 2026-12-28 14:47Z **PR 12033 merged by hand** (probes and tracker): its two red jobs are main's own, both filed (BOXFINISH's bearing plate, GREEN's python row), and red on an unrelated branch too.
+
+2026-12-28 14:51Z **PR 12013 merged into the gate** (ef263e5db55), delta read whole: the gap is named by the splits and decisions each pair had spent at the last whole level, a proved pair is not asked, and the order of the faces doesn't decide but in a walk's first level, which its doc says. No verdict moves. The corner ball's refusal at 1.37e-12 is a reading that fails and not a limit too coarse; its trace goes on.
