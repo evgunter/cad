@@ -2248,6 +2248,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::WallStale { .. } => "wall_stale",
         DraftError::WallRepeated { .. } => "wall_repeated",
         DraftError::NotPlanar { .. } => "not_planar",
+        DraftError::BlendSupport { .. } => "blend_support",
         DraftError::NeighbourNotPlanar { .. } => "neighbour_not_planar",
         DraftError::Angle { .. } => "angle",
         DraftError::ParallelToNeutral { .. } => "parallel_to_neutral",
