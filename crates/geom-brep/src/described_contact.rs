@@ -4,7 +4,7 @@
 //! where the two faces meet ([`crate::BandRow`]) the class is known in
 //! advance, and measuring it would read the fit instead: the fit stands
 //! within ε of the band and promises nothing of its normals, so a fillet's
-//! faces measure as a shallow crease.
+//! faces can measure as a shallow crease.
 //!
 //! **It holds while the face across lies on the surface the description
 //! names**, and [`DescribedContact::read`] is the one place that is asked.
