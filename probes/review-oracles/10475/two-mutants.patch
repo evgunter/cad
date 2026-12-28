@@ -1,0 +1,124 @@
+diff --git a/crates/topo/src/injective/turned.rs b/crates/topo/src/injective/turned.rs
+index 06cfec58a62..51ef4dda63a 100644
+--- a/crates/topo/src/injective/turned.rs
++++ b/crates/topo/src/injective/turned.rs
+@@ -52,6 +52,18 @@ use super::{
+ };
+ use crate::entity::VertexKey;
+ 
++thread_local! {
++    /// r10475 scratch: turned readings made, and what the last turned chart said.
++    pub(super) static TURNED_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
++    pub(super) static TURNED_WHY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
++}
++
++/// r10475 scratch: a mutation switch.
++fn mutant(name: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("R10475_MUT").unwrap_or_default()) == name
++}
++
+ /// **The turn**: the turned chart's first axis in the stored one, `(c, s)`,
+ /// its second `(−s, c)`.
+ #[derive(Clone, Copy, Debug)]
+@@ -113,7 +125,7 @@ fn turn(
+     };
+     let ((e, e_long), (f, f_long)) = (away(e)?, away(f)?);
+     let parted: Vec3<f64> = f - e;
+-    if parted.norm() * e_long.min(f_long) <= band.zero() {
++    if !mutant("horn") && parted.norm() * e_long.min(f_long) <= band.zero() {
+         return None;
+     }
+     let through = unit(parted)?;
+@@ -129,7 +141,7 @@ fn turn(
+ /// (`PlaneImage::turned_at`), so it is derived once for the corner.
+ fn unread_in_chart(b: &Boundary, v: VertexKey) -> Boundary {
+     Boundary {
+-        sense: b.sense,
++        sense: if mutant("sense") { b.sense.reversed() } else { b.sense },
+         edges: b
+             .edges
+             .iter()
+@@ -148,7 +160,7 @@ fn unread_in_chart(b: &Boundary, v: VertexKey) -> Boundary {
+                         curve: None,
+                     })
+                     .collect(),
+-                pair_chart: Default::default(),
++                pair_chart: if mutant("pair") { e.pair_chart } else { Default::default() },
+                 plane_image: e.plane_image.turned_at(v),
+             })
+             .collect(),
+@@ -200,8 +212,20 @@ pub(super) fn present<'a>(
+         [v] => turned(*v).map(|read| (*v, read)),
+         _ => None,
+     };
++    TURNED_WHY.with(|w| {
++        w.borrow_mut().push(match &alone {
++            None => '-',
++            Some((_, Ok(_))) => 'T',
++            Some((_, Err(Unpresented::Local(_)))) => 'l',
++            Some((_, Err(Unpresented::Structural(_)))) => 's',
++            Some((_, Err(_))) => 'c',
++        })
++    });
+     let asked = match alone {
+-        Some((_, Ok(read))) => return Ok(read),
++        Some((_, Ok(read))) => {
++            TURNED_READ.set(TURNED_READ.get() + 1);
++            return Ok(read);
++        }
+         Some((v, Err(unread))) => Some((v, unread)),
+         None => None,
+     };
+@@ -216,6 +240,12 @@ pub(super) fn present<'a>(
+             None => true,
+         },
+     };
++    if mutant("stuck_never") {
++        return Err(unread);
++    }
++    if mutant("stuck_always") {
++        return Err(Unpresented::Local(None));
++    }
+     Err(if vs.iter().all(|&v| stuck_too(v)) {
+         unread
+     } else {
+@@ -266,7 +296,7 @@ fn over<'a>(
+     }
+     let boundary = unread_in_chart(piece.boundary, v);
+     let ball = chart_ball(&surface, x, y);
+-    let local = Local::of(&boundary, ball, band);
++    let local = if mutant("local") { piece.local.clone() } else { Local::of(&boundary, ball, band) };
+     let turned = Piece {
+         toward: piece.toward,
+         face: piece.face,
+@@ -278,7 +308,7 @@ fn over<'a>(
+         local: &local,
+         ball,
+     };
+-    let walls = in_reach(&turned);
++    let walls = if mutant("reach") { in_reach(piece) } else { in_reach(&turned) };
+     let read = curved_walls(
+         &turned,
+         &walls,
+@@ -309,9 +339,9 @@ fn stored<'a>(p: Presented<'_>, surface: &'a Surface<Interval>, turn: Turn) -> P
+     Presented {
+         surface,
+         map: Map::Affine {
+-            o: turn.back(o),
+-            a: turn.back(a),
+-            b: turn.back(b),
++            o: if mutant("onto") { turn.onto(o) } else { turn.back(o) },
++            a: if mutant("onto") { turn.onto(a) } else { turn.back(a) },
++            b: if mutant("mirror") { turn.back(b).map(|w| -w) } else if mutant("onto") { turn.onto(b) } else { turn.back(b) },
+         },
+         x: p.x,
+         y: p.y,
+@@ -326,3 +356,7 @@ fn stored<'a>(p: Presented<'_>, surface: &'a Surface<Interval>, turn: Turn) -> P
+ #[cfg(test)]
+ #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+ pub(super) mod rows;
++
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++mod r10475_rows;
