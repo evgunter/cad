@@ -1334,8 +1334,7 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 /// under any row classifies a watched margin.
 #[test]
 fn a_revolved_sheet_is_decided_once_at_its_wall() {
-    use geom_core::k_stats::margin_watch;
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::{Bracket, margin_watch};
     let ends = [
         geom::SpindleEnd::Tube.erased(),
         geom::SpindleEnd::Far.erased(),

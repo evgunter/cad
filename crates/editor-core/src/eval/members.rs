@@ -330,7 +330,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         &[(VarId, i64)],
     ) -> NodeStep<T>,
 ) -> Result<NodeStep<T>, super::Canceled> {
-    let refuse = |kind, record: geom_core::scope::Recorded| NodeStep {
+    let refuse = |kind, record: geom_core::k_stats::Recorded| NodeStep {
         result: NodeResult::Failed(NodeError {
             node: id,
             kind,
@@ -343,7 +343,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         reused: false,
         written: None,
     };
-    let fail = |kind| refuse(kind, geom_core::scope::Recorded::default());
+    let fail = |kind| refuse(kind, geom_core::k_stats::Recorded::default());
     let listed = members(
         doc,
         (env.clone(), op_env.lane.nominal.clone()),
@@ -361,7 +361,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     // which is its members' in member order, a refused one's up to where
     // it refused. A member only unfinished is said where none is wrong,
     // so the members after it are asked too.
-    let mut refused: Option<(NodeErrorKind, _, geom_core::scope::Recorded)> = None;
+    let mut refused: Option<(NodeErrorKind, _, geom_core::k_stats::Recorded)> = None;
     for member in listed {
         if cancel.is_canceled() {
             return Err(super::Canceled);
@@ -434,7 +434,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
                 );
                 refused = Some(match refused.take() {
                     None => {
-                        let mut log = geom_core::scope::Recorded::default();
+                        let mut log = geom_core::k_stats::Recorded::default();
                         for (_, v) in &members {
                             log.extend(&recorded(&v.verdicts, &v.marks));
                         }
@@ -501,10 +501,10 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
 
 /// A member's verdicts and marks, as the family's record takes them.
 fn recorded(
-    verdicts: &[geom_core::scope::Verdict],
-    marks: &[geom_core::scope::Mark],
-) -> geom_core::scope::Recorded {
-    geom_core::scope::Recorded {
+    verdicts: &[geom_core::k_stats::Verdict],
+    marks: &[geom_core::k_stats::Mark],
+) -> geom_core::k_stats::Recorded {
+    geom_core::k_stats::Recorded {
         verdicts: verdicts.to_vec(),
         escalations: Vec::new(),
         marks: marks.to_vec(),
@@ -592,9 +592,9 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
         .iter()
         .flat_map(|(_, value)| value.coincidences.iter().cloned())
         .collect();
-    let mut log = geom_core::scope::Recorded::default();
+    let mut log = geom_core::k_stats::Recorded::default();
     for (_, value) in &members.members {
-        log.extend(&geom_core::scope::Recorded {
+        log.extend(&geom_core::k_stats::Recorded {
             verdicts: value.verdicts.to_vec(),
             escalations: value.escalations.to_vec(),
             marks: value.marks.to_vec(),

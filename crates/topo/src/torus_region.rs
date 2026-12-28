@@ -988,7 +988,7 @@ mod tests {
 
     /// The verdicts `run` decided under `row`, counted off its log.
     fn decided_under(row: geom_core::Predicate, run: impl FnOnce()) -> usize {
-        let log = geom_core::scope::Bracket::open();
+        let log = geom_core::k_stats::Bracket::open();
         run();
         log.finish()
             .verdicts

@@ -178,14 +178,14 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::scope::detached(read);
+    let (read, log) = geom_core::k_stats::detached(read);
     match read {
         Ok(x) => {
-            geom_core::scope::splice(log);
+            geom_core::k_stats::splice(log);
             Some(x)
         }
         Err(_) => {
-            geom_core::scope::splice_superseded(log);
+            geom_core::k_stats::splice_superseded(log);
             None
         }
     }
@@ -2584,7 +2584,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
 /// passes ε from about 560 units out, and is about 3ε at the session
 /// box's corner.
 /// That reading decides nothing, so its escalation is not logged
-/// ([`geom_core::scope::splice_superseded`]); its verdicts are.
+/// ([`geom_core::k_stats::splice_superseded`]); its verdicts are.
 ///
 /// For a cover read off a surface alone against a face's stored
 /// vertices, where a vertex off its face's surface is input a body can
@@ -2600,7 +2600,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::scope::detached(|| {
+        let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
@@ -2609,7 +2609,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         });
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::scope::splice_superseded(log);
+        geom_core::k_stats::splice_superseded(log);
         !matches!(
             read,
             Ok(geom_core::Decided {

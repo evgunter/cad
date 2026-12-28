@@ -550,7 +550,7 @@ fn a_record_from_another_program_refuses_at_its_shape() {
 /// luck on inputs that happen to be easy.
 #[test]
 fn guided_validation_runs_no_canonicalization_decide() {
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     const PINNED: [geom_core::Predicate; 3] = [
         profile::Gate::CanonicalOrderX.erased(),
         profile::Gate::CanonicalOrderY.erased(),
@@ -610,7 +610,7 @@ fn guided_validation_at_interval_certifies_without_the_pinned_decides() {
     // Used ONLY by this row, so imported here rather than at module
     // scope.
     use geom_core::Interval;
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     let (p, lifted) = common::replayed::<Interval>(&annulus());
     let (_, canonical) = p.validate_recording(tol()).expect("records at f64");
     let bracket = Bracket::open();
@@ -657,7 +657,7 @@ const CONSISTENCY: [geom_core::Predicate; 4] = [
 #[test]
 fn a_table_decides_the_consistency_checks_at_interval_and_a_replayed_loop_does_not() {
     use geom_core::Interval;
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     let fixture = annulus();
 
     let table: profile::Profile<Interval> = common::lift(&fixture);

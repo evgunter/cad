@@ -558,7 +558,7 @@ fn probe_reads<U: Decide, A: geom_core::MarginTerms>(
     margin: Margin<U, A>,
     signs: &[Sign],
 ) -> bool {
-    let read = geom_core::scope::unlogged("F63", || claim_sign(name, margin));
+    let read = geom_core::k_stats::unlogged("F63", || claim_sign(name, margin));
     signs.iter().any(|sign| reads(&read, *sign))
 }
 
@@ -869,7 +869,7 @@ mod tests {
             (at_most(1.0, 0.0), e(0.5, 1.5, d), 2),
             (contains(1.0, 2.0), e(0.5, 2.5, d), 4),
         ] {
-            let log = geom_core::scope::Bracket::open();
+            let log = geom_core::k_stats::Bracket::open();
             assert_eq!(claim.step(read), open(true, true));
             let logged = log.finish();
             assert_eq!(

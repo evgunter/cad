@@ -27,7 +27,7 @@ fn census_pass(predicate: geom_core::Predicate) -> bool {
 /// among them.
 fn logged(body: &Body<f64>) -> BTreeSet<geom_core::Predicate> {
     let tol = Tol::witness();
-    let (_, log) = geom_core::scope::detached(|| {
+    let (_, log) = geom_core::k_stats::detached(|| {
         topo::validate_pseudomanifold(body, &Default::default(), tol)
     });
     let names = log.recorded().verdicts.iter().map(|v| v.predicate);

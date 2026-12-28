@@ -1025,7 +1025,7 @@ impl<T: Decide> ConicArc<T> {
         // speed anywhere on it and tight as it shrinks, so a certified
         // window (its ends pinned within the band of its vertex) is never
         // read as over-wound.
-        let (turn, recording) = geom_core::scope::detached(|| match carrier {
+        let (turn, recording) = geom_core::k_stats::detached(|| match carrier {
             geom::Curve3::Circle(_) => one_turn.turn(
                 TurnRows::exact(rows.rows().turn()),
                 extent,
@@ -1038,12 +1038,12 @@ impl<T: Decide> ConicArc<T> {
             }
         });
         // An arc kept on an unsettled turn rests on no escalation: its
-        // readings are superseded by the arc (`scope::splice_superseded`).
+        // readings are superseded by the arc (`k_stats::splice_superseded`).
         match turn {
             Err(undecided) if undecided.not_over_at_sup() => {
-                geom_core::scope::splice_superseded(recording);
+                geom_core::k_stats::splice_superseded(recording);
             }
-            _ => geom_core::scope::splice(recording),
+            _ => geom_core::k_stats::splice(recording),
         }
         let span_turn = match turn {
             Ok(Turn::Over(_)) => return Err(ConicArcError::WoundPastPeriod),
@@ -2505,7 +2505,7 @@ mod tests {
             let Ok(Some(k)) = conic_of(&carrier, (o, x), WALK_ROWS.conic(), band) else {
                 panic!("a circle arc under a period");
             };
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = k.hit(q, band).expect("decided");
             let log = bracket.finish();
             assert!(log.escalations.is_empty(), "{:?}", log.escalations);
@@ -2955,7 +2955,7 @@ mod tests {
             let h = (k * eps).sqrt();
             let carrier = ellipse(1.0, eps / (2.0 * h));
             let span = over(0.0, h);
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = conic_of(&carrier, span, WALK_ROWS.conic(), band);
             let recorded = bracket.finish();
             let Err(ConicArcError::Escalated(got)) = got else {
@@ -2992,7 +2992,7 @@ mod tests {
     /// straddle's own arm gives it, whatever the margin.
     fn assert_straddle(
         got: ReadEscalation,
-        recorded: &geom_core::scope::Recorded,
+        recorded: &geom_core::k_stats::Recorded,
         (decision, row, on_frame): (LoopDecision, geom_core::Predicate, geom_core::Predicate),
         bounds: (f64, f64),
         label: &str,
@@ -3101,7 +3101,7 @@ mod tests {
     /// ([`assert_straddle`]). Never `On`.
     fn assert_straddle_or_walked_off(
         got: Result<ConicHit, ReadEscalation>,
-        recorded: &geom_core::scope::Recorded,
+        recorded: &geom_core::k_stats::Recorded,
         (bounds, distance, band): ((f64, f64), f64, Band),
         label: &str,
     ) {
@@ -3185,7 +3185,7 @@ mod tests {
                 panic!("a {a}: the full ellipse is read");
             };
             for out in [15.0, 20.0, 40.0] {
-                let bracket = geom_core::scope::Bracket::open();
+                let bracket = geom_core::k_stats::Bracket::open();
                 let q = Point3::new(a + out * eps, 0.0, 0.0);
                 let got = k.hit(q, band);
                 let recorded = bracket.finish();
@@ -3236,7 +3236,7 @@ mod tests {
         ) else {
             panic!("the full ellipse is read");
         };
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let q = Point3::new(a + 20.0 * eps, 0.0, 0.0);
         let got = k.hit(q, band);
         let recorded = bracket.finish();

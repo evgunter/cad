@@ -576,7 +576,7 @@ impl<T: Decide> Period<T> {
         reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
     )]
     pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
-        crate::scope::unlogged("F31", || {
+        crate::k_stats::unlogged("F31", || {
             match self.decide(
                 PeriodRow::NearMark,
                 reference - t,
@@ -719,7 +719,7 @@ impl<T: Decide> Period<T> {
     /// period — [`Turn::Short`], [`Turn::Whole`], or a reading the sup
     /// decides short ([`TurnUndecided::not_over_at_sup`]), whose
     /// escalation the answer supersedes
-    /// ([`crate::scope::splice_superseded`]).
+    /// ([`crate::k_stats::splice_superseded`]).
     ///
     /// # Errors
     ///
@@ -735,14 +735,14 @@ impl<T: Decide> Period<T> {
         rate: R,
         band: Band,
     ) -> Result<bool, TurnUndecided<N::Escalation>> {
-        let (turn, recording) = crate::scope::detached(|| self.turn(rows, extent, rate, band));
+        let (turn, recording) = crate::k_stats::detached(|| self.turn(rows, extent, rate, band));
         match turn {
             Err(undecided) if undecided.not_over_at_sup() => {
-                crate::scope::splice_superseded(recording);
+                crate::k_stats::splice_superseded(recording);
                 Ok(true)
             }
             turn => {
-                crate::scope::splice(recording);
+                crate::k_stats::splice(recording);
                 turn.map(|turn| !matches!(turn, Turn::Over(_)))
             }
         }
@@ -1874,7 +1874,7 @@ mod period_rows {
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod turn_rows {
     use crate::NonzeroSign;
-    use crate::scope::Bracket;
+    use crate::k_stats::Bracket;
     use crate::{Band, Escalation, InfSpeed, MarginDiag, Real, SupSpeed};
 
     use super::{
@@ -1923,7 +1923,7 @@ mod turn_rows {
         h: f64,
     ) -> (
         Result<Turn, TurnUndecided<Escalation<TurnAsked>>>,
-        crate::scope::Recorded,
+        crate::k_stats::Recorded,
     ) {
         let bracket = Bracket::open();
         let rate = Bounded::new(InfSpeed::new(1.0), SupSpeed::new(20.0));
@@ -1931,7 +1931,7 @@ mod turn_rows {
         (got, bracket.finish())
     }
 
-    fn reads(recorded: &crate::scope::Recorded) -> usize {
+    fn reads(recorded: &crate::k_stats::Recorded) -> usize {
         recorded.verdicts.len() + recorded.escalations.len()
     }
 

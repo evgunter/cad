@@ -473,7 +473,7 @@ fn readings(of: &crate::Geometric<'_, Boxed>) -> Vec<usize> {
     (0..n)
         .flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j)))
         .map(|(i, j)| {
-            let log = geom_core::scope::Bracket::open();
+            let log = geom_core::k_stats::Bracket::open();
             let _ = passes(&piece(i), &piece(j), false, band(), &mut |_, _, _| true);
             let log = log.finish();
             log.verdicts.len() + log.escalations.len()

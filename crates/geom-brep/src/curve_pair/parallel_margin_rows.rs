@@ -11,8 +11,7 @@
 
 use crate::curve_pair::pose::EdgePairPose;
 use geom::Curve3;
-use geom_core::k_stats::margin_watch;
-use geom_core::scope::Bracket;
+use geom_core::k_stats::{Bracket, margin_watch};
 use geom_core::sym::with_session;
 use geom_core::{Dual, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVec3, Vec3};
 

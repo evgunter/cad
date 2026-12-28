@@ -16,7 +16,7 @@ use editor_core::{
     evaluate, product_recorded, run_checks_at_rest_on,
 };
 use geom_core::Tol;
-use geom_core::scope::Bracket;
+use geom_core::k_stats::Bracket;
 
 fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
     budgeted(doc, prior, EvalOptions::default().member_budget)

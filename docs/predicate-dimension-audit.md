@@ -1712,7 +1712,7 @@ Flagged, NOT fixed here (dispositions):
   A naming cut at the ends would move that tie onto the ends, where a
   shared vertex's feet land.
 
-  **Carried as `scope::unlogged("F31", ..)`**, and the window end as
+  **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::choose(.., "F31")`, all at `Band::least()`. Their K samples
   still reach the sink under the names above. A
   margin decided at `Band::least()` is not a length against ε, and its
@@ -1808,8 +1808,8 @@ Flagged, NOT fixed here (dispositions):
     where a consumer takes it as a finished body (`topo::take`, logged
     there). Main ran tier 3 nowhere but at that taker.
   - So at the point scalars the finish runs where the body is built,
-    under a `scope::Bracket`, and its `Recorded` is kept on the body.
-    The taker relogs it (`scope::relog`, whose own contract is "a pass
+    under a `k_stats::Bracket`, and its `Recorded` is kept on the body.
+    The taker relogs it (`k_stats::relog`, whose own contract is "a pass
     the caller does not run because it knows what that pass decides").
     Both lanes then log tier 3 at the taker, once, and the `f64`
     witness's verdict vector is the box leaf's. Logged at the building
@@ -2062,7 +2062,7 @@ Flagged, NOT fixed here (dispositions):
     is a finding to re-derive per the K-REPORT runbook, not a reason to
     log them.
 
-  **Carried as `scope::unlogged("F41", ..)`**, at the head of each
+  **Carried as `k_stats::unlogged("F41", ..)`**, at the head of each
   entry point. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
 
@@ -2102,7 +2102,7 @@ Flagged, NOT fixed here (dispositions):
     is proved zero, the one reading of the other;
   - `f64`, `Interval`, `Dual`, `Probe`: no expression, so the quotient,
     and the reading does not exist there by type.
-  The reading runs under `scope::unlogged("F43", ..)`: the
+  The reading runs under `k_stats::unlogged("F43", ..)`: the
   `f64` witness never takes it, so a logged verdict would be a row the
   witness's vector cannot have. Its escalation therefore reaches the
   subdivision driver on the node's error and not on its log, where the
@@ -2206,7 +2206,7 @@ Flagged, NOT fixed here (dispositions):
   its defect at every scalar and not as "no lane". The margins and
   their dimensions are the logged checks' own (the same function,
   `fitted_defects`, runs both ways). **Carried as
-  `scope::unlogged("F47", ..)`**. Not a `decide_flagged` site;
+  `k_stats::unlogged("F47", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 - **F48** (added by BOXFINISH's witness-premises unit, PR 7716) every
   `props_*` premise and classification of a closed-form face asked a
@@ -2242,7 +2242,7 @@ Flagged, NOT fixed here (dispositions):
      on* at such a scalar. That decision is logged, by its own door.
 
   **Why no reader loses by it.** The log has two readers
-  (`scope::unlogged`'s contract): the verdict-diff engine and the
+  (`k_stats::unlogged`'s contract): the verdict-diff engine and the
   subdivision driver. Both read LEAVES, and a leaf is replayed only at
   an exact-witness scalar, where this pass is not run at all: nothing
   it would have logged can be on a leaf's log. Of the witness's log the
@@ -2254,7 +2254,7 @@ Flagged, NOT fixed here (dispositions):
   failure, and `positive_volume_exact`).
 
   The margins and their dimensions are the logged checks' own.
-  **Carried as `scope::unlogged("F48", ..)`**. Not a `decide_flagged`
+  **Carried as `k_stats::unlogged("F48", ..)`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `props::lifted_pass_rows`.
 
@@ -2492,7 +2492,7 @@ Flagged, NOT fixed here (dispositions):
   census decides nothing differently.
 
   **A refusal's escalations stay on the log.** The scope is
-  `scope::unlogged_but_escalations`, given `Result::is_err`: it
+  `k_stats::unlogged_but_escalations`, given `Result::is_err`: it
   drops the route's verdicts and marks, and where the meeting refuses
   it forwards every escalation the meeting raised to the enclosing
   frame. `meet` runs at the `Interval` leaf as well as at the witness,
@@ -2503,7 +2503,7 @@ Flagged, NOT fixed here (dispositions):
   (`curved_overlap`, its typed errors not kept) would read as one that
   decided. Where the meeting decides (`Ok`), the escalations its route
   raised on the way (a piece's clearance read in band, a walk's end)
-  were superseded by that decision, as `scope::splice_superseded`
+  were superseded by that decision, as `k_stats::splice_superseded`
   argues, and go with the verdicts: forwarded, they cue the driver to
   refine a node whose every reading decided (measured under the flip:
   `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`
@@ -2547,7 +2547,7 @@ Flagged, NOT fixed here (dispositions):
   the finding `LoopSelfMeetingUndecided`, and its escalations stay.
 
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `scope::unlogged_but_escalations("F54", ..)`** given
+  **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given
   the refusal, where the reader rests an answer on it. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
@@ -2559,7 +2559,7 @@ Flagged, NOT fixed here (dispositions):
 - **F55** (added by HELDRECORDS' one-foot-parity unit, on SCALAR's
   ground) every verdict the one foot's search takes:
   `geom/src/curves/one_foot.rs` `search`, its bracket read under
-  `scope::unlogged_but_escalations`. At a scalar whose comparisons
+  `k_stats::unlogged_but_escalations`. At a scalar whose comparisons
   are proofs the bracket is proved (`proved`: `curve_foot_bracket`,
   `curve_foot_held_end`); at `f64` it is posed (`posed`:
   `curve_foot_held_end`, `curve_foot_band_end`). Its one caller is
@@ -2581,7 +2581,7 @@ Flagged, NOT fixed here (dispositions):
   (`FootSearch::Unproved`, `FootSearch::Farthest`), and forwards there
   any escalation the route left live. **None is left today**: on every
   refusal path the route supersedes its own attempts' records first
-  (`scope::splice_superseded`, #9203's, on SCALAR's ground), so the
+  (`k_stats::splice_superseded`, #9203's, on SCALAR's ground), so the
   refusal clause is a guard for a future route that leaves one live
   (F54's lesson from PR 8751's review). Measured by PR 9322's review: 0
   escalations at the boundary over 476,487 searches, 4,442 of them
@@ -2607,7 +2607,7 @@ Flagged, NOT fixed here (dispositions):
   verdicts' half alone.
 
   The margins and their dimensions are the route's own rows.
-  **Carried as `scope::unlogged_but_escalations("F55", .., ..)`**.
+  **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`**.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
   Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`;
   `editor-core` `witness_premises_rows`.

@@ -12,9 +12,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::interval::Interval;
-use geom_core::k_stats::{Kept, decide, decide_bound};
+use geom_core::k_stats::{Bracket, Kept, decide, decide_bound};
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::scope::Bracket;
 use geom_core::sym::with_session;
 use geom_core::test_support::claim_on_a_bound;
 use geom_core::{Dual, ParamSymbol, Sym, Tol};
@@ -306,7 +305,7 @@ fn one_sided_before(
     band: Band,
 ) -> Result<Sign, geom_core::Escalation<Asked>> {
     let (whole, whole_run) =
-        geom_core::scope::detached(|| decide(Asked::Claim, Margin::of(margin), band));
+        geom_core::k_stats::detached(|| decide(Asked::Claim, Margin::of(margin), band));
     if whole.is_err() {
         let zero = Interval::from_f64(0.0);
         let past = match fails {
@@ -314,15 +313,15 @@ fn one_sided_before(
             NonzeroSign::Positive => margin.max(zero),
         };
         let (part, part_run) =
-            geom_core::scope::detached(|| decide(Asked::Claim, Margin::of(past), band));
+            geom_core::k_stats::detached(|| decide(Asked::Claim, Margin::of(past), band));
         if let Ok(Sign::Zero) = part {
             drop(whole_run);
-            geom_core::scope::splice(part_run);
+            geom_core::k_stats::splice(part_run);
             return Ok(Sign::Zero);
         }
         drop(part_run);
     }
-    geom_core::scope::splice(whole_run);
+    geom_core::k_stats::splice(whole_run);
     whole
 }
 

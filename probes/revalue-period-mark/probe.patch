@@ -42,7 +42,7 @@ index 18428f98a2..e1bf3c1548 100644
 +    }
 +    let all = |i: usize| runs[i].0.clone();
 +    let cut = |v: &[Decision], f: &dyn Fn(&Decision) -> bool| -> Vec<Decision> { v.iter().filter(|d| f(d)).cloned().collect() };
-+    use geom_core::scope::Role;
++    use geom_core::k_stats::Role;
 +    let show = |name: &str, f: &dyn Fn(&Decision) -> bool, stack: bool| {
 +        let (a, b) = (cut(&all(0), f), cut(&all(1), f));
 +        let n = in_step(&a, &b);
@@ -99,7 +99,7 @@ index 75130ab276..908da99d8d 100644
 +        if crate::probe_mark::on() {
 +            crate::probe_mark::log(format!("  near ask {} t {t:?} reference {reference:?}", crate::probe_mark::ASK.get()));
 +        }
-         crate::scope::unlogged("F31", || {
+         crate::k_stats::unlogged("F31", || {
              match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
                  Ok(k) => Some(k),
 diff --git a/crates/geom-core/src/probe_mark.rs b/crates/geom-core/src/probe_mark.rs
@@ -159,7 +159,7 @@ index 6b7ce9face..51673d6151 100644
 @@ -56,6 +56,8 @@ pub struct Decision {
      /// refuse, so a reader of this record may align the checks apart
      /// from the choices that steered the build.
-     pub role: crate::scope::Role,
+     pub role: crate::k_stats::Role,
 +    pub ask: u32,
 +    pub trace: Option<std::sync::Arc<std::backtrace::Backtrace>>,
  }
@@ -168,7 +168,7 @@ index 6b7ce9face..51673d6151 100644
 @@ -115,6 +117,11 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
                  sign: None,
                  proven: false,
-                 role: crate::scope::current_role(),
+                 role: crate::k_stats::current_role(),
 +                ask: crate::probe_mark::ASK.get(),
 +                trace: (crate::probe_mark::on()
 +                    && crate::k_stats::current_predicate() == "period_near_mark"
@@ -202,7 +202,7 @@ index 12fef91a5e..9404ea16c9 100644
 +    ) -> Result<Self, Vec<ValidationError>> {
 +        // PROBE: the whole finish under `checking`, as this door's doc states it.
 +        if std::env::var_os("PROBE_CHECKING").is_some() {
-+            return geom_core::scope::checking(|| Self::validate_inner(built, tol));
++            return geom_core::k_stats::checking(|| Self::validate_inner(built, tol));
 +        }
 +        Self::validate_inner(built, tol)
 +    }

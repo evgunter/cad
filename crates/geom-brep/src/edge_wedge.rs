@@ -31,7 +31,7 @@ use crate::dihedral_side::WedgeChartRead;
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
-use geom_core::scope::{Role, recorded_as};
+use geom_core::k_stats::{Role, recorded_as};
 use geom_core::{Band, Decide, Margin, Real};
 
 use crate::contact::{CreaseCloses, Crossed};
@@ -3793,7 +3793,7 @@ mod a_crease_within_a_bracketed_reach {
             )
             .on_charts(Some(image), None)
             .bounded_by(Some(lane));
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = walk.contact_class(
                 false,
                 &[],

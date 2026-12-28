@@ -66,7 +66,7 @@ geom_core::decisions! {
         /// the volume reads the same side where it reads: each can
         /// only make the reader refuse, so [`side_at_infinity`]
         /// runs each attempt in a check scope
-        /// ([`geom_core::scope::checking`]), and every
+        /// ([`geom_core::k_stats::checking`]), and every
         /// per-decision record that reads the role (the symbolic
         /// re-valuation recorder among them) holds their decisions
         /// as checks. Which side it read is what its caller builds
@@ -690,7 +690,7 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
     use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
     // Each face's geometry is read once for every attempt, and in a check
     // scope: a face's chart can only make the reader refuse.
-    let (geos, limit) = match geom_core::scope::checking(|| face_geos(sel, band)) {
+    let (geos, limit) = match geom_core::k_stats::checking(|| face_geos(sel, band)) {
         Ok(geos) => (geos, None),
         Err(limit) => (Vec::new(), Some(limit)),
     };
@@ -704,7 +704,7 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
     // the answer outside it, in the caller's role.
     let read = read_in_turn_after(SideAtInfinityRead::Side, attempts, |attempt, earlier| {
         let ended = |ending, report| Ok::<_, PointInSolidError>(Err(Ended { ending, report }));
-        geom_core::scope::checking(|| match attempt {
+        geom_core::k_stats::checking(|| match attempt {
             Attempt::Face(at) => {
                 let (face, ref geo) = geos[at];
                 let Some((aim, normal)) = aim_at(body, face, geo, band)? else {
@@ -1362,7 +1362,7 @@ mod pre_filter_tests {
     use super::*;
     use crate::test_support_fixtures::brick;
     use geom_core::Tol;
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
 
     /// A unit brick, and its faces.
     fn brick_and_faces(tol: Tol) -> (Body<f64>, Vec<FaceKey>) {
@@ -1372,7 +1372,7 @@ mod pre_filter_tests {
     }
 
     /// The predicates an aimed ray logs.
-    fn aimed(log: &geom_core::scope::Recorded) -> Vec<geom_core::Predicate> {
+    fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         log.verdicts
             .iter()
             .map(|v| v.predicate)
@@ -1409,7 +1409,7 @@ mod pre_filter_tests {
                 && log
                     .verdicts
                     .iter()
-                    .all(|v| v.role == geom_core::scope::Role::Check
+                    .all(|v| v.role == geom_core::k_stats::Role::Check
                         && v.predicate != SideAtInfinityRead::Side.erased()),
             "an unread question records no answer and no escalation: {log:?}"
         );

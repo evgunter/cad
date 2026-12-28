@@ -2282,17 +2282,17 @@ fn first_pair<T: Decide>(
         if back != *germ || at < back_at {
             continue;
         }
-        let (same, log) = geom_core::scope::detached(|| nearest_sign(reach, back_reach, band));
+        let (same, log) = geom_core::k_stats::detached(|| nearest_sign(reach, back_reach, band));
         match same {
             // This verdict is the answer's only record: a splice that dropped
             // it would let two runs answer differently unseen.
-            Ok(Sign::Zero) => geom_core::scope::splice_superseded(log),
+            Ok(Sign::Zero) => geom_core::k_stats::splice_superseded(log),
             Err(diag) if !geom_core::ladder::in_band(&diag) => {
-                geom_core::scope::splice(log);
+                geom_core::k_stats::splice(log);
                 return Err(join_escalate(diag));
             }
             Err(_) | Ok(Sign::Negative | Sign::Positive) => {
-                geom_core::scope::splice(log);
+                geom_core::k_stats::splice(log);
                 return Err(BooleanError::JoinDesync {
                     what: "a mutual pair's two entries read different distances",
                 });

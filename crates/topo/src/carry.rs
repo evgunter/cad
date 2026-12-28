@@ -780,10 +780,10 @@ mod tests {
     /// itself, logs the gate's one logged reading of the crossing
     /// ([`crate::clearance::ClearanceRead::SelfGap`]) as a check: the log a
     /// refused node keeps, which a verdict diff walks. Red where the
-    /// question runs outside `scope::checking`, whose log would name a
+    /// question runs outside `k_stats::checking`, whose log would name a
     /// turn that built something.
     fn assert_a_crossing_is_logged_as_a_check(body: &Body<f64>) {
-        use geom_core::scope::{Bracket, Role};
+        use geom_core::k_stats::{Bracket, Role};
         let bracket = Bracket::open();
         let leaf = <f64 as crate::AtRestPolicy>::leaf(crate::Built::of(body.clone()), tol());
         assert!(leaf.is_err(), "a body that crosses itself is no leaf");

@@ -633,13 +633,15 @@ enum FarEdge {
 #[derive(Debug)]
 struct OpenDistance {
     first: Indeterminate,
-    records: Vec<geom_core::scope::Detached>,
+    records: Vec<geom_core::k_stats::Detached>,
 }
 
 impl OpenDistance {
     /// The distances on the log, and the first.
     fn stands(self) -> Indeterminate {
-        self.records.into_iter().for_each(geom_core::scope::splice);
+        self.records
+            .into_iter()
+            .for_each(geom_core::k_stats::splice);
         self.first
     }
 
@@ -647,7 +649,7 @@ impl OpenDistance {
     fn passed(self) {
         self.records
             .into_iter()
-            .for_each(geom_core::scope::splice_superseded);
+            .for_each(geom_core::k_stats::splice_superseded);
     }
 }
 
@@ -663,7 +665,7 @@ fn far_edge<N: geom_core::Names, T: Decide>(
     distance: geom_core::Margin<T>,
     band: Band,
 ) -> FarEdge {
-    let (read, record) = geom_core::scope::detached(|| {
+    let (read, record) = geom_core::k_stats::detached(|| {
         geom_core::k_stats::decide_reported(row, distance, band).map_err(N::erase)
     });
     let edge = match read {
@@ -674,7 +676,7 @@ fn far_edge<N: geom_core::Names, T: Decide>(
         Ok(past) if past.sign == geom_core::Sign::Positive => FarEdge::Past(past),
         near => FarEdge::Short(near),
     };
-    geom_core::scope::splice(record);
+    geom_core::k_stats::splice(record);
     edge
 }
 
@@ -771,7 +773,7 @@ fn both<T>(
 /// outcome rests on it ([`pair_both`]).
 pub(super) struct PlaceRead {
     pub(super) place: Result<Place, Indeterminate>,
-    pub(super) record: geom_core::scope::Detached,
+    pub(super) record: geom_core::k_stats::Detached,
 }
 
 impl PlaceRead {
@@ -781,7 +783,7 @@ impl PlaceRead {
         reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a parameter's place on a span, held until the pair read knows whether it answers from it; spliced where it does, superseded where it does not"
     )]
     pub(super) fn of<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> Self {
-        let (place, record) = geom_core::scope::detached(|| span.place_param(u, band));
+        let (place, record) = geom_core::k_stats::detached(|| span.place_param(u, band));
         Self { place, record }
     }
 }
@@ -809,8 +811,8 @@ impl CandidateRead {
     fn supersede(self) {
         let (Self::Pair(places) | Self::Posed(places)) = self;
         let (on_a, on_b) = *places;
-        geom_core::scope::splice_superseded(on_a.record);
-        geom_core::scope::splice_superseded(on_b.record);
+        geom_core::k_stats::splice_superseded(on_a.record);
+        geom_core::k_stats::splice_superseded(on_b.record);
     }
 }
 
@@ -844,16 +846,16 @@ fn pair_both<T: Decide>(
         margin,
     }) = gap
     else {
-        geom_core::scope::splice_superseded(on_a.record);
-        geom_core::scope::splice_superseded(on_b.record);
+        geom_core::k_stats::splice_superseded(on_a.record);
+        geom_core::k_stats::splice_superseded(on_b.record);
         let read = match gap {
             Ok(_) => Ok(None),
             Err(diag) => Err(diag.erased().into()),
         };
         return (read, gap.map_err(Escalation::erased));
     };
-    geom_core::scope::splice(on_a.record);
-    geom_core::scope::splice(on_b.record);
+    geom_core::k_stats::splice(on_a.record);
+    geom_core::k_stats::splice(on_b.record);
     let side = |span: &Span<'_, T>, t: T, place: Result<Place, Indeterminate>| {
         Ok(match place? {
             Place::Inside => Some(Hit::On {

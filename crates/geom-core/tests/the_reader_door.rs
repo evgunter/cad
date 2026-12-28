@@ -6,10 +6,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, check_unlogged, choose, decide,
-    read_in_turn, read_in_turn_with,
+    Answer, Answered, AttemptEnd, Bracket, Ended, Pick, Recorded, Says, Unanswered, check_unlogged,
+    choose, decide, read_in_turn, read_in_turn_with,
 };
-use geom_core::scope::{Bracket, Recorded};
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
 geom_core::decisions! {

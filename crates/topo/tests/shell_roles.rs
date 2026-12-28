@@ -128,7 +128,7 @@ fn role_read_is_the_aimed_ray() {
     // reads alone.
     let body = voided();
     let watch = geom_core::k_stats::door_watch::watch();
-    let bracket = geom_core::scope::Bracket::open();
+    let bracket = geom_core::k_stats::Bracket::open();
     let classes = classify_shells(&body, Tol::witness()).unwrap();
     let read: Vec<geom_core::Predicate> = bracket
         .finish()

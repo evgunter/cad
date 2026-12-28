@@ -29,7 +29,7 @@ use editor_core::{
     Bodies, CancelToken, Coord, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     Node, ProfileDoc, RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName, evaluate,
 };
-use geom_core::scope::Role;
+use geom_core::k_stats::Role;
 use geom_core::{Decide, Interval, Sign, Sym, Tol};
 
 use crate::blocks::{block, block_on};

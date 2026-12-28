@@ -4627,7 +4627,7 @@ enum Measure {
 ///
 /// A query that is handed the reading leaves in its decision frame what
 /// reading it afresh would, and one that a replay cannot stand for reads
-/// it afresh ([`geom_core::scope::replay_or_derive`]): how many queries
+/// it afresh ([`geom_core::k_stats::replay_or_derive`]): how many queries
 /// a selection serves, and in what order, shows in no frame.
 ///
 /// It holds the first reading taken, at that one's band and in that one's
@@ -4639,7 +4639,7 @@ enum Measure {
 /// would need it.
 #[derive(Clone, Debug, Default)]
 struct SelectionInfinity(
-    std::sync::OnceLock<(Band, InfinityReading, geom_core::scope::Replayable)>,
+    std::sync::OnceLock<(Band, InfinityReading, geom_core::k_stats::Replayable)>,
 );
 
 impl SelectionInfinity {
@@ -4654,9 +4654,9 @@ impl SelectionInfinity {
         // A reading is compared by its text, which is its every value: a
         // margin that is no number is not equal to itself.
         let same = |a: &InfinityReading, b: &InfinityReading| format!("{a:?}") == format!("{b:?}");
-        match geom_core::scope::replay_or_derive(held, read, same) {
-            geom_core::scope::Got::Held(reading) => reading,
-            geom_core::scope::Got::Derived(reading, record) => {
+        match geom_core::k_stats::replay_or_derive(held, read, same) {
+            geom_core::k_stats::Got::Held(reading) => reading,
+            geom_core::k_stats::Got::Derived(reading, record) => {
                 // The reading runs outside the cell, since it can hand work
                 // to a pool whose worker asks this selection. Whichever
                 // reading is set first stays: each is the same.
@@ -5155,7 +5155,7 @@ mod infinity_name_rows {
             let body =
                 crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let faces = crate::query::all_faces(&body);
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             at_infinity_side(&body, &faces, band, tol, Measure::ClosedForm).unwrap();
             let recorded = bracket.finish().verdicts;
             recorded
@@ -5240,8 +5240,7 @@ mod infinity_rows {
 
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
-    use geom_core::k_stats::{Ended, read_in_turn};
-    use geom_core::scope::{Bracket, Recorded, checking};
+    use geom_core::k_stats::{Bracket, Ended, Recorded, checking, read_in_turn};
 
     type Sel<'b, T> = SolidFaces<'b, T>;
 
@@ -5425,7 +5424,7 @@ mod infinity_rows {
         let (side, record) = recorded(|| get(Strict::In));
         assert!(matches!(side, Ok(Ok(Strict::In))));
         let roles: Vec<_> = record.verdicts.iter().map(|v| v.role).collect();
-        assert_eq!(roles, [geom_core::scope::Role::Choice]);
+        assert_eq!(roles, [geom_core::k_stats::Role::Choice]);
     }
 
     /// **A reading taken outside an attempt is read again inside one**:

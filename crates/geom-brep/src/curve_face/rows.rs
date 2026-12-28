@@ -512,11 +512,11 @@ fn a_joint_between_two_runs_meets_the_span() {
 /// symbolic layer's log. The same points asked on the record leave both, an
 /// undecided one among them.
 ///
-/// Mutant: the search run under `scope::detached` alone, red on the
+/// Mutant: the search run under `k_stats::detached` alone, red on the
 /// symbolic log.
 #[test]
 fn choosing_a_crossings_part_leaves_no_record() {
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     use geom_core::sym::{revalue::record, with_session};
     use geom_core::{Real, Sym, SymBudget, Tol};
     type S = Sym<f64>;

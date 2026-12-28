@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::scope::{Bracket, Recorded};
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{Band, Interval, Point3, Sign, Tol};
 use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
 use topo::{AtRestPolicy, Body, PointInSolidError, SolidContainment};

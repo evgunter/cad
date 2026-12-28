@@ -200,7 +200,6 @@ use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
-use geom_core::scope;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
@@ -493,7 +492,7 @@ impl Answer for Spot {
 /// [`Span::read`] and a restart's `Past` share one walk. Its record is spliced by a step whose answer rests on it
 /// ([`Self::rests`]) and superseded otherwise ([`Self::done`]).
 struct Walk {
-    read: Option<(Result<Clearance, CarrierRefusal>, Option<scope::Detached>)>,
+    read: Option<(Result<Clearance, CarrierRefusal>, Option<k_stats::Detached>)>,
 }
 
 impl Walk {
@@ -515,7 +514,7 @@ impl Walk {
         self.read
             .get_or_insert_with(|| {
                 let (got, record) =
-                    scope::detached(|| span.carrier.clear_of(q, (span.t0, span.t1), band));
+                    k_stats::detached(|| span.carrier.clear_of(q, (span.t0, span.t1), band));
                 (got, Some(record))
             })
             .0
@@ -529,7 +528,7 @@ impl Walk {
     /// The answer rests on the walk: its record is spliced.
     fn rests(&mut self) {
         if let Some(record) = self.read.as_mut().and_then(|(_, r)| r.take()) {
-            scope::splice(record);
+            k_stats::splice(record);
         }
     }
 
@@ -1267,7 +1266,7 @@ impl<'a, T: Decide> Span<'a, T> {
         })
         .map_err(|k_stats::Refused { refusal, escalated }| {
             if !escalated {
-                scope::answered(SpanRead::Unwalked, Sign::Zero);
+                k_stats::answered(SpanRead::Unwalked, Sign::Zero);
             }
             refusal
         })
@@ -1536,7 +1535,7 @@ impl<'a, T: Decide> Span<'a, T> {
         // reaches the log only where the answer rests on it.
         let mut undecided = Vec::new();
         let mut side = |m: T, chord: &Result<Decided, Indeterminate>| {
-            let (read, record) = scope::detached(|| {
+            let (read, record) = k_stats::detached(|| {
                 let side =
                     decide_reported(SpanRead::EndSide, Margin::metered_sup(m, self.hi), band)
                         .map_err(Escalation::erased)?;
@@ -1551,7 +1550,7 @@ impl<'a, T: Decide> Span<'a, T> {
             });
             match read {
                 Ok(side) => {
-                    scope::splice(record);
+                    k_stats::splice(record);
                     Some(side)
                 }
                 Err(why) => {
@@ -1630,7 +1629,7 @@ impl<'a, T: Decide> Span<'a, T> {
         })();
         if let Err(why) = built {
             for (_, record) in undecided {
-                scope::splice(record);
+                k_stats::splice(record);
             }
             return Err(why);
         }
@@ -1701,7 +1700,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut why = None;
         for (side_why, record) in undecided {
             if refuse {
-                scope::splice(record);
+                k_stats::splice(record);
             } else {
                 k_stats::supersede(record, "the regions the side allows agree");
             }
@@ -1894,10 +1893,10 @@ impl<'a, T: Decide> Span<'a, T> {
             return false;
         }
         let (got, record) =
-            scope::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
+            k_stats::detached(|| self.carrier.clear_by(q, (self.t0, self.t1), radius, band));
         let clear = matches!(got, Ok(Clearance::Clear));
         if clear {
-            scope::splice(record);
+            k_stats::splice(record);
         } else {
             k_stats::supersede(record, "a ball not cleared is no answer");
         }
@@ -2022,23 +2021,23 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
-        let (ends, chord_record) = scope::detached(|| self.ends_read(q, band));
+        let (ends, chord_record) = k_stats::detached(|| self.ends_read(q, band));
         let chords = match ends {
             // A chord to the other end that did not decide stays: the
             // point may be at that end too.
             Some(EndRule::At(which, _)) => {
-                scope::splice(chord_record);
+                k_stats::splice(chord_record);
                 return Ok(Answered::bare(Spot::at(Place::End(which))));
             }
             Some(EndRule::Apart(chords)) => Some(chords),
             None => None,
         };
         let foot = self.foot(q, near, band);
-        let (on, carrier) = scope::detached(|| foot.on_carrier(band));
+        let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));
         let on = match on {
             Ok(OnCarrier::Off) => {
                 k_stats::supersede(chord_record, "off the carrier no end is within the band");
-                scope::splice(carrier);
+                k_stats::splice(carrier);
                 return Ok(Answered::bare(Spot::at(Place::Past)));
             }
             Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
@@ -2053,7 +2052,7 @@ impl<'a, T: Decide> Span<'a, T> {
             k_stats::supersede(carrier, "clear of the span, on its carrier or not");
             return Ok(Answered::bare(Spot::at(Place::Past)));
         }
-        scope::splice(chord_record);
+        k_stats::splice(chord_record);
         let place = match (chords, on) {
             (None, _) => Ok(ApartPlace::Inside),
             (Some(chords), Ok((t, _))) => self.place_on(&foot, t, chords, band, &mut walk),
@@ -2070,7 +2069,7 @@ impl<'a, T: Decide> Span<'a, T> {
         if matches!(place, Ok(ApartPlace::Past)) {
             k_stats::supersede(carrier, "past the span, on its carrier or not");
         } else {
-            scope::splice(carrier);
+            k_stats::splice(carrier);
         }
         match (place, on) {
             (Ok(ApartPlace::Inside), Ok((t, margin))) => {

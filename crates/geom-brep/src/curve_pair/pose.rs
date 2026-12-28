@@ -1941,18 +1941,18 @@ fn line_conic<T: geom::StoresFoot>(
 /// dropped whole where it does not, its verdict too, so an abandoned
 /// reading leaves nothing on the log beside the longer one's. The symbolic
 /// tier's counts of the abandoned reading stay on the node: `detached`
-/// frames the log alone, as `scope::trial` does not.
+/// frames the log alone, as `k_stats::trial` does not.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them: spliced where it answers, dropped where the pose solves for the rest instead"
 )]
 fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>) -> bool {
-    let (got, record) = geom_core::scope::detached(read);
+    let (got, record) = geom_core::k_stats::detached(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
     let answers = got == Ok(answer);
     if answers {
-        geom_core::scope::splice(record);
+        geom_core::k_stats::splice(record);
     }
     answers
 }
@@ -3188,7 +3188,7 @@ mod held_bound_rows {
     /// it is on no log though the angle is open too.
     #[test]
     fn a_reflections_angle_answers_past_an_open_ring() {
-        use geom_core::{Interval, Real, Size, scope::Bracket};
+        use geom_core::{Interval, Real, Size, k_stats::Bracket};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let k = Interval::from_f64;
         let left = |across: Interval, theta: Interval| {

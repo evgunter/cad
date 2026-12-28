@@ -196,7 +196,7 @@ fn reach_toward<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use geom::Curve3;
-    use geom_core::scope::{Bracket, Verdict};
+    use geom_core::k_stats::{Bracket, Verdict};
     use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};

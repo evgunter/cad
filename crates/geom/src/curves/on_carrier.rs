@@ -355,7 +355,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             )),
             Unread::Unwalked(refusal) => {
                 if !escalated {
-                    geom_core::scope::answered(CarrierRead::Unwalked, Sign::Zero);
+                    geom_core::k_stats::answered(CarrierRead::Unwalked, Sign::Zero);
                 }
                 refusal
             }
@@ -964,7 +964,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        use geom_core::scope::{detached, splice};
+        use geom_core::k_stats::{detached, splice};
         let settled = |from| detached(|| self.settle(q, from, Some((lo, hi)), band));
         let (mut best, mut record) = settled(self.foot_at(q, seed));
         for end in [lo, hi] {

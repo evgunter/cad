@@ -5407,7 +5407,7 @@ mod tests {
             (f64::NAN, false, false),
         ] {
             let ((miss, off), log) =
-                geom_core::scope::detached(|| (image_miss(x, band), off_wall(x, band)));
+                geom_core::k_stats::detached(|| (image_miss(x, band), off_wall(x, band)));
             let log = log.recorded();
             assert!(
                 log.verdicts.is_empty() && log.escalations.is_empty(),

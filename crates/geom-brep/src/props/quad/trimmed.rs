@@ -7555,7 +7555,7 @@ mod tests {
                 iso((0.0, 0.85), (0.0, bottom)),
             ];
             for accepted in [true, false] {
-                let (run, recorded) = geom_core::scope::detached(|| {
+                let (run, recorded) = geom_core::k_stats::detached(|| {
                     trimmed_patch_face_rounds::<f64>(
                         &net,
                         &chords,

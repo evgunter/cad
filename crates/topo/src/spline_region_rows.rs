@@ -954,7 +954,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
     let trim =
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let read = |u: f64, v: f64| {
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let side = trim.place(&cells, super::Rect::point(u, v), b);
         let log = bracket.finish();
         let held: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
@@ -998,7 +998,7 @@ fn a_trims_step_in_band_is_decided_past() {
         Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ.pieces).unwrap()
     };
     let read = |trim: &Trim<f64>, cells: &[super::Patch<f64>], (u, v): (f64, f64)| {
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let side = trim.place(cells, super::Rect::point(u, v), b);
         let log = bracket.finish();
         assert!(matches!(side, Side::In), "{side:?}");
@@ -1075,7 +1075,7 @@ fn a_query_off_the_chart_keeps_the_arm_its_wider_window_met() {
         .collect();
     let trim = Trim::from_pieces(square, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
     let read = |v: f64| {
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let side = trim.place(&cells, super::Rect::point(0.5, v), b);
         (side, bracket.finish().escalations.len())
     };
@@ -1123,7 +1123,7 @@ fn a_trims_undecided_ring_is_on_the_record() {
             .collect();
         let trim =
             Trim::from_pieces(outer, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let placed = trim
             .with_rings(
                 &cells,
@@ -2440,7 +2440,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         ("no box", chart(None), no_box),
         ("too many shifts", chart(Some(0.05)), point),
     ] {
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let placed = trim.with_rings(
             &cells,
             vec![crate::spline_trim::Chain::stated(vec![ring])],

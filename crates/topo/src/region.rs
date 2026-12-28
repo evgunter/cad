@@ -683,16 +683,16 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
         let f = (s - place[0]) / (place[1] - place[0]);
         offset[0] + (offset[1] - offset[0]) * f.max(T::zero()).min(T::one())
     };
-    let (clear, log) = geom_core::scope::detached(|| {
+    let (clear, log) = geom_core::k_stats::detached(|| {
         matches!(one_side(offset), Ok(true))
             || matches!(one_side([T::zero() - past, far].map(at)), Ok(true))
     });
     // What is undecided here decides nothing: the pair is then read by its
     // crossing, which answers it, a graze included, or refuses on its own
     // margin. So the escalations are superseded, and what was decided stays
-    // on every record, `Sym`'s included. `scope::trial` is for a run whose
+    // on every record, `Sym`'s included. `k_stats::trial` is for a run whose
     // decisions are nobody's, and would drop an answer's own.
-    geom_core::scope::splice_superseded(log);
+    geom_core::k_stats::splice_superseded(log);
     clear
 }
 

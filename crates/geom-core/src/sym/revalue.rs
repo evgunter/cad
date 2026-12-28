@@ -52,19 +52,19 @@ pub struct Decision {
     /// value channel, or no sign at all.
     pub proven: bool,
     /// What the decision did where it was taken
-    /// ([`crate::scope::Role`]): a check can only make the build
+    /// ([`crate::k_stats::Role`]): a check can only make the build
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
-    pub role: crate::scope::Role,
+    pub role: crate::k_stats::Role,
     /// What the margin is: the contradiction instrument counts a definite
     /// sign of a [`Asks::HullBound`] and does not walk it.
     pub asks: Asks,
-    /// The outermost [`unlogged`](crate::scope::unlogged) run the
+    /// The outermost [`unlogged`](crate::k_stats::unlogged) run the
     /// decision was taken in, `None` outside one.
     pub unlogged: Option<UnloggedRun>,
 }
 
-/// One outermost run of [`unlogged`](crate::scope::unlogged): a question
+/// One outermost run of [`unlogged`](crate::k_stats::unlogged): a question
 /// asked beside the build, whose decisions a reader of the record may
 /// align apart from the build's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,7 +155,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize> 
                 value: format!("{value:?}").parse::<f64>().ok(),
                 sign: None,
                 proven: false,
-                role: crate::scope::current_role(),
+                role: crate::k_stats::current_role(),
                 unlogged: UNLOGGED.get(),
                 asks,
             });
@@ -227,8 +227,8 @@ mod tests {
     /// run, returned from or unwound, has no tag.
     #[test]
     fn a_decision_is_tagged_with_its_outermost_unlogged_run() {
+        use crate::k_stats::unlogged;
         use crate::predicate::{Band, Margin};
-        use crate::scope::unlogged;
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let decide = || {
             let _ = crate::k_stats::decide(

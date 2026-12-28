@@ -32,13 +32,13 @@
 //! **The agreement pin.** In every test build — this crate's, and every
 //! dependent's, whose dev-dependencies turn on this crate's
 //! `read-pins-testing` feature — a certificate read is derived again and
-//! the two must agree ([`scope::replay_or_derive`]). A release build
+//! the two must agree ([`k_stats::replay_or_derive`]). A release build
 //! (the viewer's, debug assertions and all) carries no pin, so a read
 //! costs the comparison and the replay of its record there.
 //!
 //! **A read records what deriving would.** A certificate keeps the
 //! decisions its derivation recorded, and a read replays them
-//! ([`scope::relog`]), so every lane's verdict and escalation logs
+//! ([`k_stats::relog`]), so every lane's verdict and escalation logs
 //! are the same whether a door read or derived: the subdivision driver
 //! certifies a leaf on that equality.
 
@@ -46,9 +46,8 @@ use std::sync::Arc;
 
 use geom::{Curve3, Surface};
 use geom_core::Real;
+use geom_core::k_stats::{self, Got, Replayable};
 use geom_core::predicate::Band;
-use geom_core::scope;
-use geom_core::scope::{Got, Replayable};
 
 /// C2's limbs 2–3 over one support (module docs). Cheap to clone: the
 /// support is shared.
@@ -213,7 +212,7 @@ pub mod counts {
 }
 
 /// **A certificate read by its support, or derived** (module docs):
-/// [`scope::replay_or_derive`] of a derivation that can refuse, `held`
+/// [`k_stats::replay_or_derive`] of a derivation that can refuse, `held`
 /// where a reader's comparison found one. A refusal is kept by nobody, so
 /// only a certificate is ever held (Ev's ruling on PR 7182: a read returns
 /// what deriving would, and the decisions a derivation records are part of
@@ -235,7 +234,7 @@ pub(crate) fn read_or_derive<R, E>(
     derive: impl FnOnce() -> Result<R, E>,
     agree: impl FnOnce(&R, &R) -> bool,
 ) -> Result<Got<R>, E> {
-    let got = scope::replay_or_derive(
+    let got = k_stats::replay_or_derive(
         held.map(|(held, record)| (Ok(held), record)),
         derive,
         |held, again| matches!((held, again), (Ok(held), Ok(again)) if agree(held, again)),

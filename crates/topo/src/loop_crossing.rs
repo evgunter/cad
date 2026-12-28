@@ -108,7 +108,7 @@ pub(crate) enum SelfMeeting {
 }
 
 /// The arm's broad-phase query.
-const LOOP_EDGE_PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
+const LOOP_EDGE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
     "validate_loop_edge_pairs",
     "the edges of one loop whose boxes meet an edge's",
 );

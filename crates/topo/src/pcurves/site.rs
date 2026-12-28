@@ -1067,7 +1067,7 @@ pub(crate) fn site_rows<T: Decide>(
                 (Some(cache), SiteHalf::Existing(he)) => {
                     debug_assert!(
                         !matches!(
-                            geom_core::scope::detached(|| {
+                            geom_core::k_stats::detached(|| {
                                 let (carrier, ..) = traversal(SiteHalf::Existing(he));
                                 row_interval(body, he, cache, &carrier, band)
                             })

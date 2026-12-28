@@ -1651,10 +1651,10 @@ pub(crate) fn decide_cover<T: Decide>(
     let mut spent = 0;
     while let Some(piece) = queue.pop_front() {
         spent += 1;
-        let (mut got, _) = geom_core::scope::detached(|| classify(&piece, arms, faces, band));
+        let (mut got, _) = geom_core::k_stats::detached(|| classify(&piece, arms, faces, band));
         if matches!(got, PieceRead::Undecided(_)) {
             let closing = ends(&piece).into_iter().flatten().find_map(|end| {
-                geom_core::scope::detached(|| end_read(&piece, end, arms, faces, band))
+                geom_core::k_stats::detached(|| end_read(&piece, end, arms, faces, band))
                     .0
                     .map(|read| PieceRead::Closing(end, read))
             });
@@ -1680,7 +1680,7 @@ pub(crate) fn decide_cover<T: Decide>(
             let norms = norm_bounds(p).ok()?;
             factors(p, arms, faces).iter().position(|f| {
                 matches!(
-                    geom_core::scope::detached(|| factor_touch(f, norms, band)).0,
+                    geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
                     Ok(geom_core::k_stats::Magnitude::Zero)
                 )
             })
@@ -2867,7 +2867,7 @@ pub(crate) fn contact_over<T: Decide>(
         return identity_over(faces, carrier, span, arms, band);
     }
     let (read, recording) =
-        geom_core::scope::detached(|| identity_over(faces, carrier, span, arms, band));
+        geom_core::k_stats::detached(|| identity_over(faces, carrier, span, arms, band));
     let answers = match &read {
         None | Some(Err(_)) => false,
         Some(Ok(Contact::Crossing(_) | Contact::Crossings { .. })) => true,
@@ -2875,7 +2875,7 @@ pub(crate) fn contact_over<T: Decide>(
         Some(Ok(Contact::Touching)) => !fitted,
     };
     if answers {
-        geom_core::scope::splice(recording);
+        geom_core::k_stats::splice(recording);
         read
     } else {
         None
@@ -3438,7 +3438,7 @@ mod tests {
             touching: crate::ReachBounds::exact(arm),
             closes: Closes::EitherEnd,
         };
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let norms = Norms {
             least: T::one(),
             most: T::one(),
@@ -3489,7 +3489,7 @@ mod tests {
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
         let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)));
         let (cell, get) = (core::cell::OnceCell::new(), || arm);
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(
             [(faces[0], None), (faces[1], None)],
             carrier,
@@ -3905,7 +3905,7 @@ mod tests {
             let up = weighed::<T>(&[&row(0.0), &row(0.0), &row(1.0)], &[1.0; 2], &across);
             let carrier = line([0.0, 0.1, 0.0], [0.6, 0.8, 0.0]);
             let ends = (T::zero(), T::one());
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = read_images([&up, &floor()], &carrier, |_| {
                 crate::Pcurve::iso_row(T::zero(), ends, ends)
             });
@@ -3935,7 +3935,7 @@ mod tests {
         fn case<T: Decide + Debug>() {
             let xs = [0.0, 0.5, 1.0].map(|x| [x, 0.0, 0.0]);
             let carrier = spline::<T>(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2, &xs);
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = read_spline([&floor(), &floor()], &carrier);
             let log = bracket.finish();
             assert!(got.is_none(), "{}: {got:?}", T::NAME);

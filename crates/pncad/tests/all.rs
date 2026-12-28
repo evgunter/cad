@@ -8650,7 +8650,7 @@ const CONSISTENCY: [pncad::geom_core::Predicate; 4] = [
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
 fn consistency_asked(run: impl FnOnce()) -> Vec<pncad::geom_core::Predicate> {
-    let bracket = pncad::geom_core::scope::Bracket::open();
+    let bracket = pncad::geom_core::k_stats::Bracket::open();
     run();
     let recorded = bracket.finish();
     recorded

@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use geom_core::scope::{Bracket, Recorded};
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{
     Arc2, Decide, Interval, ParamSymbol, Point2, RigidMotion, Sym, SymBudget, Tol, Vec3,
 };

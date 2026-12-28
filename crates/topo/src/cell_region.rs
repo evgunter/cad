@@ -864,7 +864,7 @@ impl EdgeErrors {
         surface: &geom::Surface<Interval>,
         band: Band,
     ) -> bool {
-        let (read, _) = geom_core::scope::detached(|| {
+        let (read, _) = geom_core::k_stats::detached(|| {
             geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
         });
         matches!(read, Ok(geom_brep::BandReading::Within { .. }))

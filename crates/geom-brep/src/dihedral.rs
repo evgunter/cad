@@ -207,7 +207,7 @@ geom_core::decisions! {
         /// [`crate::WedgeClass`]). The blend builds from it, since
         /// the sign picks the side its ball rolls on, and records
         /// it as a choice. Which one a verdict is, the verdict says
-        /// (`geom_core::scope::Role`); the name does not.
+        /// (`geom_core::k_stats::Role`); the name does not.
         Sign,
         /// The faces' tangent planes differ: the first-order wedge.
         Wedge,

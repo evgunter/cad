@@ -14,7 +14,7 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
-use geom_core::scope::Bracket;
+use geom_core::k_stats::Bracket;
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules,
@@ -547,7 +547,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
-            let same = |e: &geom_core::scope::Escalation| {
+            let same = |e: &geom_core::k_stats::Escalation| {
                 e.source.predicate == Some(super::MeetRead::Same.erased())
             };
             let log = bracket.finish().escalations;

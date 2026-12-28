@@ -48,8 +48,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::Surface;
 use geom::SurfaceKind;
 use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
-use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
-use geom_core::scope::{detached, splice};
+use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
 
@@ -4248,7 +4247,7 @@ mod tests {
             let slots: Vec<_> = core::iter::once(None)
                 .chain((1..script.len()).map(|i| Some(i - 1)))
                 .collect();
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let placed = outline_slots(
                 &slots,
                 |slot| match script[slot.map_or(0, |i| i + 1)] {
@@ -6270,7 +6269,7 @@ pub(crate) mod winding_arm_tests {
                 tol,
             );
             let face = t.body.get_loop(t.r#loop).unwrap().face;
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let err = t
                 .body
                 .merged_outline_ring(face, tol)

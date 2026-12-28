@@ -20,7 +20,6 @@
 use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
-use geom_core::scope;
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -903,11 +902,11 @@ fn walk_pieces<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
 fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    let (read, record) = scope::detached(walk);
+    let (read, record) = k_stats::detached(walk);
     if rests(&read) {
-        scope::splice(record);
+        k_stats::splice(record);
     } else {
-        scope::splice_superseded(record);
+        k_stats::splice_superseded(record);
     }
     read
 }

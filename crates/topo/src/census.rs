@@ -327,10 +327,9 @@ use std::collections::BTreeSet;
 use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
-use geom_core::k_stats::{Magnitude, Pick, choose_at, decide_reported, straddle};
+use geom_core::k_stats::{Magnitude, Pick, QuerySite, choose_at, decide_reported, straddle};
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
-use geom_core::scope::QuerySite;
 use geom_core::{
     Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Tol, Vec3,
 };
@@ -5804,7 +5803,7 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 })
     };
     let solid = census_entity_solid(body, EntityId::Face(face));
-    let (through, log) = geom_core::scope::detached(|| {
+    let (through, log) = geom_core::k_stats::detached(|| {
         let walls = runs(wall, past);
         !walls.is_empty()
             && body
@@ -5822,9 +5821,9 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     // Found through, its decisions are the answer; else the wall is clear
     // by what it parts by, and nothing rests on them.
     if through {
-        geom_core::scope::splice(log);
+        geom_core::k_stats::splice(log);
     } else {
-        geom_core::scope::splice_superseded(log);
+        geom_core::k_stats::splice_superseded(log);
     }
     through
 }
@@ -21827,7 +21826,7 @@ mod tests {
     /// Red when the walk's skip is dropped and every candidate is read.
     #[test]
     fn pass_two_prime_passes_a_clear_vertex_by_unread() {
-        use geom_core::scope::Bracket;
+        use geom_core::k_stats::Bracket;
         let tol = Tol::witness();
         let c = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
@@ -27204,7 +27203,7 @@ mod decided_meeting_rows {
     /// How many of the search's gaps, along a direction or in depth,
     /// `work` decides or leaves in band.
     fn gaps_read(work: impl FnOnce()) -> usize {
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         work();
         let read = bracket.finish();
         let gap = |name: geom_core::Predicate| {

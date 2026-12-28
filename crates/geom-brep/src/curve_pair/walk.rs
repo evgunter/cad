@@ -1790,12 +1790,12 @@ mod tests {
 
     /// The escalations a reading left on its frame, by predicate.
     fn escalated<R>(read: impl FnOnce() -> R) -> Vec<geom_core::Predicate> {
-        let (_, record) = geom_core::scope::detached(read);
+        let (_, record) = geom_core::k_stats::detached(read);
         record
             .recorded()
             .escalations
             .iter()
-            .map(geom_core::scope::Escalation::predicate)
+            .map(geom_core::k_stats::Escalation::predicate)
             .collect()
     }
 
@@ -2077,7 +2077,7 @@ mod tests {
     #[test]
     fn a_polish_step_at_its_bound_or_astride_it_is_dropped() {
         use geom_core::Interval;
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         assert!(step_taken(15.0_f64, 1.0));
         assert!(!step_taken(16.0_f64, 1.0), "at the bound");
         assert!(!step_taken(17.0_f64, 1.0));

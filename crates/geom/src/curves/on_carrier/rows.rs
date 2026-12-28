@@ -325,7 +325,7 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 #[test]
 fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Interval, Real, scope::detached};
+    use geom_core::{Interval, Real, k_stats::detached};
     let (c, p) = hairpin(0.2);
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
@@ -1158,11 +1158,11 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 #[test]
 fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Interval, Real, scope::detached};
+    use geom_core::{Interval, Real, k_stats::detached};
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let centre = Point3::new(0.0, 0.0, 1.0);
-    let logged = |rec: &geom_core::scope::Detached| -> Vec<_> {
+    let logged = |rec: &geom_core::k_stats::Detached| -> Vec<_> {
         rec.recorded()
             .verdicts
             .iter()
@@ -1577,7 +1577,7 @@ fn recorded<R>(
     Vec<(geom_core::Predicate, geom_core::Sign)>,
     Vec<geom_core::Predicate>,
 ) {
-    let (got, run) = geom_core::scope::detached(work);
+    let (got, run) = geom_core::k_stats::detached(work);
     let log = run.recorded();
     (
         got,

@@ -249,7 +249,7 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
 /// `unlogged` passes it too (ledger row F55).
 #[test]
 fn the_searchs_route_is_off_the_verdict_log() {
-    fn route(log: &geom_core::scope::Recorded) -> Vec<geom_core::Predicate> {
+    fn route(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         let names = log.verdicts.iter().map(|v| v.predicate);
         names
             .filter(|&p| <crate::FootRead as geom_core::Decision>::of(p).is_some())
@@ -259,7 +259,7 @@ fn the_searchs_route_is_off_the_verdict_log() {
     where
         Curve3<V>: Clone,
     {
-        let ((found, _), log) = geom_core::scope::detached(|| searched::<V>(case));
+        let ((found, _), log) = geom_core::k_stats::detached(|| searched::<V>(case));
         assert!(
             matches!(found, FootSearch::Root(_)),
             "{} at {scalar}: no enclosure: {found:?}",
@@ -281,7 +281,7 @@ fn the_searchs_route_is_off_the_verdict_log() {
         let FootSearch::Root(found) = found else {
             unreachable!()
         };
-        let (_, bare) = geom_core::scope::detached(|| {
+        let (_, bare) = geom_core::k_stats::detached(|| {
             super::with_reads(&carrier, |reads| {
                 super::proved(reads, q, found.candidate(), None)
             })

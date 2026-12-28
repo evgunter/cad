@@ -106,7 +106,7 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
 /// at the symbolic scalar over the box, as the evaluator hands them.
 #[test]
 fn a_circle_hole_the_first_ray_grazes_over_a_box_validates_with_no_escalation() {
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::Bracket;
     use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};
     let budget = SymBudget {
         max_terms: 4096,

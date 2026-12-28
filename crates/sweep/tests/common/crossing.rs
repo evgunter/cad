@@ -1,6 +1,6 @@
 //! Which recorded predicates are the Boolean's **crossing pipeline**: the
 //! one question a "this verb runs no intersection machinery" row asks of
-//! a `scope` bracket, answered in one place.
+//! a `k_stats` bracket, answered in one place.
 //!
 //! A decision's type is the family of the module that decides it
 //! (`[topo.homes]`, `crates/topo/README.md`), so the pipeline's are the

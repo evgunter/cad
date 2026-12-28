@@ -2545,7 +2545,7 @@ mod tests {
     #[test]
     fn a_ring_meridians_side_is_decided_over_a_box() {
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Interval, scope};
+        use geom_core::{Interval, k_stats};
         let boxed = |x: f64| {
             if x == 1.5 {
                 Interval::from_bounds(x - 1e-4, x + 1e-4)
@@ -2566,7 +2566,7 @@ mod tests {
             let span = (point(-3.0), point(3.0));
             let on = OnSurface::edge(key(), &edge, span);
             let (met, record) =
-                scope::detached(|| on.meet(&leg, || ((point(0.0), point(6.0)), false), ROW, b()));
+                k_stats::detached(|| on.meet(&leg, || ((point(0.0), point(6.0)), false), ROW, b()));
             let Ok(Met::Meets(meetings)) = met else {
                 panic!("azimuth {u}: {met:?}")
             };

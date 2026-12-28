@@ -763,7 +763,7 @@ fn trail(
         surface.fixture_at(geom_core::lift::Stated(&at)),
     );
     let image = projected::project(&c, None, &s, band).unwrap();
-    let (read, recorded) = geom_core::scope::detached(|| {
+    let (read, recorded) = geom_core::k_stats::detached(|| {
         projected::run_projected_checks(
             &Pcurve::Projected(Box::new(image)),
             at(0.0),

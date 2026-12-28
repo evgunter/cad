@@ -1074,7 +1074,7 @@ mod tests {
     /// point scalar can read.
     #[test]
     fn a_placed_reach_logs_alike_over_a_box() {
-        use geom_core::{Interval, scope::Bracket};
+        use geom_core::{Interval, k_stats::Bracket};
         fn read<T: geom_core::Decide>(from: T, at: T) -> Vec<String> {
             let on = |x: T| geom_core::Point3::new(x, T::zero(), T::zero());
             let ray = |d: Vec3<T>| {
@@ -1104,7 +1104,7 @@ mod tests {
     #[test]
     fn a_corner_of_two_computed_points_logs_alike_over_a_box() {
         use geom_core::sym::{ParamSymbol, SymBudget, with_session};
-        use geom_core::{Interval, Sym, scope::Bracket};
+        use geom_core::{Interval, Sym, k_stats::Bracket};
         fn read<T: geom_core::Decide>(x: T) -> (bool, Vec<String>) {
             let on = |x: T| geom_core::Point3::new(x, T::zero(), T::zero());
             let (p, q) = (on(x), on((x + x) - x));
@@ -1123,7 +1123,7 @@ mod tests {
                 (-T::one(), Sign::Negative),
                 (T::zero(), Sign::Zero),
             ] {
-                geom_core::scope::checking(|| {
+                geom_core::k_stats::checking(|| {
                     let sides = SideLength::from(b).decide_levered(a.into(), names, sine, band);
                     assert_eq!(sides, Ok(sign), "two sides");
                     let arm = CornerArm::of(a, b).decide_levered(names, sine, band);
@@ -1135,7 +1135,7 @@ mod tests {
             assert!(
                 log.verdicts
                     .iter()
-                    .all(|v| v.role == geom_core::scope::Role::Check),
+                    .all(|v| v.role == geom_core::k_stats::Role::Check),
                 "recorded in the caller's role"
             );
             let log = log.verdicts.iter().map(|v| format!("{v:?}")).collect();
@@ -1422,7 +1422,7 @@ mod tests {
                 SectorRead::Straight.erased(),
             ),
         ] {
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = shape(own, next, false);
             let recorded = bracket.finish();
             let Err(SectorFault::Rung { diag, .. }) = got else {

@@ -740,7 +740,7 @@ fn axis_of<T: Decide>(w: Vec2<T>) -> Result<Option<(UnitVec2<T>, T)>, AxisUnsign
         Some((of, of.proves_zero()?))
     };
     let sense = |zero: T::Expression, other: T| {
-        let read = geom_core::scope::unlogged("F43", || axis_sign(other, Band::least()));
+        let read = geom_core::k_stats::unlogged("F43", || axis_sign(other, Band::least()));
         match read {
             Ok(Sign::Positive) => Ok(Some(geom_core::ArcSweep::Ccw)),
             Ok(Sign::Negative) => Ok(Some(geom_core::ArcSweep::Cw)),
@@ -3039,7 +3039,7 @@ mod pair_contact_tests {
             let one = arc::<f64>((0.0, 0.0), 1.0, 0.0, 1.0, band);
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
-                let bracket = geom_core::scope::Bracket::open();
+                let bracket = geom_core::k_stats::Bracket::open();
                 let read = arcs_lie_along(a, b, band)
                     .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
                 (read, bracket.finish().verdicts.len())

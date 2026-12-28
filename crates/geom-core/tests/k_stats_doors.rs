@@ -32,10 +32,9 @@
 use geom_core::NonzeroSign;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Magnitude, decide, decide_flagged, decide_magnitude, decide_negative, decide_nonzero,
-    decide_positive, decide_reported, gate_measured,
+    Bracket, Escalation, Magnitude, Role, Verdict, decide, decide_flagged, decide_magnitude,
+    decide_negative, decide_nonzero, decide_positive, decide_reported, gate_measured,
 };
-use geom_core::scope::{Bracket, Escalation, Role, Verdict};
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
 };
@@ -851,8 +850,7 @@ fn a_band_scaled_swing_is_decided_below_a_band_that_offers_none() {
 /// of zero, at a real one, and over an enclosure that holds zero.
 #[test]
 fn a_swings_reading_sets_no_count_of_records() {
-    use geom_core::k_stats::decide_across_served;
-    use geom_core::scope::Bracket;
+    use geom_core::k_stats::{Bracket, decide_across_served};
     use geom_core::{Band, Decide, Interval, Sign};
     fn read<T: Decide>(datum: T, swing: T) -> (Sign, Vec<(geom_core::Predicate, Sign)>) {
         let band = Band::new(1e-9, 1e-8).unwrap();

@@ -370,7 +370,7 @@ where
     S: AtRestPolicy,
     S::Value: AtRestPolicy,
 {
-    geom_core::scope::checking(|| crate::copy_out::copied_out(body, tol))
+    geom_core::k_stats::checking(|| crate::copy_out::copied_out(body, tol))
         .map_err(|error| NotFinished::new(vec![error.finding(body, <S::Value as Real>::NAME)]))
 }
 
@@ -440,11 +440,11 @@ fn placed_dual<S: AtRestPolicy, B>(
     tol: Tol,
     base_asked: impl FnOnce(&B, &RigidMotion<S::Value>) -> Result<(), MoveError>,
 ) -> Result<Body<S>, MoveError> {
-    let scope = geom_core::scope::Bracket::open();
+    let scope = geom_core::k_stats::Bracket::open();
     let asked = base_asked(&pair.base, &base_motion(motion));
     let record = scope.finish();
     if asked.is_err() || logged {
-        geom_core::scope::relog(&record);
+        geom_core::k_stats::relog(&record);
     }
     asked?;
     moved_dual(&pair.dual, &crate::Isometry::Proper(*motion), tol)

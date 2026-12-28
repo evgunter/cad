@@ -626,7 +626,7 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
 #[test]
 fn a_run_with_an_end_off_the_surface_asks_nothing_of_its_root_over_a_box() {
     use core::f64::consts::PI;
-    use geom_core::{Interval, scope};
+    use geom_core::{Interval, k_stats};
     let wide = 1e-4;
     let box_on_the_radius = |x: f64| {
         if x == 0.5 {
@@ -664,7 +664,7 @@ fn a_run_with_an_end_off_the_surface_asks_nothing_of_its_root_over_a_box() {
     ] {
         let rim = rim(way);
         let span = Span::new(&rim, (point(params.0), point(params.1)));
-        let (got, record) = scope::detached(|| cross(&span, &plane, band()));
+        let (got, record) = k_stats::detached(|| cross(&span, &plane, band()));
         let got = got.unwrap_or_else(|why| panic!("{way} {params:?}: refused {:?}", why.windows));
         assert_eq!(got.meetings.len(), meetings, "{way} {params:?}");
         assert!(
@@ -689,7 +689,7 @@ fn a_run_with_an_end_off_the_surface_asks_nothing_of_its_root_over_a_box() {
 /// undecided end is passed over in silence.
 #[test]
 fn a_runs_end_in_the_gap_escalates_once() {
-    use geom_core::scope;
+    use geom_core::k_stats;
     let slope = 0.01;
     let line = Curve3::line(
         Point3::origin(),
@@ -700,7 +700,7 @@ fn a_runs_end_in_the_gap_escalates_once() {
         end: 3.0 * eps() / slope,
     };
     let (_, record) =
-        scope::detached(|| super::carrier_distance::run_reading(&plane_z(), &line, run, band()));
+        k_stats::detached(|| super::carrier_distance::run_reading(&plane_z(), &line, run, band()));
     let undecided: Vec<_> = record
         .recorded()
         .escalations
@@ -720,14 +720,14 @@ fn a_runs_end_in_the_gap_escalates_once() {
 /// run read as not joined.
 #[test]
 fn two_open_ends_escalate_once() {
-    use geom_core::scope;
+    use geom_core::k_stats;
     let line = Curve3::line(
         Point3::new(0.0, 0.0, 3.0 * eps()),
         UnitVec3::squared(Vec3::unit_x()),
     );
     for (root, end) in [(0.0, 1.0), (1.0, 0.0)] {
         let run = Run { root, end };
-        let (read, record) = scope::detached(|| {
+        let (read, record) = k_stats::detached(|| {
             super::carrier_distance::run_reading(&plane_z(), &line, run, band())
         });
         assert!(
@@ -760,7 +760,7 @@ fn two_open_ends_escalate_once() {
 #[test]
 fn a_run_off_at_either_end_alone_is_off() {
     use super::carrier_distance::RunReading;
-    use geom_core::scope;
+    use geom_core::k_stats;
     let hoop = Curve3::circle(
         Point3::origin(),
         Vec3::unit_y(),
@@ -770,7 +770,7 @@ fn a_run_off_at_either_end_alone_is_off() {
     let (gap, far) = (3.0 * eps(), 1.2 * k() * eps());
     for (root, end) in [(gap, far), (far, gap)] {
         let run = Run { root, end };
-        let (read, record) = scope::detached(|| {
+        let (read, record) = k_stats::detached(|| {
             super::carrier_distance::run_reading(&plane_z(), &hoop, run, band())
         });
         assert_eq!(read, RunReading::Off, "root {root}");

@@ -93,7 +93,7 @@ fn what_within_bounds_is_a_distance() {
 
 /// What a run decided, in order: each verdict's predicate and sign.
 fn trail<R>(work: impl FnOnce() -> R) -> (R, Vec<(geom_core::Predicate, Sign)>) {
-    let (out, rec) = geom_core::scope::detached(work);
+    let (out, rec) = geom_core::k_stats::detached(work);
     let verdicts = rec
         .recorded()
         .verdicts

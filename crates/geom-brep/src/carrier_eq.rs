@@ -1587,7 +1587,7 @@ mod tests {
     #[test]
     fn an_infinite_datum_is_unreadable_and_recorded_as_an_escalation() {
         for poison in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
-            let bracket = geom_core::scope::Bracket::open();
+            let bracket = geom_core::k_stats::Bracket::open();
             let got = CoincidenceMeasure::decide(
                 geom_core::test_support::StandIn::Reading,
                 Margin::of(poison),

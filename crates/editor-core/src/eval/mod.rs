@@ -1605,7 +1605,7 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     pub verdicts: Arc<VerdictLog>,
     /// The node's escalation log: every INDETERMINATE predicate outcome
     /// met evaluating the node, in decision order, recorded in the same
-    /// `scope` frame as the verdicts. Non-empty on a value only when
+    /// `k_stats` frame as the verdicts. Non-empty on a value only when
     /// the node absorbed an escalation and built anyway — a leaf the
     /// subdivision driver must not certify (E6: every predicate
     /// definite), which is what it reads this for. Rides the value with
@@ -1622,7 +1622,7 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// like the verdicts. **Not persisted.**
     pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The candidates the node's pruning queries handed on, placed among
-    /// its verdicts ([`geom_core::scope::Mark`]): what the comparison
+    /// its verdicts ([`geom_core::k_stats::Mark`]): what the comparison
     /// of two runs ([`crate::resolve::compare`]) reads to tell two runs on
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
@@ -1858,16 +1858,16 @@ impl Evaluation<f64> {
 }
 
 /// One evaluation's per-node verdict vector (the [`NodeValue::verdicts`]
-/// payload): [`geom_core::scope::Verdict`]s in decision order.
-pub type VerdictLog = Vec<geom_core::scope::Verdict>;
+/// payload): [`geom_core::k_stats::Verdict`]s in decision order.
+pub type VerdictLog = Vec<geom_core::k_stats::Verdict>;
 
 /// One node's candidate marks ([`NodeValue::marks`]).
-pub type MarkLog = Vec<geom_core::scope::Mark>;
+pub type MarkLog = Vec<geom_core::k_stats::Mark>;
 
 /// One node's escalations (the [`NodeValue::escalations`] and
 /// [`NodeError::escalations`] payload):
-/// [`geom_core::scope::Escalation`]s in decision order.
-pub type EscalationLog = Vec<geom_core::scope::Escalation>;
+/// [`geom_core::k_stats::Escalation`]s in decision order.
+pub type EscalationLog = Vec<geom_core::k_stats::Escalation>;
 
 /// The sketch solver's solved-assignment slot, as a type stub (spec
 /// D2): no solver is in the tree, and `docs/DESIGN.md`
@@ -4488,7 +4488,7 @@ pub struct EvalOptions {
     /// compare both schedules in one test run; results land by node
     /// id either way — order is data, not schedule.
     ///
-    /// The `scope` recordings (verdicts, escalations, `probe`
+    /// The `k_stats` recordings (verdicts, escalations, `probe`
     /// samples) are the serial walk's at any thread count, in the
     /// serial walk's order.
     ///
@@ -6384,7 +6384,7 @@ where
             pin: false,
             ..opts.clone()
         };
-        geom_core::scope::detached(|| {
+        geom_core::k_stats::detached(|| {
             evaluate_at_descent::<f64>(
                 doc,
                 scope,
@@ -6414,7 +6414,7 @@ where
                 pin: false,
                 ..opts.clone()
             };
-            let ev = geom_core::scope::detached(|| {
+            let ev = geom_core::k_stats::detached(|| {
                 evaluate_at_descent::<f64>(
                     doc,
                     scope,
@@ -6567,7 +6567,7 @@ where
         // (a later level's node can precede an earlier level's in it),
         // so splicing level by level would give the same population in
         // a schedule-shaped sequence.
-        let mut recordings: BTreeMap<RecipeNodeId, geom_core::scope::Detached> = BTreeMap::new();
+        let mut recordings: BTreeMap<RecipeNodeId, geom_core::k_stats::Detached> = BTreeMap::new();
         for level in &sched.levels {
             if outcome == EvalOutcome::Canceled || cancel.is_canceled() {
                 outcome = EvalOutcome::Canceled;
@@ -6592,7 +6592,7 @@ where
             // never arithmetic, so the schedule cannot leak into bits.
             // Each node runs under a K-funnel frame of its own; its
             // bracket in `eval_node` nests inside that frame.
-            let results = geom_core::scope::map_detached(level, |&id| {
+            let results = geom_core::k_stats::map_detached(level, |&id| {
                 match record.and_then(|r| r.refusal(id)) {
                     Some(refused) => Ok(refused),
                     None => eval_any(
@@ -6622,7 +6622,7 @@ where
         }
         for id in &sched.order {
             if let Some(recording) = recordings.remove(id) {
-                geom_core::scope::splice(recording);
+                geom_core::k_stats::splice(recording);
             }
         }
     } else {
@@ -7617,10 +7617,10 @@ where
     // another document (an instantiated part) has that document's
     // nodes open and close their own frames ABOVE this one, so theirs
     // land on their own nodes and this frame receives only this node's.
-    let bracket = geom_core::scope::Bracket::open();
+    let bracket = geom_core::k_stats::Bracket::open();
     // A failure carries what the frame recorded on the way to it,
     // whether or not the op ran.
-    let failed = |bracket: geom_core::scope::Bracket,
+    let failed = |bracket: geom_core::k_stats::Bracket,
                   kind: NodeErrorKind,
                   written: Option<Arc<WrittenLoops>>| {
         let recorded = bracket.finish();
@@ -7639,7 +7639,7 @@ where
         }
     };
     let fail =
-        |bracket: geom_core::scope::Bracket, kind: NodeErrorKind| failed(bracket, kind, None);
+        |bracket: geom_core::k_stats::Bracket, kind: NodeErrorKind| failed(bracket, kind, None);
     let Some(node) = doc.node(id) else {
         // Unreachable: the schedule only lists live nodes.
         return fail(bracket, NodeErrorKind::MissingInput { input: id });
@@ -7807,7 +7807,7 @@ where
                                 // Made aside, as the replays of them are: a
                                 // trace step's pen walk decides, and the
                                 // refusal decided none of these.
-                                let (loops, _aside) = geom_core::scope::detached(|| {
+                                let (loops, _aside) = geom_core::k_stats::detached(|| {
                                     program.resolve_each_loop_with(
                                         op_env.lane.nominal,
                                         nominal_traces.as_ref(),

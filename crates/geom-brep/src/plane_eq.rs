@@ -957,7 +957,7 @@ mod tests {
     /// and is the one escalation on the frame's log.
     #[test]
     fn an_orientation_decided_zero_is_the_gates_rejection_on_the_log() {
-        use geom_core::scope::Bracket;
+        use geom_core::k_stats::Bracket;
         let band = band();
         for OrientationPose {
             what,
@@ -1000,7 +1000,7 @@ mod tests {
     /// `PlaneEqRead::Parallel`, the one escalation on the frame's log.
     #[test]
     fn a_parallelism_over_a_negative_arm_is_the_norm_gates_rejection_on_the_log() {
-        use geom_core::scope::Bracket;
+        use geom_core::k_stats::Bracket;
         let band = band();
         let flat = plane([0.0; 3], [0.0, 0.0, 1.0]);
         let wall = plane([0.0; 3], [1.0, 0.0, 0.0]);

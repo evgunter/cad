@@ -60,6 +60,14 @@ Two Opus designers reconciled the fork in three rounds (`log.md`, 2026-12-16 21:
 - **Not per face pair**: that grows with how the faces are cut. **Not per task**: the valid maximum is 99,293 tasks, against the sliver's 112,271.
 - A clause for Ev, raised separately: each kernel question states one fixed bound on its work, in one unit, which its refusal reads. The build does not wait on it.
 
+**The module's name waits for main (2026-12-28).** What the ruling needs is
+the count on the frame, `decisions()`, and frames that keep no verdicts, and
+those stay. The move to `geom_core::scope` is folded back into `k_stats` for
+the merge of main at `405b44efc9d`: main never took it, about 65 of its merges
+since `9275293ec2` change `k_stats.rs`, and holding the split against them at
+every merge costs more than the name gives. The move is then its own small PR
+into main, before the gate lands, so that both sides have it.
+
 ### Defect 2's ruling (2026-12-17)
 
 Defect 2 is the departure arm's run lever, not a separator reading the pair wrong. The sliver is valid. Its pair parts by a margin of about α · run ≈ 1e-10, read off two loose lower bounds, and `parts` multiplies them, which ratified `[topology.tiers]` retires (`departure-does-not-converge-along-a-cylinder-planes-shared-edge-on-the-turned-sliver`, parked on `embed/no-run-gate`).

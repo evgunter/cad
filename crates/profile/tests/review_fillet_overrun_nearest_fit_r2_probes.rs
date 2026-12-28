@@ -31,7 +31,7 @@ use crate::common::{
     anchor_fit_at, anchor_fit_entries, arc_arc, close, grid_a, line_arc_grid, past_the_corner,
     past_the_corner_pin,
 };
-use geom_core::{Sign, scope};
+use geom_core::{Sign, k_stats};
 use profile::{FilletLeg, PathError, ProfileLoop};
 
 /// The corner's anchor fit is satisfied at this radius: the loop builds,
@@ -130,7 +130,7 @@ fn an_off_lattice_pair_both_worse_on_the_outgoing_leg_reports_the_least() {
 /// nothing, and its fit is not read. Nothing escalates.
 #[test]
 fn reach_classifies_every_candidate_and_fit_the_corner_side_ones() {
-    let ((), rec) = scope::detached(|| {
+    let ((), rec) = k_stats::detached(|| {
         let _ = arc_arc(OFF_LATTICE_PICK_CHANGES, OFF_LATTICE_PICK_CHANGES_R);
     });
     let r = rec.recorded();

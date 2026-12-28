@@ -341,7 +341,7 @@ impl<T: AtRestPolicy> fmt::Debug for KeptArrival<T> {
 pub struct KeptVerdict<T: AtRestPolicy> {
     pub(crate) sign: Arc<crate::props::KeptSign<T>>,
     pub(crate) facts: Arc<crate::Tier3Facts<T>>,
-    pub(crate) held: Option<Arc<geom_core::scope::Recorded>>,
+    pub(crate) held: Option<Arc<geom_core::k_stats::Recorded>>,
 }
 
 /// **Whether the box scalars' leaf is a finished body**: false while the
@@ -531,7 +531,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .flatten()
             .and_then(|finished| finished.kept_verdict(KernelOnly(())));
         if let Some(record) = verdict.as_ref().and_then(|v| v.held.as_deref()) {
-            geom_core::scope::relog(record);
+            geom_core::k_stats::relog(record);
         }
         self.keep(arrival, verdict, motion, &keys);
         Ok(keys)
@@ -1002,7 +1002,8 @@ pub(crate) fn with_refusals<F>(
 
 /// Tiers 1 and 2 over `body`, as a check.
 fn closed<T: Real>(body: &Body<T>) -> Result<(), NotFinished> {
-    geom_core::scope::checking(|| crate::validate::validate_closed(body)).map_err(NotFinished::new)
+    geom_core::k_stats::checking(|| crate::validate::validate_closed(body))
+        .map_err(NotFinished::new)
 }
 
 /// Completion's refusals as findings.
@@ -1177,7 +1178,7 @@ pub(crate) mod box_leaf {
     ) -> Result<Arc<T::Finished>, NotFinished> {
         match leaf.gate(|assembled| T::finish_assembled(assembled, tol)) {
             Some(run) => {
-                geom_core::scope::relog(&run.record);
+                geom_core::k_stats::relog(&run.record);
                 run.outcome
                     .as_ref()
                     .map(|census| Arc::clone(&census.body))
@@ -1206,7 +1207,7 @@ pub(crate) mod box_leaf {
 /// its frame recorded on the way to it.
 pub(crate) mod held_leaf {
     use super::{AtRestBody, AtRestPolicy, CensusedLeaf, CompletedAssembled, NotFinished};
-    use geom_core::scope::{Bracket, Recorded, relog};
+    use geom_core::k_stats::{Bracket, Recorded, relog};
     use std::sync::Arc;
 
     /// `finish` run inside a bracket: its outcome and the record it
@@ -1288,7 +1289,7 @@ impl<T: AtRestPolicy> Clone for LeafCensus<T> {
 /// record its decisions left, which each taker relogs
 /// ([`Replay::gate`]).
 pub(crate) struct GateRun<T: AtRestPolicy> {
-    pub(crate) record: Arc<geom_core::scope::Recorded>,
+    pub(crate) record: Arc<geom_core::k_stats::Recorded>,
     pub(crate) outcome: Result<LeafCensus<T>, NotFinished>,
 }
 
@@ -1328,7 +1329,7 @@ impl<T: AtRestPolicy> Replay<T> {
     /// Tier 2's findings.
     pub(crate) fn of(built: Built<T>) -> Result<Self, NotFinished> {
         let Built { body, records, .. } = built;
-        geom_core::scope::checking(|| crate::validate::validate_closed(&body))
+        geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
             body,
@@ -1375,7 +1376,7 @@ impl<T: AtRestPolicy> Replay<T> {
             carried,
             arrivals,
         } = assembled;
-        geom_core::scope::checking(|| crate::validate::validate_closed(&body))
+        geom_core::k_stats::checking(|| crate::validate::validate_closed(&body))
             .map_err(NotFinished::new)?;
         Ok(Self {
             body,
@@ -1429,7 +1430,7 @@ impl<T: AtRestPolicy> Replay<T> {
         Some(self.gate.get_or_init(|| {
             #[cfg(debug_assertions)]
             GATES.with(|n| n.set(n.get().saturating_add(1)));
-            let scope = geom_core::scope::Bracket::open();
+            let scope = geom_core::k_stats::Bracket::open();
             let outcome = gate(assembled).map(|censused| LeafCensus {
                 body: Arc::new(censused.body),
                 rows: censused.rows,
@@ -1575,11 +1576,11 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
         Owed::Faces(faces) => refusals(crate::pcurves::complete_faces(&mut body, &faces, tol)),
         Owed::Whole => complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?,
     };
-    let scope = geom_core::scope::Bracket::open();
+    let scope = geom_core::k_stats::Bracket::open();
     let asked = asked_after_isometry(&body, tol);
     let record = scope.finish();
     if asked.is_err() || !refused.is_empty() || logged {
-        geom_core::scope::relog(&record);
+        geom_core::k_stats::relog(&record);
     }
     with_refusals(asked, refused).map_err(MoveError::NotFinished)?;
     Ok(body)
@@ -1599,7 +1600,7 @@ pub(crate) fn asked_after_isometry<T: geom_brep::ScalarLanes>(
         .map_err(|error| NotFinished::new(vec![ValidationError::Band { error }]))?;
     let findings: Vec<ValidationError> = FindingFamily::ALL
         .into_iter()
-        .filter_map(|family| geom_core::scope::checking(|| family.asked_again(image, band)).err())
+        .filter_map(|family| geom_core::k_stats::checking(|| family.asked_again(image, band)).err())
         .flatten()
         .collect();
     if findings.is_empty() {

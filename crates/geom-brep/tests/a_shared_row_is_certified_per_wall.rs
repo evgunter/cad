@@ -660,7 +660,7 @@ fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
     let pair = Pair::of(cylinder(1, TURN), below);
     let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
     let (got, read) =
-        geom_core::scope::detached(|| pair.certify(shared(&pair, images), &carrier, params));
+        geom_core::k_stats::detached(|| pair.certify(shared(&pair, images), &carrier, params));
     assert!(
         got.is_ok(),
         "tangent walls holding one net touch along the whole row: {got:?}"
@@ -1571,7 +1571,7 @@ fn a_certificate_minted_for_another_span_is_certified_again() {
     )
     .expect("the row certifies over its own span");
     let certified = geom_brep::ChartImage::Certified(cache);
-    let (same, read) = geom_core::scope::detached(|| {
+    let (same, read) = geom_core::k_stats::detached(|| {
         geom_brep::certify_side_row(&wall, &certified, (&carrier, span), band())
     });
     assert!(
@@ -1583,7 +1583,7 @@ fn a_certificate_minted_for_another_span_is_certified_again() {
         0,
         "over its own span the certificate is taken, and nothing is decided again"
     );
-    let (other, read) = geom_core::scope::detached(|| {
+    let (other, read) = geom_core::k_stats::detached(|| {
         geom_brep::certify_side_row(&wall, &certified, (&carrier, (0.3, TURN + 0.5)), band())
     });
     assert!(

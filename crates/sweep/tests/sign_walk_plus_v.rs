@@ -615,7 +615,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
     let s = 1.0e6 * tol.get().eps;
     let delta = 1.0e-4 * s;
     let reads = |label: &str, body: &Body<f64>| {
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let gated = topo::validate_geometric_certificate(body, tol);
         let recorded = bracket.finish();
         if let Err(errors) = gated {
@@ -698,7 +698,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     .volume;
     let name = geom_core::test_support::StandIn::Reading.erased();
     let count = |bound: f64, tolerance: f64| {
-        let bracket = geom_core::scope::Bracket::open();
+        let bracket = geom_core::k_stats::Bracket::open();
         let settle = Settle::AtMost {
             bound,
             tolerance,

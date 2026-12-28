@@ -36,7 +36,7 @@ fn over_the_floor<T: ScalarLanes<Value = T>>(
         Point3::new(zero, zero, start),
         UnitVec3::checked(Vec3::new(one, zero, rise)),
     );
-    let (read, recorded) = geom_core::scope::detached(|| {
+    let (read, recorded) = geom_core::k_stats::detached(|| {
         T::within_band(Reader::EdgeOperand, &line, params, &plane, band())
     });
     let first = recorded
