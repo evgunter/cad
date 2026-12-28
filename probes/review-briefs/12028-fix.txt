@@ -1,0 +1,13 @@
+You reviewed evgunter/cad PR 12028. The author has answered in one push: frozen head 1bfe7db57c05bd5ca16f19ebc18d2eefcc86018e (`git fetch origin refs/pull/12028/head`), merge base with `main` a2d5a83cf522dbb3973d5c9f7078ed58bcbf2bd2 (main was merged in between). **Your unit is the PR as it now stands**, `git diff a2d5a83cf522dbb3973d5c9f7078ed58bcbf2bd2 1bfe7db57c05bd5ca16f19ebc18d2eefcc86018e`. Same rules as before (build lock, read-only on GitHub, scratch named `r12028-*`, no model named, no `Co-Authored-By`).
+
+Check:
+1. **Your findings**, one by one: answered, or not.
+2. **What is new since**: `leaning_planes` (two more planes, 1/256 off one face, asked only where the plane between parts the pair but its spread is past ε); the fallback on tier 3's recorded residuals, now out; `graphs_of` taking the band, which came with main's fitted spans.
+3. **Any plane that signs the pair apart is a separator.** The author rests the leaning planes on that. Does each still hold the whole spread to one ε, read at that plane, and is no term read at one plane and conceded at another?
+4. **Your fixtures** on this head, at 1e-9, 1e-6 and 1.37e-12: slips that must refuse at 0.6 ε and 0.95 ε a face, and those within one ε in all that must stay certified.
+5. **What is left open** is told straight: the cases where no value is read (P2), the three readings (P1), a spline wall's row beside its corner's depth (P1). Is anything among them worse than its row says, or missing?
+6. Rows, the surviving mutant ("cannot be reached"), docs, the README bullet.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+The report is under 900 words, headed "Review report, PR 12028 (fix)": the verdict on the same ladder, what became of each earlier finding, new findings as before, the three ratings again, and what you did not check.
