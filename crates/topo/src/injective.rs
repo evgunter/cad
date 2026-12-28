@@ -26353,9 +26353,9 @@ struct On {
 /// ([`planes_through`]): a line edge whose direction's enclosure meets
 /// that of the line the plane is built through ([`line_alike`]), where
 /// the members need not be parallel; a conic edge not shown to lie in the
-/// plane of the conic it is built on ([`on_one_plane`]); a spline edge the plane was chosen
-/// near ([`spline_plane`]), whose control points are one plane only to
-/// rounding, if at all; and their ends. Membership proves nothing on
+/// plane of the conic it is built on ([`on_one_plane`]); a spline edge the
+/// plane was chosen near ([`spline_plane`]), whose control points are one
+/// plane only to rounding, if at all; and their ends. Membership proves nothing on
 /// them, so [`sign_on`] reads `ψ` over a side ([`Zero::Side`]) or a
 /// corner point ([`Zero::Point`]) on them by its value, a distance
 /// ([`side_on`]), as the carrier arm does, and a corner of a regular side
@@ -61280,12 +61280,12 @@ mod presentation_rows {
     }
 
     /// Whether a face above a circle and a face below one are parted by any of
-    /// [`planes_through`]'s planes, about the azimuth `u`, with every arc and wall moved together over a box
-    /// `wide` either way along `z`. `arcs` are the
-    /// circles, `(height, tilt)`, keyed from 1, of [`tilted_wall`]s; each face
-    /// is `(key, off)`, a hundredth of a radian of its arc's own wall, its side
-    /// `off` along the axis from that arc. `up` turns the lower face over the
-    /// upper one's side.
+    /// [`planes_through`]'s planes, about the azimuth `u`, with every arc and
+    /// wall moved together over a box `wide` either way along `z`. `arcs` are
+    /// the circles, `(height, tilt)`, keyed from 1, of [`tilted_wall`]s; each
+    /// face is `(key, off)`, a hundredth of a radian of its arc's own wall, its
+    /// side `off` along the axis from that arc. `up` turns the lower face over
+    /// the upper one's side.
     fn walls_parted(
         arcs: &[(f64, f64)],
         (above, below): ((usize, f64), (usize, f64)),

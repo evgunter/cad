@@ -13401,9 +13401,9 @@ fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, 
 
 /// **Two bushings, spigot in socket and one spun on their axis, are embedded
 /// whichever is named first**, at both scalars and over a box that moves the
-/// whole body by a tenth of ε either way along the axis. Each bore is two half walls,
-/// and the seams of the two are 0.3 apart, so where the bores meet two coaxial
-/// walls share both arcs of a circle. With the spun one named first the union
+/// whole body by a tenth of ε either way along the axis. Each bore is two half
+/// walls, and the seams of the two are 0.3 apart, so where the bores meet two
+/// coaxial walls share both arcs of a circle. With the spun one named first the union
 /// restates that circle in its frame, whose axis at `Interval` is an enclosure,
 /// and the two arcs are then no one value. Red there, on a departure between
 /// two bore walls, where an arc is not held to the other's plane by the band
