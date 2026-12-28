@@ -2745,3 +2745,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 10:56Z **Correction on the strip:** two things written above as expected aren't shown. The planted pair splits on plain main and isn't certified, and "older than PR 9588" has no test behind it: the hand-made face reads `Local` in both trees. The seed's failure and the step stand. Both rows are restated after the seed's own face.
 
 2026-12-28 10:57Z **PR 10803 (thin round tubes) delta read and accepted** at c3dd7b75ac6; it merges into main on its hosted kernel run. 152 asks each way: 22 freed, 24 cheaper, none worse; a round tube takes 157 to 285 splits at every thinness from 1e-3 down (16,000 before). Lens and crescent tubes stay in their row. PR 10699's merge with the tip: 1,314 embedding and clearance rows pass; the tie rows run.
+
+2026-12-28 10:59Z **PR 10699 merged into the gate** (tip d6d08aa5c89): on the merge with 10468 and 10402, topo's 1,314 embedding and clearance rows and 511 tie, record and census rows pass at 1e-9; topo, sweep and editor-core compile. Model cells filled.
