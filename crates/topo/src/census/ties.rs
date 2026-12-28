@@ -415,6 +415,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         })
         .collect();
     out.ties.across = crate::tied_vertex::ties_across(body, &out.ties.vertices, band);
+    out.ties.feet = crate::tied_vertex::ties_at_feet(body, &out.ties, band);
     // Read last: a touch line's ends are the other ties' points.
     let mut rays: Vec<(TiePoint, crate::link::TouchRay<T>)> = Vec::new();
     for (solid, cells, faces) in touching {
