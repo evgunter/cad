@@ -89,6 +89,5 @@ through both is needed. At ε 1.37e-12, the least the tests now run at, and
 
 The cap against its wall, which refused on `Departure` at ε 1e-12, is
 `Embedded` at 1.37e-12 with the change off too, at `f64`. Which change on main
-did that was not found. The turned torus finishes there now, and runs out of
-pairs:
-`a-turned-thin-torus-in-an-upper-and-a-lower-half-runs-out-of-pairs-below-a-tenth-of-a-micrometre`.
+did that was not found. The turned torus finishes there on
+main `dc0b022271` and is `Embedded` in 7 splits, with the change on or off.
