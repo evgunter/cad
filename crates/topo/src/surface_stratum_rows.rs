@@ -1174,6 +1174,7 @@ fn a_cell_over_a_cones_apex_is_placed_nowhere() {
 #[test]
 fn a_vertex_at_a_cones_apex_is_a_stop_where_no_edge_there_is_one() {
     use crate::cell_region::{BoundaryStop, StopError};
+    use geom_core::test_support::RawEnds as _;
     let apex = Point3::origin();
     for alone in [false, true] {
         let (mut cap, face) = crate::test_support_fixtures::cone_cap(0.2, 1.0, tol());
