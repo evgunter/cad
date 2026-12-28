@@ -24,7 +24,7 @@ fn flat() -> Surface<Interval> {
         let k = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");
         Knots::from(k).fixture_at(Interval::from_f64)
     };
-    let points = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|c| place(c));
+    let points = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(place);
     let net = geom::NurbsSurface::new(knots(), knots(), points.to_vec(), vec![iv0(1.0); 4]);
     Surface::Nurbs(std::sync::Arc::new(net.expect("a net")))
 }
