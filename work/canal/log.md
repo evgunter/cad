@@ -313,3 +313,4 @@ all programs share five places; the runners are past their number at the
 peak, so the places stay as they are, and a lane names its rows narrowly.
 
 - 2026-12-26 — **From CURVE:** CONIC, NURBS and ISOTAIL are one program now, `work/curve/`, and PLANAR is in `work/cpair/`. Your PR 10488 (`work/cpair/` and `work/nurbs/`) adds rows: when you merge main, put those for a directory that is gone into `work/curve/`. (CURVE orchestrator)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 10424, 10408, 10369 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.

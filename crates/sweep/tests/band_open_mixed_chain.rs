@@ -419,7 +419,7 @@ pub(crate) fn chamfer_row<T: Decide + Bounds + CertifiedBounds + topo::Certified
         assert!(
             matches!(
                 (arc, surface),
-                (true, geom::Surface::Cone { .. }) | (false, geom::Surface::Plane { .. })
+                (true, geom::Surface::Cone(_)) | (false, geom::Surface::Plane { .. })
             ),
             "{what}: an arc's band is a frustum and a line's a strip, got {surface:?}"
         );

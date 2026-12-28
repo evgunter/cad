@@ -212,7 +212,8 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 }
 
 /// **`surface` with each datum its kind forgets re-anchored at `at`**
-/// ([`anchored_at`]): a plane's origin and a cylinder's axis origin.
+/// ([`anchored_at`]): a plane's origin and the axis origin of a cylinder of
+/// either kind.
 /// Every other datum is intrinsic (a sphere's or a torus's centre, a
 /// cone's apex) and stays, as does a spline's net.
 ///
@@ -257,7 +258,7 @@ pub fn surface_anchored_at<T: Real>(
                 at,
             ));
         }
-        geom::Surface::Cylinder { frame, .. } => {
+        geom::Surface::Cylinder { frame, .. } | geom::Surface::EllipticCylinder { frame, .. } => {
             *frame = frame.with_origin(anchored_at(
                 frame.origin(),
                 Forgets::Axis(frame.axis_unit()),
@@ -2307,19 +2308,25 @@ impl<T: Real> Reach<T> {
         }
     }
 
-    /// **The common perpendicular of two crossing lines**, read at the
-    /// reach's pivots on them ([`Self::foot_on`]): its unit direction
-    /// `a₁ × a₂`, the lines' sine, its signed length, and its foot on
-    /// `l1`, stepped along `l1` from the pivot there. For lines decided
-    /// to cross: it divides by the sine's square.
+    /// **The common perpendicular of two crossing lines**: its unit
+    /// direction `a₁ × a₂`, the lines' sine, its signed length, and its
+    /// foot on `l1`, stepped along `l1` from the reach's pivot there
+    /// ([`Self::foot_on`]). For lines decided to cross.
+    ///
+    /// The gap's rounding is a short chain's whatever the sine, since the
+    /// normal's is ([`UnitVec3::cross`]). It is read between the
+    /// lines' stored origins: any two points of them read it, and a pivot
+    /// would add its own rounding. The foot is a place along `l1`, a
+    /// quotient by the sine: it moves along it by the rounding over the
+    /// sine, and far out its coordinates round by as much of its distance.
     #[must_use]
     pub(crate) fn common_perpendicular(&self, l1: Line<T>, l2: Line<T>) -> CommonPerpendicular<T> {
         let (a1, a2) = (l1.dir.get(), l2.dir.get());
-        let cross = a1.cross(a2);
+        let cross = l1.dir.cross(l2.dir);
         let (normal, sin) = cross.direction_and_length();
+        let gap = (l2.origin - l1.origin).dot(normal);
         let f1 = self.foot_on(l1);
         let w = self.foot_on(l2) - f1;
-        let gap = w.dot(normal);
         let foot = f1 + a1 * (w.cross(a2).dot(cross) / sin.powi(2));
         CommonPerpendicular {
             foot,
@@ -2900,7 +2907,7 @@ mod tests {
         }
         let line = Curve3::Line(geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 1.0, 0.0)),
+            dir: geom_core::UnitVec3::along(Vec3::new(1.0, 1.0, 0.0)),
         });
         let read = toward_each_face(&line, (0.0, 1200.0), None);
         let far = 1200.0 / 2f64.sqrt();
@@ -2932,7 +2939,7 @@ mod tests {
     fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
         let line = Curve3::Line(geom::Line {
             origin: Point3::new(-3.0, 2.0, -5.0),
-            dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+            dir: geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
         });
         let span = (Point3::new(-3.0, 2.0, -5.0), Point3::new(7.0, 2.0, -5.0));
         let read = toward_each_face(&line, (0.0, 10.0), Some(span));
@@ -3605,7 +3612,7 @@ mod tests {
         };
         let axis = Line {
             origin: Point3::new(-0.5, 0.2, 0.0),
-            dir: geom_core::UnitVec3::squared(Vec3::new(0.1, 0.3, 1.0)),
+            dir: geom_core::UnitVec3::along(Vec3::new(0.1, 0.3, 1.0)),
         };
         let here = Reach::of_span(&spline(control.to_vec()), (0.2, 0.9)).expect("covered");
         let there =
@@ -5336,7 +5343,7 @@ mod wiring_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod geometry_door_rows {
     use super::*;
 
@@ -5616,5 +5623,33 @@ mod geometry_door_rows {
             Cover::sphere(&geom::Frame::new(Point3::new(5.0, 5.0, 5.0), Z, X), 1.0).unwrap();
         let d = cover_diameter(&sphere).length();
         assert!((d - 2.0 * 3.0_f64.sqrt()).abs() < 1e-9, "{d}");
+    }
+
+    /// **An elliptic wall's anchor slides along its axis to beside the
+    /// place asked for**, and the wall is the same set.
+    ///
+    /// Mutant: the kind left out, whose origin stays 200 m away.
+    #[test]
+    fn an_elliptic_walls_anchor_slides_along_its_axis() {
+        use geom::Surface;
+        let axis = Vec3::new(0.3, -0.2, 1.0);
+        let stored = Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.5, -0.25, -200.0),
+                axis,
+                Vec3::new(1.0, 0.0, -0.3),
+            ),
+            section: geom::SectionAxes::fixture(4.0, 0.4, geom_core::Tol::witness()),
+        };
+        let at = stored.eval(0.7, 350.0);
+        let anchored = surface_anchored_at(&stored, at, None);
+        let Surface::EllipticCylinder { frame, .. } = anchored else {
+            panic!("an elliptic cylinder stays one");
+        };
+        assert!((at - frame.origin()).dot(axis).abs() < 1e-10, "{frame:?}");
+        for u in [0.0, 0.7, 2.0] {
+            let gap = anchored.eval(u, 0.0) - stored.eval(u, 350.0);
+            assert!(gap.norm() < 1e-10, "{gap:?}");
+        }
     }
 }

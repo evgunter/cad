@@ -40,7 +40,7 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::k_stats::decide_whether_positive;
+use geom_core::k_stats::{Kept, decide_bound_reaching};
 use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
@@ -333,7 +333,7 @@ pub(crate) struct PathMet<V: geom_core::Real> {
     /// ([`UnreadMeeting`]).
     along: Along<V>,
     /// The windowed readings' records.
-    windowed: Vec<geom_core::k_stats::Detached>,
+    windowed: geom_core::k_stats::OpenRuns,
 }
 
 impl<V: geom_core::Real> PathMet<V> {
@@ -342,27 +342,19 @@ impl<V: geom_core::Real> PathMet<V> {
     /// edge that a found meeting may or may not hold is outside them
     /// ([`MeetRefusal::Windows::open_end`]): no window and no meeting speaks for
     /// it, so what was left open of it stays, whatever the path comes to.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, home: a crossing reading's record, held for the path's answer where it refuses over windows alone and spliced in place anywhere else"
-    )]
     fn held<R, T: Decide>(
         &mut self,
         read: impl FnOnce() -> Result<R, MeetRefusal<T>>,
     ) -> Result<R, MeetRefusal<T>> {
-        let (read, log) = geom_core::k_stats::detached(read);
-        if matches!(
-            read,
-            Err(MeetRefusal::Windows {
-                open_end: false,
-                ..
-            })
-        ) {
-            self.windowed.push(log);
-        } else {
-            geom_core::k_stats::splice(log);
-        }
-        read
+        self.windowed.hold_where(read, |read| {
+            matches!(
+                read,
+                Err(MeetRefusal::Windows {
+                    open_end: false,
+                    ..
+                })
+            )
+        })
     }
 }
 
@@ -394,18 +386,14 @@ where
 {
     let mut met = PathMet {
         along: Along::new(),
-        windowed: Vec::new(),
+        windowed: geom_core::k_stats::OpenRuns::default(),
     };
     let read = path(&mut met);
-    for log in met.windowed {
-        if read.is_ok() {
-            geom_core::k_stats::supersede(
-                log,
-                "every window is decided off the leg or farther than the closest crossing",
-            );
-        } else {
-            geom_core::k_stats::splice(log);
-        }
+    if read.is_ok() {
+        met.windowed
+            .passed("every window is decided off the leg or farther than the closest crossing");
+    } else {
+        met.windowed.stands();
     }
     read
 }
@@ -458,8 +446,8 @@ impl<T: Decide> QueryFoot<T> {
     /// `p`'s height, the opening nappe's chart the decided one. Reading
     /// the chart's point there keeps the pre-pass and the legs on one
     /// foot. The same stands where `p` has no foot in closed form, which no
-    /// door's kind is: a spheroid's chart point is not its foot, so a door
-    /// for one brings a foot of its own.
+    /// door's kind has: a spheroid's door reads its legs on a sphere
+    /// ([`crate::spheroid_region`]).
     ///
     /// # Panics
     ///
@@ -1459,12 +1447,16 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         };
         let image = image.map(Reach::of);
         let row = geom_core::Handed(end.row);
-        let short = end.place - s;
-        // At an open end `Zero` and `Negative` answer alike, off the leg.
+        // At an open end `Zero` and `Negative` answer alike, off the leg. So
+        // the question is the claim that the place is no short of the end,
+        // `s ≥ end`: it holds up to the band's zero short of it, and fails,
+        // on the leg, from the band's escalation short.
         if end.open {
-            return decide_whether_positive(row, Margin::of(short), image, band).map_err(in_band);
+            return decide_bound_reaching(row, Margin::of(s - end.place), image, band)
+                .map(|kept| kept == Kept::Fails)
+                .map_err(in_band);
         }
-        match decide_reaching_signed(row, short, image, band).map_err(in_band)? {
+        match decide_reaching_signed(row, end.place - s, image, band).map_err(in_band)? {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero => Err(RayFault::Graze),
@@ -2672,7 +2664,7 @@ mod tests {
                 geom::Circle::new(geom::Frame::new(o, axis, u), geom_core::Size::fixture(r));
             let line = geom::Line {
                 origin: o + axis * r,
-                dir: geom_core::UnitVec3::squared(out),
+                dir: geom_core::UnitVec3::along(out),
             };
             for lean in [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2] {
                 for (zeros, passes) in [(0.0, true), (0.5, true), (5.0, false), (40.0, false)] {
@@ -3142,9 +3134,10 @@ mod tests {
     /// **A landing by an open end is split for its reach where it stands past
     /// the end, and is a sliver where it stands short of it**: 3 nm past,
     /// within 4.5 nm, it may be on the leg or off it, and within 3 nm it is
-    /// off or at the end, which are alike there. 3 nm short, no reach tells it
-    /// from the end. Red where the first is final, as it is where the question
-    /// is taken to tell the end from what is past it.
+    /// off or at the end, which are alike there. 3 nm short, within 1.5 nm, it
+    /// is in the band wherever it is drawn, and within 4.5 nm it may be drawn at
+    /// the end. Red where the first is final, as it is where the question is
+    /// taken to tell the end from what is past it.
     #[test]
     fn a_landing_past_an_open_end_is_split_and_one_short_of_it_is_a_sliver() {
         use geom_core::{Interval, Real as _};
@@ -3170,8 +3163,8 @@ mod tests {
         };
         assert_eq!(read(3e-9, 4.5e-9), Err(false));
         assert_eq!(read(3e-9, 3e-9), Ok(false));
-        assert_eq!(read(-3e-9, 4.5e-9), Err(true));
-        assert_eq!(read(-3e-9, 3e-9), Err(true));
+        assert_eq!(read(-3e-9, 4.5e-9), Err(false));
+        assert_eq!(read(-3e-9, 1.5e-9), Err(true));
     }
 
     /// **A landing whose reach shares its parameter is split, and decided

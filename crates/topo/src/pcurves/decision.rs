@@ -1345,27 +1345,34 @@ pub(crate) fn has_singular_set<T: geom_core::Real>(surface: &Surface<T>) -> bool
 }
 
 /// The first channel's lever **at a joint**, read off the joint's
-/// vertex: on an azimuth chart, the vertex's distance from the chart's
-/// axis ([`axis_distance`]), exact at the vertex and so a sup there; on
+/// vertex: on an azimuth chart, the azimuth's rate at the vertex
+/// ([`azimuth_rate_at`]), exact there and so a sup; on
 /// a plane or a spline chart, [`chart_u_arm`]'s rate.
 pub(crate) fn joint_arm<T: geom_core::SpanLocate>(
     chart: DescribedChart<'_, T>,
     vertex: geom_core::Point3<T>,
 ) -> SupSpeed<T> {
-    axis_distance(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
+    azimuth_rate_at(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
 }
 
-/// A vertex's distance from an azimuth chart's axis — cylinder `r`,
-/// sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone
-/// `|v·sin α|`, each at the vertex, but computed from the vertex point
-/// rather than from a stored latitude. `None` on a plane or a spline
-/// chart, which has no axis.
-fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point3<T>) -> Option<T> {
+/// The rate of an azimuth chart's `u` at a vertex, in metres per radian:
+/// the vertex's distance from the chart's axis — cylinder `r`, sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
+/// the vertex, but computed from the vertex point rather than from a
+/// stored latitude — and on an elliptic cylinder, which turns about no
+/// axis, the length of the section's semi-diameter conjugate to the one at
+/// the vertex. `None` on a plane or a spline chart, which has no azimuth.
+fn azimuth_rate_at<T: Real>(
+    chart: DescribedChart<'_, T>,
+    vertex: geom_core::Point3<T>,
+) -> Option<T> {
     let off_axis = |origin: geom_core::Point3<T>, axis: geom_core::UnitVec3<T>| {
         geom::Line { origin, dir: axis }.distance(vertex)
     };
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
+        Surface::EllipticCylinder { .. } => {
+            Some(geom_brep::curvature_lever_arm(chart.surface(), vertex).length())
+        }
         Surface::Sphere { frame, .. }
         | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
@@ -1373,8 +1380,8 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some(off_axis(center, axis))
         }
-        Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             Some(off_axis(apex, axis))
         }
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
@@ -1661,14 +1668,6 @@ fn half_turn_off<T: Decide>(
     }
 }
 
-/// A chart's axis, as a line: the axis its azimuth turns about. `None`
-/// on a chart with no azimuth.
-fn chart_axis<T: Real>(chart: DescribedChart<'_, T>) -> Option<geom::Line<T>> {
-    geom::ChartInverse::of(chart.surface())
-        .ok()
-        .map(|inverse| inverse.frame().axis_line())
-}
-
 /// **Which nappe of a cone an edge leaves its apex on**: `true` for
 /// the positive one (`v > 0`, along the axis), read as the side of the
 /// apex's normal plane the edge lies on (`PcurveJointRead::SingularNappe`), at
@@ -1681,9 +1680,10 @@ fn apex_nappe<T: Decide>(
     edge: EdgeEnd<'_, T>,
     band: Band,
 ) -> Result<bool, PinMiss> {
-    let Some(axis) = chart_axis(chart) else {
-        unreachable!("a cone's chart has an axis")
+    let Some(cone) = chart.surface().cone() else {
+        unreachable!("only a cone's chart has an apex of two nappes")
     };
+    let axis = cone.apex_frame().axis_line();
     let far = axis.height(edge.carrier.eval(edge.far));
     let mid = axis.height(edge.carrier.mid_point(edge.at, edge.far));
     let height = (mid.abs() - far.abs()).select_le_zero(far, mid);
@@ -2103,10 +2103,10 @@ pub(super) fn decide_plain_joint_from<T: Decide>(
     };
     // `u_ref·cos + v_ref·sin` over the chart's orthonormal frame, or `x̂`:
     // unit over the reals.
-    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::checked(along(prev.x)));
+    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::along(along(prev.x)));
     let leaving = geom::Curve3::line(
         vertex,
-        geom_core::UnitVec3::checked(along(image.eval(entry_t).x)),
+        geom_core::UnitVec3::along(along(image.eval(entry_t).x)),
     );
     let reach = || {
         Some(TurnReach::exact(geom_core::Lever::curvature_radius(
@@ -2668,7 +2668,8 @@ fn spline_gap_closes<T: Decide>(
 /// the quarter chord, whose factor is at most `1/2`, by at most `ε`: the
 /// band is read padded by that `ε`. Anything else refuses — the
 /// conservative side. On a sphere that admits `d > 2√2·(K + 1)·ε`; on a
-/// cylinder, cone or torus, `d > 2·(K + 1)·ε`.
+/// cylinder, cone or torus, `d > 2·(K + 1)·ε`, `d` an elliptic cylinder's
+/// shorter semi-axis.
 ///
 /// A chart with no period decides no integer. A spline chart is exempt:
 /// each of its joints already decided its lifted chart-space gap within
@@ -2686,9 +2687,15 @@ pub(super) fn joint_has_room<T: Decide>(
     let Some(period) = u_period else {
         return true;
     };
-    // A periodic chart with no axis is a spline chart, exempt above.
-    let Some(distance) = axis_distance(chart, vertex) else {
-        return true;
+    // A periodic chart with no azimuth is a spline chart, exempt above.
+    let distance = match *chart.surface() {
+        // Two points of an ellipse a quarter or half turn apart are at
+        // least the chord apart that its shorter semi-axis's circle has.
+        Surface::EllipticCylinder { section, .. } => section.least(),
+        _ => match azimuth_rate_at(chart, vertex) {
+            Some(distance) => distance,
+            None => return true,
+        },
     };
     // The step the walk decided this joint's integer in.
     let step = orbit.step(period).length();
@@ -2703,25 +2710,34 @@ pub(super) fn joint_has_room<T: Decide>(
 }
 
 #[cfg(test)]
-mod axis_distance_rows {
-    use super::{DescribedChart, axis_distance};
+mod azimuth_rate_rows {
+    use super::{DescribedChart, azimuth_rate_at};
     use geom_core::{Point3, Tol, Vec3};
 
-    /// **A spheroid's vertex stands its parallel's radius off the axis**,
-    /// which is the chart's `|∂S/∂u|` there, and not its equator's.
+    /// **A vertex's azimuth rate is its chart's `|∂S/∂u|` there**: on a
+    /// spheroid its parallel's radius, and not its equator's; on an elliptic
+    /// cylinder neither semi-axis nor its distance from the axis.
     #[test]
-    fn a_spheroids_vertex_stands_its_parallels_radius_off_the_axis() {
-        let s: geom::Surface<f64> = geom::Surface::Spheroid {
-            frame: geom::Frame::new(Point3::new(1.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+    fn a_vertex_reads_its_charts_azimuth_rate() {
+        let frame = geom::Frame::new(Point3::new(1.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x());
+        let spheroid: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame,
             radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
         };
-        for v in [0.0, 0.8, -1.4] {
-            let got = axis_distance(DescribedChart::of(&s), s.eval(0.6, v));
-            let want = s.deriv_u(0.6, v).norm();
-            assert!(
-                got.is_some_and(|d| (d - want).abs() < 1e-14),
-                "at {v}: {got:?}, {want}"
-            );
+        let oval = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(2.0, 0.2, Tol::witness()),
+        };
+        for s in [spheroid, oval] {
+            for (u, v) in [(0.0, 0.0), (0.6, 0.8), (1.5, -1.4)] {
+                let got = azimuth_rate_at(DescribedChart::of(&s), s.eval(u, v));
+                let want = s.deriv_u(u, v).norm();
+                assert!(
+                    got.is_some_and(|d| (d - want).abs() < 1e-14),
+                    "{:?} at ({u}, {v}): {got:?}, {want}",
+                    s.kind()
+                );
+            }
         }
     }
 }

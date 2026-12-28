@@ -314,8 +314,8 @@ pub(crate) mod review_probes {
                         assert!((center.z - cen.1).abs() < 1e-12, "{name} center.z");
                         assert!((radius.get() - rad).abs() < 1e-15, "{name} radius");
                     }
-                    Ok(Surface::Cone { frame, .. }) => {
-                        let axis = frame.axis();
+                    Ok(Surface::Cone(cone)) => {
+                        let axis = cone.axis();
                         cones += 1;
                         assert!(
                             axis.cross(tv).norm() < 1e-14,
@@ -1134,19 +1134,15 @@ pub(crate) mod review_probes {
     pub(super) fn pucker_cone_faces(ps: &[Piece<f64>]) -> Vec<pncad::topo::FaceKey> {
         let lant = body(ps, "lily_lantern");
         let (neck, _, _, _) = weld_circle(lant, &stem_tubes(Tol::witness()).arch);
-        let Ok(&Surface::Cone {
-            frame: carrier_frame,
-            ..
-        }) = lant.face_surface(neck)
-        else {
+        let Ok(&Surface::Cone(cone)) = lant.face_surface(neck) else {
             panic!("the neck the weld pin names is a cone")
         };
-        let neck_apex = carrier_frame.origin();
+        let neck_apex = cone.apex();
         lant.faces()
             .filter(|(fk, _)| {
                 matches!(
                     lant.face_surface(*fk),
-                    Ok(&Surface::Cone { frame, .. }) if (frame.origin() - neck_apex).norm() > 1e-9
+                    Ok(&Surface::Cone(cone)) if (cone.apex() - neck_apex).norm() > 1e-9
                 )
             })
             .map(|(k, _)| k)
@@ -1458,8 +1454,8 @@ mod verbs_gate_r1_probes {
         let mut zone = None;
         for (k, _) in lant.faces() {
             match lant.face_surface(k) {
-                Ok(&Surface::Cone { frame, slope, .. }) if pucker.contains(&k) => {
-                    let (apex, axis) = (frame.origin(), frame.axis());
+                Ok(&Surface::Cone(cone)) if pucker.contains(&k) => {
+                    let (apex, axis) = (cone.apex(), cone.axis());
                     let mut v_lo = f64::INFINITY;
                     let mut v_hi = f64::NEG_INFINITY;
                     for (lk, _, _) in lant.face(k).expect("a live face").loops() {
@@ -1488,7 +1484,7 @@ mod verbs_gate_r1_probes {
                         let (px, py) = (h0 + t * dx, r0 + t * dy);
                         ((h - px).powi(2) + (rad - py).powi(2)).sqrt()
                     };
-                    let ta = slope.get();
+                    let ta = cone.slope().get();
                     let d = seg(v_lo, v_lo.abs() * ta, v_hi, v_hi.abs() * ta) - br;
                     min_frustum_gap = min_frustum_gap.min(d);
                 }
@@ -1720,10 +1716,10 @@ mod verbs_gate_r1_probes {
             if !faces.contains(&k) {
                 continue;
             }
-            let Ok(&Surface::Cone { frame, slope, .. }) = lant.face_surface(k) else {
+            let Ok(&Surface::Cone(cone)) = lant.face_surface(k) else {
                 continue;
             };
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (mut v_lo, mut v_hi) = (f64::INFINITY, f64::NEG_INFINITY);
             for (lk, _, _) in lant.face(k).expect("a live face").loops() {
                 let Some(l) = lant.get_loop(lk) else { continue };
@@ -1741,7 +1737,7 @@ mod verbs_gate_r1_probes {
                     v_hi = v_hi.max(h);
                 }
             }
-            let ta = slope.get();
+            let ta = cone.slope().get();
             let h0 = v_lo.max(0.0).min(v_hi);
             let comp = |ai: f64, oi: f64| {
                 let k = ta * (1.0 - ai * ai).max(0.0).sqrt();

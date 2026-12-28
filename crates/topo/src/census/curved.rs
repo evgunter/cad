@@ -1,6 +1,6 @@
 //! The confirm lanes for records on **curved edges**: a `(vertex,
 //! edge)` record whose edge is not a line, and an edge-edge record with
-//! a curved side. The join writes both (`boolean::edge_join`): a
+//! a curved side. The join writes both (`edge_join`): a
 //! vertex a record named that the join took, or a conventional vertex,
 //! reads as the joined edge's interior, whatever its carrier.
 //!
@@ -274,7 +274,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
             } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
+    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::along(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -547,7 +547,7 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
     body.edges
         .get(r.edge)
         .and_then(|d| body.half_edges.get(d.he_plus))
-        .is_some_and(|h| crate::boolean::is_conventional_vertex(body, h.start))
+        .is_some_and(|h| crate::cell::is_conventional_vertex(body, h.start))
 }
 
 /// A meeting on two edges' interiors, as pass 5′ reports it.
@@ -852,6 +852,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
                     points: Vec::new(),
                     beside: Box::default(),
                     undecided: None,
+                    took_in: Box::default(),
                 };
                 return (Ok(none), None);
             }

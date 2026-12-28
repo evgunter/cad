@@ -11,7 +11,7 @@
 //! numbers, with no rounding charged or padded (DESIGN
 //! `[simple.conditioned]`); at an interval scalar they are enclosures.
 //! Every cut is at a constant share of a piece (a halving, or one of
-//! [`SPLITS`]), entered as a constant: a cut's parameter is computed
+//! [`crate::half_angle::SPLITS`]), entered as a constant: a cut's parameter is computed
 //! from the knots, never re-entered from an `f64` place. Each piece
 //! carries an `f64` shadow of its parameter ends, which orders and
 //! floors the walk and decides nothing.
@@ -120,10 +120,11 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 use super::CompositeRefusal;
 use crate::curve_face::cross::{Along, EveryCandidate, Held, Walked};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
-use crate::half_angle::{Bisected, SPLITS};
+use crate::half_angle::Bisected;
 use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
+use crate::shares::Shares;
 use geom_core::ladder::{Answering, Rung, climb};
 
 /// What the walk of a span counts: [`Budget::past`] those it starts from
@@ -944,7 +945,7 @@ fn pieces<T: Decide>(
 /// `max((a + r)·(b² + r²), (b + r)·(a² + r²))`: about `8R²r` on a box
 /// near the tube, and about `8R³` on one that reaches the axis. One on
 /// the plane.
-fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
+pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
     // Each coordinate's least and greatest over the points.
     let mut lo = [T::zero(); 3];
     let mut hi = [T::zero(); 3];
@@ -968,6 +969,11 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
         Meters::Plane => T::one(),
         Meters::Cylinder { radius } => rho + radius,
         Meters::Sphere { radius } => norm + radius,
+        Meters::Spheroid { equatorial, polar } => {
+            let squash = equatorial / polar;
+            let s = (rho.powi(2) + (most(2) * squash).powi(2)).sqrt();
+            (s + equatorial) * T::one().max(squash)
+        }
         Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
             let z2 = most(2).powi(2);
@@ -1172,28 +1178,25 @@ fn value_at<T: Decide>(piece: &Piece<T>, s: T) -> T {
     at(&piece.num) / at(&piece.den)
 }
 
-/// A piece not settled by its readings, cut at the first of [`SPLITS`]
+/// A piece not settled by its readings, cut at the first of [`Shares::cuts`]
 /// where `f` is definitely past the band, its parts in walk order.
 fn cut<T: Decide>(
     piece: Piece<T>,
     floor: f64,
     read: &impl Fn(T) -> Reading,
 ) -> Result<[Piece<T>; 2], CompositeRefusal> {
-    let (a, b) = piece.shadow;
-    if b - a <= floor {
+    let (from, to) = piece.shadow;
+    let shares = Shares { from, to };
+    let Some(cuts) = shares.cuts(shares.length() > floor) else {
         return Err(Unsettled::Floor.into());
-    }
+    };
     // The ladder over the shares: the first share definitely past the
     // band answers, and which one answers is where the piece is cut. A
     // piece within the band at every share runs along the surface here,
     // or crosses it twice within the band.
-    let cut_at = climb(Answering::First, SPLITS, |k| {
-        let c = a + (b - a) * k.get();
-        if !(a < c && c < b) {
-            return Rung::Passes;
-        }
-        match read(value_at(&piece, T::lit(k))) {
-            Reading::Past(_) => Rung::Answers(k),
+    let cut_at = climb(Answering::First, cuts, |cut| {
+        match read(value_at(&piece, T::lit(cut.share))) {
+            Reading::Past(_) => Rung::Answers(cut.share),
             Reading::Near(Some(diag)) => Rung::kept(diag),
             Reading::Near(None) => Rung::Passes,
         }
@@ -1448,9 +1451,18 @@ pub(super) fn lever_length<T: Decide>(
     let constants = match meters {
         Meters::Plane | Meters::Cone { .. } => T::zero(),
         Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
-        Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
-            major.abs().max(minor.abs())
+        Meters::Spheroid {
+            equatorial: one,
+            polar: other,
         }
+        | Meters::Torus {
+            major: one,
+            minor: other,
+        }
+        | Meters::Spindle {
+            major: one,
+            minor: other,
+        } => one.abs().max(other.abs()),
     };
     written.max(constants)
 }

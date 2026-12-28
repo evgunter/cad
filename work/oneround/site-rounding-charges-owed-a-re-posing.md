@@ -49,11 +49,6 @@ re-posing that empties a file lowers or drops its row in the same change.
   beside them are re-posed and charge nothing. These two are not
   re-posable by reading them plainly
   (`a-quotient-by-a-decided-sine-rounds-past-the-floor-on-the-definite-arm`).
-- `profile::seg`'s `on_one_line_charged`: the one-line reading of
-  `gaps_apart` and the collinear arm, charged at the spans' lengths,
-  because `profile` bounds no coordinate by the session box
-  (`crates/profile/src/lib.rs`), so the admission floor does not hold its
-  readings.
 - `topo::solid_contain`: the ray–plane crossing's `slack`, over
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
@@ -66,7 +61,17 @@ re-posing that empties a file lowers or drops its row in the same change.
   and `lane`'s first-harmonic extremes, each within the harmonics'
   noise plus the second harmonic's amplitude (`extreme`).
 - `geom_brep::pair_section::gap` (`e_r1`, `e_r2` over `rho`) and
-  `pair_section::ruling` (`tilt`).
+  `pair_section::ruling` (`tilt`). Two crossing cylinders' charge there is
+  sized by how far off their common perpendicular's foot stands, and is
+  needed near parallel: the foot is good to a roundoff of that distance,
+  which divides by the axes' sine. It stood off its axis by up to 2e-8 m at
+  a sine of 1e-8 between axes 1 m apart, and 7e-8 m at 1e-6 in a box of
+  300 m (300 poses each, against exact arithmetic). The ruled side's
+  region reading takes both that foot and the gap: a meeting's place along
+  the ruling comes of the gap, from a frame that stands at the foot. So past
+  the parallel band it is the foot's rounding that it can refuse by. A
+  re-posing would read the meetings from a point of the axis near the
+  region.
 
 ## Squared forms and cancelling sums (a distance form, or the Interval lane)
 
@@ -114,6 +119,13 @@ re-posing that empties a file lowers or drops its row in the same change.
   and `window`'s polynomials read locally since PR 6525),
   `geom_brep::half_angle`,
   `geom_brep::chart_singularity`, `topo::sector_shape`.
+- `geom_brep::curve_pair::pose::Range::rootless` (PR 10651): whether two
+  circles, or a line and a circle, pass each other at their nearest by more
+  than the rounding of their radii. At the band there is no answer yet: a
+  lens thinner than the zero can be metres long, and is then two crossings
+  away from the touch, while a touch drawn exact is stored as a lens of its
+  rounding, whose roots stand micrometres off. A decision at the band needs
+  the touch as a fact that the sketch states.
 - `geom_brep::curve_pair::pose::Level::jet_at`: the level `X²/A² + Y²/B² − 1`
   is read exact by `pose::window` and by the coplanar subdivision. It
   charges nothing, but it is the same debt: it divides by the squared
@@ -382,7 +394,7 @@ when it is dispatched; until then it lives in `units.md`.
 | U13 | the injective chart's slack | 25 | M | filed: `chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes` |
 | U14 | pcurve incidence | 20 | M | Q8 |
 | U16 | mass properties | 10 | M | Q11 |
-| U10 | profile arcs, and since PR 11024 (2026-12-25) `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle`, charged for arcs of 1e5 m and more, whose rows are red without them | 7 + 3 | M | Q3 |
+| U10 | profile arcs, and since PR 11024 (2026-12-25) `profile::seg`'s `span_excludes`, `arc_clear_of_carrier` and `end_clear_of_circle`, charged for arcs of 1e5 m and more, whose rows are red without them | 7 + 3 | M | filed: `a-profile-arc-is-read-from-its-far-centre-and-charges-the-rounding` |
 | U3b | the torus walk | 35 | H | Q5 |
 | U8 | the conic's running point, and carrier resolution | 26 | H | Q10 |
 | U7 | the apex gap on a needle cone | 9 | M | Q1 |
@@ -579,5 +591,5 @@ charge added (`pose::one_curve`).
   whether `K` is an exact parabola's zero, read at `8u·m²`. A `K` left at its
   rounding gives a weight wider than a point at an enclosure, which a carrier
   does not hold.
-- `topo::chord_join`, `cut_arc` (`re-pose`): whether a chord's end is at a
-  knot of its arc. A site that stated the knot it stands on would need none.
+- `geom::NurbsCurve3::cut_to` (`re-pose`): whether the end a spline is cut
+  at (a chord's, or an imported edge's) is at one of its knots. A site that stated the knot it stands on would need none.

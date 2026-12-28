@@ -328,11 +328,11 @@ fn one_plane(
     Some(match poses {
         [PoseValue::Flag(f), PoseValue::Flag(g)] => {
             let (f, g) = (f.frame(), g.frame());
-            let side = one(na.dot(f.v().get()), nb.dot(g.v().get()), !same);
-            let normal = one(na.dot(f.w().get()), nb.dot(g.w().get()), turned == same);
+            let side = one(na.dot(f.linear().c1), nb.dot(g.linear().c1), !same);
+            let normal = one(na.dot(f.linear().c2), nb.dot(g.linear().c2), turned == same);
             vec![
-                Zero::Angle(na.dot(f.u().get())),
-                Zero::Angle(nb.dot(g.u().get())),
+                Zero::Angle(na.dot(f.linear().c0)),
+                Zero::Angle(nb.dot(g.linear().c0)),
                 Zero::Angle(side),
                 Zero::Angle(normal),
                 off([f.origin(), g.origin()]),

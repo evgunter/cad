@@ -95,7 +95,7 @@ fn a_side_stopped_at_its_work_bound_keeps_its_cause_through_the_door() {
 
 /// **A decision in band that nothing decided past stands beside the
 /// answer**, and names a stop undecided: a reading that meets one outside
-/// its own steps ([`crate::chain_parity::Pending`]). Red where the door's
+/// its own steps ([`geom_core::k_stats::OpenRuns`]). Red where the door's
 /// reading drops every escalation of a reading that answers.
 #[test]
 fn an_escalation_nothing_decided_past_stands_beside_the_answer() {

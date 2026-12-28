@@ -90,7 +90,7 @@ fn reading(d: S) -> (Sign, bool) {
         band(),
     )
     .unwrap_or_else(|e| panic!("a length that does not decide: {e:?} ({:?})", d.value()));
-    (sign, margin.proven())
+    (sign, margin.marked_proven())
 }
 
 const PROVEN_ZERO: (Sign, bool) = (Sign::Zero, true);
@@ -532,7 +532,7 @@ fn a_point_built_on_a_normalized_tilt_is_not_proven_on_it_over_a_box() {
                 band(),
             )
             .ok()
-            .map(|g| (g.sign, g.margin.proven()));
+            .map(|g| (g.sign, g.margin.marked_proven()));
             (read, d.value().hi())
         })
         .0
@@ -638,4 +638,29 @@ fn an_extruded_circles_wall_places_its_seam_and_rims_at_zero() {
             );
         }
     });
+}
+
+/// **A spheroid's chart is read from above**: a point deep under the tip of
+/// a long spheroid, where a clearance from below reads a small part of the
+/// distance, is read as no nearer than it is. A carrier is on the chart by
+/// this reading.
+///
+/// Mutant: the clearance ([`geom::cover::off_spheroid`]) in its place.
+#[test]
+fn a_spheroids_chart_distance_is_no_less_than_the_distance() {
+    let (a, c) = (1.0, 100.0);
+    let long = Surface::<f64>::Spheroid {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+    };
+    for depth in [0.05, 0.5, 5.0] {
+        let z = c - depth;
+        // The nearest of the meridian's points, over by its steps.
+        let far = (0..=100_000)
+            .map(|k| core::f64::consts::FRAC_PI_2 * f64::from(k) / 1e5)
+            .map(|v| (a * v.cos()).hypot(z - c * v.sin()))
+            .fold(f64::INFINITY, f64::min);
+        let read = chart_distance(&long, Point3::new(0.0, 0.0, z));
+        assert!(read >= far * (1.0 - 1e-3), "{depth} deep: {read} for {far}");
+    }
 }

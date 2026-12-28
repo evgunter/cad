@@ -26,7 +26,7 @@ out of a 5 GB limit. The other 28:
 | 7 | an L whose inner wall moves (2), from ±1e-3 up | Profile | `profile::Gate::SegmentGap` | closed | `an-l-whose-inner-wall-moves-leaves-two-segments-gap-open` |
 | 8 | the frustum, cut on a slant (1) | Split | refuses: whether the plane cuts an edge or grazes it, `±7e-6` | 2 `PastTheBand` and 4 `Excluded` open | ATTEMPTS'; the refusal has none |
 | 9 | five sections, cubic (1) | Loft | refuses: a breakpoint is wider than a point | closed | as 3 |
-| 10 | shelled (2) | Shell | refuses: a spline face's offset is not fitted at the symbolic scalar | refuses too | not looked for |
+| 10 | shelled (2) | Shell | refuses: a spline face's offset is not fitted at the symbolic scalar | refuses too | SHELL's `a-shelled-loft-stops-at-a-section-of-its-fitted-walls` |
 
 - **Placing, turning and copying a loft certify.** Cutting and uniting never do.
 - **1, 4, 5, 6 and 8 have two causes each**, and curing one alone certifies nothing. The `f64` run
@@ -34,3 +34,34 @@ out of a 5 GB limit. The other 28:
   the box refuses.
 
 **Done** when each group's row is closed, or says why its documents stay refused.
+
+## Run again (2026-12-27, main `86874631adc`)
+
+**With PR 11208, 30 of the 52 certify at every width tried, and 22 at none.** The table is from just before it.
+
+The 28, at ±1e-3 and ±1e-7 with 16 leaves, and what each needs. The other 24 certify at ±1e-3. The causes are the same at both widths but
+where it says so. "11433" is SECTARMS' PR 11433, a loft's flat wall stored as a plane, merged into that main in a throwaway tree.
+
+| | document | main | with 11433 | what is left |
+|---|---|---|---|---|
+| 2 | top width in line with the section below (1) | certifies | certifies | |
+| 7 | the L (2) | certifies (PR 11024) | certifies | |
+| 2 | a corner square at the nominal alone (2), a spin about zero (1) | `CensusRead::EdgesParallel` open | the same | **that alone: closed by a trial, the three certify in one leaf on main.** Closed by PR 11208: the three certify in one leaf at ±0.05, ±1e-3 and ±1e-7. With 11433 they then part: see below |
+| 3, 9 | an arc in a section (7), five sections (1) | a weight or a knot wider than a point | not run | INLANE's |
+| 1, 6 | the frustum: a block flush under, through the side, cut out (3) | `NoMarch`; `SplineFaceRead::RootOn` | certify, one leaf | 11433 |
+| 8 | the frustum on a slant (1) | `CompositeRead::RootOn` | certifies, one leaf | 11433 |
+| 4 | the frustum upright (1) | `NoMarch` | certifies at ±1e-7; refused for good from ±6e-4 to ±1e-3 | 11433 and PR 11794 (a divider placed off the middles): then one leaf, ±1e-7 to ±2e-3 |
+| 5 | the frustum level (1) | `NoMarch` | certifies at ±1e-7; at ±1e-3 `CertifyRead::EndpointEnd` is open by the square of the leaf | 11433 and narrower leaves: ±5e-6 certifies and ±6e-6 does not, so 256 of them at ±1e-3. One takes 36 s in a build with its assertions |
+| 1, 4, 5 | the curved loft flush under, upright, on a slant, level (4) | `NoMarch` | the same, at the two twisted walls | `a-plane-does-not-march-against-a-curved-spline-wall-over-a-box` |
+| 6 | the curved loft, a block through its side or cut out (2) | `SplineFaceRead::RootOn`; at `f64` about 1,000 `SplineRegionRead::Carrier` and 900 `PairWalkRead` open | the same | three: `a-spline-edges-crossing-that-moves-with-the-box-is-read-off-the-face`, ATTEMPTS', and what comes behind |
+| 10 | the frustum shelled (1) | refuses at `f64` | builds; over the box it parts from the nominal, by 889 steps from `SessionBoxRead::Reach` on | not traced |
+| 10 | the curved loft shelled (1) | refuses at `f64` | the same | SHELL's |
+
+- **Groups 1, 4, 5 and 8 leave nothing open at `f64` any more** (PR 11030), so each is down to the box's cause.
+- **What PR 11433 takes away.** `three, slabs, middle corner drawn out` certifies on main and parted with it, by one foot of a wall's image
+  (`WallFoot::Image`) and three critical values read at an edge's end (`NurbsSectionRead::CriticalValue`), zero at `f64` and past the band over
+  the box. **Both are closed**: the feet leave with their image's certificate (PR 11845), and the critical value is asked only where a node can
+  stand at the end (`NurbsSectionRead::NodeApart`). With PR 11433 merged it certifies in one leaf at ±1e-3 and ±1e-7 (2026-12-27), 3,331
+  steps in both records.
+- A wall flat at the nominal alone is a plane there and a net over the box, so the two records part (`LoftRead::WallKind`). Seen with PR 11433
+  on two of group 2: `three, smooth, middle corner moves, square` and the spin about zero.

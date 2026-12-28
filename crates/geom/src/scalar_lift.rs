@@ -268,13 +268,14 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: frame_of(frame),
-                slope: slope.lifted(w),
-            },
+            Surface::Cone(cone) => Surface::Cone(cone.lifted(w, frame_of)),
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
+            },
+            Surface::EllipticCylinder { frame, section } => Surface::EllipticCylinder {
+                frame: frame_of(frame),
+                section: section.lifted(w),
             },
             Surface::Spheroid { frame, radii } => Surface::Spheroid {
                 frame: frame_of(frame),
@@ -385,7 +386,7 @@ macro_rules! walked_by_lifted {
     )*};
 }
 
-walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet);
+walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet, SpheroidRadii);
 
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {
@@ -529,7 +530,7 @@ mod tests {
         [o.x, o.y, o.z]
             .into_iter()
             .chain(
-                [m.u().get(), m.v().get(), m.w().get()]
+                [m.linear().c0, m.linear().c1, m.linear().c2]
                     .into_iter()
                     .flat_map(|c| [c.x, c.y, c.z]),
             )

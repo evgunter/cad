@@ -331,13 +331,17 @@ class ValidationFinding:
     PLACE ON THIS SURFACE WHERE A REFUSAL'S DISCRIMINANT CROSSES IN A
     SEQUENCE rather than as a scalar attribute. That is argued by the
     door's own shape and by nothing else: `Body.validate*` is the one
-    door that reports MANY refusals at once — `failure_count` has said
+    refusal that reports MANY faults at once — `failure_count` has said
     so since it was bound — so one `variant` string could only name one
     of them. Everywhere else a refusal reports a single fault and its
     word is a plain attribute. Read this as the exception it is, not as
     a second convention.
 
-    A frozen value with no constructor: findings come off a refusal.
+    `ImportReport.findings` holds the same values where nothing is
+    raised: what lies between two solids of an imported body.
+
+    A frozen value with no constructor: findings come off a refusal, or
+    off an import's report.
     Two that say the same thing compare equal; it does not hash.
 
     `variant` is which validator arm refused (`unrecorded_contact`,
@@ -385,10 +389,15 @@ class ValidationFinding:
       `(lo, hi)` in m³, read outward: the walk ran every face to its
       own stop and the bracket still holds zero, and the true volume
       lies in it. `None` on every other finding.
+    - `solids` — which two solids of an imported body the finding is
+      between: their places in `ImportReport.instances`, smaller first,
+      so `report.instances[finding.solids[0]].solid` is the file's
+      record of one. `None` on a finding that a refusal carries.
 
     No arena key crosses. A `Body` is an opaque handle, so WHICH face
-    or vertex a finding names stays in the kernel's own prose on the
-    exception's message; these words are what a caller acts on.
+    or vertex a refusal's finding names stays in the kernel's own prose
+    on the exception's message, and an import's finding says its two
+    solids; these words are what a caller acts on.
     """
 
     @property
@@ -409,6 +418,8 @@ class ValidationFinding:
     def ring_contact_kind(self) -> Optional[str]: ...
     @property
     def volume(self) -> Optional[tuple[float, float]]: ...
+    @property
+    def solids(self) -> Optional[tuple[int, int]]: ...
     def __eq__(self, other: object) -> bool: ...
 
 class ValidationError(PncadError):
@@ -687,7 +698,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `build_spent`, `placements_crossed`, `assembly_spent`,
+    `build_spent`, `placements_crossed`, `uses_unplaced`, `assembly_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -1301,9 +1312,10 @@ class RangeRefusal(PncadError):
     `evaluation_of_another_document` at the kernel's door; this door
     raises ValueError for it first.
 
-    From the nominal build: a node does not build, so there is no
-    build to prove an interval the same as (`witness_does_not_build`,
-    `node` and `cause`), or the build was stopped (`stopped`).
+    From the nominal build: a node does not build, or builds past a
+    question that no reading answers, so there is no build to prove an
+    interval the same as (`witness_does_not_build`, `node` and
+    `cause`), or the build was stopped (`stopped`).
 
     `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`,
     `hi` and `analyzed`), `more_than_one_axis_varies` (`varying`) and
@@ -1644,8 +1656,9 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor may be as near 1 as you like, and 1
-    draws a circle's arc."""
+    is checked, never moved. One that passes slightly off it can still
+    refuse at validation, where the next leg leaves at a shallow angle. A
+    factor may be as near 1 as you like, and 1 draws a circle's arc."""
 
     def __init__(
         self,
@@ -2496,11 +2509,12 @@ _MeasureRef: TypeAlias = tuple[NodeId | IndexedRead, str] | PoseDef | Var
 
 class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
-    two references.
+    references.
 
-    Four verbs: `distance` and `angle` are the geometric readings,
-    `gap` is CONTACT-DESIGN C5's signed mating gap, and `solids` counts
-    a body's solids. A clearance is not a measure but a requirement,
+    Five verbs: `distance` and `angle` are the geometric readings,
+    `gap` is CONTACT-DESIGN C5's signed mating gap, `diameter` is how
+    wide one round face or edge is, and `solids` counts a body's
+    solids. A clearance is not a measure but a requirement,
     `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
@@ -2556,10 +2570,19 @@ class MeasurePrimitive:
         inside a binder `solids(xs[k])` counts each member in turn. A
         reference that is no body refuses `slot_var_kind` at insert."""
 
+    @staticmethod
+    def diameter(of: tuple[NodeId | IndexedRead, str] | Var) -> MeasurePrimitive:
+        """The diameter of what is round — a `Length`: twice the radius
+        of a cylinder's or a sphere's face, or of a circular edge, whole
+        or a part of its turn. A face or an edge that is not round
+        refuses at `evaluate` (`measure_unsupported`), naming what it
+        is; a reference of another kind refuses `slot_var_kind` at
+        insert."""
+
     @property
     def verb(self) -> str:
-        """`distance`, `angle`, `gap` or `solids` — the same word this
-        primitive's refusals name themselves with."""
+        """`distance`, `angle`, `gap`, `solids` or `diameter` — the same
+        word this primitive's refusals name themselves with."""
 
     @property
     def dimension(self) -> str:
@@ -2568,10 +2591,14 @@ class MeasurePrimitive:
     @property
     def refs(
         self,
-    ) -> tuple[_MeasureRef, _MeasureRef] | tuple[NodeId | Var | IndexedRead]:
+    ) -> (
+        tuple[_MeasureRef, _MeasureRef]
+        | tuple[NodeId | Var | IndexedRead]
+        | tuple[tuple[NodeId | IndexedRead, str] | Var]
+    ):
         """The references, in ARGUMENT order and as they were passed
-        — a gap's pair reads `(outer, inner)` and is not re-sorted, and
-        a `solids` its one body."""
+        — a gap's pair reads `(outer, inner)` and is not re-sorted, a
+        `solids` its one body, and a `diameter` its one cell."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -4160,8 +4187,9 @@ def admit_range(
     no geometry run.
 
     `built` is the caller's finished evaluation of this same document,
-    where it holds one: a node that did not build there refuses as the
-    nominal build would (`witness_does_not_build`) without building it
+    where it holds one: a node that did not build there, or left a
+    question that no reading answers, refuses as the nominal build
+    would (`witness_does_not_build`) without building it
     again. An evaluation of another document is a ValueError.
 
     Raises RangeRefusal: a seed that does not bracket the field's
@@ -6054,6 +6082,7 @@ class SurfaceKind:
 
     Plane: Final[SurfaceKind]
     Cylinder: Final[SurfaceKind]
+    EllipticCylinder: Final[SurfaceKind]
     Cone: Final[SurfaceKind]
     Sphere: Final[SurfaceKind]
     Spheroid: Final[SurfaceKind]
@@ -6638,6 +6667,35 @@ class PlacedInstance:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
 
+class PassedOver:
+    """One thing that a STEP file states and the import did not read.
+    What is known to make the body returned wrong refuses instead."""
+
+    @property
+    def id(self) -> int:
+        """The record passed over."""
+    @property
+    def keyword(self) -> str:
+        """Its type, as the file spells it."""
+    @property
+    def representation(self) -> int | None:
+        """The representation that holds it, for an item of one."""
+    @property
+    def why(self) -> str:
+        """`restated` (a shape that was read, stated over again where it
+        stands), `linked` (a tessellation that the file links to one),
+        `no_material` (a curve, a point or an annotation),
+        `not_the_parts_shape` (its representation is of something else),
+        `unheld` (a surface or a face that no representation holds),
+        `states_no_place` (the one use of a part, with no placement
+        stated), `no_shape_read` (a use of a part that no shape read is
+        known to be of: `body` is without it, or may have fewer copies of
+        it than the file uses), `placed_more_often` (a use that more
+        placements are linked to than it is uses: `body` has a copy for
+        each), or `unknown` (a kind that
+        the importer does not know, so it cannot say that `body` is
+        right without it)."""
+
 class HeldBy:
     """One placement of an assembly that holds an instance
     (`PlacedInstance.within`), as the file's own records of it."""
@@ -6660,10 +6718,12 @@ class ImportReport:
     again from round 0. The import itself measures nothing: it has no
     purpose to state.
 
-    The three record lists are the adoption's own report, as data
+    The five lists are the adoption's own report, as data
     rather than prose: every boundary graph re-minted, every NURBS
-    curve carrier adopted as an analytic one, and one assembly row per
-    solid — kept whether or not the file states an assembly."""
+    curve carrier adopted as an analytic one, one assembly row per
+    solid — kept whether or not the file states an assembly — what the
+    file states beside its shape that was not read, and what lies
+    between two of its solids and is on no record."""
 
     @property
     def body(self) -> Body: ...
@@ -6683,6 +6743,17 @@ class ImportReport:
     def promotions(self) -> list[CurvePromotion]: ...
     @property
     def instances(self) -> list[PlacedInstance]: ...
+    @property
+    def passed_over(self) -> list[PassedOver]:
+        """What the file states beside its shape that the import did not
+        read, and why `body` was returned without it."""
+    @property
+    def findings(self) -> list[ValidationFinding]:
+        """What the at-rest census found between two solids of `body` and
+        did not record: an overlap, or a pair it could not read, with
+        every touch between those two. Each says which two in its
+        `solids`. Reported and never raised; empty where each meeting of
+        two solids is recorded."""
 
 class Mesh:
     """A tessellated body: one shared position buffer, and one

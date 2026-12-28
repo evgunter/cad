@@ -112,8 +112,6 @@ mod a_keel_on_the_floor_subtracts_as_a_slit;
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
-#[path = "a_rotation_squares_a_line_direction_how_often.rs"]
-mod a_rotation_squares_a_line_direction_how_often;
 #[path = "a_run_out_along_two_edges_and_back_along_one_chord_builds.rs"]
 mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
 #[path = "a_run_past_a_slit_of_its_own_operand_takes_the_ties_order.rs"]
@@ -124,6 +122,8 @@ mod a_shown_miss_holds_at_every_corner_of_the_box;
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
 mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
+#[path = "a_solid_whose_faces_meet_themselves_is_cut_and_stood_on.rs"]
+mod a_solid_whose_faces_meet_themselves_is_cut_and_stood_on;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 #[path = "a_spline_walls_volume_holds_at_every_degree.rs"]
@@ -138,6 +138,8 @@ mod a_thin_faces_middle_is_read_as_its_strip;
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]
 mod a_verdict_moves_only_the_faces_it_read;
+#[path = "a_wall_torn_at_its_seam_by_its_weights.rs"]
+mod a_wall_torn_at_its_seam_by_its_weights;
 #[path = "a_zero_vertex_pair_keeps_the_kept_sides_point.rs"]
 mod a_zero_vertex_pair_keeps_the_kept_sides_point;
 #[path = "an_aimed_ray_beside_a_boxed_cylinders_moving_rim.rs"]
@@ -497,6 +499,8 @@ mod a_gap_in_band_is_not_shown_apart;
 mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
 mod a_leafs_take_relogs_what_its_finish_records;
+#[path = "a_links_least_covers_a_root_its_box_gives_no_place.rs"]
+mod a_links_least_covers_a_root_its_box_gives_no_place;
 #[path = "a_meridian_witness_contradicts_only_off_its_locus.rs"]
 mod a_meridian_witness_contradicts_only_off_its_locus;
 #[path = "a_reflex_corner_pierced_through_a_plate.rs"]
@@ -586,5 +590,7 @@ mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
 
+#[path = "a_result_meets_its_own_operand_again.rs"]
+mod a_result_meets_its_own_operand_again;
 #[path = "review_pair_walk.rs"]
 mod review_pair_walk;

@@ -261,6 +261,52 @@ pub enum Witness {
     Inexact,
 }
 
+/// `v/|v|` by the plain formula ([`Vec3::normalize`](crate::Vec3::normalize)):
+/// [`Real::unit_along`] over the reals.
+pub(crate) fn plain_unit_along<T: Real>([x, y, z]: [T; 3]) -> [T; 3] {
+    let d = crate::Vec3::new(x, y, z).normalize();
+    [d.x, d.y, d.z]
+}
+
+/// `u × v` by the plain formula ([`Vec3::cross`](crate::Vec3::cross)):
+/// [`Real::cross_of_units`] over the reals.
+pub(crate) fn plain_cross<T: Real>(u: [T; 3], v: [T; 3]) -> [T; 3] {
+    let [u, v] = [u, v].map(|[x, y, z]| crate::Vec3::new(x, y, z));
+    let c = u.cross(v);
+    [c.x, c.y, c.z]
+}
+
+/// **The unit vector along `v` at `f64`, stored so that it stays**: `v`
+/// over its length ([`plain_unit_along`]), taken again where that brings
+/// the length nearer one by at least a float's spacing at 1: where `1 + d`
+/// falls, `d = |v·v − 1|`. It is the rule a stated frame's axes are
+/// corrected by, on one column. What falls is a float at that spacing, so
+/// the corrections end; and what is stored is its own answer, so a
+/// direction written and read again keeps every bit. A plain quotient
+/// does not: about a third of drawn directions move under a second one,
+/// and some go back and forth between two vectors for ever.
+///
+/// It picks between stored forms of one direction, and decides nothing.
+/// Poison whole where `v` has no direction: an infinite entry leaves the
+/// finite ones at zero.
+fn corrected_unit(v: [f64; 3]) -> [f64; 3] {
+    let off = |[x, y, z]: [f64; 3]| 1.0 + (x * x + y * y + z * z - 1.0).abs();
+    let mut held = v;
+    let mut held_off = off(held);
+    while held_off != 1.0 {
+        let next = plain_unit_along(held);
+        if (next[0] + next[1] + next[2]).is_nan() {
+            return [f64::NAN; 3];
+        }
+        let next_off = off(next);
+        if next_off >= held_off {
+            break;
+        }
+        (held, held_off) = (next, next_off);
+    }
+    held
+}
+
 /// **The plain formula `(q − o)·n`**, in [`crate::Vec3::dot`]'s order:
 /// the reading a scalar falls back to where its posed one
 /// ([`Real::difference_dot`]) does not apply.
@@ -1100,11 +1146,45 @@ pub trait Real:
     /// **The unit vector nearest `v`, which is a unit vector over the
     /// reals**: [`Real::nearest_rotation`]'s one-column case. A vector of
     /// another length over the reals has no reading here. At a value scalar
-    /// `v` over its length; at an enclosure `v` itself; at a scalar that
-    /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
+    /// [`Real::unit_along`]'s answer; at an enclosure `v` itself; at a scalar
+    /// that carries `T`'s value channel, `T`'s own over `v`'s derivative or
     /// form. There is no default, as for [`Real::difference_dot`].
     #[must_use]
     fn nearest_unit(v: [Self; 3]) -> [Self; 3];
+
+    /// **The unit vector along `v`**, `v/|v|` of a `v` of any length:
+    /// how a direction is made ([`UnitVec3::along`](crate::UnitVec3::along)).
+    /// At a value scalar the quotient, read at an exact power of two
+    /// that keeps the squares in the format and taken again only while
+    /// that brings the length nearer one, so the answer's own answer is
+    /// itself, bit for bit. At an enclosure each
+    /// component's own range over the box: `x/√(x² + q)`, `q` the other
+    /// two's squares, rises with `x` and is monotone in `q`, so its two
+    /// ends stand at two corners, where the plain quotient would count the
+    /// length's width a second time; a box that may hold the zero vector
+    /// has the plain quotient's unbounded answer. A scalar that carries
+    /// `T`'s value channel computes it through `T`'s own, and its
+    /// derivative or form is the plain quotient's. There is no default, as
+    /// for [`Real::difference_dot`].
+    #[must_use]
+    fn unit_along(v: [Self; 3]) -> [Self; 3];
+
+    /// **`u × v` of two unit vectors, posed so its digits are its own at any
+    /// angle** ([`UnitVec3::cross`](crate::UnitVec3::cross)). Formed as
+    /// written each component subtracts two products that near parallel are
+    /// far longer than it, so the vector keeps a roundoff of theirs, which
+    /// tilts it by a roundoff over the sine.
+    ///
+    /// At a value scalar it is `(u + v) × (v − u) / 2`, the same vector over
+    /// the reals. The sum and the difference of two unit vectors are square
+    /// to each other, so nothing cancels in it. At an enclosure it is
+    /// `u × v` as written: a stated direction is there every unit vector
+    /// that rounds to it, whose crosses spread as far whatever the form. A
+    /// scalar that carries `T`'s value channel computes it through `T`'s
+    /// own, and its derivative or form is the plain formula's. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3];
 
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
@@ -1267,10 +1347,10 @@ pub trait Real:
     ///   reaches an opaque node (a value found by iteration, a proposal a
     ///   check admitted) or a free variable, or an operation with no
     ///   enclosure over the box, or, its value being invalid, one not
-    ///   shown inside its domain. The door's second method, the normal
-    ///   form's enclosure, reads past one that cancels in the form, and
-    ///   declines on one left in it, on an invalid value, and on a form
-    ///   past the session's budget.
+    ///   shown inside its domain. The door's methods that enclose a form,
+    ///   the normal one and the early one, read past one that cancels in the
+    ///   form, and decline on one left in it, on an invalid value, and on a
+    ///   form past the session's budget.
     ///
     /// The last is not rare on a boxed body: one opaque term in a lever
     /// or a crossing puts every margin built on it there.
@@ -1692,6 +1772,21 @@ pub trait Real:
     ///   the value channel hulls.
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self;
 
+    /// **A real known only to lie between `lo` and `hi`**, `lo ≤ hi`: what
+    /// a limit read by a finite number of steps of a two-sided bracket is.
+    ///
+    /// - a point scalar (`f64`): `lo`. The caller runs the bracket until
+    ///   the two agree to rounding.
+    /// - `Interval`: the hull of the two, so whatever the bracket has not
+    ///   closed is in the enclosure.
+    /// - `Dual<T>`: each channel between its own two. The value's reading
+    ///   is `T`'s; a tangent is no bracket of the limit's, and is read as
+    ///   near as the steps have carried it.
+    /// - `Sym<T>`: an unknown of that value. Neither bound's expression is
+    ///   the limit's, so neither is claimed.
+    #[must_use]
+    fn between(lo: Self, hi: Self) -> Self;
+
     /// Range reduction into one period: `self − period·floor(self/period)`
     /// — for `period > 0`, the representative of `self` modulo `period`
     /// lying in `[0, period)` up to rounding (see below). The intended
@@ -1939,7 +2034,8 @@ pub fn is_finite_length<T: Real>(x: T) -> bool {
 /// gives its own spread otherwise, and a site that spells `x − x` reads
 /// as a mistake. Its callers are what `grep -rn "geom_core::width\|real::width"
 /// crates` finds: [`is_finite_length`], and `geom_brep::curve_pair`'s
-/// touch spread, a closed form's angle read as its enclosure.
+/// touch spread, a closed form's angle read as its enclosure, and its search
+/// for a touch's ends, which asks what a level's middle is worth.
 #[allow(clippy::eq_op)]
 pub fn width<T: Real>(x: T) -> T {
     x - x
@@ -3585,10 +3681,24 @@ impl Real for f64 {
         ]
     }
 
-    /// `v` over its length.
+    /// [`Real::unit_along`]'s answer.
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
-        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-        v.map(|x| x / n)
+        Self::unit_along(v)
+    }
+
+    /// The quotient, corrected while that brings its length nearer one
+    /// ([`corrected_unit`]).
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        corrected_unit(v)
+    }
+
+    /// The sum's cross with the difference, halved.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let (sum, apart) = (
+            core::array::from_fn(|i| u[i] + v[i]),
+            core::array::from_fn(|i| v[i] - u[i]),
+        );
+        plain_cross(sum, apart).map(|x| x * 0.5)
     }
 
     /// The double-double reading where it already holds the belly
@@ -3979,6 +4089,10 @@ impl Real for f64 {
         } else {
             f64::copysign(self, sign)
         }
+    }
+
+    fn between(lo: Self, _hi: Self) -> Self {
+        lo
     }
 
     /// The IEEE comparison `self <= 0.0` behind the trait's poison

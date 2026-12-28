@@ -300,8 +300,8 @@ const BAND: &str = "Escalated";
 /// An edge that runs along the wall's rim, which no reader takes yet.
 const ALONG: &str = "CurvedBooleanUnsupported";
 
-/// Where the union in either order is not `want`, a body being `shape`,
-/// added to `wrong`, so a row goes through all its poses before it fails.
+/// Where the union in either order is not `want`, a body being `shape`, or
+/// is refused as a kernel fault, added to `wrong`, so a row goes through all its poses before it fails.
 fn holds(
     wrong: &mut Vec<String>,
     name: &str,
@@ -314,7 +314,12 @@ fn holds(
     for (i, united) in orders(a, &brick, tol).into_iter().enumerate() {
         let got = match right(name, united, shape, tol) {
             Ok(()) => None,
-            Err(e) => Some(format!("{e:?}")),
+            Err(e) => {
+                if e.refusal().is_err() {
+                    wrong.push(format!("{name}, order {i}: a kernel fault: {e:?}"));
+                }
+                Some(format!("{e:?}"))
+            }
         };
         // The refusal's name, up to its first field.
         let short = got.as_deref().map(|e| e.split([' ', '(']).next().unwrap());
@@ -547,9 +552,15 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
 /// upright edge stands in the wall's rim, off the rim's own line by less
 /// than the band, and the wall's joint there is closed by the chart's stretch
 /// where the step lies (`topo`'s `decision::JointStep`): at the whole net's,
-/// a sixth more, it is open from 0.85 zeros. At 0.99 the pose refuses before
-/// any joint is read
-/// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-round-loft-ends-in-an-invalid-result.md`).
+/// a sixth more, it is open from 0.85 zeros.
+///
+/// At 0.99 the brick's edge is on the rim, and every order refuses. The curve
+/// that the brick's face cuts in the wall passes 1.01354 zeros from the rim's
+/// vertex, which stands 0.99 from the face. The loft first refuses by that
+/// number. The brick first refuses later: 0.99 off the cut by the checks of the
+/// finished result
+/// (`work/sectarms/a-brick-just-inside-the-band-off-a-cut-loft-is-refused-by-its-results-checks-in-one-order.md`),
+/// and 0.99 into it as the row below does at 0.97.
 #[test]
 fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
     let tol = Tol::witness();
@@ -559,8 +570,8 @@ fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
         (0.9, None),
         (-0.9, None),
         (0.95, None),
-        (0.99, Some(["Join", BAND])),
-        (-0.99, Some(["Join", BAND])),
+        (0.99, Some(["Join", "ResultInvalid"])),
+        (-0.99, Some(["Join", "OneRecordUncertified"])),
     ] {
         let shape = Shape {
             round: true,
@@ -585,8 +596,8 @@ fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
 /// cut's plane, and the proof that the side's edge along the wall is one arc
 /// stops short of the edge's end there. The class reading held the edge on
 /// that plane and does not read the wall with it, so the refusal is no
-/// defect. Under a nanometre a containment read refuses in band before the
-/// gate is reached. *Red* where it is typed as a defect, and where the pose
+/// defect. It is the same at every ε: the brick's corner is within the band of
+/// the rim, and is read there. *Red* where it is typed as a defect, and where the pose
 /// builds: then hold it to its shape above.
 #[test]
 fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
@@ -594,10 +605,6 @@ fn a_brick_moved_onto_a_cut_whose_edge_is_not_shown_one_arc_is_a_limit() {
     let body = CUT.of(&loft(true, tol), tol).unwrap();
     let brick = [(0.3 - 0.97 * tol.eps(), 1.3), (0.5, 2.0), (0.5, 1.5)];
     let refused = topo::union(&a_brick(brick, tol), &body, tol).unwrap_err();
-    if tol.eps() < 1e-9 {
-        assert!(matches!(refused, BooleanError::Escalated(_)), "{refused:?}");
-        return;
-    }
     assert!(
         matches!(refused, BooleanError::OneRecordUncertified { .. }),
         "{refused:?}"

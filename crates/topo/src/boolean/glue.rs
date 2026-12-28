@@ -444,7 +444,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 fa,
                 b,
                 fb,
-                (census.moving(), &census.moved),
+                (census.moving().of_pair(), &census.moved),
                 band,
             ) {
                 Ok(Ok(read)) => read.one(),
@@ -549,19 +549,17 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
         Err(TangencyFailure::Refused(e)) => Err(e),
         Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
         Err(TangencyFailure::NotTangent) => Ok((CandidateRead::Clear, None)),
-        // No reading of the pair's kinds is built in this pose.
+        // Nobody says that the pair touches along no curve: no reading of its
+        // kinds is built in this pose, or the one that is did not decide.
         Err(TangencyFailure::Unsupported) => Ok((CandidateRead::Unread, None)),
     }
 }
 
-/// Whether two carriers' kinds are the witness lane's line pairs: a
-/// plane and a cylinder, or two cylinders.
+/// Whether two carriers' kinds are the witness lane's line pairs
+/// ([`geom_brep::CurveKind::Ruling`]): a pair with an elliptic cylinder is
+/// glued nothing here, and refused at its operand gate.
 fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    use geom::SurfaceKind::{Cylinder, Plane};
-    matches!(
-        kinds,
-        (Plane, Cylinder) | (Cylinder, Plane) | (Cylinder, Cylinder)
-    )
+    geom_brep::curve_kinds(kinds.0, kinds.1).contains(&geom_brep::CurveKind::Ruling)
 }
 
 /// **The cross pairs whose face boxes overlap**, each face's carrier one
@@ -658,12 +656,12 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         // the boxes passed by is one no stage asks for.
         read_candidate(SECTION_PAIRS, place, || {
             let before = rows.len();
-            // A refusal adds no row, and leaves the pair unread: where the
-            // faces meet, a later reading of the pair refuses
+            // A refusal adds no row: where the faces meet, a later reading
+            // of the pair refuses
             // (`honeone/coaxiality-of-two-revolution-carriers-is-tested-five-ways`).
             let section = table.read((ka, &sa), (kb, &sb));
-            if matches!(section, Some(Err(_))) {
-                return (CandidateRead::Unread, ());
+            if let Some(Err(why)) = section {
+                return (super::section_table::sectionless(why), ());
             }
             if let Some(Ok(section)) = section
                 && recorded

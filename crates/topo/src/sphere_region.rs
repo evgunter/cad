@@ -207,6 +207,11 @@ geom_core::decisions! {
         SplineOn,
         /// A piece of a spline edge is a point within the band.
         SplineLeaf,
+        /// One edge of a spheroid face is alone near a point, and the point
+        /// is off it to one side (`spheroid_region`).
+        Beside,
+        /// A spheroid face's point has its image clear of every edge's.
+        ImageClear,
     }
 }
 
@@ -1575,7 +1580,7 @@ mod tests {
             .expect("the lower rim is a ring")
             .0;
         let band = Band::linear(tol).unwrap();
-        let mut door = crate::contain::CycleSides::of(&body, zone)
+        let mut door = crate::contain::CycleSides::of(&body, zone, band)
             .unwrap()
             .expect("the zone's region");
         for (pole, z) in [("north", 1.0), ("south", -1.0)] {

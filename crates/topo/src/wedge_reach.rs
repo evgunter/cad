@@ -1110,8 +1110,8 @@ mod wedge_reach_rows {
                 "WedgeReach::new(",
             ),
             (
-                "boolean/combine.rs",
-                include_str!("boolean/combine.rs"),
+                "graft.rs",
+                include_str!("graft.rs"),
                 "fn graft_solids_impl<",
                 "wedge_reach_unfinished(",
                 "crate::wedge_reach(",

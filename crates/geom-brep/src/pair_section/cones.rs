@@ -278,10 +278,11 @@ fn carrier<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Carrier<T>>, SectionError> {
-    let &Surface::Cone { frame, slope } = s else {
+    let &Surface::Cone(cone) = s else {
         return Ok(None);
     };
-    let apex = frame.origin();
+    let slope = cone.slope();
+    let apex = cone.apex();
     let sc = decided_open(
         [ConeDecision::ApertureSin, ConeDecision::ApertureCos],
         slope,
@@ -290,9 +291,9 @@ fn carrier<T: Decide>(
     )?;
     Ok(Some(Carrier {
         apex,
-        axis: frame.axis(),
-        axis_unit: frame.axis_unit(),
-        seam: frame.u_ref(),
+        axis: cone.axis(),
+        axis_unit: cone.axis_unit(),
+        seam: cone.u_ref(),
         slope,
         sc,
     }))
@@ -381,8 +382,8 @@ pub(super) fn parallel_plane<T: Decide>(
     let mid = two.apex + delta * T::from_f64(0.5);
     let site = crate::intersect::PlaneSite::new(
         mid,
-        // `n / |n|`, a normalization: checked.
-        geom_core::UnitVec3::checked(normal),
+        // `n / |n|`, a normalization.
+        geom_core::UnitVec3::along(normal),
     );
     // The normal is computed from the apexes' coordinates, at most `scale`
     // in size, and its rounding over its length tilts the plane; the
@@ -430,8 +431,8 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
         match (a, b) {
-            (Surface::Cone { .. }, Surface::Cylinder { .. } | Surface::Cone { .. })
-            | (Surface::Cylinder { .. }, Surface::Cone { .. }) => {}
+            (Surface::Cone(_), Surface::Cylinder { .. } | Surface::Cone(_))
+            | (Surface::Cylinder { .. }, Surface::Cone(_)) => {}
             _ => return None,
         }
         Some(Self::decide_read(a, b, region, band))
@@ -452,8 +453,8 @@ impl<T: Decide> ConeRuledPose<T> {
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
         let (sphere, radius) = match (a, b) {
-            (Surface::Cone { .. }, &Surface::Sphere { radius, .. }) => (b, radius),
-            (&Surface::Sphere { radius, .. }, Surface::Cone { .. }) => (a, radius),
+            (Surface::Cone(_), &Surface::Sphere { radius, .. }) => (b, radius),
+            (&Surface::Sphere { radius, .. }, Surface::Cone(_)) => (a, radius),
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
@@ -898,11 +899,11 @@ impl<T: Real> RuledCone<T> {
         match self.partner.kind {
             FormKind::Sphere(r) => (p - at).norm() - r,
             // `d` is the partner line's own unit direction, as `Form`
-            // took it ([`Form::cylinder`]): checked, its bits kept.
+            // took it ([`Form::cylinder`]).
             FormKind::Cylinder(r) => {
                 geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }
                 .distance(p)
                     - r
@@ -910,9 +911,9 @@ impl<T: Real> RuledCone<T> {
             FormKind::Cone(slope) => {
                 let axis = geom::Line {
                     origin: at,
-                    dir: geom_core::UnitVec3::checked(d),
+                    dir: geom_core::UnitVec3::along(d),
                 };
-                crate::cone_elevation(axis, slope, None, p)
+                crate::implicit::elevation_from_apex(axis, slope, None, p)
             }
         }
     }
@@ -978,7 +979,8 @@ pub(crate) fn cone_ruled<T: Decide>(
     // The axis a loop winds about on the partner: a cylinder's or a
     // cone's. A partner with no essential channel claims none.
     let about = match partner {
-        Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } => Some(*frame),
+        Surface::Cylinder { frame, .. } => Some(*frame),
+        Surface::Cone(cone) => Some(cone.held_frame()),
         _ => None,
     };
     let unclaimed;
@@ -987,9 +989,7 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets if let Some(circles) = &pose.wall_circles => {
             for circle in circles {
                 let ball = super::cylinders::closed_form_ball(circle);
-                if super::cylinders::placement(super::cylinders::Occupant::ball(ball), region, band)
-                    == RegionPlacement::Outside
-                {
+                if !super::locus_listed(Some(region), ball, band) {
                     continue;
                 }
                 listed.push(SectionComponent::closed_form(
@@ -1132,7 +1132,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let node_sets = node_joined(&listed, nodes.len(), [false, false]);
     pose.unclaimed = unclaimed;
     let pose = match (&pose.first, &pose.second) {
-        (Surface::Cone { .. }, Surface::Cone { .. }) => PairPose::ConeCone(pose),
+        (Surface::Cone(_), Surface::Cone(_)) => PairPose::ConeCone(pose),
         (Surface::Sphere { .. }, _) | (_, Surface::Sphere { .. }) => PairPose::ConeSphere(pose),
         _ => PairPose::ConeCylinder(pose),
     };

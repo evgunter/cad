@@ -39,7 +39,7 @@ them apart.
 The same shape at another question:
 `work/boxfinish/a-centred-flush-unions-record-parts-on-whether-two-middles-are-one-point.md`.
 
-**Done** when 3 #222 certifies.
+**Done** when 3 #222 certifies, and the six draws named below.
 
 ## Measured on main d626a2cfc5 (2026-12-24)
 
@@ -58,6 +58,10 @@ stop here. Six more, refused later for another reason, open here first.
 - **With both closed, by prototypes, four certify**: 1 #251, 3 #184, 3 #222 and
   3 #228, and no draw is lost. The other six stop in the census
   (`two-edges-parallel-at-the-nominal-alone-leave-the-leaf-open-in-the-census`).
+- **Those six are this row's now** (PR 11208, 2026-12-26): 1 #122, 1 #158, 1 #161,
+  2 #123, 2 #165 and 4 #173. The census's question is cured, and each certifies
+  once this one is closed, by the same prototype. Without it all six still stop
+  here.
 
 **Parked on PR 7948**, whose face-pair door replaces the ladder: a point known
 past the band is asked first, and says two planes. By reading, that closes

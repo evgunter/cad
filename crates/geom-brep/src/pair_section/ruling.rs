@@ -3344,8 +3344,9 @@ pub(crate) fn coverage(
                 (p, along(a))
             })
         }
-        geom::Surface::Cone { frame, slope } => {
-            let frame = frame_at(frame);
+        geom::Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let frame = frame_at(cone.apex_frame());
             let (apex, axis, n, m) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
             let (s, c) = crate::implicit::cone_sin_cos(slope, lift);
             Box::new(move |cell| {
@@ -3384,8 +3385,9 @@ pub(crate) fn coverage(
             })
         }
         // `q = (d·w)² − cos²α|w|²`.
-        geom::Surface::Cone { frame, slope } => {
-            let frame = frame_at(frame);
+        geom::Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let frame = frame_at(cone.apex_frame());
             let (k, d) = (frame.origin(), frame.axis());
             let c2 = crate::implicit::cone_sin_cos(slope, lift).1.powi(2);
             Box::new(move |p, a| {
@@ -3827,9 +3829,11 @@ mod tests {
     #[test]
     fn the_coverage_reads_a_cones_rulings() {
         use crate::ssi::enclose::Box3;
-        let cone = |apex: f64, half_angle: f64| Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, apex), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
+        let cone = |apex: f64, half_angle: f64| {
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::new(0.0, 0.0, apex), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            ))
         };
         let alpha = core::f64::consts::FRAC_PI_6;
         let ruled = cone(0.0, alpha);

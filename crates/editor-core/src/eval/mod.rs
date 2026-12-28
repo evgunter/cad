@@ -10560,6 +10560,7 @@ where
                 // Tag 4 was a retired primitive's: a content-key tag is
                 // an identity, so it retired with it and is not reused.
                 P::Solids { .. } => 5,
+                P::Diameter { .. } => 6,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);

@@ -349,6 +349,29 @@ impl ConicArcError {
             },
         }
     }
+
+    /// **What this refusal is to a ladder** ([`geom_core::ladder::Refusal`]),
+    /// per cause, as [`Self::recourse`] ends it.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for a net the constructor refused as
+    /// a fault of the closed form.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
+        match self {
+            Self::Escalated(diag) => Ok(Refusal::Margin(*diag)),
+            Self::SeedBetweenBranches
+            | Self::WindowOffSection { .. }
+            | Self::EmptyWindow
+            | Self::NotFinite
+            | Self::SpansUnsettled => Ok(Refusal::Limit),
+            Self::Carrier(e) => match e.refusal() {
+                SplineError::CarrierWeightNotAPoint { .. } => Ok(Refusal::Limit),
+                _ => Err(Aborts),
+            },
+        }
+    }
 }
 
 impl std::error::Error for ConicArcError {}
@@ -397,8 +420,8 @@ impl<T: Decide> OpenConicSection<T> {
             // squared about the normal, nothing decided.
             frame: {
                 // The plane's normal as it is held, a frame's axis in a
-                // bare vector ([`super::SectionPlane`]), not squared again.
-                let normal = geom_core::UnitVec3::checked(n);
+                // bare vector ([`super::SectionPlane`]).
+                let normal = geom_core::UnitVec3::along(n);
                 debug_assert!(
                     geom_core::RigidMotion::square_to_rounding(normal, u),
                     "the section's major direction lies in its plane"
@@ -424,6 +447,13 @@ impl<T: Real> OpenConicSection<T> {
     #[must_use]
     pub fn conic(&self) -> OpenConic {
         self.conic
+    }
+
+    /// The section's in-plane axis direction `û`, unit, along which its
+    /// vertices lie.
+    #[must_use]
+    pub fn in_plane(&self) -> Vec3<T> {
+        self.frame.u_ref()
     }
 
     /// **Each branch's vertex**, a point of the section on it: the near
@@ -591,6 +621,26 @@ impl<T: Real> ConicBranch<T> {
         s.select_le_zero(T::one() / (c - s), s + c).sqrt()
     }
 
+    /// `p`'s height `η = (p − V)·v̂` from the vertex, in metres: the
+    /// branch's own coordinate, each of its points at one height.
+    #[must_use]
+    pub fn height(&self, p: Point3<T>) -> T {
+        self.frame.in_plane(p).1
+    }
+
+    /// The branch's derivative in the height, at the height `eta`:
+    /// `X′·û + v̂`, never shorter than one metre a metre. By the curve's
+    /// equation `X′ = 2cos²α·η/(L − 2K·X)`, whose divisor is
+    /// `L·cosh t = L·√(1 + (η/b)²)` on a hyperbola and `L` on a parabola.
+    #[must_use]
+    pub fn tangent(&self, eta: T) -> Vec3<T> {
+        let fall = match self.conic {
+            OpenConic::Parabola => self.l,
+            OpenConic::Hyperbola => self.l * (T::one() + (eta / self.conjugate()).powi(2)).sqrt(),
+        };
+        self.frame.u_ref() * (self.cos2 * eta * T::from_f64(2.0) / fall) + self.frame.v_ref()
+    }
+
     /// The branch's point at the height `eta` from its vertex.
     fn at_height(&self, eta: T) -> Point3<T> {
         match self.conic {
@@ -749,6 +799,21 @@ impl<T: Decide> ConicBranch<T> {
         to: Point3<T>,
         band: Band,
     ) -> Result<Curve3<T>, ConicArcError> {
+        let curve = self.arc_spline(from, to, band)?;
+        Ok(Curve3::Nurbs(std::sync::Arc::new(curve)))
+    }
+
+    /// [`Self::arc`] as the spline it is, for a reader of its domain.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::arc`]'s.
+    pub fn arc_spline(
+        &self,
+        from: Point3<T>,
+        to: Point3<T>,
+        band: Band,
+    ) -> Result<NurbsCurve3<T>, ConicArcError> {
         let net = match self.conic {
             OpenConic::Parabola => {
                 let (m0, m1) = (self.slope_of(from), self.slope_of(to));
@@ -801,9 +866,7 @@ impl<T: Decide> ConicBranch<T> {
             .collect();
         let knots = geom_core::spline::Knots::new(runs, 2)
             .map_err(|e| ConicArcError::Carrier(Built::new(e)))?;
-        let curve = NurbsCurve3::new(knots, control, weights)
-            .map_err(|e| ConicArcError::Carrier(Built::new(e)))?;
-        Ok(Curve3::Nurbs(std::sync::Arc::new(curve)))
+        NurbsCurve3::new(knots, control, weights).map_err(|e| ConicArcError::Carrier(Built::new(e)))
     }
 }
 

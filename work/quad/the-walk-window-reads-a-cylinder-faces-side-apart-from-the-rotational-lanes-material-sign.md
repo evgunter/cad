@@ -2,11 +2,10 @@
 id: the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign
 kind: issue
 title: The embedding walk's window reads a cylinder face's side off its loop's chart area, a second reading beside the rotational lane's material sign that tier 3 holds the sense bit to
-status: parked
+status: open
 opened: 2026-12-20
 priority: P1
 cost: H
-blocked_on: [a-ball-drilled-through-its-seam-less-a-wedge-over-both-poles-refuses-since-check-6-reads-its-side]
 ---
 
 

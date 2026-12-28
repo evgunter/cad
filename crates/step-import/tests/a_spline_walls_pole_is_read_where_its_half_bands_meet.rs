@@ -209,3 +209,37 @@ fn a_spline_dome_is_embedded_whole() {
         );
     }
 }
+
+/// **A dome less its top is held**, though check 6 does not place the pole
+/// its quarters lost: their level rims are rational splines, and a spline
+/// wall's collapsed side off such a boundary is on the not-yet-checked list
+/// (`topo::validate_geometric`). Red if it is refused as undecided there.
+#[test]
+fn a_dome_less_its_top_is_held() {
+    let tol = Tol::witness();
+    let read = import_step(
+        fixture("spline-pole/dome.step"),
+        &ImportOptions::default(),
+        tol,
+    );
+    let Ok(StepImport::Solid { body, .. }) = read else {
+        panic!("the dome is a solid");
+    };
+    let far = (-9.0, 9.0);
+    let top = sweep::test_support::brick(far, far, (0.5, 9.0), tol);
+    let top = crate::common::at_rest(&top);
+    let topo::BooleanResult::Body(cut) = topo::subtract(&body, &top, tol).unwrap() else {
+        panic!("a body");
+    };
+    let rims = cut
+        .body
+        .edges()
+        .filter(|(_, e)| {
+            let curve = cut.body.get_curve_geom(e.curve).unwrap();
+            matches!(curve.certified().unwrap().carrier(), geom::Curve3::Nurbs(n)
+                if geom_brep::props::is_rational(n.as_ref()))
+        })
+        .count();
+    assert_eq!(rims, 4, "the quarters' level rims are rational splines");
+    crate::common::at_rest(&cut.body);
+}

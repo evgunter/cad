@@ -12,34 +12,34 @@ use core::f64::consts::{PI, TAU};
 use std::collections::HashMap;
 
 use geom::surfaces::screw::general_routes_of;
-use geom_core::{Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
+use geom_core::{Band, Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
 use profile::{
     ConstructedProfile, End, PlanarChain, SketchPlane, Start, ValidatedProfile, Via, start,
 };
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
-const R: f64 = 3.0e-3;
-const P: f64 = 1.0e-3;
-const DEPTH: f64 = 0.541_265_877e-3;
+pub(super) const R: f64 = 3.0e-3;
+pub(super) const P: f64 = 1.0e-3;
+pub(super) const DEPTH: f64 = 0.541_265_877e-3;
 
-fn tol() -> Tol {
+pub(super) fn tol() -> Tol {
     Tol::witness()
 }
 
-fn p2<T: Decide>(x: f64, y: f64) -> Point2<T> {
+pub(super) fn p2<T: Decide>(x: f64, y: f64) -> Point2<T> {
     Point2::new(T::from_f64(x), T::from_f64(y))
 }
 
 /// The sketch's own `y` axis through `(x, 0)`.
-fn axis<T: Decide>(x: f64) -> RevolveAxis<T> {
+pub(super) fn axis<T: Decide>(x: f64) -> RevolveAxis<T> {
     RevolveAxis {
         origin: p2(x, 0.0),
         dir: Vec2::new(T::zero(), T::one()),
     }
 }
 
-fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
+pub(super) fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
     let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
@@ -50,7 +50,7 @@ fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
 }
 
 /// One climb of an M6 x 1 thread, its crest starting `slide` up the axis.
-fn m6<T: Decide>(slide: f64) -> PlanarChain<T> {
+pub(super) fn m6<T: Decide>(slide: f64) -> PlanarChain<T> {
     let at = |r: f64, h: f64| (r, slide + h * P);
     outline(&[
         at(R, 0.0),
@@ -62,7 +62,7 @@ fn m6<T: Decide>(slide: f64) -> PlanarChain<T> {
 }
 
 /// The volume of one climb of it, by Pappus.
-fn m6_climb() -> f64 {
+pub(super) fn m6_climb() -> f64 {
     let low = R - DEPTH;
     let flank = PI * 0.3125 * (R * R + R * low + low * low) / 3.0;
     P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank)
@@ -119,10 +119,10 @@ fn spring<T: Decide + topo::AtRestPolicy>(turns: f64) -> Result<ScrewSwept<T>, S
 const SPRING_TURN: f64 = P * P * TAU * 5.0e-3;
 
 /// Whether a screw's walls were read the general way by the one stage that
-/// has no other: which side of a body its material is on is told by a ray
-/// against each of its faces, a spline's through its cells. The ray is one
-/// for a body, and what it costs is a wall's cells, so its turns.
-fn none_but_a_ray(general: &[&str]) -> bool {
+/// has no other: a point against a solid holds each spline face's cells, to
+/// place a ray's crossings against its trim, and they are listed for the
+/// whole wall. The ray itself is read against the wall's section.
+pub(super) fn none_but_a_ray(general: &[&str]) -> bool {
     general
         .iter()
         .all(|stage| *stage == "a point against a solid")
@@ -184,7 +184,13 @@ fn strays(swept: &ScrewSwept<f64>) -> f64 {
 }
 
 /// Every mesh edge is walked once each way, and the mesh holds the volume.
-fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
+pub(super) fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
+    meshed_within(what, body, want, 0.05 * want);
+}
+
+/// [`meshed`], for a thin body, whose mesh strays from it by more of what it
+/// holds: `by` at the most.
+pub(super) fn meshed_within(what: &str, body: &topo::AtRestBody<f64>, want: f64, by: f64) {
     let mesh = mesh::tessellate(body, 1.0e-4, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
     let mut open: HashMap<(u32, u32), i64> = HashMap::new();
     let mut volume = 0.0;
@@ -200,10 +206,7 @@ fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
         !open.is_empty() && open.values().all(|n| *n == 0),
         "{what}: open"
     );
-    assert!(
-        (volume - want).abs() <= 0.05 * want,
-        "{what}: {volume:e} meshed"
-    );
+    assert!((volume - want).abs() <= by, "{what}: {volume:e} meshed");
 }
 
 /// *Red where* a wall's stage reads its turns and not its section, a wall
@@ -235,6 +238,120 @@ fn a_long_spring_stands_through_every_stage() {
         assert!(none_but_a_ray(&general), "{turns}: {general:?}");
         stages("spring", &built.unwrap(), turns * SPRING_TURN);
     }
+}
+
+/// **Points asked of a long body**, by what its section says of them: at a
+/// distance from the axis and a height over the climb that the point's own
+/// turn brings it to, `holds` says whether the section holds it. `flank` is
+/// a place of it on a side of the section, each side of which is asked
+/// close by. The points stand two climbs inside the ends, about the axis
+/// (the world's `x`), and one that the section does not settle to twenty
+/// microns is asked again elsewhere.
+///
+/// What `holds` says takes up `want` of the volume, so what the body says
+/// at every point is that volume too.
+fn asked(
+    what: &str,
+    swept: &ScrewSwept<f64>,
+    (climb, turns, reach): (f64, f64, f64),
+    holds: impl Fn(f64, f64) -> bool,
+    flank: (f64, f64),
+    want: f64,
+) {
+    let mut rng = test_utils::fuzz::start(what);
+    let replay = test_utils::fuzz::replay();
+    let at = |r: f64, turn: f64, h: f64| {
+        Point3::new(h + climb * turn / TAU, -r * turn.sin(), r * turn.cos())
+    };
+    let settled = |r: f64, h: f64| {
+        let d = 2.0e-5;
+        let here = holds(r, h);
+        let near = [(d, 0.0), (-d, 0.0), (0.0, d), (0.0, -d)];
+        near.iter()
+            .all(|(a, b)| holds((r + a).abs(), h + b) == here)
+            .then_some(here)
+    };
+    let mut points = Vec::new();
+    let whole = |rng: &mut test_utils::fuzz::Rng| climb * (2.0 + rng.below(36) as f64);
+    assert!(turns >= 40.0);
+    while points.len() < test_utils::fuzz::scaled(12) {
+        let (r, h) = (reach * rng.unit().sqrt(), climb * rng.unit());
+        if let Some(held) = settled(r, h) {
+            points.push((held, at(r, rng.range(0.0, TAU), h + whole(&mut rng))));
+        }
+    }
+    for side in [-1.0, 1.0] {
+        let (r, h) = (flank.0, flank.1 + side * 30.0 * tol().eps());
+        points.push((holds(r, h), at(r, rng.range(0.0, TAU), h + whole(&mut rng))));
+    }
+    let filled = (0..200_000)
+        .filter(|_| holds(reach * rng.unit().sqrt(), climb * rng.unit()))
+        .count() as f64
+        / 200_000.0;
+    let volume = filled * PI * reach * reach * climb;
+    assert!((volume - want).abs() <= 0.02 * want, "{what}: {volume:e}");
+    let band = Band::linear(tol()).unwrap();
+    let (solid, _) = swept.body.solids().next().expect("one solid");
+    let faces = topo::SolidFaces::of(&swept.body, solid).unwrap();
+    let ((), general) = general_routes_of(|| {
+        for (held, q) in points {
+            let says = topo::point_in_solid_faces(&faces, q, band, tol());
+            let right = match says {
+                Ok(topo::SolidContainment::In) => held,
+                Ok(topo::SolidContainment::Out) => !held,
+                _ => false,
+            };
+            assert!(right, "{what}: {q:?} is {says:?}, held {held}, {replay}");
+        }
+    });
+    assert!(none_but_a_ray(&general), "{what}: {general:?}");
+}
+
+/// *Red where* a ray misses a crossing of a long thread or finds one that is
+/// not there, or no ray settles.
+#[test]
+fn a_long_rod_says_what_it_holds() {
+    let (rod, general) = general_routes_of(|| rod::<f64>(0.0, P, 40.0));
+    assert!(none_but_a_ray(&general), "{general:?}");
+    let low = R - DEPTH;
+    let out = |h: f64| {
+        let h = (h / P).rem_euclid(1.0);
+        let fall = DEPTH / 0.3125;
+        match h {
+            h if h < 0.125 => R,
+            h if h < 0.4375 => R - fall * (h - 0.125),
+            h if h < 0.6875 => low,
+            h => low + fall * (h - 0.6875),
+        }
+    };
+    asked(
+        "a long rod",
+        &rod.unwrap(),
+        (P, 40.0, 1.2 * R),
+        |r, h| r < out(h),
+        (R - 0.5 * DEPTH, 0.281_25 * P),
+        m6_climb(),
+    );
+}
+
+/// The same of a spring.
+#[test]
+fn a_long_spring_says_what_it_holds() {
+    let (spring, general) = general_routes_of(|| spring::<f64>(40.0));
+    assert!(none_but_a_ray(&general), "{general:?}");
+    let climb = 2.0 * P;
+    let holds = |r: f64, h: f64| {
+        let h = (h / climb + 0.5).rem_euclid(1.0) - 0.5;
+        (r - 5.0e-3).abs() < 0.5 * P && (h * climb).abs() < 0.5 * P
+    };
+    asked(
+        "a long spring",
+        &spring.unwrap(),
+        (climb, 40.0, 6.5e-3),
+        holds,
+        (5.2e-3, 0.5 * P),
+        SPRING_TURN,
+    );
 }
 
 /// The start angle is where the section stands along the axis: at each of
@@ -949,8 +1066,8 @@ fn a_walls_stretch_bounds_its_partials() {
     }
 }
 
-/// **The guard that the stages stand under fires**: a point is found
-/// against a solid through every cell of its walls, a screw's too.
+/// **The guard that the stages stand under fires**: a point against a solid
+/// lists every cell of its walls, a screw's too.
 #[test]
 fn a_reader_of_a_screws_turns_is_seen() {
     let swept = spring::<f64>(1.0).unwrap();

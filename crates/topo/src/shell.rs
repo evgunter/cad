@@ -73,7 +73,7 @@
 //!    surfaces and solves each corner as a root of the moved surfaces
 //!    meeting it. The first two are that door's closed forms;
 //! 2. that body inserted through the shared void-insertion door
-//!    ([`crate::boolean::voids::insert_hollow_voids`]) with carried evidence —
+//!    ([`crate::voids::insert_hollow_voids`]) with carried evidence —
 //!    every shell of it, grafted under the operand solid its own solid
 //!    was cloned from, one destination per cavity solid;
 //! 3. **one thin solid per operand shell.** A hollow operand's clone
@@ -208,7 +208,7 @@
 //! correspondence anyway, so no consumer leans on the identity. Cavity
 //! entities are born in the cavity clone, whose keys are the operand's
 //! for the same reason, and cross into the result through
-//! [`crate::boolean::voids::insert_hollow_voids`]'s graft map — the only
+//! [`crate::voids::insert_hollow_voids`]'s graft map — the only
 //! bridge, read at insertion time. [`ShellNaming::thickened`] says
 //! which result SOLID each operand shell's wall became: the operand's
 //! own solid for its outer shell, a minted one per void. On a
@@ -384,7 +384,6 @@ use geom_core::{
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::boolean::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 use crate::chart_groups::ChartGroups;
 use crate::entity::{
     EdgeKey, EntityId, FaceKey, HalfEdgeKey as HeKey, LoopBoundary, LoopKey, ShellKey, SolidKey,
@@ -395,6 +394,7 @@ use crate::face_normal::plane_outward_normal;
 use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
+use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
@@ -718,14 +718,14 @@ pub enum ShellError<T: Real> {
     /// refused on the assembled body.
     Join {
         /// Why the join refused, typed and keyless.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// A contact record of the operand does not carry onto the thin
     /// solid through the shell's lineage
     /// ([`crate::ContactRecords::carried_through`]).
     Carry {
         /// The carry's refusal.
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The assembled result is not a finished body
     /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
@@ -1153,6 +1153,16 @@ impl<T: Real> AsShelled<'_, T> {
                  {verdict}. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands clear of the corner"
             ),
+            R::CornerSection {
+                verdict:
+                    verdict @ (crate::offset_derive::CornerVerdict::PathUnread { .. }
+                    | crate::offset_derive::CornerVerdict::ReturnUnread { .. }),
+                ..
+            } => write!(
+                f,
+                "where a wall this thick puts a corner of a face was not settled: {verdict}. \
+                 Recourse: {THINNER_WALL}"
+            ),
             R::ApexWindow { .. } => write!(
                 f,
                 "the wall is thick enough to carry part of the cone face to or past the cone's \
@@ -1319,7 +1329,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
 /// records through.
 fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
     {
-        use crate::boolean::Cell;
+        use crate::Cell;
         use crate::lineage::{Division, Fate};
         let outer: Vec<&RimNaming> = naming
             .rims
@@ -2583,7 +2593,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     naming.edge_joins = out_body
         .join_edges_within(band, tol, &|_| true)
         .map_err(|refusal| ShellError::Join {
-            refusal: crate::boolean::JoinRefusal::of(&refusal),
+            refusal: crate::JoinRefusal::of(&refusal),
         })?;
     #[cfg(debug_assertions)]
     record_rooted(body, &out_body, &naming);
@@ -5605,7 +5615,7 @@ pub(crate) fn walls_cross<T: Decide>(
     }
     // The point of `L` nearest `a`'s box centre, so every side
     // and position below is a short difference.
-    let d = UnitVec3::squared(cross);
+    let d = UnitVec3::along(cross);
     let k = a.normal.dot(b.normal);
     let q = a.lo.mid(a.hi);
     let r_a = a.normal.dot(a.origin - q);

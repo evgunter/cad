@@ -464,7 +464,7 @@ pub enum DraftError<T: Real> {
     Carry {
         /// The carry's refusal.
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The drafted body did not finish, so it was discarded.
     NotValid {
@@ -1137,7 +1137,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     // farthest point.
     let line = geom::Line {
         origin: pivot,
-        dir: UnitVec3::checked(t),
+        dir: UnitVec3::along(t),
     };
     let arm = faces
         .iter()
@@ -1196,7 +1196,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         return Err(DraftError::MeetsNeutral { wall });
     }
 
-    let outward = UnitVec3::checked(after);
+    let outward = UnitVec3::along(after);
     let axis = if record.sense.same_sense() {
         outward
     } else {

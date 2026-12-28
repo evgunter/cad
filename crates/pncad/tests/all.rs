@@ -94,6 +94,7 @@ fn boolean_refusal_surface_kind(e: &BooleanError) -> Option<&'static str> {
                 SurfaceKind::Plane => "plane",
                 SurfaceKind::Cylinder => "cylinder",
                 SurfaceKind::Sphere => "sphere",
+                SurfaceKind::EllipticCylinder => "elliptic cylinder",
                 SurfaceKind::Spheroid => "spheroid",
                 SurfaceKind::Cone => "cone",
                 SurfaceKind::Torus => "torus",
@@ -1009,8 +1010,8 @@ fn a_tube_is_minted_and_built_from_prelude_names_alone() {
     // it: the raw `(0, 0, 3)` comes back as exactly the unit z axis,
     // and the raw reference's on-axis component is gone.
     let xyz = |v: Vec3<f64>| v.to_array();
-    assert_eq!(xyz(frame.w().get()), [0.0, 0.0, 1.0]);
-    assert_eq!(xyz(frame.u().get()), [1.0, 0.0, 0.0]);
+    assert_eq!(xyz(frame.linear().c2), [0.0, 0.0, 1.0]);
+    assert_eq!(xyz(frame.linear().c0), [1.0, 0.0, 0.0]);
     let major = 1.0;
     let minor = 0.25;
     let built =
@@ -1609,6 +1610,8 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         instances,
         origins,
         coincidences,
+        passed_over,
+        findings,
     } = imported
     else {
         panic!("the box re-imports as a solid, not a wireframe");
@@ -1624,6 +1627,11 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<StructureNormalization>>(normalizations.clone());
     named::<Vec<CurvePromotion>>(curve_promotions.clone());
     named::<Vec<PlacedInstance>>(instances.clone());
+    // What the file states and was not read: nothing, of the kernel's own
+    // export.
+    named::<Vec<PassedOver>>(passed_over.clone());
+    let whys: Vec<PassedOverWhy> = passed_over.iter().map(|p| p.why).collect();
+    assert_eq!(whys, []);
     named::<Vec<HeldBy>>(instances[0].within.clone());
     named::<pncad::step_import::CellOrigins>(origins.clone());
     // The touches between instances the gate recorded, and the rows
@@ -1635,6 +1643,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
     );
+    assert!(findings.is_empty(), "one box has no two solids");
 
     // "Not a second computation", as an equality rather than a claim.
     let again = mass_properties(&body, Tol::witness(), pinned_resolution(Tol::witness()))
@@ -8527,7 +8536,7 @@ mod unit_vector_witness_through_the_facade {
                 Tol::witness(),
             )
             .unwrap();
-        assert!((start.w().get() - dir.get()).norm() < 1e-15);
+        assert!((start.linear().c2 - dir.get()).norm() < 1e-15);
         let mirror = mirror_across_plane(origin, normal.get(), Tol::witness()).unwrap();
         let p = mirror.transform_point(Point3::new(1.0, 2.0, 4.0));
         assert!((p.z - 2.0).abs() < 1e-12, "{p:?}");

@@ -575,11 +575,13 @@ fn witness(class: C, tol: Tol) -> K {
             b: "plane",
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         },
-        C::MeasureUnsupported => K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported {
-            verb: "distance",
-            a: "cylinder",
-            b: "torus",
-        }),
+        C::MeasureUnsupported => {
+            K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported::Pair {
+                verb: "distance",
+                a: "cylinder",
+                b: "torus",
+            })
+        }
         C::PayloadExpr => K::PayloadExpr {
             what: "the assertion's value",
             source: EvalError::NonFiniteResult,

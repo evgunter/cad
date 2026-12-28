@@ -146,6 +146,7 @@ mod bracket;
 mod closure;
 mod cone_shape;
 mod curved;
+mod elliptic;
 mod loop_area;
 mod planar;
 pub mod quad;
@@ -159,6 +160,7 @@ pub use curved::ConeFaceRead;
 pub use curved::CylinderFaceRead;
 pub use curved::FaceRead;
 pub use curved::MeridianRead;
+pub use curved::RegionClaimRead;
 pub use curved::RimRead;
 pub use curved::SphereFaceRead;
 pub use curved::TorusFaceRead;
@@ -203,6 +205,7 @@ pub fn decided_by_props(predicate: geom_core::Predicate) -> bool {
         of::<ConeFaceRead>,
         of::<SphereFaceRead>,
         of::<TorusFaceRead>,
+        of::<RegionClaimRead>,
         of::<QuadRead>,
     ]
     .iter()
@@ -715,7 +718,7 @@ pub enum PropsError {
     SenseInverted,
     /// **A sphere's or a torus's seam region's faces overlap**: under their
     /// sense bits, its members claim the region `times` times over
-    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::torus_region_cover`]).
+    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::region_cover_by_area`]).
     /// Tier 3's check 6 refuses the same region
     /// (`ValidationError::SeamRegionOvercovered`).
     ///
@@ -726,9 +729,11 @@ pub enum PropsError {
     },
     /// **A sphere's or a torus's seam region's cover census is undecided**:
     /// on a sphere in the band of a half-sphere threshold, or below its
-    /// floor of no cover; on a torus where faces or a gap too thin to have
-    /// a side would tell it ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
-    /// (`ValidationError::SeamRegionCoverUnresolved`).
+    /// floor of no cover; on a torus, or a sphere whose region has an edge
+    /// that is no circle, where faces too thin to have a side would tell it, or
+    /// a gap too thin beside a rim that does not run back along itself, or two
+    /// faces alone beside one that does ([`SeamCover::Unresolved`]). Tier 3's
+    /// check 6 refuses the same (`ValidationError::SeamRegionCoverUnresolved`).
     ///
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     SeamRegionCoverUnresolved,
@@ -879,6 +884,20 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     WallCostly(crate::patch_bound::TooCostly),
+    /// A screw's wall that several loops bound: a cut took a window out of
+    /// it. The wall is measured from its flat section where one loop bounds
+    /// it, and no other lane reads a net of its degree.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    ScrewWallHoled,
+}
+
+impl PropsError {
+    /// What [`Self::ScrewWallHoled`] says, and the way through it names.
+    pub const SCREW_WALL_HOLED: (&'static str, &'static str) = (
+        "a cut left a hole in a screw's wall, and the kernel cannot yet measure such a wall",
+        "Recourse: run the cut on past an end of the screw, so that the hole opens there",
+    );
 }
 
 /// **What a props decision was deciding** — the closed type a refusal's
@@ -994,7 +1013,8 @@ impl PropsError {
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. }
-            | Self::WallCostly(_) => Ok(geom_core::ladder::Refusal::Limit),
+            | Self::WallCostly(_)
+            | Self::ScrewWallHoled => Ok(geom_core::ladder::Refusal::Limit),
             Self::NappeSpanning
             | Self::HolesExceedFace
             | Self::SenseContradicted
@@ -1153,6 +1173,10 @@ impl PropsError {
             ),
             Self::WallCostly(costly) => {
                 write!(f, "{costly} to measure. Recourse: {}", costly.recourse())
+            }
+            Self::ScrewWallHoled => {
+                let (what, way) = Self::SCREW_WALL_HOLED;
+                write!(f, "{what}. {way}")
             }
             Self::QuadratureUnsupported { what } => write!(
                 f,

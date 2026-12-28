@@ -2,7 +2,10 @@
 id: two-margin-doors-for-a-bound-are-told-apart-by-prose-alone
 kind: issue
 title: A bound that may only shrink with the box and one that may move either way enter a margin by two doors told apart by prose, so the wrong one compiles and ends a leaf that a split would decide
-status: open
+status: closed
+closed: 2026-12-27
+branch: boxfinish/a-bound-that-can-be-final-says-so-by-its-type
+pr: 11677
 opened: 2026-12-25
 priority: P1
 cost: M
@@ -40,15 +43,51 @@ Split from
 [the reading at both ends](a-reading-at-both-ends-of-its-reach-is-spelled-in-six-places.md),
 found by PR 11007's review.
 
-## Read 2026-12-26 (nothing run)
+## Closed
 
-Which callers hold which? A text search of `crates/*/src`, test rows left out, for `.less(` with an
-`f64` on a `Margin` finds these, so not a list proved whole:
+There is one door for a bare `f64`, `Margin::less`, and nothing under it is
+final. `less_unsettled` is gone. A `Reach` is the only bound that can end a
+leaf, by its own doors.
 
-- `SectionChoice::held_past` (`crates/geom-brep/src/pair_section.rs`): `band.escalate()`, a constant.
-- `not_passed_by` (`crates/geom/src/curves/on_carrier.rs`): `band.zero()`, a constant.
-- `Margin::less_reach` and `Margin::plus_reach` (`crates/geom-core/src/predicate.rs`): a `Reach`.
+**When a reach ends a leaf is asked of every candidate.** A smaller box has a
+shorter reach and also draws its place anew, anywhere within this one's reach.
+So a refusal is final where every reading within the reach, either way, lies in
+one side of the band, and no longer where the one reading does (the review of
+PR 11677: a place 9 to 10.6 ε past a feature was final, and its part from 10.4
+is decided).
 
-`Margin::less_unsettled` has one caller, in `crates/topo/src/boolean/ops/interior_cuts.rs`.
-None of these holds a bare `f64` that can grow. What this search did not read is `TwoEnds::less`,
-`TwoEnds::reaching`, `Margin::of_one_sign`, and any margin built through a helper of another name.
+**No type for a pad, and no door for a band's width**: nobody needs one. Every
+caller of `Margin::less` outside tests was read for whether its refusal can be
+final:
+
+- `props::settle`'s volume claims are read against `Band::enclosure_sign`, in
+  whose band no enclosure of a volume lies. A leaf is never ended there.
+- `pair_section::SectionChoice::held_past` and `on_carrier`'s `farther` steer
+  off the record, and a pick has no refusal.
+- `interior_cuts::height_against_tube` reads a position, and was on
+  `less_unsettled`.
+
+The first bound that shrinks and has to end a leaf brings its type with it.
+
+**The five points taken with it.** The pair of doors that PR 11211 made was a
+second spelling of a claim, `k_stats::decide_bound` (DESIGN
+`[verdicts.bound]`): a gap keeps to ε, a landing is at a leg's end or past it.
+The pair is gone.
+
+- A claim over a reach is `decide_bound_reaching`, beside `decide_bound`, and
+  each leaves its answer as its verdict. Two questions of one sign keep their own door:
+  `decide_past` has no side that is open, its one line being the band's
+  escalation, and `decide_miss` reads a floor, which says "not shown" and never
+  "zero".
+- `TwoEnds::reaching` is the one body over a reach, and finality is said there,
+  of whatever the margin is read against.
+- No name of a door is a word apart from another's.
+- The length that a reach is spent out of is a `Room`, which says that a
+  smaller box leaves it.
+- `Margin::within` and `either_way` take the absent reach too, and read the
+  length as itself.
+- `Decided` is what the classifier decided, and the claim's answer is `Kept`.
+
+`census::enclosure_reading` stays: its two ends are in `T`, which no margin
+holds. What it leaves on the record is
+[a row of its own](a-reading-of-two-ends-in-t-leaves-a-box-other-verdicts-than-its-member.md).

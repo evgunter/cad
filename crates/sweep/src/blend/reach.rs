@@ -869,8 +869,9 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let center = frame.origin();
             Some((x - center).norm() - radius.get())
         }
-        Surface::Cone { slope, .. } => {
-            let (rho, z) = sheet_of(s.axis_line()?, x);
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (rho, z) = sheet_of(cone.apex_frame().axis_line(), x);
             Some(rho * slope.cos() - z.abs() * slope.sin())
         }
         Surface::Torus { ring, .. } => {
@@ -880,7 +881,8 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             Some(((rho - major_radius).powi(2) + z.powi(2)).sqrt() - minor_radius)
         }
         // A spheroid's distance is the root of a quartic.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
@@ -916,7 +918,7 @@ fn surface_range<T: Real>(s: &Surface<T>, cell: &Cell<T>) -> Option<(T, T)> {
 }
 
 /// A cylinder's, a cone's or a torus's own distance as a sheet function
-/// about its own axis, with that axis.
+/// about its own axis, with that axis: a cone's from its apex.
 fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> {
     let one = T::one();
     let f = match s {
@@ -925,12 +927,16 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
             beta: T::zero(),
             gamma: -radius.get(),
         },
-        Surface::Cone { slope, .. } => SheetFn::Cone {
-            q: T::zero(),
-            cos: slope.cos(),
-            sin: slope.sin(),
-            sigma: one,
-        },
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let own = SheetFn::Cone {
+                q: T::zero(),
+                cos: slope.cos(),
+                sin: slope.sin(),
+                sigma: one,
+            };
+            return Some((own, cone.apex_frame().axis_line()));
+        }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -1019,8 +1025,9 @@ fn sheet_fn<T: Decide + Bounds>(
                 rho,
             )
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (rho, z) = off_axis(apex);
             (
                 SheetFn::Cone {
@@ -1047,7 +1054,8 @@ fn sheet_fn<T: Decide + Bounds>(
                 rho + tilt(axis) * major_radius,
             )
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => return None,
@@ -1487,7 +1495,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         WindowEnd::Contact { point, .. } => Ok(point),
     };
     let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
-    let tau = UnitVec3::squared(end - start);
+    let tau = UnitVec3::along(end - start);
     let q = st.inside();
     let mut cross = Vec::new();
     let mut sides = Vec::new();
@@ -2328,7 +2336,7 @@ fn turn_reach<T: Decide + Bounds>(
     let mut short = Vec::new();
     let radius = match turn.meet.seam {
         Some(seam) => {
-            let down = UnitVec3::squared(seam.down);
+            let down = UnitVec3::along(seam.down);
             for rim in seam.rims {
                 short.push(match rim {
                     SeamRim::Line { origin, out, .. } => half_space(origin, out, pv),
@@ -2421,8 +2429,7 @@ fn turn_reach<T: Decide + Bounds>(
 // axis point nearest the origin, so coaxial bands share one sheet frame. Either sign is a valid
 // frame, the construction is the same on both, and nothing decided reads which was taken
 fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
-    let geom::Line { origin: p, dir } = axis;
-    let a = UnitVec3::squared(dir.get());
+    let geom::Line { origin: p, dir: a } = axis;
     let k = [a.get().x, a.get().y, a.get().z]
         .into_iter()
         .max_by(|x, y| certified_lo(*x).abs().total_cmp(&certified_lo(*y).abs()))
@@ -5533,7 +5540,7 @@ mod tests {
     fn leaning<T: geom_core::Real>(t: f64) -> geom::Line<T> {
         geom::Line {
             origin: Point3::new(T::zero(), T::zero(), T::zero()),
-            dir: geom_core::UnitVec3::checked(Vec3::new(
+            dir: geom_core::UnitVec3::along(Vec3::new(
                 T::from_f64(t.sin()),
                 T::zero(),
                 T::from_f64(t.cos()),
@@ -5992,7 +5999,7 @@ mod tests {
                                         fi,
                                         geom::Line {
                                             origin: oi,
-                                            dir: geom_core::UnitVec3::checked(ai)
+                                            dir: geom_core::UnitVec3::along(ai)
                                         },
                                         band
                                     )),
@@ -6084,7 +6091,7 @@ mod tests {
                                 fi,
                                 geom::Line {
                                     origin: oi,
-                                    dir: geom_core::UnitVec3::checked(ai)
+                                    dir: geom_core::UnitVec3::along(ai)
                                 },
                                 band
                             )),
@@ -6239,7 +6246,7 @@ mod tests {
                         for (lo, hi) in boxes {
                             let axis = geom::Line {
                                 origin: o,
-                                dir: geom_core::UnitVec3::checked(a),
+                                dir: geom_core::UnitVec3::along(a),
                             };
                             let Some((g, slack)) = sheet_fn(&s, axis, (lo, hi)) else {
                                 continue;

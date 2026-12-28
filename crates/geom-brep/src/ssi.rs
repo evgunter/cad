@@ -115,6 +115,7 @@ pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
+pub(crate) mod known_line;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
@@ -2213,7 +2214,7 @@ mod counter_rows {
         let ((), record) = run_replayable(derive);
         let once = marches();
         assert_eq!(once, before + 1, "the premise");
-        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        let got = replay_or_derive(Some(((), &record)), derive);
         assert!(matches!(got, Got::Held(())), "the premise");
         assert_eq!(derived.get(), 2, "the premise: the check derives again");
         assert_eq!(marches(), once);
@@ -4092,8 +4093,8 @@ pub fn cone_torus_ssi(
         expected: "a cone and a torus in ℝ³ on their implicit pair",
     };
     let (cone, torus) = match (a, b) {
-        (Surface::Cone { .. }, Surface::Torus { .. }) => (a, b),
-        (Surface::Torus { .. }, Surface::Cone { .. }) => (b, a),
+        (Surface::Cone(_), Surface::Torus { .. }) => (a, b),
+        (Surface::Torus { .. }, Surface::Cone(_)) => (b, a),
         _ => return Err(wrong()),
     };
     checked([("cone", cone), ("torus", torus)], domain)?;
@@ -4930,28 +4931,25 @@ fn trace_plane_nurbs_within(
             band,
         )
         .map_err(|e| certify::located_image_refusal(e, &carrier, Some(plane), band))?;
-        let fitted = (carrier, image);
         if limbs == certify::Limbs::Tube {
-            return Ok(fitted);
+            return Ok((carrier, image.uncertified()));
         }
-        match certify::certify_located(
-            &fitted.0,
-            certify::Lane::AtRest {
-                a: &SsiOperand::Analytic(plane),
-                b: &wall_op,
-                pcurve_a: None,
-                pcurve_b: Some(&fitted.1),
-            },
-            domain.extent,
-            band,
-            certify::Limbs::All,
-        ) {
-            Ok(_) => Ok(fitted),
-            Err(verdict) => {
-                refused = Some(fitted);
-                Err(verdict)
-            }
-        }
+        let settled = image.settle(|image| {
+            certify::certify_located(
+                &carrier,
+                certify::Lane::AtRest {
+                    a: &SsiOperand::Analytic(plane),
+                    b: &wall_op,
+                    pcurve_a: None,
+                    pcurve_b: Some(image),
+                },
+                domain.extent,
+                band,
+                certify::Limbs::All,
+            )
+            .inspect_err(|_| refused = Some((carrier.clone(), image.clone())))
+        });
+        settled.map(|(image, _)| (carrier, image))
     });
     let (carrier, pb) = match densified {
         Ok(fitted) => fitted,
@@ -6198,9 +6196,9 @@ mod ending_tests {
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
-        let stalled = || {
+        let undecided = || {
             super::march::MarchTol::of(band())
-                .unsettled(3.0 * band().zero(), super::SettleStop::Stall)
+                .unsettled(3.0 * band().zero(), super::SettleStop::Cap)
         };
         let missed = || {
             super::march::MarchTol::of(band())
@@ -6380,7 +6378,7 @@ mod ending_tests {
                 "seed",
                 SsiError::SeedRefinementFailed {
                     mode: super::StepperMode::Idealized.name(),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6418,7 +6416,7 @@ mod ending_tests {
                 SsiError::StepRefinementFailed {
                     mode: super::StepperMode::Realized.name(),
                     step_meters: 1e-3,
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6658,7 +6656,7 @@ mod ending_tests {
                 SsiError::EndNotOnLocus {
                     side: bottom,
                     bracket: (0.25, 0.25 + 1e-9),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6711,7 +6709,7 @@ mod ending_tests {
                     in_band: 0,
                     unsettled: 1,
                     off_domain: 0,
-                    reading: Some(stalled().verdict),
+                    reading: Some(undecided().verdict),
                 },
             ),
             (
@@ -7057,10 +7055,10 @@ mod crossing_cube_tests {
     #[test]
     fn a_crossings_cube_is_about_its_zero() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),

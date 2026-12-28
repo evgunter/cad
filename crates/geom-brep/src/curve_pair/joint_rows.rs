@@ -11,9 +11,8 @@
 //! pose read again from polished places drawn at random: a pair is read at
 //! its place, by its gap and its window, so **with one meeting or none to
 //! find** a wild place leaves a refusal, or the meetings the pair has.
-//! With two it may lose one: a place in the ring of a meeting already found
-//! is taken for that meeting, unread
-//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! With two it does the same, since a place in the ring of a meeting already
+//! found is not taken for that meeting where it may stand for another.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -25,7 +24,7 @@ test_utils::gated_to![
 
 use geom::{Curve3, NurbsCurve3};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
 use super::{Hit, MeetRefusal, Meetings, Span, SpanEnd, meet, polish};
 
@@ -179,9 +178,8 @@ fn a_crossing_at_a_small_angle_near_an_end_is_never_the_ends() {
 /// read by its own gap and places, and one off it by its window
 /// (`super::walk::read_polished`).
 ///
-/// Each pose has one meeting or none, and the claim is no wider: a place in
-/// a found meeting's ring is taken for that meeting with nothing read, which
-/// is right where there is no other to lose (the module docs).
+/// Each pose has one meeting or none. Two are
+/// [`a_wild_polished_place_loses_no_second_meeting`]'s.
 #[test]
 fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
     let mut poses: Vec<(String, Curve3<f64>, Curve3<f64>)> = Vec::new();
@@ -233,4 +231,337 @@ fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
         refused > 0 && answered > 0,
         "the draws reach both: {answered} answered, {refused} refused"
     );
+}
+
+/// **A second meeting is not lost to the first's ring**: a line that ends where
+/// a quartic starts, and that the quartic crosses again. With held polishes at
+/// places drawn at random, one from the crossing's pieces can land at the shared
+/// end, which is found already. The pair says nothing of those pieces then: both
+/// meetings are read, or the pair of spans refuses. With every polish wild it
+/// always refuses, so some draws make a part of them wild alone, and most of those
+/// answer. Red where the polished pair stands for the end's meeting unread, which
+/// answers with that one alone.
+#[test]
+fn a_wild_polished_place_loses_no_second_meeting() {
+    let along = quadratic([[-1.0, 0.0, 0.0], [-0.5, 0.0, 0.0], [0.0, 0.0, 0.0]]);
+    let round = |delta: f64| {
+        let net = [
+            [0.0, 0.0],
+            [0.5, 0.5 * delta],
+            [0.5, 0.5],
+            [-0.5, 0.3],
+            [-0.5, -0.3],
+        ];
+        let knots = [[0.0; 5], [1.0; 5]].concat();
+        Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                KnotVector::clamped(knots, 4).unwrap(),
+                net.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+                vec![1.0; 5],
+            )
+            .unwrap(),
+        ))
+    };
+    for delta in [0.0, 1e-12, 1e-6, 1e-2] {
+        let round = round(delta);
+        for (a, b) in [(&along, &round), (&round, &along)] {
+            let own = read(a, b).unwrap();
+            assert_eq!(own.points.len(), 2, "{delta:e}: {own:?}");
+            let mut told = [0; 3];
+            for k in 1..=test_utils::fuzz::scaled(60) as u64 {
+                let seed = k.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                for (n, percent) in [30, 90, 100].into_iter().enumerate() {
+                    let met = polish::wild::among(seed, percent, || read(a, b));
+                    if let Ok(met) = met {
+                        assert_eq!(
+                            met.points.len(),
+                            2,
+                            "{delta:e}, {percent}, seed {k}: {met:?}"
+                        );
+                        told[n] += 1;
+                    }
+                }
+            }
+            let draws = test_utils::fuzz::scaled(60);
+            assert!(
+                2 * told[0] > draws,
+                "{delta:e}: {told:?} answered of {draws}"
+            );
+        }
+    }
+}
+
+/// **An edge that ends on a creased spline's corner meets it there, wherever
+/// the spline's parameter puts the corner**: a line that ends at the corner of
+/// a polyline, a half radian or more from either leg. The end's meeting is
+/// found first, and it is the only one. Red where a piece is cut at its middle
+/// alone, which leaves one that holds the corner at every size: nothing bounds
+/// how it turns, and the pair stands for its pieces by no proof.
+#[test]
+fn an_edge_that_ends_on_a_splines_corner_meets_it_there() {
+    let out = Curve3::line(
+        Point3::origin(),
+        geom_core::UnitVec3::along(geom_core::Vec3::new(0.3, 1.0, 0.0)),
+    );
+    for corner in [0.5, 0.3, 0.7123, 1.0 / 3.0] {
+        let knots = vec![0.0, 0.0, corner, 1.0, 1.0];
+        let net = [[-1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]].map(Point3::from_array);
+        let bent = |z: f64| {
+            let net = [net[0], net[1], Point3::new(net[2].x, z, 0.0)];
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(
+                    KnotVector::clamped(knots.clone(), 1).unwrap(),
+                    net.to_vec(),
+                    vec![1.0; 3],
+                )
+                .unwrap(),
+            ))
+        };
+        for turn in [-1.0, 0.5] {
+            let bent = bent(turn);
+            let (a, b) = (Span::new(&out, (0.0, 1.0)), Span::new(&bent, (0.0, 1.0)));
+            for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+                let met = met.unwrap_or_else(|r| panic!("corner at {corner}, {turn}: {r:?}"));
+                assert_eq!(met.points.len(), 1, "corner at {corner}: {met:?}");
+            }
+        }
+    }
+}
+
+/// The band the rows below are posed at.
+const Z: f64 = 1e-9;
+const E: f64 = 1e-8;
+
+fn spline(degree: usize, knots: Vec<f64>, net: &[[f64; 2]], weights: Vec<f64>) -> Curve3<f64> {
+    let points = net.iter().map(|&[x, y]| Point3::new(x, y, 0.0)).collect();
+    let knots = KnotVector::clamped(knots, degree).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(knots, points, weights).unwrap(),
+    ))
+}
+
+/// How many meetings each order lists, or why it refuses.
+fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>) -> [Result<usize, String>; 2] {
+    let band = Band::new(Z, E).unwrap();
+    [meet(a, b, band), meet(b, a, band)].map(|met| {
+        met.map(|m| m.points.len())
+            .map_err(|r| format!("{:?}, {} found", r.fault, r.found.len()))
+    })
+}
+
+fn along_x(from: [f64; 2]) -> Curve3<f64> {
+    Curve3::line(
+        Point3::new(from[0], from[1], 0.0),
+        UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
+    )
+}
+
+/// **The same at a quadrant point of the nine-point circle**, which is smooth:
+/// its doubled knots read as creases. A spoke that ends on it there meets it
+/// once, over spans of the circle cut at no dyadic place.
+#[test]
+fn a_spoke_ending_at_a_nine_point_circles_quadrant_meets_it_there() {
+    let h = core::f64::consts::FRAC_1_SQRT_2;
+    let net = [
+        [0.0, -1.0],
+        [1.0, -1.0],
+        [1.0, 0.0],
+        [1.0, 1.0],
+        [0.0, 1.0],
+        [-1.0, 1.0],
+        [-1.0, 0.0],
+        [-1.0, -1.0],
+        [0.0, -1.0],
+    ];
+    let weights = vec![1.0, h, 1.0, h, 1.0, h, 1.0, h, 1.0];
+    let knots = [
+        vec![0.0; 3],
+        vec![0.25; 2],
+        vec![0.5; 2],
+        vec![0.75; 2],
+        vec![1.0; 3],
+    ]
+    .concat();
+    let round = spline(2, knots, &net, weights);
+    let spoke = along_x([1.0, 0.0]);
+    let spoke = Span::new(&spoke, (0.0, 0.5));
+    for over in [(0.1, 0.4), (0.03, 0.71), (0.2, 0.95), (0.0, 0.45)] {
+        let read = counts(&spoke, &Span::new(&round, over));
+        assert_eq!(read, [Ok(1), Ok(1)], "the circle over {over:?}");
+    }
+}
+
+/// **A crossing on a leg shorter than the stop is not dropped with the walk's
+/// own steps**: a polyline that starts on the axis, folds back within a tenth of
+/// a micron and crosses the axis `6.4E` on, `7.7E` off it between. No polish is
+/// drawn at random. Red on main, which answers with the start's meeting alone.
+#[test]
+fn a_fold_beside_a_shared_start_loses_no_crossing() {
+    let h = 0.5_f64.powi(24);
+    let fast = 0.955_631_7 * E / h;
+    let mid = 0.375 + 0.219_062_25 * h;
+    let (top, x, half) = ([4.369_287_4, 7.678_512_9], 6.417_640_8, 0.473_927_35);
+    let dt = half * E / fast;
+    let leg = f64::hypot(x - top[0], half - top[1]) * E;
+    let run = 0.021_023_936 * (0.525 - dt) / f64::hypot(1.0, 0.070_340_202);
+    let start = mid - dt - leg / 0.026_851_149;
+    let knots = [0.0, 0.0, start, mid - dt, mid + dt, 0.9, 0.9];
+    let net = [
+        [0.0, 0.0],
+        [top[0] * E, top[1] * E],
+        [x * E, half * E],
+        [x * E, -half * E],
+        [x * E + run, -half * E - 0.070_340_202 * run],
+    ];
+    let fold = spline(1, knots.to_vec(), &net, vec![1.0; 5]);
+    let line = along_x([0.0, 0.0]);
+    let (line, fold) = (
+        Span::new(&line, (0.0, 1e-2)),
+        Span::new(&fold, (0.0, 0.875)),
+    );
+    for read in counts(&line, &fold) {
+        assert!(!matches!(read, Ok(n) if n != 2), "{read:?}");
+    }
+}
+
+/// **Two edges that leave a joint in one direction meet there alone**
+/// (`walk::strayed`): an arc and a quartic that starts at the arc's own start,
+/// tangent to it. Beside the joint the two part slowly, past the zero and short of
+/// the band's far edge for a stretch, and the pieces there polish to the joint.
+/// They hold no two points within the zero, so the joint loses none of theirs. Red
+/// without that proof: the pieces are cut to the band's size all along the stretch,
+/// and the walk runs out.
+#[test]
+fn two_edges_that_leave_a_joint_in_one_direction_meet_there_once() {
+    let center = Point3::new(-0.898_264_485_046_585_5, 0.921_183_253_255_106_7, 0.0);
+    let first = Vec3::new(
+        1.777_288_249_592_813_7_f64.cos(),
+        1.777_288_249_592_813_7_f64.sin(),
+        0.0,
+    );
+    let size = geom_core::Size::fixture(1.313_089_681_997_399_6);
+    let arc = Curve3::circle(center, Vec3::unit_z(), size, first);
+    let net = [
+        [-0.898_264_485_046_585_5, -0.391_906_428_742_292_87],
+        [-0.648_264_485_046_585_5, -0.391_907_142_291_017_86],
+        [-0.398_264_485_046_585_5, -0.348_602_983_079_748_6],
+        [-0.148_264_485_046_585_51, -0.261_993_951_108_484_9],
+        [0.101_735_514_953_414_47, -0.132_080_046_377_226_87],
+    ];
+    let knots = [[0.0; 5], [1.0; 5]].concat();
+    let leaves = spline(4, knots, &net, vec![1.0; 5]);
+    let arc = Span::new(&arc, (2.935_100_730_791_876, 3.935_100_730_791_876));
+    let read = counts(&arc, &Span::new(&leaves, (0.0, 1.0)));
+    assert_eq!(read, [Ok(1), Ok(1)]);
+}
+
+/// **A pair polished to a rounding past a corner stands at the corner**
+/// (`walk::Leg`): an arc that starts on a cubic's corner, at a wide angle
+/// to both legs. The polish ends a rounding to one side of the corner, and the
+/// pieces on the other side are parted from it by the corner itself. Red where a
+/// polish that left its pieces' leg is read where it ended, which refuses one such
+/// arc in forty.
+#[test]
+fn an_arc_that_starts_a_rounding_off_a_splines_corner_meets_it_there() {
+    let first = 3.499_877_573_084_376_5_f64;
+    let arc = Curve3::circle(
+        Point3::new(-0.259_553_507_521_007_03, 0.319_092_363_681_150_9, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.411_324_640_431_474),
+        Vec3::new(first.cos(), first.sin(), 0.0),
+    );
+    let corner = 1.130_854_475_719_414_8;
+    let knots = [vec![0.0; 4], vec![corner; 3], vec![2.0; 4]].concat();
+    let net = [
+        [-1.0, 0.0],
+        [-0.666_666_666_666_666_7, 0.0],
+        [-0.333_333_333_333_333_37, 0.0],
+        [0.0, 0.0],
+        [0.299_510_015_763_558_5, 0.146_304_003_938_457],
+        [0.599_020_031_527_117, 0.292_608_007_876_914],
+        [0.898_530_047_290_675_5, 0.438_912_011_815_371],
+    ];
+    let bent = spline(3, knots, &net, vec![1.0; 7]);
+    let arc = Span::new(&arc, (1.895_376_968_225_727_8, 2.195_376_968_225_727_6));
+    let read = counts(&arc, &Span::new(&bent, (0.0, 2.0)));
+    assert_eq!(read, [Ok(1), Ok(1)]);
+}
+
+/// The `x` axis over 5 mm against a polyline of three legs that crosses it at
+/// 0.4 mm and comes back to a corner `h` off it at 1 mm. The last leg leaves the
+/// corner at the slope `lean`, for 2.7 mm. The knots go by the legs' lengths, but
+/// that the last leg runs `slow` times slower.
+fn counts_beside_a_corner(
+    degree: usize,
+    (lean, slow): (f64, f64),
+    h: f64,
+) -> [Result<usize, String>; 2] {
+    let corners = [
+        [3e-4, -8e-4],
+        [5e-4, 8e-4],
+        [1e-3, h],
+        [3.7e-3, h + lean * 2.7e-3],
+    ];
+    let (first, last) = (1.612e-3 + 9.43e-4, 2.7e-3 * slow);
+    let at = [0.0, 1.612e-3, first, first + last];
+    let (mut net, mut knots) = (vec![corners[0]], vec![at[0]; degree + 1]);
+    for k in 1..4 {
+        let [from, to] = [corners[k - 1], corners[k]];
+        net.extend((1..degree).map(|s| {
+            let f = s as f64 / degree as f64;
+            [0, 1].map(|c| from[c] * (1.0 - f) + to[c] * f)
+        }));
+        net.push(to);
+        knots.extend(vec![at[k]; degree]);
+    }
+    knots.push(at[3]);
+    let weights = vec![1.0; net.len()];
+    let bent = spline(degree, knots, &net, weights);
+    let axis = along_x([0.0, 0.0]);
+    counts(
+        &Span::new(&axis, (0.0, 5e-3)),
+        &Span::new(&bent, (at[0], at[3])),
+    )
+}
+
+/// **A corner in the band's gap is not answered over**: 0.6 mm from the one
+/// crossing, a corner that stands two to eight zeros off the other curve is
+/// neither a meeting nor clear, so the pair refuses. Red where a leg's polish
+/// runs over the corner to the crossing and the pair is read there: the leg is
+/// then settled for holding no two points within the zero.
+#[test]
+fn a_corner_in_the_gap_of_the_band_is_not_answered_over() {
+    for degree in 1..=3 {
+        for lean in [2e-6, 2e-5, 2e-3, 0.1] {
+            for slow in [1.0, 3.0, 10.0, 1e3, 1e5] {
+                for gap in [1.5, 2.0, 3.0, 5.0, 8.0] {
+                    let read = counts_beside_a_corner(degree, (lean, slow), gap * Z);
+                    let refused = read.iter().all(Result::is_err);
+                    assert!(refused, "{degree}, {lean:e}, {slow}, {gap}: {read:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **A corner within the zero is a second meeting**, listed or refused over: the
+/// same pose, the corner on the axis, half a zero off it, or nine tenths. Red
+/// where a leg is settled for standing off the axis by less than the zero.
+#[test]
+fn a_corner_within_the_zero_is_not_lost() {
+    for degree in 1..=3 {
+        for lean in [2e-5, 2e-4, 2e-3, 0.1] {
+            for slow in [3.0, 10.0, 1e2, 1e3, 1e5] {
+                for gap in [0.0, 0.5, 0.9] {
+                    for read in counts_beside_a_corner(degree, (lean, slow), gap * Z) {
+                        let both = read.as_ref().is_ok_and(|&n| n == 2);
+                        assert!(
+                            both || read.is_err(),
+                            "{degree}, {lean:e}, {slow}, {gap}: {read:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

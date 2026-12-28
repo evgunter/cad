@@ -83,3 +83,10 @@ a structure decision, where it now reads the exact value. That would be
 a change to a ratified decision, so it goes to Ev. Until then the
 parity test cannot hold a document whose circles are tilted and whose
 points lie on their axes.
+
+## 2026-12-27: a document that it refuses (BOXFINISH)
+
+A half ball on a rod, turned about (1, 2, 3), is refused at every width by the first reader above.
+BOXFINISH takes that reader:
+`work/boxfinish/a-ball-on-a-rod-turned-off-the-axes-is-refused-for-where-its-pole-stands-against-the-rim.md`.
+The question of C6 and `foot_on` stay here.

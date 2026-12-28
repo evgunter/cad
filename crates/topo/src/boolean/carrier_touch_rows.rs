@@ -1554,7 +1554,7 @@ fn a_run_shared_with_a_boundary_edge_takes_no_side() {
         for off in [0.0, 0.9] {
             let from = Point3::new(x, off * eps, 0.0);
             let to = Point3::new(x + along * 0.9, (off - 40.0) * eps, 0.0);
-            let line = Curve3::line(from, geom_core::UnitVec3::squared(to - from));
+            let line = Curve3::line(from, geom_core::UnitVec3::along(to - from));
             let params = (0.0, (to - from).norm());
             let span = geom_brep::curve_pair::Span::new(&line, params);
             let Ok(RunOutcome::Read(run)) =

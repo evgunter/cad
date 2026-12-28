@@ -358,6 +358,12 @@ fn the_near_tangent_family_builds_to_1e_6_at_the_finer_bands() {
 /// the circle meets the two seams at one site there, the only vertex off
 /// the axis.
 fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
+    assert_pierces_off_the_section_by(label, body, d, Tol::witness().get().eps);
+}
+
+/// [`assert_pierces_on_the_section`], each vertex within `reach` of the
+/// section circle.
+fn assert_pierces_off_the_section_by(label: &str, body: &Body<f64>, d: f64, reach: f64) {
     let eps = Tol::witness().get().eps;
     let delta = (R1 - d) + R2;
     let h = delta * (2.0 * R2 - delta) / (2.0 * d);
@@ -375,36 +381,53 @@ fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
         );
         let off = (p.y - y_star).hypot(off_axis - a);
         assert!(
-            off <= eps,
+            off <= reach,
             "{label}: vertex {p:?} is {off:e} off the section circle (y {y_star}, radius {a})"
         );
     }
     assert_eq!(pierces, 1, "{label}: the section's one pierce vertex");
 }
 
-/// **Where the near-tangent family stops at ε = 1e-12.** At `δ = 1e-7`
-/// the slope at the pierce is `≈ 6.7e-4`, and the `f64` evaluation of
-/// the residual's near extreme cannot place the pierce point to within
-/// `1e-12`: the circle × sphere roots answer uncertain and every op
-/// refuses at the pierce door
-/// (`work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`).
+/// **The near-tangent family builds as deep as the band reads its depth.**
+/// Below `δ = 1e-6` the meridians cross the partner sphere at a slope of
+/// `√(4.5δ)`, too shallow for an `f64` to place the pierce along the arc
+/// within the finest band. A crossing's root says which root it is and
+/// not how near (DL5.2), so each δ a decade past the escalation builds
+/// under every op to its cap closed form, its pierce off the section
+/// circle by the arc its slope allows, `ε/√(4.5δ)`. Red where a root's
+/// place is metered.
 #[test]
-fn the_near_tangent_family_stops_at_1e_7_at_eps_1e_12() {
-    if Tol::witness().get().eps != test_utils::least_eps() {
+fn the_near_tangent_family_builds_as_deep_as_the_band_reads_it() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let deltas: Vec<f64> = [1e-7, 1e-8, 1e-9]
+        .into_iter()
+        .filter(|&delta| delta >= 10.0 * band.escalate())
+        .collect();
+    if deltas.is_empty() {
         test_utils::vacuity::stood_down(
-            "eps other than 1e-12",
-            "the f64 placement frontier is measured at the finest band only",
+            "coarse eps",
+            "at this band the near-tangent depths are inside the escalation gap",
         );
         return;
     }
     let a = ball(R1, 0.0);
-    let b = ball(R2, R1 + R2 - 1e-7);
-    for op in OPS {
-        let e = refusal(op, &a, &b);
-        assert!(
-            matches!(e, topo::BooleanError::CurvedPierceUnsupported { .. }),
-            "δ = 1e-7 under {op:?}: expected the pierce door, got {e:?}"
-        );
+    let (va, vb) = (ball_volume(R1), ball_volume(R2));
+    for delta in deltas {
+        let d = R1 + R2 - delta;
+        let b = ball(R2, d);
+        let lens = lens_volume(R1, R2, d);
+        let slope = (4.5 * delta).sqrt();
+        for (label, op, x, y, expected) in [
+            ("A ∪ B", BooleanOp::Union, &a, &b, va + vb - lens),
+            ("A ∩ B", BooleanOp::Intersect, &a, &b, lens),
+            ("A ∖ B", BooleanOp::Subtract, &a, &b, va - lens),
+            ("B ∖ A", BooleanOp::Subtract, &b, &a, vb - lens),
+        ] {
+            let label = format!("δ = {delta:e}, {label}");
+            let body = run(op, x, y);
+            assert_body(&label, &body, expected);
+            assert_pierces_off_the_section_by(&label, &body, d, band.zero() / slope);
+        }
     }
 }
 

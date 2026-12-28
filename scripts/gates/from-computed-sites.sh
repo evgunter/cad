@@ -292,12 +292,16 @@ FROM_PLACE_STEPS=(
   crates/geom/src/curves/on_carrier.rs:at_a_point
   crates/geom-brep/src/certify.rs:row_cut
   crates/geom-brep/src/curve_face/line_patch.rs:cut_width
+  crates/geom-brep/src/curve_pair/parted.rs:placed
   crates/geom-brep/src/curve_pair/plane.rs:stood
+  crates/geom-brep/src/curve_face/line_patch.rs:own_across
+  crates/geom-brep/src/curve_face/line_patch.rs:turn_together
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pair_section.rs:run_window
   crates/geom-brep/src/pair_section/ruling.rs:cell_end
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/geom-brep/src/shares.rs:param_at
   crates/geom-brep/src/wall_touch.rs:place
   crates/sweep/src/blend/reach.rs:box_corner
   crates/topo/src/chart_region.rs:witness_place

@@ -872,7 +872,7 @@ mod tests {
         }
 
         fn meridian(&self, u: f64, vs: (f64, f64), forward: bool, key: u64) -> Edge<f64> {
-            let (f, radial) = (self.frame, self.frame.radial(u));
+            let (f, radial) = (self.frame, self.frame.radial(u).get());
             let carrier = geom::Curve3::circle(
                 f.origin() + radial * self.big,
                 radial.cross(f.axis()),
@@ -1995,27 +1995,13 @@ mod tests {
     /// start.** The patch of
     /// [`a_torus_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`]
     /// on its six frames, read at the band's escalation, `±1e-8` off each
-    /// edge at 60 stations (480 queries). A query counts where any frame
-    /// answers otherwise than the first. With the legs started at
-    /// `surface.eval(uv)`, the chart's round trip of the foot, 142 did;
-    /// started at the foot, 35 on frames squared where they are stated,
-    /// each a frame that answers where another refuses: none answers
-    /// against another; with the plane door's roots read from the extreme
-    /// that has crossed the less, 25; with those roots posed from the
-    /// belly ([`geom::ConicPoly::roots_from`]), 19; and with each leg's plane
-    /// holding its curve's normal rather than squaring it again
-    /// ([`KEPT_TORUS`]) beside that, 20 on one machine: 55 of the 480
-    /// queries enter or leave the count on one ulp of one coordinate of
-    /// their point, and the count moves on an ulp of the belly's `hypot`
-    /// ([`geom_core::Real::harmonic_belly`]), so the count is one number
-    /// only where both are the same bits on every platform. With the
-    /// patch's points and frames built on the workspace's pure-Rust
-    /// `libm` ([`sin_cos`]) and the belly's `hypot` taken from it too,
-    /// 19, still none answering against another ([`KEPT_TORUS`] says
-    /// what the count is now).
-    /// What is left is the frame a curve
-    /// carries in its section and plane
-    /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
+    /// edge at 60 stations (480 queries). A frame may refuse where another
+    /// answers, on the last bits of the frame a curve carries in its section
+    /// and plane
+    /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`),
+    /// and none answers against another. That is about one query in seventeen.
+    /// Where the legs start at `surface.eval(uv)`, the chart's round trip of
+    /// the foot, it is three in ten, which the ceiling of one in five refuses.
     #[test]
     fn a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -2035,20 +2021,12 @@ mod tests {
                 "{what}: frames answer against each other: {classes:?}"
             );
         }
-        assert_eq!(
-            by_frame.len(),
-            KEPT_TORUS,
-            "queries a frame answers at the escalation:\n{}",
+        assert!(
+            by_frame.len() * 5 <= 480,
+            "queries a frame answers otherwise at the escalation:\n{}",
             by_frame.join("\n")
         );
     }
-
-    /// [`a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation`]'s
-    /// count: the queries at the band's escalation that some frame answers or
-    /// refuses otherwise than the first, by its last bits. It may rise or fall
-    /// with nothing wrong. What must hold is the row's other assertion, that
-    /// no frame answers against another.
-    const KEPT_TORUS: usize = 28;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.

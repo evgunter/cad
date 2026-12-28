@@ -143,6 +143,7 @@ use super::{
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
+use crate::screw_stand::{ScrewStand, screw_stand};
 use crate::ssi::boundary::{BoundaryPass, ChartEnd, ChartSide};
 use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
@@ -164,6 +165,8 @@ geom_core::decisions! {
         PlanePole,
         /// The partner's residual at a critical point.
         CriticalValue,
+        /// A chain's end at a side of the wall stands apart from any node.
+        NodeApart,
         /// The components beside a decided node or touch were all read.
         ///
         /// **The pinch a crossing section refuses as where its whole
@@ -191,6 +194,7 @@ geom_core::decisions! {
 pub(super) mod carry_rows;
 mod curved;
 mod faces;
+mod known_lines;
 #[cfg(test)]
 mod node_rows;
 #[cfg(test)]
@@ -228,6 +232,22 @@ pub struct SplineImplicitPose<T: Real> {
     /// for a pose as the section was asked of, and the pair's own point
     /// for the pose a reading runs on ([`SplineImplicitPose::posed`]).
     grid: Anchor,
+    /// The lines of a screw's wall's chart that the classification decided
+    /// are the whole section ([`ScrewStand::Row`], [`ScrewStand::Columns`]).
+    known: Vec<KnownAt<T>>,
+}
+
+/// A line of a chart that a pair is known to meet in.
+#[derive(Clone, Copy, Debug)]
+struct KnownAt<T> {
+    /// The parameter that it holds, and where.
+    at: (crate::ssi::ChartAxis, T),
+    /// The end of the chart that it is, where it is one.
+    end: Option<crate::ssi::ChartEnd>,
+    /// A column's sine across the partner
+    /// ([`crate::screw_stand::ScrewColumn::across`]); none for a row, whose
+    /// certificate reads it off the net.
+    across: Option<f64>,
 }
 
 impl<T: Real> SplineImplicitPose<T> {
@@ -250,6 +270,7 @@ impl<T: Real> SplineImplicitPose<T> {
             net: wall.spline_chart()?.clone(),
             partner_first,
             pass: None,
+            known: Vec::new(),
             grid: Anchor::WORLD,
         })
     }
@@ -490,15 +511,16 @@ impl<T: Decide> SplineImplicitPose<T> {
     /// alone (its rounding uncharged far out:
     /// `work/sectarms/a-wall-row-in-an-oblique-plane-reads-empty-by-where-the-planes-origin-is-stored.md`).
     fn height(&self, p: Point3<T>) -> T {
-        let Surface::Plane {
-            frame: carrier_frame,
-            ..
-        } = self.partner
-        else {
+        let frame = self.plane();
+        (p - frame.origin()).dot(frame.axis().normalize())
+    }
+
+    /// The partner's frame, on a pose whose partner is a plane.
+    fn plane(&self) -> &geom::Frame<T> {
+        let Surface::Plane { frame } = &self.partner else {
             unreachable!("the pose holds a plane")
         };
-        let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
-        (p - origin).dot(normal.normalize())
+        frame
     }
 }
 
@@ -521,6 +543,7 @@ impl SplineImplicitPose<f64> {
             net,
             partner_first: self.partner_first,
             pass: self.pass.clone(),
+            known: self.known.clone(),
             grid: anchor,
         })
     }
@@ -557,12 +580,7 @@ impl SplineImplicitPose<f64> {
     /// plane. A plane pose's alone: the classification reads it only
     /// where the partner is a plane.
     fn pivot(&self) -> Pivot {
-        let Surface::Plane {
-            frame: carrier_frame,
-        } = self.partner
-        else {
-            unreachable!("the pose holds a plane")
-        };
+        let carrier_frame = *self.plane();
         let Some(foot) = self.partner.foot(self.ball().center()) else {
             unreachable!("a plane's foot is in closed form")
         };
@@ -861,7 +879,38 @@ pub(super) fn classified<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let pose = SplineImplicitPose::served(a, b)?;
+    let mut pose = SplineImplicitPose::served(a, b)?;
+    // A screw's wall is read off its flat section, where that decides it.
+    match screw_stand(&pose.wall, &pose.partner, band) {
+        None => {}
+        Some(Err(diag)) => return Err(SectionError::undecided_on(diag)),
+        Some(Ok(ScrewStand::Clear)) => {
+            return Ok(pose.section(Components::Counted(Vec::new())));
+        }
+        Some(Ok(ScrewStand::Row { v, end })) => {
+            pose.known = vec![KnownAt {
+                at: (crate::ssi::ChartAxis::V, v),
+                end,
+                across: None,
+            }];
+            let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
+            return lane.spline(pose, band);
+        }
+        Some(Ok(ScrewStand::Columns(columns))) => {
+            pose.known = (columns.iter())
+                .map(|column| KnownAt {
+                    at: (crate::ssi::ChartAxis::U, column.u),
+                    end: column.end,
+                    across: Some(column.across),
+                })
+                .collect();
+            let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
+            return lane.spline(pose, band);
+        }
+        Some(Ok(ScrewStand::Along | ScrewStand::Crosses | ScrewStand::Untold)) => {
+            geom::surfaces::screw::screw_took_general_route(&pose.wall, "the section of a pair");
+        }
+    }
     if pose.is_plane() {
         if pose.hull(band)? == Hull::Apart {
             return Ok(pose.section(Components::Counted(Vec::new())));
@@ -897,6 +946,10 @@ pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
+    // Nothing is searched, so there is nothing to read about an anchor.
+    if !pose.known.is_empty() {
+        return known_lines::section(pose, band);
+    }
     match pose.posed() {
         Some(posed) => {
             let (grid, pair) = (posed.grid, pose.searched_pair(&posed));

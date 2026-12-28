@@ -401,6 +401,9 @@ fn obliquely_posed_washer() -> Body<f64> {
 /// on no coordinate line by form (`geom_brep::Pcurve::coordinate_line`
 /// reads structural zeros), the walk does not take the walls, and the
 /// chart lane lays its cylinder lattice on them. Pinned at ε 1e-9.
+/// The order in which a wall lists its triangles is in the bytes, and a
+/// moved last place in the frame can reorder them with every vertex and
+/// every triangle the same.
 #[test]
 fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = finished(
@@ -414,7 +417,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0xa6d9_ed5d_854d_1e51,
+        0x79b2_2a77_6faf_51d1,
         "the pinned bytes"
     );
 }

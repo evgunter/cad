@@ -659,7 +659,7 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
         };
         let mut asked = 0;
         for &face in &faces {
-            let Ok(cone @ Surface::Cone { .. }) = body.face_surface(face) else {
+            let Ok(cone @ Surface::Cone(_)) = body.face_surface(face) else {
                 continue;
             };
             let place = |p, band| match curved_face_containment(body, face, p, band) {

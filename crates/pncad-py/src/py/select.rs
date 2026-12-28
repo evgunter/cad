@@ -393,6 +393,7 @@ impl CurveKind {
 pub(crate) enum SurfaceKind {
     Plane,
     Cylinder,
+    EllipticCylinder,
     Cone,
     Sphere,
     Spheroid,
@@ -415,6 +416,7 @@ pub(crate) fn surface_kind(kind: KSurfaceKind) -> SurfaceKind {
         KSurfaceKind::Cylinder => SurfaceKind::Cylinder,
         KSurfaceKind::Cone => SurfaceKind::Cone,
         KSurfaceKind::Sphere => SurfaceKind::Sphere,
+        KSurfaceKind::EllipticCylinder => SurfaceKind::EllipticCylinder,
         KSurfaceKind::Spheroid => SurfaceKind::Spheroid,
         KSurfaceKind::Torus => SurfaceKind::Torus,
         KSurfaceKind::Spindle => SurfaceKind::Spindle,
@@ -430,6 +432,7 @@ impl SurfaceKind {
             Self::Cylinder => KSurfaceKind::Cylinder,
             Self::Cone => KSurfaceKind::Cone,
             Self::Sphere => KSurfaceKind::Sphere,
+            Self::EllipticCylinder => KSurfaceKind::EllipticCylinder,
             Self::Spheroid => KSurfaceKind::Spheroid,
             Self::Torus => KSurfaceKind::Torus,
             Self::Spindle => KSurfaceKind::Spindle,

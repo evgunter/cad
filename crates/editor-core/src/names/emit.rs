@@ -1078,7 +1078,7 @@ pub(crate) fn read_held(
 }
 
 /// The kernel's reason a face's holdings went unread, in words.
-fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
+pub(crate) fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
     match refusal {
         topo::HeldRefusal::Overlap { refusal, .. }
         | topo::HeldRefusal::Accumulation { refusal, .. } => {
@@ -2773,7 +2773,7 @@ mod walk_tests {
     use std::collections::BTreeSet;
 
     use topo::EntityId;
-    use topo::splitting::PlaneSide;
+    use topo::PlaneSide;
 
     use super::*;
     use crate::names::emit_topo::chord_faces;

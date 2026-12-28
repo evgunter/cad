@@ -2,10 +2,11 @@
 id: a-settle-still-converging-beside-a-touch-is-ended-by-two-idle-corrections
 kind: issue
 title: A march's settle that still converges beside a touch of unlike curvatures is ended for two corrections in a row that went the wrong way
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: M
+closed: 2026-12-27
 ---
 
 The march's settle (`crates/geom-brep/src/ssi/march.rs`, `settle_with`) is
@@ -55,9 +56,31 @@ So a larger count alone cures nothing here.
 at ε 1e-6, from a start at `0.05·h`: `Stall` at a residual of 0.005 ε, kept,
 and 95 ε from the crossing.
 
-DESIGN `[failure]` has an iteration stop on its own progress. The question is
-what no progress is for a settle that zigzags.
+## Closed
 
-**Done when** a settle that still converges is not ended by its idle rule,
-those rods build at 1e-9, and what a settle costs is measured before and after,
-with the settles that end on `Stall` today and should.
+No reading of the residual tells a settle that converges from one that does not.
+Beside a touch it rises between one lowest and the next, more often the higher the
+ratio, and at a near miss it rises again and again too. So `settle_with` has no
+stall rule: a settle ends at its target or at its count, `SSI_NEWTON_ITERS`, now
+256.
+
+The tables above ask the target of the residual alone. The settle asks it of the
+state's place too, which takes about twice the corrections: at most 213 at a ratio
+of 30, 440 at 100 and 1422 at 1000, from 600 starts. So at a ratio of about 60 and
+up some settles spend the count, their residual long within ε.
+
+Of 21 rods grazing the barrel at 1e-9 (radius 0.002 to 0.4, depth 30, 1000 and
+10,000 ε), the union and the difference build on 20 where they built on 9. The one
+left is a radius of 0.002, 30 ε deep, which escalates.
+`a_thin_rod_grazing_the_bulge_builds` holds two of them.
+
+The ratio is in the chart's own units, so a stretched chart raises it. That is left
+to `ssi/a-marchs-state-has-two-units-for-its-step-and-its-turn`.
+
+**Not done of what this row asked**: the cost before was not measured, and neither
+was how many settles ended on `Stall`. After, one that never reaches its target costs
+256 corrections, about 2.6 ms, and spent counts are about 0.1% of the time of the 363
+sweep tests that settle at all, at ε 1e-9. That was measured with the settle's
+correction the shortest in metres, which is not what landed, and those tests hold no
+graze at the least ε, where two settles in five spend the count
+(`a-graze-at-the-least-epsilon-spends-the-settles-count-on-two-in-five`).

@@ -264,10 +264,22 @@ impl<T: Real> Radius<T> {
         Radius::<f64>::fixture(radius, tol).lifted(&geom_core::lift::Embed)
     }
 
+    /// A size decided positive as part of another convention, its caller's
+    /// ([`crate::SpheroidRadii::least_radius`]).
+    pub(crate) fn decided(size: Size<T>) -> Self {
+        Self(size)
+    }
+
     /// The radius, a size.
     #[must_use]
     pub fn size(self) -> Size<T> {
         self.0
+    }
+
+    /// The greater of two radii, decided positive as each is.
+    #[must_use]
+    pub fn greater(self, other: Self) -> Self {
+        Self(self.0.greater(other.0))
     }
 
     /// The radius, in meters.

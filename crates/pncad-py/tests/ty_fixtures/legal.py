@@ -81,6 +81,7 @@ from pncad import (
     HeldBy,
     ImportReport,
     MassProperties,
+    PassedOver,
     PlacedInstance,
     StructureNormalization,
     Mesh,
@@ -1020,8 +1021,10 @@ which_refs: (
         tuple[NodeId | IndexedRead, str] | PoseDef | Var,
     ]
     | tuple[NodeId | Var | IndexedRead]
+    | tuple[tuple[NodeId | IndexedRead, str] | Var]
 ) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
+wide: MeasurePrimitive = MeasurePrimitive.diameter((upright, cap_name))
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
@@ -1208,6 +1211,13 @@ for _instance in _report.instances:
         held_occurrence: int | None = _h.occurrence
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
+
+for _passed in _report.passed_over:
+    _o: PassedOver = _passed
+    passed_id: int = _o.id
+    passed_type: str = _o.keyword
+    passed_in: int | None = _o.representation
+    passed_why: str = _o.why
 
 
 # The five role-name doors: a name MINTED from a role, answering the

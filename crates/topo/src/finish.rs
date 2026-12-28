@@ -31,8 +31,8 @@ use std::sync::Arc;
 
 use geom_core::{Real, Tol};
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::props::AtRestPolicy;
 use crate::validate::{AtRestBody, ValidationError};
 
@@ -534,7 +534,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembling<T> {
 #[derive(Debug)]
 pub enum AssembleError {
     /// It did not graft: its placed image refused, or the graft did.
-    Graft(crate::boolean::PlacedGraftError),
+    Graft(crate::graft::PlacedGraftError),
     /// A record it holds has no image through the graft's key bridge:
     /// the bridge's defect, since a graft maps every cell of its source.
     Carry(crate::CarryRefusal),
@@ -652,7 +652,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let verdict = arrival.kept_verdict(KernelOnly(()));
         let keys = self.graft(
             image.as_ref().unwrap_or(&**arrival),
@@ -689,7 +689,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
             .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
             .transpose()
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Move(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let finished =
             T::leaf_as_finished(arrival).and_then(|finished| finished.kept_verdict(KernelOnly(())));
         let keys = self.graft(
@@ -758,7 +758,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         use crate::Cell;
         let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            .map_err(|e| AssembleError::Graft(crate::boolean::PlacedGraftError::Graft(e)))?;
+            .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Graft(e)))?;
         let arrival = self.arrivals.parts.arrive(verdict);
         let carried = records
             .carried_from(arrival)
@@ -934,7 +934,7 @@ pub trait FinishedBody:
     /// [`MoveError::Map`] where the data map refuses ([`moved_body`]);
     /// [`MoveError::NotFinished`] holding the session box's finding, or
     /// completion's refusal of a row the image derives again (a
-    /// reflection's rows, a stretched line's fits).
+    /// reflection's rows).
     fn moved_by(&self, iso: &crate::Isometry<Self::Scalar>, tol: Tol) -> Result<Self, MoveError>;
 
     /// **Whether this body, standing under `motion`, is in the session
@@ -984,10 +984,8 @@ pub trait FinishedBody:
     ///
     /// # Errors
     ///
-    /// [`NotFinished`] holding the session box's finding, or completion's
-    /// refusal of a stretched line's fit the image fits again. A
-    /// motion's map refusal, a state a finished body never holds or an
-    /// image the map cannot restate, is returned typed as
+    /// [`NotFinished`] holding the session box's finding. A motion's map
+    /// refusal, a state a finished body never holds, is returned typed as
     /// [`ValidationError::Unmovable`].
     fn moved(
         &self,
@@ -1021,8 +1019,7 @@ pub trait FinishedBody:
 #[derive(Debug)]
 pub enum MoveError {
     /// The data map refused ([`moved_body`]): a state a finished body or
-    /// a leaf never holds, or an image the map cannot restate
-    /// ([`crate::TransformError::Unrestated`]).
+    /// a leaf never holds, or a mirror's image that cannot be placed.
     Map(crate::TransformError),
     /// The image's finding: the session box, completion's refusal of a
     /// row the move derives again, or a leaf's finish.
@@ -1031,17 +1028,16 @@ pub enum MoveError {
 
 impl MoveError {
     /// **A rigid motion's refusal as findings**: its map refuses a state
-    /// a finished body or a leaf never holds, or an image it cannot
-    /// restate, returned typed ([`ValidationError::Unmovable`]) rather
-    /// than panicked on. A mirror's own refusals, which no motion makes,
-    /// are returned the same way.
+    /// a finished body or a leaf never holds, returned typed
+    /// ([`ValidationError::Unmovable`]) rather than panicked on. A mirror's
+    /// own refusals, which no motion makes, are returned the same way.
     #[must_use]
     pub fn under_a_motion(self) -> NotFinished {
         use crate::transform::TransformError as E;
         let found = match self {
             Self::NotFinished(findings) => return findings,
             Self::Map(E::NoCarrier { .. }) => "a null-scaffold edge",
-            Self::Map(E::Corrupt { found } | E::Unrestated { found }) => found,
+            Self::Map(E::Corrupt { found }) => found,
             Self::Map(E::Band(_)) => "a tolerance with no band to place its mirror image at",
             Self::Map(E::Unplaced { .. } | E::PlacedOffItsRow { .. }) => {
                 "a chart image that cannot be placed on its mirror image"
@@ -1126,8 +1122,8 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 /// to close and a stale row reaches the verdict to be refused. A face
 /// whose rows do not complete is left as found, its refusal held for the
 /// door to report beside the verdict's findings. A finished body moved
-/// keeps its rows complete the same way: the move keeps every row it
-/// can map and derives again, at its door, the rows it cannot
+/// keeps its rows complete the same way: a motion keeps every row, and
+/// a reflection's image derives them again at its door
 /// ([`moved_and_asked`]).
 #[derive(Debug)]
 pub struct Completed<T: Real> {
@@ -1812,10 +1808,8 @@ impl HeldKind {
 /// through it (a dual's pair through its base's), each passing the rule of the kind it moves
 /// ([`HeldKind::move_logs_its_ask`]).
 ///
-/// A move keeps every row it can map, and derives again, here, the rows
-/// it cannot ([`Owed`]): a reflection's, every one, and the fitted rows
-/// of a line whose parameter the map stretched, on their faces alone. A
-/// move that owes none runs no completion.
+/// A motion keeps every row, and a reflection's image derives every one
+/// again, here ([`Owed`]). A move that owes none runs no completion.
 ///
 /// # Errors
 ///
@@ -1838,10 +1832,6 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
     let (mut body, owed) = moved_body(body, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         Owed::Nothing => Vec::new(),
-        // A motion keeps the source's topology and keys, so the image
-        // holds tiers 1 and 2 as the finished source did, completion's
-        // one precondition ([`complete_in_place`]).
-        Owed::Faces(faces) => refusals(crate::pcurves::complete_faces(&mut body, &faces, tol)),
         Owed::Whole => complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?,
     };
     let scope = geom_core::k_stats::Bracket::open();
@@ -1957,9 +1947,6 @@ pub fn points_in_session_box(
 pub(crate) enum Owed {
     /// None: the map carried every row.
     Nothing,
-    /// The rows of these faces, each holding a half-edge whose fit the map
-    /// did not carry ([`crate::transform`]'s `Mapped`).
-    Faces(Vec<crate::entity::FaceKey>),
     /// Every row: a reflection's image, which the mirror leaves rowless.
     Whole,
 }
@@ -1972,7 +1959,7 @@ pub(crate) enum Owed {
 /// # Errors
 ///
 /// The map's own refusal: a state the gate refuses, which a finished
-/// body or a leaf never holds, or an image the map cannot restate.
+/// body or a leaf never holds, or a mirror's image that cannot be placed.
 pub(crate) fn moved_body<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
@@ -1980,32 +1967,7 @@ pub(crate) fn moved_body<T: AtRestPolicy>(
 ) -> Result<(Body<T>, Owed), crate::TransformError> {
     match iso {
         crate::Isometry::Proper(_) => {
-            let mapped = crate::transform::map_isometry(body, iso)?;
-            let mut faces: Vec<crate::entity::FaceKey> = mapped
-                .dropped
-                .iter()
-                .map(|&he| {
-                    let face = mapped
-                        .body
-                        .get_half_edge(he)
-                        .and_then(|h| mapped.body.get_loop(h.parent_loop))
-                        .map(|l| l.face);
-                    let Some(face) = face else {
-                        unreachable!(
-                            "{he:?}: a dropped row's half-edge resolves; the map keeps every key"
-                        )
-                    };
-                    face
-                })
-                .collect();
-            faces.sort_unstable();
-            faces.dedup();
-            let owed = if faces.is_empty() {
-                Owed::Nothing
-            } else {
-                Owed::Faces(faces)
-            };
-            Ok((mapped.body, owed))
+            crate::transform::map_isometry(body, iso).map(|b| (b, Owed::Nothing))
         }
         crate::Isometry::Improper(r) => {
             crate::mirror::mirror_body(body, r, tol).map(|b| (b, Owed::Whole))
@@ -2561,7 +2523,6 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
-                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
                     | Region::RestOfSurface { .. }
@@ -3736,6 +3697,10 @@ pub(crate) mod standing_tests {
         (
             "WallCostly",
             "a spline face whose measure takes too long; a lower degree avoids it",
+        ),
+        (
+            "ScrewWallHoled",
+            "a screw's wall with a window in it; a cut that runs out past an end avoids it",
         ),
         (
             "CensusUnsupported/ChartRegion/ArmUnbounded",

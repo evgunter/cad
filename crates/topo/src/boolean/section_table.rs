@@ -63,6 +63,7 @@ use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
+use geom_core::k_stats::CandidateRead;
 use geom_core::{Band, Real};
 
 use super::Operand;
@@ -199,6 +200,39 @@ struct FootKey {
     side: Operand,
     he: HalfEdgeKey,
     pair: PairKey,
+}
+
+/// **What a refused section is to a search that asks a pair's section for
+/// something**: its coincidences (`glue::section_door`) or its nodes
+/// (`node::mint_nodes`).
+///
+/// Only two carriers decided one surface are an answer: they have no
+/// section, so it holds neither, at every member of a box that decides the
+/// coincidence. Whether they are one is the glue's to record. Every other
+/// refusal leaves the pair unread.
+pub(super) fn sectionless(why: &SectionError) -> CandidateRead {
+    use CandidateRead::{Clear, Unread};
+    match why {
+        SectionError::CoincidentSurfaces => Clear,
+        // Undecided: a member may read a section.
+        SectionError::Escalated(_) | SectionError::ApexStandOff(_) => Unread,
+        // The allowed work ran out, or the accounting did not close.
+        SectionError::Spent(_) | SectionError::Unaccounted { .. } => Unread,
+        // No arm is built, or none at this scalar.
+        SectionError::RoutesToGeneralRung { .. } | SectionError::NoMarch { .. } => Unread,
+        // The section exists, by its pose, and was not built: its curve has
+        // no size or no carrier here.
+        SectionError::Carrier(_) | SectionError::Size { .. } | SectionError::Spiric(_) => Unread,
+        // A reading decided Zero, which stops the count and answers nothing:
+        // where the components pinch there may be a node.
+        SectionError::Pinched { .. }
+        | SectionError::Unordered { .. }
+        | SectionError::ConeAtTheBand { .. } => Unread,
+        // A caller's defect, or an operand that does not read.
+        SectionError::WrongLane { .. }
+        | SectionError::NoRegion { .. }
+        | SectionError::DegenerateOperand { .. } => Unread,
+    }
 }
 
 /// **The section table** (module docs).
@@ -509,9 +543,10 @@ pub(crate) enum Uncarried<'t> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{FootLane, FootRefusal, SectionTable};
+    use super::{CandidateRead, FootLane, FootRefusal, SectionTable};
     use crate::boolean::Operand;
     use crate::entity::HalfEdgeKey;
+    use geom_core::{Band, Interval, Real as _};
 
     /// A body, and two of its faces on different surfaces: built twice
     /// alike, its keys coincide across the two builds.
@@ -522,6 +557,50 @@ mod tests {
         let other = body.add_pending_surface();
         body.get_face_mut(g).expect("a face of the body").surface = other;
         (body, f, g)
+    }
+
+    /// What a search makes of the section of two upright rods of radii 1 and
+    /// `r`, their axes `x` apart; `None` where the section is built.
+    fn of_two_rods<T: crate::props::AtRestPolicy>(x: T, r: T) -> Option<CandidateRead> {
+        let (zero, one) = (T::zero(), T::one());
+        let rod = |x: T, r: T| geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                geom_core::Point3::new(x, zero, zero),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let reach = T::from_f64(4.0);
+        let region = geom_brep::ExtentBall::fixture(geom_core::Point3::origin(), reach);
+        let band = Band::linear(geom_core::Tol::witness()).expect("the run's band");
+        let lane = None::<T::SsiLane>;
+        let read = geom_brep::pair_section(&rod(zero, one), &rod(x, r), Some(region), lane, band);
+        read.err().map(|why| super::sectionless(&why))
+    }
+
+    /// **Two walls decided one surface have no section, and any that may
+    /// have one are unread**: the first at every member of the box that
+    /// decides it. A box that reaches past the coincidence leaves the pair
+    /// unread, and a member of it off the coincidence has a section. Red
+    /// where every refusal is an answer, or none is.
+    #[test]
+    fn a_pair_has_no_section_only_where_its_walls_are_decided_one() {
+        let eps = geom_core::Tol::witness().eps();
+        let clear = Some(CandidateRead::Clear);
+        let within = Interval::from_bounds(-0.01 * eps, 0.01 * eps);
+        assert_eq!(of_two_rods(within, Interval::from_f64(1.0)), clear, "a box");
+        for x in [-0.01 * eps, 0.0, 0.01 * eps] {
+            assert_eq!(of_two_rods(x, 1.0), clear, "{x:e} apart");
+        }
+        let past = Interval::from_bounds(-0.1, 0.1);
+        let unread = Some(CandidateRead::Unread);
+        assert_eq!(of_two_rods(past, Interval::from_f64(1.0)), unread, "axes");
+        let wider = Interval::from_f64(1.0) + past;
+        assert_eq!(of_two_rods(Interval::from_f64(0.0), wider), unread, "radii");
+        for (x, r) in [(0.1, 1.0), (0.0, 1.1)] {
+            assert_eq!(of_two_rods(x, r), None, "{x} apart, of radius {r}");
+        }
     }
 
     /// **A germ's foot is its own operand's, on its own pair**: the two

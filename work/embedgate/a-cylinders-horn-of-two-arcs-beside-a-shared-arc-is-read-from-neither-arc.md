@@ -14,7 +14,7 @@ A cylinder face between two curves that leave a vertex `V` along one ray, neithe
 of them a parallel (two plane sections of a rod tangent at a point of its wall),
 is read by no corner where the pair shares one of the two:
 
-- `horn_beside` reads such a horn on a plane alone;
+- `horn_tied` reads such a horn on a plane alone;
 - `reading_in` gives two tangent curves no reading on a chart with a periodic
   axis;
 - `horn_graph` and `present_line_corner` need a straight side, a parallel here.

@@ -154,6 +154,7 @@ mod fillet_recourse;
 mod fillet_select;
 pub mod gate;
 pub mod lift;
+mod meeting;
 pub mod path;
 mod round_leg;
 mod seg;
@@ -162,10 +163,19 @@ mod stride;
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
 mod seg_reach_fuzz;
+// `seg`'s pair and ray readers against the plane instance. The comparison is
+// a file that the integration suites share, so it names this crate as they do.
+#[cfg(test)]
+extern crate self as profile;
+#[cfg(test)]
+mod plane_differential;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]
 mod pair_question_fuzz;
+// The pairs that the planar reader is spared, against what it would say.
+#[cfg(test)]
+mod passed_over_rows;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]
@@ -191,6 +201,7 @@ pub use fillet_recourse::{
 };
 pub use gate::Gate;
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
+pub use meeting::PairUnread;
 pub use path::program::{
     ArcData, ArcMode, ClosedLoop, ConstructedLoop, DirectedTarget, Direction, PenAt, Refused,
     ReplayError, ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb,

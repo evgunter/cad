@@ -245,8 +245,10 @@ impl<T: Decide> ReachBounds<'_, T> {
                 band,
             )
         })
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
+        // For a caller that keeps what it reads (a wedge, a joint's second
+        // order) this verdict is the answer's only record: a splice that
+        // dropped it would let two runs answer differently unseen. A touch
+        // is one question, and records its own answer (`contact::touch`).
         .superseded();
         if matches!(
             binds,

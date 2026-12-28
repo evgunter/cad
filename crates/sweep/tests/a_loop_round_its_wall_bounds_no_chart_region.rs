@@ -7,9 +7,9 @@
 //! an area with it, and the door refuses the pair by the loop.
 //!
 //! A wall with a seam has loops that close, drawn on a branch of the
-//! chart each. Two of them more than a period apart are compared where
-//! they are drawn, so the door refuses that pair by the branch, in either
-//! channel of a torus.
+//! chart each. Two of them drawn across a seam, in either channel of a
+//! torus, are read on the copies of the one a whole period over from where
+//! it is drawn, and answer.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -22,8 +22,7 @@ use topo::test_support::{seamless_cone_band_on, seamless_drum};
 use topo::validate::CensusUnsupportedCause;
 use topo::{
     AtRestBody, Body, BooleanResult, Built, CarrierPremise, Cell, ChartOverlap, ChartRegionError,
-    Cited, Cites, Contact, ContactRecords, FaceKey, SeamChannel, ValidationError,
-    glued_pair_overlap, subtract,
+    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError, glued_pair_overlap, subtract,
 };
 
 use crate::common::cavity::rod;
@@ -178,13 +177,16 @@ fn a_true_record_on_that_wall_is_unread_and_not_stale() {
 }
 
 /// A donut about `z` (radii 2 and 0.5), its tube one face: a full circle
-/// revolved.
-fn donut() -> AtRestBody<f64> {
+/// revolved. Its tube's seam is at the angle `tube` round the tube, from
+/// the outside of the ring, and its seam about the axis at the angle
+/// `turn` from `+x`: the solid is one, wherever they are.
+fn donut_at(turn: f64, tube: f64) -> AtRestBody<f64> {
     use core::f64::consts::{FRAC_PI_2, TAU};
+    let centre = Point2::new(2.0, 0.0);
     let circle = RawLoop::new([(
-        Point2::new(2.5, 0.0),
+        centre + Vec2::new(tube.cos(), tube.sin()) * 0.5,
         Segment::Arc(Arc2 {
-            centre: Point2::new(2.0, 0.0),
+            centre,
             radius: 0.5,
             sweep: TAU,
         }),
@@ -200,63 +202,276 @@ fn donut() -> AtRestBody<f64> {
     let up =
         RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2)
             .unwrap();
+    let round = RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_z(), turn)
+        .unwrap();
+    let upright = topo::transform_rigid(&ring.body, &up).unwrap();
     finished(
         "a donut",
-        topo::transform_rigid(&ring.body, &up).unwrap(),
+        topo::transform_rigid(&upright, &round).unwrap(),
         tol(),
     )
 }
 
-/// **A true record of a pad on a donut is not called stale.** The donut
-/// has a notch cut from its top over `x < 0`, `y > 0`, and the pad, a block
-/// less the donut, stands on its top over the quadrant beside it. The two
-/// are drawn more than a period apart round the tube.
+/// The donut with a notch cut from its top over `x < 0`, `y > 0`.
+fn notched(donut: &AtRestBody<f64>) -> AtRestBody<f64> {
+    less(donut, &block((-4.0, 0.0), (0.0, 4.0), (0.4, 2.0)))
+}
+
+/// The wall of `a` against the wall of `b` that it faces, each its only
+/// one.
+fn facing(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Result<ChartOverlap, ChartRegionError> {
+    let [(of_a, wall_a), (of_b, wall_b)] = [a, b].map(|of| (of, walls(of)[0]));
+    glued_pair_overlap(
+        of_a,
+        wall_a,
+        of_b,
+        wall_b,
+        CarrierPremise::Decided(topo::Facing::Opposite),
+        Band::linear(tol()).unwrap(),
+    )
+}
+
+/// **A true record of a pad on a donut is read and kept.** The donut has a
+/// notch cut from its top, and the pad, a block less the donut, stands on
+/// its top over the quadrant beside it. The two are drawn more than a
+/// period apart round the tube, and share an area on the copy a period
+/// over.
 ///
 /// Red if the seam gate does not ask that channel: the pair reads `Empty`,
 /// and the finish refuses the record as a contact that is not there. Red
-/// too if the refusal offers a turn about the axis, which carries the
-/// tube's seam along.
+/// too if the pair is refused for its seam, which leaves the record unread.
 #[test]
-fn a_true_record_of_a_pad_on_a_notched_donut_is_unread_and_not_stale() {
-    let whole = donut();
-    let notched = less(&whole, &block((-4.0, 0.0), (0.0, 4.0), (0.4, 2.0)));
+fn a_true_record_of_a_pad_on_a_notched_donut_is_read_and_kept() {
+    let whole = donut_at(0.0, 0.0);
+    let notched = notched(&whole);
     let pad = less(&block((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)), &whole);
+    assert_eq!(facing(&notched, &pad), Ok(ChartOverlap::PositiveArea));
     let mut both: Body<f64> = (*notched).clone();
     topo::graft_disjoint(&mut both, &pad).unwrap();
     let [tube, hollow] = walls(&both)[..] else {
         panic!("the donut's tube and the pad's hollow");
     };
-    let read = {
-        let [(of_donut, a), (of_pad, b)] = [&notched, &pad].map(|of| (of, walls(of)[0]));
-        let band = Band::linear(tol()).unwrap();
-        glued_pair_overlap(
-            of_donut,
-            a,
-            of_pad,
-            b,
-            CarrierPremise::Decided(topo::Facing::Opposite),
-            band,
-        )
-    };
-    let across = ChartRegionError::SeamBranch {
-        seam: SeamChannel::RoundTube,
-    };
-    assert_eq!(read, Err(across.clone()));
     let contact = Contact::new(&both, Cell::Face(tube), Cell::Face(hollow)).unwrap();
     let record = ContactRecords::from_iter(vec![Cited::new(contact, Cites::decided(0))]);
-    let findings = topo::finish(Built::of(both).recording(record), tol()).unwrap_err();
-    let [finding] = &findings[..] else {
-        panic!("one finding: {findings:?}");
-    };
-    assert!(
-        matches!(
-            finding,
-            ValidationError::CensusUnsupported {
-                cause: CensusUnsupportedCause::ChartRegion(why),
-                ..
-            } if *why == across
-        ),
-        "{finding:?}"
+    let finished = topo::finish(Built::of(both).recording(record), tol());
+    assert!(finished.is_ok(), "{:?}", finished.err());
+}
+
+/// A wedge over the azimuths `from` to `from + π/2` about `z`, over `z`:
+/// the quadrant `x > 0`, `y > 0` turned. Its sides are planes through the
+/// axis, which cut a donut about `z` in circles of its tube.
+fn wedge(from: f64, z: Span) -> AtRestBody<f64> {
+    let quadrant = brick::<f64>((0.0, 4.0), (0.0, 4.0), z, tol());
+    let turn = RigidMotion::rotation_about_normalized_axis(Point3::origin(), Vec3::unit_z(), from)
+        .unwrap();
+    finished(
+        "a wedge",
+        topo::transform_rigid(&quadrant, &turn).unwrap(),
+        tol(),
+    )
+}
+
+/// The donut with its top cut away over `x < 0`, the azimuths `π/2` to
+/// `3π/2`, above `z = 0.4`.
+fn cut_over_half(donut: &AtRestBody<f64>) -> AtRestBody<f64> {
+    less(donut, &block((-4.0, 0.0), (-4.0, 4.0), (0.4, 2.0)))
+}
+
+/// The pads on [`cut_over_half`]'s donut, each a wedge less the donut,
+/// with whether its hollow shares an area with the cut tube: over the
+/// whole tube, apart from the cut; astride the cut's side; and inside the
+/// cut, clear of its floor and of its sides. No two boundaries share a
+/// run, so each pair has an answer to give.
+fn pads() -> [(&'static str, f64, Span, bool); 3] {
+    use core::f64::consts::FRAC_PI_4;
+    [
+        ("on the tube", -FRAC_PI_4, (0.3, 0.8), true),
+        ("astride the cut's side", FRAC_PI_4, (0.3, 0.8), true),
+        ("in the cut", 3.0 * FRAC_PI_4, (0.42, 0.8), false),
+    ]
+}
+
+/// The seams of a donut at `n` angles about its axis, each with `n` round
+/// its tube, none of them on a side of a cut or a pad.
+fn seams(n: u32) -> impl Iterator<Item = (f64, f64)> {
+    use core::f64::consts::TAU;
+    let angles = move || (0..n).map(move |i| f64::from(i) * TAU / f64::from(n) + 0.1);
+    angles().flat_map(move |turn| angles().map(move |tube| (turn, tube)))
+}
+
+/// What a pair's reading says against what the pair is: right, wrong, or
+/// a refusal, which is never wrong.
+#[derive(Default)]
+struct Tally {
+    answered: usize,
+    wrong: Vec<String>,
+    refused: std::collections::BTreeMap<String, usize>,
+}
+
+impl Tally {
+    /// `read` of a pair of the kind `kind`, posed as `pose`.
+    fn read(
+        &mut self,
+        read: Result<ChartOverlap, ChartRegionError>,
+        shares: bool,
+        (kind, pose): (&str, &str),
+    ) {
+        let right = match read {
+            Ok(ChartOverlap::PositiveArea) => shares,
+            Ok(ChartOverlap::Empty) => !shares,
+            Err(ref why) => {
+                let said = format!("{why:?}");
+                let why = said.split([' ', '(', '{']).next().unwrap_or_default();
+                *self.refused.entry(format!("{kind}: {why}")).or_default() += 1;
+                return;
+            }
+        };
+        self.answered += 1;
+        if !right {
+            self.wrong
+                .push(format!("{kind}, {pose}: {read:?}, where shares = {shares}"));
+        }
+    }
+}
+
+/// **A pad on a donut cut over half its top answers right, wherever its
+/// seams are.** One pose: the tube's seam beneath each pad, and the seam
+/// about the axis through the pad on the tube. Red where a copy that
+/// shares an area is not read, or where one is read that is no copy.
+#[test]
+fn a_pad_on_a_donut_cut_over_half_its_top_answers_right() {
+    use core::f64::consts::FRAC_PI_2;
+    let whole = donut_at(0.0, FRAC_PI_2);
+    let cut = cut_over_half(&whole);
+    for (name, from, z, shares) in pads() {
+        let want = if shares {
+            ChartOverlap::PositiveArea
+        } else {
+            ChartOverlap::Empty
+        };
+        assert_eq!(
+            facing(&cut, &less(&wedge(from, z), &whole)),
+            Ok(want),
+            "{name}"
+        );
+    }
+}
+
+/// **Every pose of a pad on a cut donut answers right.** The donut's two
+/// seams turned to twelve angles each, against each pad of [`pads`]: 432
+/// poses, each pair's answer known by construction. Red where any answers
+/// wrong, or fewer than 270 answer: the 162 that refuse are the poses where
+/// neither seam meets the cut, `work/charttail/a-face-with-a-hole-is-read-by-the-holes-area-alone-and-refuses-a-pad-in-or-beside-it.md`.
+#[test]
+fn every_pose_of_a_pad_on_a_cut_donut_answers_right() {
+    let mut tally = Tally::default();
+    for (turn, tube) in seams(12) {
+        let whole = donut_at(turn, tube);
+        let cut = cut_over_half(&whole);
+        for (name, from, z, shares) in pads() {
+            let read = facing(&cut, &less(&wedge(from, z), &whole));
+            tally.read(read, shares, (name, &format!("turn {turn}, tube {tube}")));
+        }
+    }
+    println!(
+        "answered {} of 432; refused {:?}",
+        tally.answered, tally.refused
     );
-    assert!(!finding.to_string().contains("about its axis"), "{finding}");
+    assert!(tally.wrong.is_empty(), "{:#?}", tally.wrong);
+    assert!(
+        tally.answered >= 270,
+        "answered {} of 432; refused {:?}",
+        tally.answered,
+        tally.refused
+    );
+}
+
+/// A groove for [`donut_at`]'s donut: a block below `z = top`, less the
+/// donut, its walls on the donut's own surface.
+fn groove(donut: &AtRestBody<f64>, top: f64) -> AtRestBody<f64> {
+    less(&block((-3.0, 3.0), (-3.0, 3.0), (-1.0, top)), donut)
+}
+
+/// The donut's tube against each wall of its groove, each pair sharing an
+/// area.
+fn in_its_groove(
+    donut: &AtRestBody<f64>,
+    groove: &AtRestBody<f64>,
+) -> Vec<Result<ChartOverlap, ChartRegionError>> {
+    let [tube] = walls(donut)[..] else {
+        panic!("the donut's tube is one face");
+    };
+    walls(groove)
+        .into_iter()
+        .map(|wall| {
+            glued_pair_overlap(
+                donut,
+                tube,
+                groove,
+                wall,
+                CarrierPremise::Decided(topo::Facing::Opposite),
+                Band::linear(tol()).unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// **A ring at rest in its groove passes the seam gate.** The tube is
+/// drawn as one period of each channel, from its seams, and the groove's
+/// wall one period of the tube over from it. Read on that copy, the two
+/// share their sides on the seam about the axis, so the outlines read a
+/// touch: `work/charttail/two-faces-that-each-wrap-a-whole-period-share-their-seam-edges-and-refuse-as-touching.md`.
+/// Red where the seam gate refuses the pair, or a copy reads it `Empty`.
+#[test]
+fn a_ring_in_its_groove_passes_the_seam_gate() {
+    let donut = donut_at(1.0, 2.0);
+    let read = in_its_groove(&donut, &groove(&donut, 0.2));
+    assert_eq!(read, [Err(ChartRegionError::TouchingBoundary)]);
+}
+
+/// **Every pose of a ring in its groove answers right, or refuses as
+/// touching.** The ring's two seams turned to twelve angles each, in grooves
+/// of three depths: 432 poses, each pair sharing an area. Today every pair
+/// refuses `TouchingBoundary` at the seam edges the two share,
+/// `work/charttail/two-faces-that-each-wrap-a-whole-period-share-their-seam-edges-and-refuse-as-touching.md`.
+/// Red where any pair answers `Empty`, or refuses another way (a pose
+/// that falls back to `SeamBranch`, or escalates).
+#[test]
+fn every_pose_of_a_ring_in_its_groove_answers_right() {
+    let mut tally = Tally::default();
+    let mut poses_answered = 0;
+    for (turn, tube) in seams(12) {
+        let donut = donut_at(turn, tube);
+        for top in [-0.2, 0.0, 0.2] {
+            let read = in_its_groove(&donut, &groove(&donut, top));
+            poses_answered += usize::from(read.iter().all(Result::is_ok));
+            for r in read {
+                tally.read(
+                    r,
+                    true,
+                    (
+                        "a groove's wall",
+                        &format!("turn {turn}, tube {tube}, top {top}"),
+                    ),
+                );
+            }
+        }
+    }
+    println!(
+        "poses with every wall answered: {poses_answered} of 432; pairs answered {}; refused {:?}",
+        tally.answered, tally.refused
+    );
+    assert!(tally.wrong.is_empty(), "{:#?}", tally.wrong);
+    let touching = tally
+        .refused
+        .get("a groove's wall: TouchingBoundary")
+        .copied()
+        .unwrap_or(0);
+    assert_eq!(
+        (tally.answered + touching, tally.refused.len() <= 1),
+        (432, true),
+        "pairs answered {}; refused {:?}",
+        tally.answered,
+        tally.refused
+    );
 }

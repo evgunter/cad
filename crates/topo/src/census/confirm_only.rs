@@ -3,8 +3,8 @@
 
 use geom_core::Band;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::validate::{CensusUnsupportedCause, StaleDeclaration, ValidationError};
 
 /// **What the census answered on the records a gate was handed**
@@ -249,16 +249,14 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::PendingFace { .. }
                 // The region door's limits on a shape or a size: none is
                 // classed as a missing lane, so each refuses. A true
-                // record reaches two of them, `LoopWinds` (a pad on a
-                // wall with no seam) and `SeamBranch` (a pad on a
-                // notched donut), in `sweep`'s
+                // record reaches `LoopWinds` (a pad on a wall with no
+                // seam), in `sweep`'s
                 // `a_loop_round_its_wall_bounds_no_chart_region`.
                 | Region::ChartDivergence { .. }
                 | Region::NonPlanarTrim { .. }
                 | Region::TrimOffFace { .. }
                 | Region::MissingCache { .. }
                 | Region::ArmUnbounded { .. }
-                | Region::KindUnbuilt { .. }
                 | Region::SeamBranch { .. }
                 | Region::LoopWinds { .. }
                 | Region::RestOfSurface { .. }

@@ -6,6 +6,7 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use core::f64::consts::FRAC_PI_2;
 use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec3};
 use profile::RawLoop;
@@ -538,70 +539,35 @@ pub fn fixture_corpus() -> Vec<(&'static str, Body<f64>)> {
         // cavity, the writer's BREP_WITH_VOIDS and its reversed void
         // shell under ORIENTED_CLOSED_SHELL(.F.).
         ("voided", voided()),
-    ]
-}
-
-/// The unit ball about the origin, its poles on `y`, turned by `turn`.
-pub fn unit_ball(turn: sweep::Revolution<f64>) -> Body<f64> {
-    let half_disc = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
-    sweep::test_support::revolved_about_y(half_disc, turn, Tol::witness())
-}
-
-/// What the planes `y = −0.8` and `y = 0` leave between them of
-/// [`unit_ball`].
-pub fn unit_zone(turn: sweep::Revolution<f64>) -> Body<f64> {
-    // `tan(θ/4)` of the arc's angle, whose cosine is 0.6.
-    let bulge = 5.0_f64.sqrt() - 2.0;
-    let section = vec![
-        (Point2::new(0.0, -0.8), 0.0),
-        (Point2::new(0.6, -0.8), bulge),
-        (Point2::new(1.0, 0.0), 0.0),
-        (Point2::new(0.0, 0.0), 0.0),
-    ];
-    sweep::test_support::revolved_about_y(section, turn, Tol::witness())
-}
-
-/// `body`, whose spheres are centred at `o`, stretched by `ratio` along
-/// `k`, so that each is a spheroid. The at-rest gate does not read a
-/// spheroid face yet
-/// (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`), so
-/// the result stands as finished on `body`'s verdict.
-pub fn stretched(
-    body: &AtRestBody<f64>,
-    axis: (Point3<f64>, Vec3<f64>),
-    ratio: f64,
-) -> AtRestBody<f64> {
-    topo::test_support::unconfirmed::restated(
-        body,
-        topo::test_support::stretched_along(body, axis, ratio, Tol::witness()),
-    )
-}
-
-/// **The committed spheroid fixtures**: a whole one, twice as long as it is
-/// wide, and two parts of one ten times as wide as it is long, a wedge from
-/// pole to pole and a zone. They stand outside [`fixture_corpus`], whose
-/// bodies the at-rest gate reads.
-pub fn spheroid_fixtures() -> [(&'static str, AtRestBody<f64>); 3] {
-    let upright = (Point3::origin(), Vec3::unit_y());
-    let full = sweep::Revolution::Full;
-    [
-        (
-            "spheroid",
-            stretched(&at_rest(&unit_ball(full)), upright, 2.0),
-        ),
+        // The three spheroids (SURFACE_OF_REVOLUTION over a half meridian):
+        // a whole one, twice as long as it is wide, and two parts of one
+        // ten times as wide as it is long, a wedge from pole to pole and a
+        // zone.
+        ("spheroid", spheroid(2.0, WHOLE, sweep::Revolution::Full)),
         (
             "spheroid_wedge",
-            stretched(
-                &at_rest(&unit_ball(sweep::Revolution::Partial(4.0))),
-                upright,
-                0.1,
-            ),
+            spheroid(0.1, WHOLE, sweep::Revolution::Partial(4.0)),
         ),
         (
             "spheroid_zone",
-            stretched(&at_rest(&unit_zone(full)), upright, 0.1),
+            spheroid(0.1, lower_zone(), sweep::Revolution::Full),
         ),
     ]
+}
+
+/// The solid that a spheroid of radii 1 off `y` and `c` along it, centred
+/// at the origin, keeps between two of its latitudes, turned by `turn`.
+pub fn spheroid(c: f64, latitudes: (f64, f64), turn: sweep::Revolution<f64>) -> Body<f64> {
+    sweep::test_support::spheroid_zone((1.0, c), latitudes, turn, Tol::witness())
+}
+
+/// Pole to pole.
+pub const WHOLE: (f64, f64) = (-FRAC_PI_2, FRAC_PI_2);
+
+/// The latitudes from the parallel that is 0.6 of the equator's width,
+/// below it, up to the equator.
+pub fn lower_zone() -> (f64, f64) {
+    (-(0.8_f64.asin()), 0.0)
 }
 
 /// The M5 PR 12 die blank: a unit cube with every edge blended at

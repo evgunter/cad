@@ -8,6 +8,30 @@ question is whether those sheets bound one material.
 Throughout, `l` is the *arm*, the length that a sign is read over in
 metres. `z` is the band's zero, and `K·z` its escalation.
 
+## A face's arcs (`arc`)
+
+A face's boundary passes `p` once or more: at one vertex or at several,
+or along an edge that holds `p` inside it. Each pass leaves `p` along one
+ray, with the face on its left about the outward normal, and comes back
+along another. The face's directions at `p` are *arcs* between those rays.
+
+> From each leaving ray an arc runs counterclockwise about the outward
+> normal to the first ray by which any pass comes back, at whichever
+> vertex.
+
+`arc::first_back` reads that end, for the faces of a link of real points
+(`face_piece`) and for a face held inside two edges (`ends_at_other`). What
+a corner spans between its own two edges is more than the face where
+another pass comes between them.
+
+**A ray that comes back along the leaving one is not ordered by its angle.**
+Two sides of one edge, and a slit's two edges round its tip, end the arc a
+full turn on. A cusp ends it there or at its start, by its bends (below).
+
+*Not yet*: two line edges on one segment are always read as a slit's, a
+full turn on. What orders them is the material about their line
+(`work/boxfinish/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to
@@ -84,10 +108,9 @@ at the first edge back that it meets (`ends_at_other`). Where the two edges
 are tangent it is the horn between them, read as a cusp corner's is.
 
 **A ring of horns** is a polygon in the cut. The other sectors by
-themselves have to bound one material. The other sectors by themselves
-have to bound one material. It must be convex, with its faces' normals
-all out of it (a *thorn* of material) or all into it (a *needle* of
-void).
+themselves have to bound one material. The polygon must be convex, with
+its faces' normals all out of it (a *thorn* of material) or all into it
+(a *needle* of void).
 
 - *At rest*: the other sectors read the ray decidedly outside their
   material for a thorn, and inside for a needle. The windings inside and
@@ -241,10 +264,9 @@ scale that its corner reaches.
   that plane only at `p`.
 - **`C` then lies in one region of the rest**, which has to be one
   material. The axis has to be outside it for a thorn, and inside for a
-  needle. With no other sector, a thorn rests and a needle refuses. With
-  no other sector, a thorn rests and a needle refuses. Decidedly the
-  other way is a crossing, as for a horn, and so is a whole plane with
-  rulings on both sides of it.
+  needle. With no other sector, a thorn rests and a needle refuses. Decidedly
+  the other way is a crossing, as for a horn, and so is a whole plane
+  with rulings on both sides of it.
 
 **Several nappes** are read two by two (`rest::rulings_against`). A
 point at angle `ψ` from the axis of `Cᵢ` is `l·sin(αᵢ − ψ)` inside it.

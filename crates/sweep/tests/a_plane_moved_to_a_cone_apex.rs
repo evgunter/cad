@@ -119,14 +119,14 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
         unreachable!("the cut face is a plane")
     };
     let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
-    let Some(Surface::Cone { frame, slope, .. }) = body
+    let Some(Surface::Cone(cone)) = body
         .faces()
         .map(|(f, _)| surface_of(&body, f))
-        .find(|s| matches!(s, Surface::Cone { .. }))
+        .find(|s| matches!(s, Surface::Cone(_)))
     else {
         panic!("the frustum's wall is a cone");
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis, slope) = (cone.apex(), cone.axis(), cone.slope());
 
     // The face's outward normal faces the apex, so a positive offset
     // closes the gap.
@@ -205,7 +205,7 @@ fn axial_caps(body: &Body<f64>) -> Vec<FaceKey> {
 fn cone_of(body: &Body<f64>) -> Surface<f64> {
     body.faces()
         .map(|(f, _)| surface_of(body, f))
-        .find(|s| matches!(s, Surface::Cone { .. }))
+        .find(|s| matches!(s, Surface::Cone(_)))
         .expect("the body has a cone wall")
 }
 
@@ -213,13 +213,18 @@ fn cone_of(body: &Body<f64>) -> Surface<f64> {
 /// double-double arithmetic off the stored `f64`s
 /// ([`geom_brep::curve_face::conic_oracle::cone_cut`]); it never reads the arm's bound.
 fn cut(cone: &Surface<f64>, origin: Point3<f64>, normal: Vec3<f64>) -> ConeCut {
-    let Surface::Cone { frame, slope, .. } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         unreachable!("a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let p3 = |q: Point3<f64>| [q.x, q.y, q.z];
     let w3 = |v: Vec3<f64>| [v.x, v.y, v.z];
-    ConeCut::new(p3(apex), w3(axis), slope.get(), (p3(origin), w3(normal)))
+    ConeCut::new(
+        p3(apex),
+        w3(axis),
+        cone.slope().get(),
+        (p3(origin), w3(normal)),
+    )
 }
 
 /// Where the section of the plane `(origin, normal)` starts on `cone`'s
@@ -240,10 +245,10 @@ fn pair_miss(
     (origin, normal): (Point3<f64>, Vec3<f64>),
     (lo, hi): (f64, f64),
 ) -> f64 {
-    let Surface::Cone { slope, .. } = *cone else {
+    let Surface::Cone(held_cone) = *cone else {
         unreachable!("a cone")
     };
-    let cos = slope.cos();
+    let cos = held_cone.slope().cos();
     cut(cone, origin, normal).pair_miss((lo / cos, hi / cos))
 }
 
@@ -296,10 +301,10 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
         let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
         for d in [0.9 * eps, -0.9 * eps] {
             let moved = origin + normal * d;
-            let Surface::Cone { frame, .. } = cone else {
+            let Surface::Cone(held_cone) = cone else {
                 unreachable!("a cone")
             };
-            let apex = frame.origin();
+            let apex = held_cone.apex();
             let moved_gap = (apex - moved).dot(normal);
             let (.., far) = nappe_starts(&cone, moved, normal);
             assert!(
@@ -812,10 +817,11 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         let [(frustum, sf), (boxed, sb)] =
             frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (1e-6, 0.0));
         let cone = cone_of(&frustum);
-        let Surface::Cone { frame, .. } = cone else {
+        let Surface::Cone(held_cone) = cone else {
             unreachable!("a cone")
         };
-        let (apex, axis) = (frame.origin(), frame.axis());
+        let frame = held_cone.held_frame();
+        let (apex, axis) = (held_cone.apex(), frame.axis());
         let (origin, normal) = boxed
             .faces()
             .find_map(|(f, _)| match surface_of(&boxed, f) {
@@ -836,9 +842,10 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
         let (plus, minus, far) = nappe_starts(&cone, origin, normal);
         let (eps, k) = (tol.eps(), tol.k());
         let rims = [0.25, 1.0].map(|y| (pose.transform_point(p(0.0, y, 0.0)) - apex).dot(axis));
-        let Surface::Cone { slope, .. } = cone else {
+        let Surface::Cone(held_cone) = cone else {
             unreachable!("a cone")
         };
+        let slope = held_cone.slope();
         let d = slope.sin() * axis.cross(normal).norm() - slope.cos() * axis.dot(normal).abs();
         if d <= k * eps {
             test_utils::vacuity::stood_down(
@@ -909,10 +916,11 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
             let [(frustum, sf), (boxed, sb)] =
                 frustum_and_virtual_apex_box((apex_y, 0.25), &pose, (w, off * eps));
             let cone = cone_of(&frustum);
-            let Surface::Cone { frame, .. } = cone else {
+            let Surface::Cone(held_cone) = cone else {
                 unreachable!("a cone")
             };
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let frame = held_cone.held_frame();
+            let (apex, axis) = (held_cone.apex(), frame.axis());
             let (origin, normal) = boxed
                 .faces()
                 .filter_map(|(f, _)| match surface_of(&boxed, f) {
@@ -1060,10 +1068,11 @@ fn a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op() {
                 let [(frustum, sf), (boxed, sb)] =
                     frustum_and_virtual_apex_box((apex_y, y0), &pose, (w, off * eps));
                 let cone = cone_of(&frustum);
-                let Surface::Cone { frame, .. } = cone else {
+                let Surface::Cone(held_cone) = cone else {
                     unreachable!("a cone")
                 };
-                let (apex, axis) = (frame.origin(), frame.axis());
+                let frame = held_cone.held_frame();
+                let (apex, axis) = (held_cone.apex(), frame.axis());
                 let (origin, normal) = boxed
                     .faces()
                     .filter_map(|(f, _)| match surface_of(&boxed, f) {

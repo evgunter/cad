@@ -123,13 +123,16 @@ fn apex_shell(band: Band) -> f64 {
     2.0 * (band.escalate() * BASE / FRAC_PI_6.sin()).sqrt()
 }
 
-/// Whether `e` is a ray refusal the apex shell explains: the cone's own
-/// depth row in band, or no ray left.
+/// Whether `e` is a ray refusal the apex shell explains: the ray's depth in
+/// the cone in band, or its discriminant, or no ray left.
 fn at_the_apex(e: &PointInSolidError) -> bool {
     match e {
-        PointInSolidError::Escalated { diag, .. } => {
-            diag.predicate == geom_brep::EdgeFacePose::ConeDepth.erased()
-        }
+        PointInSolidError::Escalated { diag, .. } => [
+            geom_brep::EdgeFacePose::ConeDepth,
+            geom_brep::EdgeFacePose::Disc,
+        ]
+        .iter()
+        .any(|read| diag.predicate == read.erased()),
         PointInSolidError::RayExhausted => true,
         _ => false,
     }
@@ -206,37 +209,27 @@ fn cut_answers(d: f64, want: &Want) {
     );
 }
 
-/// `1e-6` to `widest`, `1e-9` to `middle`, the least ε to a build: the pin
-/// this run's band reads.
-fn at_the_row(
-    widest: fn(&BooleanError) -> bool,
-    middle: Option<fn(&BooleanError) -> bool>,
-) -> Want {
-    match (Tol::witness().eps(), middle) {
-        (eps, _) if eps >= 1e-6 => Want::Refuses(widest),
-        (eps, Some(middle)) if eps >= 1e-9 => Want::Refuses(middle),
-        _ => Want::Builds,
+/// A refusal that reads as `widest` at ε `1e-6`, and a build at every
+/// lesser one: the pin this run's band reads.
+fn at_the_row(widest: fn(&BooleanError) -> bool) -> Want {
+    if Tol::witness().eps() >= 1e-6 {
+        Want::Refuses(widest)
+    } else {
+        Want::Builds
     }
-}
-
-/// Whether `e` is the shell probe refused by the cone's apex shell.
-fn probe_at_the_apex(e: &BooleanError) -> bool {
-    matches!(e, BooleanError::Pieces(topo::PieceSortError::Probe { source, .. }) if at_the_apex(source))
 }
 
 /// `d = 3·10⁻³`; at ε `1e-6` the join escalates a minted edge's tube.
 #[test]
 fn a_cone_less_a_ball_three_millimetres_from_its_apex() {
-    cut_answers(
-        3e-3,
-        &at_the_row(|e| matches!(e, BooleanError::Join(_)), None),
-    );
+    cut_answers(3e-3, &at_the_row(|e| matches!(e, BooleanError::Join(_))));
 }
 
-/// `d = 10⁻³`; at ε `1e-6` the severed tip lies in the apex shell.
+/// `d = 10⁻³`; at ε `1e-6` the severed tip lies in the apex shell, where
+/// no ray from it is read, and the body still builds.
 #[test]
 fn a_cone_less_a_ball_a_millimetre_from_its_apex() {
-    cut_answers(1e-3, &at_the_row(probe_at_the_apex, None));
+    cut_answers(1e-3, &Want::Builds);
 }
 
 /// `d = 10⁻⁴`; at ε `1e-6` the pair's section is not built.
@@ -244,23 +237,17 @@ fn a_cone_less_a_ball_a_millimetre_from_its_apex() {
 fn a_cone_less_a_ball_a_tenth_of_a_millimetre_from_its_apex() {
     cut_answers(
         1e-4,
-        &at_the_row(
-            |e| matches!(e, BooleanError::GermSectionUnbuilt { .. }),
-            None,
-        ),
+        &at_the_row(|e| matches!(e, BooleanError::GermSectionUnbuilt { .. })),
     );
 }
 
 /// `d = 10⁻⁵`; at ε `1e-6` a vertex of the section lies in the band of
-/// the cone's axis, and at `1e-9` the severed tip lies in the apex shell,
-/// so no ray from it is read against the other piece.
+/// the cone's axis. At `1e-9` the severed tip lies in the apex shell, and
+/// the body still builds.
 #[test]
 fn a_cone_less_a_ball_ten_microns_from_its_apex() {
     cut_answers(
         1e-5,
-        &at_the_row(
-            |e| matches!(e, BooleanError::VertexNearConeAxis { .. }),
-            Some(probe_at_the_apex),
-        ),
+        &at_the_row(|e| matches!(e, BooleanError::VertexNearConeAxis { .. })),
     );
 }

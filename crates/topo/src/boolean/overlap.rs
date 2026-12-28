@@ -53,7 +53,7 @@
 
 use std::sync::Arc;
 
-use geom_brep::curve_face::{BoundaryRefusal, Located};
+use geom_brep::curve_face::{BoundaryRefusal, Located, OneCurve};
 use geom_brep::curve_pair::{MeetKind, Span};
 use geom_core::ladder::{Evidence, climb_any};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -94,15 +94,6 @@ pub enum OverlapRefusal {
     SplineCarrier {
         /// The face.
         face: FaceKey,
-    },
-    /// A face lies on a kind whose normal at a point is not read yet, so
-    /// neither its sense nor its region is. An abort: no face of the pair
-    /// is read.
-    KindUnbuilt {
-        /// The face.
-        face: FaceKey,
-        /// Its surface's kind.
-        kind: geom::SurfaceKind,
     },
     /// A face key that does not resolve in its body. An abort.
     StaleFace {
@@ -253,7 +244,6 @@ impl OverlapRefusal {
         match self {
             Self::SplineCarrier { .. }
             | Self::StaleFace { .. }
-            | Self::KindUnbuilt { .. }
             | Self::OppositeSenses
             | Self::Senses(_) => Err(Aborts),
             Self::Placement(e) => e.refusal(),
@@ -274,12 +264,6 @@ impl OverlapRefusal {
             Self::SplineCarrier { face } => write!(
                 f,
                 "face {face} lies on a spline carrier, whose trim the overlap door does not read"
-            ),
-            Self::KindUnbuilt { kind, .. } => write!(
-                f,
-                "whether a {} face overlaps another is not read yet; the face is valid. {}",
-                kind.word(),
-                geom_core::NOT_YET_ENDING
             ),
             Self::StaleFace { face } => write!(f, "face {face} does not resolve"),
             Self::OppositeSenses => {
@@ -453,9 +437,6 @@ pub fn region_meeting<T: geom_brep::ScalarLanes>(
             geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx
         ) {
             return Err(OverlapRefusal::SplineCarrier { face });
-        }
-        if let Some(kind) = geom_brep::unbuilt_kind(f.expect_described()) {
-            return Err(OverlapRefusal::KindUnbuilt { face, kind });
         }
     }
     if let (Some((a, a_turned)), Some((b, b_turned))) = (a.sided(), b.sided()) {
@@ -878,7 +859,7 @@ fn half_plane<T: Decide>(
         d.normalize(),
         geom::carrier_speed::speed_at_any(&carrier, t),
     );
-    let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
+    let unit = geom_core::UnitVec3::along(if forward { d } else { -d });
     let bend = match &carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
@@ -1005,7 +986,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
         raise(match (at, &along) {
             (FaceContainment::Out, _) => None,
             (FaceContainment::In, _) => Some(RegionMeets::Edges),
-            (_, Some((_, met))) if met.one_curve => Some(RegionMeets::Edges),
+            (_, Some((_, met))) if met.curve != OneCurve::No => Some(RegionMeets::Edges),
             _ => Some(RegionMeets::Points),
         });
         return Ok(());
@@ -1013,7 +994,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
     raise(match (at, &along) {
         (FaceContainment::Out, _) => None,
         (FaceContainment::In, _) => Some(RegionMeets::Area),
-        (_, Some((_, met))) if met.one_curve => Some(RegionMeets::Edges),
+        (_, Some((_, met))) if met.curve != OneCurve::No => Some(RegionMeets::Edges),
         _ => Some(RegionMeets::Points),
     });
     let corners = || {
@@ -1028,9 +1009,6 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
     let share = match along {
         None => corners()?,
         Some((e, met)) => {
-            // Two edges on one curve touch over no arc: what an end left
-            // undecided beside their run leaves open is a meeting at that end.
-            let settled = met.settled || met.one_curve;
             let sides = [(x.0, x.1, half_edge(x.0, he)?.edge), (y.0, y.1, e)];
             // The two turned as read face one way ([`one_sense`]).
             let facing = if x_turned == y_turned {
@@ -1041,8 +1019,7 @@ fn piece_meets<T: geom_brep::ScalarLanes>(
             let about = (normal_at(x, q, band)?, facing);
             let on_y = Course::of_edge(y.0, e, q, band)
                 .ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
-            let met = (&met.kinds[..], settled);
-            touch_arc::reads(met, sides, [&course, &on_y], about, band, corners)?
+            touch_arc::reads(&met, sides, [&course, &on_y], about, band, corners)?
         }
     };
     if share {
@@ -1130,7 +1107,7 @@ fn read_boundary<T: geom_brep::ScalarLanes>(
             *least = Some(RegionMeets::Points).max(*least);
         }
         if let RegionCell::Line(_) = y.cell
-            && located.with_edge(0).shares_a_run
+            && located.with_edge(0).curve == OneCurve::Run
         {
             *least = Some(RegionMeets::Edges).max(*least);
         }

@@ -1601,7 +1601,7 @@ fn laid_in_faces<'a, T: Decide>(
                 Which::End => (s.end, s.end_reach),
             };
             let m = s.plane(operand)?.vec();
-            let ray = geom_core::UnitVec3::squared(dir).get();
+            let ray = geom_core::UnitVec3::along(dir).get();
             let off = ray.dot(m);
             let along = ray - m * off;
             let across = m.cross(axis).normalize();
@@ -1611,7 +1611,7 @@ fn laid_in_faces<'a, T: Decide>(
                 band,
             )
             .map_err(|_| unclear())?;
-            let along = geom_core::UnitVec3::squared(along).get();
+            let along = geom_core::UnitVec3::along(along).get();
             let reach = match reach {
                 BoundSupport::Chord { base, far } => BoundSupport::Chord {
                     base,
@@ -2680,7 +2680,7 @@ mod tests {
             Vec3::new(-1.0, 0.0, 1.0) * (40.0 / 2_f64.sqrt()),
         )];
         let line = crate::link::Dir::at(
-            geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
+            geom_core::UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
             geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0)),
         );
         let sheets = [LineSheet::Across(0)];
@@ -3710,7 +3710,7 @@ mod tests {
         let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
             let dir = if mirrored { s.end } else { s.start };
             let edge = recorded.map(|recorded| BoundCurve {
-                carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(dir)),
+                carrier: geom::Curve3::line(o, geom_core::UnitVec3::along(dir)),
                 params: (0.0, 1.0),
                 from: geom_brep::curve_pair::SpanEnd::Start,
                 recorded,

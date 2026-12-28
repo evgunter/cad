@@ -1,5 +1,6 @@
-//! **Every sweep refuses a profile with an ellipse arc, typed and as
-//! unbuilt.** The profile is valid, so no door calls it a fault of the
+//! **A sweep that builds no wall of an ellipse arc refuses it, typed and
+//! as unbuilt**: every one but a revolve of an arc that sweeps a
+//! spheroid. The profile is valid, so no door calls it a fault of the
 //! input, and each names what it cannot make yet: the wall an ellipse
 //! arc sweeps.
 
@@ -12,9 +13,9 @@ use profile::{
     Profile, ProfileLoop, RawLoop, Segment, SketchPlane, Stretched, ValidatedProfile, start,
 };
 use sweep::{
-    ExtrudeError, ExtrudeSide, Extrusion, LoftError, PathLeg, PathSweepError, ProfileRefusal,
-    Revolution, RevolveAxis, RevolveError, ScrewSection, ScrewSweepError, SegmentError,
-    SketchSegment, SkinError,
+    EllipseOffAxis, ExtrudeError, ExtrudeSide, Extrusion, LoftError, PathLeg, PathSweepError,
+    ProfileRefusal, Revolution, RevolveAxis, RevolveError, ScrewSection, ScrewSweepError,
+    SegmentError, SketchSegment, SkinError,
 };
 
 /// The whole 2:1 ellipse along x about `(x, 0)`.
@@ -29,7 +30,7 @@ fn oval(x: f64) -> ProfileLoop<f64> {
     RawLoop::new([(Point2::new(x + 0.02, 0.0), Segment::Ellipse(ellipse))])
 }
 
-fn validated<T: Decide>(lp: ProfileLoop<T>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(lp: ProfileLoop<T>) -> ValidatedProfile<T> {
     Profile::new(SketchPlane::<T>::xy(), vec![lp])
         .validate(Tol::witness())
         .expect("a whole ellipse is a valid profile")
@@ -101,17 +102,16 @@ fn an_extrusion_refuses() {
     read(&validated(oval(0.1).fixture_at(Interval::from_f64)));
 }
 
-/// Off the axis, about the ellipse's own long axis, and across it off
-/// centre, whole and partial: refused before the axis is classified, so
-/// a valid profile never reads as crossing it.
+/// Whole, clear of the axis: refused for the wall that is not built, by
+/// what keeps it from being a spheroid. Whole and across it, on centre and
+/// off: refused as crossing it, whatever wall it would have.
 #[test]
-fn a_revolution_refuses_wherever_its_axis_stands() {
+fn a_revolution_refuses_an_ellipse_off_its_axis() {
     let up = Vec2::new(0.0, 1.0);
-    for (name, x, dir) in [
-        ("clear of the axis", 0.1, up),
-        ("centred on the axis", 0.0, up),
-        ("along the long axis", 0.0, Vec2::new(1.0, 0.0)),
-        ("across it", 0.005, up),
+    for (name, x, dir, off) in [
+        ("clear of the axis", 0.1, up, Some(EllipseOffAxis::Centre)),
+        ("across it", 0.005, up, None),
+        ("centred on it and askew", 0.0, Vec2::new(1.0, 1.0), None),
     ] {
         for revolution in [Revolution::Full, Revolution::Partial(1.0)] {
             let axis = RevolveAxis {
@@ -120,19 +120,24 @@ fn a_revolution_refuses_wherever_its_axis_stands() {
             };
             let got = sweep::revolve(&validated(oval(x)), axis, revolution, Tol::witness());
             let Err(refused) = got else {
-                panic!("{name}, {revolution:?}: an ellipse has no revolved wall");
+                panic!("{name}, {revolution:?}: that ellipse has no revolved wall");
             };
-            assert!(
-                matches!(
-                    refused,
-                    RevolveError::EllipseUnbuilt {
-                        loop_index: 0,
-                        segment_index: 0
-                    }
-                ),
-                "{name}, {revolution:?}: {refused:?}"
-            );
-            honest(&refused);
+            let said = match refused {
+                RevolveError::EllipseUnbuilt {
+                    loop_index: 0,
+                    segment_index: 0,
+                    off,
+                } => Some(off),
+                RevolveError::ArcCrossesAxis {
+                    loop_index: 0,
+                    segment_index: 0,
+                } => None,
+                _ => panic!("{name}, {revolution:?}: {refused:?}"),
+            };
+            assert_eq!(said, off, "{name}, {revolution:?}");
+            if off.is_some() {
+                honest(&refused);
+            }
         }
     }
 }
