@@ -250,7 +250,8 @@ geom_core::decisions! {
         GeneratorSpan,
         /// Whether an open conic's branch enters the region.
         OpenArc,
-        /// Whether a cone × cylinder circle is clear of the region.
+        /// Whether a cone × cylinder circle, or a coaxial cone pair's, is
+        /// clear of the region.
         CircleReach,
     }
 }
