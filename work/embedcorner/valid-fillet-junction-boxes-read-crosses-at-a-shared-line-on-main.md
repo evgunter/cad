@@ -146,3 +146,15 @@ No `Crosses` is left at ε 1e-9 or 1e-12. By the paragraph above, that is this r
 The unit this row still named has landed (PR 10220). By the re-run above its
 close condition was met before that: no `Crosses` is left. It is open so that
 EMBEDCORNER can close it, or say what is left of it.
+
+## Measured on main (2026-12-26, lane `line-arc-tangent`)
+
+Main `2c82a2e543b` with EMBEDWALK's gate-log instrument, on the MEASUREMENT ONLY branches `embedcorner/line-arc-tangent-measure` and `…-measure-least` (head `e16b2255445`), hosted `probe.yml`, f64: run 51923193800 at ε 1e-9 and run 51923195664 at the least ε. Both read the same:
+
+| test | asks | Embedded | Crosses | Departure at an edge | Departure at a vertex | Budget | TangentContact |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `a_box_along_the_junction_at_rest` | 352 | 346 | 0 | 0 | 0 | 0 | 6 |
+| `a_box_along_the_junction_turned` | 352 | 346 | 0 | 0 | 0 | 0 | 6 |
+| `a_box_along_an_inflection_ruling` | 454 | 414 | 0 | 0 | 20 | 0 | 20 |
+
+No `Crosses` is left at either ε, so this row's close condition holds. The 20 at a vertex are this lane's other row's forms 2 and 3. The `TangentContact { failed: NotOneSign }` refusals at shared edges are new since the 12-20 reading, and are filed as `work/embed/the-fillet-junction-boxes-refuse-tangent-contact-not-one-sign-at-shared-edges-on-main.md`.
