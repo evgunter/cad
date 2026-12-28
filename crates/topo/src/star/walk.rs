@@ -93,6 +93,7 @@ impl<T: Decide> Divider<T> {
         n: Option<Vec3<T>>,
         (reach, run): (DividerReach<T>, Option<geom_brep::LeverBounds<T>>),
     ) -> Self {
+        crate::bound_side::probe_note(dir, n);
         Self {
             seam: sector.seam,
             section: match n {
