@@ -417,6 +417,7 @@ which is what actually moves the number.
 | certify.rs:1175 | interval_span_forward (Nurbs) | span × (m/param) | m | OK |
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
 | `within_band.rs` `line_on_plane` | `WithinBandRead::LineEnd` | a line's distance from a plane at each end of its span, a length: its height read two ways and met, at a point scalar on its data lifted to intervals. The plane's normal is a frame's axis, unit to rounding | m | OK |
+| `edge_nurbs.rs` `image_is_on` | `WithinBandRead::ImageOn` | how far an edge's image on one face can stand from the other face's surface, a length: between nothing and the session box's size, unmeasured, so the number decides nowhere and the zero is the identity's alone, `on`'s implicit residual of `chart(image(t))` with `t` free. Verdicts off the log (F104) | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | geom-brep tangent.rs (`TangentJet::parallelism`; decided in certify.rs `run_checks` and, as `contact_tangent_parallel`, in topo `contact_verify.rs`) | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) where the second order is Positive at the sample; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) elsewhere, where the certificate's definite reading only renames its refusal and the contact table's is its verdict | m | OK (note N4) |
@@ -3579,6 +3580,26 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::Sealed::dropped_under("F103")`.** Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
   `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
+
+- **F104** (added by BOXFINISH's round shells) whether a crease's image on one
+  face lies on the other's surface as an identity, in `geom-brep/src/edge_nurbs.rs`
+  `image_is_on`: `WithinBandRead::ImageOn`, a length.
+  - What keeps it off the log: **only the symbolic scalar can prove it**. Every
+    other reads a distance between nothing and the session box's size, which is
+    undecided everywhere, so a logged question would part every leaf from its
+    witness.
+  - What is not proved is taken for nothing: tier 3 keeps no fact, refuses
+    nothing, and the reader of the fact measures the distance as before.
+  - What is proved is true of every member, so the reader's answer is each
+    member's own.
+  - Its K samples decide nothing, so they are `SampleOutcome::NotShown`
+    (`k_stats::search_step`).
+
+  **Carried as `k_stats::unlogged("F104", ..)`**. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
+
+  **Kind: answer.** The one question it speaks for is the embedding certificate's,
+  whose readings are off the log already (F41).
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -1,7 +1,7 @@
 ---
 id: a-round-shell-whose-end-moves-spends-its-cavity-gates-pair-budget-over-a-box
 kind: issue
-title: Over a box a plane and a round wall that share a moving rim are never parted at the shell's gate, which runs to its pair budget and past 7 GB
+title: Over a box an end disc and a cone's wall, or a scaled torus's, are never parted at the shell's gate, which runs to its pair budget and past 7 GB
 status: open
 opened: 2026-12-27
 priority: P1
@@ -34,3 +34,23 @@ session keeps.
 Two things are wanted: the certificate reading a rim that both faces hold as
 one, wherever it stands; and a gate that stops before it takes the machine's
 memory. Look first at how a plane's pair reads its shared edge there.
+
+## What is left (2026-12-28)
+
+The cause was the carrier arm's distance: the wall's zero side, on the disc's
+plane, is read off two enclosures of one height. Tier 3 now proves, as an
+identity, that a crease's image on one face lies on the other's surface
+(`topo::Tier3Facts::on_surface`), and the arm asks that where the distance does
+not show zero. A rod, a pot and a dome are embedded over a box in the pairs that
+a member takes, and a rod whose wall moves certifies in 3 to 5 s.
+
+Two walls keep no proof, and are read as they were. Over a box they refuse
+`EngineRefusal::Budget`, at the rim of an end disc:
+
+- **A cone's**, in both poses tried (the base's height moves, or the whole
+  frustum scales). Its image on the disc's plane does not prove. That the
+  slope's sine and cosine square to one does prove, so that is not what is
+  missing. Which part does is not traced: the row's height along the slant, by
+  the held point and the slope, is the next to ask.
+- **A torus's, where the whole body scales.** Where the base alone moves, it
+  proves.

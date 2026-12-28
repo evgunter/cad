@@ -9689,6 +9689,57 @@ pub(crate) fn edge_on_plane<T: Decide>(
     }
 }
 
+/// **A crease's image on each of its faces, proved on the other's surface**
+/// ([`geom_brep::image_is_on`]), kept per face it is proved on
+/// ([`crate::Tier3Facts::on_surface`]). It refuses nothing and records
+/// nothing: what is not proved is read by its distance, as at a scalar that
+/// proves no identity.
+///
+/// Asked of a crease that two surfaces' intersection describes, and once per
+/// image: a face that holds both sides of the edge has two images of it, and
+/// none is kept there. An edge that is no crease separates by no face's
+/// carrier, so nothing asks it.
+fn images_on_surfaces<T: Decide>(
+    facts: &mut crate::Tier3Facts<T>,
+    body: &Body<T>,
+    edge: EdgeKey,
+    curve: &geom_brep::EdgeCurve<T>,
+    band: Band,
+) {
+    let crossing = matches!(
+        curve.description(),
+        geom_brep::EdgeDescription::Intersection { .. }
+    );
+    let crease = matches!(facts.class(edge), Some(crate::EdgeClass::Crease(_)));
+    if !(crossing && crease) {
+        return;
+    }
+    let Ok(sides) = crate::readback::edge_sides(body, edge) else {
+        return;
+    };
+    let Some(of) = body.edges.get(edge) else {
+        return;
+    };
+    if sides.plus.face == sides.minus.face {
+        return;
+    }
+    for (half, own, across) in [
+        (of.he_plus, sides.plus, sides.minus),
+        (of.he_minus, sides.minus, sides.plus),
+    ] {
+        let (Some(row), Ok(chart), Ok(on)) = (
+            body.pcurve(half),
+            body.get_surface(own.surface),
+            body.get_surface(across.surface),
+        ) else {
+            continue;
+        };
+        if geom_brep::image_is_on(row.pcurve(), chart, on, curve.params().0, band) {
+            facts.keep_on_surface(across.face, edge);
+        }
+    }
+}
+
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
 pub(crate) fn tier3_local_checks_marked<
@@ -10070,6 +10121,7 @@ pub(crate) fn tier3_local_checks_marked<
         };
         let wrap = curve.description().is_wrap();
         facts.keep_wedge(edge_key, verdict);
+        images_on_surfaces(facts, body, edge_key, curve, band);
         let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
         errors.extend(finding);
         if mark == ContactMark::Tangent

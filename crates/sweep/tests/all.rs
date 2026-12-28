@@ -2039,12 +2039,16 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
+#[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
+mod two_like_rods_record_over_a_box_as_their_members_do;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 
 #[path = "review_pair_walk_names.rs"]
 mod review_pair_walk_names;
 
+#[path = "a_moving_rim_is_zero_on_the_face_across_it.rs"]
+mod a_moving_rim_is_zero_on_the_face_across_it;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
