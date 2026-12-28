@@ -13,7 +13,8 @@
 //! the whole box that the wedges' edges have to be parted (`topo`'s
 //! `boolean::ops::boolean_door`).
 //!
-//! *Not yet* certified
+//! *Not yet* certified: `topo::GermOrderRead::Side` is left open at a decided zero, at
+//! the nominal as at every member
 //! (`work/boxfinish/three-wedges-touching-on-a-line-in-a-slabs-top-leave-the-germs-side-open-over-a-box.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -222,7 +223,8 @@ fn grooves(end: f64) -> [Wedge; 2] {
 
 /// **Two grooves of two lengths, cut side by side, one's end sliding along the line:
 /// the box takes the decisions of its members**, that the operation is done again
-/// among them, and gives their names.
+/// among them, and gives their names. That it certifies waits for the question left
+/// open there (the module's *Not yet*).
 #[test]
 fn a_ridge_between_two_grooves_is_read_over_a_box_as_at_its_members() {
     fn read<T: topo::AtRestPolicy + geom_core::Decide>(

@@ -75,6 +75,10 @@ A slab over x in [-1, 5], y in [-0.5, 1], 6 m long along z, less four tools of o
 subtract, all with a corner at (2, 1): (1.6, 0.6), (2.4, 0.6) over z in [3, 7];
 (2.5, 1), (2.5, 1.5), (2, 1.5) over [3, 5]; (1.5, 1), (1.5, 0.5) over [3, 5]; and
 (1.5, 1.5), (1.5, 1) over [5, 6]. In this order the result has 67 names and with the
-four listed the other way round 69, on main `ee16296662a`. Not traced, and which of
-the two holds an edge too many or too few was not looked at. One of 327 drawn cuts
-and unions of such pieces.
+four listed the other way round 69, on main `ee16296662a`. **Both are the right solid**: the
+volume is 53.27 in both, as the slab less the material that the four hold inside it, and tier 3′
+finds nothing on either. They differ by one vertex: the crest on the line x = 2, y = 1 is one edge
+from z = 3 to 6 in the first, and is parted at z = 5 in the other, where two of the tools end and
+the third starts. So the output's join leaves two pieces of one edge in one of the orders
+(`crates/topo/README.md`, maximal edges). Not traced. One of 327 drawn cuts and unions of such
+pieces.
