@@ -564,7 +564,10 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     if matches!(surface, Surface::Plane { .. } | Surface::Cone(_)) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
-    let (face, area) = rotational_face(body, chart_of(surface)?, loops)?;
+    if let Surface::Spheroid { .. } = surface {
+        return spheroid_face(body, surface, sense, loops, band, window, centre, accept);
+    }
+    let (face, area) = rotational_face(body, surface, chart_of(surface)?, loops)?;
     let face = face.placed(sense.same_sense(), area.about(centre));
     quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
 }
@@ -614,14 +617,15 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
 struct LaneChart<T: Decide> {
     origin: Point3<T>,
     /// The direction the surface could store its origin elsewhere along: a
-    /// cylinder's axis.
+    /// cylinder's axis, whichever its section.
     slides: Option<geom_core::Vec3<T>>,
     chart: quad::RotationalChartQ,
     /// North first, along the chart's axis; `None` off the sphere.
     poles: Option<[Point3<T>; 2]>,
 }
 
-/// The lane's chart table: the cylinder, the sphere and the torus.
+/// The lane's chart table: the cylinder of either kind, the sphere and the
+/// torus.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 fn chart_of<T: Decide + geom_core::CertifiedBounds>(
@@ -634,6 +638,14 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
             slides: Some(frame.axis()),
             chart: quad::RotationalChartQ::Cylinder {
                 radius: iv(radius.get()),
+            },
+            poles: None,
+        },
+        Surface::EllipticCylinder { frame, section } => LaneChart {
+            origin: frame.origin(),
+            slides: Some(frame.axis()),
+            chart: quad::RotationalChartQ::EllipticCylinder {
+                semi: [iv(section.semi_u()), iv(section.semi_v())],
             },
             poles: None,
         },
@@ -668,8 +680,8 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
             return Err(PropsError::QuadratureUnsupported {
                 what: "a trimmed face with no volume lane on its chart — a cone face is \
                        read off its boundary before this lane (`cone_face_contribution`), and the \
-                       rotational lane's chart table holds the cylinder, the sphere and the \
-                       torus",
+                       rotational lane's chart table holds the cylinder of either kind, the \
+                       sphere and the torus",
             });
         }
     })
@@ -684,6 +696,7 @@ fn chart_of<T: Decide + geom_core::CertifiedBounds>(
 // only through QuadLane::certified and never formed at a dual
 fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
+    surface: &Surface<T>,
     LaneChart {
         origin,
         slides,
@@ -753,9 +766,28 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             };
             let (t0, t1) = cache.params();
             let env = Interval::point(cache.certificate().envelope);
+            let own = le;
             let le = certified_edge(le);
             let carrier_length = length_bound(&le)?;
             ribbon = ribbon + env * Interval::point(carrier_length);
+            let pair = |p: geom_core::Point2<T>| (iv(p.x), iv(p.y));
+            // The ends through the image's own evaluator, on the lane,
+            // crossed into certification arithmetic.
+            let ends = || [pair(image.eval(t0)), pair(image.eval(t1))];
+            // An elliptic wall's area reads the section's speed along an
+            // edge, which a plane section gives as the conic it is and not
+            // by its image's channels.
+            if let Some(section) = quad::ProjectedEdgeQ::of_section(
+                (surface, &own.carrier),
+                (t0, t1),
+                le.forward,
+                ends(),
+                env,
+                iv,
+            ) {
+                edges.push(quad::EdgeTermQ::Projected(section));
+                continue;
+            }
             // The lane reads a harmonic image channel by channel, and a
             // projected one through its carrier in the chart's frame. A
             // fitted or focal-section image has neither on an analytic
@@ -775,10 +807,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 }));
                 continue;
             }
-            let pair = |p: geom_core::Point2<T>| (iv(p.x), iv(p.y));
-            // The ends through the image's own evaluator, on the lane,
-            // crossed into certification arithmetic.
-            let ends = [pair(image.eval(t0)), pair(image.eval(t1))];
+            let ends = ends();
             if let Pcurve::Spiric {
                 major,
                 minor,
@@ -1013,6 +1042,62 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         }
     };
     spiric::rim_face_rounds::<T>(&face, record, band, window, accept)
+}
+
+/// A spheroid's face with an edge aslant
+/// ([`geom_brep::props::spheroid_face_rounds`]), with the tips its loops'
+/// chart images drop, which its side reads.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+#[allow(clippy::too_many_arguments)]
+fn spheroid_face<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    sense: geom_brep::FaceSense,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+    window: RoundWindow,
+    centre: Option<Point3<Interval>>,
+    accept: &mut Accept<'_>,
+) -> Result<LaneRun, PropsError> {
+    let torn = PropsError::Defect {
+        what: "a measured spheroid face whose loops name no face of their body",
+    };
+    let face = loops
+        .first()
+        .and_then(|(_, halves)| halves.first())
+        .and_then(|&half| body.face_of_half_edge(half));
+    let held =
+        super::face_tips(body.proven_face(face.ok_or(torn)?)).map_err(|e| PropsError::Defect {
+            what: match e {
+                super::MassPropsError::Corrupt { what } => what,
+                super::MassPropsError::NoCarrierEdge { .. } => {
+                    "a measured spheroid face has a chart tip on an edge of no carrier"
+                }
+                super::MassPropsError::NoOutline(_) => "a measured spheroid face has no outline",
+                _ => "a measured spheroid face whose chart tips are refused, which its walk read",
+            },
+        })?;
+    let iv = Interval::from_certified;
+    let held: Vec<_> = held
+        .iter()
+        .map(|p| Point3::new(iv(p.x), iv(p.y), iv(p.z)))
+        .collect();
+    let edges: Vec<Vec<LoopEdge<Interval>>> = loops
+        .iter()
+        .map(|(edges, _)| edges.iter().map(certified_edge::<T>).collect())
+        .collect();
+    let edges: Vec<&[LoopEdge<Interval>]> = edges.iter().map(Vec::as_slice).collect();
+    geom_brep::props::spheroid_face_rounds::<T>(
+        &certified_surface(surface),
+        &edges,
+        &held,
+        sense,
+        centre.unwrap_or_else(Point3::origin),
+        band,
+        window,
+        accept,
+    )
 }
 
 /// A loop set's anchor ([`geom_brep::props::loops_anchor`]), the point
@@ -1335,6 +1420,7 @@ impl RectanglePatch {
             &self.control,
             &payload.certified_weights(),
         )
+        .map(|net| net.with_constant_weights(payload.weights_constant()))
     }
 }
 
@@ -2201,7 +2287,8 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         chart.knots_v_f64_interim(),
         &control,
         &chart.certified_weights(),
-    )?;
+    )?
+    .with_constant_weights(chart.weights_constant());
     let mut rest = chords.as_slice();
     let mut start = 0;
     let chords: Vec<&[TrimChord]> = (ends.into_iter())
@@ -2532,7 +2619,7 @@ fn about(control: Vec<quad::RVec3>, centre: Option<Point3<Interval>>) -> Vec<qua
     }
 }
 
-/// **The side a cylinder or sphere face's loops encode, read through the
+/// **The side a cylinder (of either kind) or sphere face's loops encode, read through the
 /// rotational lane** ([`quad::rotational_material_sign`]), for a face no
 /// closed form reads: its loops' chart images (`loops`, the face walk's
 /// own) and, on the sphere, the poles among `held`, the face's wrap
@@ -2561,7 +2648,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         let Some(poles) = held_poles(&chart, loops, held, band) else {
             return Ok(None);
         };
-        let (face, area) = rotational_face(body, chart, loops)?;
+        let (face, area) = rotational_face(body, surface, chart, loops)?;
         Ok(Some((face, poles, area)))
     });
     match read {
@@ -2619,7 +2706,7 @@ pub(super) fn region_cover<T: Decide + geom_core::CertifiedBounds>(
         claims.push(match claim {
             Some(claim) => Ok(claim),
             None => {
-                let (face, area) = rotational_face(body, chart_of(surface)?, &loops)?;
+                let (face, area) = rotational_face(body, surface, chart_of(surface)?, &loops)?;
                 let face = quad::EnteredFaceQ::enter(face)?;
                 entered.push((
                     key,

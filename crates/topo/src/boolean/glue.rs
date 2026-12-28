@@ -12,14 +12,20 @@
 //! one `Tangent` coincidence, which claims nothing of the materials
 //! (C4): the consumers read which side each lies on.
 //!
-//! **Two faces on one carrier are glued only where they meet**
+//! **Two faces are glued only where they meet**
 //! ([`mod@crate::census::one_carrier`]). Two shown apart have no meeting, so the
 //! pair decides no coincidence, however near their surfaces, and moves
 //! nothing by itself. (Either face still moves with a class that another
 //! pair puts it in.) It is held for its fact alone, that the two lie on one
 //! carrier (`Glued::Parted`). A pair that no reading places, a gap in band,
 //! is glued, and the stage that places one face's cells on the other's
-//! refuses it.
+//! refuses it. Two faces on carriers that touch along a curve are asked the
+//! same ([`stand_along`]). Shown apart, such a pair is held for nothing, and
+//! its fact is not kept. On ONE carrier every edge of either face lies on the
+//! other's all along, which the crossing layer takes from the fact. Two that
+//! touch say so of no edge: one that crosses the touch is read off the face
+//! beside it ([`super::carrier_touch::off_face`]), and one that lies along it
+//! by its own pose on the carrier.
 //!
 //! From there the pair takes the arm its class opens, the declaration door
 //! records the decision ([`crate::coincidence`]), and every consuming site
@@ -47,7 +53,7 @@ use super::{
 };
 use crate::body::Body;
 use crate::boxes;
-use crate::census::one_carrier::{Stand, stand};
+use crate::census::one_carrier::{Stand, stand, stand_along};
 use crate::entity::FaceKey;
 use crate::face_boxes::{Indexed, OfferedPair};
 
@@ -382,11 +388,22 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             let mut tangent = |none| -> Result<CandidateRead, BooleanError> {
                 let (read, glue) = distinct(a, fa, b, fb, band)?;
                 let glue = glue.filter(|glue| !unglued(fa, fb, glue));
+                // Two carriers that touch say nothing of whether the two faces
+                // meet either. Shown apart, the pair is glued to nothing and
+                // keeps no fact, unlike two faces on one carrier: a touch says
+                // of no edge that it lies on the other's carrier, and the edge's
+                // own reading does.
+                let along = glue.as_ref().and_then(super::DistinctGlue::stretch);
+                let stand = along.map(|(locus, stretch)| {
+                    stand_along((a, fa), (b, fb), &locus.curve(), stretch, band)
+                });
+                let glue = glue.filter(|_| stand != Some(Stand::Parted));
                 found.extend(glue.map(|glue| Some(GluedPair::distinct(fa, fb, glue))));
-                Ok(if read == CandidateRead::Clear {
-                    none
-                } else {
-                    read
+                Ok(match stand {
+                    Some(Stand::Parted) => CandidateRead::Clear,
+                    Some(Stand::Unread) => CandidateRead::Unread,
+                    Some(Stand::Meet) | None if read == CandidateRead::Clear => none,
+                    Some(Stand::Meet) | None => read,
                 })
             };
             let read = match carrier_pair_decided(a, fa, b, fb, band) {
@@ -492,7 +509,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **What the glue door glues of `fa` and `fb` on distinct carriers**
 /// ([`verify_distinct`]), asked only of a pair it has a locus for: a
 /// plane and a cylinder or two cylinders, tangent along a line the
-/// witness lane certifies through both faces' interiors (`Tangent`), a
+/// witness lane certifies (`Tangent`), a
 /// coaxial pair tangent along the circle its pose reading certifies
 /// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
 /// both end on one circle. The second is a `Junction`
@@ -518,7 +535,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 ///
 /// Beside the glue, whether the pair stands ([`read_candidate`]): one with
 /// a glue does, and so does a junction the routing places outside what
-/// the zip builds, whose two faces do meet along a rim.
+/// the zip builds, whose two faces do meet along a rim. A tangency along a
+/// line or a coaxial circle is the two carriers': whether the faces meet
+/// there is asked next ([`stand_along`]).
 ///
 /// # Errors
 ///
@@ -556,10 +575,14 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// Whether two carriers' kinds are the witness lane's line pairs
-/// ([`geom_brep::CurveKind::Ruling`]): a pair with an elliptic cylinder is
-/// glued nothing here, and refused at its operand gate.
-fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    geom_brep::curve_kinds(kinds.0, kinds.1).contains(&geom_brep::CurveKind::Ruling)
+/// ([`geom_brep::tangent_locus_kinds`]) and the Boolean's own: a pair it
+/// has no arm for ([`super::reduce::boolean_arm_exists`]) is glued nothing
+/// here and refused at its operand gate.
+pub(super) fn ruled((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
+    match geom_brep::tangent_locus_kinds(a, b) {
+        geom_brep::LocusKinds::ClosedForm => super::reduce::boolean_arm_exists(a, b),
+        geom_brep::LocusKinds::NoLine | geom_brep::LocusKinds::Unread(_) => false,
+    }
 }
 
 /// **The cross pairs whose face boxes overlap**, each face's carrier one

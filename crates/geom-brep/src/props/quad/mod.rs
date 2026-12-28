@@ -10,7 +10,8 @@
 //! Six engines; each one's docs carry its rule and its honesty pads:
 //!
 //! - [`rotational`]: [`rotational_cut_face_rounds`], a face on a chart
-//!   of revolution (the cylinder, the sphere, the torus) with a curved
+//!   of revolution (the cylinder, the sphere, the torus, and the elliptic
+//!   cylinder, a cylinder stretched) with a curved
 //!   trim, by the Green form
 //!   on its harmonic pcurves (on the transcendental-free trig enclosures,
 //!   `props::trig`) and its projected ones (on the curved rims' Taylor
@@ -32,6 +33,10 @@
 //!   on a polynomial chart or on a rational one: exactly in `v` where
 //!   its weights are constant along `v` (or, transposed, along `u`), by
 //!   a composite inner rule where they vary both ways.
+//!
+//! A spheroid's face takes none of them: it is read on its sphere
+//! ([`super::spheroid_face_rounds`]), and `spheroid_rim` is what an edge
+//! of it adds to its area.
 //!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
@@ -78,7 +83,9 @@ mod rotational;
 mod run;
 pub use run::QuadRead;
 mod series;
+pub(super) mod spheroid_rim;
 mod trimmed;
+mod wall;
 
 pub use area::boundary_chord_perimeter_lo;
 
