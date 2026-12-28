@@ -530,3 +530,9 @@ passing. Both said once on their PRs.
 two of main's, both filed: `test_an_unmet_resolution_answers_its_bracket_inside_the_box`
 and the bearing plate's tight gap (`work/boxfinish`). Main gained no code since
 the main that its gate tested. PR 10488's gate is done, red on the false time bar alone.
+
+14:38Z. The carve's slow rows were a false comparison, and its author
+withdraws them: 18 s and 9 s were read at opt 2 and ε 1e-6, 368 s and 507 s at
+opt 0 and ε 1e-9. Like for like (opt 0, 1e-9, local), PR 10641 takes the tee
+from 366 s to 129 s and the shaft from 495 s to 242 s. A hosted probe of
+1a2657b75ab at opt 1 is out, to set against 91 s and 126 s on 6a622d532e2.
