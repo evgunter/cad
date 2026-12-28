@@ -201,8 +201,9 @@ each bend outside its own products, so a rod's straight ruling makes it zero
 whatever the rod's radius is. As a difference of the trace and the spread it
 would be as wide as the box.
 
-*Not yet*: nothing reads this but its rows. The Boolean's section at a vertex
-[takes it next](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md).
+A vertex's section on a plane reads it (`vertex_section`), of a wall that the
+plane is tangent to there. *Not yet*: the pierce and two vertices
+[take it next](../../../../work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md).
 
 ## Lenses and lunes: two sheets over one wedge (`second_order::lenses`)
 
