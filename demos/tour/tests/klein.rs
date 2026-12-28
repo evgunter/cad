@@ -10,7 +10,10 @@ use pncad::geom_core::{Tol, WorkAllowance};
 use pncad::prelude::{Start, start};
 use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, OffsetAxialRead, Opening, OpeningMode, ReplaceFaceError, ShellError, shell, shell_open};
+use pncad::topo::{
+    AtRestBody, OffsetAxialRead, Opening, OpeningMode, ReplaceFaceError, ShellError, shell,
+    shell_open,
+};
 
 /// `body`'s volume and its half-width.
 fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {

@@ -33,12 +33,12 @@ use pncad::document::{
     evaluate, parse_formula,
 };
 use pncad::geom_core::{Point3, Tol, Vec3};
-use pncad::topo::{Opening, OpeningMode};
 use pncad::prelude::{AuthoredNode, StableName, Start, p2, start};
 use pncad::profile::{ArcSweep, Center, ClosedLoop};
 use pncad::select::{ProfilePieces, band, band_rim};
 use pncad::topo::readback::euler_counts;
 use pncad::topo::{AtRestBody, ContactRecords};
+use pncad::topo::{Opening, OpeningMode};
 
 use crate::{SceneBody, TourStop, View};
 

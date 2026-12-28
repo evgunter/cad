@@ -172,7 +172,8 @@ fn r2_my_own_revolve_opens_at_a_chart_they_never_touch() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         0.021,
-        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
+        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat)
+            .expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -233,7 +234,8 @@ fn r2_revolved_tube_separates_seam_from_axis() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         0.05,
-        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
+        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat)
+            .expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     ) {
@@ -312,7 +314,8 @@ fn r2_partial_revolve_one_cap_face() {
             &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
                 .expect("a finished operand"),
             0.05,
-            &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
+            &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat)
+                .expect("a face to open"),
             tol,
             pncad::geom_core::WorkAllowance::ONE,
         ) {
@@ -359,7 +362,8 @@ fn r2_ring_anatomy_on_a_drum() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
+        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat)
+            .expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -480,7 +484,8 @@ fn r2_box_control_is_right() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &pncad::topo::Opening::of_list(top.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
+        &pncad::topo::Opening::of_list(top.to_vec(), pncad::topo::OpeningMode::Flat)
+            .expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -868,7 +873,8 @@ fn r2_annular_mouth_anatomy() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat).expect("a face to open"),
+        &pncad::topo::Opening::of_list(chart.to_vec(), pncad::topo::OpeningMode::Flat)
+            .expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )

@@ -167,7 +167,11 @@ pub fn wall_probe(tol: Tol) {
     let ends = select(&evaluated(doc.doc(), tol), solid, &ends);
     assert_eq!(ends.len(), 2, "a loft has two caps; got {ends:?}");
     let shelled = doc
-        .insert(Node::shell(solid, len(WALL), Opening::of_list(ends, OpeningMode::Flat)))
+        .insert(Node::shell(
+            solid,
+            len(WALL),
+            Opening::of_list(ends, OpeningMode::Flat),
+        ))
         .expect("the shell");
     let ev = evaluated(doc.doc(), tol);
     let outcome = match (ev.value(shelled), ev.node_error(shelled)) {
