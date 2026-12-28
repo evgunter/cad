@@ -360,7 +360,7 @@ fn a_curved_body_moved_by_less_than_the_band_is_one_with_its_copy() {
 }
 
 /// **The least of it**: a ball moved half an `ε` along `y`, whose walls alone
-/// say the two are one, and a rod along `x`, whose caps are asked as well. Red
+/// say the two are one, and a rod along `z`, whose caps are asked as well. Red
 /// for the ball where a side is read as far out as its line runs, and for the
 /// rod where its caps' shared area is asked of their rims alone.
 #[test]
@@ -371,7 +371,7 @@ fn a_ball_and_a_rod_moved_by_half_the_band_are_one_with_their_copies() {
     let rod = revolved_about_y(profile.to_vec(), sweep::Revolution::Full, tol());
     for (label, body, way, want) in [
         ("a ball", &ball, Vec3::unit_y(), 4.0 * PI / 3.0),
-        ("a rod", &rod, Vec3::unit_x(), 2.0 * PI),
+        ("a rod", &rod, Vec3::unit_z(), 2.0 * PI),
     ] {
         let copy = shifted(body, way * (0.5 * tol().eps()));
         let union = topo::union(
