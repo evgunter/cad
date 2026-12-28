@@ -201,7 +201,7 @@ use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
     Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, path_on_face,
-    station_region,
+    station_on_its_sheet,
 };
 use crate::census::depth_gap;
 use crate::cover::TurnWindow;
@@ -2835,7 +2835,7 @@ pub struct BoundReport<W> {
     /// distinct (window, cell) pairs [`crate::cell_region`] read as
     /// `Inside` or `Outside`, whichever partner they were paired with,
     /// and distinct witness stations a face's point door placed
-    /// ([`crate::cell_region::station_region`]). Zero says the faces'
+    /// ([`crate::cell_region::station_on_its_sheet`]). Zero says the faces'
     /// regions were never read into the answer.
     pub decided: usize,
 }
@@ -3067,7 +3067,7 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// The lattice is each cell's three `u` and three `v` stations — the
     /// two ends and the midpoint the split rule cuts at — `u`-major, so
     /// at most nine a side. A station is kept when the door places it
-    /// `In`, `OnEdge` or `OnVertex` ([`station_region`]). The door reads
+    /// `In`, `OnEdge` or `OnVertex` ([`station_on_its_sheet`]). The door reads
     /// at the lane's scalar, so a definite verdict there holds for every
     /// realization it covers, an `f64` rebuild's own chart included.
     ///
@@ -4190,10 +4190,12 @@ where
         };
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
-        // A pair at the depth budget is refused if it is not decided, or
-        // costs one of the splits past it, so only from there on is a
-        // better direction searched ([`apart_by_support`]).
-        // The budget is the walk's, the one its split refuses at.
+        // A better direction is searched ([`apart_by_support`]) only of a
+        // pair split as many times in all as the depth budget: the search
+        // is dear, and an earlier pair is split instead. This counts the
+        // pair's splits. The budget its split refuses at is each cell's own
+        // cuts ([`at_depth_budget`]), so a pair searched here may still be
+        // split many times.
         let budget = pair.depth >= walk.budgets.max_cell_depth;
         // **Off the face, before anything is enclosed.** A cell
         // decided outside its face is a leaf, and the discharge
@@ -4311,7 +4313,15 @@ where
                         self.locals.presented(!self.one_list, task.j),
                     ];
                     let kept = [&*kept[0], &*kept[1]];
-                    let read = if same {
+                    // Two flat faces are asked whole first, once: what parts
+                    // them so is of the faces, and no cell of theirs says more
+                    // ([`injective::flat_walls_part`]).
+                    let whole = (!same && pair.depth == 0)
+                        .then(|| injective::flat_walls_part(&px, &py, sh, band))
+                        .flatten();
+                    let read = if let Some(whole) = whole {
+                        whole
+                    } else if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
                         // A routed pair is asked on the strip first, the
@@ -6439,7 +6449,7 @@ enum Region {
     Whole,
     /// The window is a superset of the face (every analytic carrier,
     /// and a NURBS face that is not its whole patch):
-    /// [`cell_region`](crate::cell_region::cell_region) reads each cell, and [`station_region`] each
+    /// [`cell_region`](crate::cell_region::cell_region) reads each cell, and [`station_on_its_sheet`] each
     /// station.
     Trimmed,
 }
@@ -6637,7 +6647,7 @@ impl RegionMemo {
     }
 
     /// Where the face's point door places the station `(u, v)` of
-    /// window `index` ([`station_region`]).
+    /// window `index`, on the sheet it lies on ([`station_on_its_sheet`]).
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn station<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -6650,7 +6660,7 @@ impl RegionMemo {
         *self
             .stations
             .entry((side_b, index, u.to_bits(), v.to_bits()))
-            .or_insert_with(|| station_region(w.body, w.face, (u, v), self.band))
+            .or_insert_with(|| station_on_its_sheet(w.body, w.face, (u, v), self.band))
     }
 
     /// How many readings of a face's region the answer rests on: cells
@@ -8597,11 +8607,11 @@ fn separated_by_support<T: Real>(
 }
 
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
-/// read of each cell. With `search`, which the walk sets at the depth
-/// budget, where a pair not decided is refused, a gap the five do not
-/// decide is searched for along a better direction
-/// ([`searched_separation`]); above the budget the pair is split instead,
-/// which is the cheaper of the two there.
+/// read of each cell. With `search`, which the walk sets once a pair has
+/// been split as many times in all as the depth budget, a gap the five do
+/// not decide is searched for along a better direction
+/// ([`searched_separation`]); before that the pair is split instead, which
+/// is the cheaper of the two there.
 fn apart_by_support(
     (x, a, ha): (&Surface<Interval>, Cell, &Hull),
     (y, b, hb): (&Surface<Interval>, Cell, &Hull),
@@ -11297,6 +11307,10 @@ mod cylinder_window_rows;
 mod bound_tie_rows;
 
 #[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod own_sheet_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod one_torus_rows;
 
@@ -11502,23 +11516,28 @@ mod wiring_rows {
 
     /// **A list of windows and a copy of it each keep their own cells**
     /// ([`super::Bound::one_list`]), as a door asks a body against itself
-    /// (`editor-core`'s copies the list): a tongue over a plate asked both ways
-    /// answers alike, cell for cell, and the copy's windows are given back
-    /// what they presented. Red where the two sides are taken for one list
+    /// (`editor-core`'s copies the list): three faces of the revolved notch asked
+    /// both ways answer alike, cell for cell, and the copy's windows are given
+    /// back what they presented. Red where the two sides are taken for one list
     /// because they are one body: a store is then asked of the other list's
-    /// windows, which it says ([`crate::injective::kept::KeptCells`]).
+    /// windows, which it says ([`crate::injective::kept::KeptCells`]). Each two of
+    /// the three meet, so the middle one is asked on both sides; of two faces
+    /// alone each is asked on one, and no store meets the other list.
     #[test]
     #[allow(clippy::expect_used)]
     fn a_list_and_its_copy_each_keep_their_own_presentations() {
         use super::ClearanceLaneOf as _;
         use crate::injective::kept::rows::taken_by;
+        use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
         let tol = geom_core::Tol::witness();
-        let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+        let built = the_revolved_notch(clear(), POSES[0]);
         let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
         let lane = ClearanceLane::<f64>::certified();
         let side = super::Side {
             body: of.body(),
-            faces: built.body.faces().map(|(k, _)| k).collect(),
+            faces: ["S", "stepR", "back"]
+                .map(|name| built.faces[name])
+                .to_vec(),
         };
         let windows = lane.windows(&side, super::Which::First);
         let windows = lane.reading(windows.expect("each face has its window"), &of);
@@ -19616,7 +19635,7 @@ mod one_chart_rows {
     };
     use crate::FaceContainment;
     use crate::boxes::sphere_rect_rows::sphere_lune_sheet_on;
-    use crate::injective::{Axis, Iso};
+    use crate::injective::{Axis, Iso, floats};
 
     /// Whether [`one_sphere`] reads the pair `(a of x, b of y)` as
     /// meeting only on what the faces share, the stations placed by
@@ -19728,6 +19747,66 @@ mod one_chart_rows {
             read(&x, &y, pole_cells(&x, &y), &mut place),
             "the pair at the shared pole"
         );
+    }
+
+    /// The window with its row of the meridian `u = 1.9`, whichever turn it
+    /// is stored in, held at the one azimuth `at`, and its sphere's radius
+    /// put at `radius`.
+    fn meridian_held<'a>(w: &Window<'a, f64>, at: f64, radius: f64) -> Window<'a, f64> {
+        let mut w = w.clone();
+        let Surface::Sphere { radius: r, .. } = &mut w.surface else {
+            panic!("a sphere's window holds a sphere: {:?}", w.surface);
+        };
+        *r = geom::Radius::fixture_at(radius, Tol::witness());
+        let mut moved = 0;
+        for us in w.boundary.edges.iter_mut().flat_map(|e| &mut e.uses) {
+            if let Some(Iso {
+                held: Axis::U,
+                at: row,
+                ..
+            }) = &mut us.iso
+                && (0.5 * (row.hi() - 1.9)).sin().abs() < 1e-12
+            {
+                *row = Interval::from_bounds(at, at);
+                moved += 1;
+            }
+        }
+        assert_eq!(moved, 1, "each face runs once along the meridian");
+        w
+    }
+
+    /// **A meridian's two rows are conceded at the sphere's own radius.**
+    /// The meridian pair, each face's row of the shared meridian `u = 1.9`
+    /// held at one azimuth, the two 12 floats apart or 30, on the sphere
+    /// where 20 floats are the tolerance: 0.6 of it is read, and 1.5 of it
+    /// is not. On the unit sphere both are read.
+    ///
+    /// *Breaks if* the reading is given the radius 1, where 30 floats are
+    /// far within the tolerance, or concedes a cluster by its angle alone,
+    /// or concedes no width.
+    #[test]
+    fn a_meridians_rows_are_conceded_at_the_spheres_own_radius() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| door(&body, if b { other } else { face }, p);
+        let large = Tol::witness().eps() / (floats(1.9, 20) - 1.9);
+        for (gap, radius, whole) in [
+            (12, large, true),
+            (30, large, false),
+            (12, 1.0, true),
+            (30, 1.0, true),
+        ] {
+            for (at_x, at_y) in [(0, gap), (gap, 0)] {
+                let x = meridian_held(&x, floats(1.9, at_x), radius);
+                let y = meridian_held(&y, floats(1.9, at_y), radius);
+                assert_eq!(
+                    read(&x, &y, meridian_cells(&x, &y), &mut place),
+                    whole,
+                    "rows {at_x} and {at_y} floats past 1.9, at the radius {radius:e}"
+                );
+            }
+        }
     }
 
     /// **One record is read whatever its lift**, on the meridian pair:
