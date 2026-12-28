@@ -500,3 +500,10 @@ time), the time in `rational_patch` and its area pass. Not shown which commit;
 main's 9cb6f23da7c is the suspect. **PR 10641 (measure) now lands before the
 carve's review**, and is asked to time the fillet on today's main with and
 without its rule.
+
+13:36Z. PR 10641 (measure) is pushed at 1f15ccfffcd, merged by hand onto
+main's strips. Its lane is read whole (rational.rs, cells.rs, the rule's delta):
+nothing against it. Still its author's: about ten sweep rows, and the bench of
+fillets with and without the rule. Its author holds that the arm 9cb6f23da7c
+took out never served a fillet's band, so the cause of the carve's slow rows is
+open. The carve tries this head on a throwaway merge.
