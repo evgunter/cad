@@ -8,7 +8,9 @@
 //! `d²/2`, the height of one edge's span off the other's carrier
 //! (`topo::tied_vertex`'s lune), and refuses it where that is not decided
 //! past the band, as `TieRefused::Narrow`: the two curve apart at a rate
-//! of one, so they are not alike. The cells that do not keep it (`∩` in
+//! of one, so they are not alike. A width past the band by less than ε leaves
+//! the lune's edge no point clear of the other face's band, and the embedding
+//! question refuses it ([`Width::NoRest`]). The cells that do not keep it (`∩` in
 //! both orders, `A ∖ B`) build at their closed forms.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -18,6 +20,7 @@ use core::f64::consts::PI;
 use crate::common::germ_pair::spin;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::finished;
+use topo::clearance::{EngineRefusal, StrangerPart};
 use topo::{Body, BooleanResult, TieGap, TieRefused, ValidationError};
 
 /// The seam turn about each rod's own axis, as `bisector_nodes` sets it.
@@ -43,6 +46,9 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
 enum Width {
     Zero,
     InBand,
+    /// Past the band, but by no more than its edge's heads concede: the
+    /// embedding question's, the whole edge near the other face.
+    NoRest,
 }
 
 /// Every cell of the one-cap pose at `d`: the three that keep the lune
@@ -73,6 +79,19 @@ fn one_cap(d: f64, width: Option<Width>, what: &str) {
                 let Err(topo::BooleanError::ResultInvalid { findings }) = &r else {
                     panic!("{cut}: the lune refuses at tier 3, got {r:?}");
                 };
+                if width == Width::NoRest {
+                    let whole = |f: &ValidationError| {
+                        matches!(f, ValidationError::EmbeddingUncertified {
+                            refusal: EngineRefusal::Sliver { near: Some(near), .. },
+                            ..
+                        } if matches!(near.stranger, StrangerPart::WholeEdge(_)))
+                    };
+                    assert!(
+                        findings.as_slice().iter().any(whole),
+                        "{cut}: the lune's edge has no rest: {findings:?}"
+                    );
+                    continue;
+                }
                 let ties: Vec<_> = findings
                     .as_slice()
                     .iter()
@@ -89,6 +108,7 @@ fn one_cap(d: f64, width: Option<Width>, what: &str) {
                             Width::InBand => {
                                 matches!(cause, TieRefused::Narrow(TieGap::InBand(_)))
                             }
+                            Width::NoRest => unreachable!("read above"),
                         },
                         "{cut}: the lune reads narrow, {width:?}: {cause:?}"
                     );
@@ -156,21 +176,39 @@ fn a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it() {
     );
 }
 
-/// **The band's edge is the width's.** The lune is `d²/2` wide, so its
-/// width leaves the band at `d = √(2·escalate)`: a hundredth short of it
-/// every cell that keeps it refuses in band, a hundredth past it every
-/// cell builds (`bisector_nodes`'s
-/// `a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it`
-/// puts the honest edge there too). Red if the width is read wider than
-/// it is (the refusal goes), or narrower (the build goes).
+/// **The band's edge is the width's, and a lune builds past the level a head
+/// is read at.** The lune is `d²/2` wide, so its width leaves the band at
+/// `d = √(2·escalate)`, and a hundredth short of that every cell that keeps it
+/// refuses in band. Its edge meets what the lune's two faces share at both
+/// ends, so it is read as heads, each point within the band and ε of the other
+/// face, and a rest past the band (`docs/DESIGN.md` `[topology.tiers]`). A
+/// hundredth past that level's own edge every cell builds. Red if the width is
+/// read wider than it is (a refusal goes), or narrower (the build goes).
 #[test]
-fn a_lune_just_past_the_band_builds_and_one_just_short_refuses() {
+fn a_lune_just_past_the_level_builds_and_one_just_short_of_the_band_refuses() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let edge = (2.0 * band.escalate()).sqrt();
     one_cap(
-        0.99 * edge,
+        0.99 * wide(band.escalate()),
         Some(Width::InBand),
         "just short of the band's edge",
     );
-    one_cap(1.01 * edge, None, "just past the band's edge");
+    let level = band.escalate() + band.zero();
+    one_cap(1.01 * wide(level), None, "just past the level");
+}
+
+/// **A lune between the band and that level has no rest, and refuses**, though
+/// its width is past the band: every point of its edge is a head's.
+#[test]
+fn a_lune_between_the_band_and_the_level_refuses_for_want_of_a_rest() {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    one_cap(
+        wide(0.5_f64.mul_add(band.zero(), band.escalate())),
+        Some(Width::NoRest),
+        "between the band and the level",
+    );
+}
+
+/// The `d` whose lune is `width` wide.
+fn wide(width: f64) -> f64 {
+    (2.0 * width).sqrt()
 }
