@@ -905,8 +905,8 @@ it.
   and is conceded within ε. At second order that is the **depth**: (the
   first derivative left over)² ÷ (2 × the least second derivative). Only
   a first derivative that runs against the second can win. Between two
-  spline faces it is read so, and elsewhere by its size, which is no
-  less.
+  spline faces, and between two cells at a face's collapsed side, it is
+  read so, and elsewhere by its size, which is no less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
 - Orders one and two are read. *Not yet*: a contact of order three
