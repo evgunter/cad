@@ -115,3 +115,25 @@ on the corner; the exit itself was not logged.
 - Order of arms: `across_the_line` is asked only when the first readings are
   both presented and not parted, so a second reading put there also needs
   the first one opened at the exit above.
+
+## What PR 10438 reads, and what is left (2026-12-24)
+
+A corner under a straight angle is read in columns along its next edge, no curve
+read past its end (`injective::along_the_next_edge`), whether that edge is a
+spline, a spiric or a line. Where it is reflex it stays unread, and the pair is
+parted by the unread face's surface: the other face's side is a shared row, zero
+there by tier 3's fact that this face's image of the edge lies on that surface
+(`Tier3Facts::on_surface`, `edges_on_its_surface`).
+
+`f64`, ε 1e-9, against main `b077d375014`:
+- the two bodies this row was opened for are `Embedded` in every op
+  (`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each);
+- the box less the donut, above, is `Embedded` after 323 splits, where main
+  refuses after 1,397.
+
+**Left, and why this stays open**: the box with `y` from −12, both `∩` the donut
+and less it. The pair at the edge named above is parted. Each body now refuses
+`Departure` at a **vertex shared alone**, `22v1`: faces `4v3` and `6v1` after 246
+splits, `5v3` and `11v1` after 283. Main refuses both too, at the edges `28v1` and
+`29v1`, after 442 and 517. That is another reading's, and which corner is
+unread there was not traced. The draft was not asked again.

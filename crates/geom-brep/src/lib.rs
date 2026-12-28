@@ -140,6 +140,7 @@ pub(crate) mod memo;
 #[cfg(any(test, feature = "test-support"))]
 pub mod newell;
 pub mod nurbs_iso;
+pub mod off_by;
 pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
@@ -253,11 +254,11 @@ pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
-    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
-    analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
-    is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    CarrierDomainRefusal, CarrierOff, MeasuredLine, NoFartherThan, PlaneNurbsIncidence,
+    PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs,
+    analytic_rung3, analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs,
+    first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
+    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
 };
 pub use edge_wedge::{
@@ -333,6 +334,7 @@ pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
+pub use off_by::{ImageOff, OffBy, SpanBound, image_off};
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, no_offset_of, offset_distance,
     offset_surface,
