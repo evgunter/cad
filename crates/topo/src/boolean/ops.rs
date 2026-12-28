@@ -1293,10 +1293,54 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if op == BooleanOp::Union {
         fuses_no_overlap::<T>([a, b], inputs, &result, strategy, tol)?;
     }
+    let result = settles_the_piece_it_met_on::<T>([a, b], inputs, result, strategy, tol)?;
     if let Ok(BooleanResult::Body(out)) = &result {
         settles_the_pieces_it_joins::<T>([a, b], inputs, &out.joined, strategy, tol)?;
     }
     result
+}
+
+/// **The refusal of a result whose finish found two joined pieces to meet**
+/// ([`Held::pieces_meet`]): [`settles_the_pieces_it_joins`]'s where the
+/// operand's own census left the two open, in the operand's keys, and the
+/// finish's finding otherwise. It only chooses which refusal is given: a result
+/// that the finish refused stays refused, and any other is handed back as it is.
+///
+/// # Errors
+///
+/// The settling's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
+fn settles_the_piece_it_met_on<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    operands: [&T::Finished; 2],
+    inputs: &BooleanInputs,
+    result: Result<BooleanResult<T>, BooleanError>,
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<Result<BooleanResult<T>, BooleanError>, BooleanError> {
+    let (operand, solids, faces, finding) = match result {
+        Err(BooleanError::JoinedTouchUnsettled {
+            operand,
+            solids,
+            faces,
+            finding,
+        }) if matches!(*finding, crate::ValidationError::BoundaryMeetsItself { .. }) => {
+            (operand, solids, faces, finding)
+        }
+        result => return Ok(result),
+    };
+    let met = JoinedPieces {
+        operand,
+        solids,
+        unparted: vec![UnpartedFaces {
+            faces,
+            stated: false,
+        }],
+    };
+    settles_the_pieces_it_joins::<T>(operands, inputs, &[met], strategy, tol)?;
+    Ok(Err(BooleanError::result_refused(crate::NotFinished::new(
+        vec![*finding],
+    ))))
 }
 
 /// **An op answers for how the pieces it joins meet** (`docs/DESIGN.md`,
@@ -1396,7 +1440,7 @@ fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// solid would cross itself where they do.
 ///
 /// `result` is the run's. Asked are the two solids that the gate found joined
-/// ([`BooleanBody::joined`]) or refused for resting on each other; two that one
+/// ([`BooleanBody::joined`]) or refused for resting on or meeting each other; two that one
 /// solid of the result holds faces of, which the gate does not follow where a
 /// face is kept as the other operand's copy; and any two of which one has no
 /// face left, since the other operand holds such a solid whole, so whatever
@@ -1454,6 +1498,9 @@ fn fuses_no_overlap<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     operand: of, faces, ..
                 }
                 | BooleanError::JoinedRestUnread {
+                    operand: of, faces, ..
+                }
+                | BooleanError::JoinedTouchUnsettled {
                     operand: of, faces, ..
                 },
             ) if *of == operand => {
@@ -8311,6 +8358,25 @@ impl<'a> Held<'a> {
         })
     }
 
+    /// **A finish whose one finding is that two faces meet, of two pieces of an
+    /// operand**: the op's to answer for as a touch it joined over, where the
+    /// operand's own census left it open ([`settles_the_piece_it_met_on`]). The
+    /// finding stays the finish's until that is read.
+    fn pieces_meet(&self, findings: &[crate::ValidationError]) -> Option<BooleanError> {
+        let [finding @ crate::ValidationError::BoundaryMeetsItself { faces: [x, y], .. }] =
+            findings
+        else {
+            return None;
+        };
+        let (operand, solids, faces) = self.joined.every_two_pieces(*x, *y).next()?;
+        Some(BooleanError::JoinedTouchUnsettled {
+            operand,
+            solids,
+            faces,
+            finding: Box::new(finding.clone()),
+        })
+    }
+
     /// Whether one solid of `body` holds `x` and `y`, of two pieces of one
     /// operand.
     fn joins<T: Real>(&self, body: &Body<T>, x: FaceKey, y: FaceKey) -> bool {
@@ -8535,7 +8601,10 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             .map(|_| ())
             .map_err(crate::NotFinished::as_slice),
     ));
-    let finished = finished.map_err(BooleanError::result_refused)?;
+    let finished = finished.map_err(|findings| {
+        held.pieces_meet(findings.as_slice())
+            .unwrap_or_else(|| BooleanError::result_refused(findings))
+    })?;
     line?;
     Ok(finished)
 }
@@ -11534,6 +11603,58 @@ mod tests {
                     | V::DescriptionNotAdjacent { .. }
             )) > 0
         );
+    }
+
+    /// **Which refusals of a finish are asked as a touch the op joined over**
+    /// ([`Held::pieces_meet`]): two faces that meet, of two pieces of one
+    /// operand, and that finding alone. Any other finding, a second beside it,
+    /// or two faces of one piece keep the finish's own refusal. Red if the
+    /// settling is asked of a finish that refuses for another reason.
+    #[test]
+    fn a_finish_is_settled_as_a_joined_touch_only_where_two_pieces_meet() {
+        use super::{BTreeMap, CameFrom, Operand};
+        use crate::{FaceKey, ValidationError as V};
+        let mut keys = slotmap::SlotMap::<FaceKey, ()>::with_key();
+        let [x, y, f, g] = [(); 4].map(|()| keys.insert(()));
+        let mut solids = slotmap::SlotMap::<crate::SolidKey, ()>::with_key();
+        let [s, t] = [(); 2].map(|()| solids.insert(()));
+        let of = |solid| Held {
+            joined: CameFrom {
+                from: BTreeMap::from([
+                    (x, vec![(Operand::B, s, f)]),
+                    (y, vec![(Operand::B, solid, g)]),
+                ]),
+            },
+            ..Held::nothing()
+        };
+        let meets = V::BoundaryMeetsItself {
+            faces: [x, y],
+            stations: [(0.0, 0.0); 2],
+            witness: String::new(),
+        };
+        let other = V::JoinableVertexAtRest {
+            vertex: crate::VertexKey::default(),
+        };
+        let asked = |held: &Held<'_>, findings: &[V]| match held.pieces_meet(findings) {
+            Some(BooleanError::JoinedTouchUnsettled {
+                operand,
+                solids,
+                faces,
+                finding,
+            }) => Some((operand, solids, faces, *finding)),
+            other => {
+                assert!(other.is_none(), "{other:?}");
+                None
+            }
+        };
+        let two = of(t);
+        assert_eq!(
+            asked(&two, core::slice::from_ref(&meets)),
+            Some((Operand::B, [s, t], [f, g], meets.clone()))
+        );
+        assert_eq!(asked(&two, core::slice::from_ref(&other)), None);
+        assert_eq!(asked(&two, &[meets.clone(), other]), None);
+        assert_eq!(asked(&of(s), &[meets]), None);
     }
 
     /// **The result gate asks check 11.** No boolean output reaches this

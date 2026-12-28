@@ -1568,7 +1568,8 @@ fn the_plate_against_an_edge_lying_in_a_face_builds_in_every_op() {
 /// the line, and builds as they do; inside the band (3ε, 5ε) every
 /// order escalates, in the boolean or at a carrier's certification;
 /// at 100ε the slivers the move leaves read inside the band,
-/// and each order escalates or builds a body whose census escalates
+/// and each order escalates, there or at a corner of the built body a few ε
+/// wide ([`a_corner_does_not_read`]), or builds a body whose census escalates
 /// there, sound by tier 3, volume and the oracle; at 10⁴ε, and no less than the micron the corner and shape
 /// reads round to, it stands apart, and builds.
 #[test]
@@ -1601,6 +1602,7 @@ fn a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order() 
             let what = format!("one prism moved {k}ε, member order {order:?}");
             match fold(&members, &order) {
                 Err((_, e)) if escalates(&e) => {}
+                Err((_, e)) if k > 5.0 && a_corner_does_not_read(&e) => {}
                 Err((s, e)) => panic!("{what}: step {s} refused {e:?}"),
                 Ok(r) => {
                     assert!(k > 5.0, "{what}: built inside the band");
@@ -1635,22 +1637,26 @@ fn a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order() 
     }
 }
 
-/// Whether `e` is an in-band escalation: the boolean's own, a carrier's
-/// certification at an Euler door it calls, or its result's finish, where
-/// the body touches itself at a point beside a face whose corner there is
-/// a few ε wide (7.5 ε at 100 ε's move), so its sides do not read.
+/// The finish of a union refused where the prism moved 100ε leaves a face a
+/// corner 7.5ε wide: at the upper end of the line the body touches itself, and
+/// that corner's sides do not read. That finding alone, at that point.
+fn a_corner_does_not_read(e: &BooleanError) -> bool {
+    let BooleanError::ResultInvalid { findings } = e else {
+        return false;
+    };
+    matches!(
+        findings.as_slice(),
+        [topo::ValidationError::BoundaryCrossesItselfUndecided {
+            witness,
+            why: topo::TouchUnread::PieceInBand,
+            ..
+        }] if witness == "(1.5, 1.0, 1.81)"
+    )
+}
+
+/// Whether `e` is an in-band escalation: the boolean's own, or a
+/// carrier's certification at an Euler door it calls.
 fn escalates(e: &BooleanError) -> bool {
-    if let BooleanError::ResultInvalid { findings } = e {
-        return findings.as_slice().iter().all(|f| {
-            matches!(
-                f,
-                topo::ValidationError::BoundaryCrossesItselfUndecided {
-                    why: topo::TouchUnread::PieceInBand,
-                    ..
-                }
-            )
-        });
-    }
     matches!(
         e,
         BooleanError::Escalated(..)

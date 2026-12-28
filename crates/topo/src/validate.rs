@@ -6989,7 +6989,7 @@ impl ValidationError {
             Self::BoundaryMeetsItself { witness, .. } => write!(
                 f,
                 "two faces meet at {witness}, off every edge and vertex they share and every \
-                 recorded contact, so the boundary crosses itself. Recourse: change the \
+                 recorded contact, so the boundary meets itself. Recourse: change the \
                  construction so those faces stay apart"
             ),
             Self::SelfContactUnread { kind, .. } => write!(

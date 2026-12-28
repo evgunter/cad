@@ -1186,13 +1186,19 @@ fn partners_along_the_face_build_sound_against_the_germ() {
     // Pinned red at every ε: since SPLICE's PR 10816, two scenes read A's
     // edge at MEET out where the germ has it on
     // (`work/splice/two-partners-along-the-face-read-an-edge-out-at-meet-where-the-germ-is-on-since-pr-10816.md`).
+    // At scale 1 that scene's `y − x` refuses first, and the pin is a later
+    // op's. Its plate's top has a notch 0.5 long and 55ε wide at its far end,
+    // closing to a point at MEET, and the top edge of a pocket's side runs from
+    // MEET down the middle of it: within ε of the notch's sides for its first
+    // 0.02, off any vertex the two faces share, so nothing parts them, and the
+    // embedding question ends at its budget.
     test_utils::pinned_red::row(
         t().eps(),
         &test_utils::pinned_red::every_row(),
         "partners along the face against the germ",
         &[
             "lifted φ 250 k -100, scale 0.03 | under the ray, turned, y − x: A's edge EdgeKey(13v5) at MEET reads [Out], the germ On",
-            "lifted φ 250 k -100, scale 1 | under the ray, turned, y − x: A's edge EdgeKey(13v5) at MEET reads [Out], the germ On",
+            "lifted φ 250 k -100, scale 1 | under the ray, turned, x ∪ y: A's edge EdgeKey(4v1) at MEET reads [In], the germ On",
         ],
         partners_along_the_face_build_sound_against_the_germ_row,
     );
