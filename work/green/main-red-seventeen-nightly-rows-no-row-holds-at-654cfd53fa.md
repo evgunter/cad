@@ -114,3 +114,20 @@ above was its absence, and it is bisected from its own merge. The others'
 brackets stand: the leaning piece, the hair-off wall and the heading are red
 at index 187 (`6f26857f97b`); the clipped belly and the tipped rod are red at
 281 (`cc5614bd7e9`) and pass at 187; the cone pair's lobes pass at 281.
+
+**Bisected (round 13, 2026-12-28).** By the merge list between the nightlies
+(index from the 12-26 nightly), each test alone at its ε:
+
+- red on the merge that added it, so never green on main: the leaning piece
+  and the hair-off wall (BYPIECE's PR 11151, `9143c6a0ed1`, index 99) and the
+  bored triangle (BOXFINISH's PR 11263, `9ed4fcc26fc`, index 428);
+- the rod-cap sector and the loft-cut brick: red on BOXFINISH's PR 11156
+  (`bd104e0bf97`, index 426), green on index 424;
+- `p3`: red on index 393, green on 391;
+- the clipped belly and the tipped rod: red on index 272, green on 270;
+- the cone pair's lobes: red on index 328 (`33a3f5633c1`, ONEROUND's PR
+  11605), green on 326;
+- the heading: red on index 184, absent on 182 (it came with LEVER's PR
+  11210 at 183).
+
+The last step of each is running.
