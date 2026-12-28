@@ -86,13 +86,13 @@ mod driven {
     /// Open `kind` by the door a person opens it by.
     fn open(d: &mut Driver, kind: ToolKind) {
         let menu = match kind {
-            ToolKind::ProfileOnFace | ToolKind::Loft => "Add",
+            ToolKind::ProfileOnFace | ToolKind::Loft | ToolKind::Sweep => "Add",
             ToolKind::Boolean
             | ToolKind::Split
             | ToolKind::Pattern
             | ToolKind::Part
             | ToolKind::Mirror => "Combine",
-            ToolKind::Blend | ToolKind::Shell => "Reshape",
+            ToolKind::Blend | ToolKind::Shell | ToolKind::Draft => "Reshape",
             ToolKind::Place => "Assemble",
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.
@@ -238,6 +238,7 @@ mod driven {
             ToolKind::Mirror,
             ToolKind::Assertion,
             ToolKind::Shell,
+            ToolKind::Draft,
             ToolKind::ProfileOnFace,
         ] {
             let held = &format!("{}: ", kind.name());
@@ -260,6 +261,8 @@ mod driven {
                 !keeps,
                 "{kind:?} says after: {went}"
             );
+            // Not opened on the face, which the click would then let go of.
+            click(&mut d, "Extrude 1");
             open(&mut d, kind);
             if !keeps {
                 click_at(&mut d, at);

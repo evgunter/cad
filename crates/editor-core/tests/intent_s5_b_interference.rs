@@ -23,7 +23,7 @@ use topo::{CensusContact, ValidationError};
 /// **One copy of `body` in the world, `z` up its own z**: where a
 /// construction drawn `z` up the world's z axis stands.
 fn place_up(doc: ProfileDoc, body: RecipeNodeId, z: f64) -> (ProfileDoc, RecipeNodeId) {
-    crate::fixture::in_world(doc, body, &editor_core::Frame::translation([0.0, 0.0, z]))
+    crate::fixture::in_world(doc, body, &editor_core::test_support::shift([0.0, 0.0, z]))
 }
 
 /// A block extruded `height` from a square of half-side `h` at
@@ -42,6 +42,7 @@ fn block(doc: ProfileDoc, (cx, cy): (f64, f64), h: f64, height: f64) -> (Profile
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -185,6 +186,7 @@ fn a_bar_through_a_plate_with_no_vertex_inside_is_one_finding() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.2),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, plate);
@@ -381,6 +383,7 @@ fn an_assertion_on_one_lug_leaves_the_second_lug_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pin) = block(doc, (0.75, 0.0), 0.3, 0.5);
@@ -447,6 +450,7 @@ fn an_overlap_with_a_sunk_flange_stays_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, a);
@@ -544,6 +548,7 @@ fn bore_pin_and_holes(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -551,16 +556,20 @@ fn bore_pin_and_holes(
     let outline = crate::fixture::desc(vec![square(0.0, 0.0, 1.0)])
         .loops
         .remove(0);
-    let mut loops = vec![outline, circle(0.5)];
-    loops.extend(
-        holes.iter().map(|&(cx, cy, r)| {
-            LoopProgram::<Formula>::circle(cx, cy, r).expect("a literal circle")
-        }),
-    );
+    let mut loops = vec![outline, circle(0.5).into()];
+    loops.extend(holes.iter().map(|&(cx, cy, r)| {
+        LoopProgram::<Formula>::circle(cx, cy, r)
+            .expect("a literal circle")
+            .into()
+    }));
     let (doc, plate) = prism(doc, loops, 1.0);
-    let (doc, pin) = prism(doc, vec![circle(pin_r)], 2.0);
+    let (doc, pin) = prism(doc, vec![circle(pin_r).into()], 2.0);
     let (doc, p) = place(doc, plate);
-    let (doc, q) = in_world(doc, pin, &editor_core::Frame::translation([0.0, 0.0, -0.5]));
+    let (doc, q) = in_world(
+        doc,
+        pin,
+        &editor_core::test_support::shift([0.0, 0.0, -0.5]),
+    );
     let lateral =
         |doc: &ProfileDoc, node, l| fname(node, RoleSeg::Lateral(piece(doc, node, l, 0).into()));
     let (bore, wall) = (lateral(&doc, plate, 1), lateral(&doc, pin, 0));
@@ -641,6 +650,7 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -650,7 +660,7 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
             .remove(0)
     };
     let doc = ProfileDoc::empty_derived("intent-s5-b-blind", Tol::witness());
-    let (doc, holed) = prism(doc, vec![outline(), circle(0.5)], 1.0);
+    let (doc, holed) = prism(doc, vec![outline(), circle(0.5).into()], 1.0);
     let (doc, floor) = prism(doc, vec![outline()], 0.5);
     let (doc, floor) = slid(doc, holed, floor, [0.0, 0.0, -0.5]);
     let (doc, plate) = insert(
@@ -659,9 +669,13 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
             members: Bodies::spelled(vec![holed.into(), floor.into()]),
         },
     );
-    let (doc, pin) = prism(doc, vec![circle(0.505)], 1.7);
+    let (doc, pin) = prism(doc, vec![circle(0.505).into()], 1.7);
     let (doc, p) = place(doc, plate);
-    let (doc, q) = in_world(doc, pin, &editor_core::Frame::translation([0.0, 0.0, -0.2]));
+    let (doc, q) = in_world(
+        doc,
+        pin,
+        &editor_core::test_support::shift([0.0, 0.0, -0.2]),
+    );
     let lateral =
         |doc: &ProfileDoc, node, l| fname(node, RoleSeg::Lateral(piece(doc, node, l, 0).into()));
     let (bore, wall) = (lateral(&doc, holed, 1), lateral(&doc, pin, 0));
@@ -710,8 +724,8 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
 /// pin one box pad (`topo::test_support::sweep_pad`) inside the same bore: wide
 /// enough that every vertex and edge reads definitely clear of the
 /// other part, so the census decides no contact and no overlap, and
-/// narrower than the two pads the depth gap takes, so it cannot part
-/// the curved pairs either. Each is a could-not-look finding, which
+/// narrower than the band and the two faces' own error, 2ε each, so the
+/// depth gap cannot part the curved pairs either. Each is a could-not-look finding, which
 /// refuses nothing.
 ///
 /// Red if undecided pairs between copies are reported as interference
@@ -754,23 +768,24 @@ fn a_clearance_fit_apart_in_depth_assembles() {
 
 /// **(B) A quiet finding carries no verdict nothing checked.** The
 /// press fit again, its plate drilled with a small hole beside the pin:
-/// radius `0.05`, on the diagonal, its wall 1.5 of the census's box pads
+/// radius `0.05`, on the diagonal, its wall one of the census's box pads
 /// (`sweep_pad`) clear of the pin's wall. The census parts two faces
-/// only on a gap past both faces' pads, so it leaves the pin's wall and
+/// only on a gap past the band and both faces' own error, so it leaves the pin's wall and
 /// that hole's wall undecided (a `CensusUndecidable` face pair), a pair
 /// outside the overlap the assertion's containment check covers, so the
 /// finding stays loud and carries the verdict.
 ///
-/// The pads hold the pair undecided, not a missing direction: the line
-/// between the two axes reads the gap, and the gap is less than the two
-/// pads, as for `sweep`'s `cross_solid_apart::a_rod_between_the_pads_refuses`.
+/// The gap holds the pair undecided, not a missing direction: the line
+/// between the two axes reads it, and it is under the band and the error, as for
+/// `sweep`'s
+/// `cross_solid_apart::a_rod_within_a_band_and_the_faces_error_of_its_bore_refuses`.
 ///
 /// Red if an undecided verdict anywhere on the pair rides a quiet
 /// finding.
 #[test]
 fn an_undecided_pair_beside_the_press_fit_keeps_it_loud() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let gap = 1.5 * topo::test_support::sweep_pad(band);
+    let gap = topo::test_support::sweep_pad(band);
     let at = (0.555 + gap) * core::f64::consts::FRAC_1_SQRT_2;
     let (doc, p, q, _, bore, wall) = bore_pin_and_holes(0.505, &[(at, at, 0.05)]);
     let (doc, _) = gap_at_copies(
@@ -817,20 +832,19 @@ fn an_undecided_pair_beside_the_press_fit_keeps_it_loud() {
     );
 }
 
-/// **(B) A touch between an interfering pair keeps its finding loud**
+/// **(B) A touch between an interfering pair is a finding of its own**
 /// (D1 (iii), D10). `b` is a C wrapped around the unit block `a` clear
 /// of it but at two places: a tab whose −x wall sits 0.05 inside `a`'s
 /// +x wall (the slab overlap), and a foot resting flush on `a`'s −x
-/// wall, its face strictly inside that wall. The census records nothing
-/// for a pair it decided interfere (`topo::record_at_rest`), so the
-/// foot's touches ride the finding as evidence, and the holding
-/// `Gap ≤ −0.01` over the tab, which bounds the overlap, does not speak
-/// for them.
+/// wall, its face strictly inside that wall. The census records the foot's
+/// rest beside the overlap (`topo::record_at_rest`), so it is one
+/// `unproven-coincidence` finding, loud, and the holding `Gap ≤ −0.01`
+/// over the tab quiets the overlap and does not speak for the foot.
 ///
-/// Red if a touch between the pair counts as covered by the overlap's
-/// assertion.
+/// Red if the overlap silences the foot's rest, if the overlap's
+/// assertion quiets it, or if it keeps the overlap loud.
 #[test]
-fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
+fn a_touch_beside_a_quieted_overlap_is_its_own_loud_finding() {
     let doc = ProfileDoc::empty_derived("intent-s5-b-slab-touch", Tol::witness());
     let (doc, a) = block(doc, (0.0, 0.0), 0.5, 1.0);
     let (doc, profile) = on_frame(
@@ -859,6 +873,7 @@ fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p) = place(doc, a);
@@ -875,17 +890,32 @@ fn a_touch_beside_a_quieted_overlap_keeps_it_loud() {
         panic!("one overlap: {:?}", assembly.interference)
     };
     assert!(
-        finding
+        !finding
             .evidence
             .iter()
-            .any(|e| matches!(e, ValidationError::UnrecordedContact { .. })),
-        "the lump's touches ride the pair's finding: {:?}",
+            .any(|e| topo::census_contact_row(e).is_some()),
+        "the foot's touches are no evidence of the overlap: {:?}",
         finding.evidence
     );
     assert_eq!(
-        finding.quiet, None,
-        "the assertion {assertion:?} bounds the overlap and not the touch"
+        finding.quiet,
+        Some(assertion),
+        "the assertion bounds the overlap, and nothing undecided is beside it"
     );
+    let run = corpus::eval::<f64>(&doc);
+    let report = editor_core::run_checks(
+        &doc,
+        &run,
+        &editor_core::ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("the checks run: {e}"));
+    let rests = crate::fixture::rests_said(&report);
+    let [(rest, _)] = rests[..] else {
+        panic!("the foot rests once: {report}")
+    };
+    assert_eq!(rest.quiet, None, "nothing speaks for the foot: {report}");
 }
 
 /// An extrude of the polygon `corners` on its own xy, `height` up.
@@ -902,6 +932,7 @@ fn prism(doc: ProfileDoc, corners: Vec<(f64, f64)>, height: f64) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }

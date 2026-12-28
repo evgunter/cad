@@ -59,28 +59,21 @@ fn tilted_cone(tilt: f64) -> (Result<AtRestBody<f64>, String>, String) {
     let mut cones: Vec<_> = body
         .faces()
         .map(|(_, f)| f.surface)
-        .filter(|&k| matches!(body.get_surface(k), Ok(Surface::Cone { .. })))
+        .filter(|&k| matches!(body.get_surface(k), Ok(Surface::Cone(_))))
         .collect();
     cones.dedup();
     assert_eq!(cones.len(), 1, "one cone carrier: {cones:?}");
-    let Ok(&Surface::Cone {
-        frame: carrier_frame,
-        half_angle,
-    }) = body.get_surface(cones[0])
-    else {
+    let Ok(&Surface::Cone(cone)) = body.get_surface(cones[0]) else {
         unreachable!()
     };
-    let (apex, axis, u_ref) = (
-        carrier_frame.origin(),
-        carrier_frame.axis(),
-        carrier_frame.u_ref(),
-    );
+    let slope = cone.slope();
+    let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
     let leaning = u_ref * (1.0 - tilt * tilt).sqrt() + axis * tilt;
     let frame = geom::Frame::new(apex, axis, leaning);
     assert!(topo::test_support::restate_surface(
         &mut body,
         cones[0],
-        Surface::Cone { frame, half_angle },
+        Surface::Cone(geom::Cone::at_apex(frame, slope)),
     ));
     (
         topo::finish(topo::Built::of(body), Tol::witness()).map_err(|e| format!("{e:?}")),

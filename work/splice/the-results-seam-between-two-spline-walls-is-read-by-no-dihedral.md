@@ -82,7 +82,7 @@ refused unplaced); the sweep row
 `a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`, which re-pins lily
 wall 8's next stop in both orders: the rim's `Intersection` certification
 on the NURBS pair, limb 2's `ImageMiss`
-(`work/ssiedge/plane-nurbs-certificate-bound-does-not-refine-with-eps`,
+(`work/ssi/plane-nurbs-certificate-bound-does-not-refine-with-eps`,
 measured there).
 
 Residue, filed: `a-smooth-seam-between-spline-walls-has-no-second-order-reading`,

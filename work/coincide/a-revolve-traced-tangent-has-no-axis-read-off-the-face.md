@@ -2,14 +2,13 @@
 id: a-revolve-traced-tangent-has-no-axis-read-off-the-face
 kind: issue
 title: The trace statement's revolve arm has nothing to read: a revolve's axis is typed in the profile plane, and a sphere's centre needs a kind the door does not hold
-status: parked
+status: open
 opened: 2026-10-30
 priority: P3
 cost: M
-blocked_on: [coaxial-unions-with-a-torus-or-a-sphere-and-a-tangent-cone-refuse]
 ---
 
-Found while building INTENT stage 6 D (`work/intent/the-door-proves-a-constructed-tangency.md`). D builds the curve tier of `[coincidence.structural]`'s trace statement for an extrude. Ev's motivating scenes are a cone revolved tangent to a sphere or to either branch of a torus, and their revolve arm cannot be built as ratified. Two reads are missing, and the GERM row this is blocked on keeps either scene from building today.
+Found while building INTENT stage 6 D (`work/intent/the-door-proves-a-constructed-tangency.md`). D builds the curve tier of `[coincidence.structural]`'s trace statement for an extrude. Ev's motivating scenes are a cone revolved tangent to a sphere or to either branch of a torus, and their revolve arm cannot be built as ratified. Two reads are missing. The cone on a sphere builds at `f64` and `Interval` since PR 10471. A cone against a torus it touches is still refused by the boolean (`work/tang/the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses.md`), so only the sphere's scene can be proven for now.
 
 ## What rung one reads today (measured by reading the door, on `main` at #6060)
 
@@ -27,4 +26,4 @@ Found while building INTENT stage 6 D (`work/intent/the-door-proves-a-constructe
 
 ## Done when
 
-A cone drawn on a sphere's trace and revolved about the frame's axis read as above, and one drawn on a torus's trace likewise, each report their `SurfaceTangent` row `Structural`. The same cone with its axis slot typed `turn/4 + 0` through a variable, or with the frame spun by a non-quarter angle, stays unproven with `Recourse::ReadTheAxis`. This needs the GERM arms. (1)–(3) go to Ev as an `[ev]` PR first, because they make a typed constant count as construction.
+A cone drawn on a sphere's trace and revolved about the frame's axis read as above, and one drawn on a torus's trace likewise, each report their `SurfaceTangent` row `Structural`. The same cone with its axis slot typed `turn/4 + 0` through a variable, or with the frame spun by a non-quarter angle, stays unproven with `Recourse::ReadTheAxis`. The torus half needs the boolean to build it. (1)–(3) go to Ev as an `[ev]` PR first, because they make a typed constant count as construction.

@@ -82,3 +82,7 @@ That is this row's class.
 Moving the halving to the partner once a cell is at its floor (a probe,
 run 49710582244) turns those 7 back into `Budget(Pairs)` at about 310 s
 each.
+
+## At the least ε since PR 9580 (GREEN, lane B, 2026-12-26)
+
+PR 9580 (ONEROUND) moved the least ε the gate runs from 1e-12 to 1.37e-12. There, spin `0` of `the_walk_cuts_where_its_cells_read::a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut` is `Embedded` (2719 discharged, 2714 splits, on main `178d7d13a30` locally), so its refusal pin, keyed on the least ε, went red in the 12-25 nightly. The pin is now keyed on 1e-12, where the cut still refuses at the departure. The gate no longer runs 1e-12, so this row's refusal is seen only by a run at that ε.

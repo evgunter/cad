@@ -16,7 +16,7 @@ Filed by EMBEDCHART's endpoint-census unit (PR 8295), from its review.
 `injective::bounds` (`crates/topo/src/injective.rs`) now refuses a chart
 row's box with an end that does not certify. `ChartCurve::at` and `rate`
 then answer `whole_line()`, and `deck` answers no deck. The same value
-`whole_line()` also means "covers everything" in `edge_ranges` (a full
+`whole_line()` also means "covers everything" in `line_run` (a full
 iso's range), so one interval carries two meanings, and every reader of
 `at`/`rate` has to be safe on the whole line in its own direction.
 
@@ -38,3 +38,17 @@ than every reader being safe on one shared sentinel by inspection.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: a typing finding (`at`, `rate` and `deck` answer a shared sentinel), with no failing case.
+
+## Read 2026-12-26 (nothing run)
+
+- The sentinel is now made in two places only in `ChartCurve`
+  (`crates/topo/src/injective.rs`): `point_over` (behind `at`, `on` and
+  `on_lap`) and `derivative_over` (behind `rate`, `rate_from`, `rate_lap`
+  and `second_rate`). So `second_rate` and the lap readers carry the same
+  double meaning, which the row does not list.
+- `deck` already returns `Option<(i64, Interval)>`, and its three callers
+  (`lapped`, `reduced` and the one that keeps only the count) pass `None`
+  on. Nothing is owed there.
+- `chart_lean` still guards by `is_bounded`, by a comment naming this case.
+- Next step: type `point_over` and `derivative_over` first. The remaining
+  work is their readers.

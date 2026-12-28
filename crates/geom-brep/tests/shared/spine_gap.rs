@@ -159,18 +159,12 @@ impl Truth {
                 let big = Dd::of(ring.major_radius());
                 (frame, Partner::Circle(big), [r + rc, (r - rc).abs()])
             }
-            Surface::Cone { frame, half_angle } => {
-                // A stored angle's sine and cosine to `f64`, made a unit
-                // pair: a cone half an ulp of angle off.
-                let (s, c) = half_angle.get().sin_cos();
-                let (s, c) = (Dd::of(s), Dd::of(c));
-                let n = (s * s + c * c).sqrt();
+            Surface::Cone(cone) => {
+                let k = Dd::of(cone.slope().get());
+                let cos = Dd::of(1.0) / (k * k + Dd::of(1.0)).sqrt();
                 (
-                    frame,
-                    Partner::Cone {
-                        cos: c / n,
-                        sin: s / n,
-                    },
+                    &cone.apex_frame(),
+                    Partner::Cone { cos, sin: k * cos },
                     [r, r],
                 )
             }

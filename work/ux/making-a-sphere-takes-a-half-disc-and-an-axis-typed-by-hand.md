@@ -34,3 +34,18 @@ circle about its diameter is taken as the sphere that it plainly means
 refusal says to draw half and offers to cut the profile at the axis, or
 whether the Add menu makes a sphere outright, as it makes a tube. Weigh
 it again after a person has made one with the pick.
+
+## Read 2026-12-26 (nothing run)
+
+What the refusal says today: "dips across the revolve axis. Recourse: move
+the profile clear of the axis" (`RevolveError::ArcCrossesAxis`,
+`crates/sweep/src/revolve/mod.rs`). For a circle about its diameter that
+advice makes a ring, and not the ball.
+
+Can the refusal tell the sphere apart? For the arc, yes: the clearance check
+in `crates/sweep/src/revolve/axis.rs` classifies whether the arc's centre is
+on the axis before it looks for a crossing, and refuses from inside that
+branch where the arc also crosses. `ArcCrossesAxis` carries the loop and the
+segment and not that fact, so words for this case ("draw half of it") need it
+carried, or an arm of its own. That is the smallest of the three choices, and
+whether the whole profile is symmetric is not asked there.

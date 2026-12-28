@@ -2,8 +2,9 @@
 id: two-arcs-in-a-symmetric-pose-leave-the-nominals-leaf-open-at-every-width
 kind: issue
 title: Two arcs of one circle in a common symmetric pose build over a box and leave the leaf that holds the nominal open at every width, since a point picked to show their run meets an end there
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -37,15 +38,16 @@ no point. Two arcs of one circle have a length along it as well, so one reader
 would ask one question, and the witnesses would go for every closed form. What
 has to be settled for it (read, not tried):
 
-- **Up to two runs.** Two arcs that together pass a full turn overlap twice, and
-  the reader names one today.
-- **The turn.** The overlap of two arcs is read on a copy of one of them, and
-  which copy is a choice that a box can stand across. It has to be read on every
-  copy that can reach, as `Span::place_root` does, or by a bound with no choice in it.
-- **Two frames.** The second arc's ends in the first's parameter are feet, an
-  `atan2` on a circle, so the length may stay open where the form does not reduce
-  (`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`).
-- **An ellipse's length** is no multiple of its parameter: its least speed gives
-  the bound that shows a run.
+- **Up to two runs.** Each copy of the second arc has its own length. A run is
+  one copy past the escalation at every member, and "no run" is every copy short
+  of it. Where neither holds over a box the pair refuses. One run is named, as
+  before, and a box and its member may name different ones.
+- **Two carriers.** They are one only within the band, so a copy is bounded by
+  its ends' nearest points on the first carrier, and by no angle of a middle.
+- **An ellipse's length** is bounded by the least and the greatest speed between
+  the copy's ends, since the two copies can lie where the speeds differ.
+- **A joint.** Its own angle is not read: the copy there is the meeting of two
+  ends, and the one left runs between the two far ends.
 
-**Done** when the first and last rows of the table leave nothing open, in both orders.
+Two lines whose overlap is not decided past the band still ask
+`Span::witness_params`, as do two spans of one spline.

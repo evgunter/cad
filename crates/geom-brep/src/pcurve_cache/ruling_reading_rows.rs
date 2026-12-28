@@ -49,33 +49,28 @@ fn tilted(phi: f64, tilt: f64) -> Curve3<f64> {
 
 /// The cone of E4's probe.
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.4, 0.1, -0.3),
             Vec3::new(0.1, -0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        half_angle: geom::HalfAngle::fixture(0.5),
-    }
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ))
 }
 
 /// The point of the cone's nappe `sigma` at azimuth `phi` and height `h`
 /// from the apex, its unit generator, and the unit tangent along its
 /// rim there.
 fn cone_at(phi: f64, sigma: f64, h: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
-    let Surface::Cone {
-        frame: carrier_frame,
-        half_angle,
-        ..
-    } = cone()
-    else {
+    let Surface::Cone(stated) = cone() else {
         unreachable!("a cone")
     };
-    let apex = carrier_frame.origin();
+    let apex = stated.apex();
     let Some((_, e)) = projected::chart_frame(&cone()) else {
         unreachable!("a cone has a frame")
     };
-    let (sa, ca) = half_angle.sin_cos();
+    let (sa, ca) = stated.slope().sin_cos();
     let radial = e[0] * phi.cos() + e[1] * phi.sin();
     let g = (radial * sa + e[2] * ca) * sigma;
     let tangent = e[1] * phi.cos() - e[0] * phi.sin();
@@ -324,11 +319,12 @@ fn cone_in_band_turn(l: f64) -> f64 {
 #[test]
 fn a_shifted_ruling_takes_the_general_lane() {
     let surface = cone();
-    let Surface::Cone { half_angle, .. } = surface else {
+    let Surface::Cone(cone) = surface else {
         unreachable!("a cone")
     };
+    let slope = cone.slope();
     let h = 2.0;
-    let s = (0.3 * zero() * 2.0 * h * half_angle.tan() / half_angle.cos()).sqrt();
+    let s = (0.3 * zero() * 2.0 * h * slope.get() / slope.cos()).sqrt();
     for sigma in [1.0, -1.0] {
         let (anchor, g, tangent) = cone_at(1.0, sigma, h);
         let carrier = Curve3::line(anchor + tangent * s, geom::stated_direction(g));
@@ -412,10 +408,10 @@ fn an_in_band_tilt_takes_the_general_lane_on_each_chart() {
         cylinder(),
         Ruling::Axis(Vec3::unit_z()),
     )];
-    let Surface::Cone { frame, .. } = cone() else {
+    let Surface::Cone(stated) = cone() else {
         unreachable!("a cone")
     };
-    let apex = frame.origin();
+    let apex = stated.apex();
     for sigma in [1.0, -1.0] {
         let (anchor, g, tangent) = cone_at(1.0, sigma, 1.0);
         let theta = cone_in_band_turn(l);
@@ -737,9 +733,7 @@ fn a_line_standing_off_the_wall_reads_its_standoff_with_its_lean() {
                     let reach = span.0.abs().max(span.1.abs());
                     let carrier = Curve3::line(
                         origin + r * (radius.get() + off * zero()),
-                        geom_core::UnitVec3::squared(
-                            Vec3::unit_z() + tang * (frac * zero() / reach),
-                        ),
+                        geom_core::UnitVec3::along(Vec3::unit_z() + tang * (frac * zero() / reach)),
                     );
                     let what = format!("φ {phi}, off {off}·zero, lean {frac}·zero, over {span:?}");
                     let (carrier_i, surface_i) = lift(&carrier, &surface);
@@ -807,7 +801,7 @@ fn a_line_whose_span_holds_no_origin_reads_its_origins_standoff() {
             for sigma in [1.0, -1.0] {
                 let carrier = Curve3::line(
                     origin + r * (radius.get() - sigma * k * delta),
-                    geom_core::UnitVec3::squared(Vec3::unit_z() + r * (sigma * delta)),
+                    geom_core::UnitVec3::along(Vec3::unit_z() + r * (sigma * delta)),
                 );
                 let span = (k - h, k + h);
                 let what = format!("φ {phi}, crossing at {k}, leaning {sigma}·δ, over {span:?}");

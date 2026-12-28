@@ -41,3 +41,7 @@ Until a block exists, none of this can be reached, and the
 with a member yet. A Rust test in `py/` would compile only under the
 `python` feature, which CI only clippies (`ci.yml`) and never runs, so
 the first test belongs with the first block.
+
+- 2026-12-24 — A loft's match reaches it too (`loftmatch/match`): a
+  `LoftStrutEnd` names a side by a `Piece`, so Python cannot write a strut
+  that ends on a repeated block's side. The document can.

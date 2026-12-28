@@ -4,7 +4,7 @@ kind: issue
 title: A thorn of material that fits inside a void lune's gap reads as a crossing
 status: closed
 opened: 2026-12-24
-closed: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -81,13 +81,30 @@ No operation tried makes one; each refuses before the self-touch is read:
 So a union of the spike with the hollow block was never reached. An imported
 body was not tried.
 
-## 2026-12-24: fixed (EMBEDGATE)
+## Read 2026-12-26 (nothing run)
+
+Still so on main: `rest::lensed` (`crates/topo/src/link.rs`) returns any
+remainder verdict that is not `Rest` before the loop over the lenses that
+computes `reaches`.
+
+- `reaches` uses only the wedge, `sectors[j]` and the horns that are no caps
+  of that lens, and nothing from the remainder. So it can be asked first
+  without other change. `crowded`, beside it, uses none of the remainder
+  either; `around` does.
+- Asked first and returned as `InBand`, it would also come before
+  `crosses_in_ball` of the other lenses in the same link, so a crossing found
+  there would turn into a refusal too, beyond the thorn cases named above.
+  Holding the note and returning it only where the remainder's verdict is
+  `Crossing` would leave those alone.
+
+## 2026-12-28: fixed (EMBEDGATE)
 
 `rest::lensed` leaves a ring of horns whose ray reaches a closed `W` out of
 the remainder and refuses in band, unless the rest is a crossing without it.
 The argument is in `crates/topo/src/link/README.md`, "A ring of horns on `W`".
 A thorn that pokes through a sheet there was rightly a crossing and is
-refused now too: nothing reads the two apart.
+refused now too: nothing reads the two apart. The refusal is held as a note,
+so a crossing found over another pair's wedge in the same link still stands.
 
 So a valid body, the thorn in the cavity's gap, is refused as undecided. What
 would read it is one order down, at the ring's ray: each of its edges' bends

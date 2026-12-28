@@ -2,10 +2,13 @@
 id: contact-verify-spells-the-orientation-and-second-order-margins-beside-their-homes
 kind: issue
 title: contact_verify spells the second-order margin and the parallelism lever choice beside certify's and dihedral's homes
-status: open
+status: closed
 opened: 2026-10-25
 priority: P1
 cost: M
+branch: honeone/contact-verify-margins
+closed: 2026-12-25
+pr: 11005
 ---
 
 Cut from `lever-arm-fold-six-hand-rolled-siblings` by the PRED
@@ -61,3 +64,10 @@ re-read the sites against main first.
 ## What remains (2026-12-24, tracker clean-up)
 
 The orientation is settled: `tangent_pass` reads it through `geom_brep::gradient_alignment` with `folded_lever`, the certifier's own door. Two spellings remain in `tangent_pass` (`crates/topo/src/boolean/contact_verify.rs`): the drift-widened `Margin::sagitta(|kappa_rel| - drift, arm)` beside `geom_brep::tangent_second_order`, and the choice between `levered_inv` and `folded_parallelism` that `certify.rs` also makes. The hold is over: `tangent_table` takes a `Claim`, not `declared: bool`.
+
+## 2026-12-25: done (PR 11005)
+
+The four questions are methods on `geom_brep::TangentJet`. The single full
+review found that the certificate and the table still picked the parallelism
+lever by two rules, and the PR makes them one: the sampled second order's sign.
+A few refusals of the table moved to the certificate's, none to or from a touch.

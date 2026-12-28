@@ -69,7 +69,7 @@ relative to the face's own frame rather than the origin.
 
 From `oneround/section-area`'s end-to-end probe, merge base `7b752a7a`.
 The plate of
-`work/boxfinish/a-corner-cut-tens-of-eps-deep-finishes-with-a-definite-volume-of-the-wrong-sign.md`
+`work/nearcopy/a-corner-cut-tens-of-eps-deep-finishes-with-a-definite-volume-of-the-wrong-sign.md`
 at `R = 1e4`, split by the plane of normal `(1, 1, 0.05)` (normalised)
 through `(10,1,1) − d·n`, at `d` = 1e-5 and 1e-3:
 

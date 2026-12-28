@@ -18,7 +18,7 @@ record. Where an enclosure straddles zero neither way is proved, and `proved`
 drops the escalation, so the refusal that follows leaves nothing to say that
 a narrower box may settle it. Its three callers:
 
-- **`touch_shares`** (`crates/topo/src/census.rs`, `CensusRead::TouchNormal`):
+- **`touch_arc::faces_as`** (`crates/topo/src/touch_arc.rs`, `TouchArcRead::Normal`):
   the cosine between a face's normal and the touch's plane, asked past `½`
   either way. Neither way is `ConesUnread::Unbuilt`, which
   `InteriorsUnread::refusal` reads as a limit that no tolerance moves. This
@@ -27,9 +27,9 @@ a narrower box may settle it. Its three callers:
 - **`Parting::read`** (`crates/geom-brep/src/curve_pair/kind.rs`,
   `EdgePairPose::TouchAlike`): whether two conics run alike at their touch.
   Neither way gives no parting, and the candidate's root is `Root::Unread`.
-- **`touch_holding`** (`crates/topo/src/census.rs`, `CensusRead::InTouchArc`):
+- **`touch_arc::holding`** (`crates/topo/src/touch_arc.rs`, `TouchArcRead::InArc`):
   whether a parameter is inside a touch's arc. Neither way is
-  `InteriorsUnread::Undecided`, so the finding says so, and the record still
+  `TouchUnsaid::Undecided`, so the finding says so, and the record still
   does not.
 
 **What it can cost.** A reader that takes the record's silence for "decided
@@ -41,5 +41,5 @@ this; whether these three reach it that way was not traced.
 **What is needed.** Where neither way is shown, the reading goes on the
 record with the refusal: `k_stats::prove_one_sided` and `OneSided::rests`, or
 a `Wanting` over both ways. One reading of the sign serves both ways in
-`Parting::read` and `touch_holding`. `touch_shares` should also tell a plane
+`Parting::read` and `touch_arc::holding`. `touch_arc::shares` should also tell a plane
 that is shown not to be the faces' from one that is not shown either way.

@@ -113,8 +113,9 @@ fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 /// Fillet every edge of the plate at `r` and check the carve: tier 3,
@@ -383,7 +384,7 @@ fn a_rounded_pockets_floor_and_mouth_chamfer_whole() {
 /// (`topo::injective`'s `graph_run`).
 ///
 /// Red if a pair at a tangent vertex is refused
-/// (`work/embed/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// (`work/embedcorner/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
 /// at `f64` as built, where the arc's advance was a length held
 /// against the band (editor-core's
 /// `every_edge_of_a_rounded_pocket_fillets_at_its_closed_form`). Red

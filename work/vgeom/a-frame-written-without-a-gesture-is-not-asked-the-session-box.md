@@ -18,3 +18,11 @@ The free-move gesture asks the session box of the picture under every previewed 
 
 None of these is a gesture, so DI5's sentence ("a gesture that would carry a picture past it is refused") does not name them; its reason ("so a moved picture stays where the run's rounding argument holds") does. Done when a held frame is asked `display::box_check` where its picture can change — at a landing's prune, since the box needs the evaluation (`DisplayState::prune` already runs at each landing with one) — and at `place_space` and `restore`, each saying what it drops; or a ruling says the box binds gestures only. P2: a committed frame past the box is the state DI5's ruling forbids, reached by an ordinary edit.
 
+
+## Read 2026-12-26 (nothing run)
+
+Re-read: still so. In `crates/viewer/src/display.rs` only `preview_free_move` and `commit_free_move` call `box_check`; `prune_with`, `place_space` and `restore` do not.
+- Is an evaluation at hand at each site? At the landing in `crates/viewer/src/session.rs`, yes: `prune`, `restore` and `measure_inserts` (which calls `place_space`) run there one after another, over the landed run. `restore` takes only the document and the standing, so its signature has to grow.
+- `place_space` has a second caller the row does not name: the history step's `Step::Redo` arm writes the insert's stored frame back before that document's run lands. A check there has no evaluation of it. A check in the landing's prune would likely cover it.
+- `prune_structural` (a value gesture's scratch) discards nothing over a value, by its doc. A box refusal is a value's answer, so the check belongs under `Answers::All` only.
+- `PruneReport` leaves out a frame an insert wrote (`MovedBy::Insert`: "dropped unsaid"). Dropping such a frame for the box would say nothing unless that rule gets an exception.

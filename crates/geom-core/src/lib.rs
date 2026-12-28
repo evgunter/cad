@@ -22,6 +22,7 @@ extern crate self as geom_core;
 pub mod arc;
 pub mod bisect;
 pub mod bit_identity;
+pub mod bracket_half;
 pub mod canonical_form;
 pub mod certify_half;
 pub mod constant;
@@ -48,6 +49,7 @@ pub mod scalar_map;
 pub mod size;
 pub mod solved;
 pub mod spline;
+pub mod stored_point;
 pub mod structure;
 pub mod sym;
 #[cfg(any(test, feature = "test-support"))]
@@ -75,6 +77,7 @@ pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 
 pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt, Ellipse2};
+pub use bracket_half::BracketHalf;
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
 pub use decision::{Decision, Escalation, Handed, Names, Predicate};
@@ -88,22 +91,24 @@ pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
     Affine3, Angle, FrameError, FrameInput, LeastTurn, LengthOutOfFormat, LeveredUnitError, Mat3,
     MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError, PlaneUnitTarget, Point2,
-    Point3, Reflection, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection,
-    UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
+    Point3, Reflection, RigidMotion, RigidMotionError, SwingPlane, TurnError, Turns, UnitDirection,
+    UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
 pub use predicate::{
-    Allowance, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE, Culprit,
-    DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,
-    EndingKind, ErrorTextReading, FileCoincidence, HullBound, Indeterminate, IndeterminatePayload,
-    IndeterminateUnder, InfSpeed, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT,
-    KERNEL_LIMIT_RECOURSE, KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag,
-    MarginKind, MarginTerms, MissReading, MissSource, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
-    RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
-    SizedWords, StoredCulprit, Story, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
+    Allowance, Arithmetic, ArmEnds, Band, BandError, BandField, BandWidth, BoundRead,
+    COINCIDENCE_RECOURSE, Culprit, DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT,
+    Decide, Decided, DistanceFloor, EdgeReach, EndingKind, ErrorTextReading, FileCoincidence,
+    FloorTerms, Held, HeldHullBound, HeldLowerBound, HeldTerms, HullBound, Indeterminate,
+    IndeterminatePayload, IndeterminateUnder, InfSpeed, KERNEL_DEFECT_ENDING,
+    KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE, KERNEL_OR_FILE_DEFECT_ENDING, Lever,
+    MOVE_RECOURSE, Margin, MarginDiag, MarginKind, MarginTerms, MissReading, MissSource,
+    MissingRecourse, NOT_YET_ENDING, NonzeroSign, OpenSign, RANGE_ENDING, RANGE_RECOURSE, Recourse,
+    RefusedReading, SPLIT_PLANE_RECOURSE, SettledSign, Sign, SizedPass, SizedWords, StoredCulprit,
+    Story, SupSpeed, SupSpeedEnds, TwoEnds, UNNAMED_DECISION, UNNAMED_PREDICATE,
     UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE,
-    UndecidedRefusal, UnderTail, floor_note, lever_recourse, noted,
+    UndecidedRefusal, UnderTail, UpperBound, ZeroAsRead, floor_note, lever_recourse, noted,
 };
 pub use quantity::{self, Notation};
 pub use readable::Readable;
@@ -111,8 +116,8 @@ pub use real::{
     Admission, AxisFoot, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, ConeFoot,
     Expression, NoExpression, NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport,
     Unadmitted, Uncertified, Witness, fold_signed_zero, is_exact_zero, is_finite_length,
-    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_tube_stand,
-    poison, pow2, radius_gap, width,
+    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_slope_sin_cos,
+    plain_sphere_offset, plain_tube_stand, poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use scalar_map_derive::MapScalar;
@@ -124,8 +129,8 @@ pub use told::{
     Compared, Dimension, Member, Position, Sentence, Tell, Told, ToldIn, WIDEST_NUMBER, ordinal,
 };
 pub use tolerance::{
-    EpsilonSource, Tol, Tolerance, ToleranceEnvError, ToleranceEnvErrorKind, ToleranceError,
-    ToleranceReport,
+    EpsilonSource, RoundingReach, Tol, Tolerance, ToleranceEnvError, ToleranceEnvErrorKind,
+    ToleranceError, ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
-pub use work::WorkAllowance;
+pub use work::{WorkAllowance, WorkNeed};

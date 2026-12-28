@@ -22,7 +22,7 @@ use core::f64::consts::PI;
 use crate::line_contact_support::{circle, rect, tol};
 use crate::mate2_common::boolean_body;
 
-use geom_core::{Band, Point2, Point3, Vec3};
+use geom_core::{Band, Decide, Point2, Point3, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::Revolution;
@@ -416,6 +416,331 @@ fn a_wall_back_through_the_bore_it_left_refuses() {
     }
 }
 
+/// The block with a unit bore and its square plug grafted, the plug's side at
+/// `y = 0.8` running `past` the bore's wall at its far end.
+fn plugged<T: Decide + topo::AtRestPolicy>(past: T) -> Body<T> {
+    let c = geom_core::test_support::fixture::<T>;
+    let at = |x: f64, y: f64| Point2::new(c(x), c(y));
+    let on = |z: f64| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z)));
+    let block = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let bore = vec![(at(0.0, 1.0), c(1.0)), (at(0.0, -1.0), c(1.0))];
+    let loops = vec![bulge_loop(corners(&block)), bulge_loop(bore)];
+    let mut body = extruded(on(0.0), loops, c(1.0), tol());
+    let mut side = corners(&[(0.6, 0.8), (-0.6, 0.8), (-0.6, -0.8), (0.6, -0.8)]);
+    side[1].0.x = side[1].0.x - past;
+    let plug = extruded(on(0.2), vec![bulge_loop(side)], c(0.6), tol());
+    topo::graft_disjoint(&mut body, &plug).unwrap();
+    body
+}
+
+/// The plug's edge at `(0.6, 0.8)`, its ends, and the bore's face that holds it.
+type Contact = (EdgeKey, [VertexKey; 2], FaceKey);
+
+/// Whether the gate finishes [`plugged`] beside its contact's records, and how
+/// many readings it leaves undecided.
+fn plugged_gate<T: Decide + topo::AtRestPolicy>(past: T, contact: Contact) -> (bool, usize) {
+    let body = plugged(past);
+    let (edge, ends, face) = contact;
+    let line = (Cell::Edge(edge), Cell::Face(face));
+    let ends = ends.map(|v| (Cell::Vertex(v), Cell::Face(face)));
+    let records = topo::test_support::records(&body, core::iter::once(line).chain(ends));
+    let frame = geom_core::k_stats::Bracket::open();
+    let read = topo::finish(Built::of(body).recording(records), tol());
+    let left = frame.finish().escalations;
+    (read.is_ok(), left.len())
+}
+
+/// **A box over which a wall may come back through its bore does not read at
+/// rest alone**: a plug's side runs past the bore, by less than the reading
+/// calls through at one end of some boxes and by more at the other. No box that
+/// finishes with nothing open holds a member that refuses, and every box clear
+/// of that turn, by less than its own width, finishes so. Red where the
+/// undecided reading is dropped, or where every one is kept.
+#[test]
+fn a_box_whose_wall_may_come_back_leaves_it_undecided() {
+    use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+    use geom_core::{Interval, Sym};
+    let eps = Band::linear(tol()).unwrap().zero();
+    // Every scalar's body has one set of keys, so the contact is found at `f64`.
+    let twin = plugged(0.0);
+    let line = [0.2, 0.8].map(|z| Point3::new(0.6, 0.8, z));
+    let on = |v: VertexKey| {
+        let at = *twin.get_point(twin.get_vertex(v).unwrap().point).unwrap();
+        line.iter().any(|&p| (at - p).norm() < 1e-6)
+    };
+    let edges = twin
+        .edges()
+        .map(|(e, _)| (e, twin.edge_vertices(e).unwrap()));
+    let (edge, (a, b)) = edges
+        .into_iter()
+        .find(|&(_, (a, b))| on(a) && on(b))
+        .unwrap();
+    let mid = line[0] + (line[1] - line[0]) * 0.5;
+    let holds = |&f: &FaceKey| {
+        let read = topo::test_support::face_holds(&twin, f, mid, Band::linear(tol()).unwrap());
+        matches!(read, Ok(Some(topo::FaceContainment::In)))
+    };
+    let face = twin.faces().map(|(f, _)| f).find(holds).unwrap();
+    let contact = (edge, [a, b], face);
+
+    let member = |past: f64| {
+        let (rests, left) = plugged_gate(past * eps, contact);
+        // A number has no other member for a reading to part.
+        assert!(!rests || left == 0, "{past} leaves {left} open");
+        rests
+    };
+    let over = |lo: f64, hi: f64| {
+        let (lo, hi) = (lo * eps, hi * eps);
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let read = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("past"));
+            let past = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
+            plugged_gate(past, contact)
+        };
+        with_session_rules(budget, SymRules::shipped(), read).0
+    };
+    for (lo, hi, finishes) in [
+        (10.0, 14.0, true),
+        (30.0, 34.0, true),
+        (38.0, 44.0, false),
+        (41.0, 60.0, false),
+    ] {
+        let clean = over(lo, hi) == (true, 0);
+        let rest = [lo, f64::midpoint(lo, hi), hi].map(member);
+        assert!(
+            !clean || rest == [true; 3],
+            "{lo} to {hi} finishes over {rest:?}"
+        );
+        assert!(clean || !finishes, "{lo} to {hi} does not finish");
+    }
+    for past in [38.0, 39.0, 40.0, 41.0, 42.0, 43.0] {
+        assert!(member(past), "{past} finishes");
+    }
+}
+
+/// `host` and `piece` grafted, the piece's edge at `(x, y)` in the host's face
+/// recorded along `z` over `[0.2, 0.8]`: what the gate says, and its record.
+fn read_at<T: Decide + topo::AtRestPolicy>(
+    (mut host, piece): (Body<T>, Body<T>),
+    contact: Contact,
+) -> (bool, geom_core::k_stats::Recorded) {
+    topo::graft_disjoint(&mut host, &piece).unwrap();
+    let (edge, ends, face) = contact;
+    let line = (Cell::Edge(edge), Cell::Face(face));
+    let ends = ends.map(|v| (Cell::Vertex(v), Cell::Face(face)));
+    let records = topo::test_support::records(&host, core::iter::once(line).chain(ends));
+    let frame = geom_core::k_stats::Bracket::open();
+    let read = topo::finish(Built::of(host).recording(records), tol());
+    (read.is_ok(), frame.finish())
+}
+
+/// The box `lo` to `hi` of a pose, one of whose ends refuses: whether it
+/// finishes with nothing open, and whether its decisions are then the middle's
+/// too, as a certified leaf's are. It finishes, or it would hide no member.
+macro_rules! box_hides_a_refusal {
+    ($pose:ident, $at:expr, $middle:expr, $lo:expr, $hi:expr) => {{
+        use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
+        use geom_core::{Interval, Sym};
+        let (lo, hi): (f64, f64) = ($lo, $hi);
+        let (host, piece) = $pose::<f64>($middle);
+        let pose = posed_at(&host, &piece, $at);
+        let contact = (pose.edge, pose.ends, pose.face);
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let over = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("v"));
+            let v = Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi);
+            read_at($pose(v), contact)
+        };
+        let (rests, record) = with_session_rules(budget, SymRules::shipped(), over).0;
+        let ends = [lo, hi].map(|v| {
+            let (rests, own) = read_at($pose::<f64>(v), contact);
+            // A number has no other member for a reading to part.
+            assert!(!rests || own.escalations.is_empty(), "{v}: {own:?}");
+            rests
+        });
+        assert!(!(ends[0] && ends[1]), "a member of the box refuses");
+        assert!(rests, "the box finishes");
+        let clean = record.escalations.is_empty();
+        let middle = read_at($pose::<f64>(f64::midpoint(lo, hi)), contact);
+        (
+            clean,
+            clean && middle.0 && middle.1.verdicts == record.verdicts,
+        )
+    }};
+}
+
+/// A bore whose half about `-x` bulges by `21 eps`, and a plug whose side, a
+/// chord of half width `v`, runs far past it.
+fn chord<T: Decide + topo::AtRestPolicy>(v: T) -> (Body<T>, Body<T>) {
+    chord_of(21.0, v)
+}
+
+/// [`chord`] of a round bore.
+fn round_chord<T: Decide + topo::AtRestPolicy>(v: T) -> (Body<T>, Body<T>) {
+    chord_of(0.0, v)
+}
+
+/// [`chord`], the far half bulging by `bulge eps`.
+fn chord_of<T: Decide + topo::AtRestPolicy>(bulge: f64, v: T) -> (Body<T>, Body<T>) {
+    let c = geom_core::test_support::fixture::<T>;
+    let at = |x: f64, y: f64| Point2::new(c(x), c(y));
+    let on = |z: f64| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z)));
+    let eps = Band::linear(tol()).unwrap().zero();
+    let block = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let bore = vec![
+        (at(0.0, 1.0), c(1.0 + bulge * eps)),
+        (at(0.0, -1.0), c(1.0)),
+    ];
+    let loops = vec![bulge_loop(corners(&block)), bulge_loop(bore)];
+    let y = (c(1.0) - v * v).sqrt();
+    let side = vec![
+        (Point2::new(v, y), c(0.0)),
+        (Point2::new(-v - c(6000.0 * eps), y), c(0.0)),
+        (at(-0.05, 0.2), c(0.0)),
+        (at(0.05, 0.2), c(0.0)),
+    ];
+    let plug = extruded(on(0.2), vec![bulge_loop(side)], c(0.6), tol());
+    (extruded(on(0.0), loops, c(1.0), tol()), plug)
+}
+
+/// **A reading that is zero at some members and in the band at the others
+/// parts them, though none of it is past the band**: the plug's side is
+/// through the bore's other half where that half's cylinder holds the second
+/// meeting to within `eps`. Red where a box wholly in the band is passed by.
+#[test]
+fn a_box_from_the_bands_zero_into_its_gap_leaves_the_wall_undecided() {
+    let at = |v: f64| (v, (1.0 - v * v).sqrt());
+    let refuses = |v: f64| {
+        let (host, plug) = chord::<f64>(v);
+        !gate(&posed_at(&host, &plug, at(v)), 2).is_empty()
+    };
+    // How far the second meeting's bounds stand apart goes by the square of the
+    // box's width, and it has to stay within the band.
+    let fine = (Band::linear(tol()).unwrap().zero() / 1e-9).sqrt().min(1.0);
+    // The chord at which the wall stops reading through.
+    let (mut lo, mut hi) = (0.046, 0.049);
+    assert!(
+        refuses(lo) && !refuses(hi),
+        "the wall turns between the two"
+    );
+    while hi - lo > 1e-6 * fine {
+        let mid = f64::midpoint(lo, hi);
+        *(if refuses(mid) { &mut lo } else { &mut hi }) = mid;
+    }
+    // Its middle on the side that finishes, as a certified leaf's is.
+    let (lo, hi) = (lo - 8e-6 * fine, hi + 1.2e-5 * fine);
+    let middle = f64::midpoint(lo, hi);
+    let (clean, certified) = box_hides_a_refusal!(chord, at(middle), middle, lo, hi);
+    assert!(
+        !clean,
+        "nothing open, and the middle's decisions: {certified}"
+    );
+}
+
+/// **How deep the wall turns back is asked of every member**: the plug's side
+/// is through the bore at each, by far, and the chord's box is too wide for the
+/// depth of its turning to be read. Red where that reading is passed by.
+#[test]
+fn a_box_too_wide_to_read_how_a_wall_turns_back_leaves_it_undecided() {
+    let at = (0.3_f64, (1.0 - 0.09_f64).sqrt());
+    // How far the depth's bounds stand apart goes by the square of the width.
+    let wide = (10.0 * Band::linear(tol()).unwrap().zero()).sqrt();
+    let (clean, _) = box_hides_a_refusal!(round_chord, at, 0.3, 0.3 - wide, 0.3 + wide);
+    assert!(!clean, "nothing open");
+}
+
+/// The bore with a pocket over `z` in `[0.1, 0.4]` where a plug's side can come
+/// back, and a plug whose side at `y = 0.8`, over `z` in `[0.2, 0.8]`, ends along
+/// `far`, corners `(x, z)` from its top down.
+fn pocketed_by<T: Decide + topo::AtRestPolicy + geom_core::Bounds>(
+    far: &[(T, T)],
+) -> (Body<T>, Body<T>) {
+    use topo::FinishedBody as _;
+    let c = geom_core::test_support::fixture::<T>;
+    let at = |x: f64, y: f64| Point2::new(c(x), c(y));
+    let on = |z: f64| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z)));
+    let block = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let bore = vec![(at(0.0, 1.0), c(1.0)), (at(0.0, -1.0), c(1.0))];
+    let loops = vec![bulge_loop(corners(&block)), bulge_loop(bore)];
+    let pocket = corners(&[(-1.6, 0.5), (-0.2, 0.5), (-0.2, 0.95), (-1.6, 0.95)]);
+    let [host, pocket] = [
+        extruded(on(0.0), loops, c(1.0), tol()),
+        extruded(on(0.1), vec![bulge_loop(pocket)], c(0.3), tol()),
+    ]
+    .map(|b| topo::finish(Built::of(b), tol()).unwrap());
+    let topo::BooleanResult::Body(host) = topo::subtract(&host, &pocket, tol()).unwrap() else {
+        panic!("a pocket leaves the block");
+    };
+    let mut wall = corners(&[(0.6, 0.2), (0.6, 0.8)]);
+    wall.extend(far.iter().map(|&(x, z)| (Point2::new(x, z), c(0.0))));
+    let plane = sketch_from_axes(
+        Point3::new(c(0.0), c(0.8), c(0.0)),
+        Vec3::new(c(1.0), c(0.0), c(0.0)),
+        Vec3::new(c(0.0), c(0.0), c(1.0)),
+        tol(),
+    );
+    let plug = extruded(plane, vec![bulge_loop(wall)], c(0.2), tol());
+    (host.body.into_body(), plug)
+}
+
+/// `n` of the band's zero.
+fn zeros<T: Decide>(n: T) -> T {
+    n * T::from_f64(Band::linear(tol()).unwrap().zero())
+}
+
+/// A plug's side that runs far into the pocket, and `past` eps past the bore's
+/// wall above it.
+fn pocketed<T: Decide + topo::AtRestPolicy + geom_core::Bounds>(past: T) -> (Body<T>, Body<T>) {
+    let c = geom_core::test_support::fixture::<T>;
+    let over = c(-0.6) - zeros(past);
+    pocketed_by(&[
+        (over, c(0.8)),
+        (over, c(0.5)),
+        (c(-0.3), c(0.5)),
+        (c(-0.3), c(0.3)),
+        (c(-1.0), c(0.3)),
+        (c(-1.0), c(0.2)),
+    ])
+}
+
+/// A plug's side that runs far past the bore's wall as high as `lap` eps over
+/// the pocket's lip, and stops short of it above.
+fn lapped<T: Decide + topo::AtRestPolicy + geom_core::Bounds>(lap: T) -> (Body<T>, Body<T>) {
+    let c = geom_core::test_support::fixture::<T>;
+    let lip = c(0.4) + zeros(lap);
+    pocketed_by(&[
+        (c(-0.3), c(0.8)),
+        (c(-0.3), lip),
+        (c(-1.0), lip),
+        (c(-1.0), c(0.2)),
+    ])
+}
+
+/// **How far the wall's run and the bore's go together is asked of every
+/// member**: over the pocket's lip by less than the band's edge at one end of the
+/// box and by more at the other. Red where that reading is passed by.
+#[test]
+fn a_box_whose_wall_may_lap_the_bores_leaves_it_undecided() {
+    let (clean, _) = box_hides_a_refusal!(lapped, (0.6, 0.8), 0.0, 0.0, 20.0);
+    assert!(!clean, "nothing open");
+}
+
+/// **A run the wall is shown to hold does not hide one left undecided**: the
+/// wall holds the second meeting in the pocket, where the bore has no wall, and
+/// may hold it above, where it has. Red where the runs read are handed back
+/// without the reading that left the other open.
+#[test]
+fn a_box_whose_wall_holds_one_run_and_may_hold_another_leaves_it_undecided() {
+    let (clean, _) = box_hides_a_refusal!(pocketed, (0.6, 0.8), 0.0, 36.0, 46.0);
+    assert!(!clean, "nothing open");
+}
+
 /// The unit bore, its wall opened by a keyway about `-x` over `z`.
 fn keyed_bore((z0, z1): (f64, f64)) -> AtRestBody<f64> {
     let key = over(vec![rect(-1.6, -0.5, -0.8, 0.5)], z0, z1 - z0);
@@ -537,13 +862,29 @@ fn a_lean_that_parts_in_band_refuses_undecided() {
     assert_eq!(undecided("a short wall", &short), TouchUnread::InBand);
 }
 
-/// A round wall leaning a thousandth off a plate and back through it.
+/// A round wall leaning into a plate and back out of it overlaps the plate
+/// where it dips past the band, and is not clear of it where it dips less.
 #[test]
-fn a_round_wall_back_through_a_plate_is_not_clear() {
-    let (x, y) = turned(-PI / 2.0 + 1e-3);
-    let round = piece(circle((-0.5 * x, -0.5 * y), 0.5, -PI / 2.0 + 1e-3));
-    let pose = posed(&plate(), &round, 0.0);
-    assert_eq!(undecided("a rod on a plate", &pose), TouchUnread::InBand);
+fn a_round_wall_back_through_a_plate_overlaps_it_past_the_band() {
+    let band = Band::linear(tol()).unwrap();
+    // A rod of radius `r` leaning by `t` dips `r·t²/2`.
+    let dipping = |depth: f64| {
+        let lean = -PI / 2.0 + (4.0 * depth).sqrt();
+        let (x, y) = turned(lean);
+        posed(
+            &plate(),
+            &piece(circle((-0.5 * x, -0.5 * y), 0.5, lean)),
+            0.0,
+        )
+    };
+    let deep = dipping(1e3 * band.escalate());
+    let found = gate(&deep, 2);
+    assert!(
+        matches!(found[..], [ValidationError::TouchInterference { .. }]),
+        "past the band: {found:?}"
+    );
+    let shallow = dipping(0.1 * band.zero());
+    assert_eq!(undecided("within the band", &shallow), TouchUnread::InBand);
 }
 
 /// A loft's straight edge on a rod and on a plate: one of its walls is a

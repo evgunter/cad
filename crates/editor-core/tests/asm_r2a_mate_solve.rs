@@ -26,8 +26,8 @@ use editor_core::Formula;
 
 use editor_core::CapEnd;
 use editor_core::{
-    Coord, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Frame, Maintenance,
-    Mate, MateFault, MateRef, MateSide, Node, NodeErrorKind, Operand, ProfileDoc, ProfileVertexRef,
+    Coord, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Maintenance, Mate,
+    MateFault, MateRef, MateSide, Node, NodeErrorKind, Operand, ProfileDoc, ProfileVertexRef,
     RecipeNodeId, RoleSeg, StableName, TargetAxis, Value, VarId, apply, load, product,
     relative_freedom_components, save,
 };
@@ -53,6 +53,7 @@ fn part(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -151,7 +152,12 @@ fn assembly(label: &str, n: usize) -> (ProfileDoc, Vec<RecipeNodeId>, Kit) {
 
 /// **`placement`'s bundle replaced by one world mate at `frame`** — how
 /// a copy is put at a world pose ([`fixture::pin`]).
-fn repin(doc: ProfileDoc, placement: RecipeNodeId, frame: &Frame, o: &EvalOptions) -> ProfileDoc {
+fn repin(
+    doc: ProfileDoc,
+    placement: RecipeNodeId,
+    frame: &geom_core::RigidMotion<f64>,
+    o: &EvalOptions,
+) -> ProfileDoc {
     let doc = fixture::stand_again(doc, placement);
     fixture::pin(doc, placement, frame, o)
 }
@@ -211,12 +217,19 @@ fn corner_frame(kit: &Kit, instance: RecipeNodeId, end: CapEnd) -> Operand {
 
 /// Whether two frames agree to `tol` in every stored coordinate — for
 /// poses that come out of a fold, where the claim is the VALUE.
-fn near(a: Frame, b: Frame, tol: f64) -> bool {
-    a.columns
+fn near(a: geom_core::RigidMotion<f64>, b: geom_core::RigidMotion<f64>, tol: f64) -> bool {
+    a.linear()
+        .to_cols_array()
         .iter()
         .flatten()
-        .chain(a.translation.iter())
-        .zip(b.columns.iter().flatten().chain(b.translation.iter()))
+        .chain(a.origin().to_array().iter())
+        .zip(
+            b.linear()
+                .to_cols_array()
+                .iter()
+                .flatten()
+                .chain(b.origin().to_array().iter()),
+        )
         .all(|(x, y)| (x - y).abs() <= tol)
 }
 
@@ -277,7 +290,7 @@ fn row1_a_coaxial_slid_and_clocked_pair_is_determined_and_evaluates() {
     );
     let relative = poses.relative(ids[1]).expect("a solved pose");
     assert!(
-        relative.bit_eq(&Frame::translation([0.0, 0.0, 2.0])),
+        relative.bit_eq(&editor_core::test_support::shift([0.0, 0.0, 2.0])),
         "the child stands its height plus a unit clear above the parent: {relative:?}"
     );
     assert!(
@@ -366,7 +379,7 @@ fn row2_a_v_block_refuses_and_one_wall_refuses_unpinned() {
     assert!(
         matches!(
             &refused,
-            MateFault::Overconstrained { placement, constraints, free: 1 }
+            MateFault::Overconstrained { placement, constraints, free: 1, .. }
                 if *placement == ids[1] && constraints.len() == 2
         ),
         "the second wall fixes the normal the first fixes: {refused:?}"
@@ -425,7 +438,12 @@ fn row3_a_second_rest_refuses_at_the_door_whatever_its_height() {
 fn row4b_removing_the_placing_constraint_leaves_the_copy_pinned() {
     let (doc, ids, joint, kit) = stacked_pair("asm-r2a-row4b");
     let o = kit.opts();
-    let doc = repin(doc, ids[0], &Frame::translation([0.0, 0.0, 4.0]), &o);
+    let doc = repin(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([0.0, 0.0, 4.0]),
+        &o,
+    );
     let applied = apply(
         &doc,
         &DocEdit::RemoveConstraint {
@@ -505,7 +523,7 @@ fn row4d_a_no_mates_document_round_trips_identically_below_the_header() {
     let (doc, ids, kit) = assembly("asm-r2a-row4d", 3);
     let o = kit.opts();
     let placed =
-        Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.25, [2.0, 3.0, 0.0], fixture::band())
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.25, [2.0, 3.0, 0.0], fixture::band())
             .expect("a literal axis has a definite direction");
     let doc = repin(doc, ids[2], &placed, &o);
     let poses = solve(&doc, &o, Tol::witness());
@@ -527,7 +545,7 @@ fn row4d_a_no_mates_document_round_trips_identically_below_the_header() {
     let text = save(&doc, Tol::witness()).expect("saves");
     let back = load(&text, Tol::witness()).expect("loads");
     assert!(back.bit_eq(&doc), "the round trip is bit-exact");
-    let body = |t: &str| t.split_once('\n').expect("a header").1.to_string();
+    let body = |t: &str| crate::wire::header_and_body(t).1.to_string();
     assert_eq!(
         body(&text),
         body(&save(&back, Tol::witness()).expect("saves")),
@@ -555,8 +573,18 @@ fn two_pairs() -> (ProfileDoc, Vec<RecipeNodeId>, Kit) {
         )
         .0;
     }
-    let doc = repin(doc, ids[0], &Frame::translation([3.0, 0.0, 0.0]), &o);
-    let doc = repin(doc, ids[2], &Frame::translation([7.0, 0.0, 0.0]), &o);
+    let doc = repin(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([3.0, 0.0, 0.0]),
+        &o,
+    );
+    let doc = repin(
+        doc,
+        ids[2],
+        &editor_core::test_support::shift([7.0, 0.0, 0.0]),
+        &o,
+    );
     (doc, ids, kit)
 }
 
@@ -685,7 +713,7 @@ fn row5b_a_second_pin_refuses_whatever_its_spacing() {
         assert!(
             matches!(
                 &fault,
-                MateFault::Overconstrained { placement, constraints, free: 0 }
+                MateFault::Overconstrained { placement, constraints, free: 0, .. }
                     if *placement == ids[1] && constraints.len() == 2 && constraints.contains(&first.id)
             ),
             "{what}: {fault:?}"
@@ -856,7 +884,7 @@ fn row6f_the_slot_door_repairs_a_stranded_side() {
                     constraint: mate_ref.id,
                     side: MateSide::To,
                 }),
-                value: editor_core::SlotValue::Read(plane(head(kit.cap(ids[2], CapEnd::End)))),
+                value: editor_core::SlotValue::from(plane(head(kit.cap(ids[2], CapEnd::End)))),
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -931,6 +959,7 @@ fn row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = fixture::place(doc, block);
@@ -1258,7 +1287,7 @@ fn a_lone_point_mates_chain_turns_its_copy_in_the_order_written() {
         .placement(&placed, ids[1])
         .expect("the chain pins the copy");
     let linear: [[f64; 3]; 3] =
-        std::array::from_fn(|i| std::array::from_fn(|j| frame.columns[j][i]));
+        std::array::from_fn(|i| std::array::from_fn(|j| frame.linear().to_cols_array()[j][i]));
     let written = times(
         turn([0.0, 1.0, 0.0], ty),
         times(turn([1.0, 0.0, 0.0], tx), turn([0.0, 0.0, 1.0], tz)),
@@ -1280,7 +1309,7 @@ fn a_lone_point_mates_chain_turns_its_copy_in_the_order_written() {
     );
     assert!(off(linear, reversed) > 1e-3, "and not in the reverse");
     let landed: [f64; 3] = std::array::from_fn(|i| {
-        (0..3).map(|k| linear[i][k] * on[k]).sum::<f64>() + frame.translation[i]
+        (0..3).map(|k| linear[i][k] * on[k]).sum::<f64>() + frame.origin().to_array()[i]
     });
     let miss = landed
         .iter()
