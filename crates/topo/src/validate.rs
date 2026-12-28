@@ -10218,6 +10218,29 @@ pub(crate) fn tier3_local_checks_marked<
         let Some(at_rest) = crate::edge_wedge::edge_at_rest(body, edge_key, reach, band) else {
             continue; // unreachable on tier-1 input
         };
+        if let Some(dir) = std::env::var_os("CAD_EDGE_LOG") {
+            use std::io::Write as _;
+            let test = std::env::args().skip(1).find(|a| !a.starts_with('-')).unwrap_or_default();
+            let path = std::path::Path::new(&dir).join(format!("{}.tsv", std::process::id()));
+            let said: String = match at_rest {
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::InBand(e)) => {
+                    format!("InBand {:?} {:?} {:?}", e.rung(), e.diag().predicate, e.diag().margin)
+                }
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::Crease { convexity, .. }) => format!("Crease {convexity:?}"),
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::Seam { .. }) => "Seam".into(),
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::End { end, .. }) => format!("End {end:?}"),
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::Lamina) => "Lamina".into(),
+                EdgeAtRest::Read(geom_brep::WedgeVerdict::Mixed(m)) => format!("Mixed {m:?}"),
+                EdgeAtRest::Open(p) => format!("Open {p:?}"),
+            };
+            let line = format!(
+                "{test}\t{edge_key:?}\t{:?} {:?} {:?}\t{}\t{}\n",
+                s_plus.kind(), s_minus.kind(), curve.carrier().kind(), T::NAME, said.replace(['\n', '\t'], " "),
+            );
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = f.write_all(line.as_bytes());
+            }
+        }
         let wrap = curve.description().is_wrap();
         let (mark, finding) = match at_rest {
             EdgeAtRest::Read(verdict) => {
