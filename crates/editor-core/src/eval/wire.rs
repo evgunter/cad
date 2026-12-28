@@ -3007,7 +3007,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         id,
         target,
         target_read,
-        &target_table,
+        (&target_table, &body),
         &out.body,
         &out.record,
     )

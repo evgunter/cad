@@ -816,7 +816,7 @@ pub(super) fn record_feet(
 ) {
     rec.rim_feet.push((host_foot, vertex));
     rec.meridian_splits
-        .push((split.vertex, split.source, band.to_vec()));
+        .push((split.vertex, split.source, band.to_vec(), split.sense));
 }
 
 /// **What a retired junction leaves, recorded**: the section described

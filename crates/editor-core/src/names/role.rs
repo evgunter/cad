@@ -1576,7 +1576,10 @@ pub enum RoleSeg {
     /// edge running off the rim (on a ladder rim, a cap meridian). Both
     /// arguments are needed, for the reason [`RoleSeg::BandSlit`]
     /// states: two rims at the two ends of one meridian segment each
-    /// cross that segment's seam, once per band.
+    /// cross that segment's seam, once per band. One band can cross one
+    /// line twice, at the two ends of the stretch it takes, so the
+    /// crossing carries the line's sense, as every crossing of a line by
+    /// a face does (N2). Crossings that share all three tie (N4).
     BandCross {
         /// The source edge the trimline crossed.
         edge: NameRef,
@@ -1587,6 +1590,9 @@ pub enum RoleSeg {
         /// carried across a cut names its face by the run alone
         /// (`sweep::blend::BlendNaming::bands`).
         band: Vec<StableName>,
+        /// The line's sense against the stretch the band takes: a
+        /// trimline cuts it, so it crosses and never touches.
+        sense: Sense,
     },
     /// The surviving piece of a source edge the band's trimline cut —
     /// on a ladder rim a cap meridian, on a ruled band a cap rim edge.
@@ -2505,9 +2511,10 @@ impl RoleSeg {
                 support: *support,
             },
             R::BandFoot(n) => R::BandFoot(rewrite_ref(n, w)?),
-            R::BandCross { edge, band } => R::BandCross {
+            R::BandCross { edge, band, sense } => R::BandCross {
                 edge: rewrite_ref(edge, w)?,
                 band: rewrite_set(band, w)?,
+                sense: rewrite_sense(sense, w)?,
             },
             R::BandCut(n) => R::BandCut(rewrite_ref(n, w)?),
             R::BandSlit { edge, band } => R::BandSlit {

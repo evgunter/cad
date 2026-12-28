@@ -209,6 +209,7 @@ pub(super) enum RoleSeg {
     BandCross {
         edge: NameRef,
         band: Vec<StableName>,
+        sense: Sense,
     },
     BandCut(NameRef),
     BandSection {

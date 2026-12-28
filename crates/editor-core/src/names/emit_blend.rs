@@ -78,19 +78,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use sweep::blend::naming::{BlendNaming, RimSide};
+use sweep::blend::naming::{BandSense, BlendNaming, RimSide};
 use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::canonical;
 use super::defer::{TieRows, put as put_row, upstream_name};
 use super::emit::{NamingError, ent, name1};
-use super::role::{EntityKind, RimSupport, RoleSeg, StableName, edge_line};
+use super::emit_topo::edge_reading;
+use super::role::{EntityKind, NameRef, RimSupport, RoleSeg, Sense, StableName, edge_line};
 use super::table::{EntityKey, NameTable};
 use crate::node::RecipeNodeId;
 
 /// **Names one blend result**, a fillet's or a chamfer's: `node` is the
-/// blending node, `target` its single operand's table (body index 0),
-/// `body` the blend output and `rec` its birth records.
+/// blending node, `target` its single operand's table (body index 0)
+/// over `target_body`, `body` the blend output and `rec` its birth records.
 ///
 /// # Errors
 ///
@@ -108,7 +109,7 @@ pub(crate) fn name_blend<T: geom_core::Real>(
     node: RecipeNodeId,
     target_node: RecipeNodeId,
     target_read: crate::VarId,
-    target: &NameTable,
+    (target, target_body): (&NameTable, &Body<T>),
     body: &Body<T>,
     rec: &BlendNaming,
 ) -> Result<Arc<NameTable>, NamingError> {
@@ -254,17 +255,26 @@ pub(crate) fn name_blend<T: geom_core::Real>(
         let v = up_v(*v)?;
         put(EntityKey::Vertex(*foot), RoleSeg::BandFoot(v.name), v.tied)?;
     }
-    for (v, m, band) in &rec.meridian_splits {
-        let m = up_e(*m)?;
-        let (band, band_tied) = band_set(band)?;
+    for (v, source, band, sense) in &rec.meridian_splits {
+        let m = up_e(*source)?;
+        let (band, _) = band_set(band)?;
+        let stored = match sense {
+            BandSense::Enters => Sense::Enters,
+            BandSense::Leaves => Sense::Leaves,
+        };
+        let sense = edge_reading(target_body, target, *source, &m.name)
+            .read(stored, |side| NameRef::new(side.clone()))?;
         put(
             EntityKey::Vertex(*v),
             // A vertex cites the edge it lies on by its line (N2).
             canonical::minted_segment(RoleSeg::BandCross {
                 edge: edge_line(&m.name),
                 band,
+                sense,
             }),
-            m.tied || band_tied,
+            // Several of one sense on one line tie (N4), so each is
+            // deferred, and the flush narrows a lone one.
+            true,
         )?;
     }
     for (e, m) in &rec.meridian_remnants {
@@ -462,7 +472,7 @@ mod tie_tests {
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &body,
             &rec,
         );
@@ -506,7 +516,7 @@ mod tie_tests {
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &body,
             &rec,
         )
@@ -591,7 +601,7 @@ mod tie_tests {
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
-            &planted,
+            (&planted, &body),
             &blended.body,
             rec,
         )
@@ -621,7 +631,7 @@ mod tie_tests {
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &blended.body,
             rec,
         )
@@ -645,7 +655,7 @@ mod tie_tests {
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
-            &planted,
+            (&planted, &body),
             &chamfered.body,
             crec,
         )
@@ -670,7 +680,7 @@ mod tie_tests {
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
             crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &chamfered.body,
             crec,
         )

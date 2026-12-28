@@ -486,7 +486,12 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
             .map(|RunLine { line, sense: _ }| &**line)
             .collect()),
         RoleSeg::Merged(members) | RoleSeg::BandFace(members) => set(members.iter().collect()),
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => Args {
+        RoleSeg::BandCross {
+            edge,
+            band,
+            sense: _,
+        }
+        | RoleSeg::BandSlit { edge, band } => Args {
             seq: vec![edge],
             set: band.iter().collect(),
         },

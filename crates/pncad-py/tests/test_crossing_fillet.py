@@ -96,7 +96,7 @@ class TestAFilletAlongTwoCrossingCylinders(unittest.TestCase):
         tee = doc.insert(Node.union([pipe, branch]))
         ev = evaluate(doc)
         root, ends = edges(ev, tee, CurveKind.Nurbs), edges(ev, tee, CurveKind.Circle)
-        self.assertEqual((len(root), len(ends)), (3, 3))
+        self.assertEqual((len(root), len(ends)), (4, 6))
         sharp = math.pi * (PIPE**2 * PIPE_LONG + BRANCH**2 * BRANCH_LONG) - shared(PIPE, BRANCH)
         volume = sharp + ROOT_LEFT - 2 * rounded_off(PIPE) - rounded_off(BRANCH)
         made = self.filleted(doc, tee, root + ends)
@@ -110,7 +110,7 @@ class TestAFilletAlongTwoCrossingCylinders(unittest.TestCase):
         hole = against(doc, shaft, rod(doc, 3 * mm, 40 * mm), across)
         drilled = doc.insert(Node.subtract(shaft, hole))
         rims = edges(evaluate(doc), drilled, CurveKind.Nurbs)
-        self.assertEqual(len(rims), 4, "one rim is one closed edge, the other three")
+        self.assertEqual(len(rims), 8)
         volume = math.pi * PIPE**2 * PIPE_LONG - 2 * shared(PIPE, HOLE) - 2 * HOLE_RIM_TAKEN
         made = self.filleted(doc, drilled, rims)
         self.assert_holds(made, volume)

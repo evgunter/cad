@@ -259,6 +259,13 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Rolled], volume: f64) {
     assert_eq!(topo::validate(body), Ok(()), "{what}");
     assert_eq!(topo::validate_closed(body), Ok(()), "{what}");
     assert_eq!(topo::validate_geometric(body, tol()), Ok(()), "{what}");
+    // A pipe's seam runs into a rim and out of it again, so two crossings
+    // can share their edge and their band: what the record holds of each
+    // is still its own.
+    let crossings = &of.naming.meridian_splits;
+    let told: std::collections::BTreeSet<_> =
+        crossings.iter().map(|(_, e, b, s)| (e, b, s)).collect();
+    assert_eq!(told.len(), crossings.len(), "{what}: {crossings:?}");
     let marks = topo::contact_marks(body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 refuses the body: {e:?}"));
     for rolled in runs {

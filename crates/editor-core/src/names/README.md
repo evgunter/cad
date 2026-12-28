@@ -242,7 +242,8 @@ lines.
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
   side lying on the face counts as inside. The split's `CrossingVertex`
-  says the same against its half.
+  says the same against its half, and a blend's `BandCross` against the
+  stretch that its band takes from the line.
 - **Where two or more lines meet, it is an `EdgeCrossing`** over all of
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where

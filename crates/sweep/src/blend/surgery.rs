@@ -242,7 +242,7 @@ use super::cycle;
 use super::junction::{
     self, Passage, RimCarrier, rim_carrier, rim_trim_circles, scaled, strut_foot,
 };
-use super::naming::{BlendNaming, RimSide, second_support_is_host};
+use super::naming::{BandSense, BlendNaming, RimSide, second_support_is_host};
 use super::open::contact::ContactPlan;
 use super::open::end_face::{CapSliver, CycleReading, EndCut, foot_param, shared_rims_clear};
 use super::open::planar::{
@@ -4753,6 +4753,9 @@ pub(super) struct SplitFragments {
     pub(super) source: EdgeKey,
     /// The split's new vertex.
     pub(super) vertex: VertexKey,
+    /// Which way the source edge runs at the new vertex, `near` being
+    /// the piece that the band takes.
+    pub(super) sense: BandSense,
 }
 
 /// **The source a caller already knows its split must recover** — the
@@ -4837,10 +4840,11 @@ pub(super) fn split_fragment<T: Decide + topo::AtRestPolicy>(
         ));
     }
     let created = body.split_edge(edge, t, tol).map_err(|e| op(site, e))?;
-    let (near, far) = if edge_touches(body, edge, vertex) {
-        (edge, created.new_edge)
+    // The parent key holds the start, and a piece runs as its parent does.
+    let (near, far, sense) = if edge_touches(body, edge, vertex) {
+        (edge, created.new_edge, BandSense::Leaves)
     } else {
-        (created.new_edge, edge)
+        (created.new_edge, edge, BandSense::Enters)
     };
     rec.meridian_remnants.retain(|(piece, _)| *piece != edge);
     rec.meridian_remnants.push((far, source));
@@ -4849,6 +4853,7 @@ pub(super) fn split_fragment<T: Decide + topo::AtRestPolicy>(
         far,
         source,
         vertex: created.vertex,
+        sense,
     })
 }
 
@@ -5026,7 +5031,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         // row is what tells the two splits of one meridian apart.
         let frag = junction::split_at(body, m, v, e, target, None, rec, "meridian split", tol)?;
         rec.meridian_splits
-            .push((frag.vertex, frag.source, band_named.clone()));
+            .push((frag.vertex, frag.source, band_named.clone(), frag.sense));
         remnants.push((v, frag.near, frag.source));
     }
 
@@ -6683,7 +6688,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         .chain(
             meridian_splits
                 .iter()
-                .flat_map(|(_, e, b)| core::iter::once(e).chain(b)),
+                .flat_map(|(_, e, b, _)| core::iter::once(e).chain(b)),
         )
         .chain(meridian_remnants.iter().map(|(_, e)| e))
         .chain(

@@ -184,7 +184,7 @@ pub use chain::{
 /// on each link ([`geom_brep::WedgeVerdict::Crease`], or the end of a
 /// cusp or slit), whose convex side is the material's.
 pub use geom_brep::Convexity;
-pub use naming::{BlendNaming, RimSide};
+pub use naming::{BandSense, BlendNaming, RimSide};
 pub use trihedron::Trihedron;
 
 /// **Which band a request grafts onto its edges.** The battery, the

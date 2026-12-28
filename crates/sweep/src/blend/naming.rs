@@ -131,6 +131,19 @@ pub fn second_support_is_host(first_planar: bool, second_planar: bool) -> bool {
     second_planar && !first_planar
 }
 
+/// **Which way a source edge runs where a band's trimline cuts it**, as
+/// the source body stores the edge. One band can cut one source edge at
+/// both ends of the stretch it takes, so the band alone does not tell the
+/// two cuts apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BandSense {
+    /// Into the band's stretch: the piece that ends at the cut survives.
+    Enters,
+    /// Out of the band's stretch: the piece that starts at the cut
+    /// survives.
+    Leaves,
+}
+
 /// The source keys the blend retired: faces, edges and vertices — the
 /// NAMED arenas.
 ///
@@ -245,13 +258,15 @@ pub struct BlendNaming {
     /// junction, the host foot of the junction vertex.
     pub rim_feet: Vec<(VertexKey, VertexKey)>,
     /// Meridian split vertex ← (the source meridian edge it split, the
-    /// splitting band's identity): where the band's MATE trimline crosses
+    /// splitting band's identity, which way the edge runs there): where the band's MATE trimline crosses
     /// a source edge running off the rim — a seam meridian, or a
     /// junction's edge between two mates (its mate foot), on a mixed rim
     /// or an open band. Two bands whose rims are the two
     /// ends of one meridian segment each split that segment's seam, so
-    /// the band discriminates.
-    pub meridian_splits: Vec<(VertexKey, EdgeKey, Vec<EdgeKey>)>,
+    /// the band discriminates. One band can also split one edge twice: a
+    /// pipe's seam runs into the rim of a hole across the pipe and out of
+    /// it again. There the sense discriminates.
+    pub meridian_splits: Vec<(VertexKey, EdgeKey, Vec<EdgeKey>, BandSense)>,
     /// The SURVIVING piece of a source edge the band's carve split ←
     /// that source edge: a seam meridian at a ladder rim's or an
     /// annulus rim's crossing, a rim at either open band's cut-off, or
@@ -421,7 +436,7 @@ impl BlendNaming {
         for &(section, source, _) in &self.sections {
             piece(source, Cell::Edge(section), false);
         }
-        for &(v, source, _) in &self.meridian_splits {
+        for &(v, source, _, _) in &self.meridian_splits {
             piece(source, Cell::Vertex(v), true);
         }
         for (source, division) in carved {
