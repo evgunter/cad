@@ -76,7 +76,7 @@ fn every_kind_pair_routes_to_its_door() {
             let want = match (c, s) {
                 (_, Spindle) => (Door::Sheet, false),
                 (Line, EllipticCylinder) => (Door::LineRoots, true),
-                (Circle | Ellipse, EllipticCylinder) => (Door::EllipticCylinder, true),
+                (Circle | Ellipse, EllipticCylinder) => (Door::ConicQuadric, true),
                 (_, EllipticCylinder) => (Door::EllipticCylinder, false),
                 (Circle | Ellipse | Spiric | Nurbs | CurveKind::Periodic, Spheroid) => {
                     (Door::Spheroid, false)

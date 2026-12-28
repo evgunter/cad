@@ -41,9 +41,12 @@ cuts went from 54 built and 22 refused to 68 and 1 at 1e-9. A midpoint is no
 fix as it stands: it drops `θ`'s tangent at `Dual`, and the ellipse no longer
 encloses the true turn.
 
+**`(0.1, 0.05, 1)` builds at the least ε since `lathe/quotient-degree` and the
+general lane's image are in** (2026-12-26), and its row holds it. Which of the
+two moved it was not looked for, and the other poses were not measured again.
+
 ## Done when
 
 Each pose of the table builds at `Interval` at the three tolerances, and
 `a_leaned_post_is_cut_at_the_enclosure_scalar`
-(`crates/sweep/tests/a_plane_splits_a_leaned_wall.rs`) holds its leaning cut at
-the least one.
+(`crates/sweep/tests/a_plane_splits_a_leaned_wall.rs`) asks them.
