@@ -28669,6 +28669,7 @@ fn slipped_apart(
     if !(line_edge(edge) && on_it(qx) && on_it(qy)) {
         return None;
     }
+    let ends = EdgeEnds::at([x, y], &near.vertices, band);
     // Whether the pair is past ε under a plane, where it signs them apart.
     let past = |(psi, on): (Psi, On)| {
         let side = |p, q| match sign_on(&psi, Some(&on), p, Some(q), band)? {
@@ -28678,7 +28679,7 @@ fn slipped_apart(
         let (a, b) = (side(qx, qy)?, side(qy, qx)?);
         let off = |q| zero_off(&psi, q).ok();
         let over = certified_lo(spread(off(qx)?, off(qy)?, a)) > band.zero();
-        let held = one_spread(&psi, [qx, qy], a, band);
+        let held = one_spread(&psi, [qx, qy], &ends, a, band);
         (a == flip(b)).then_some(over && held == OneSpread::Past)
     };
     let planes = planes_through(x, y, near, qx, qy).into_iter();
@@ -28761,17 +28762,18 @@ fn pieces_parted(
     let (ex, ey) = (own_x.as_ref().unwrap_or(qx), own_y.as_ref().unwrap_or(qy));
     // The planes in turn, and where one signs the two apart with their images
     // too far past each other, those that lean onto either face.
+    let ends = &EdgeEnds::at([x, y], &near.vertices, band);
     let mut past = false;
     for sep in planes_in_turn(x, y, near, ex, ey) {
-        match read_apart(ex, ey, sep, band) {
+        match read_apart(ex, ey, ends, sep, band) {
             Some(OneSpread::Past) => past = true,
             Some(OneSpread::Within | OneSpread::Unread) => return Depth::Within,
             None => {}
         }
     }
-    let leans = |sep| read_apart(ex, ey, sep, band).is_some_and(OneSpread::parts);
+    let leans = |sep| read_apart(ex, ey, ends, sep, band).is_some_and(OneSpread::parts);
     if (past && leaning_planes(x, near, ex, ey).into_iter().any(leans))
-        || graphs_part(x, y, near, ex, ey, band)
+        || graphs_part(x, y, near, (ex, ey, ends), band)
     {
         return Depth::Within;
     }
@@ -29018,13 +29020,14 @@ fn parted_at_its_vertex(
         let parted = match tag {
             Some(v) => {
                 let alone = Near::alone(v);
+                let ends = EdgeEnds::at([x, y], &alone.vertices, band);
                 present(other, &[], &alone.vertices, band, &unposed).is_ok_and(|p| {
                     let rs = p.pieces();
                     cornered |= rs.iter().any(|r| r.corner);
                     every_piece(&rs, |r| {
                         let (a, b) = if first { (q, r) } else { (r, q) };
                         planes_in_turn(x, y, &alone, a, b)
-                            .filter_map(|sep| read_apart(a, b, sep, band))
+                            .filter_map(|sep| read_apart(a, b, &ends, sep, band))
                             .any(OneSpread::parts)
                     })
                 })
@@ -29055,10 +29058,13 @@ fn parted_at_its_vertex(
 /// the cell is one the separator is built through and tier 3 holds the face
 /// within ε of it. What lets the two faces overlap is how far the second's
 /// image lies past the first's, and two images off opposite ways lie up to 2 ε
-/// past each other. So that spread is decided within ε too ([`one_spread`]).
+/// past each other. So that spread is decided within ε too ([`one_spread`]),
+/// each image the hull of the zero's and of where the face's own edges end at a
+/// shared vertex (`ends`, [`EdgeEnds`]).
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
+    ends: &EdgeEnds<'_>,
     (psi, on): (Psi, On),
     band: Band,
 ) -> Option<OneSpread> {
@@ -29070,7 +29076,9 @@ fn read_apart(
             // The one is more than the band off the separator, and the other's
             // image within ε of it.
             (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Some(OneSpread::Within),
-            (Departs::At(side), Departs::At(_)) => Some(one_spread(&psi, [qx, qy], side, band)),
+            (Departs::At(side), Departs::At(_)) => {
+                Some(one_spread(&psi, [qx, qy], ends, side, band))
+            }
         },
         _ => None,
     }
@@ -29108,7 +29116,13 @@ impl OneSpread {
 /// *Not yet*: a zero with no value read is conceded ε beside the other's, in the
 /// three cases that [`Unread`] names
 /// (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`).
-fn one_spread(psi: &Psi, zeros: [&Presented<'_>; 2], side: Sign, band: Band) -> OneSpread {
+fn one_spread(
+    psi: &Psi,
+    zeros: [&Presented<'_>; 2],
+    ends: &EdgeEnds<'_>,
+    side: Sign,
+    band: Band,
+) -> OneSpread {
     let (x, y) = match zeros.map(|p| zero_off(psi, p)) {
         [Ok(x), Ok(y)] => (x, y),
         off => {
@@ -29123,11 +29137,96 @@ fn one_spread(psi: &Psi, zeros: [&Presented<'_>; 2], side: Sign, band: Band) -> 
             };
         }
     };
+    let Some([x, y]) = ends.held_by(psi, [x, y]) else {
+        return OneSpread::Past;
+    };
     if is_zero(spread(x, y, side), band) {
         OneSpread::Within
     } else {
         OneSpread::Past
     }
+}
+
+/// **Where the edges of each of a pair's two faces end at the vertices the two
+/// share**, each on its own face: what a presented corner takes for one point.
+///
+/// Two edges of a face built to a tolerance meet at a vertex within ε and not
+/// exactly, and a corner is read as standing at one of the two ends
+/// ([`on_vertex`]). The face reaches to the other, so what it overlaps its
+/// partner by there is read over both.
+///
+/// Read once for a pair of cells, when first asked ([`one_spread`]).
+struct EdgeEnds<'p> {
+    of: Option<([&'p Piece<'p>; 2], &'p [VertexKey], Band)>,
+    read: core::cell::OnceCell<[Vec<Point3<Interval>>; 2]>,
+}
+
+impl<'p> EdgeEnds<'p> {
+    fn at(faces: [&'p Piece<'p>; 2], vertices: &'p [VertexKey], band: Band) -> Self {
+        Self {
+            of: Some((faces, vertices, band)),
+            read: core::cell::OnceCell::new(),
+        }
+    }
+
+    /// None: a pair of rectangles with no face behind them.
+    #[cfg(test)]
+    fn none() -> Self {
+        Self {
+            of: None,
+            read: core::cell::OnceCell::new(),
+        }
+    }
+
+    /// How far each face lies off the separator, `off` over its zero, over its
+    /// edges' ends too. `None` where one of those has no value.
+    fn held_by(&self, psi: &Psi, off: [Interval; 2]) -> Option<[Interval; 2]> {
+        let ends = self.read.get_or_init(|| match self.of {
+            Some((faces, vertices, band)) => faces.map(|p| {
+                let at = |v: &VertexKey| edge_ends(p, *v, band);
+                vertices.iter().flat_map(at).collect()
+            }),
+            None => Default::default(),
+        });
+        let over = |off, ends: &[Point3<Interval>]| {
+            ends.iter().try_fold(off, |off, &q| {
+                Some(hull(off, psi.corner_value(q)? / psi.gradient_norm()))
+            })
+        };
+        Some([over(off[0], &ends[0])?, over(off[1], &ends[1])?])
+    }
+}
+
+/// **Where each edge of a face ends at the vertex `v`**, on the face's surface:
+/// the edge's own image there, or its carrier where no image is read.
+fn edge_ends(piece: &Piece<'_>, v: VertexKey, band: Band) -> Vec<Point3<Interval>> {
+    let surface = piece.surface;
+    let mut points = Vec::new();
+    for r in &piece.boundary.edges {
+        let Some((carrier, (t0, t1))) = r.over().filter(|_| r.ends.contains(&v)) else {
+            continue;
+        };
+        for u in &r.uses {
+            let line = match surface {
+                Surface::Plane { frame } => r.plane_chart(frame),
+                _ => u.image,
+            };
+            let curve = chart_curve(surface, r, u, band);
+            for (i, t) in [t0, t1].into_iter().enumerate() {
+                if r.ends[i] == v {
+                    points.push(match (&curve, &line) {
+                        (Some(c), _) => {
+                            let [a, b] = c.at(*t);
+                            surface.eval(a, b)
+                        }
+                        (None, Some(l)) => surface.eval(l[i].x, l[i].y),
+                        (None, None) => carrier.eval(*t),
+                    });
+                }
+            }
+        }
+    }
+    points
 }
 
 /// How far `y` lies past `x` toward `side`, and nothing where it does not.
@@ -29260,12 +29359,11 @@ fn graphs_part(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
-    qx: &Presented<'_>,
-    qy: &Presented<'_>,
+    (qx, qy, ends): (&Presented<'_>, &Presented<'_>, &EdgeEnds<'_>),
     band: Band,
 ) -> bool {
     graphs_of(x, y, near, qx, qy, band)
-        .filter_map(|sep| read_apart(qx, qy, sep, band))
+        .filter_map(|sep| read_apart(qx, qy, ends, sep, band))
         .any(OneSpread::parts)
 }
 
@@ -33286,8 +33384,9 @@ mod presentation_rows {
             Psi::Graph { piece, .. } => piece,
             _ => unreachable!("a graph"),
         });
-        let parted = graphs_of(&x, &x, &near, p, q, band())
-            .any(|sep| read_apart(p, q, sep, band()).is_some_and(OneSpread::parts));
+        let parted = graphs_of(&x, &x, &near, p, q, band()).any(|sep| {
+            read_apart(p, q, &EdgeEnds::none(), sep, band()).is_some_and(OneSpread::parts)
+        });
         (piece, parted)
     }
 
@@ -59368,7 +59467,8 @@ mod presentation_rows {
                 assert!(
                     planes
                         .into_iter()
-                        .all(|sep| read_apart(a, b, sep, band()).is_some_and(OneSpread::parts)),
+                        .all(|sep| read_apart(a, b, &EdgeEnds::none(), sep, band())
+                            .is_some_and(OneSpread::parts)),
                     "it parts the two"
                 );
             }
@@ -59537,7 +59637,9 @@ mod presentation_rows {
             let y = quadrant_piece(q.surface, &b, &local, 2, (q.x, q.y));
             let first = planes_through(&x, &y, &near, p, q);
             let all: Vec<bool> = planes_in_turn(&x, &y, &near, p, q)
-                .map(|sep| read_apart(p, q, sep, band()).is_some_and(OneSpread::parts))
+                .map(|sep| {
+                    read_apart(p, q, &EdgeEnds::none(), sep, band()).is_some_and(OneSpread::parts)
+                })
                 .collect();
             let (old, new) = all.split_at(first.len());
             (old.contains(&true), new.contains(&true))
@@ -70026,7 +70128,8 @@ mod presentation_rows {
                     let torus_signed = sign_on(&psi, Some(&on), patch, Some(&p), band()).is_some();
                     (
                         torus_signed,
-                        read_apart(&p, patch, (psi, on), band()).is_some_and(OneSpread::parts),
+                        read_apart(&p, patch, &EdgeEnds::none(), (psi, on), band())
+                            .is_some_and(OneSpread::parts),
                     )
                 })
                 .collect()
@@ -70038,7 +70141,13 @@ mod presentation_rows {
             "square to both the torus is unsigned; over the arc's direction it signs and parts"
         );
         assert!(
-            graphs_part(&x, &x, &near, &p, &quarter_meridian, band()),
+            graphs_part(
+                &x,
+                &x,
+                &near,
+                (&p, &quarter_meridian, &EdgeEnds::none()),
+                band()
+            ),
             "read apart under the arc's direction"
         );
         let to_the_equator = crest(0.0);
@@ -70048,7 +70157,13 @@ mod presentation_rows {
             "both graphs build, neither signs the torus"
         );
         assert!(
-            !graphs_part(&x, &x, &near, &p, &to_the_equator, band()),
+            !graphs_part(
+                &x,
+                &x,
+                &near,
+                (&p, &to_the_equator, &EdgeEnds::none()),
+                band()
+            ),
             "neither graph parts the pair"
         );
     }
@@ -70724,7 +70839,7 @@ mod presentation_rows {
             let [a, b] = [(p, q), (q, p)].map(|(p, q)| {
                 (
                     graph_of(&x, &x, &near, p, q).is_some(),
-                    graphs_part(&x, &x, &near, p, q, band()),
+                    graphs_part(&x, &x, &near, (p, q, &EdgeEnds::none()), band()),
                 )
             });
             assert_eq!(a, b, "one answer in either order");
@@ -81455,8 +81570,15 @@ mod contact_depth_rows {
             sheet_cell(&sheet, (0.25, 0.75), 0.1),
             sheet_cell(&over, (0.25, 0.75), 0.1),
         );
-        let held =
-            |zeros, straight| one_spread(&graph((z, x), straight), zeros, Sign::Positive, band());
+        let held = |zeros, straight| {
+            one_spread(
+                &graph((z, x), straight),
+                zeros,
+                &EdgeEnds::none(),
+                Sign::Positive,
+                band(),
+            )
+        };
         assert_eq!(
             held([&low, &high], true),
             OneSpread::Past,
@@ -81533,7 +81655,13 @@ mod contact_depth_rows {
                     ),
                     ..sheet_cell(s, (0.25, 0.75), 0.1)
                 });
-                let parted = graphs_part(&on(&sheet), &on(&wall), &near, &low, &up, band());
+                let parted = graphs_part(
+                    &on(&sheet),
+                    &on(&wall),
+                    &near,
+                    (&low, &up, &EdgeEnds::none()),
+                    band(),
+                );
                 assert_eq!(parted, slip < 0.9, "{slip}, beside an arc: {beside}");
             }
         }
