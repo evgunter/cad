@@ -1196,7 +1196,8 @@ impl<T: Decide> Tie<T> {
     /// order, and rides nothing, its first order being the band's side.
     /// The certified lift takes the slack off the height that it shows
     /// ([`geom_brep::conic_bend_over`]): a side the slack hides is
-    /// [`Unresolved::Slack`]. A tie the charge
+    /// [`Unresolved::Slack`]. That is asked of the band's tie alone, since a
+    /// slack's tie reads no side whatever the lift. A tie the charge
     /// made ([`TiedBy::Charge`]) descends by the same jet: its first
     /// order is decided and too shallow to outlast the face's bend, so
     /// the side at the arm is the rise and the parting together, and a
@@ -1270,12 +1271,15 @@ impl<T: Decide> Tie<T> {
                 return uncertified;
             }
             (FaceBend::Plane, BoundSupport::Conic { extent, bend, .. }) => {
+                // A tie that is not the band's reads no side whatever the
+                // lift, so what the slack hides of it is not asked.
+                let slack_over = rd.slack.filter(|_| !jet);
                 return match geom_brep::conic_bend_over(
                     self.dir,
                     extent.length(),
                     bend,
                     face.reference,
-                    rd.slack,
+                    slack_over,
                     band,
                 ) {
                     Ok(BendOver::Hidden) => Ok(slack),
@@ -1877,12 +1881,12 @@ mod tests {
     /// The reading a side of a face is given on for a cone of one whole
     /// plane about the origin whose apex stands `gap` off it
     /// ([`crate::link::Cone::given_reading`]).
-    fn tied_reading(gap: f64, band: Band) -> Reading<f64> {
-        let cone: crate::link::Cone<f64, crate::link::Dir<f64>> = crate::link::Cone::of(
+    fn tied_reading<T: Decide>(gap: T, band: Band) -> Reading<T> {
+        let cone: crate::link::Cone<T, crate::link::Dir<T>> = crate::link::Cone::of(
             Point3::origin(),
             vec![crate::link::Sector {
-                outward: Vec3::new(0.0, 0.0, 1.0),
-                apex: Point3::new(0.0, gap, 0.0),
+                outward: Vec3::unit_z(),
+                apex: Point3::new(T::zero(), gap, T::zero()),
                 wedges: Vec::new(),
                 closed: true,
             }],
@@ -2115,6 +2119,78 @@ mod tests {
                 };
                 assert_eq!(read, BoundSide::Tied(want), "gap {gap:e}, bent to {up:?}");
             }
+        }
+    }
+
+    /// What an arc of radius a half that leaves the origin at the slope `slope`
+    /// to a plane, and bends away from it, reads for a cone whose slack is `gap`:
+    /// its tie, its descent, its verdicts, and how many readings it left open.
+    fn arc_at_a_slope<T: Decide>(
+        slope: f64,
+        turn: f64,
+        gap: T,
+    ) -> (TiedBy, Descent, Vec<String>, usize) {
+        let k = T::from_f64;
+        let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+        let along = (x + z * k(slope)).normalize();
+        let up = (z - x * k(slope)).normalize();
+        let arc = geom::Curve3::circle(
+            Point3::origin() + up * k(0.5),
+            (-up).cross(along),
+            geom_core::Size::fixture(k(0.5)),
+            -up,
+        );
+        let (from, to) = (k(0.0), k(turn));
+        let extent = geom_brep::edge_extent_inf(&arc, from, to);
+        let tangent = arc.deriv(from);
+        let bound = BoundSupport::Conic {
+            extent,
+            reach: geom_brep::LeverBounds::Exact(extent),
+            bend: ConicBend::of(&arc, tangent, arc.deriv2(from), to),
+            arc: ConicArc::on(&arc, from, to),
+        };
+        let plane = FaceDatum::of_face(
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
+            FaceBend::Plane,
+            ChargeLever::Read(T::from_f64(1e9)),
+        );
+        let rd = tied_reading(gap, band());
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = read(tangent.normalize(), bound, plane, rd);
+        let Ok(FirstOrder::Tied(tie)) = read else {
+            panic!("the slope is within the slack");
+        };
+        let descent = tie.descend();
+        let log = bracket.finish();
+        let said = |v: &geom_core::k_stats::Verdict| format!("{} {:?}", v.predicate, v.sign);
+        (
+            tie.by,
+            descent.unwrap_or_else(|_| panic!("the lift clears the band")),
+            log.verdicts.iter().map(said).collect(),
+            log.escalations.len(),
+        )
+    }
+
+    /// **What the slack hides of a slack's tie is not asked**: the arc's slope is
+    /// hidden in the slack, so it reads no side whatever its lift. The lift less
+    /// the slack passes the band at one end of the box of slacks and not at the
+    /// other, and nothing is left open. Red where the slack is taken off this
+    /// tie's lift too.
+    #[test]
+    fn a_slacks_tie_leaves_nothing_open_where_its_lift_straddles_the_slack() {
+        let past = band().escalate();
+        // The arc climbs 60 past its slope, and its slope climbs 20.
+        let turn = 2.0 * (60.0 * past).sqrt().asin();
+        let slope = 20.0 * past / (0.5 * turn);
+        let (lo, hi) = (30.0 * past, 50.0 * past);
+        let boxed = arc_at_a_slope(slope, turn, geom_core::Interval::from_bounds(lo, hi));
+        assert!(matches!(boxed.0, TiedBy::Slack(_)), "{:?}", boxed.0);
+        assert_eq!(boxed.1, Descent::Unresolved(Unresolved::Slack));
+        assert_eq!(boxed.3, 0, "nothing is left open");
+        for gap in [lo, 0.5 * (lo + hi), hi] {
+            let member = arc_at_a_slope(slope, turn, gap);
+            assert!(matches!(member.0, TiedBy::Slack(_)), "{:?}", member.0);
+            assert_eq!((member.1, &member.2, member.3), (boxed.1, &boxed.2, 0));
         }
     }
 

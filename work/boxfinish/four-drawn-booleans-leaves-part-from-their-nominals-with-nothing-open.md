@@ -42,6 +42,7 @@ four still parted there, at the nominal and at both ends of the box, and on PR 1
   fewer than at the member. The slack comes off the height that the edge is shown to reach now
   (`geom_brep::conic_bend_over`), and where some member may be shown its side and another not the reading stays open.
   `a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do` (`crates/sweep/tests/`) holds both scenes.
+  Reviewed as a single FULL: every curved corner on a plane is read here.
 - **1555, open.** Where an arc's root stands to its own ends (`Span::place_root`, by `curve_face/cross.rs`
   `place_by_runs`): the member's chord to the end is zero, and the box goes on to the sides and the runs and leaves 233
   verdicts more. Not shown to be the cause that the die's pip has: its chord stays open.
