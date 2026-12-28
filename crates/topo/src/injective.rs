@@ -60140,14 +60140,21 @@ mod presentation_rows {
             0.025_497_676_308_968_174,
             0.485_098_449_269_096_57,
         );
-        assert_eq!(
-            on_disk(
-                &b,
-                (0.703_916_199_917_691_5, 0.734_125_180_463_093_3),
-                (0.395_250_072_325_091_6, 0.403_810_419_745_554_4)
-            ),
-            Read::Local
-        );
+        // Over `v` the run through the cell reaches up to `u = 0.769` and the
+        // other starts at 0.762; over `u` it reaches down to `v = 0.372` and the
+        // other up to 0.377.
+        assert_eq!(on_disk(&b, (0.68, 0.7341), (0.395_25, 0.4095)), Read::Local);
+        // In a cell half as high the first stops at 0.7527, short of the other,
+        // and is presented: the span's own pieces reach past both, and those cut
+        // to the columns tell the two apart.
+        let Read::Of((_, right), _) = on_disk(
+            &b,
+            (0.703_916_199_917_691_5, 0.734_125_180_463_093_3),
+            (0.395_250_072_325_091_6, 0.403_810_419_745_554_4),
+        ) else {
+            panic!("the other run is past the rectangle");
+        };
+        assert!((0.7527..0.7621).contains(&right), "it ends at {right}");
     }
 
     /// **A rectangle a whole turn wide is not read.** An open arc of the
