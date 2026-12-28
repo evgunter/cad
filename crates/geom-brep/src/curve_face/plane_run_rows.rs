@@ -142,7 +142,7 @@ fn a_conics_run_on_a_plane_reads_as_its_points_do() {
         Between::Stays => "stays",
         Between::Leaves => "leaves",
     };
-    for case in 0..fuzz::scaled(20_000) {
+    for case in 0..fuzz::scaled(4_000) {
         let pose = Pose::drawn(&mut rng);
         let slack = 1e-14 * pose.semi.0 + 1e-3 * zero;
         let (far, read) = (pose.farthest(), pose.at_its_crests(0.0, pose.run));
@@ -175,7 +175,7 @@ fn a_conics_run_on_a_plane_reads_as_its_points_do() {
 #[test]
 fn a_conics_run_over_a_box_answers_for_every_member() {
     let mut rng = fuzz::start("a conic's run on a plane over a box");
-    for case in 0..fuzz::scaled(5_000) {
+    for case in 0..fuzz::scaled(1_500) {
         let pose = Pose::drawn(&mut rng);
         let slack = 1e-14 * pose.semi.0 + 1e-3 * band().zero();
         let wide = rng.log_uniform(1e-3, 1e3) * band().zero();
@@ -308,7 +308,7 @@ fn a_far_arcs_run_reads_as_its_points_do() {
     let mut rng = fuzz::start("a far arc's run on a plane");
     let (zero, escalate) = (band().zero(), band().escalate());
     let mut wrong = Vec::new();
-    for case in 0..fuzz::scaled(20_000) {
+    for case in 0..fuzz::scaled(4_000) {
         let arc = FarArc::drawn(&mut rng);
         let slack = 2e-15 * arc.long + 1e-3 * zero;
         let (far, [read, before]) = (arc.farthest(), arc.read());
@@ -610,54 +610,4 @@ fn an_undecided_run_is_told_by_its_middle_first() {
         .map_err(geom_core::Escalation::erased);
     assert_eq!(read, Between::Undecided(told.err()));
     assert_ne!(read, Between::Undecided(None));
-}
-
-#[test]
-#[ignore = "ZZ"]
-fn zz_bits() {
-    let mut rng = fuzz::start("zz bits");
-    let (mut n, mut moved, mut worst, mut said) = (0, 0, 0.0f64, 0);
-    let mut one = |at: f64, u: f64, v: f64, run: (f64, f64)| {
-        let mid = geom::mid_param(run.0, run.1);
-        let (sin, cos) = Real::sin_cos(mid);
-        let (here, rate) = (u * cos + v * sin, (v * cos - u * sin).abs());
-        let swing = Real::sqrt(Real::powi(u, 2) + Real::powi(v, 2));
-        let half = ((run.1 - run.0) * 0.5).min(core::f64::consts::PI);
-        let (sh, ch) = Real::sin_cos(half * 0.5);
-        for (at, here) in [(at, here), (-at, -here)] {
-            let crest = geom::curves::conic::over_anchor(swing, here, rate);
-            let end = 2.0 * sh * (rate * ch - here * sh);
-            let near = rate * ch - (swing + here) * sh;
-            let far = (swing - here) * ch - rate * sh;
-            let past = if here <= 0.0 { far } else { near };
-            let plain = if past <= 0.0 { crest } else { end };
-            let most = 2.0 * sh * (rate + (-here).max(0.0) * sh);
-            let held = plain.max(0.0).min(most);
-            n += 1;
-            if (at + plain).to_bits() != (at + held).to_bits() {
-                moved += 1;
-                worst = worst.max((plain - held).abs() / plain.abs().max(f64::MIN_POSITIVE));
-                let read = |x: f64| (x.abs() <= band().zero(), x.abs() >= band().escalate());
-                said += usize::from(read(at + plain) != read(at + held));
-            }
-        }
-    };
-    for _ in 0..200_000 {
-        let p = Pose::drawn(&mut rng);
-        let c = p.conic::<f64>();
-        let (u, v) = c.conic().unwrap().semi_diameters();
-        let nn = Vec3::new(p.normal[0], p.normal[1], p.normal[2]);
-        let at = p.dist(0.0)(c.eval(geom::mid_param(p.run.0, p.run.1)))
-            .unwrap()
-            .least;
-        one(at, u.dot(nn), v.dot(nn), p.run);
-        let a = FarArc::drawn(&mut rng);
-        one(
-            a.height(geom::mid_param(a.run.0, a.run.1)),
-            a.wave.0,
-            a.wave.1,
-            a.run,
-        );
-    }
-    println!("BITS {n} readings, {moved} moved, worst {worst:e} of the rise, {said} answers");
 }

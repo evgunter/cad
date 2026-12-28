@@ -316,42 +316,67 @@ fn what_the_walk_settles_the_crests_settle() {
     );
 }
 
-/// **Poses that must answer over their box**, by both readers and at both box
-/// scalars, with the record that their members leave: a reading that went looser
-/// would leave one open.
-///
-/// Mutant: the rise not held to what the run can hold, red at the hinged planes.
+/// A unit circle on the plane, a run of it of 2.7 radians, and nothing moved.
+const LEVEL: Spec = Spec {
+    semi: (1.0, 1.0),
+    tilt: 0.0,
+    azimuth: 0.0,
+    height: 0.0,
+    run: (0.2, 2.9),
+    moves: [(0.0, true); MOVED],
+};
+
+/// `s` with its `i`th measure moved `by` either way, the even by one symbol and
+/// the odd by the other.
+fn moved(s: Spec, i: usize, by: f64) -> Spec {
+    let mut moves = s.moves;
+    moves[i] = (by, i.is_multiple_of(2));
+    Spec { moves, ..s }
+}
+
+/// Each pose answers as told over its box, by both readers and at both box
+/// scalars, with the record that its members leave.
+fn answered(table: Vec<(&str, Spec, Says)>) {
+    let i = Interval::from_bounds(-1.0, 1.0);
+    let mut wrong = Vec::new();
+    for (name, s, want) in table {
+        let members = [-1.0, 0.0, 1.0].map(|x| by_between::<f64>(&s, x, x));
+        let ends = [-1.0, 0.0, 1.0].map(|x| by_end_rule::<f64>(&s, x, x));
+        for (reader, over, members) in [
+            ("sym between", boxed(|x, y| by_between(&s, x, y)), &members),
+            ("sym end rule", boxed(|x, y| by_end_rule(&s, x, y)), &ends),
+            ("int between", by_between(&s, i, i), &members),
+            ("int end rule", by_end_rule(&s, i, i), &ends),
+        ] {
+            if over.0 != want || members.iter().any(|m| *m != over) {
+                wrong.push(format!(
+                    "{name}, {reader}: {over:?}, its members {members:?}; {s:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+}
+
+/// **Poses that must answer over their box** ([`answered`]): a reading that went
+/// looser would leave one open.
 #[test]
 fn a_table_of_boxes_is_answered() {
     use core::f64::consts::{FRAC_PI_2, PI, TAU};
-    let still = (0.0, true);
-    let level = Spec {
-        semi: (1.0, 1.0),
-        tilt: 0.0,
-        azimuth: 0.0,
-        height: 0.0,
-        run: (0.2, 2.9),
-        moves: [still; MOVED],
-    };
-    let moved = |s: Spec, i: usize, by: f64| {
-        let mut moves = s.moves;
-        moves[i] = (by, i.is_multiple_of(2));
-        Spec { moves, ..s }
-    };
-    let tilted = |tilt: f64, run: (f64, f64)| Spec { tilt, run, ..level };
+    let tilted = |tilt: f64, run: (f64, f64)| Spec { tilt, run, ..LEVEL };
     let whole = (FRAC_PI_2, FRAC_PI_2 + TAU);
     let flat = |s: Spec| Spec {
         semi: (1.0, 1e-3),
         ..s
     };
-    let mut table = vec![
-        ("level, its height moves", moved(level, 0, 5e-10), Says::On),
+    let table = vec![
+        ("level, its height moves", moved(LEVEL, 0, 5e-10), Says::On),
         (
             "level, off, its height moves",
             moved(
                 Spec {
                     height: 5e-8,
-                    ..level
+                    ..LEVEL
                 },
                 0,
                 1e-8,
@@ -410,7 +435,7 @@ fn a_table_of_boxes_is_answered() {
                     tilt: FRAC_PI_2,
                     height: 1.0,
                     run: (PI - 2e-5, PI + 2e-5),
-                    ..level
+                    ..LEVEL
                 },
                 0,
                 1e-10,
@@ -418,10 +443,24 @@ fn a_table_of_boxes_is_answered() {
             Says::On,
         ),
     ];
-    // A plane hinged at a point of the run, its tilt a box about level.
+    answered(table);
+}
+
+/// **A short run on a plane that a box tilts through level is held to it**: the
+/// plane is hinged beside the run, and at every member the run stays by far. The
+/// crest of the whole conic does not.
+///
+/// Mutant: the rise not held to what the run can hold, red.
+#[test]
+fn a_short_run_on_a_plane_hinged_through_level_stays() {
+    use core::f64::consts::FRAC_PI_2;
+    let mut table = Vec::new();
     for long in [1e-4, 3e-4, 1e-3] {
         for turn in [1e-8, 1e-7, 3e-6] {
-            let hinged = tilted(0.0, (FRAC_PI_2, FRAC_PI_2 + long));
+            let hinged = Spec {
+                run: (FRAC_PI_2, FRAC_PI_2 + long),
+                ..LEVEL
+            };
             table.push((
                 "hinged beside the crossing",
                 moved(hinged, 1, turn * 1e-4 / long),
@@ -429,25 +468,7 @@ fn a_table_of_boxes_is_answered() {
             ));
         }
     }
-    let i = Interval::from_bounds(-1.0, 1.0);
-    let mut wrong = Vec::new();
-    for (name, s, want) in table {
-        let members = [-1.0, 0.0, 1.0].map(|x| by_between::<f64>(&s, x, x));
-        let ends = [-1.0, 0.0, 1.0].map(|x| by_end_rule::<f64>(&s, x, x));
-        for (reader, over, members) in [
-            ("sym between", boxed(|x, y| by_between(&s, x, y)), &members),
-            ("sym end rule", boxed(|x, y| by_end_rule(&s, x, y)), &ends),
-            ("int between", by_between(&s, i, i), &members),
-            ("int end rule", by_end_rule(&s, i, i), &ends),
-        ] {
-            if over.0 != want || members.iter().any(|m| *m != over) {
-                wrong.push(format!(
-                    "{name}, {reader}: {over:?}, its members {members:?}; {s:?}"
-                ));
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    answered(table);
 }
 
 /// **A run that dips reads as its points do**, at `f64`: of up to three turns,
