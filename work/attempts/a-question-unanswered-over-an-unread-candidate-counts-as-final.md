@@ -20,8 +20,9 @@ follow:
   the question's escalation is one too, and the driver refuses the leaf as
   `SliverTerminal` where a split might have certified its halves.
 - **No attempt left a margin.** The record holds `DoorRead::Unanswered` and
-  nothing that says a smaller box may help, so a leaf whose witness answers is
-  refused with no cue to split.
+  nothing that says a smaller box may help. The drive splits a leaf that holds
+  one all the same (`editor_core::drive::open_question`), so this half costs
+  nothing now.
 
 Neither can certify a leaf wrongly. Both can refuse one that a split would
 have saved.

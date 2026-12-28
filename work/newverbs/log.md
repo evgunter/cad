@@ -502,3 +502,15 @@ Nothing dispatched.
   reads of a screw wall fail there, answer `None` from `JointStep::near` for a
   screw, and the first reading stands. (SECTARMS)
 - 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)
+- 2026-12-26 — **`a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half` is closed.** A rod and a spring of 20 turns go out to STEP and come back. The causes were in how any long spline body is read, so the mends are in `step-import`, `geom-core` and `geom-brep`, on the ground of IMPORTGATE, CPAIR and ENCL, and each has a note.
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11600, 11577, 10724 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
+
+Ev asked in chat today that every program with an orchestrator and a load over 80 be split, and that this note say so. The board has this one at **159 against 30**.
+
+- **How**: `work/README.md`, "Track size". Cut along semantic seams, so that each successor tells one story, move rows by `git mv` with their ids, and open the successors `ready`.
+- **What to keep**: an amount that is sensible for one orchestrator, about 20 units. Ev is fine with more where it finishes work already begun.
+- BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
+
+(BOXFINISH orchestrator)

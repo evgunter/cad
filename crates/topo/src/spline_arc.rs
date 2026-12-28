@@ -645,6 +645,150 @@ mod tests {
         }
     }
 
+    /// **A point nearer the arc than the coincidence threshold reads `On`,
+    /// however near the threshold**, at whatever parameter its foot has: at
+    /// 0.997 of it the arc is within the threshold over a twelfth of it
+    /// either way, far less than the shortest piece the band alone would
+    /// halve to. Past the threshold and short of the escalation it refuses.
+    ///
+    /// Red with the halving stopped at the band.
+    #[test]
+    fn a_point_just_within_the_band_reads_on_wherever_its_foot_falls() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let k = arc::<f64>((0.0, 1.0));
+        for i in 1..200 {
+            let t = f64::from(i) / 200.0 + 3.1e-5;
+            let (x, y) = at(t);
+            let n = wave().deriv(t).normalize();
+            let off = |frac: f64| {
+                let dl = frac * band.zero();
+                k.contact(Point3::new(x - n.y * dl, y + n.x * dl, Z), ROWS, band)
+            };
+            for frac in [0.9, -0.97, 0.997, -0.997] {
+                let read = off(frac);
+                assert!(
+                    matches!(read, Ok(ArcHit::On(_))),
+                    "t {t}, {frac} of the threshold: {read:?}"
+                );
+            }
+            for frac in [1.01, -1.5] {
+                let read = off(frac);
+                assert!(
+                    matches!(read, Err(crate::pieced_arc::ArcRefusal::Escalated(_))),
+                    "t {t}, {frac} of the threshold: {read:?}"
+                );
+            }
+        }
+    }
+
+    /// An arc that counts the pieces read of it.
+    struct Counted<T: Decide>(SplineArc<T>, core::cell::Cell<usize>);
+
+    impl<T: Decide> Counted<T> {
+        fn read(arc: SplineArc<T>, q: Point3<T>, band: Band) -> (Walked, usize) {
+            let counted = Self(arc, core::cell::Cell::new(0));
+            let read = counted.contact(q, ROWS, band);
+            (read, counted.1.get())
+        }
+    }
+
+    type Walked = Result<ArcHit, crate::pieced_arc::ArcRefusal>;
+
+    impl<T: Decide> PiecedArc<T> for Counted<T> {
+        type Piece = Piece;
+        fn ends(&self) -> [Point3<T>; 2] {
+            self.0.ends()
+        }
+        fn roots(&self) -> Vec<Piece> {
+            self.0.roots()
+        }
+        fn depth(piece: &Piece) -> u32 {
+            SplineArc::<T>::depth(piece)
+        }
+        fn halves(&self, piece: Piece) -> [Piece; 2] {
+            self.0.halves(piece)
+        }
+        fn ball(&self, piece: &Piece) -> PieceBall<T> {
+            self.1.set(self.1.get() + 1);
+            self.0.ball(piece)
+        }
+    }
+
+    /// **A straight run reads `On` to within a part in 1e5 of the coincidence
+    /// threshold, wherever along it the point stands.** Red with
+    /// [`crate::pieced_arc`]'s `FINEST` at 1/64 or coarser.
+    #[test]
+    fn a_straight_run_a_hair_within_the_threshold_reads_on() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let off = band.zero() * (1.0 - 1.0e-5);
+        for i in 0..50 {
+            let k = polyline::<f64>(&[(-0.31 - 0.007 * f64::from(i), off), (0.2, off)]);
+            let read = k.contact(Point3::new(0.0, 0.0, Z), ROWS, band);
+            assert!(matches!(read, Ok(ArcHit::On(_))), "run {i}: {read:?}");
+        }
+    }
+
+    /// **A point at the coincidence threshold itself is refused in band, for
+    /// a few hundred pieces**: a straight run whose nearest point stands past
+    /// the threshold by a part in 1e12, over enough of it that no halving
+    /// would clear it. Red at 1e-9 and at the least ε with
+    /// [`crate::pieced_arc`]'s `FINEST` at a quarter of what it is; at 1e-6
+    /// that reads 491 pieces, within the row's bound.
+    #[test]
+    fn a_point_at_the_threshold_refuses_in_band() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let off = band.zero() * (1.0 + 1.0e-12);
+        let k = polyline::<f64>(&[(-0.31, off), (0.2, off)]);
+        let (read, pieces) = Counted::read(k, Point3::new(0.0, 0.0, Z), band);
+        assert!(
+            matches!(read, Err(crate::pieced_arc::ArcRefusal::Escalated(_))),
+            "{read:?}"
+        );
+        assert!(pieces <= 512, "{pieces} pieces");
+    }
+
+    /// **Over a box the halving stops where it gains nothing.** A hundred
+    /// metres out a coordinate's own width is past the finest length at the
+    /// least ε, and no piece is ever shown to be that short. A point a
+    /// hundredth of ε within the threshold of a curved arc is read or
+    /// refused there for a few hundred pieces too, and one a tenth within
+    /// reads `On`. Red at the least ε, each arc's walk past its budget, with
+    /// a halving that stops only at a piece shown shorter than
+    /// [`crate::pieced_arc`]'s `FINEST`; at 1e-6 and 1e-9 no width is past
+    /// it, and that stop reads as this one.
+    #[test]
+    fn a_box_far_out_is_not_halved_past_its_own_width() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let f = <Interval as geom_core::Real>::from_f64;
+        for (rise, t) in [(0.1, 0.21), (0.2, 0.21), (0.3, 0.61)] {
+            let arc = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .unwrap(),
+                [(99.7, 0.0), (100.0, rise), (100.3, 0.0)]
+                    .map(|(x, y)| Point3::new(x, y, Z))
+                    .to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap();
+            let (p, along) = (arc.eval(t), arc.deriv(t).normalize());
+            let lifted = Arc::new(arc.fixture_at(f));
+            for frac in [0.9, 0.99] {
+                let off = frac * band.zero();
+                let q = Point3::new(f(p.x - along.y * off), f(p.y + along.x * off), f(Z));
+                let k = SplineArc::new(&lifted, (f(0.0), f(1.0))).expect("a forward span");
+                let (read, pieces) = Counted::read(k, q, band);
+                assert!(
+                    pieces <= 512,
+                    "rise {rise}, {frac}: {pieces} pieces, {read:?}"
+                );
+                assert!(
+                    matches!(read, Ok(ArcHit::On(_))) || (frac > 0.9 && read != Ok(ArcHit::Off)),
+                    "rise {rise}, {frac}: {read:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_band_is_never_read_off_at_f64() {
         the_band_is_never_read_off::<f64>("f64", 200);

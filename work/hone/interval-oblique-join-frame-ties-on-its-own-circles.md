@@ -100,4 +100,4 @@ cylinder answers 62 (main 49) and the box 62 (main 50). With the centre
 itself ranging over +-1e-4 the box answers 42 of 62 (main 40) and the
 cylinder is as on main: no order is left to refuse there. A cylinder's
 chord under a moving plane has its own row,
-`work/boxfinish/a-moving-planes-chord-on-a-cylinder-reads-its-start-as-wide-as-the-square-of-the-box.md`.
+`work/boxwidth/a-moving-planes-chord-on-a-cylinder-reads-its-start-as-wide-as-the-square-of-the-box.md`.

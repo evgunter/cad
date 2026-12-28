@@ -2,8 +2,9 @@
 id: main-red-the-flagged-census-reads-the-sym-questions-proved-as-a-door
 kind: issue
 title: Main red (slow set): the flagged census takes a one-argument proved in sym/question.rs for a door
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 ---
 
 `geom-core`'s `flagged_census::every_shipped_site_cites_a_ledger_row_that_exists` stops on main with
@@ -20,3 +21,7 @@ does not touch it. No bisect was run.
   says", twice. Main's `docs/predicate-dimension-audit.md` has no kind line under F36, and
   `geom-brep/src/intersect/conic_arc.rs` cites it through `k_stats::respell`; that PR touches neither.
   (CURVE)
+
+## Closed (2026-12-27)
+
+The census reads past that call, and F36 states its kind.

@@ -20,9 +20,9 @@ use std::sync::Arc;
 use crate::fixture;
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
-    Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Frame,
-    NameRef, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName,
-    ValuePayload, VarId, apply,
+    Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, NameRef,
+    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName, ValuePayload,
+    VarId, apply,
 };
 use fixture::{len, on_frame, run, square};
 use geom_core::Tol;
@@ -1008,9 +1008,10 @@ fn an_edge_through_a_fused_seam_is_an_edge_crossing_of_both() {
     let (doc, plate) = block(doc("dprime3-tilt"), [0.0; 2], 1.0, 0.2);
     let (doc, body) = block(doc, [0.15, 0.15], 0.15, 0.5);
     let down = 0.2 - 0.15 * FRAC_1_SQRT_2;
-    let tilt = Frame::rotate_then_translate([1.0, 0.0, 0.0], -FRAC_PI_4, [0.05, down, down], band);
-    let spin = Frame::rotate_then_translate([0.0, 0.0, 1.0], -FRAC_PI_6, [0.0; 3], band);
-    let at = tilt.unwrap().compose(&spin.unwrap());
+    let tilt =
+        editor_core::rotate_then_translate([1.0, 0.0, 0.0], -FRAC_PI_4, [0.05, down, down], band);
+    let spin = editor_core::rotate_then_translate([0.0, 0.0, 1.0], -FRAC_PI_6, [0.0; 3], band);
+    let at = tilt.unwrap().compose(spin.unwrap()).unwrap();
     let (doc, from) = fixture::against(doc, plate, body, &at);
     let fused = Fused::cut(doc, plate, &[([0.0, 0.0, 0.2], 0.2, 0.5)], from);
     let names = fused.names("tilted");
@@ -1116,7 +1117,11 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
         (oblong([0.0, 0.5], [0.2, 1.0]), [0.0, 1.0]),
         (ell, [1.0, 2.0]),
     ];
-    for (label, z) in [("below", [0.4, 0.6]), ("above", [1.3, 1.6])] {
+    // Below, the cut holds the joined edge, and above only a point of it.
+    for (label, z, held) in [
+        ("below", [0.4, 0.6], "runs"),
+        ("above", [1.3, 1.6], "stands"),
+    ] {
         let from = (oblong([0.3, 0.8], [0.1, 0.6]), z);
         let cut = Fused::of_prisms("dprime3-ell", parts.clone(), from);
         let mut tables = Vec::new();
@@ -1138,10 +1143,10 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
             };
             let why = refused.kind.to_string();
             assert!(
-                why.ends_with(
-                    "where parts of the cutting tool meet. Recourse: unite the tool's parts \
-                     first, and cut with the union"
-                ),
+                why.ends_with(&format!(
+                    "{held} where parts of the cutting tool meet. Recourse: unite the tool's \
+                     parts first, and cut with the union"
+                )),
                 "{label} {i}{j}{k}: {why}"
             );
         }
@@ -1704,7 +1709,7 @@ fn a_kept_verdict_is_reused_only_with_its_cone() {
     let inside = fixture::pin(
         base,
         again,
-        &editor_core::Frame::translation([5.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
         &EvalOptions::default(),
     );
     let moved = evaluate(&inside, Some(&first));

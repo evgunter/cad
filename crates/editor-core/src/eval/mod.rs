@@ -3272,9 +3272,10 @@ pub enum NodeErrorKind {
     /// components large enough to overflow the norm, or a poisoned
     /// one. A separate fact from a zero length and a separate
     /// recourse — the model is outside the range its own arithmetic
-    /// can measure, and the fix is scale, not direction.
+    /// can measure, and the fix is scale, not direction. A frame's origin
+    /// that is not finite is told here too, under its own role.
     NonFiniteDirection {
-        /// Which vector, by role.
+        /// Which vector, or the frame's origin, by role.
         role: &'static str,
     },
     /// A direction-valued vector whose LENGTH underflowed to zero:
@@ -4257,6 +4258,12 @@ impl crate::spoken::Say for NodeErrorKind {
                  direction. {}",
                 geom_core::RANGE_ENDING
             ),
+            // A point has no length to speak of.
+            Self::NonFiniteDirection { role } if *role == wire::FRAME_ORIGIN_ROLE => write!(
+                f,
+                "the {role} is not a finite point. {}",
+                geom_core::RANGE_ENDING
+            ),
             Self::NonFiniteDirection { role } => write!(
                 f,
                 "the {role} has no finite length (a component overflows the norm or is \
@@ -5024,7 +5031,8 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The assertion node's verdict, projected onto the numeric channel.
+        /// The assertion node's verdict, its two numbers each read as its
+        /// ends over the leaf.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
     }
 
@@ -5042,10 +5050,6 @@ pub(crate) mod leaf {
     ///
     /// How the replay stopped short, where it did: there is nothing to
     /// read.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
-    )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
@@ -5058,8 +5062,7 @@ pub(crate) mod leaf {
             geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
                 let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
                     evaluate(doc, None, cancel, opts, tol)?;
-                let project = |v: geom_core::Sym<geom_core::Interval>| v.value();
-                Ok(read_leaf(doc, &ev, want, project))
+                Ok(read_leaf(doc, &ev, want))
             });
         out
     }
@@ -5105,15 +5108,15 @@ pub(crate) mod leaf {
         out
     }
 
-    /// The reads themselves, at whatever scalar the lane ran — `project`
-    /// takes the lane scalar down to the numeric channel, which is where
-    /// every number a consumer sees is quoted from.
+    /// The reads themselves, at whatever scalar the lane ran, inside the
+    /// session it ran in: every number a consumer sees is a value's ends,
+    /// read through its expression where it moves over the leaf
+    /// (ERROR-DESIGN E12).
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
     fn read_leaf<T: EvalScalar + geom_core::CertifiedEnclosure>(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         ev: &Evaluation<T>,
         want: LeafRequest,
-        project: impl Fn(T) -> geom_core::Interval,
     ) -> LeafReadback {
         let mut out = LeafReadback::default();
         if want.keys {
@@ -5131,7 +5134,7 @@ pub(crate) mod leaf {
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
-                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(&project)),
+                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(T::bracket_read)),
                 _ => None,
             };
         }
@@ -5499,19 +5502,15 @@ impl ComputingTwist {
     ///
     /// # Errors
     ///
-    /// An axis no unit direction decides (refused as the map not being
-    /// rigid, scaling its axis), or a part that is not finite.
+    /// An axis no unit direction decides (refused as the motion's linear
+    /// part, which it states no number for), or a part that is not finite.
     pub(crate) fn at<T: Decide>(
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
         let number = geom_core::test_support::fixture::<T>;
         let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
-        // An axis no unit direction decides would scale the motion's
-        // axis: the first column's rigidity margin is the one it fails.
-        let not_unit = geom_core::RigidMotionError::NotRigid {
-            check: geom_core::RigidCheck::Col0Unit,
-        };
+        let not_unit = geom_core::RigidMotionError::NonFinite(geom_core::MotionPart::Linear);
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(
             lift(self.axis),
@@ -6075,7 +6074,7 @@ impl<T: crate::mate::SolveScalar + EvalScalar> crate::mate::SolvedPoses<T> {
                     let Some(space) = doc.node_space(id) else {
                         unreachable!("a placement is in its target")
                     };
-                    placed.insert(id, Ok((space, value.motion.map(|m| m.to_affine()))));
+                    placed.insert(id, Ok((space, value.motion)));
                 }
                 // A family of placements placed its members, each by its
                 // own motion: the family is one placement in its target,
@@ -9768,6 +9767,12 @@ mod tag {
             LEFT_OUT = 2,
             ROWS = 3,
         }
+        /// The word of an extrude that states a slide
+        /// ([`super::slots::states_no_slide`]), written only by one: its
+        /// walls are read for a lean, though the slide come to zero.
+        slide {
+            STATED = 1,
+        }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
         /// each index and value; a family's is `FAMILY`, then each
@@ -10561,6 +10566,7 @@ where
                 // Tag 4 was a retired primitive's: a content-key tag is
                 // an identity, so it retired with it and is not reused.
                 P::Solids { .. } => 5,
+                P::Diameter { .. } => 6,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);
@@ -10692,10 +10698,10 @@ where
                 }
             }
         }
-        // The form of the motion, and how a screw's section stands to its
-        // axis: which numbers the slots are.
+        // The form of the motion, how a screw's section stands to its axis
+        // and what says how far it goes: which numbers the slots are.
         Node::Sweep { section: _, motion } => {
-            use crate::node::{ScrewStance, SweepMotion};
+            use crate::node::{ScrewExtent, ScrewStance, SweepMotion};
             h.write_tag(match motion {
                 SweepMotion::Path { .. } => 0,
                 SweepMotion::Screw { stance, .. } => match stance {
@@ -10704,6 +10710,12 @@ where
                     ScrewStance::Across { .. } => 3,
                 },
             });
+            if let SweepMotion::Screw { extent, .. } = motion {
+                h.write_tag(match extent {
+                    ScrewExtent::Turns(_) => 0,
+                    ScrewExtent::Length(_) => 1,
+                });
+            }
         }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the
@@ -10712,9 +10724,15 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
-            slide: _,
+            slide,
+        } => {
+            let nominal = [crate::SketchAxis::X, crate::SketchAxis::Y]
+                .map(|axis| slots::scalar(nominal_values, SlotId::Slide(axis)));
+            if !slots::states_no_slide(slide, defs, nominal) {
+                h.write_tag(tag::slide::STATED);
+            }
         }
-        | Node::Revolve {
+        Node::Revolve {
             profile: _,
             axis: _,
             angle: _,

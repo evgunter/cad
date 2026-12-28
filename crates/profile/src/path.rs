@@ -1769,9 +1769,8 @@ pub enum PathError<T: Real> {
     /// difference over the length it is taken across (an arc's radius
     /// `ρ`, a line's length), so levered by the joint's arm — the
     /// shorter leg's, never longer than the fillet's own `min(ρ, chord)`
-    /// — the turn resolves only to about `scale · 2⁻⁵² · arm/ρ`, at most
-    /// about `scale · 2⁻⁵²` (`resolution`). Past the distance from the
-    /// origin where that floor is coarser than ε the joint cannot be
+    /// — the turn is read to no better than the rounding of `scale`. Where
+    /// that is coarser than ε the joint cannot be
     /// classified whatever the turn is, and the lever is the magnitude,
     /// not the turn: see
     /// [`FilletArcFlattenedInStorage`](Self::FilletArcFlattenedInStorage)
@@ -1786,9 +1785,6 @@ pub enum PathError<T: Real> {
         /// centres, or the arc's own vertices where its carrier
         /// disagrees with them.
         scale: Told,
-        /// About the finest that difference could have been read:
-        /// `scale · 2^-52`, meters.
-        resolution: Told,
         /// The gate whose classification refused the stored form.
         gate: Gate,
         /// The margin it classified, meters.
@@ -2103,9 +2099,8 @@ pub enum PathError<T: Real> {
     /// at a point scalar (`seg::read_back_arc`): its start off its
     /// carrier, its landing off its end vertex, a `Via` arc's carrier off
     /// its through-point, or the other arc between its ends than the
-    /// turn it was authored to. The miss stands clear of the read's own
-    /// rounding by the band, on a scene the authored data's magnitude
-    /// resolves. Every construction's arc meets all four over the reals,
+    /// turn it was authored to. It was read at a magnitude inside the
+    /// run's rounding reach. Every construction's arc meets all four over the reals,
     /// so this is its arithmetic losing digits: a kernel defect, not the
     /// input.
     ArcMissesAuthoredPoint {
@@ -2123,8 +2118,6 @@ pub enum PathError<T: Real> {
         miss: Told,
         /// The magnitude the read was taken at, meters.
         scale: Told,
-        /// The rounding the read carries at that magnitude, meters.
-        resolution: Told,
         /// The stored arc's turn, radians.
         turn: Told,
         /// The turn sense the construction authored, where it authors
@@ -2132,8 +2125,7 @@ pub enum PathError<T: Real> {
         authored: Option<ArcSweep>,
     },
     /// **The same miss, where the scene cannot call it a defect**: the
-    /// authored data's magnitude does not resolve the read, the miss is
-    /// within the read's own rounding at its magnitude, or the read is
+    /// read's magnitude is past the run's rounding reach, or the read is
     /// not finite. The miss may be the input's conditioning or the
     /// construction's, which a point scalar cannot tell apart. Refused,
     /// not passed: a stored arc off what was authored is unusable either
@@ -2155,8 +2147,6 @@ pub enum PathError<T: Real> {
         miss: Told,
         /// The magnitude the read was taken at, meters.
         scale: Told,
-        /// The rounding the read carries at that magnitude, meters.
-        resolution: Told,
         /// The stored arc's turn, radians.
         turn: Told,
         /// The turn sense the construction authored, where it authors
@@ -3052,20 +3042,18 @@ impl<T: Real> Tell for PathError<T> {
                 turn,
                 radius,
                 scale,
-                resolution,
                 gate,
                 margin,
             } => write!(
                 f,
                 "a radius-{radius} fillet through a turn of {turn} needs a tangency \
-                 the scene cannot resolve: lengths of about {scale} resolve only to about \
-                 {resolution} ('{}' classifies it at {margin}). Recourse: \
+                 the scene cannot resolve at lengths of about {scale} \
+                 ('{}' classifies it at {margin}). Recourse: \
                  {FILLET_SCENE_RESOLUTION_RECOURSE}",
                 gate.erased(),
                 radius = radius.told_in(notation),
                 turn = turn.told_in(notation),
                 scale = scale.told_in(notation),
-                resolution = resolution.told_in(notation),
                 margin = margin.told_in(notation)
             ),
             Self::ArcLegOnOpenFillet { site } => write!(f, "{site}"),
@@ -3291,12 +3279,9 @@ impl<T: Real> Tell for PathError<T> {
                 point,
                 miss,
                 scale,
-                resolution,
                 turn,
                 authored,
             } => {
-                let read_at = miss.beside(resolution);
-                let (miss, resolution) = (read_at.first(), read_at.second());
                 read_back_sentence(
                     f,
                     notation,
@@ -3310,10 +3295,8 @@ impl<T: Real> Tell for PathError<T> {
                 )?;
                 write!(
                     f,
-                    ", clear of the {resolution} its read rounds to at {scale} \
-                     ('{predicate}'). {KERNEL_DEFECT_ENDING}",
+                    ", read at {scale} ('{predicate}'). {KERNEL_DEFECT_ENDING}",
                     predicate = read.gate().erased(),
-                    resolution = resolution.told_in(notation),
                     scale = scale.told_in(notation)
                 )
             }
@@ -3324,12 +3307,9 @@ impl<T: Real> Tell for PathError<T> {
                 point,
                 miss,
                 scale,
-                resolution,
                 turn,
                 authored,
             } => {
-                let read_at = miss.beside(resolution);
-                let (miss, resolution) = (read_at.first(), read_at.second());
                 read_back_sentence(
                     f,
                     notation,
@@ -3343,15 +3323,14 @@ impl<T: Real> Tell for PathError<T> {
                 )?;
                 write!(
                     f,
-                    "; at {scale} its read rounds to {resolution}, too coarse to call \
-                     this a defect ('{predicate}'). Recourse: {recourse}",
+                    "; {scale} is too far out for this tolerance to call it a defect \
+                     ('{predicate}'). Recourse: {recourse}",
                     recourse = match verb {
                         program::Verb::EllipseTo => ELLIPSE_SCENE_RESOLUTION_RECOURSE,
                         _ => ARC_SCENE_RESOLUTION_RECOURSE,
                     },
                     predicate = read.gate().erased(),
-                    scale = scale.told_in(notation),
-                    resolution = resolution.told_in(notation)
+                    scale = scale.told_in(notation)
                 )
             }
             // The subject and the ending are the gate's, read at the
@@ -4985,7 +4964,8 @@ fn via_arc<T: Real>(
 /// the side of the departure the caller decided `b` lies on, with `d = b − a` resolved
 /// along and across `u` — no root. Δθ = 4·atan(X) with X the tangent of
 /// half the angle δ from `u` to the chord (the arc turns 2δ, so X is
-/// tan(θ/4)), [`crate::sugar::split_half_tan`]`(across, along, |d|)`.
+/// tan(θ/4)), read on the side that [`Gate::PathCollinearTarget`]
+/// decided ([`crate::sugar::split_half_tan_on_side`]).
 ///
 /// **Its endpoint facts are theorems** ([`crate::Facts::Registered`]):
 /// `‖a − c‖² = ρ²` because n̂ is a unit normal, and
@@ -5011,7 +4991,7 @@ fn tangent_arc<T: Real>(
     // bisector by the unit's rounding (a recorded keep,
     // `tangent-arcs-construction-reads-across-on-its-stored-unit`).
     let (along, across) = (u.dot(d), u.perp_dot(d));
-    let x = crate::sugar::split_half_tan(across, along, d.norm());
+    let x = crate::sugar::split_half_tan_on_side(side, across, along);
     let rho = d.norm_squared() / (T::from_f64(2.0) * across);
     // The tangents at the ends are the departure at `a` and, at `b`, the
     // departure reflected across the chord ([`crate::radial_from_tangent`]).
@@ -5785,12 +5765,17 @@ impl<T: Decide> Core<T> {
             Err(seg::ShapeIssue::Escalated(source)) => {
                 return Err(PathError::stored_form(source));
             }
-            Err(
-                issue @ (seg::ShapeIssue::Degenerate { margin }
-                | seg::ShapeIssue::DegenerateTurn { margin }
-                | seg::ShapeIssue::NearFull { margin }),
-            ) => {
-                return Err(flattened(issue.gate(), margin));
+            // Too long a radius is refused by name where the loop is
+            // validated, and where a body is swept along an open path.
+            Err(seg::ShapeIssue::PastRoundingReach(_)) => return Ok(()),
+            Err(seg::ShapeIssue::Degenerate { margin }) => {
+                return Err(flattened(Gate::VertexSeparation, margin));
+            }
+            Err(seg::ShapeIssue::DegenerateTurn { margin }) => {
+                return Err(flattened(Gate::FullTurnReach, margin));
+            }
+            Err(seg::ShapeIssue::NearFull { margin }) => {
+                return Err(flattened(Gate::ArcDiameterClearance, margin));
             }
         };
         // The stored segment came back an arc, or it did not: that
@@ -5829,7 +5814,6 @@ impl<T: Decide> Core<T> {
                         turn: angle(turn),
                         radius: authored_length(radius),
                         scale: length(reading.scale),
-                        resolution: length(reading.resolution),
                         gate: reading.gate,
                         margin: length(reading.margin),
                     });
@@ -7022,7 +7006,6 @@ fn arc_reads_back<T: Decide>(
             point: point(m.read),
             miss: length(m.miss),
             scale: length(m.scale),
-            resolution: length(m.resolution),
             turn: angle(sweep),
             authored,
         },
@@ -7033,7 +7016,6 @@ fn arc_reads_back<T: Decide>(
             point: point(m.read),
             miss: length(m.miss),
             scale: length(m.scale),
-            resolution: length(m.resolution),
             turn: angle(sweep),
             authored,
         },
@@ -9207,7 +9189,7 @@ mod fillet_stored_form {
                     ..
                 }) => "line".to_string(),
                 Ok(_) => "arc".to_string(),
-                Err(e) => format!("refused: {}", e.gate().erased()),
+                Err(e) => format!("refused: {}", e.decision()),
             };
             return (
                 format!(
@@ -9523,20 +9505,19 @@ mod stored_arc_landing {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    /// The largest magnitude at which a read of `ulps` rounding stays
-    /// inside the band ([`seg::resolution_headroom`] at zero).
-    fn resolvable(ulps: f64) -> f64 {
-        seg::resolution_headroom(0.0, ulps, band())
+    /// The largest magnitude at which a miss is called a defect.
+    fn reach() -> f64 {
+        band().rounding_reach().get()
     }
 
     /// The probe radius at this run's ε: the first of a ladder at which
     /// the cancelling arc misses past twice the band, on a scene that
     /// resolves twice that magnitude.
-    fn probe_radius(ulps: f64, miss: impl Fn(f64) -> f64) -> f64 {
+    fn probe_radius(miss: impl Fn(f64) -> f64) -> f64 {
         let ladder = (4..=16).map(|k| 10f64.powf(f64::from(k) / 2.0));
         ladder
             .clone()
-            .find(|&r| miss(r) > 2.0 * band().escalate() && 2.0 * r < resolvable(ulps))
+            .find(|&r| miss(r) > 2.0 * band().escalate() && 2.0 * r < reach())
             .unwrap_or_else(|| {
                 let misses: Vec<(f64, f64)> = ladder.map(|r| (r, miss(r))).collect();
                 panic!(
@@ -9655,7 +9636,7 @@ mod stored_arc_landing {
     /// the door's own arc, on the same probe, passes.
     #[test]
     fn a_cancelling_tangent_arc_refuses_at_f64() {
-        let r = probe_radius(seg::LANDING_ULPS, tangent_miss);
+        let r = probe_radius(tangent_miss);
         let (a, u, b) = tangent_probe(r);
         let verb = program::Verb::ArcTo;
         let miss = defect(
@@ -9679,7 +9660,7 @@ mod stored_arc_landing {
     /// the door's own arc about the same centre passes.
     #[test]
     fn a_cancelling_centre_arc_refuses_at_f64() {
-        let r = probe_radius(seg::LANDING_ULPS, centre_miss);
+        let r = probe_radius(centre_miss);
         let (a, c, b) = centre_probe(r);
         let verb = program::Verb::ArcTo;
         // The door's own `Center` construction (decided, wound Ccw) with
@@ -9718,7 +9699,7 @@ mod stored_arc_landing {
     /// defect off `q`, and the door's own `Via` arc passes.
     #[test]
     fn a_cancelling_via_arc_refuses_off_its_through_point_at_f64() {
-        let r = probe_radius(seg::READ_BACK_RIM_ULPS, via_miss);
+        let r = probe_radius(via_miss);
         let (a, q, b) = via_probe(r);
         let verb = program::Verb::ArcTo;
         let arc = cancelling_via(a, q, b);
@@ -9812,7 +9793,7 @@ mod stored_arc_landing {
             }
         };
         let verb = program::Verb::ArcTo;
-        let r = probe_radius(seg::LANDING_ULPS, tangent_miss);
+        let r = probe_radius(tangent_miss);
         let (a, u, b) = tangent_probe(r);
         let (ai, bi) = (iv(a), iv(b));
         let ui = u.get().map(Interval::from_f64);
@@ -9822,7 +9803,7 @@ mod stored_arc_landing {
             "exact scalar: no read"
         );
         holds(arc.landing(ai), b, "the cancelling tangent arc");
-        let r = probe_radius(seg::LANDING_ULPS, centre_miss);
+        let r = probe_radius(centre_miss);
         let (a, c, b) = centre_probe(r);
         let (ai, bi) = (iv(a), iv(b));
         let arc = cancelling_centre(ai, bi, iv(c));
@@ -9836,15 +9817,14 @@ mod stored_arc_landing {
     /// A miss the scene cannot tell from its own rounding still
     /// refuses, as the scene-resolution sibling, naming its step, read
     /// and recourse: the door's tangent arc on a carrier at four times
-    /// the magnitude whose landing rounding reaches the band, read
-    /// against an end vertex moved 1.5·Kε off it, inside that rounding.
-    /// The cancelling arcs' misses stand clear of their rounding and
+    /// the rounding reach, read against an end vertex moved 1.5·Kε off it.
+    /// The cancelling arcs are read inside the reach and
     /// refuse as defects ([`a_cancelling_tangent_arc_refuses_at_f64`]),
     /// so the two together pin which side of the gate each answer is
     /// on.
     #[test]
     fn a_miss_the_scene_cannot_resolve_refuses_as_the_scene_resolution_sibling() {
-        let r = 4.0 * resolvable(seg::LANDING_ULPS);
+        let r = 4.0 * reach();
         let (a, u, b) = tangent_probe(r);
         let arc = tangent_arc(a, u, b, ArcSweep::Ccw).arc;
         let verb = program::Verb::ArcTo;
@@ -9857,26 +9837,15 @@ mod stored_arc_landing {
         let refusal = read(built(arc), a, b, verb).unwrap_err();
         match &refusal {
             PathError::ArcMissBelowSceneResolution {
-                piece,
-                read,
-                scale,
-                resolution,
-                ..
+                piece, read, scale, ..
             } => {
                 assert_eq!(
                     (*piece, *read),
                     (PIECE, ArcRead::Landing),
                     "the sibling names its step and read"
                 );
-                let (scale, resolution) = (
-                    geom_core::test_support::told(scale),
-                    geom_core::test_support::told(resolution),
-                );
-                assert!(
-                    scale >= r && resolution > band().escalate(),
-                    "the sibling reports a magnitude ({scale:e}) whose rounding ({resolution:e}) \
-                     reaches the band"
-                );
+                let scale = geom_core::test_support::told(scale);
+                assert!(scale >= r, "the sibling reports the magnitude: {scale:e}");
             }
             other => panic!("a miss at r = {r:e} answered {other:?}"),
         }
@@ -9916,18 +9885,19 @@ mod stored_arc_landing {
     }
 
     /// **A `Via` arc a defect flattened is read against its `q`**: a
-    /// 10 m chord stored with bulge 1e-12, so its stored form reads as a
-    /// line, while its authored `q` sits 1 m off the chord. The door
+    /// tenth of a millimetre of chord stored at bulge 2.5e-8, so its stored
+    /// form reads as a line, on a carrier a kilometre out, inside the
+    /// rounding reach; its authored `q` sits half the chord off it. The door
     /// reads it whatever its stored form looks like, and it refuses off
     /// `q`.
     #[test]
     fn a_flattened_via_arc_is_read_against_its_through_point() {
         let (a, b, q) = (
             Point2::new(0.0, 0.0),
-            Point2::new(10.0, 0.0),
-            Point2::new(5.0, 1.0),
+            Point2::new(1e-4, 0.0),
+            Point2::new(5e-5, 5e-5),
         );
-        let flat = BuiltArc::lowered(a, b, 1e-12, ArcSweep::Ccw)
+        let flat = BuiltArc::lowered(a, b, 2.5e-8, ArcSweep::Ccw)
             .through(Some(q))
             .sensed(ArcSweep::Cw);
         let verb = program::Verb::ArcTo;

@@ -8,9 +8,9 @@
 //! piece from what its carrier says over the piece's own window: a ball
 //! holding the piece, with a point of the arc in it, for the boundary
 //! reading ([`PiecedArc`]); and whether a ray crosses the piece, for the
-//! count ([`PiecedCrossing`]). A piece that settles neither way is halved, until its
-//! ball is within the band's coincidence threshold (the boundary
-//! reading), [`MAX_DEPTH`], or [`geom_core::bisect`]'s piece budget.
+//! count ([`PiecedCrossing`]). A piece that settles neither way is halved, until
+//! it is as short as the boundary reading reads ([`PiecedArc::contact`]),
+//! [`MAX_DEPTH`], or [`geom_core::bisect`]'s piece budget.
 //! The boundary reading is its own walk over that ball cover, not
 //! [`geom::Curve3::point_walk`]: a piece's ball is what the carrier says
 //! over the piece, tighter than the walk's speed-bound reach, and its
@@ -31,10 +31,31 @@ use crate::validate::decide;
 /// (its parameters are then neighbouring floats), so the depth never
 /// binds before the arithmetic does. The ray count reaches it only where
 /// a crossing sits within the band of a halving point or the ray grazes
-/// the arc; the boundary reading, whose pieces stop at the band, only on
-/// a carrier whose bounds outrun `2⁶⁰` band widths.
+/// the arc; the boundary reading, whose pieces stop at a fraction of the
+/// band ([`FINEST`]), only on a carrier whose bounds outrun `2⁶⁰` band
+/// widths.
 // work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); elsewhere the contact refuses, and a ray's count is left to another ray (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 pub(crate) const MAX_DEPTH: u32 = 60;
+
+/// **How fine the boundary reading halves a piece that may hold a point at
+/// `q`**: until its ball is not shown longer than this fraction of the band's
+/// escalation threshold K·ε, about ε/800.
+///
+/// It refuses and never answers: a piece left so, with no point of it shown
+/// within ε, is in band. The points shown stand within that length of every
+/// point of their pieces, so what it leaves in band is an arc whose nearest
+/// point stands under ε by less than about a part in a million where the arc
+/// runs smoothly there, and by less than about a part in 800 where its nearest
+/// point is a corner.
+///
+/// Over a box a ball's length holds the coordinates' own width, and no halving
+/// takes that away. A piece no longer than it is not shown longer than any
+/// fraction of the band, and the halving stops there.
+///
+/// A walk that refuses at ε on a straight run reads some 400 pieces of its
+/// 4096 (`a_point_at_the_threshold_refuses_in_band` holds it under 512). An
+/// arc that turns about `q` just past ε can spend them all, and is refused.
+const FINEST: f64 = 1.0 / 8192.0;
 
 /// A walk that stopped on a piece past [`MAX_DEPTH`]: no answer.
 struct TooDeep;
@@ -129,6 +150,15 @@ pub(crate) trait PiecedArc<T: Decide> {
     /// band of `q` answers `On`, every piece clear reads `Off`, and
     /// otherwise what the leaves no reading settled kept refuses, ranked
     /// ([`Evidence`]).
+    ///
+    /// **`On` is of the arc's nearest point, wherever the halving falls.** A
+    /// piece's own point stands up to its reach from the piece's nearest, so
+    /// a piece as short as the band can hold a point at `q` and show one that
+    /// is not. So a piece whose ball is shown to reach within the coincidence
+    /// threshold of `q` is halved past the band, to [`FINEST`]. One whose ball
+    /// is not shown to is left in band at the band's own length. `On` is only
+    /// ever a point of the arc shown at `q`, and `Off` every piece's ball shown
+    /// clear.
     fn pieces_contact<N: geom_core::decision::Names>(
         &self,
         q: Point3<T>,
@@ -139,13 +169,14 @@ pub(crate) trait PiecedArc<T: Decide> {
         let walk = bisect(self.roots(), |p| {
             let b = self.ball(&p);
             let mut read = None;
+            let mut may_be_on = false;
             match decide(
                 rows.clear(),
                 Margin::of((q - b.center).norm() - b.reach),
                 band,
             ) {
                 Ok(Sign::Positive) => return Step::Settled,
-                Ok(_) => {}
+                Ok(_) => may_be_on = true,
                 Err(diag) => read = Some(diag),
             }
             match geom_core::k_stats::decide_reported(
@@ -161,10 +192,11 @@ pub(crate) trait PiecedArc<T: Decide> {
                 Ok(_) => {}
                 Err(diag) => read = Some(diag),
             }
-            if matches!(
-                decide(rows.leaf(), Margin::of(b.reach), band),
-                Ok(Sign::Zero)
-            ) {
+            let leaf = |size: T| decide(rows.leaf(), Margin::of(size), band);
+            let short = matches!(leaf(b.reach), Ok(Sign::Zero))
+                && !(may_be_on
+                    && matches!(leaf(b.reach / T::from_f64(FINEST)), Ok(Sign::Positive)));
+            if short {
                 match read {
                     Some(diag) => kept.keep(
                         Refusal::Margin(N::erase(diag)),
