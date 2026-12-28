@@ -2731,3 +2731,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 10:36Z **PR 10699 (a vertex tied inside an edge keeps its ties) delta read and accepted** at 1ef35c52724, all 10 points taken. New since the reviews and read by me: the question names each edge's end as it reads it (`EndNames`), so a tie at a cut rim's own vertex is found; that closes `a-cut-rims-minted-key-…`. No red of its own at three ε. The conflict with the tip (rows on both sides) is resolved here; it merges once the merged tree's rows are green.
 
 2026-12-28 10:37Z **EMBEDCORNER's PR 11495 states a fact the gate has kept since PR 9885** (an edge along a face at one vertex, `EdgeAlongFace`; theirs is `IntoCorner`), with a reader of its own. It doesn't overlap PR 10699. By reading only, the two together would refuse more than either: theirs has a `Cross` that PR 9885 left out because a thin sheet between makes the body valid. The line-and-arc lane runs their rows on the gate's tip and tries the thin sheet, then drafts a note for their log with a proposal; their branch stays theirs.
+
+2026-12-28 10:40Z PR 12004's first review is in and held until its second is.
