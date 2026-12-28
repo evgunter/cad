@@ -3,8 +3,8 @@
 //! top, whose apex runs a circle in that top: the top is parted there and the
 //! ring's two cones meet there. A half ball stands on that circle.
 //!
-//! **And one that is cut by the wall that two solids of the other share** reads
-//! which side of the one solid's wall it is on, since both sides are in material.
+//! **And one that is cut by the wall that two solids of the other share** is cut
+//! twice there, once by each, and both of its pieces are in material.
 //!
 //! The ball's wall reads what the cylinder holds above the circle, and its
 //! flat face what it holds beside it, off all four sheets.
@@ -36,19 +36,25 @@ fn turned(name: &str, profile: &[(f64, f64, f64)]) -> AtRestBody<f64> {
     finished(name, body, tol())
 }
 
+/// The volume of `op` of `a` and `b`, a body valid by its own records.
 fn op(op: BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Result<f64, BooleanError> {
+    volume_of(op, (a, b), &|_| false)
+}
+
+/// [`op`], or a body whose findings are `excused`.
+fn volume_of(
+    op: BooleanOp,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    excused: &dyn Fn(&topo::ValidationError) -> bool,
+) -> Result<f64, BooleanError> {
     let out = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol())?;
     let BooleanResult::Body(out) = out else {
         return Ok(0.0);
     };
     let valid = topo::validate_pseudomanifold(&out.body, out.contacts(), tol());
-    // The two pieces of a body cut at a shared wall lie flush on each other, and
-    // the census does not read a round face near another solid yet.
-    let unread =
-        |e: &topo::ValidationError| matches!(e, topo::ValidationError::CensusUndecidable { .. });
     let sound = valid
         .as_ref()
-        .map_or_else(|e| e.iter().all(unread), |_| true);
+        .map_or_else(|e| e.iter().all(excused), |_| true);
     assert!(sound, "{op:?}: {valid:?}");
     let mass = topo::mass_properties_structural(&out.body, tol()).unwrap();
     Ok(mass.volume)
@@ -191,6 +197,13 @@ fn holds_the_whole_of(
     (within, v): (&AtRestBody<f64>, f64),
     refuses: &[&str],
 ) {
+    // The cubes are assembled, and nothing records that they touch, so neither
+    // does what is left of them. Nor does the census read a round face near
+    // another solid yet.
+    let of_the_cubes = |e: &topo::ValidationError| {
+        use topo::ValidationError::{CensusUndecidable, UnrecordedContact};
+        matches!(e, CensusUndecidable { .. } | UnrecordedContact { .. })
+    };
     for (name, a, b, verb, want) in [
         ("union", cubes, within, BooleanOp::Union, volume),
         ("union turned", within, cubes, BooleanOp::Union, volume),
@@ -205,7 +218,7 @@ fn holds_the_whole_of(
         ),
         ("it less the cubes", within, cubes, BooleanOp::Subtract, 0.0),
     ] {
-        let got = op(verb, a, b);
+        let got = volume_of(verb, (a, b), &of_the_cubes);
         if refuses.contains(&name) {
             assert!(got.is_err(), "{what}, {name}: {got:?}");
             continue;
@@ -220,9 +233,9 @@ fn holds_the_whole_of(
 
 /// **Two cubes flush along a wall, and a prism that lies in the one and bows
 /// through the wall into the other**, or a round one across it. The body is cut
-/// at the wall, and both of its pieces are in material, one in each cube. Red
-/// where the seam's side is read off the two cubes at once: both pieces read
-/// inside, in no order.
+/// at the wall by each cube, and both of its pieces are in material, one in each.
+/// Red where a side is read off the one cut's null face as off a region of the
+/// other's: both loops read inside then, in no order.
 #[test]
 fn a_prism_through_the_wall_of_two_flush_cubes_builds_in_every_operation() {
     // The segment that a side of unit length and this bulge cuts off.

@@ -2036,13 +2036,15 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     // region faces are not yet final (an operand face pierced by TWO
     // polygons still spans both seams while the first completes), so
     // probing happens only after every polygon has been cut. ----
+    // Every section's null face, in each clone.
+    let cuts: (Vec<FaceKey>, Vec<FaceKey>) = completed.iter().map(|c| (c.a_face, c.b_face)).unzip();
     let mut resolved = Vec::with_capacity(completed.len());
     for c in completed {
         let (a_in_loop, a_out_loop) = resolve_roles_geometric(
             red,
             Operand::A,
             b_pristine,
-            (c.a_face, c.b_face),
+            (c.a_face, &cuts.0),
             (c.a_outer, c.a_ring),
             band,
             tol,
@@ -2051,7 +2053,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             red,
             Operand::B,
             a_pristine,
-            (c.b_face, c.a_face),
+            (c.b_face, &cuts.1),
             (c.b_outer, c.b_ring),
             band,
             tol,
@@ -5669,7 +5671,7 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
     other_pristine: &Indexed<'_, T>,
-    (face, cut_by): (FaceKey, FaceKey),
+    (face, cuts): (FaceKey, &[FaceKey]),
     (outer, ring): (LoopKey, LoopKey),
     band: Band,
     tol: Tol,
@@ -5715,10 +5717,9 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     if undecided(&o) && undecided(&r) {
-        let wall = cutting_solid(clone_of(red, side.other()), cut_by, other_pristine)?;
         for (l, reading) in [(outer, &mut o), (ring, &mut r)] {
             if let Some(s) =
-                seam_germ_side(body, face, l, ((other_pristine, side.other()), &wall), band)?
+                seam_germ_side(body, (face, cuts), l, (other_pristine, side.other()), band)?
             {
                 *reading = match s {
                     SideCode::In => Against::Off(Strict::In),
@@ -5729,34 +5730,6 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     loop_roles(face, (outer, o), (ring, r))
-}
-
-/// The faces, in the operand `pristine`, of the solid whose wall cuts a
-/// section: the one that holds the null face `cut` which the section left in
-/// `working`, that operand's working copy, whose cells keep the operand's keys.
-/// They are of every shell of the solid, a void's too: what the solid holds
-/// beside its outer wall is what a void that touches the wall leaves of it.
-///
-/// **Each cut asks its own solid.** Where two solids of the operand have a wall
-/// each through one line, each wall cuts a section of its own, with a null face
-/// in each operand, and a section's two loops are of its one null face.
-fn cutting_solid<T: Real>(
-    working: &Body<T>,
-    cut: FaceKey,
-    pristine: &Body<T>,
-) -> Result<Vec<FaceKey>, BooleanError> {
-    let gone = || BooleanError::JoinDesync {
-        what: "the solid whose wall cuts a section no longer resolves",
-    };
-    let shell = working.get_face(cut).ok_or_else(gone)?.shell;
-    let solid = working.get_shell(shell).ok_or_else(gone)?.solid;
-    let shells = &pristine.get_solid(solid).ok_or_else(gone)?.shells;
-    let mut faces = Vec::new();
-    for &shell in shells {
-        // question-mark: not-a-search — every shell of the solid is part of the answer.
-        faces.extend(&pristine.get_shell(shell).ok_or_else(gone)?.faces);
-    }
-    Ok(faces)
 }
 
 /// Whether every region face flanking section loop `l` of null face
@@ -5800,14 +5773,17 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// carrier's tangent there, oriented along the mate. A line chord on a
 /// planar `R` reads so too, its tangent its direction and `R`'s normal its
 /// plane's. `R` crosses no surface of `other` (probing waits for
-/// quiescence), so near the chord it lies in what the solid of `other` whose
-/// faces are `wall` holds that way ([`material_beside`]), levered by the chord's extent ([`LineAt`]),
+/// quiescence), so near the chord it lies in what `other` holds that way
+/// ([`material_beside`]), levered by the chord's extent ([`LineAt`]),
 /// so a closed chord, its two ends one point, reads as any other.
 ///
-/// **The one solid whose wall makes the cut is asked** ([`cutting_solid`]),
-/// and not all of `other`: another of its solids may lie flush on that wall,
-/// and then both sides of the seam are in material, though only one is in the
-/// solid that the seam bounds.
+/// **A region that is another section's null face is not read** (`cuts`). Where
+/// two solids of `other` share a wall, each cuts a section of its own along it,
+/// and at some chords the one section's null face borders the other's. It lies
+/// in the wall and bounds no material of its own, so its normal says nothing of
+/// where the region beyond goes: both regions can be in material, one in each
+/// solid, and what tells the loops apart is that the one that borders the other
+/// cut reads no side.
 ///
 /// What reads nothing:
 /// - a region flush with a face of `other` or tangent to it along the chord
@@ -5840,9 +5816,9 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// and [`material_beside`]'s own.
 fn seam_germ_side<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
-    face: FaceKey,
+    (face, cuts): (FaceKey, &[FaceKey]),
     l: LoopKey,
-    ((other, other_is), wall): ((&Body<T>, Operand), &[FaceKey]),
+    (other, other_is): (&Body<T>, Operand),
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
@@ -5851,8 +5827,12 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
     // normal or a germ in band, no face of `other` holding its point)
     // passes or is kept, and where none decides the loop is left to the
     // witness ladder.
+    let faces: Vec<FaceKey> = other.faces().map(|(f, _)| f).collect();
     let chord =
         |(mate, region): (HalfEdgeKey, FaceKey)| -> Rung<Result<SideCode, BooleanError>, ()> {
+            if cuts.contains(&region) {
+                return Rung::Passes;
+            }
             let resolved = (|| {
                 let m = body
                     .get_half_edge(mate)
@@ -5916,7 +5896,7 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
                 }
             };
             let into_region = crate::stands::inward(n_r, d.normalize());
-            match material_beside((other, other_is), wall, &line, into_region, band) {
+            match material_beside((other, other_is), &faces, &line, into_region, band) {
                 Ok(rung) => rung_of(rung, |side| match side {
                     Strict::In => SideCode::In,
                     Strict::Out => SideCode::Out,
@@ -6112,8 +6092,8 @@ enum NotHeld {
 }
 
 /// **What `other` holds in the direction `into` from `line`, a line of its
-/// boundary**, or what one solid of it does, by the faces that can hold the line
-/// (`near`: all of `other`'s, or that solid's). It is read at the line's point: `into` is square to the line there, and read
+/// boundary**, by the faces that can hold the line (`near`). It is read at the
+/// line's point: `into` is square to the line there, and read
 /// as far out as the line's extent. A direction that runs along the
 /// boundary passes, and so does a point that nothing of it holds.
 ///

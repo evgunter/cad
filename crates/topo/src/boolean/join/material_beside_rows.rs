@@ -10,7 +10,7 @@ test_utils::gated_to![
 ];
 
 use super::super::Operand;
-use super::{LineAt, cutting_solid, material_beside};
+use super::{LineAt, material_beside};
 use crate::Body;
 use crate::entity::FaceKey;
 use crate::stands::Strict;
@@ -409,58 +409,16 @@ fn a_moving_sheet_leaves_one_answer_over_a_box_as_at_its_members() {
     }
 }
 
-/// The faces of the `k`th solid of `body`, in arena order.
-fn of_solid<T: Decide>(body: &Body<T>, k: usize) -> Vec<FaceKey> {
-    let (solid, _) = body.solids().nth(k).unwrap();
-    let of = |f: &FaceKey| {
-        let shell = body.get_face(*f).unwrap().shell;
-        body.get_shell(shell).unwrap().solid == solid
-    };
-    body.faces().map(|(f, _)| f).filter(of).collect()
-}
-
-/// **A cut asks every shell of the solid whose wall it is, and no other
-/// solid's**: a block with a void, and one flush beside it. Whichever of the
-/// solid's faces is the cut's, a void's or the outer shell's, the faces are the
-/// solid's twelve.
+/// **A solid that is flush on the wall at one member of a box and apart from it
+/// at the rest leaves the line open over the box**, and each member reads its
+/// own: nothing where the two lie on each other, a side each way where they
+/// are apart.
 #[test]
-fn a_cut_asks_its_own_solid_with_its_voids() {
-    let mut body = scene(
-        &[block((0.0, 1.0), (0.0, 1.0)), block((1.0, 2.0), (0.0, 1.0))],
-        &[],
-    );
-    let mut void = Body::new();
-    add(&mut void, &block((0.25, 0.75), (0.25, 0.75)), (0.25, 0.75));
-    let within = crate::VoidContainment::Probed(crate::SolidContainment::In);
-    let evidence = crate::VoidEvidence {
-        shells: void.shells().map(|(s, _)| (s, within.clone())).collect(),
-    };
-    let (first, _) = body.solids().next().unwrap();
-    crate::insert_void(&mut body, first, void, &evidence).unwrap();
-    for (k, count) in [(0, 12), (1, 6)] {
-        let faces = of_solid(&body, k);
-        assert_eq!(faces.len(), count);
-        for &cut in &faces {
-            let mut asked = cutting_solid(&body, cut, &body).unwrap();
-            asked.sort();
-            assert_eq!(asked, faces, "solid {k}, by {cut:?}");
-        }
-    }
-}
-
-/// **What one solid holds beside its wall does not turn on the solid beside
-/// it**, which is flush at one member of the box, in band at another, and apart
-/// at the rest: a side each way, one answer on the record, the box's as each
-/// member's. Both solids asked at once are left open over that box, since the
-/// line is on the second at some members and off it at others.
-#[test]
-fn a_wall_is_read_alike_whether_another_solid_is_flush_on_it_or_apart() {
-    let wide = 1e-3;
+fn a_wall_that_another_solid_is_flush_on_at_one_member_is_open_over_the_box() {
     // bounds: driver — a row that reads a box's own ends, which carry the bound
     fn beside<T: Decide + Bounds + crate::props::AtRestPolicy>(
         gap: T,
-        one: bool,
-    ) -> Vec<(Option<Strict>, Vec<Sign>, usize)> {
+    ) -> Vec<(Option<Strict>, usize)> {
         let k = T::from_f64;
         let mut body = Body::<T>::new();
         let faces = FaceGeometry::Certified;
@@ -469,11 +427,7 @@ fn a_wall_is_read_alike_whether_another_solid_is_flush_on_it_or_apart() {
             let plan = block(x, (0.0, 1.0));
             prism_ops(&mut body, &plan, (0.0, 1.0), map, faces, Tol::witness());
         }
-        let near = if one {
-            of_solid(&body, 0)
-        } else {
-            body.faces().map(|(f, _)| f).collect()
-        };
+        let near: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
         let line = upright((1.0, 0.5), 1.0);
         let read = |angle: f64| {
             let into = at(angle).map(k);
@@ -484,36 +438,24 @@ fn a_wall_is_read_alike_whether_another_solid_is_flush_on_it_or_apart() {
                 Ok(Rung::Answers(side)) => Some(side.unwrap()),
                 _ => None,
             };
-            let recorded = run.recorded();
-            let signs = recorded.verdicts.iter().map(|v| v.sign).collect();
-            (side, signs, recorded.escalations.len())
+            (side, run.recorded().escalations.len())
         };
         [0.3, 2.5].map(read).to_vec()
     }
+    let wide = 1e-3;
     let budget = SymBudget {
         max_terms: 1024,
         max_degree: 64,
     };
-    let over = |one: bool| {
-        geom_core::sym::with_session(budget, || {
-            let symbol = ParamSymbol::new(test_utils::symbol_id("material_beside_rows"));
-            let gap = Interval::from_bounds(0.0, wide);
-            beside(Sym::<Interval>::param_over(symbol, gap, 0.0, wide), one)
-        })
-        .0
-    };
-    let sides = over(true);
-    assert_eq!(
-        sides,
-        [
-            (Some(Strict::Out), vec![Sign::Positive], 0),
-            (Some(Strict::In), vec![Sign::Negative], 0)
-        ]
-    );
-    for gap in [0.0, 5.0 * band().zero(), 0.3 * wide, wide] {
-        assert_eq!(beside::<f64>(gap, true), sides, "{gap:e} apart");
+    let (over, _) = geom_core::sym::with_session(budget, || {
+        let symbol = ParamSymbol::new(test_utils::symbol_id("material_beside_rows"));
+        let gap = Interval::from_bounds(0.0, wide);
+        beside(Sym::<Interval>::param_over(symbol, gap, 0.0, wide))
+    });
+    for (side, open) in over {
+        assert!(side.is_none() && open > 0, "{side:?}, {open}");
     }
-    for (side, _, open) in over(false) {
-        assert!(side.is_none() && open > 0, "both at once: {side:?}, {open}");
-    }
+    assert!(beside::<f64>(0.0).iter().all(|read| read.0.is_none()));
+    let apart = [(Some(Strict::Out), 0), (Some(Strict::In), 0)];
+    assert_eq!(beside::<f64>(wide), apart);
 }
