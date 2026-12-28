@@ -2633,3 +2633,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 08:21Z **PR 10640 merged into the gate** (tip `a2c327908f4`): a rim that runs through a vertex is parted in two halves. The diff read whole at d0f98b4c61, with all 16 points of its reviews taken; row filled. Its lane's runs: topo's fast set at three ε and sweep's at 1e-9, no new red. Not run: sweep at 1e-6 and 1e-12.
 
 2026-12-28 08:24Z **Slow set on merge 5 (139efb1dead), half 1, 682 of 1,286 read:** 603 pass, 75 red, 4 no verdict. Against the last tip 13 reds now pass and 5 are newly not passing: one main's own, four being traced (a fitted cap, a cut loft against a brick, an arc verb's slab over a box, and a spline operand's census that spends 900 s). The rest of the half runs. The other crates wait for merge 6.
+
+2026-12-28 08:30Z **PR 10497 closed unmerged**: its gain is gone on main 405b44efc9d (1,505 s against 1,501 s over 715 solids, no verdict differs). The three tests of `a-fitted-sections-cap-rows-land-once-no-length-gates-a-cell` land in a small PR off main, with the comment corrected.
