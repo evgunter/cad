@@ -502,3 +502,40 @@ fn a_balls_hole_beside_its_centre_is_filleted() {
     let on_hole = |a: f64| Point3::new(off + small * a.cos(), small * a.sin(), centre(a).z);
     assert_rolled(what, surface, BALL, &centre, [&on_ball, &on_hole]);
 }
+
+#[test]
+fn scan_gap() {
+    for mm in [-0.5, -0.1, -0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 2.0] {
+        let b = tee(ENDS_MEET_THE_ROOT + 2.0 * mm * 1e-3);
+        let all = [rim(&b, 1.0), circles(&b, PIPE)].concat();
+        let both = fillet_edges(&b, &all, BALL, tol());
+        let ends = fillet_edges(&b, &circles(&b, PIPE), BALL, tol())
+            .unwrap()
+            .body;
+        let on = |e: &sweep::blend::BlendRefusal| match &e.error {
+            sweep::blend::BlendError::FaceClearance {
+                at: topo::EntityId::Face(f),
+                margin,
+                ..
+            } => {
+                format!(
+                    "{f:?} source={:?} ends={:?} {margin:?}",
+                    b.face_surface(*f).map(|s| s.kind()),
+                    ends.face_surface(*f).map(|s| s.kind())
+                )
+            }
+            other => format!("{other:?}"),
+        };
+        println!(
+            "SCAN {mm} one call: {}",
+            both.map(|_| "builds".to_string())
+                .unwrap_or_else(|e| on(&e))
+        );
+        let two = fillet_edges(&ends, &rim(&ends, 1.0), BALL, tol());
+        println!(
+            "SCAN {mm} two calls: {}",
+            two.map(|_| "builds".to_string()).unwrap_or_else(|e| on(&e))
+        );
+    }
+    panic!("scan");
+}
