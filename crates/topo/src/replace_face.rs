@@ -4861,22 +4861,6 @@ impl Made {
     }
 }
 
-/// **How far anything that a corner stands on has moved, at a point `p` of its
-/// edge**, metres: the offset of the wall `k`, and the way a point of the edge
-/// goes with its `sides`. Where these cross at the sine `s`, offsets of `a` and
-/// `b` move it by at most `(|a| + |b|)/s`.
-fn moved_at<'s, T: Decide>(
-    charts: &[MovedChart<'_, T>],
-    (k, sides): (SurfaceKey, [SurfaceKey; 2]),
-    surface_of: impl Fn(SurfaceKey) -> &'s Surface<T>,
-    p: Point3<T>,
-) -> T {
-    let by = |key| moved_of(charts, key).map_or(T::zero(), |c| c.d.abs());
-    let normal = |key| geom_brep::implicit_gradient(surface_of(key), p).normalize();
-    let sine = normal(sides[0]).cross(normal(sides[1])).norm();
-    by(k) + (by(sides[0]) + by(sides[1])) / sine
-}
-
 /// One end of an [`Incident`] edge.
 struct IncidentEnd<T: Real> {
     is_start: bool,
@@ -5722,7 +5706,16 @@ fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                                     wall: stood,
                                     carrier: &inc.stood,
                                     from,
-                                    by: &|p| moved_at(charts, (k, inc.sides), surface_of, p),
+                                    by: moved_of(charts, k).map(|c| c.d),
+                                    sides: inc.sides.map(|key| {
+                                        let chart = moved_of(charts, key);
+                                        let new = surface_of(key);
+                                        crate::offset_derive::MovedSide {
+                                            old: chart.map_or(new, |c| &c.old_surface),
+                                            new,
+                                            by: chart.map(|c| c.d),
+                                        }
+                                    }),
                                 },
                                 band,
                             )

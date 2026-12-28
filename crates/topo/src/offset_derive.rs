@@ -108,6 +108,9 @@ geom_core::decisions! {
         /// Whether a point of a round edge is farther from the third face
         /// than anything at the corner moved, so that no corner has passed it.
         CornerBarrier,
+        /// Whether the two faces of a round edge keep half their angle about a
+        /// point of it, over a move.
+        CornerFollowed,
         /// A carrier passes through the line it is crossed with.
         CrossingOnLine,
         /// A row is level with the plane.
@@ -2228,6 +2231,16 @@ fn admitted<T: Real>(
         })
 }
 
+/// The two faces of an edge that neither moves, both `face`.
+#[cfg(test)]
+fn held<T: Real>(face: &Surface<T>) -> [MovedSide<'_, T>; 2] {
+    [0; 2].map(|_| MovedSide {
+        old: face,
+        new: face,
+        by: None,
+    })
+}
+
 /// Where a stored crossing stands, as a corner's root.
 pub(crate) fn root_of<T: Real>(stored: geom_brep::curve_face::Stored<T>) -> KeptRoot<T> {
     use geom_brep::curve_face::Candidates;
@@ -2375,27 +2388,87 @@ fn own_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     Ok(only_one_of(&ways, was, once))
 }
 
-/// **What a corner on a round edge has moved by**, for the search of its new
-/// place: the old wall, the old edge's carrier and the old corner's parameter
-/// on it; and, at a point of the edge, how far anything that the corner stands
-/// on has moved, metres.
+/// **How the faces at a corner moved**, for the search of its new place on a
+/// round edge: the old wall and how far it was offset; the old edge's carrier
+/// and the old corner's parameter on it; and the edge's two faces.
 pub(crate) struct Moved<'a, T: Real> {
     pub(crate) wall: &'a Surface<T>,
+    /// Metres; `None` for a wall that is held.
+    pub(crate) by: Option<T>,
     pub(crate) carrier: &'a Curve3<T>,
     pub(crate) from: T,
-    pub(crate) by: &'a dyn Fn(Point3<T>) -> T,
+    pub(crate) sides: [MovedSide<'a, T>; 2],
+}
+
+/// A face of an edge before and after a move, and how far it was offset,
+/// metres: `None` where it is held.
+pub(crate) struct MovedSide<'a, T: Real> {
+    pub(crate) old: &'a Surface<T>,
+    pub(crate) new: &'a Surface<T>,
+    pub(crate) by: Option<T>,
+}
+
+/// **How far a point `p` of an edge goes at most while its two faces move**,
+/// metres, each face with its offset; `None` where no bound is shown.
+///
+/// The point is followed square to the edge: at every moment of the move it is
+/// on both faces, and goes in the plane of their two normals. Where these cross
+/// at the sine `s` it goes by at most `(|a| + |b|)/s` for offsets `a` and `b`.
+///
+/// `s` is not read along the way: it keeps half of what it is at `p`. The
+/// normal of a face's level surfaces turns, within `t` of `p`, by at most
+/// `t/(R - t)`, `R` the distance from `p` to where they fold (a cylinder's
+/// axis). Where that is at most `s/4` for each face with `t = 2(|a| + |b|)/s`
+/// (`OffsetDeriveRead::CornerFollowed`), `s` halves at most within `t`, so the
+/// point stays within `t`.
+fn goes_at_most<T: geom_brep::ScalarLanes>(
+    p: Point3<T>,
+    faces: [(&Surface<T>, Option<T>); 2],
+    band: Band,
+) -> Result<Option<T>, Indeterminate> {
+    use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
+    if faces.iter().all(|(_, by)| by.is_none()) {
+        return Ok(Some(T::zero()));
+    }
+    let by = (faces.iter().filter_map(|&(_, by)| by)).fold(T::zero(), |all, by| all + by.abs());
+    let [a, b] = faces.map(|(face, _)| geom_brep::implicit_gradient(face, p).normalize());
+    let sine = a.cross(b).norm();
+    let of = T::from_f64;
+    for (face, _) in faces {
+        let folds = match (face, reach(face)) {
+            (_, Some(MedialDistance::Unbounded)) => continue,
+            (_, Some(MedialDistance::Bounded(folds))) => folds,
+            // Its level surfaces fold on its axis.
+            (Surface::Cone(_), None) => match face.frame() {
+                Some(frame) => (p - frame.origin()).cross(frame.axis()).norm(),
+                None => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        // `t/(R - t) < s/4`, times `s·(R - t)`: it also has `t < R` and `s > 0`.
+        let kept = folds * sine.powi(2) * of(0.25) - of(2.0) * by * (T::one() + sine * of(0.25));
+        let kept = decide(OffsetDeriveRead::CornerFollowed, Margin::of(kept), band);
+        if kept.map_err(Escalation::erased)? != Sign::Positive {
+            return Ok(None);
+        }
+    }
+    Ok(Some(of(2.0) * by / sine))
 }
 
 /// **The crossings of the sense `was` that a corner at `from` can have come
 /// to** on a carrier that closes, or come from: the ones met going round it
-/// either way, as far as a point that stands farther from the wall than
-/// anything `moved` (`OffsetDeriveRead::CornerBarrier`).
+/// either way, as far as a point that no corner passed
+/// (`OffsetDeriveRead::CornerBarrier`).
 ///
-/// While the faces move, the corner's point is on all three. A point of the
-/// edge moves by no more than `moved`, the wall's move counted in, so one that
-/// ends farther than that from the wall was never on it, and no corner went
-/// past it. The same holds of the old wall and the old edge, the move read
-/// backwards.
+/// **A point that stands off the wall by more than the wall was offset and the
+/// point itself goes** ([`goes_at_most`]) **was off it at every moment of the
+/// move, so no corner passed it**: the distance from the wall changes by no more
+/// than that. A corner is a point of the edge on the wall, and goes along the
+/// edge without a jump while it is one. The same holds of the old wall and the
+/// old edge, the move read backwards.
+///
+/// Off by more than that is decided: a reading left open refuses, and a point
+/// whose way has no bound stops nothing.
 fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -2404,7 +2477,7 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         Sign,
         &impl Fn(T, Point3<T>) -> Result<Sign, Escalation<OffsetDeriveRead>>,
     ),
-    moved: &dyn Fn(Point3<T>) -> T,
+    (by, sides): (Option<T>, [(&Surface<T>, Option<T>); 2]),
     band: Band,
 ) -> Result<Result<Vec<KeptRoot<T>>, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::{OnSpan, carrier_distance::distance};
@@ -2421,7 +2494,15 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
                     None => return Ok(false),
                 },
             };
-            let past = Margin::of(off.abs() - moved(p));
+            let goes = match goes_at_most(p, sides, band) {
+                Ok(Some(goes)) => goes,
+                Ok(None) => continue,
+                Err(left) => {
+                    open = open.or(Some(left));
+                    continue;
+                }
+            };
+            let past = Margin::of(off.abs() - by.map_or(goes, |by| by.abs() + goes));
             match decide(OffsetDeriveRead::CornerBarrier, past, band) {
                 Ok(Sign::Positive) => return Ok(true),
                 Ok(_) => {}
@@ -2487,7 +2568,12 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
 /// the old corner was the only one of its sense that can have come there. A
 /// wall that the edge crosses in two stretches, as a rod lying across a rim
 /// does, is told apart so; two stretches nearer than the move is long are not,
-/// and refuse.
+/// and refuse. So does an edge with no such point on it and two crossings of
+/// the sense; with one, all the way round, it is that one.
+///
+/// A stretch can close on the way and open again within the same bounds. The
+/// crossing then is not the old corner gone on, and it is still where the moved
+/// faces meet there, which is what the moved body's corner is.
 fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -2499,16 +2585,20 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     moved: &Moved<'_, T>,
     band: Band,
 ) -> Result<Result<KeptRoot<T>, CornerVerdict<T>>, Indeterminate> {
-    let new = match reached(surface, carrier, (seed, turn), way, moved.by, band)? {
+    let [a, b] = &moved.sides;
+    let sides = [(a.new, a.by), (b.new, b.by)];
+    let new = match reached(surface, carrier, (seed, turn), way, (moved.by, sides), band)? {
         Ok(new) => new,
         Err(refused) => return Ok(Err(refused)),
     };
+    let sides = [(a.old, a.by), (b.old, b.by)];
+    let from = (moved.from, turn);
     let old = match reached(
         moved.wall,
         moved.carrier,
-        (moved.from, turn),
+        from,
         way,
-        moved.by,
+        (moved.by, sides),
         band,
     )? {
         Ok(old) => old,
@@ -4844,7 +4934,8 @@ mod graze_reach {
             wall,
             carrier: line,
             from: from.0,
-            by: &|_| 0.0,
+            by: None,
+            sides: super::held(wall),
         };
         super::kept_root(wall, line, from, (-3.0, 3.0), &moved, band)
     }
@@ -4882,7 +4973,8 @@ mod graze_reach {
 #[allow(clippy::expect_used, clippy::panic)]
 mod own_crossing_rows {
     use super::{
-        CornerVerdict, KeptRoot, OffsetDeriveRead, decide, old_sense, own_crossing, sine_between,
+        CornerVerdict, KeptRoot, OffsetDeriveRead, decide, held, old_sense, own_crossing,
+        sine_between,
     };
     use geom::{Curve3, Surface};
     use geom_core::test_support::fixture;
@@ -4926,7 +5018,8 @@ mod own_crossing_rows {
             wall,
             carrier,
             from: from.0,
-            by: &|_| T::zero(),
+            by: None,
+            sides: held(wall),
         };
         super::kept_root(wall, carrier, from, span, &moved, band).map(|kept| kept.map(|(t, _)| t))
     }
@@ -5193,7 +5286,8 @@ mod own_crossing_rows {
             wall: old,
             carrier: edge,
             from: at,
-            by: &|_| by.abs(),
+            by: Some(by),
+            sides: held(old),
         };
         super::kept_root(new, edge, (at, was), span, &moved, band(Tol::witness()))
     }
@@ -5282,11 +5376,93 @@ mod own_crossing_rows {
                 let miss = edge.eval(t).distance(edge.eval(at + turned));
                 assert!(miss < 1e-9, "by {by} from {at}: off by {miss:e}");
             }
+            // As if the rod had been offset by its own height over the rim.
             let far = moved_on(&edge, (&old, &new), (if by > 0.0 { b } else { a }, 1.0));
             assert!(
                 matches!(far, Ok(Err(CornerVerdict::Unsupported { .. }))),
                 "by {by}: {far:?}"
             );
+        }
+    }
+
+    /// **A round edge with nothing to stop at is read all the way round**: the
+    /// one crossing of the corner's sense on it is the corner's, met from either
+    /// side, however long the move.
+    #[test]
+    fn a_round_edge_near_its_wall_all_round_has_one_corner_of_a_sense() {
+        let deep = f64::max(1e-4, 1e3 * Tol::witness().eps());
+        let edge = round_edge(true);
+        let old = bulging(geom::SurfaceKind::Cylinder, deep, 0.0);
+        let stood = crossed(&edge, &old);
+        for by in [1.3, -1.3] {
+            let turned = by * (stood[1] - stood[0]);
+            let new = bulging(geom::SurfaceKind::Cylinder, deep, turned);
+            for &at in &stood {
+                let got = moved_on(&edge, (&old, &new), (at, 10.0));
+                let Ok(Ok((t, _))) = got else {
+                    panic!("by {by} from {at}: {got:?}")
+                };
+                let miss = edge.eval(t).distance(edge.eval(at + turned));
+                assert!(miss < 1e-9, "by {by} from {at}: off by {miss:e}");
+            }
+        }
+    }
+
+    /// **A point of a rim is followed no farther than it goes**: between a flat
+    /// end offset by `a` and a cylinder by `b` it goes `(a, b)`, square; and
+    /// between a slanted end and the cylinder, more than either. An offset that
+    /// can turn the two normals through their angle has no bound.
+    #[test]
+    fn a_rims_point_is_bounded_by_its_faces_offsets() {
+        let tol = Tol::witness();
+        let size = |r| geom::Radius::fixture(r, tol);
+        let frame =
+            |axis: Vec3<f64>| geom::Frame::new(Point3::origin(), axis, axis.orthonormal_basis().0);
+        let rod = |r| Surface::Cylinder {
+            frame: frame(Vec3::unit_z()),
+            radius: size(r),
+        };
+        for slant in [0.0_f64, 0.6, 1.2] {
+            let normal = Vec3::new(slant.sin(), 0.0, slant.cos());
+            let end = Surface::Plane {
+                frame: frame(normal),
+            };
+            for (a, b) in [
+                (1e-3, 1e-3),
+                (1e-3, -1e-3),
+                (2e-2, 0.0),
+                (0.0, 2e-2),
+                (0.5, 0.5),
+            ] {
+                for k in 0..16 {
+                    let at = f64::from(k) * core::f64::consts::PI / 8.0;
+                    // The point of the slanted rim at `at`, and the farthest that
+                    // the same direction's point of the moved one is.
+                    let rim = |r: f64, a: f64| {
+                        let (x, y) = (r * at.cos(), r * at.sin());
+                        Point3::new(x, y, (a - x * normal.x) / normal.z)
+                    };
+                    let p = rim(1.0, 0.0);
+                    let faces = [(&end, Some(a)), (&rod(1.0), Some(b))];
+                    let bound = super::goes_at_most(p, faces, band(tol)).expect("decided");
+                    // The nearest point of the moved rim: no path to it is shorter.
+                    let near = (-2000..2000)
+                        .map(|k| {
+                            let at = at + f64::from(k) * 1e-3;
+                            let (x, y) = ((1.0 + b) * at.cos(), (1.0 + b) * at.sin());
+                            p.distance(Point3::new(x, y, (a - x * normal.x) / normal.z))
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    let pose = format!("slant {slant}, by ({a}, {b}), at {at}");
+                    match bound {
+                        Some(bound) => assert!(near <= bound, "{pose}: {near} past {bound}"),
+                        None => assert!(a + b.abs() > 0.03 || slant > 1.0, "{pose}: no bound"),
+                    }
+                    if a + b >= 1.0 {
+                        assert!(bound.is_none(), "{pose}: {bound:?}");
+                    }
+                }
+            }
         }
     }
 
