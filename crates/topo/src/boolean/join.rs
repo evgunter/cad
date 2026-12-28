@@ -2036,7 +2036,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     // region faces are not yet final (an operand face pierced by TWO
     // polygons still spans both seams while the first completes), so
     // probing happens only after every polygon has been cut. ----
-    // Every section's null face, in each clone.
+    // Every section's null face, in each clone, by the record of the cuts.
     let cuts: (Vec<FaceKey>, Vec<FaceKey>) = completed.iter().map(|c| (c.a_face, c.b_face)).unzip();
     let mut resolved = Vec::with_capacity(completed.len());
     for c in completed {
@@ -5783,7 +5783,9 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// in the wall and bounds no material of its own, so its normal says nothing of
 /// where the region beyond goes: both regions can be in material, one in each
 /// solid, and what tells the loops apart is that the one that borders the other
-/// cut reads no side.
+/// cut reads no side. It is known by the join's record of its cuts. It is a
+/// face of the body asked about, and never a sheet of `other`, whose operand is
+/// read as it came and holds none.
 ///
 /// What reads nothing:
 /// - a region flush with a face of `other` or tangent to it along the chord

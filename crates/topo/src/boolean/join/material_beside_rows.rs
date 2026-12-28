@@ -457,5 +457,8 @@ fn a_wall_that_another_solid_is_flush_on_at_one_member_is_open_over_the_box() {
     }
     assert!(beside::<f64>(0.0).iter().all(|read| read.0.is_none()));
     let apart = [(Some(Strict::Out), 0), (Some(Strict::In), 0)];
-    assert_eq!(beside::<f64>(wide), apart);
+    // As close as three times the band's end, each is a sheet of its own.
+    for gap in [3.0 * band().escalate(), wide] {
+        assert_eq!(beside::<f64>(gap), apart, "{gap:e} apart");
+    }
 }
