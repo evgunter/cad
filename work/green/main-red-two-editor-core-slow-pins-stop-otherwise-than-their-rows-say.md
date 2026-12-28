@@ -2,8 +2,10 @@
 id: main-red-two-editor-core-slow-pins-stop-otherwise-than-their-rows-say
 kind: issue
 title: Main red (slow set): a headed press fit and a ball's premises each fail in a way no open row describes
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-28
+pr: 11976
 ---
 
 
@@ -29,3 +31,19 @@ were not run. Each test is named by an open row, but for something else.
   stops there, before it compares the ball's vectors or reports the cup's.
 
 `cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'test(=intent_s5_c_quietable::a_headed_press_fit_is_not_quietable) + test(=witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents)'`
+
+## Closed 2026-12-28 (GREEN, lane C, PR 11976)
+
+Bisected over main's first-parent merges between the nightlies of 2026-12-25
+and 2026-12-26, then read on main `070f3ba4009` at every ε.
+
+- **The headed press fit** turns quietable at SCALAR PR 11219 (`1659bda4d4d`;
+  PR 11289's merge `6f56cef9e00` before it holds `[false]`): "A round seat needs
+  its pair of faces alone", so the head's round rest is recorded and no longer
+  rides the overlap. That is the better answer this row expected. Re-blessed as
+  `a_headed_press_fit_is_quietable`, `[true]`, with that reason. Nearpoint's PR
+  11180 is before the turn and is not it.
+- **The ball's premises** leave the witness at BOXFINISH PR 11279 (`6062b7c09d7`;
+  PR 11199's `c90a78fffc4` before it passes this check). Pinned red on that stop
+  at every ε, on BOXFINISH's
+  `work/boxfinish/a-ball-beside-a-block-lists-no-props-premise-at-its-witness.md` (P2).
