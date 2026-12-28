@@ -294,6 +294,8 @@ mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
+#[path = "a_sliver_between_shared_edges_is_embedded.rs"]
+mod a_sliver_between_shared_edges_is_embedded;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
@@ -1677,8 +1679,8 @@ mod sphere_aims_reader_ties;
 mod volume_premises_door_bodies;
 #[path = "volume_premises_over_a_box.rs"]
 mod volume_premises_over_a_box;
-#[path = "what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed.rs"]
-mod what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed;
+#[path = "what_a_tilted_cut_leaves_of_a_drum_finishes.rs"]
+mod what_a_tilted_cut_leaves_of_a_drum_finishes;
 
 #[path = "fallback_rows_review.rs"]
 mod fallback_rows_review;
@@ -1726,6 +1728,8 @@ mod the_football_revolves;
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_cap_is_parted_from_a_wall_its_rim_is_tangent_to.rs"]
+mod a_cap_is_parted_from_a_wall_its_rim_is_tangent_to;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
