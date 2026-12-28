@@ -29,3 +29,5 @@ No body is known that has two of its curves off one vertex so.
 ## Fix
 
 Read how far each curve's end lies past the vertex toward the other face, and decide the sum within ε once, as `TiedSide::short` does at a tied vertex. It wants a row that refuses 0.6 ε of each together and parts either alone at 0.9 ε, and a count of the bodies newly refused at three ε.
+
+It is a measured case of the class that `three-readings-concede-a-depth-beside-the-gap-they-allow` holds, a row that PR 12028 opens.
