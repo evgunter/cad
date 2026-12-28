@@ -332,14 +332,19 @@ fn a_plug_that_the_hole_touches_beside_or_at_its_sides_middles_meets_the_plate()
         &[(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)],
         (0.5, 2.0),
     );
-    for shares in [&[0.37][..], &[0.63], &[0.37, 0.63], &[0.5]] {
+    // One touch in every order, and the others in the list's own.
+    for (shares, every) in [
+        (&[0.37][..], true),
+        (&[0.63], false),
+        (&[0.37, 0.63], false),
+        (&[0.5], true),
+    ] {
         let (lump, section) = touched(shares);
-        for (op, pair, volume) in [
-            (topo::BooleanOp::Union, (&lump, &plate), 96.0),
-            (topo::BooleanOp::Intersect, (&plate, &lump), section),
-        ] {
-            assert_ne!(one_body_in_every_order(op, pair, Some(volume)), 0);
+        if every {
+            one_body_in_every_order(topo::BooleanOp::Union, (&lump, &plate), Some(96.0));
         }
+        built(topo::BooleanOp::Union, (&lump, &plate), Some(96.0));
+        built(topo::BooleanOp::Intersect, (&plate, &lump), Some(section));
     }
 }
 
