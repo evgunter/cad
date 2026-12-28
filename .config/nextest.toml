@@ -3586,7 +3586,9 @@ failure-output = "immediate-final"
 # the median one):
 #    0.267 s  editor-core::all m10_5_r2_probes_interval::self_intersection_over_a_sound_body_examines_every_face_pair
 #    0.262 s  editor-core::all m10_5_r2_probes_interval::the_unsupported_arm_names_its_carrier_class_when_it_fires
-#    0.258 s  editor-core::all m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal
+#    2.5 s    editor-core::all m10_5_r2_probes_interval::self_intersection_ends_at_its_first_refusal
+#             (as it asks a pipe three times: local dev, opt 1, alone, under
+#             another lane's build)
 #    0.258 s  editor-core::all m10_5_r1_probes_interval::what_the_sound_prism_rows_hand_to_the_funnel
 # A clearance per family member against a far body, asked at `Interval`
 # at both bounds (local dev, alone, a 4-vCPU box under another lane's

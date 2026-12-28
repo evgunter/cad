@@ -705,13 +705,14 @@ fn pipe() -> (ProfileDoc, RecipeNodeId) {
         phase: Formula::zero(Dimension::Angle),
     };
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![circle(1.0), circle(0.5)],
+        loops: vec![circle(1.0).into(), circle(0.5).into()],
         ids: Vec::new(),
         on: None,
     }));
     let solid = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     translated(
         &mut r,
