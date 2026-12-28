@@ -52,8 +52,22 @@ count is spent. A piece's distance is as wide as the box makes it at its middle,
 tube past `SiteFootAlong` to a walk main never starts is inferred from the two ends. What the tube costs past this walk
 has its own row, `a-square-tube-through-a-ball-is-refused-minutes-later-with-the-closed-forms`.
 
+**The tube's half is done** (2026-12-27): a conic's run on a plane is read at its highest and lowest points
+(`carrier_distance::at_the_crests`) and not in pieces. Measured on the folds' head before its review (`5a7becb0bc`), −, under 4.6 GB,
+seconds of one of the drive's two builds:
+
+| pose | main `883445cd422` | the folds | the folds and the crests, as differences | and without a difference |
+|---|---|---|---|---|
+| off seam, bore ±1e-3 | refused, 0.7 | out of memory, 94 to 98 of the run | refused, 79 | refused, 81 |
+| off seam, height ±1e-6 | refused, 41 | refused, 416 | refused, 168 | refused, 192 |
+| mid, bore ±1e-6 | refused, 64 | refused, 522 | refused, 131 | refused, 142 |
+
+What is left of the tube's time is in no one walk, and is `a-square-tube-through-a-ball-is-refused-minutes-later-with-the-closed-forms`.
+What the crests lose to the walk of the pieces, over a box alone, is `a-conics-run-off-a-plane-that-tilts-through-level-is-left-open`.
+**The rod's half is open**: `conic_distance::walk` is not touched.
+
 **What such a walk wants**: to stop where halving cannot help, a piece whose own reach is already less than the width that its middle reads
 over the box; and to drop a piece's forms with the piece. The first has been done for two others
 (`a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`, `an-edge-refused-on-its-spline-wall-is-then-walked-for-gigabytes-over-a-box`).
 
-**Done** when both poses end at ±1e-3, and the tube's six at ±1e-6, in seconds within 1 GB, refused or not, and no pair that either walk settles today is lost.
+**Done** when the ball and the rod end at ±1e-3 in seconds within 1 GB, refused or not, and no pair that the walk settles today is lost.

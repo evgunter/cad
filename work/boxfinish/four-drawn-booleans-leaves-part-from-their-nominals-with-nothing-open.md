@@ -2,7 +2,7 @@
 id: four-drawn-booleans-leaves-part-from-their-nominals-with-nothing-open
 kind: issue
 title: Four drawn Booleans' leaves part from their nominal with nothing open, by three readings
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M

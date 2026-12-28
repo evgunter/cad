@@ -531,8 +531,8 @@ enum RingClosure<T: geom_core::Real> {
     /// segment's curve.
     Planar,
     /// A curved face: a cylinder's island closes along this section
-    /// plane, on the face's chart; a sphere's, a cone's or a torus's by
-    /// the segment's curve.
+    /// plane, on the face's chart; an elliptic cylinder's, a sphere's, a
+    /// cone's or a torus's by the segment's curve.
     Wall((Point3<T>, UnitVec3<T>)),
     /// A carried chord ([`GermLane::Carried`]), the segment's curve: it
     /// closes a planar face's island on the face's own plane, as
@@ -558,8 +558,8 @@ enum IslandClosing<'a, T: geom_core::Real> {
     /// A wall face: closed along the section plane its chords lie in,
     /// on the face's chart.
     Wall((Point3<T>, UnitVec3<T>)),
-    /// A sphere, a cone or a torus face: closed by the segment's curve,
-    /// an arc of a plane section or a cone's ruling
+    /// An elliptic cylinder, a sphere, a cone or a torus face: closed by
+    /// the segment's curve, an arc of a plane section or a ruling
     /// ([`crate::chord_join::path_island_winding`]).
     Quadric(&'a SegmentCurve<T>),
     /// A cylinder, sphere, cone, torus or spline face closed by a carried chord,
@@ -3662,7 +3662,10 @@ pub(super) fn cylinder_read<T: crate::props::AtRestPolicy>(
     b: (&Body<T>, FaceKey),
 ) -> Result<bool, BooleanError> {
     let wall = |(body, f): (&Body<T>, FaceKey)| {
-        matches!(keyed_surface(body, f).1, geom::Surface::Cylinder { .. })
+        matches!(
+            keyed_surface(body, f).1,
+            geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. }
+        )
     };
     if !(wall(a) && wall(b)) {
         return Ok(false);
@@ -3747,6 +3750,7 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SphereSphere(_)
             | P::PlaneCylinder(_)
             | P::PlaneElliptic(_)
+            | P::EllipticMarched(_)
             // A cone pair the value reads elsewhere, listed through its
             // door.
             | P::Door(_) => true,
@@ -4461,8 +4465,8 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
             .map(RoleLane::Decided)
             .ok_or(desync("every chord arc separates a loose scaffolding pair"));
     }
-    // Ring lane: decided by the run's winding. A planar, sphere, cone or
-    // torus face's run is closed by the segment's curve, so it waits on
+    // Ring lane: decided by the run's winding. A planar, elliptic
+    // cylinder, sphere, cone or torus face's run is closed by the segment's curve, so it waits on
     // that curve ([`RoleLane::resolve`]), and so does a carried chord's
     // face, a plane by its own plane's winding whichever lane minted the
     // chord; a cylinder face's on a planar section
@@ -4483,6 +4487,11 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     let surface = || keyed_surface(body, face).1;
     let ring = match closure {
         RingClosure::Wall(section) => match crate::ring_path::Quadric::of(surface()) {
+            // An elliptic wall winds by its paths on the round wall it
+            // shrinks to: it has no unrolled plane.
+            None if matches!(surface(), geom::Surface::EllipticCylinder { .. }) => {
+                RingFace::Quadric
+            }
             Some(crate::ring_path::Quadric::Cylinder { .. }) | None => RingFace::Wall(section),
             Some(_) => RingFace::Quadric,
         },
@@ -4728,8 +4737,8 @@ fn ring_order<T: Decide>(
 /// A wall face ([`IslandClosing::Wall`]) asks the same reader on the wall
 /// unrolled, [`crate::chord_join::chart_island_region`], with the run
 /// closed by the chord that this solid's join mints, about the wall's
-/// normal out of its axis, which the face's sense turns once; a sphere, cone or
-/// torus face ([`IslandClosing::Quadric`]) asks it without a chart,
+/// normal out of its axis, which the face's sense turns once; an elliptic
+/// cylinder, sphere, cone or torus face ([`IslandClosing::Quadric`]) asks it without a chart,
 /// [`crate::chord_join::path_island_winding`], closed by the curve, and
 /// a carried chord's cylinder, sphere, cone, torus or spline face
 /// ([`IslandClosing::Carried`]) the same, closed by the chord's arc.
@@ -9077,6 +9086,42 @@ mod folded_run_rows {
             band(),
         )
         .unwrap()
+    }
+
+    /// **A ring of an elliptic wall, closed along a section plane, waits for
+    /// its curve**, where a cylinder's is ordered ahead of it: the wall has no
+    /// unrolled plane, so its run winds by its paths. A plane's chords on the
+    /// wall are carried, so this is asked only of a ring whose last segment
+    /// runs along an edge that lies in the wall.
+    ///
+    /// Mutant: the elliptic wall's arm dropped from [`choose_roles`], which
+    /// takes the ring for the unrolled wall's.
+    #[test]
+    fn an_elliptic_walls_ring_closed_along_a_plane_waits_for_its_curve() {
+        let mut w = walled((0.3, 0.7));
+        let (key, surface) = super::keyed_surface(&w.on.red.a, w.on.face);
+        let geom::Surface::Cylinder { frame, .. } = *surface else {
+            panic!("a round wall")
+        };
+        *w.on.red.a.surface_mut(key).unwrap() = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(1.0, 0.5, Tol::witness()),
+        };
+        let (sin, cos) = 0.9_f64.sin_cos();
+        let section = (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0));
+        let lane = choose_roles(
+            (&w.on.red, Operand::A),
+            (w.run, &w.on.twins),
+            Loose::of(&SecondaryMap::new(), &ChordJoiner::new(band())),
+            None,
+            RingClosure::Wall(section),
+            band(),
+        );
+        assert!(
+            matches!(lane, Ok(RoleLane::QuadricRing { face }) if face == w.on.face),
+            "the lane's refusal, if it refused: {:?}",
+            lane.err()
+        );
     }
 
     /// **A ring of a cylinder's wall that goes out along a ruling and back
