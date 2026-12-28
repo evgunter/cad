@@ -30370,6 +30370,37 @@ fn departure_of(
     if two && unparted(&got) && bowed(x, y, band) {
         return Outcome::Certified { corner: false };
     }
+    if std::env::var("DBGP").is_ok() && (x.u.1 - x.u.0) < 1e-3 && (y.u.1 - y.u.0) < 1e-3 {
+        let e = FacePoses::default();
+        let e2 = Poses::none(&e);
+        for p in [x, y] {
+            let ne: Vec<usize> = near
+                .edges
+                .iter()
+                .map(|e| if core::ptr::eq(p, x) { e.0 } else { e.1 })
+                .collect();
+            let g = present(p, &ne, &near.vertices, band, &e2);
+            let s = match &g {
+                Ok(q) => q
+                    .pieces()
+                    .iter()
+                    .map(|q| format!("[{:?} {:?} {:?}]", q.x, q.y, q.zero))
+                    .collect::<String>(),
+                Err(e) => format!("ERR {e:?}"),
+            };
+            eprintln!(
+                "DBGP {} face {:?} u {:?} v {:?} local {:?} {:?} near {ne:?} {:?} -> {}",
+                matches!(got, Outcome::Certified { .. }),
+                p.face,
+                p.u,
+                p.v,
+                p.local.edges,
+                p.local.vertices,
+                near.vertices,
+                s.chars().take(600).collect::<String>()
+            );
+        }
+    }
     // A pair stuck together at a vertex refuses at the departure's site,
     // which names no more than a split would, and one whose tie there reads
     // at no depth names the contact: each stands only where none of the
