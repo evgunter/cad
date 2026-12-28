@@ -611,6 +611,10 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 16,
+            cause: geom_brep::ssi::OneArcRefusal::JoinsArms,
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 16,
             cause: geom_brep::ssi::OneArcRefusal::AlongSide { chart: 0 },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
