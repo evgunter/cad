@@ -1066,7 +1066,8 @@ supports whose distance has a closed form.
   (`work/canal/a-slanted-holes-growth-is-mostly-undecided.md`).
 
 The answer, `Growth`, can only be made by that proof. It carries the
-branch (`sections`) for whoever builds the band.
+branch (`sections`) and the region swept (`region`, for a fillet) for
+whoever builds or clears the band.
 
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The
