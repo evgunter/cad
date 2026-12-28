@@ -35,8 +35,9 @@ An everyday shape meets it: a slab right through a barrel. The closed
 wall `topo::test_support::straight_barrel()`, cut into two faces at
 `u = 0.25` and `0.75` (`barrel_solid`), against the brick
 `[-3, 3] × [-3, 3] × [0.3, 0.6]` refuses in every operation and both
-orders, and so does the bulging wall `barrel(1.0, 0.0)`; cut at 0.05 and
-0.55 the same solids build.
+orders, and so does the bulging wall `barrel(1.0, 0.0)`. Cut at 0.05 and
+0.55 the same solids pass this step and refuse `LeverArm(Seam)`; with PR 10966
+they build.
 The refusal comes up from
 `ChordJoiner::rehome_rings` through `path_ring_side`, `side_by_paths` and
 `IslandReading::of_each_edge` to `run_loop_arcs`.
