@@ -490,7 +490,7 @@ pub(crate) fn parted_by<T: Decide>(
 }
 
 /// How many directions [`between`] looks along.
-const STEPS: usize = 32;
+const STEPS: usize = 16;
 
 /// **Whether a direction read off the two items' own supports parts them**
 /// ([`between`]), for a pair that no direction of theirs parts: `held` is each
@@ -525,18 +525,24 @@ pub(crate) fn parted_between<T: Decide>(
 /// Gilbert's iteration looks along**, read about the anchors `p` and `q`.
 ///
 /// `z` runs from a point of `x`'s hull to one of `y`'s, at first between the
-/// anchors. Along it the two supports are reached at two points, and the next
-/// `z` is the shortest on the segment from the last to the one between those
-/// two. It closes on the line between the hulls' nearest points, whose
-/// direction has the widest gap there is. [`STEPS`] of them are taken, whatever
-/// each comes to: a step proves nothing, so none is a place to stop at. `None`
-/// for two that share the point looked from, or a support that is no number.
+/// anchors. The two supports along it are reached at two points, and the next
+/// `z` is the shortest that the last one, the vector between those two points,
+/// and the one that the step before found make between them ([`shortest`]). It
+/// closes on the line between the hulls' nearest points, along which the gap
+/// is widest. The step before's is kept because two slivers that pass each
+/// other close in a zigzag without it: a step to the segment alone is still
+/// 8 mm short after 64 of them where the gap is 6.
+///
+/// [`STEPS`] are taken, whatever each comes to: none proves anything, so none
+/// is a place to stop. `None` for two whose anchors are one point, and for a
+/// support that is no number.
 fn between<T: Decide>(
     (x, y): (&Cover<T>, &Cover<T>),
     (p, q): (Point3<T>, Point3<T>),
 ) -> Option<Vec3<f64>> {
     let mut z = middle(q - p)?;
     let mut widest: Option<(f64, Vec3<f64>)> = None;
+    let mut last = None;
     for _ in 0..STEPS {
         let length = z.norm();
         if length == 0.0 {
@@ -549,15 +555,36 @@ fn between<T: Decide>(
         if widest.is_none_or(|(most, _)| gap > most) {
             widest = Some((gap, d));
         }
-        // The point of the segment from `z` to `across` nearest the origin.
-        let step = z - across;
-        let run = step.dot(step);
-        if run == 0.0 {
-            break;
-        }
-        z = z - step * (z.dot(step) / run).clamp(0.0, 1.0);
+        z = shortest([z, across, last.unwrap_or(across)]);
+        last = Some(across);
     }
     widest.map(|(_, d)| d)
+}
+
+/// The shortest vector of the triangle on `a`, `b` and `c`, which may be flat.
+fn shortest([a, b, c]: [Vec3<f64>; 3]) -> Vec3<f64> {
+    let on_side = |[from, to]: [Vec3<f64>; 2]| {
+        let run = to - from;
+        let share = -from.dot(run) / run.dot(run);
+        // A side of no length, whose share is no number, is its one point.
+        let within = share > 0.0;
+        if within {
+            from + run * share.min(1.0)
+        } else {
+            from
+        }
+    };
+    let sides = [[a, b], [b, c], [c, a]].map(on_side);
+    let (u, v) = (b - a, c - a);
+    let (uu, uv, vv) = (u.dot(u), u.dot(v), v.dot(v));
+    let (au, av) = (a.dot(u), a.dot(v));
+    let whole = uu * vv - uv * uv;
+    let (s, t) = ((uv * av - vv * au) / whole, (uv * au - uu * av) / whole);
+    // The plane's own nearest point, where the triangle holds it.
+    let inside = (s >= 0.0 && t >= 0.0 && s + t <= 1.0).then(|| a + u * s + v * t);
+    let shorter = |x: Vec3<f64>, y: Vec3<f64>| if y.dot(y) < x.dot(x) { y } else { x };
+    let [first, rest @ ..] = sides;
+    rest.into_iter().chain(inside).fold(first, shorter)
 }
 
 /// The middle of `v`'s box ([`SpanLocate::middle`]); `None` for no number.

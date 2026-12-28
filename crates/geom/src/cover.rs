@@ -2387,7 +2387,9 @@ impl<T: Real> Patch<T> {
                 centre + out * (self.major + self.minor * cv) + t.frame.axis() * (self.minor * sv)
             })
         };
-        at(g0, (-p, -q)).farther(at(g1, (p, q))).above(centre.dot(e))
+        at(g0, (-p, -q))
+            .farther(at(g1, (p, q)))
+            .above(centre.dot(e))
     }
 }
 
