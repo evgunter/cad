@@ -4,7 +4,7 @@
 //! though the point it stands for is in the face by the sheet in it.
 
 use super::{Ask, Candidate, Cell, RegionMemo, Side, Which, Windows};
-use crate::cell_region::{station_on_its_sheet, station_region};
+use crate::cell_region::{is_its_foot, station_on_its_sheet, station_region};
 use crate::spline_region::rows::{rect, ruled, sheet, sheet_round_a_point, twisted};
 use crate::test_support::{
     barrel_segment, barrel_solid, barrel_solid_windowed, speared_barrel, straight_barrel,
@@ -260,4 +260,20 @@ fn a_walls_rim_on_another_faces_plane_at_the_seam_is_told() {
         panic!("{read:?}");
     };
     assert_eq!(faces, (wall, plane));
+}
+
+/// **A place past the seam of a closed wall is its own foot, as its copy in the
+/// domain is**: inside the face over `[0.75, 1.25]`, on either side of the seam
+/// and on it.
+///
+/// *Breaks if* its point is read off the chart run on past its domain, or its
+/// foot, which is in the domain, is looked for a lap from it.
+#[test]
+fn a_place_past_the_seam_is_its_own_foot() {
+    let body = barrel_solid(&straight_barrel(), (0.25, 0.75), Tol::witness());
+    let across = across_the_seam(&body);
+    for u in [0.8, 0.9, 1.0, 1.1, 1.2, -0.1, 0.1] {
+        let read = is_its_foot(&body, across, (u, 0.4), band());
+        assert_eq!(read, Ok(true), "{u}");
+    }
 }
