@@ -214,6 +214,15 @@ impl Exact {
 /// and `v` in `[0, 1]`: the least over a grid, then over ever smaller
 /// ones about the best.
 pub(super) fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f64 {
+    nearest_at(p, turn, at).0
+}
+
+/// [`nearest`], and the parameters it is at.
+pub(super) fn nearest_at(
+    p: Point3<f64>,
+    turn: f64,
+    at: impl Fn(f64, f64) -> Point3<f64>,
+) -> (f64, f64, f64) {
     let far = |u: f64, v: f64| (at(u.rem_euclid(turn), v) - p).norm();
     let mut best = (f64::INFINITY, 0.0, 0.0);
     for i in 0..256 {
@@ -251,7 +260,7 @@ pub(super) fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3
             dv *= 0.5;
         }
     }
-    best.0
+    best
 }
 
 fn read(d: &BlendDescription<f64>, fit: &NurbsSurface<f64>) -> Report {
@@ -471,7 +480,7 @@ fn a_fillet_wrong_only_between_its_edges_does_not_certify() {
 
 /// The closed fit of a chamfer through the feet `at` gives at `n` angles
 /// in even steps round.
-fn closed_chamfer(n: u32, at: impl Fn(f64) -> [Point3<f64>; 2]) -> NurbsSurface<f64> {
+pub(super) fn closed_chamfer(n: u32, at: impl Fn(f64) -> [Point3<f64>; 2]) -> NurbsSurface<f64> {
     let params: Vec<f64> = (0..=n).map(|k| f64::from(k) / f64::from(n)).collect();
     let rows: Vec<Vec<f64>> = params[..params.len() - 1]
         .iter()

@@ -125,13 +125,14 @@ pub enum BlendDescriptionError {
         kind: SurfaceKind,
     },
     /// The length does not fit the support's roundness: a ball inside a
-    /// cylinder, a sphere or a torus's tube no larger than it, or a setback
-    /// so long that it is not shown to have one foot.
+    /// cylinder, a sphere or a torus's tube no larger than it, one that
+    /// would rest on a cone past its apex, or a setback so long that it is
+    /// not shown to have one foot.
     NoRoom {
         /// Which support.
         support: usize,
         /// The support's radius, in metres: a torus's tube's, or where the
-        /// support bends unevenly its least one beside the edge.
+        /// support bends unevenly its least one where the blend stands.
         radius: f64,
         /// The blend's length, in metres.
         length: f64,
@@ -491,15 +492,15 @@ pub(crate) fn fit_to(
 ) -> Result<geom::NurbsSurface<f64>, BlendFitError> {
     let band = Band::of(description)?;
     let guide = Guide::follow(&band, stretch, tolerance)?;
-    if let Some(away) = guide.misses_the_witness(&band) {
-        return Err(BlendFitError::WitnessOff { away });
-    }
     #[allow(clippy::cast_precision_loss)]
     let mut params: Vec<f64> = (0..=SEED_CELLS)
         .map(|k| k as f64 / SEED_CELLS as f64)
         .collect();
     for u in &params {
         band.has_feet(guide.at(*u).0)?;
+    }
+    if let Some(away) = guide.misses_the_witness(&band) {
+        return Err(BlendFitError::WitnessOff { away });
     }
     let mut work = Counter::new(Allowed::fixed(BLEND_FIT_WORK));
     let mut descent = None;

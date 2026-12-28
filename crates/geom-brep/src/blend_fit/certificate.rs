@@ -95,7 +95,7 @@
 //! square to `nᵢ`, on the side described, `(p − s)·z > 0` with room for
 //! every difference above, and the plane square to the edge crosses the
 //! support at distance `d` from `s` once on each side, which is asked in
-//! every cell ([`super::support::Support::has_one_foot_each_side`]). The section and
+//! every cell ([`super::support::Support::one_foot_each_side`]). The section and
 //! the described segment are both straight, so the fit is within
 //! `max aᵢ` of the band and the band of the fit.
 //!
@@ -231,7 +231,7 @@ fn minus(a: &Channels, b: &Channels) -> Channels {
 /// base point, at most `room`. Each premise is read as holding, so that an
 /// enclosure that proves nothing (`NaN`) refuses.
 /// `None` where the contraction is not proved.
-fn contraction(
+pub(super) fn contraction(
     sigma: Interval,
     miss: Interval,
     room: Interval,
@@ -336,14 +336,14 @@ impl Spine {
         let turning = |i: usize, reach: Interval| self.levels[i].turning(su, reach + away);
         let miss = [0, 1].map(|i| point(self.levels[i].miss(su)) + away);
         let cos = self.cos(su);
-        let off = [0, 1].map(|i| turning(i, room) * away + self.levels[i].askew(su));
+        let off = [0, 1].map(|i| self.levels[i].swing(su, away));
         let sigma = (Interval::one() - point(cos.mag())).sqrt() - root_of_squares(off[0], off[1]);
         let eta = contraction(sigma, root_of_squares(miss[0], miss[1]), room, |reach| {
             root_of_squares(turning(0, reach), turning(1, reach))
         })?;
         Some(SpineCell {
             eta,
-            turns: [0, 1].map(|i| turning(i, eta) * eta + self.levels[i].askew(su)),
+            turns: [0, 1].map(|i| self.levels[i].swing(su, eta)),
             cos,
         })
     }
@@ -714,7 +714,7 @@ fn chamfer_cell(
     let mut rows = [Interval::zero(); 2];
     for (i, foot) in feet.iter().enumerate() {
         let axis = spine.levels[i].off_axis(su) - s.eta;
-        if !band.supports[i].has_one_foot_each_side(axis, band.length) {
+        if !band.supports[i].one_foot_each_side(axis, band.length) {
             return Err(BlendLimb::Feet);
         }
         let off_length = mag(&foot.off_length, su);
@@ -724,10 +724,8 @@ fn chamfer_cell(
         let miss = [point(foot.on.miss(su)), off_length + s.eta, out_of_plane];
         let miss = root_of_squares(root_of_squares(miss[0], miss[1]), miss[2]);
         // The three gradients' inner products, at the row and about `s`.
-        let held = one - foot.on.slack(su);
-        let askew = foot.on.askew(su);
-        let lean = mag(&foot.lean, su) / (held * (d - off_length)) + two * s.eta / short + askew;
-        let skew = mag(&foot.skew, su) / (held * square) + swing + askew;
+        let lean = foot.on.component(su, &foot.lean, d - off_length) + two * s.eta / short;
+        let skew = foot.on.component(su, &foot.skew, square) + swing;
         let across = out_of_plane / short;
         let worst = max_bound(
             up(lean + skew),

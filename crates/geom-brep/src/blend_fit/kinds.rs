@@ -14,11 +14,21 @@ use geom::{
     BlendCertificate, BlendDescription, BlendForm, BlendSupport, Cone, ConeSlope, Frame,
     NormalSide, NurbsSurface, Radius, RingTorus, Surface,
 };
+use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
+use geom_core::spline::KnotVector;
+use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::{Point3, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
-use super::rows::{certifies, nearest};
-use super::{BlendFitError, SpineStretch, StretchEnd, fit_to};
+use super::certificate::contraction;
+use super::rows::{certifies, closed_chamfer, nearest, nearest_at};
+use super::spine::{Band, Guide};
+use super::support::{Support, Track};
+use super::{
+    BlendCertError, BlendDescriptionError, BlendFitError, BlendLimb, SpineStretch, StretchEnd,
+    fit_to,
+};
 use BlendForm::{Ball, Chamfer};
 use NormalSide::{Against, Along};
 
@@ -184,7 +194,7 @@ impl Oracle {
     fn of(case: Case) -> Self {
         let start = Self::settle(&case, case.near);
         let mut step = 0.05 * case.length;
-        loop {
+        for _ in 0..40 {
             let mut chain = vec![start];
             let mut x = start;
             while chain.len() < 4000 {
@@ -197,6 +207,7 @@ impl Oracle {
             // Too short a step to come round in, or one that passed the start.
             step *= 1.37;
         }
+        panic!("the oracle's spine does not close: {case:?}");
     }
 
     /// The spine's point `t` of the way along the chain.
@@ -247,19 +258,27 @@ impl Oracle {
     }
 
     /// The farthest that `fit` is found from the band or the band from it,
-    /// and each boundary row from its foot curve.
+    /// and each boundary row from its foot curve. The nearest point to one
+    /// in the middle is sought, and tried beside the place where the rows
+    /// match, since the search can stall in a narrow valley.
     fn off(&self, fit: &NurbsSurface<f64>, places: u32) -> (f64, [f64; 2]) {
         let mut worst = 0.0f64;
         let mut rows = [0.0f64; 2];
         for i in 0..places {
-            let u = (f64::from(i) + 0.37) / f64::from(places);
-            for v in [0.0, 0.4, 1.0] {
-                worst = worst
-                    .max(nearest(fit.eval(u, v), 1.0, |t, v| self.at(t, v)))
-                    .max(nearest(self.at(u, v), 1.0, |u, v| fit.eval(u, v)));
-            }
+            let u = (f64::from(i) + 0.43) / f64::from(places);
             for (k, v) in [(0, 0.0), (1, 1.0)] {
-                rows[k] = rows[k].max(nearest(fit.eval(u, v), 1.0, |t, _| self.feet(t)[k]));
+                let (there, t, _) = nearest_at(fit.eval(u, v), 1.0, |t, _| self.feet(t)[k]);
+                let (back, w, _) = nearest_at(self.at(u, v), 1.0, |u, _| fit.eval(u, v));
+                rows[k] = rows[k].max(there);
+                worst = worst.max(there).max(back);
+                if k == 0 {
+                    let (p, q) = (fit.eval(u, 0.4), self.at(u, 0.4));
+                    let there = nearest(p, 1.0, |t, v| self.at(t, v));
+                    let back = nearest(q, 1.0, |u, v| fit.eval(u, v));
+                    worst = worst
+                        .max(there.min(p.distance(self.at(t, 0.4))))
+                        .max(back.min(q.distance(fit.eval(w, 0.4))));
+                }
             }
         }
         (worst, rows)
@@ -432,13 +451,597 @@ fn costs() {
     }
 }
 
+/// **Each part fits at 1e-6 and at the run's ε, and the bound covers the
+/// oracle's distance both ways**, and each row's its foot curve's.
+/// *Breaks if* a kind's distance, normal or bend is wrong.
 #[test]
 fn the_parts_fit_and_the_bound_covers_the_oracle() {
+    let run = Tol::witness().eps();
     for (name, case) in parts() {
-        let (fit, held) = case
-            .fitted(1e-6)
-            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
-        let (worst, rows) = Oracle::of(case).off(&fit, 8);
-        println!("{name} {:?}: {worst:e} {rows:?} {held:?}", case.form);
+        let oracle = Oracle::of(case);
+        for eps in if run == 1e-6 {
+            vec![run]
+        } else {
+            vec![1e-6, run]
+        } {
+            let what = format!("{name}, {:?}, {eps:e}", case.form);
+            let (fit, held) = case.fitted(eps).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            assert!(held.hull_sup <= eps, "{what}: {held:?}");
+            let (worst, rows) = oracle.off(&fit, 3);
+            // What the oracle's own numbers are out by, of a tenth of a metre.
+            let slack = 1e-15;
+            let within = worst <= held.hull_sup + slack
+                && (0..2).all(|k| rows[k] <= held.feet_sup[k] + slack);
+            assert!(within, "{what}: {worst:e}, {rows:?} against {held:?}");
+        }
     }
+}
+
+/// A crossing of two bodies, one of them a cone or a ring, about a length
+/// of 1: a body, and a smaller one that goes through its surface at up to
+/// 45 degrees from the normal.
+fn any_case(rng: &mut Rng, wild: bool) -> Case {
+    loop {
+        let any = |rng: &mut Rng| {
+            Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            )
+        };
+        let about = |rng: &mut Rng| {
+            let (s, c) = rng.range(0.0, 2.0 * PI).sin_cos();
+            Vec3::new(c, s, 0.0)
+        };
+        let z = Vec3::unit_z();
+        let held = |rng: &mut Rng, by: f64| [0.0, by, -by][rng.below(3)];
+        // The first body, a point near it, and how sharply it bends there.
+        let (body, at, room) = match rng.below(5) {
+            0 => (Body::Plane(O, z), O, 4.0),
+            1 => (Body::Sphere(O, 1.0), O + about(rng), 1.0),
+            2 => (Body::Cylinder(O, z, 1.0), O + about(rng), 1.0),
+            3 => {
+                let half = rng.range(0.03, 1.3);
+                let up = 1.0 / half.tan();
+                let by = up * rng.range(0.3, 1.5);
+                (
+                    Body::Cone(O, z, half, held(rng, by)),
+                    O + about(rng) + z * up,
+                    1.0,
+                )
+            }
+            _ => {
+                let major = rng.log_uniform(1.15, 20.0);
+                let (s, c) = rng.range(0.0, 2.0 * PI).sin_cos();
+                let at = O + about(rng) * (major + c) + z * s;
+                (Body::Ring(O, z, major, 1.0), at, (major + c).min(1.0))
+            }
+        };
+        let (at, n) = body.foot(at);
+        let b = room * rng.range(0.1, if wild { 0.9 } else { 0.4 });
+        let lean = n;
+        let side = any_square_to(lean);
+        let turn = rng.range(0.0, 2.0 * PI);
+        let side = side * turn.cos() + lean.cross(side) * turn.sin();
+        let tilt = rng.range(0.0, if wild { 0.42 } else { 0.25 } * PI);
+        let along = lean * tilt.cos() + side * tilt.sin();
+        let out = any_square_to(along);
+        let turn = rng.range(0.0, 2.0 * PI);
+        let out = out * turn.cos() + along.cross(out) * turn.sin();
+        // A cone that spreads as far as it leans may never come out.
+        let spread = if wild {
+            0.6
+        } else {
+            0.02 + 0.5 * (0.25 * PI - tilt)
+        };
+        let other = match rng.below(4) {
+            0 => Body::Cylinder(at, along, b),
+            1 => Body::Sphere(at + n * (b * rng.range(-0.5, 0.5)), b),
+            2 => {
+                let half = rng.range(0.02, spread);
+                let up = b / half.tan();
+                let opens = if rng.unit() < 0.5 { along } else { -along };
+                let by = up * rng.range(0.3, 1.5);
+                Body::Cone(at - opens * up, opens, half, held(rng, by))
+            }
+            _ => {
+                let major = b * rng.log_uniform(1.3, 12.0);
+                Body::Ring(at + out * major, along.cross(out), major, b)
+            }
+        };
+        let general = |b: Body| matches!(b, Body::Cone(..) | Body::Ring(..));
+        if !(general(body) || general(other)) {
+            continue;
+        }
+        let near = at + out * -b;
+        let swap = usize::from(rng.unit() < 0.5);
+        return Case {
+            form: [Ball, Chamfer][rng.below(2)],
+            bodies: [[body, other], [other, body]][swap],
+            sides: [(); 2].map(|()| [Along, Against][rng.below(2)]),
+            length: b * rng.range(0.03, if wild { 1.5 } else { 0.2 }),
+            near,
+        };
+    }
+}
+
+/// A frame turned any way.
+fn any_turn(rng: &mut Rng) -> [Vec3<f64>; 3] {
+    let a = Vec3::new(
+        rng.range(-1.0, 1.0),
+        rng.range(-1.0, 1.0),
+        rng.range(-1.0, 1.0),
+    )
+    .normalize();
+    let b = any_square_to(a);
+    let (s, c) = rng.range(0.0, 2.0 * PI).sin_cos();
+    let b = b * c + a.cross(b) * s;
+    [a, b, a.cross(b)]
+}
+
+/// A crossing put anywhere, at any size: from a tenth of a millimetre to
+/// ten metres, and up to ten thousand times its size from the origin. With
+/// it a tolerance for it, and what the oracle's own numbers are out by.
+fn anywhere(rng: &mut Rng, wild: bool) -> (Case, f64, f64) {
+    loop {
+        let case = any_case(rng, wild);
+        let scale = rng.log_uniform(1e-4, 10.0);
+        let to = any_turn(rng)[0] * (scale * rng.log_uniform(1e-2, 1e4));
+        let case = case.placed(scale, &any_turn(rng), to);
+        // No finer than the coordinates out there hold it.
+        let least = 3e-13 * (to.norm() + scale);
+        let eps = (case.length * rng.log_uniform(1e-6, 1e-2)).max(least);
+        if eps <= 0.02 * case.length {
+            return (case, eps, 1e-14 * (to.norm() + scale * 30.0));
+        }
+    }
+}
+
+/// The oracle on a certified fit of an [`anywhere`].
+fn holds((case, eps, slack): (Case, f64, f64), fit: &NurbsSurface<f64>, held: &BlendCertificate) {
+    let (worst, rows) = Oracle::of(case).off(fit, 1);
+    assert!(
+        worst <= held.hull_sup + slack && (0..2).all(|k| rows[k] <= held.feet_sup[k] + slack),
+        "{case:?} at {eps:e}: {worst:e}, {rows:?} against {held:?}, {}",
+        fuzz::replay()
+    );
+}
+
+/// **Every ordinary crossing with a cone or a ring has its band, and the
+/// bound holds of it**: a body through another's surface, up to 0.4 of its
+/// radius there and 45 degrees aslant, blended by up to a fifth of its own.
+/// *Breaks if* the fit or the certificate turns on where the part is, how
+/// large it is, or how a cone is held.
+#[test]
+fn an_ordinary_crossing_fits_wherever_it_is() {
+    let mut rng = fuzz::start("blend-kinds");
+    for _ in 0..fuzz::scaled(20) {
+        let (case, eps, slack) = anywhere(&mut rng, false);
+        let (fit, held) = case
+            .fitted(eps)
+            .unwrap_or_else(|e| panic!("{case:?} at {eps:e}: {e:?}, {}", fuzz::replay()));
+        holds((case, eps, slack), &fit, &held);
+    }
+}
+
+/// **What certifies of a wild crossing is right**: nearly as wide as the
+/// body it goes through, up to 75 degrees aslant, and blended by up to one
+/// and a half times its radius. Many fold or are lost, and refuse.
+/// *Breaks if* the certificate admits a band where a premise of it fails.
+#[test]
+fn a_wild_crossing_is_refused_or_its_bound_holds() {
+    let mut rng = fuzz::start("blend-kinds-wild");
+    for _ in 0..fuzz::scaled(20) {
+        let (case, eps, slack) = anywhere(&mut rng, true);
+        if let Ok((fit, held)) = case.fitted(eps) {
+            holds((case, eps, slack), &fit, &held);
+        }
+    }
+}
+
+/// Any body that the fit serves, about a length of 1, and a point of it.
+fn any_body(rng: &mut Rng) -> (Body, Point3<f64>) {
+    let z = Vec3::unit_z();
+    let (s, c) = rng.range(0.0, 2.0 * PI).sin_cos();
+    let out = Vec3::new(c, s, 0.0);
+    let (s, c) = rng.range(0.0, 2.0 * PI).sin_cos();
+    match rng.below(4) {
+        0 => (Body::Sphere(O, 1.0), O + out * c + z * s),
+        1 => (Body::Cylinder(O, z, 1.0), O + out),
+        2 => {
+            let half = rng.range(0.03, 1.4);
+            let up = 1.0 / half.tan();
+            let held = up * [0.0, 0.7, -0.7][rng.below(3)];
+            (Body::Cone(O, z, half, held), O + out + z * up)
+        }
+        _ => {
+            let major = 1.0 + rng.log_uniform(0.02, 20.0);
+            (Body::Ring(O, z, major, 1.0), O + out * (major + c) + z * s)
+        }
+    }
+}
+
+/// **A circle that is told to meet a support once on each side does**: the
+/// support's distance changes sign once on each half of it. *Breaks if* a
+/// radius of a resting ball is taken too long, or the bound past
+/// `d²(1/t² + 1/T²) = 4`.
+#[test]
+fn a_circle_told_to_have_one_foot_each_side_has() {
+    let mut rng = fuzz::start("one-foot-each-side");
+    for _ in 0..fuzz::scaled(4000) {
+        let (body, s) = any_body(&mut rng);
+        let support = Support::of(0, &body.surface(), s, 0.0).unwrap();
+        let d = rng.log_uniform(0.05, 4.0);
+        if !support.has_one_foot_each_side(s, d) {
+            continue;
+        }
+        let n = body.foot(s).1;
+        let b = any_square_to(n);
+        let turn = rng.range(0.0, 2.0 * PI);
+        let side = b * turn.cos() + n.cross(b) * turn.sin();
+        for side in [side, -side] {
+            let off = |k: u32| {
+                let (sin, cos) = (PI * (f64::from(k) / 800.0 - 0.5)).sin_cos();
+                body.distance(s + (side * cos + n * sin) * d) > 0.0
+            };
+            let changes = (0..800).filter(|&k| off(k) != off(k + 1)).count();
+            assert_eq!(changes, 1, "{body:?} at {s:?}, {d}");
+        }
+    }
+}
+
+/// **The setback is told to have its feet as far as it has them**, on the
+/// supports where that is a number: all the way round a cylinder and a
+/// sphere, `2R`; along a flat cone's ruling towards its apex, short of it;
+/// from a ring's tube as far as across the tube, and across its hole.
+/// *Breaks if* the bound is much too short, which refuses a band that
+/// exists, or reaches where a foot is lost.
+#[test]
+fn a_setback_is_told_its_feet_about_as_far_as_it_has_them() {
+    let z = Vec3::unit_z();
+    let x = Point3::new(1.0, 0.0, 0.0);
+    let flat = 80.0_f64.to_radians();
+    let fat = Body::Ring(O, z, 1.1, 1.0);
+    for (body, s, told, not) in [
+        (Body::Cylinder(O, z, 1.0), x, 1.99, 2.01),
+        (Body::Sphere(O, 1.0), x, 1.99, 2.01),
+        (Body::Cone(O, z, 1e-3, 0.0), x + z * 1e3, 1.98, 2.01),
+        (
+            Body::Cone(O, z, flat, 0.0),
+            x + z * (1.0 / flat.tan()),
+            0.9,
+            1.0 / flat.sin(),
+        ),
+        (
+            Body::Ring(O, z, 20.0, 1.0),
+            Point3::new(21.0, 0.0, 0.0),
+            1.9,
+            2.0,
+        ),
+        // Straight across the hole, 0.2 wide.
+        (fat, Point3::new(0.1, 0.0, 0.0), 0.19, 0.2),
+        // From the rim that the hole is far from.
+        (fat, Point3::new(2.1, 0.0, 0.0), 1.25, 2.0),
+    ] {
+        let support = Support::of(0, &body.surface(), s, 0.0).unwrap();
+        assert!(support.has_one_foot_each_side(s, told), "{body:?}: {told}");
+        assert!(!support.has_one_foot_each_side(s, not), "{body:?}: {not}");
+    }
+}
+
+/// **A sheet's reading along a curve holds however poor the guess at the
+/// distance from its axis**: a curve beside a sheet, and the guess made
+/// from other points than its own. At samples of every cell that is read,
+/// the oracle's distance, normal, bend, and room are within what the
+/// reading says. *Breaks if* what the guess is out by is left out of any of
+/// them, or a cone is read past its apex.
+#[test]
+fn a_sheets_reading_holds_with_a_poor_guess() {
+    let mut rng = fuzz::start("sheet-reading");
+    let knots =
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let held = knots.knots().to_vec();
+    let stations: Vec<f64> = (0..6)
+        .map(|j| (held[j + 1] + held[j + 2] + held[j + 3]) / 3.0)
+        .collect();
+    let mut any = |by: f64| Vec3::new(rng.range(-by, by), rng.range(-by, by), rng.range(-by, by));
+    let mut rng = fuzz::start("sheet-reading-bodies");
+    for _ in 0..fuzz::scaled(1500) {
+        let (body, foot) = any_body(&mut rng);
+        let level = rng.range(-0.7, 1.2);
+        let (_, n) = body.foot(foot);
+        let on = foot + n * level;
+        if (body.distance(on) - level).abs() > 1e-12 {
+            // Past the axis or the centre line, where the sheet has no such
+            // point.
+            continue;
+        }
+        let support = Support::of(0, &body.surface(), on, level).unwrap();
+        let wide = rng.log_uniform(1e-5, 0.2);
+        let poor = rng.log_uniform(1e-6, 0.1);
+        let control: Vec<_> = (0..6).map(|_| on + any(wide)).collect();
+        let curve =
+            geom::curves::NurbsCurve3::new(knots.clone(), control.clone(), vec![1.0; 6]).unwrap();
+        let from = on + any(1.0);
+        let channel = |c: usize| {
+            let coeffs: Vec<_> = control
+                .iter()
+                .map(|p| Interval::point(p.to_array()[c]) - Interval::point(from.to_array()[c]))
+                .collect();
+            PatchSpans::along_u(&knots, &coeffs, &[], &[0.0, 1.0])
+        };
+        let track = Track {
+            knots: &knots,
+            channels: [0, 1, 2].map(channel),
+            from,
+            stations: &stations,
+            points: stations
+                .iter()
+                .map(|u| curve.eval(*u) + any(poor))
+                .collect(),
+        };
+        let read = support.level(&track, Interval::point(level));
+        for (su, w) in [0.0, 0.3, 0.6, 1.0].windows(2).enumerate() {
+            for k in 0..=4 {
+                let share = f64::from(k) / 4.0;
+                let x = curve.eval(w[0] + (w[1] - w[0]) * share);
+                let (foot, n) = body.foot(x);
+                let off = (x - foot).dot(n) - level;
+                let what = || format!("{body:?} at {level}, {x:?}, cell {su}: {wide} {poor}");
+                let miss = read.miss(su);
+                if miss.is_nan() {
+                    continue;
+                }
+                assert!(off.abs() <= miss + 1e-12, "{}: {off} past {miss}", what());
+                let row: [f64; 3] = core::array::from_fn(|c| {
+                    let coeffs = read.normal[c].cell_coeffs(su, 0).unwrap();
+                    // De Casteljau.
+                    let mut b: Vec<f64> = coeffs
+                        .iter()
+                        .map(|c| geom_core::interval::middle_of(*c))
+                        .collect();
+                    while b.len() > 1 {
+                        b = b.windows(2).map(|p| p[0] + (p[1] - p[0]) * share).collect();
+                    }
+                    b[0]
+                });
+                let row = Vec3::new(row[0], row[1], row[2]);
+                let slack = read.slack(su);
+                let long = (row.norm() - 1.0).abs();
+                assert!(!(long > certified_hi(slack) + 1e-12), "{}: {long}", what());
+                let v = any(1.0);
+                let dot = read.normal[0]
+                    .scale(Interval::point(v.x))
+                    .add(&read.normal[1].scale(Interval::point(v.y)))
+                    .add(&read.normal[2].scale(Interval::point(v.z)));
+                let size = Interval::point(0.999_999 * v.norm());
+                let most = certified_hi(read.component(su, &dot, size));
+                let along = n.dot(v).abs() / v.norm();
+                assert!(!(along > most + 1e-12), "{}: {along} past {most}", what());
+                let Some(size) = read.size(su).map(certified_lo).filter(|s| *s > 0.0) else {
+                    continue;
+                };
+                // Somewhere else in the room there is.
+                let step = any(1.0).normalize() * (size * [0.0, 0.5, 0.999][k as usize % 3]);
+                let there = x + step;
+                if let Body::Cone(apex, axis, half, _) = body {
+                    // A point of the sheet stands this much farther from
+                    // the axis than its foot on the nappe.
+                    let q = there - apex;
+                    let foot = (q - axis * q.dot(axis)).norm() - level * half.cos();
+                    assert!(foot > -1e-9, "{}: a foot {foot} from the axis", what());
+                }
+                let most = certified_hi(read.swing(su, Interval::point(step.norm())));
+                let turned = (body.foot(there).1 - row.normalize()).norm();
+                assert!(
+                    !(turned > most + 1e-12),
+                    "{}: {turned} past {most} by {step:?}",
+                    what()
+                );
+            }
+        }
+    }
+}
+
+/// **A fit moved past ε does not certify beside a cone or a ring**, nor on
+/// another side of either body, and one moved well within ε does.
+/// *Breaks if* the reading of a kind has the curve on its sheet wherever
+/// the fit has gone.
+#[test]
+fn a_fit_moved_or_on_another_side_does_not_certify_beside_these_kinds() {
+    const EPS: f64 = 1e-6;
+    for (name, case) in parts() {
+        let (fit, _) = case.fitted(EPS / 16.0).unwrap();
+        let (d, _) = case.described();
+        for way in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
+            for (by, certified) in [(EPS / 8.0, true), (1.01 * EPS, false)] {
+                let read = certifies(&d, &fit.map_points(|p| p + way * by), EPS);
+                assert_eq!(read.is_ok(), certified, "{name} by {by}: {read:?}");
+            }
+        }
+        for flips in [[true, false], [false, true], [true, true]] {
+            let mut other = d.clone();
+            for (s, flip) in other.supports.iter_mut().zip(flips) {
+                if flip {
+                    s.side = s.side.flipped();
+                }
+            }
+            let read = certifies(&other, &fit, EPS);
+            assert!(read.is_err(), "{name}, {flips:?}: {read:?}");
+        }
+    }
+    // The mug's two edges are one description but for the witness.
+    let parts = parts();
+    for form in [Ball, Chamfer] {
+        let of = |which: &str| {
+            let of = |(n, c): &&(&str, Case)| n.ends_with(which) && c.form == form;
+            parts.iter().find(of).unwrap().1
+        };
+        let (fit, _) = of("above").fitted(EPS).unwrap();
+        let read = certifies(&of("below").described().0, &fit, EPS);
+        let limb = BlendLimb::Branch;
+        assert_eq!(read.unwrap_err(), BlendCertError::Unproved { limb });
+    }
+}
+
+/// **A ball that would rest on a cone past its apex is refused by its
+/// size**: one that rolls round inside a bore, on a point that stands up in
+/// it. Where the bore is narrow the ball sits on the tip, and no point of
+/// the cone is square under it, though the cone's formula goes on there as
+/// if one were. *Breaks if* that is not asked.
+#[test]
+fn a_ball_past_a_cones_apex_is_refused() {
+    let z = Vec3::unit_z();
+    let r = 1e-3;
+    let half = 30.0_f64.to_radians();
+    for (bore, stands) in [
+        (2.5e-3, true),
+        (1.9e-3, true),
+        (1.84e-3, false),
+        (1.5e-3, false),
+    ] {
+        for held in [0.0, 0.02, -0.02] {
+            let off = bore - r;
+            // Down from the tip by what puts the wall `r` off.
+            let down = (off * half.cos() - r) / half.sin();
+            let case = Case {
+                form: Ball,
+                bodies: [Body::Cone(O, -z, half, held), Body::Cylinder(O, z, bore)],
+                sides: [Along, Against],
+                length: r,
+                near: Point3::new(off, 0.0, -down),
+            };
+            let read = case.fitted(1e-7);
+            if stands {
+                read.unwrap_or_else(|e| panic!("{bore} {held}: {e:?}"));
+            } else {
+                let e = read.unwrap_err();
+                assert!(
+                    matches!(
+                        e,
+                        BlendFitError::Description(BlendDescriptionError::NoRoom {
+                            support: 0,
+                            ..
+                        })
+                    ),
+                    "{bore} {held}: {e:?}"
+                );
+            }
+        }
+    }
+}
+
+/// The fit of `case`'s band through its sections beside `n` points of a
+/// closed curve, asked for no reason to be there.
+fn through(case: &Case, n: u32, at: impl Fn(f64) -> Point3<f64>) -> NurbsSurface<f64> {
+    let band = Band::of(&case.described().0).unwrap();
+    let step = |k: u32| f64::from(k) / f64::from(n);
+    let points: Vec<_> = (0..n).map(|k| at(2.0 * PI * step(k))).collect();
+    let guide = Guide::Closed(Box::new(
+        geom::curves::PeriodicNurbs3::interpolate(&points).unwrap(),
+    ));
+    let params: Vec<f64> = (0..=n).map(step).collect();
+    guide.fit(&band, &params).unwrap().unwrap()
+}
+
+/// **No fit certifies of a ball that would rest on a cone past its apex**,
+/// whose every section is right by the cone's formula. A bore wide enough
+/// for the ball to rest on the wall has one that does. *Breaks if* the
+/// certificate looks for the spine past where its feet leave the nappe.
+#[test]
+fn a_band_past_a_cones_apex_does_not_certify() {
+    let (r, half) = (1e-3, 30.0_f64.to_radians());
+    for (bore, stands) in [(2.5e-3, true), (1.5e-3, false)] {
+        let off = bore - r;
+        let up = -(off * half.cos() - r) / half.sin();
+        let round = |t: f64| Point3::new(off * t.cos(), off * t.sin(), up);
+        let case = Case {
+            form: Ball,
+            bodies: [
+                Body::Cone(O, -Vec3::unit_z(), half, 0.0),
+                Body::Cylinder(O, Vec3::unit_z(), bore),
+            ],
+            sides: [Along, Against],
+            length: r,
+            near: round(0.0),
+        };
+        let read = certifies(&case.described().0, &through(&case, 96, round), 1e-7);
+        let limb = BlendLimb::Spine;
+        let want = if stands {
+            None
+        } else {
+            Some(BlendCertError::Unproved { limb })
+        };
+        assert_eq!(read.err(), want, "{bore}");
+    }
+}
+
+/// **A chamfer drawn to a second foot does not certify.** The edge goes
+/// round the waist of a fat ring, and the setback is longer than its hole
+/// is wide, so in the plane square to the edge the ring has a second foot
+/// across the hole. It is on the ring, at the setback and on the side
+/// meant. A setback that fits in the hole certifies. *Breaks if* a foot is
+/// not shown to be the only one.
+#[test]
+fn a_chamfer_to_a_second_foot_does_not_certify() {
+    let (major, minor) = (1.1, 1.0);
+    let waist = major - minor;
+    let s = Point3::new(waist, 0.0, 0.0);
+    // Up the circle of the tube about `(core, 0)` in the plane of x and z.
+    let foot = |core: f64, d: f64| {
+        let (mut lo, mut hi) = (0.0, 1.5);
+        for _ in 0..60 {
+            let a: f64 = 0.5 * (lo + hi);
+            let x = core - minor * a.cos() * core.signum();
+            if (Point3::new(x, 0.0, minor * a.sin()) - s).norm() < d {
+                lo = a;
+            } else {
+                hi = a;
+            }
+        }
+        (core - minor * lo.cos() * core.signum(), minor * lo.sin())
+    };
+    for (core, d, certified) in [(major, 0.12, true), (-major, 0.25, false)] {
+        let case = Case {
+            form: Chamfer,
+            bodies: [
+                Body::Ring(O, Vec3::unit_z(), major, minor),
+                Body::Plane(O, Vec3::unit_z()),
+            ],
+            sides: [Against, Along],
+            length: d,
+            near: s,
+        };
+        let (x, z) = foot(core, d);
+        let fit = closed_chamfer(192, |t| {
+            let (sin, cos) = t.sin_cos();
+            [
+                Point3::new(x * cos, x * sin, z),
+                Point3::new((waist + d) * cos, (waist + d) * sin, 0.0),
+            ]
+        });
+        let read = certifies(&case.described().0, &fit, 1e-4);
+        assert_eq!(read.is_ok(), certified, "{d}: {read:?}");
+        if !certified {
+            let limb = BlendLimb::Feet;
+            assert_eq!(read.unwrap_err(), BlendCertError::Unproved { limb });
+        }
+    }
+}
+
+/// **A derivative that is not shown to be regular contracts nowhere.**
+/// *Breaks if* a singular value bounded below by a negative number, which
+/// makes every length there negative and so short enough, is read as one.
+#[test]
+fn no_contraction_is_read_from_a_negative_singular_value() {
+    let at = |sigma: f64| {
+        contraction(
+            Interval::point(sigma),
+            Interval::point(1e-6),
+            Interval::point(1.0),
+            |_| Interval::one(),
+        )
+    };
+    assert!(at(0.5).is_some());
+    assert!(at(-0.5).is_none() && at(0.0).is_none());
 }

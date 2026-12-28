@@ -238,16 +238,19 @@ impl Band {
         })
     }
 
-    /// Whether the feet of a chamfer are one on each support at the edge's
-    /// point `x`: the first support where that is not shown.
+    /// Whether the section at the spine point `x` has its two feet: a
+    /// ball's each on its support, and a chamfer's one on each. The first
+    /// support where that is not so, or not shown.
     pub(super) fn has_feet(&self, x: Point3<f64>) -> Result<(), BlendDescriptionError> {
-        match self.form {
-            BlendForm::Ball => Ok(()),
-            BlendForm::Chamfer => self
-                .supports
-                .iter()
-                .try_for_each(|s| s.one_foot_each_side(x, self.length)),
+        let pairs = self.supports.iter().zip(self.levels);
+        for (support, level) in pairs {
+            let has = support.size(x, level) > 0.0
+                && (self.form == BlendForm::Ball || support.has_one_foot_each_side(x, self.length));
+            if !has {
+                return Err(support.has_no_room(x, self.length));
+            }
         }
+        Ok(())
     }
 
     /// The section at the spine point `x`.
@@ -321,6 +324,7 @@ impl Guide {
         let start = band
             .onto_spine(stretch.start)
             .ok_or_else(|| lost(stretch.start))?;
+        band.has_feet(start)?;
         let sense = if band.tangent(start).dot(stretch.along) < 0.0 {
             -1.0
         } else {

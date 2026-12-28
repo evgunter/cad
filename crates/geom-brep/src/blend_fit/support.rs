@@ -148,22 +148,19 @@ impl Support {
         }
     }
 
-    /// [`Self::has_one_foot_each_side`] of the point `x` of the support,
-    /// as a refusal where it is not shown.
-    pub(super) fn one_foot_each_side(
-        &self,
-        x: Point3<f64>,
-        d: f64,
-    ) -> Result<(), BlendDescriptionError> {
-        let (axis, _) = self.off(x);
-        if self.has_one_foot_each_side(Interval::point(axis), d) {
-            return Ok(());
-        }
-        Err(BlendDescriptionError::NoRoom {
+    /// The refusal of a blend of `length` at the point `x` of its spine,
+    /// with the least radius that the support bends at there.
+    pub(super) fn has_no_room(&self, x: Point3<f64>, length: f64) -> BlendDescriptionError {
+        BlendDescriptionError::NoRoom {
             support: self.index,
             radius: 1.0 / self.curving(x, 0.0),
-            length: d,
-        })
+            length,
+        }
+    }
+
+    /// [`Self::one_foot_each_side`] of the point `x` of the support.
+    pub(super) fn has_one_foot_each_side(&self, x: Point3<f64>, d: f64) -> bool {
+        self.one_foot_each_side(Interval::point(self.off(x).0), d)
     }
 
     /// **Whether a circle of radius `d` about a point `s` of the support,
@@ -218,7 +215,7 @@ impl Support {
     ///   one fits while its centre is short of the axis, for which
     ///   `T ≤ |q|` is enough. `|q|` is at least `R − r`, and at least
     ///   `|q(s)| − d`.
-    pub(super) fn has_one_foot_each_side(&self, axis: Interval, d: f64) -> bool {
+    pub(super) fn one_foot_each_side(&self, axis: Interval, d: f64) -> bool {
         let one = Interval::one();
         let d = Interval::point(d);
         // One over a radius, where it is shown to be one.
@@ -520,10 +517,23 @@ impl Level {
         Interval::hull(Interval::one() - slack, Interval::one() + slack)
     }
 
+    /// **How far the unit normal at a point within `reach` of the cell's
+    /// curve can stand from the unit vector along [`Self::normal`].**
+    pub(super) fn swing(&self, su: usize, reach: Interval) -> Interval {
+        self.turning(su, reach) * reach + self.askew(su)
+    }
+
+    /// At most the unit normal's component along a vector field `v` on the
+    /// cell's curve, `dot` being `normal·v` and `size` at most `|v|`.
+    pub(super) fn component(&self, su: usize, dot: &PatchSpans, size: Interval) -> Interval {
+        let held = Interval::one() - self.slack(su);
+        Interval::point(dot.cell_hull(su, 0).mag()) / (held * size) + self.askew(su)
+    }
+
     /// How far the unit vector along [`Self::normal`] can stand from the
     /// unit normal: two vectors `δ` apart, one of them `l` long, have unit
     /// vectors at most `2δ/l` apart.
-    pub(super) fn askew(&self, su: usize) -> Interval {
+    fn askew(&self, su: usize) -> Interval {
         let two = Interval::point(2.0);
         match &self.sheet {
             Sheet::Flat | Sheet::Round { .. } => Interval::zero(),
@@ -563,10 +573,11 @@ impl Level {
         }
     }
 
-    /// How far a point can go from the cell's curve and still have the
-    /// distance smooth and its foot on the support: `None` for any way on a
-    /// plane. A cone's foot leaves its nappe at the apex, before the point
-    /// is at the axis where the ball rests outside.
+    /// How far a point can go from the cell's curve with the distance still
+    /// smooth there, and its foot on the support if it is a point of the
+    /// sheet: `None` for any way on a plane. A foot leaves a cone's nappe
+    /// at the apex, before the point is at the axis where the sheet is
+    /// outside.
     pub(super) fn size(&self, su: usize) -> Option<Interval> {
         match &self.sheet {
             Sheet::Flat => None,
@@ -592,5 +603,24 @@ impl Level {
             Sheet::Flat | Sheet::Round { .. } => Interval::zero(),
             Sheet::Cone { off, .. } | Sheet::Ring { off, .. } => off.length(su),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::{Certification, Interval, KnotVector, OffAxis, PatchSpans};
+
+    /// **A guess at `−1/|q|` is no guess at `1/|q|`**, though its square is
+    /// as near. *Breaks if* the sign is not asked.
+    #[test]
+    fn a_reciprocal_of_the_wrong_sign_is_refused() {
+        let knots = KnotVector::bezier(3, (0.0, 1.0)).unwrap();
+        let held = |x: f64| PatchSpans::along_u(&knots, &[Interval::point(x); 4], &[], &[0.0, 1.0]);
+        let q = [held(2.0), held(0.0), held(0.0)];
+        let right = OffAxis::with(&q, held(0.5));
+        assert!(right.error(0).is_certified() && right.length(0).is_certified());
+        let wrong = OffAxis::with(&q, held(-0.5));
+        assert!(!wrong.error(0).is_certified() && !wrong.length(0).is_certified());
     }
 }
