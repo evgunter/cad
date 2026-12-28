@@ -67836,6 +67836,7 @@ mod presentation_rows {
                         on_edges: true,
                         stops: Vec::new(),
                         open: false,
+                        wedge: None,
                     },
                 )
             }),
@@ -67874,14 +67875,14 @@ mod presentation_rows {
         // The cone of the chords from the top circle to the one at `v = 0.9`,
         // its axis down, so its `u` runs the other way.
         let (dr, dz) = (0.5 * 0.9_f64.cos(), 0.5 - 0.5 * 0.9_f64.sin());
-        let chords = Surface::Cone {
-            frame: geom::Frame::new(
+        let chords = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(iv0(0.0), iv0(0.0), iv0(0.5 + 2.0 * dz / dr)),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            half_angle: geom::HalfAngle::fixture(iv0(dr.atan2(dz))),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(dr.atan2(dz))),
+        ));
         let rim_at = 2.0 * dr.hypot(dz) / dr;
         let cone = |down: f64| Presented {
             surface: &chords,
