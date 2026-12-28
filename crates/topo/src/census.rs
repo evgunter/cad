@@ -13242,7 +13242,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
         .collect()
 }
 #[cfg(test)]
-mod apex_seam_rows;
+pub(crate) mod apex_seam_rows;
 #[cfg(test)]
 mod curved_attempt_rows;
 #[cfg(test)]

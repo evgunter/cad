@@ -26,7 +26,7 @@ const WIDE: f64 = 1.4;
 const HIGH: f64 = 0.1;
 /// The least ε a spline that ends at the apex certifies at, along the axes:
 /// 1e-9.
-const LEAST: f64 = 0.9e-9;
+pub(crate) const LEAST: f64 = 0.9e-9;
 /// Where the apex stands.
 const TIP: P = P::new(0.0, 0.0, 0.0);
 
@@ -78,7 +78,7 @@ fn glue(body: &mut Body<f64>, part: &Body<f64>, z: f64, up: f64) {
 ///
 /// Its face lies on the `half` of the double cone that its surface states:
 /// the axis runs up the cone, or down out of its apex.
-fn cone(off: f64, half: Nappe) -> Body<f64> {
+pub(crate) fn cone(off: f64, half: Nappe) -> Body<f64> {
     let cap = match half {
         Nappe::Opening => cone_cap,
         Nappe::Mirror => cone_cap_mirrored,

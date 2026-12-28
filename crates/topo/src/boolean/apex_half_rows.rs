@@ -1,0 +1,178 @@
+//! **A Boolean and a split read a cone's apex on the half its face lies on,
+//! whichever way its seam leaves it** ([`crate::sector_face::ConeApex::nappe`]).
+//!
+//! The cone of [`crate::census::apex_seam_rows`], its apex at the origin and
+//! opening up: its seam a line, or a spline that leaves the apex 14° off its
+//! ruling, toward the other half of the double cone. The two are one solid to
+//! within ε, so the straight one is what the other is read against.
+//!
+//! Where no spline that ends at an apex certifies, at an `ε` finer than 1e-9,
+//! there is no other to read.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use super::{Operand, SideCode};
+use crate::census::apex_seam_rows::{LEAST, cone};
+use crate::offset_nappe::Nappe;
+use crate::test_support_fixtures::{brick, prism_z};
+use crate::{AtRestBody, Body, BooleanResult, intersect, subtract, union};
+use geom_core::{Affine3, Point3, Tol, Vec3};
+
+type P = Point3<f64>;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// `body` turned about the origin, a finished operand.
+fn turned(body: &Body<f64>, turns: &[(Vec3<f64>, f64)]) -> AtRestBody<f64> {
+    let mut body = body.clone();
+    for &(axis, by) in turns {
+        let by = Affine3::rotation_about_axis(P::origin(), axis.normalize(), by);
+        let by = geom_core::test_support::rigid(&by, tol());
+        body = crate::transform_rigid(&body, &by).unwrap();
+    }
+    crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
+    crate::test_support::finished("an operand", body, tol())
+}
+
+/// The cone on each half of its surface's double cone, with its seam straight
+/// and leaning. No spline seam where it does not certify.
+fn cones() -> Vec<[AtRestBody<f64>; 2]> {
+    if tol().eps() < LEAST {
+        return Vec::new();
+    }
+    let pair = |half| [0.0, 14_f64.to_radians()].map(|off| turned(&cone(off, half), &[]));
+    [Nappe::Opening, Nappe::Mirror].map(pair).to_vec()
+}
+
+fn volume(body: &AtRestBody<f64>) -> f64 {
+    let resolution = crate::test_support::pinned_resolution(tol());
+    let read = crate::mass_properties(body, tol(), resolution).unwrap();
+    read.enclosure.volume
+}
+
+/// What an operation gives: its volume, its faces, and the class of every
+/// operand edge it read beside a vertex.
+#[derive(Debug, PartialEq)]
+struct Given {
+    faces: usize,
+    classes: Vec<super::EdgePieceClass>,
+}
+
+fn given(what: &str, result: Result<BooleanResult<f64>, crate::BooleanError>) -> (f64, Given) {
+    match result.unwrap_or_else(|e| panic!("{what}: {e:?}")) {
+        BooleanResult::Empty => (
+            0.0,
+            Given {
+                faces: 0,
+                classes: Vec::new(),
+            },
+        ),
+        BooleanResult::Body(made) => (
+            volume(&made.body),
+            Given {
+                faces: made.body.faces().count(),
+                classes: made.naming.edge_classes,
+            },
+        ),
+    }
+}
+
+/// The union, the intersection and the difference of each cone and `other`,
+/// the leaning seam's held to the straight one's; the straight one's returned.
+fn alike(what: &str, other: &AtRestBody<f64>) -> Vec<(f64, Given)> {
+    let mut all = Vec::new();
+    for [straight, leaning] in cones() {
+        let ops = |cone: &AtRestBody<f64>| {
+            [
+                ("∪", union(cone, other, tol())),
+                ("∩", intersect(cone, other, tol())),
+                ("∖", subtract(cone, other, tol())),
+            ]
+            .map(|(op, result)| given(&format!("{what} {op}"), result))
+        };
+        for (want, got) in ops(&straight).into_iter().zip(ops(&leaning)) {
+            assert!((want.0 - got.0).abs() <= 1e-9, "{what}: {want:?} {got:?}");
+            assert_eq!(want.1, got.1, "{what}");
+            all.push(want);
+        }
+    }
+    all
+}
+
+/// **A cube's edges at the apex are recorded inside the cone they are in.** A
+/// cube of side 0.03 stands wholly inside the cone, one corner at the apex and
+/// its diagonal up the axis. Red where the half is taken off the seam: every
+/// operation builds as before, with the three edges recorded `Out`.
+#[test]
+fn a_cubes_edges_at_an_apex_are_in_the_cone_it_stands_in() {
+    let up = (Vec3::new(1.0, -1.0, 0.0), (1.0 / 3_f64.sqrt()).acos());
+    let cube = turned(&brick((0.0, 0.03), (0.0, 0.03), (0.0, 0.03), tol()), &[up]);
+    for (volume, given) in alike("a cube in the cone", &cube) {
+        let cubes: Vec<_> = (given.classes.iter())
+            .filter(|row| row.operand == Operand::B)
+            .map(|row| row.class)
+            .collect();
+        assert_eq!(cubes, [SideCode::In; 3], "{volume}: {given:?}");
+    }
+}
+
+/// **A body that the cone crosses at its apex gives one result, whichever way
+/// the seam leaves**: a plate with the apex in its face, a block with it in an
+/// edge, one with it at a corner, and one with it in the edge of a notch, all
+/// turned off the axes. Red where the half is taken off the seam: each refuses.
+#[test]
+fn a_body_the_cone_crosses_at_its_apex_gives_one_result() {
+    let turn = [(Vec3::new(-0.64, 0.58, -0.5), 0.51)];
+    let ell = [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+    ];
+    for (what, body) in [
+        (
+            "a plate",
+            brick((-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0), tol()),
+        ),
+        ("an edge", brick((0.0, 1.0), (-1.0, 1.0), (0.0, 1.0), tol())),
+        ("a corner", brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol())),
+        ("a notch", prism_z(&ell, -1.0, 1.0, tol()).body),
+    ] {
+        alike(what, &turned(&body, &turn));
+    }
+}
+
+/// The parts a plane through the origin cuts `cone` into, above it then below:
+/// each its volume and its faces.
+fn split(cone: &AtRestBody<f64>, normal: Vec3<f64>) -> [Option<(f64, usize)>; 2] {
+    let plane = crate::SplitPlane {
+        origin: P::origin(),
+        normal: geom_core::UnitVec3::along(normal),
+    };
+    let cut = crate::split(cone, &plane, tol()).unwrap_or_else(|e| panic!("{normal:?}: {e:?}"));
+    let part = |body: Option<&AtRestBody<f64>>| body.map(|b| (volume(b), b.faces().count()));
+    [part(cut.above.body()), part(cut.below.body())]
+}
+
+/// **A plane through the apex splits the cone alike, whichever way the seam
+/// leaves.** Red where the half is taken off the seam.
+#[test]
+fn a_plane_through_an_apex_splits_alike() {
+    for normal in [Vec3::new(1.0, 0.4, 0.3), Vec3::new(0.1, 1.0, 0.2)] {
+        for pair in cones() {
+            let [want, got] = pair.map(|cone| split(&cone, normal));
+            for (want, got) in want.into_iter().zip(got) {
+                let (Some((v, f)), Some((w, g))) = (want, got) else {
+                    panic!("{normal:?}: {want:?} {got:?}")
+                };
+                assert!(
+                    (v - w).abs() <= 1e-9 && f == g,
+                    "{normal:?}: {v} {w}, {f} {g}"
+                );
+            }
+        }
+    }
+}

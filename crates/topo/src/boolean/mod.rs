@@ -72,6 +72,8 @@
 //! `dot(dir, n_outward) < 0 ⇒ Enters ⇒ IN`; positive ⇒ OUT. Mirror
 //! tests pin both directions on brick fixtures.
 
+#[cfg(test)]
+mod apex_half_rows;
 mod arcs;
 mod carrier_cross;
 #[cfg(test)]
