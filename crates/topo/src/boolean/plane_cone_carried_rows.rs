@@ -288,7 +288,7 @@ fn read_pair(sa: &geom::Surface<f64>, sb: &geom::Surface<f64>, at: Placed) -> Re
     let region = geom_brep::ExtentBall::fixture(at.point(Point3::origin()), 3.0);
     let mut reader = SectionTable::reader(None, Some(region), band());
     let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
-    reader.read((key(&a, fa), sa), (key(&b, fb), sb), None);
+    reader.read((key(&a, fa), sa), (key(&b, fb), sb), crate::boolean::section_table::PairRegion::Operation);
     let table = reader.finish();
     ((a, fa), (b, fb), table)
 }

@@ -46,7 +46,7 @@ use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::{Band, Bounds, Decide};
 
 use super::PairVerdict;
-use super::section_table::SectionTable;
+use super::section_table::{PairRegion, SectionTable};
 use super::{
     BooleanError, DeclarationRead, Glue, GluedPair, Operand, PairUnread, TangencyFailure,
     carrier_pair_decided, verify_distinct,
@@ -665,10 +665,10 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         margin,
         discharge: crate::Discharge::of(margin),
     };
-    // The operation's region (C5). It is the region a pair with no region
-    // of its own is read over; a surface pair that reads its own
-    // (`geom_brep::reads_its_own_region`, plane × cone) is read over where
-    // its own faces' covers meet ([`pair_domains`]).
+    // The operation's region (C5). A surface pair traced in ℝ³
+    // (`geom_brep::reads_its_own_region`) is read over where its own
+    // faces' covers meet ([`pair_domains`]), or over this one where those
+    // meet only within the band of a point; any other reads no region.
     let region = a.boxes().region(b.boxes(), band);
     let mut table = SectionTable::reader(lane, region, band);
     let mut rows = Vec::new();
@@ -684,6 +684,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             })
             .collect::<Vec<_>>(),
         boxes::sweep_pad_width(band),
+        band,
     );
     for (place, (fa, fb)) in pairs {
         let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
@@ -691,7 +692,15 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             table.hold((ka, &sa), (kb, &sb));
             continue;
         }
-        let domain = domains.get(&(ka, kb)).cloned();
+        // A traced pair the door built no region for is read over the
+        // operation's; any other reads none.
+        let domain = domains.get(&(ka, kb)).cloned().unwrap_or_else(|| {
+            if geom_brep::reads_its_own_region(sa.kind(), sb.kind()) {
+                PairRegion::Operation
+            } else {
+                PairRegion::Unread
+            }
+        });
         // The door asks a pair for its coincidences, and one with none is
         // clear. Its section stays in the table, which no stage walks: a
         // stage that asks for the pair is handed the section with the
@@ -728,9 +737,9 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 
 /// **The region each surface pair's own faces can share** (C3): for
 /// every surface pair, A's then B's, among the face `pairs` the door
-/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull
-/// over those face pairs of where their covers meet
-/// ([`crate::cover::covers_meet`]), met with where the two operands'
+/// hands it (those that [`geom_brep::reads_its_own_region`], every pair
+/// traced in ℝ³), the hull over those face pairs of where their covers
+/// meet ([`crate::cover::covers_meet`]), met with where the two operands'
 /// covers meet, each the hull of its faces' (which holds every face
 /// pair's meet, so the meet narrows no region and only the readings of
 /// it), and widened by `tolerance`, the band a section point of two faces
@@ -740,15 +749,21 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 /// frustum's apex, which no face of the pair reaches, stands that
 /// window's near end off.
 ///
-/// A pair one of whose face pairs has a cover on neither side has none
-/// and is left out: it is read over the operation's region
-/// ([`super::section_table::SectionReader::read`]).
+/// Two pairs are read over the operation's region instead
+/// ([`PairRegion::Operation`]): one whose faces meet only within the
+/// band of a point, its region no wider than `tolerance` about it before
+/// it is widened ([`geom_brep::holds_room`]; a cylinder resting on a
+/// cone's apex), where every reading the arm takes at the region's
+/// boundary is in band of the touch, so the touch is read as it is over
+/// the operation's region, which holds the pair's own; and one of whose
+/// face pairs has a cover on neither side, which no hull holds.
 fn pair_domains<T: geom_brep::ScalarLanes>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     pairs: &[(FaceKey, FaceKey)],
     tolerance: geom_core::BandWidth,
-) -> std::collections::BTreeMap<(SurfaceKey, SurfaceKey), geom::cover::Cover<T>> {
+    band: Band,
+) -> std::collections::BTreeMap<(SurfaceKey, SurfaceKey), PairRegion<T>> {
     if pairs.is_empty() {
         return std::collections::BTreeMap::new();
     }
@@ -766,14 +781,23 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
             crate::cover::covers_meet(boxes_a.of_face(fa).0, boxes_b.of_face(fb).0),
         )
     });
+    let pad = tolerance.at::<T>();
     hulls_by_key(meets)
         .into_iter()
-        .filter_map(|(k, hull)| {
-            let met = match operands.clone() {
-                Some(o) => hull?.meet(o),
-                None => hull?,
+        .map(|(k, hull)| {
+            let Some(hull) = hull else {
+                return (k, PairRegion::Operation);
             };
-            Some((k, met.within(tolerance.at::<T>())))
+            let met = match operands.clone() {
+                Some(o) => hull.meet(o),
+                None => hull,
+            };
+            let region = if geom_brep::holds_room(&met, pad, band) {
+                PairRegion::Own(met.within(pad))
+            } else {
+                PairRegion::Operation
+            };
+            (k, region)
         })
         .collect()
 }
@@ -978,7 +1002,7 @@ mod region_rows {
     fn the_region_is_the_ball_about_the_operands_box_overlap() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let plane = geom::Surface::Plane {
+        let plane = geom::Surface::<f64>::Plane {
             frame: geom::Frame::new(
                 Point3::origin(),
                 geom_core::Vec3::unit_z(),
@@ -994,7 +1018,7 @@ mod region_rows {
                 None,
                 band,
             );
-            table.region_for(&plane, &plane)
+            table.region_for(plane.kind(), plane.kind())
         };
         let got = region(&brick::<f64>((0.5, 3.0), (0.0, 1.0), (0.0, 1.0), tol))
             .expect("the boxes overlap");
@@ -1096,7 +1120,7 @@ mod region_rows {
             );
             let plane = boxed.proven_face(plane_face).expect_described().clone();
             let whole = table
-                .region_for(&plane, &plane)
+                .region_for(plane.kind(), plane.kind())
                 .expect("the operands overlap");
             assert!(
                 (whole.center() - apex).norm() < whole.radius(),

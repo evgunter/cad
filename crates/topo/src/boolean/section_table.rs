@@ -108,6 +108,24 @@ struct Held<T: Real> {
     seated: OnceCell<Vec<Kept<Seated<T>>>>,
 }
 
+/// **The region a door hands a pair to be read over**
+/// ([`SectionReader::read`]).
+#[derive(Clone, Debug)]
+pub(crate) enum PairRegion<T: Real> {
+    /// The region the pair's own faces can share (C3), held as a cover:
+    /// `glue::section_door`'s `pair_domains`, for a pair that
+    /// `geom_brep::reads_its_own_region`.
+    Own(geom::cover::Cover<T>),
+    /// The operation's region (C5): a traced pair whose faces meet only
+    /// within the band of a point, or one of whose face pairs has a cover
+    /// on neither side (`glue::pair_domains`).
+    Operation,
+    /// No region: a pair not traced in ℝ³, none of whose arms reads one
+    /// (every arm that reads a region is traced,
+    /// [`geom_brep::pair_section::reads_region`]).
+    Unread,
+}
+
 /// **The region a held pair is read over**: a ball (the operation's, or
 /// none), or the cover of where the pair's own faces can share (C3,
 /// [`geom_brep::pair_section_over`]) with its ball, read once
@@ -312,12 +330,12 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// Reads surface `ka` of A against `kb` of B at the reader's band,
     /// the band the pair is classified and carried at, through the
     /// table's march door: the section on the pair's first read, the held
-    /// one after, at the same band. A pair traced in ℝ³ is read over
-    /// `domain`, the region the pair's own faces can share (C3,
-    /// `glue::section_door`'s `pair_domains`, which builds one for a pair
-    /// that `geom_brep::reads_its_own_region`), held as a cover
-    /// ([`geom_brep::pair_section_over`]); with none, over the
-    /// operation's region ([`SectionTable::region_for`]). `None` where
+    /// one after, at the same band. The pair is read over `domain`, the
+    /// region its door hands it ([`PairRegion`]): for a pair traced in
+    /// ℝ³, the region its own faces can share (C3, `glue::section_door`'s
+    /// `pair_domains`), held as a cover ([`geom_brep::pair_section_over`]),
+    /// or the operation's region where the door reads it over that; for
+    /// any other, none. `None` where
     /// the value does not build the kind pair. The glue door keeps two splines out
     /// (`glue::section_door`): their section is read with the rows and
     /// corners they share handed in, which the guard reads and the table
@@ -327,13 +345,12 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
         &mut self,
         (ka, sa): (SurfaceKey, &geom::Surface<T>),
         (kb, sb): (SurfaceKey, &geom::Surface<T>),
-        domain: Option<geom::cover::Cover<T>>,
+        domain: PairRegion<T>,
     ) -> Option<&Result<PairSection<T>, SectionError>> {
-        // The door builds a domain only for a pair that reads its own
-        // region, every one of them traced in ℝ³.
         let region = match domain {
-            Some(cover) => Over::cover(cover),
-            None => Over::Ball(self.table.region_for(sa, sb)),
+            PairRegion::Own(cover) => Over::cover(cover),
+            PairRegion::Operation => Over::Ball(self.table.region),
+            PairRegion::Unread => Over::Ball(None),
         };
         let (lane, band) = (self.table.lane, self.band);
         self.table
@@ -387,22 +404,44 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         }
     }
 
-    /// **The operation's region, for a pair of `sa` and `sb`** (C3, C5):
-    /// the ball where the operands' covers meet, for a pair traced in ℝ³
-    /// ([`geom_brep::pair_section::traced_in_r3`]) or one whose closed form
-    /// is read over it ([`geom_brep::pair_section::reads_region`]: a plane
-    /// and an elliptic cylinder, which nothing traces), and none otherwise.
-    /// A pair the door read with its own region is read over that
-    /// ([`SectionReader::read`]); this one serves a pair with none, and
-    /// the readers of a pair the table does not hold.
-    pub(crate) fn region_for(
+    /// **The ball a pair of A's face `fa` and B's `fb` is read across**
+    /// by a reader outside the table (the interior-loop guard's own
+    /// classifier, `ops::pair_verdict`; the sphere cut-in's loop,
+    /// `interior_cuts::loop_cut_in`): a held pair's region's ball, the
+    /// region its own faces can share (C3) where its door handed it one,
+    /// and for a pair the table does not hold the operation's region
+    /// ([`Self::region_for`]), which no door narrowed.
+    pub(crate) fn pair_ball(
         &self,
-        sa: &geom::Surface<T>,
-        sb: &geom::Surface<T>,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
     ) -> Option<ExtentBall<T>> {
-        let kinds = (sa.kind(), sb.kind());
-        (geom_brep::pair_section::traced_in_r3(kinds.0, kinds.1)
-            || geom_brep::pair_section::reads_region(kinds.0, kinds.1))
+        match self.pairs.get(&Self::key(a, b)) {
+            Some(held) => held.region.ball(),
+            None => {
+                let kind = |(body, f): (&Body<T>, FaceKey)| {
+                    body.proven_face(f).expect_described().kind()
+                };
+                self.region_for(kind(a), kind(b))
+            }
+        }
+    }
+
+    /// **The operation's region, for a pair of kinds `ka` and `kb`** (C3,
+    /// C5): the ball where the operands' covers meet, for a pair traced in
+    /// ℝ³ ([`geom_brep::pair_section::traced_in_r3`]) or one whose closed
+    /// form is read over a region ([`geom_brep::pair_section::reads_region`],
+    /// every one of them traced), and none otherwise. Every pair the table
+    /// holds is read over the region its door handed it
+    /// ([`SectionReader::read`]); this one serves only a pair the table
+    /// does not hold ([`Self::pair_ball`]).
+    pub(super) fn region_for(
+        &self,
+        ka: geom::SurfaceKind,
+        kb: geom::SurfaceKind,
+    ) -> Option<ExtentBall<T>> {
+        (geom_brep::pair_section::traced_in_r3(ka, kb)
+            || geom_brep::pair_section::reads_region(ka, kb))
         .then_some(self.region)
         .flatten()
     }
