@@ -431,9 +431,9 @@ fn corner_passes<T: Decide>(
     // told from that at an edge held in it, the wall's bend says which side it leaves
     // to, and no reading here does, however far the corner turns.
     if sector.carrier != SectorCarrier::Plane {
-        match edges.map(|edge| matches!(edge, EdgeSide::Held(_))) {
-            [true, false] => drop(sweep(End::Back)?),
-            [false, true] => drop(sweep(End::Out)?),
+        match edges {
+            [EdgeSide::Held(_), EdgeSide::Off(_)] => _ = sweep(End::Back)?,
+            [EdgeSide::Off(_), EdgeSide::Held(_)] => _ = sweep(End::Out)?,
             _ => {}
         }
     }
