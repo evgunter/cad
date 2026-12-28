@@ -179,9 +179,6 @@ fn two_leaned_posts_that_touch_combine() {
                     continue;
                 }
                 let got = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
-                if op == 2 && inside > 0.0 {
-                    eprintln!("PROBE {what} {:?}", got);
-                }
                 same(&what, held(&what, got).volume, (want, 0.0));
             }
         }
