@@ -6,7 +6,7 @@ status: closed
 priority: P1
 cost: M
 opened: 2026-12-28
-closed: 2026-12-29
+closed: 2026-12-28
 branch: canal/band-edge-kinds
 refs: [a-blend-against-a-cone-or-a-torus-is-not-fitted, a-mugs-handle-cannot-be-filleted-where-it-meets-the-cup]
 ---
