@@ -173,8 +173,9 @@ fn a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it() {
 /// meridian** ([`opens`]): at either equator the two leave the vertex in opposite
 /// ways, tangent. The wall reads them as one graph over the tube, on either side.
 /// Off the meridian only a second rate would tell the side, and a spiric states
-/// none, so the meridian is `Structural` in a cell of any size. Red if the meridian
-/// is asked it.
+/// none, so at the outer equator the meridian is `Structural` in a cell of any size.
+/// The inner one's `π` is no float: a rounding short of it the wall leaves at an
+/// angle, and the meridian may read it. Red if the meridian is asked a tangent.
 #[test]
 fn a_wall_straight_on_from_its_meridian_is_read_by_the_wall_alone() {
     for t in [0.0, PI] {
@@ -196,8 +197,10 @@ fn a_wall_straight_on_from_its_meridian_is_read_by_the_wall_alone() {
                 for size in [1e-2, 1e-4, 1e-6] {
                     let cell = about(c.at(), size);
                     let what = format!("{t}, way {way}, along {along}, a cell {size}");
-                    let off = read(&b, MERIDIAN, cell).err();
-                    assert_eq!(off, Some(structural()), "off the meridian, {what}");
+                    if t == 0.0 {
+                        let off = read(&b, MERIDIAN, cell).err();
+                        assert_eq!(off, Some(structural()), "off the meridian, {what}");
+                    }
                     let wall = read(&b, WALL, cell);
                     assert!(cornered(&wall), "by the wall, {what}: {:?}", wall.err());
                 }
@@ -416,7 +419,6 @@ fn a_shared_walls_unread_end_waits_for_a_meridian_at_its_other() {
         for along in [true, false] {
             b.sense = geom_brep::FaceSense::of_same_sense(along);
             let got = read(&b, WALL, about(c.at(), 1e-3)).err();
-            println!("{k} {along}: {got:?}");
             waits[k] += u32::from(got == Some(Unpresented::Local(None)));
         }
     }
