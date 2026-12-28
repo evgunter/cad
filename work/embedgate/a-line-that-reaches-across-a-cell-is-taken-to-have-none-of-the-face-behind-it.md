@@ -56,11 +56,39 @@ than that.
 It is the readings of cylinders, cones, spheres, tori and spline faces.
 A plane face is read by `present_plane`, which does not use this.
 
-**No body is known that certifies a crossing by it.** One that does, over a box
-or at `f64`, makes this a P0.
+**No body is known that certifies a crossing by it**, and the argument below says
+why a finished one should not. One that does, over a box or at `f64`, would have
+made this a P0.
+
+### Why a whole body should not pass (an argument, not a proof)
+
+Say a curved face C and a face Q cross, and that the pair is certified by this.
+
+- The line that they cross along does not stop inside both faces. Each of its ends
+  is on an edge of one of them, or at a vertex that the two share.
+- **On an edge:** the third face at that edge meets the other of the two there, away
+  from anything that it shares with it. That pair is asked too, and refuses.
+- **At a shared vertex:** the fault needs C and Q to share an edge along a coordinate
+  line of C, and the crossing to be beside it. On a cylinder a plane that holds one
+  ruling meets it again in a parallel ruling, which reaches no vertex of the first.
+
+It rests on the third face's pair being read rightly at that end, which was not
+shown for every kind of face. What it leaves open is a pair that is asked without its
+neighbours. The three doors that ask of less than a whole new body were read:
+
+- **The draft** (`draft::faces_stand_apart`) asks each changed face against each
+  curved face alone. `Plan::changed` holds both faces of every edge with a moved
+  end, so the third face is changed too and is asked, or the edge has not moved and
+  crossed C in the operand already.
+- **The shell's cavity** (`shell::cavity_embedded`) asks all faces of a solid at once.
+- **The gate's finish** does too, and carries only pairs that the operand was asked.
 
 ## Fix
 
-Grant `Behind` only where no value of the line is inside the cell, or where
-every facing line lies past it, and have `Cover::past_corner` take it as its
-argument.
+- `Behind` is granted only where no value of the line is inside the cell, or where
+  every line that faces it lies past it.
+- `Cover::past_corner` takes that proof as its argument, so no side is run on to a
+  line without it.
+- A line without it may still bound the rectangle where it cuts nothing off the cell
+  (`CutsNothing`) and nothing that the pair shares is on it. Else the cell is `Local`,
+  and is split.
