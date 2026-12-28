@@ -16,7 +16,8 @@ trait Scalar:
     geom_core::Certifies
     + geom_brep::ScalarLanes
     + crate::AtRestPolicy
-    + crate::validate::ConstructionFacts
+    + geom_core::Bounds
+    + geom_core::CertifiedBounds
 {
 }
 impl Scalar for f64 {}
