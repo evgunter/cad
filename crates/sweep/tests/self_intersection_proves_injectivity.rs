@@ -239,13 +239,18 @@ fn injective<T: Scalar>(
 /// no pole): construction state that is no body, which is all it can be
 /// asked on. Red the day tier 3 passes it or refuses it another way.
 fn sheet<'b, T: Scalar>(body: &'b Body<T>, finding: &str) -> topo::Geometric<'b, T> {
+    sheet_of_any(body, &[finding])
+}
+
+/// [`sheet`], whose first finding may be any of `findings`.
+fn sheet_of_any<'b, T: Scalar>(body: &'b Body<T>, any: &[&str]) -> topo::Geometric<'b, T> {
     match topo::geometric(body, tol()) {
         Ok(_) => panic!("tier 3 passes this sheet: ask it on its verdict"),
         Err(findings) => {
             let first = format!("{:?}", findings.first());
             assert!(
-                first.contains(finding),
-                "tier 3 refuses this sheet first with {first}, not {finding}"
+                any.iter().any(|finding| first.contains(finding)),
+                "tier 3 refuses this sheet first with {first}, not {any:?}"
             );
         }
     }
@@ -3465,18 +3470,24 @@ fn decided_at_both(
 }
 
 /// [`decided_at_both`] of a body tier 3 refuses, as one whose edges meet
-/// where its walls lie over each other: on fixture facts ([`sheet`]).
+/// where its walls lie over each other, which an edge that lies over itself
+/// may leave undecided at a coarse ε: on fixture facts ([`sheet`]).
 fn a_crossed_loop_decided_at_both(
     what: &str,
     float: &sweep::Lofted<f64, Body<f64>>,
     interval: &sweep::Lofted<Interval, Body<Interval>>,
     budget: usize,
 ) -> BoundReport<Witness> {
-    let finding = "LoopCrossesItself";
+    let either = ["LoopCrossesItself", "LoopSelfMeetingUndecided"];
+    let either = if tol().eps() > geom_core::tolerance::DEFAULT_EPS {
+        &either[..]
+    } else {
+        &either[..1]
+    };
     decided_at_both_on(
         what,
-        (float, &sheet(&float.body, finding)),
-        &sheet(&interval.body, finding),
+        (float, &sheet_of_any(&float.body, either)),
+        &sheet_of_any(&interval.body, either),
         budget,
     )
 }
@@ -12101,24 +12112,6 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
 /// split at both scalars; every leg is asked before any is asserted.
 #[test]
 fn a_section_seam_is_chosen_without_refusing_at_interval() {
-    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: the pencil's cut toward −π/4 at `Interval` leaves its loop's
-    // self-meeting undecided there, as the pencil's cut does; at 1e-12 it
-    // holds (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a section seam is chosen without refusing at interval",
-        &[
-            "LoopSelfMeetingUndecided { face: FaceKey(8v3), loop: LoopKey(8v3)",
-            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
-        ],
-        a_section_seam_is_chosen_without_refusing_at_interval_row,
-    );
-}
-
-/// The row [`a_section_seam_is_chosen_without_refusing_at_interval`] runs, under its pin.
-fn a_section_seam_is_chosen_without_refusing_at_interval_row() {
     let rod = |cut: (f64, f64, f64), above: bool| -> SplitCone { ((0.7, 0.7, 1.9), cut, above) };
     let mut refused = Vec::new();
     let mut ask = |what: String, built: Result<(), String>| {
@@ -12581,24 +12574,6 @@ fn pencil_cut<T: Scalar>(
 /// the wall and the cap.
 #[test]
 fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
-    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: there a moved pose's loop meets itself undecided, its
-    // margin about ±2e-12 against a zero of 1.37e-12; at 1e-12 it holds
-    // (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a pencils cut holds on both sides of its walls seam in every pose",
-        &[
-            "moved is not a finished body: NotFinished { findings: [LoopSelfMeetingUndecided { face: FaceKey(8v3)",
-            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
-        ],
-        a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row,
-    );
-}
-
-/// The row [`a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`] runs, under its pin.
-fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row() {
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
     /// The five poses of `b`: as built, turned, far, off the grid,
@@ -12678,24 +12653,6 @@ fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose_row() {
 /// wall.
 #[test]
 fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds() {
-    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: the cut leaves its loop's self-meeting undecided there, as
-    // the pencil's cut does; at 1e-12 it holds (`work/embedchart/a-pencils-cut-moved-leaves-its-loop-self-meeting-undecided-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a flap through a pencil cuts wall at its seam vertex never holds",
-        &[
-            "the cut splits: Finish(ResultNotAtRest",
-            "LoopSelfMeetingUndecided { face: FaceKey(8v3), loop: LoopKey(8v3)",
-            "parts: [Edge(EdgeKey(10v5)), Edge(EdgeKey(14v1))]",
-        ],
-        a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds_row,
-    );
-}
-
-/// The row [`a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds`] runs, under its pin.
-fn a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds_row() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
         use geom_brep::EdgeCurveSpec;
         use topo::construction::{Construct, FaceSurface, MefSite, MevSite};

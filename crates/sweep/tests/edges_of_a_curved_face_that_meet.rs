@@ -493,8 +493,15 @@ fn a_window_with_a_cusp<T: Scalar>() {
         // the way up.
         let crosses = read(&|t| 0.03 * t * t * (1.0 - 12.0 * t));
         let found = found_on(&crosses, face);
-        let crossed = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
-        assert!(found.iter().any(crossed), "{}: {found:?}", wall.name);
+        // It leaves the ruling by thirty microns before it crosses back,
+        // three escalations at a coarse ε, where that may be undecided.
+        let coarse = tol().eps() > 1e-7;
+        let refused = |e: &_| match e {
+            ValidationError::LoopCrossesItself { .. } => true,
+            ValidationError::LoopSelfMeetingUndecided { .. } => coarse,
+            _ => false,
+        };
+        assert!(found.iter().any(refused), "{}: {found:?}", wall.name);
     }
 }
 

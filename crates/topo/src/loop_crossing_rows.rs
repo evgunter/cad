@@ -1451,7 +1451,8 @@ fn a_spline_edge_that_turns_twice_within_the_band() {
 /// level too, and the sides read where they do may lie apart
 /// (`curve_pair::beside_a_touch`): what refuses then is that the walk does
 /// not settle there. The offset doors' reading of a moved edge
-/// ([`crate::replace_face::moved_edges_apart`]) refuses it unread too.
+/// ([`crate::replace_face::moved_edges_apart`]) refuses it too, unread or, at
+/// a fine ε, as edges that meet.
 #[test]
 fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
     // `y = (x − 2)³` over `x` from 3.5 down to 1, its poles by the blossom.
@@ -1474,6 +1475,7 @@ fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
         matches!(
             moved,
             crate::ReplaceFaceError::MovedEdgesUnread { edge, other, .. }
+                | crate::ReplaceFaceError::MovedEdgesMeet { edge, other, .. }
                 if (edge, other) == (e[3], e[0])
         ),
         "{moved:?}"

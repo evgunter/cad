@@ -9,6 +9,7 @@
 
 use std::cell::OnceCell;
 
+use geom::surfaces::screw_fit::ScrewNet;
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::{Decide, Lever, Point3, Vec3};
 
@@ -39,11 +40,14 @@ struct OnSurface<'a, T: Decide> {
 
 /// The least radius of curvature a spline chart has at any point of an edge,
 /// `None` where no bound is read.
-type LeastOnChart<T> = fn(&NurbsSurface<T>, (&Curve3<T>, (T, T))) -> Option<f64>;
+type LeastOnChart<T> = fn(&NurbsSurface<T>, Option<&ScrewNet>, (&Curve3<T>, (T, T))) -> Option<f64>;
 
-/// [`LeastOnChart`] on the scalar's value channel.
+/// [`LeastOnChart`] on the scalar's value channel: a screw's wall by its
+/// net, which bounds how the whole wall bends, and any other chart by its
+/// cells near the edge.
 fn least_on_chart<T: ScalarLanes>(
     chart: &NurbsSurface<T>,
+    screw: Option<&ScrewNet>,
     (carrier, run): (&Curve3<T>, (T, T)),
 ) -> Option<f64> {
     let (chart, carrier) = (chart.value_view(), carrier.value_view());
@@ -51,6 +55,10 @@ fn least_on_chart<T: ScalarLanes>(
     let cover = carrier.cover_over(geom::cover::ParamWindow::new(run.0, run.1));
     let read = (T::arm_reader(), CellResolution::Eighths);
     let reach = crate::ExtentBall::of_cover(&cover.ok()?).lever();
+    if screw.is_some() {
+        // The whole wall's, whichever point is asked.
+        return T::chart_arm(&chart, screw, carrier.eval(run.0), reach.length()).ok();
+    }
     let arm = crate::curvature_arm::chart_arm_over(read, &chart, &carrier, run, reach);
     arm.arm.map(Lever::length)
 }
@@ -112,7 +120,10 @@ impl<'a, T: Decide> EdgeOnFace<'a, T> {
         let Some(chart) = on.surface.spline_chart() else {
             return crate::implicit::one_sheet_radius(on.surface, p, reach);
         };
-        let read = on.read.get_or_init(|| (on.least)(chart, on.edge));
+        let read = on.read.get_or_init(|| {
+            let screw = on.surface.approx().and_then(|fitted| fitted.screw_net());
+            (on.least)(chart, screw.as_deref(), on.edge)
+        });
         // from_f64: owed(a-splines-proved-speed-enters-t-as-a-constant) — a bound: the
         // least radius of curvature that a chart has along the edge, certified
         read.map_or(T::zero(), T::from_f64)
