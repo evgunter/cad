@@ -3054,3 +3054,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 19:45Z **PR 10576, third review (fresh reader): APPROVE-WITH-FIXES, 1 MAJOR.** No crossing certified and nothing lost against main's window. A valid face that reaches exactly one lap of its closed spline wall is told `Crosses` at two places a lap apart, as on main. Ruled: two stations on one `VertexKey` are one place; it withdraws a witness and certifies nothing. No fourth review; I read the difference.
 
 2026-12-28 19:46Z **PR 12038**: the joint list's push read and accepted (e82c197d3ef), experiment row added (3adc48e7805), merges on its kernel job. Before that: I read the change the lane made to R1's random search (a height off a steep rim taken for a distance), and the lane runs the slow refusal rows. CANAL has started another cloud lane, so no session place is free on the account.
+
+2026-12-28 19:47Z **PR 12045**: the second review is in; the first still runs, and the joint list waits for it and the blind coding.
