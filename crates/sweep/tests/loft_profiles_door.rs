@@ -6,7 +6,8 @@
 //! validated again. At `f64` it is [`sweep::loft_body`] bit for bit; at
 //! `Dual64` its values are the caller's, derivatives included; at
 //! `Interval` a section or placement wider than a point encloses its
-//! family. A value that is not finite refuses by name at both doors.
+//! family. A value that is not finite refuses by name at both doors, and a
+//! placement that is not at every loft and path-sweep door.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::enclosure::{assert_encloses, box_about};
@@ -238,9 +239,9 @@ fn at_interval_a_wide_plane_encloses_its_family() {
     }
 }
 
-/// A section or placement holding a value that is not finite refuses
-/// by name at `loft_body`; a form validated over a plane that is not
-/// finite cannot exist, so none reaches `loft_profiles`.
+/// A section holding a value that is not finite refuses by name at
+/// `loft_body`; a form validated over a plane that is not finite cannot
+/// exist, so none reaches `loft_profiles`.
 #[test]
 fn a_value_that_is_not_finite_refuses_by_name_at_both_doors() {
     match loft_body::<f64>(
@@ -253,19 +254,6 @@ fn a_value_that_is_not_finite_refuses_by_name_at_both_doors() {
         Err(LoftError::SectionNotFinite { section: 1 }) => {}
         other => panic!(
             "loft_body: expected section 1's refusal, got {:?}",
-            other.map(|_| ())
-        ),
-    }
-    match loft_body::<f64>(
-        &[section(1.0, 0.0), section(1.2, 0.0)],
-        &[at(0.0), at(f64::INFINITY)],
-        &sweep::LoftMatch::InOrder,
-        1,
-        Tol::witness(),
-    ) {
-        Err(LoftError::PlacementNotFinite { section: 1 }) => {}
-        other => panic!(
-            "loft_body: expected section 1's placement refusal, got {:?}",
             other.map(|_| ())
         ),
     }
@@ -291,4 +279,62 @@ fn a_dual_forms_value_channel_is_its_f64_form() {
         .expect("a Dual form's values are points");
     let nominal = validated(1.2, 0.2, 1.0);
     assert_eq!(format!("{dual:?}"), format!("{nominal:?}"));
+}
+
+/// **A placement that is not finite refuses alike at every door that
+/// takes one**, before anything is decided on it: the loft's body and its
+/// two read-back doors name the section, and the path sweep's body and its
+/// two read-back doors the profile, whose starting plane it is.
+#[test]
+fn a_placement_that_is_not_finite_refuses_alike_at_every_door() {
+    use profile::ProfileError::PlaneNotFinite;
+    use sweep::{LoftMatch::InOrder, ProfileRefusal::Invalid, SkinError};
+    let tol = Tol::witness();
+    let skin = |e| match e {
+        LoftError::Skin(e) => e,
+        e => panic!("not the skin's: {e}"),
+    };
+    let path = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        vec![Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 2.0)],
+        vec![1.0; 2],
+    )
+    .unwrap();
+    for z in [f64::NAN, f64::INFINITY] {
+        let sections = [section(1.0, 0.0), section(1.2, 0.0), section(1.0, 0.0)];
+        let places = [at(0.0), at(z), at(1.0)];
+        let refused = [
+            loft_body::<f64>(&sections, &places, &InOrder, 1, tol)
+                .map(drop)
+                .map_err(skin),
+            sweep::loft_geometry(&sections, &places, &InOrder, 1, &[0.0, 0.5, 1.0], tol).map(drop),
+            sweep::loft_parameters(&sections, &places, &InOrder, 1, tol).map(drop),
+        ];
+        for (door, got) in refused.into_iter().enumerate() {
+            assert!(
+                matches!(
+                    got,
+                    Err(SkinError::Section {
+                        section: 1,
+                        source: Invalid(PlaneNotFinite)
+                    })
+                ),
+                "loft door {door} at z = {z}: {got:?}"
+            );
+        }
+        let (one, start) = (section(1.0, 0.0), at(z));
+        let refused = [
+            sweep::sweep_body::<f64>(&one, start, &path, 3, 1, tol)
+                .map(drop)
+                .map_err(skin),
+            sweep::sweep_geometry(&one, start, &path, 3, 1, tol).map(drop),
+            sweep::sweep_places(start, &path, 3, tol).map(drop),
+        ];
+        for (door, got) in refused.into_iter().enumerate() {
+            assert!(
+                matches!(got, Err(SkinError::Profile(Invalid(PlaneNotFinite)))),
+                "sweep door {door} at z = {z}: {got:?}"
+            );
+        }
+    }
 }

@@ -320,7 +320,7 @@ fn classes_hold(
         if at(p) != meet {
             continue;
         }
-        let edge = own.get_edge(row.edge).unwrap();
+        let edge = own.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
         let plus = own.get_half_edge(edge.he_plus).unwrap();
         let far = if row.starts {
             own.get_half_edge(plus.next).unwrap().start
@@ -1440,7 +1440,7 @@ fn through_glued_faces(pose: &Pose, &(label, along, corners, by_corner): &GluedP
             let Ok(p) = readback::vertex_point(&x, row.vertex) else {
                 return false;
             };
-            let edge = x.get_edge(row.edge).unwrap();
+            let edge = x.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
             let plus = x.get_half_edge(edge.he_plus).unwrap();
             let ends = [plus.start, x.get_half_edge(plus.next).unwrap().start]
                 .map(|v| at(readback::vertex_point(&x, v).unwrap()));
@@ -1872,7 +1872,7 @@ fn builds_or_refuses(
             if at(p) != meet {
                 continue;
             }
-            let edge = own.get_edge(row.edge).unwrap();
+            let edge = own.get_edge(row.edge(&r.naming).of().unwrap()).unwrap();
             let plus = own.get_half_edge(edge.he_plus).unwrap();
             let far = if row.starts {
                 own.get_half_edge(plus.next).unwrap().start
@@ -1939,7 +1939,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 other => {
                     assert!(
                         (2.0..=5.0).contains(&f64::abs(k))
-                            && matches!(other, Err(BooleanError::Escalated { .. })),
+                            && matches!(other, Err(BooleanError::Escalated(..))),
                         "the plate and a pyramid lying {k}ε off the top, {}: builds out of \
                          band, escalates in it, got {:?}",
                         pose.label,
@@ -1972,7 +1972,7 @@ fn a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose() {
                 let pins = (f64::abs(k) < 1.0).then_some(label);
                 let label = format!("{label}, the pyramid lying {k}ε off the top");
                 built += builds_or_refuses((&label, pins), x, &y, &pose, &|e| {
-                    matches!(e, BooleanError::Escalated { .. })
+                    matches!(e, BooleanError::Escalated(..))
                         || (faced
                             && matches!(
                                 e,

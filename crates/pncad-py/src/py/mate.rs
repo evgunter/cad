@@ -858,6 +858,30 @@ impl MateFault {
         self.payload().free
     }
 
+    /// **The kind of the one mate that says what `constraints` say
+    /// together**, where their poses cross (`mate_overconstrained`):
+    /// `"flag"` for two planes. `None` where no one mate does.
+    /// `Doc.finer_mate` writes it.
+    #[getter]
+    fn finer_kind(&self) -> Option<&'static str> {
+        let finer = self.payload().finer?;
+        Some(crate::errors::var_kind_tag(finer.kind))
+    }
+
+    /// The mates `finer_kind`'s says, the one held whole first and each
+    /// after it read for what those before leave open.
+    #[getter]
+    fn finer_order(&self) -> Option<Vec<MateRef>> {
+        let payload = self.payload();
+        let placement = payload.placement?;
+        let order = payload.finer?.order.iter();
+        Some(
+            order
+                .map(|&(id, _)| MateRef(d::MateRef::new(placement, id)))
+                .collect(),
+        )
+    }
+
     /// The kind of pose the mate's `on` reads, where the two kinds
     /// differ (`mate_kinds_differ`), or where it holds a sense its kind
     /// does not, or none where its kind does (`mate_unoriented`).
@@ -1009,6 +1033,36 @@ pub(crate) fn mate_err(py: Python<'_>, fault: &d::MateFault, voice: &Voice) -> P
     // The refusal the fault carries, typed, as the cause — the value's
     // own `cause`, and what a node failure does with one.
     super::value::with_carried(py, err, fault.carried_chain(), voice.here())
+}
+
+/// Raise `NoFinerMate`: why no one mate says what two say, spoken from
+/// `doc`.
+pub(crate) fn no_finer_mate_err(
+    py: Python<'_>,
+    refusal: &d::NoFinerMate,
+    doc: &d::ProfileDoc,
+) -> PyErr {
+    let text = |s: &str| PyString::new(py, s).unbind().into_any();
+    let word = |s: Option<&str>| s.map_or_else(|| py.None(), text);
+    let which = refusal.mate().map(d::Paired::name);
+    let error = refusal
+        .error()
+        .map(|kind| crate::tags::node_error_tag(kind.class()));
+    let side = refusal
+        .side()
+        .and_then(|side| Py::new(py, MateSide::from_kernel(side)).ok())
+        .map_or_else(|| py.None(), Py::into_any);
+    typed_err(
+        py,
+        ErrorClass::FinerMate,
+        d::Said(refusal, d::Speaker::of(doc)).sentence().to_string(),
+        &[
+            ("variant", text(crate::tags::no_finer_mate_tag(refusal))),
+            ("which", word(which)),
+            ("side", side),
+            ("error", word(error)),
+        ],
+    )
 }
 
 /// [`d::SolvedPoses::placement`]'s refusal, raised: the solve's own

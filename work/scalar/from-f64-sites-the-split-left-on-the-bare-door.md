@@ -19,6 +19,7 @@ Constants of one of the four sources, not moved because the number reaches the s
 - A count ratio held as `f64`: `sweep::skin::section_parameters` (`shares`, a path sweep's `i/(stations − 1)`, a slice of `f64`).
   - 2026-12-04, PR 8169: done. The shares are `StationShares`, each a `geom_core::Share` entered through `Real::share`.
 - A table of numbers the source wrote, held as `f64`: the ray schedules (`topo` `chart_region::point_in_polygon`, `solid_contain::point_in_faces`, `sphere_region::contains`, `splitting::containment::walk_schedule`, `splitting::order::in_plane_frame`, each `r.map(T::from_f64)` over a `const` table of `Vec3<f64>` that `ray_walk::walk` also reads at `f64`), and the Gauss rule of `geom_brep::props::loop_area::nurbs_vector_area`. The move is the table as `Lit`s (`half_angle::SPLITS` and `region::TARGET_SHARES` moved this way).
+  - 2026-12-25, PR 11180: the Gauss rule is done. Its table is `Lit`s, each constant as the `f64` nearest it and what that leaves, so the rule encloses at `Interval`.
 - A constant computed at run time: `topo::side_reader::aimed_ray` (`aim_turn()`, the golden angle's sine and cosine from `sin_cos`, which is no `const fn`), `profile::validate::point_in_loop` (`RAY_BASE + k·RAY_STEP`). Each is a `Lit` once its values are written out, or a table built in a `const`.
   - 2026-12-04, PR 8169: done. Both are tables of `Lit`s (`AIM_TURN`, `RAYS`), each pinned inside `Interval::sin_cos`'s enclosure of its angle.
 - A constant handed down a helper as `f64`: `profile::seg` `resolution_headroom` and `read_back` (`ulps`, an ulp count every caller writes as a literal), `topo::solid_contain::along_half` (`f`, a fixed fraction). (`geom::surfaces::nurbs::placeholder`'s unit knots stood here; main removed the site.)
@@ -45,3 +46,7 @@ Main filed these as `constant`. The plain bands and counts among main's new site
 - A count ratio held as `f64`: `sweep/src/loft.rs` `segment_pieces` (`geom_brep::sub_arc_joint(k, m)`, the joint `sweep::skin` enters through `count_ratio`), and beside it `k as f64 + 0.5`, a count plus a half summed at `f64`.
   - 2026-12-04, PR 8169: done. The joint is `geom_brep::sub_arc_joint_part(k, m)`, `k/m` formed at `T`, the form the skin lays its joint at; `k + 0.5` is `T::integer(k) + T::lit(0.5)`.
 - None of the four: `geom-core/src/sym/scalar.rs` `number` (`f64::from_bits(payload)`): a `Lit` node's own number, entered at the scalar by the one valuation (EX2), which numbers both `Sym`'s build (its `from_f64`, through `Sym::literal`) and the point reading's re-valuation (it was `sym/point.rs` `evaluate` and `sym.rs`'s `from_f64` before SYM's valuation unit made them one site). It is a constant by construction and no door takes a run's `f64`.
+
+## A round corner's conic (2026-12-25, `band/round-rim-corner-carve`)
+
+- None of the four: `sweep/src/blend/seam.rs` `Seam::conic`: over a box, a rational carrier's weight picked at the box's middle, since a carrier's weight is a point at every scalar. Where the weight's bracket is a point the scalar's own weight is kept, so a dual keeps its tangent.

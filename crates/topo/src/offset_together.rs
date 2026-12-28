@@ -530,7 +530,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                         )
                     },
                 )?,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }),

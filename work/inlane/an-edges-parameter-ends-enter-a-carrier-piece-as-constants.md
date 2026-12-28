@@ -115,3 +115,22 @@ and keeps no knot at an end's place. What it is and is not to the sites left:
 - `Knots::on_domain`: no. It maps knots and inserts none.
 - `surfaces/nurbs.rs` `map_u_columns` and `remove_knot_u`: no. They are a
   surface's, and a removal is another operation.
+
+## A dual reaches it (2026-12-25, traced)
+
+`held_param`'s constant arm runs at a dual in production code, by one road
+that the fast sets show: `SplineArc::net` (`crates/topo/src/spline_arc.rs`),
+from a spline face's boundary reading (`topo::boolean::reduce::spline_face`,
+at `Dual<f64>` and `Dual<Interval>`) and from a sphere region's
+(`SphereFaceRegion::on_boundary`, at `Dual<f64>`).
+
+- The parameters seen there are middles of a halving, which a choice made, so
+  their zero tangent is true.
+- An arc's own end goes the same way where it is no breakpoint
+  (`SplineArc::new` cuts at `t0.point_value()`), and there a zero tangent is
+  false when the end moves. No test shows one.
+- By reading, no answer carries it: what `SplineArc` makes of a net is only
+  decided on, and a dual decides on its value.
+
+So it is no wrong tangent today. A reader that hands out a point of such a net
+at a dual would make it one.

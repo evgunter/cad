@@ -555,9 +555,10 @@ fn an_orphan_k_reader_is_admitted_and_reported_unused() {
     );
 }
 
-/// Claim 4: `xs[i]` of a grid is row `i` (DESIGN `[repetition]`).
+/// Claim 4: `xs[i]` of a grid is row `i` (DESIGN `[repetition]`), to a
+/// list, which splices it. No other seat reads one yet
+/// (`work/refs/an-indexed-read-of-rank-two-has-no-family.md`).
 #[test]
-#[ignore = "xs[i] of a grid waits on work/refs/an-indexed-read-of-rank-two-has-no-family.md"]
 fn a_grid_read_at_its_outer_index_is_a_row() {
     use editor_core::{Coord, TargetAxis};
     let doc = ProfileDoc::empty_derived("review-grid", Tol::witness());

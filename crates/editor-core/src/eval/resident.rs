@@ -140,6 +140,25 @@ impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for KeptResults<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
+    /// **Another store that holds what this one does by now**, for a test
+    /// that runs one request twice.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn forked(&self) -> Self {
+        let charges = self
+            .0
+            .charges
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let forked = Store {
+            seat: self.0.seat.clone(),
+            results: self.0.results.forked(),
+            charges: Mutex::new(charges.clone()),
+            before: self.0.before.clone(),
+        };
+        Self(Arc::new(forked), None)
+    }
+
     /// **The same store, holding on to what trials over this handle use**,
     /// until it and its clones are dropped: who offers what was tried holds it
     /// beside the offer, so the act is pressed for nothing while that stands.

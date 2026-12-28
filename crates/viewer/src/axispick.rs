@@ -32,8 +32,8 @@ use pncad::geom_core::{Point2, Point3, Tol, Vec2};
 use pncad::sweep::{Revolution, RevolveAxis, RevolveError};
 
 use crate::camera::Camera;
-use crate::generation::Waits;
 use crate::input::ViewportSize;
+use crate::nodes::Waits;
 use crate::pickindex::EDGE_PICK_RADIUS_PX;
 use crate::session::{Repicked, SessionOp};
 
@@ -578,7 +578,7 @@ impl Say for AxisEvent {
                 " under the cursor — nothing picked"
             ),
             Self::Refused(said) => f.write_str(said),
-            Self::Waits(waits) => write!(f, "{} — nothing picked", waits.words()),
+            Self::Waits(waits) => say!(f, pncad::document::Said(waits, by), " — nothing picked"),
             Self::NotALine(profile) => say!(
                 f,
                 "it turns about a line of ",

@@ -2916,7 +2916,7 @@ mod axis_pick_review {
         press_held(&mut driver, at);
         assert_eq!(extrudes(&driver), [body], "nothing is made");
         driver.rest_at(at);
-        let said = crate::session::NoLines::NoValue.said();
+        let said = crate::session::NoLines::NoValue.said(driver.session().committed_doc());
         assert!(driver.shows(&said), "{}", driver.dump());
     }
 
@@ -3039,11 +3039,7 @@ mod axis_pick_review {
         press_held(&mut driver, at);
         assert_eq!(extrudes(&driver), [body], "nothing is made");
         driver.rest_at(at);
-        assert!(
-            driver.shows(crate::generation::Waits::Run.words()),
-            "{}",
-            driver.dump()
-        );
+        assert!(driver.shows(crate::nodes::Waits::RUN), "{}", driver.dump());
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");
         assert_eq!(driver.session().profile_unread(on_face), None);
@@ -3067,7 +3063,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         driver.step(Vec::new());
         let said = hovering(&mut driver, spot);
-        let waits = crate::generation::Waits::Run.words();
+        let waits = crate::nodes::Waits::RUN;
         assert!(
             said.is_empty() && driver.shows(waits),
             "the hover: {}",
@@ -3111,9 +3107,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         assert_eq!(
             driver.session().axis_lines(node, None),
-            Err(crate::session::NoLines::Waits(
-                crate::generation::Waits::Run
-            ))
+            Err(crate::session::NoLines::Waits(crate::nodes::Waits::Run))
         );
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");
@@ -3465,6 +3459,11 @@ mod axis_pick_review {
         );
     }
 }
+
+#[cfg(test)]
+mod as_it_settles;
+#[cfg(test)]
+mod drag_rate;
 
 #[cfg(test)]
 mod loft_match {

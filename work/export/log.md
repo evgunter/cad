@@ -87,3 +87,10 @@ dispatched.
   gets the fitted surface with its bound stated. Whether an export may leave
   threads out is part of `a-thread-may-be-written-without-its-geometry`,
   which is open.
+- 2026-12-26 — **Sitting picked up; track `active`.** Two P1 rows, both started at once:
+  - `spiric-step-spline-bound-is-second-order`, on `export/spiric-fourth-order`. Tier: **single, full** — one certified bound with one caller, which takes more than reading to believe. The item's old note that this is an `[ev]` question "only if the export is ever wanted at the kernel's own ε" is settled: the design page promises it and marks it *Not yet*.
+  - `a-document-cannot-hold-an-imported-body` is a design fork, and is with two designers. The draw is on `analysis/design-fork/imported-body-in-a-document`.
+
+  Beside them, `export/easy-stl` and `export/easy-step` carry seven small P3 and P4 rows. Tier: **my own read**, or a single style review where a change proves more than mechanical. `stl-writes-a-solid-for-a-mesh-with-no-triangles` is decided as a typed refusal ([loud-failure]); the alternative was to document that an empty mesh writes an empty file.
+- 2026-12-26 — **The imported-body fork is with Ev (PR 11360).** Two designers, two rounds, and they agree. Its means are chosen on the row, `a-document-cannot-hold-an-imported-body`. The one that the designers left to me is a name's scope: an id minted by the edit, because then one name on two cells cannot be written; the file's hash was the alternative, and would restore the old names when an old file is put back. The row waits for the answer before any of it is built.
+- 2026-12-26 — **Ev approved the imported-body design (PR 11360), both questions.** The first unit is two PRs on one lane: the importer's table of what states each cell (`an-imported-cell-does-not-say-which-entity-of-the-file-states-it`, single and full), and then the node (`a-document-cannot-hold-an-imported-body`, dual, letter H). The STL rows merged as PR 11367 on my own read.

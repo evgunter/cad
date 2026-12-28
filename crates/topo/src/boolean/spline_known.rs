@@ -21,10 +21,29 @@
 //!   wall's own chart, the side pick shows it, stated on the same carrier
 //!   parameter ([`crate::pcurves::side_image_of`]). Each image is
 //!   certified on its own wall ([`geom_brep::certify_side_row`]), so
-//!   the two trace one curve, each on its own wall; a picked row's refusal
-//!   is the boolean's finding ([`BooleanError::KnownRowUncertified`]),
-//!   never a row left out. The reading admits only a row on a side of each
-//!   chart ([`geom_brep::ssi::PairRow`]).
+//!   the two trace one curve, each on its own wall; the refusal of an
+//!   edge's picked row is the boolean's finding
+//!   ([`BooleanError::KnownRowUncertified`]), never a row left out. The
+//!   reading admits only a row on a side of each chart
+//!   ([`geom_brep::ssi::PairRow`]).
+//! - **A side that both walls hold over its whole length is one row**
+//!   ([`whole_side`]), whatever part of it the edges cover, or none: the
+//!   pair's reading is over the two whole charts, and past a cut a side is
+//!   an edge of neither face. It is asked before the edges, and certified
+//!   on both walls as an edge's image is, over that length. The edges along
+//!   it are part of that row and are not asked, so nothing is read here of
+//!   how they stand to it. That each lies on its own wall is the operand's
+//!   premise: an operand is finished ([`crate::AtRestBody`]), and the
+//!   at-rest check 8 ([`crate::ValidationError::Pcurve`]) certifies every
+//!   stored image on its face. It holds of the operands cut in
+//!   mid-operation too (`Pass::CutIn`): a cut runs in a sphere's face, so
+//!   an edge on a spline wall is a finished operand's or a piece of one. A
+//!   side not so certified is not held whole, which is no finding, and its
+//!   edges are asked. The row's ends are corners of the charts, where
+//!   neither face need have a vertex, and nothing is taken of them: past an
+//!   end the reading certifies a cell from the walls' Jacobian there
+//!   (`geom_brep::ssi`), and an end it does not read is left in the
+//!   section, which refuses.
 //! - **A shared corner** is a vertex of `F` at a corner of its wall's
 //!   rectangle (a joint of its loop's lift whose chart point is exactly
 //!   two domain ends: where a row held at one meets a column held at
@@ -92,6 +111,8 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     // Each found row's side of `G`'s chart, with its curve's ends.
     let mut found: Vec<(ChartSide, [Point3<T>; 2])> = Vec::new();
     let (rows_f, rows_g) = (images(a, f, band), images(b, g, band));
+    let whole = whole_sides([sf, sg], band);
+    known.rows.extend(whole.rows);
     let mut from = |x: Operand, (body, face, own): (&Body<T>, FaceKey, &Surface<T>), other| {
         let (mine, theirs) = match x {
             Operand::A => (&rows_f, (b, rows_g.as_slice())),
@@ -99,6 +120,14 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
         };
         for (he, image) in mine {
             let he = *he;
+            let covered = match x {
+                Operand::A => &whole.sides[0],
+                Operand::B => &whole.sides[1],
+            };
+            if geom_brep::side_row(own, image.pcurve()).is_some_and(|side| covered.contains(&side))
+            {
+                continue;
+            }
             let Ok((carrier, t0, t1)) = crate::pcurves::half_edge_carrier(body, he) else {
                 continue;
             };
@@ -175,6 +204,78 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
         }
     }
     Ok(known)
+}
+
+/// The sides of two charts handed in whole ([`whole_sides`]).
+struct WholeSides<T: AtRestPolicy> {
+    rows: Vec<geom_brep::KnownRow<T>>,
+    /// Those of `F`'s chart, then of `G`'s. An edge along one is part of a
+    /// row handed in.
+    sides: [Vec<ChartSide>; 2],
+}
+
+/// **Each side of either chart that both walls hold over its whole
+/// length** ([`whole_side`]), once each. `walls` is `F`'s and `G`'s. The
+/// faces' edges are not read: a shared side that is an edge of neither is
+/// in the pair's reading as any other is.
+fn whole_sides<T: Decide + AtRestPolicy>(walls: [&Surface<T>; 2], band: Band) -> WholeSides<T> {
+    use geom_brep::ssi::{ChartAxis, ChartEnd};
+    let mut whole = WholeSides {
+        rows: Vec::new(),
+        sides: [Vec::new(), Vec::new()],
+    };
+    for x in [0, 1] {
+        for fixed in [ChartAxis::U, ChartAxis::V] {
+            for end in [ChartEnd::Low, ChartEnd::High] {
+                let side = ChartSide { fixed, end };
+                if whole.sides[x].contains(&side) {
+                    continue;
+                }
+                let Some((theirs, [on_own, on_other])) =
+                    whole_side(walls[x], side, walls[1 - x], band)
+                else {
+                    continue;
+                };
+                whole.sides[x].push(side);
+                whole.sides[1 - x].push(theirs);
+                let images = if x == 0 {
+                    [on_own, on_other]
+                } else {
+                    [on_other, on_own]
+                };
+                whole.rows.push(geom_brep::KnownRow { images });
+            }
+        }
+    }
+    whole
+}
+
+/// **`own`'s chart side `side` as a row of both walls over its whole
+/// length**: the side of `other`'s chart that it is, with the image of
+/// `own`'s own curve along it on each wall, certified there as an edge's is
+/// ([`geom_brep::certify_side_row`]). `None` where the pick shows it along
+/// no side of `other`'s, or either certificate refuses. A refusal in band,
+/// or of a bound not read, is one with a side read off the wall: nothing
+/// but the certificates says that the walls share the side, so what is not
+/// certified is not handed in, and the edges along it are asked, whose own
+/// refusals are the boolean's finding.
+///
+/// On a wall narrower than ε either side may be the one picked: both are
+/// within ε of `own`'s, and the certificate is of the one named.
+fn whole_side<T: Decide>(
+    own: &Surface<T>,
+    side: ChartSide,
+    other: &Surface<T>,
+    band: Band,
+) -> Option<(ChartSide, [geom_brep::PcurveCache<T>; 2])> {
+    let (curve, (t0, t1), on_own) = geom_brep::chart_side_curve(own, side)?;
+    let on_other = crate::pcurves::side_image_of(&curve, (t0, t1), other, band)?;
+    let theirs = geom_brep::side_row(other, &on_other)?;
+    let certify = |wall: &Surface<T>, pcurve| {
+        let image = geom_brep::ChartImage::Image { pcurve, t0, t1 };
+        geom_brep::certify_side_row(wall, &image, (&curve, (t0, t1)), band).ok()
+    };
+    Some((theirs, [certify(own, on_own)?, certify(other, on_other)?]))
 }
 
 /// **`carrier`'s span cut at each of `ends` that stands on it**, the ends
@@ -363,8 +464,8 @@ fn corners<T: Decide + AtRestPolicy>(
     out
 }
 /// The known row's certificate refusing, on the bent ring of
-/// `tests/a_circle_no_row_holds_ends_alike_in_every_form.rs`: a picked
-/// row whose image does not certify on either wall is the boolean's
+/// `tests/a_circle_no_row_holds_ends_alike_in_every_form.rs`: an edge's
+/// picked row whose image does not certify on either wall is the boolean's
 /// finding, never a row left out.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -606,6 +707,229 @@ mod known_row_rows {
         let ab = super::shared((&a, f, &sf), (&b, g, &sg), &[], band()).expect("shared");
         let ba = super::shared((&b, g, &sg), (&a, f, &sf), &[], band()).expect("shared");
         assert_eq!((ab.rows.len(), ba.rows.len()), (1, 1), "the rim at z = 1");
+    }
+
+    /// A sheet over the azimuths `us` and the heights `vs`, on `net`.
+    fn sheet_on(
+        net: NurbsSurface<f64>,
+        us: (f64, f64),
+        vs: (f64, f64),
+    ) -> (Body<f64>, FaceKey, Surface<f64>) {
+        let mut body = Body::<f64>::new();
+        let (key, cyl) = cyl_wall_sheet_keyed(
+            &mut body,
+            CylFrame::canonical(1.0),
+            CylKey::Bare,
+            us,
+            vs,
+            Tol::witness(),
+        );
+        let net = Surface::Nurbs(Arc::new(net));
+        let body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
+        (body, key, net)
+    }
+
+    /// `net` with its control points through `at`, its `u` run backwards
+    /// where `back`.
+    fn moved(
+        net: &NurbsSurface<f64>,
+        back: bool,
+        at: impl Fn(Point3<f64>) -> Point3<f64>,
+    ) -> NurbsSurface<f64> {
+        let (nu, nv) = net.control_counts();
+        let order: Vec<usize> = (0..nu)
+            .map(|iu| if back { nu - 1 - iu } else { iu })
+            .flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv))
+            .collect();
+        NurbsSurface::new(
+            net.knot_values_u().clone(),
+            net.knot_values_v().clone(),
+            order.iter().map(|&i| at(net.control()[i])).collect(),
+            order.iter().map(|&i| net.weights()[i]).collect(),
+        )
+        .unwrap()
+    }
+
+    /// `net` scaled by `r` about the axis.
+    fn scaled(net: &NurbsSurface<f64>, back: bool, r: f64) -> NurbsSurface<f64> {
+        moved(net, back, |p| Point3::new(r * p.x, r * p.y, p.z))
+    }
+
+    /// **A side that two walls share is one row over its whole length**,
+    /// where the faces' edges cover a part of it, one face's alone or part
+    /// each, or none of it, and where the other wall runs the other way and
+    /// stands half of ε off. So it is whichever face is asked first, and at
+    /// every point of the row the two images are one point of the walls to
+    /// that ε.
+    #[test]
+    fn a_side_two_walls_share_is_handed_in_whole_whatever_its_edges_cover() {
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
+        let high = ring_over(0.0, 0.0, (1.0, 2.0));
+        let off = 0.5 * band().zero();
+        let back = scaled(&high, true, 1.0 + off);
+        for (what, wall, top, foot) in [
+            ("part each", &high, 1.0, 1.0),
+            ("one face's alone", &high, 0.5, 1.0),
+            ("neither's", &high, 0.5, 1.5),
+            ("run backwards", &back, 1.0, 1.0),
+        ] {
+            let (a, f, sf) = sheet_on(low.clone(), (0.0, 0.4), (0.0, top));
+            let (b, g, sg) = sheet_on(wall.clone(), (0.4, 0.8), (foot, 2.0));
+            let (fa, gb) = ((&a, f, &sf), (&b, g, &sg));
+            for (first, second) in [(fa, gb), (gb, fa)] {
+                let known = super::shared(first, second, &[], band()).expect("shared");
+                let [row] = &known.rows[..] else {
+                    panic!("{what}: {} rows", known.rows.len())
+                };
+                assert_eq!(row.images[0].params(), (0.0, 1.0), "{what}");
+                for k in 0..=8 {
+                    let t = f64::from(k) / 8.0;
+                    let on = |i: usize, wall: &Surface<f64>| {
+                        let c = row.images[i].pcurve().eval(t);
+                        wall.eval(c.x, c.y)
+                    };
+                    let gap = (on(0, first.2) - on(1, second.2)).norm();
+                    assert!(gap <= 1.01 * off + 1e-15, "{what} at {t}: {gap:e}");
+                }
+            }
+        }
+    }
+
+    /// **A side is handed in whole on both certificates alone.** Where the
+    /// other wall stands past ε off it, in the band or past the band, or
+    /// holds a part of it, no whole side is handed in and the edges are
+    /// asked, each for its own stretch.
+    #[test]
+    fn a_side_one_wall_does_not_hold_whole_is_not_handed_in() {
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
+        let high = ring_over(0.0, 0.0, (1.0, 2.0));
+        let sf = Surface::Nurbs(Arc::new(low.clone()));
+        let side = geom_brep::ssi::ChartSide {
+            fixed: geom_brep::ssi::ChartAxis::V,
+            end: geom_brep::ssi::ChartEnd::High,
+        };
+        let whole = |net: NurbsSurface<f64>| {
+            super::whole_side(&sf, side, &Surface::Nurbs(Arc::new(net)), band()).is_some()
+        };
+        let zero = band().zero();
+        for back in [false, true] {
+            for (k, held) in [
+                (0.0, true),
+                (0.5, true),
+                (-0.5, true),
+                (2.0, false),
+                (5.0, false),
+                (20.0, false),
+                (1e3, false),
+            ] {
+                assert_eq!(whole(scaled(&high, back, 1.0 + k * zero)), held, "{k} ε");
+            }
+        }
+        // A wall bent off the side between the pick's points, so that the
+        // certificate alone refuses it.
+        let up = |p: Point3<f64>| Point3::new(p.x, p.y, p.z + 1.0);
+        let (curve, span, _) = geom_brep::chart_side_curve(&sf, side).unwrap();
+        for push in [in_band_push(), 1e-3] {
+            let bent = moved(&ring(push), false, up);
+            let wall = Surface::Nurbs(Arc::new(bent.clone()));
+            assert!(
+                crate::pcurves::side_image_of(&curve, span, &wall, band()).is_some(),
+                "bent by {push:e}: the pick shows the side"
+            );
+            assert!(!whole(bent), "bent by {push:e}");
+        }
+        let turned = moved(&ring_from(0.3, 0.0), false, up);
+        assert!(!whole(turned.clone()), "part of the side");
+        let (a, f, sf) = sheet_on(low, (0.0, 0.4), (0.0, 1.0));
+        let (b, g, sg) = sheet_on(turned, (0.8, 1.2), (1.0, 2.0));
+        let known = super::shared((&a, f, &sf), (&b, g, &sg), &[], band()).expect("shared");
+        let [row] = &known.rows[..] else {
+            panic!("{} rows", known.rows.len())
+        };
+        let span = row.images[0].params();
+        assert_eq!(span, (0.8, 1.2), "`G`'s rim alone");
+    }
+
+    /// The wall on [`ring_over`]'s rim at `z = 1`, quadratic in height,
+    /// which leans outward as it rises, but about the net's columns `dips`
+    /// turns down and back through the wall below that rim.
+    fn dipping(dips: &[usize]) -> NurbsSurface<f64> {
+        let ring = ring_over(0.0, 0.0, (1.0, 2.0));
+        let (nu, nv) = ring.control_counts();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for iu in 0..nu {
+            let (p, w) = (ring.control()[nv * iu], ring.weights()[nv * iu]);
+            let column = if dips.contains(&iu) {
+                [(1.0, 1.0), (1.6, 0.6), (0.6, 0.2)]
+            } else {
+                [(1.0, 1.0), (1.3, 1.5), (1.6, 2.0)]
+            };
+            for (r, z) in column {
+                control.push(Point3::new(r * p.x, r * p.y, z));
+                weights.push(w);
+            }
+        }
+        NurbsSurface::new(
+            ring.knot_values_u().clone(),
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            control,
+            weights,
+        )
+        .unwrap()
+    }
+
+    /// The azimuths, over a grid of `wall`'s chart, at which it runs down
+    /// through the unit cylinder between `z = 0` and `z = 1`, where
+    /// [`ring_over`]'s wall stands.
+    fn meets_below(wall: &NurbsSurface<f64>) -> Vec<f64> {
+        let on = |i: u32, j: u32| wall.eval(f64::from(i) / 64.0, f64::from(j) / 64.0);
+        let r = |p: Point3<f64>| p.x.hypot(p.y);
+        (0..=64)
+            .filter(|&i| {
+                (1..64).any(|j| {
+                    let (p, q) = (on(i, j), on(i, j + 1));
+                    r(p) > 1.0 && r(q) <= 1.0 && p.z < 1.0 && q.z > 0.0
+                })
+            })
+            .map(|i| on(i, 0))
+            .map(|p| p.y.atan2(p.x))
+            .collect()
+    }
+
+    /// **The whole side answers for the side alone**: two walls that share
+    /// one and meet again below it are not cleared, where they meet at the
+    /// faces and where they meet at azimuths past both faces alone. The
+    /// same faces on walls that share the side and nothing else clear.
+    #[test]
+    fn walls_that_share_a_side_and_meet_again_are_not_cleared() {
+        let read = |wall: &NurbsSurface<f64>| {
+            let low = ring_over(0.0, 0.0, (0.0, 1.0));
+            let (a, f, sf) = sheet_on(low, (0.0, 0.3), (0.0, 1.0));
+            let (b, g, sg) = sheet_on(wall.clone(), (0.3, 0.6), (1.0, 2.0));
+            let known = super::shared((&a, f, &sf), (&b, g, &sg), &[], band()).expect("shared");
+            assert_eq!(known.rows.len(), 1, "the side alone is handed in");
+            let lane = Some(geom_brep::SsiLane::marched());
+            geom_brep::spline_pair_section(&sf, &sg, known, lane, band())
+        };
+        let leans = dipping(&[]);
+        assert!(meets_below(&leans).is_empty());
+        let clear = read(&leans);
+        assert!(clear.is_ok(), "the side alone: {:?}", clear.err());
+        for (what, dips) in [("at the faces", [0, 1]), ("past the faces", [4, 4])] {
+            let wall = dipping(&dips);
+            let met = meets_below(&wall);
+            assert!(!met.is_empty(), "{what}: the walls meet");
+            assert_eq!(what == "past the faces", met.iter().all(|&a| a > 0.6));
+            let refused = read(&wall).err();
+            assert!(
+                matches!(
+                    refused,
+                    Some(geom_brep::SectionError::Pinched { predicate })
+                        if predicate == geom_brep::PairTangency::Boundary.erased()
+                ),
+                "{what}: {refused:?}"
+            );
+        }
     }
 
     /// The refusal's standing is its payload's: a certificate that read

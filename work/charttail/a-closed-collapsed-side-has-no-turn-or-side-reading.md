@@ -35,3 +35,7 @@ Give a spline net's closed collapsed side the turn an analytic pole has
 (`singular_turn`): the angle about the point between the two edges,
 read on the face's side. That needs a direction about the point on a
 spline chart, which the analytic charts read off their axis.
+
+**Likely met on an egg in one closed wall (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall:
+an egg whose side is one wall, C¹ across its seam, refuses at rest in memory
+and by STEP: `CurvedSideUnread`, `NotFound`, from `spline_trim::chart_side`.

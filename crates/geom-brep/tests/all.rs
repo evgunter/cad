@@ -66,6 +66,8 @@ mod a_far_sections_chart_image_is_read_from_its_stored_point;
 mod a_plane_against_a_cone_is_built_on_the_section_value;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
+#[path = "a_plane_face_reads_its_strip.rs"]
+mod a_plane_face_reads_its_strip;
 #[path = "a_plane_is_read_wherever_it_is_stated.rs"]
 mod a_plane_is_read_wherever_it_is_stated;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]
@@ -143,6 +145,8 @@ mod a_cone_face_reads_no_datum_at_a_lever;
 mod a_conics_form_on_a_cone_is_a_number_at_every_slope_held;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
+#[path = "a_torus_face_is_measured_by_its_bit.rs"]
+mod a_torus_face_is_measured_by_its_bit;
 #[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
 mod a_torus_face_reads_no_datum_at_a_lever;
 #[path = "an_iso_image_over_a_box_answers_as_its_members.rs"]

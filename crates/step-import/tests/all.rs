@@ -84,8 +84,14 @@ mod a_relation_the_file_band_reads_zero_is_snapped;
 mod a_retimed_straight_rim_imports_on_its_wall;
 #[path = "a_revolved_pole_or_apex_imports_as_built.rs"]
 mod a_revolved_pole_or_apex_imports_as_built;
+#[path = "a_rim_on_uneven_weights_that_dips_is_never_sound.rs"]
+mod a_rim_on_uneven_weights_that_dips_is_never_sound;
+#[path = "a_rim_that_comes_back_to_the_plate_is_never_sound.rs"]
+mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_ruled_vase_comes_back.rs"]
+mod a_ruled_vase_comes_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -104,6 +110,8 @@ mod a_straight_seam_on_a_retimed_column_imports;
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_tangency_is_held_to_what_tier_3_read_of_it.rs"]
 mod a_tangency_is_held_to_what_tier_3_read_of_it;
+#[path = "a_turned_seam_round_trips.rs"]
+mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]

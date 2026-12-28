@@ -551,8 +551,8 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
 impl MassProperties {
     fn __repr__(&self) -> String {
         format!(
-            "MassProperties(volume={} m^3, surface_area={} m^2)",
-            self.volume, self.surface_area
+            "MassProperties(volume={:?} ± {:?} m^3, surface_area={:?} ± {:?} m^2)",
+            self.volume, self.volume_pad, self.surface_area, self.area_pad
         )
     }
 }
@@ -827,7 +827,7 @@ impl MassMeasurement {
 
     fn __repr__(&self) -> String {
         format!(
-            "MassMeasurement(stop={}, volume={} ± {} m^3)",
+            "MassMeasurement(stop={}, volume={:?} ± {:?} m^3)",
             self.measured.stop.word(),
             self.measured.enclosure.volume,
             self.measured.enclosure.volume_pad
@@ -1177,7 +1177,7 @@ impl Body {
 ///   one is the op's defect, with nothing to withdraw.
 /// * `ring_contact_kind` — how a ring meets its face's own outer loop,
 ///   or another ring of that face (`"vertex_vertex"`, `"vertex_on_edge"`, `"vertex_on_ring_edge"`,
-///   `"edge_along_edge"`, `"edge_edge_point"`, `"circle_circle"`).
+///   `"edge_along_edge"`, `"edge_edge_point"`).
 ///   The word says where the ring has to move: a shared position one
 ///   vertex clears, a shared arc no single move separates, or a
 ///   crossing or touching point no vertex carries.

@@ -611,8 +611,9 @@ fn an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair() {
 /// their shared vertex, so the walk makes it a JUNCTION — and a box
 /// corner is not G1, so predicate 4 reads a definite turn. Between two
 /// plane–plane links that breaks the chain into two, and predicate 6
-/// reads the vertex as the turn, isosceles on a box. Where a CURVED link meets another at a kink —
-/// a prism's top edge and the half-round arc it runs into — predicate 4
+/// reads the vertex as the turn, isosceles on a box. Where a CURVED link
+/// meets one that rounds the other way — a boss's base arc and the
+/// boss's side under it — no plan builds the turn, and predicate 4
 /// itself refuses, with its definite margin. (Request all twelve and
 /// the shared vertex has three links and becomes a corner instead: the
 /// junction/termination rule is structural.)
@@ -650,32 +651,12 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
         }
         other => panic!("expected the turn, got {other:?}"),
     }
-    let (round, front) = crate::common::operands::half_round_end();
-    let arc = topo::query::all_edges(&round)
-        .into_iter()
-        .find(|&e| {
-            let ed = round.get_edge(e).unwrap();
-            let (s, t) = round.edge_vertices(e).unwrap();
-            let z = |v| {
-                round
-                    .get_point(round.get_vertex(v).unwrap().point)
-                    .unwrap()
-                    .z
-            };
-            matches!(
-                round
-                    .get_curve_geom(ed.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.carrier()),
-                Some(geom::Curve3::Circle(..))
-            ) && z(s) > 0.5
-                && z(t) > 0.5
-        })
-        .expect("the half-round's top arc");
+    let round = crate::band_mixed_corner::disc_corner();
+    let corner = crate::band_mixed_corner::at(&round, (0.0, -1.0, 0.0));
     let req = BlendRequest {
         body: &round,
         records: &topo::ContactRecords::default(),
-        meets: sweep::blend::Meet::edges(vec![front, arc]),
+        meets: sweep::blend::Meet::edges(corner[..2].to_vec()),
         size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {

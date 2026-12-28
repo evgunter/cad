@@ -760,7 +760,7 @@ fn a_judged_change_lands_on_its_one_solve() {
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let landing = session
-        .bundle_landing(session.landed_generation())
+        .bundle_landing(|_| session.landed_generation())
         .expect("the committed change has not landed yet");
     assert!(
         std::sync::Arc::ptr_eq(&landing, &judged),

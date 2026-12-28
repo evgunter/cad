@@ -2,8 +2,9 @@
 id: other-distance-floors-are-asked-as-values-at-the-symbolic-scalar
 kind: issue
 title: Other distance floors, asked only whether they clear, are decided as values and can ask the symbolic tier for a proof
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 refs: [other-hull-bounds-still-ask-the-symbolic-tier-to-mark-a-zero]
@@ -60,3 +61,43 @@ anything not positive as held, so there it could change an answer.
 
 Closes when each is read, and is decided as a bound or says at its site why
 it asks.
+
+**Closed: each is read.** They are decided with a zero taken as read
+(`Margin::zero_as_read`), and `region::past_twice_the_band` with them, which
+had been made a bound. No proof is asked of a zero that the number reads, and
+an undecided margin is asked in full. So the answer and the record are the
+value's at every width of box. A bound (`Margin::hull_bound`) may leave
+undecided there what the value decides: a leaf's record then parts from its
+witness's, and a drive refuses it.
+
+- `spans_apart`, `one_side_along`, `clears`, `FoldBinds`, and the meetings
+  across a face in `stands.rs`: a zero says nothing, and the next reading
+  answers.
+- `holds_points`: a zero holds the point, and so does an undecided reading,
+  so there a proof could change the answer, and it is asked.
+- `passes`: its zero is the answer, that the point is on the carrier, so it
+  is a value and stays one.
+
+**The other 35 s of the two arcs were two more floors of the same kind**, in
+the reading of the crossing that is found: the floor of the gap over its
+window (`EdgePairPose::Closest`), and the conditions under which a piece of
+the window recedes (`PairWindowRead`). The two arcs then take 9.3 s, in the
+build that took 33 s with `spans_apart` alone marked. Most of that is the
+window's conditions, one of which is a true zero at a touch that rounding
+leaves undecided over no box at all:
+`a-windows-condition-at-a-touch-asks-for-a-proof-that-is-not-found`.
+
+**Of the same shape, and marked with a zero taken as read**, none timed but
+the first (98 ms as a value and 25 µs as a bound, by the review of this
+change):
+
+- `EdgePairPose::Clear` (`curve_pair/pose.rs`), the polish's clearance;
+- `PairWalkRead::{Clear, FootClear, Piece}` (`curve_pair/walk.rs`, `surely`);
+- `SeparatingRead::Gap` (`separating.rs`);
+- `ShellRead::MovedWallsApart` (`shell.rs`);
+- `CarrierTouchRead::{PieceOffAxis, PieceClear}` (`boolean/carrier_touch.rs`);
+- `SolidPointRead::PastEveryReach` (`solid_contain.rs`).
+
+**Left as they are**: the two readings in `ring_path.rs` that hand an
+undecided one on, and `CarrierRead::PieceClearBy` (`geom`), which takes most
+of the two arcs' last second and is undecided there both ways.

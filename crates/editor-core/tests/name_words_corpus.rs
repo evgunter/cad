@@ -38,7 +38,9 @@ use crate::fixture::{self, len};
 use editor_core::{
     EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError, InterrogateError,
     NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc, RecipeNodeId,
-    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName, resolve::Diagnosis,
+    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName,
+    names::{VerbatimEdge, verbatim_edge},
+    resolve::Diagnosis,
     resolve::RecipeEditRef,
 };
 use topo::BooleanOp;
@@ -109,8 +111,10 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// corpus first says it ([`untagged`]), so a re-minted id moves nothing;
 /// a document the corpus gains does. The PR that moves it says which
 /// words moved.
-// Main's, unjudged, as [`NAME_WORDS`].
-const SAID_DIGEST: u64 = 0x2f67_f6ad_eb3e_9292;
+// Main's, unjudged, as [`NAME_WORDS`], but for one move since: by tag, a
+// name that a cut, a blend or a shell keeps no longer says ", through read
+// … at node …" for that operation, which it is not named by (N1).
+const SAID_DIGEST: u64 = 0x79d0_b5fc_4e54_e156;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a
@@ -160,6 +164,10 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
             .into_iter()
             .map(move |t| (id, t))
     }) {
+        let continues = doc
+            .node(id)
+            .and_then(|node| verbatim_edge(doc, node))
+            .is_some_and(|edge| matches!(edge, VerbatimEdge::Continued { .. }));
         let mut groups: [BTreeMap<String, usize>; 3] = Default::default();
         for (name, _) in table.iter() {
             let said = editor_core::test_support::text(full.at(id).name(name));
@@ -167,12 +175,14 @@ fn census(label: &str, doc: &ProfileDoc, ev: &Evaluation<f64>) -> Census {
             *groups[0].entry(said.clone()).or_default() += 1;
             *groups[1].entry(by_tag.clone()).or_default() += 1;
             // A name another node minted is said within that node's
-            // table, which a pass-through repeats row for row: it is
-            // counted there, and checked here against the names this
-            // table mixes it with.
+            // table, which a copy repeats row for row: it is counted
+            // there, and checked here against the names this table mixes
+            // it with. An operation that continues a body makes a new one
+            // and holds names of its own beside those it passes on, so
+            // every name is counted at it.
             let within = editor_core::test_support::text(scoped.at(id).name(name));
             *groups[2].entry(within.clone()).or_default() += 1;
-            if name.node != id {
+            if name.node != id && !continues {
                 out.said.push(said);
                 continue;
             }
@@ -718,9 +728,7 @@ fn documents_outside_the_corpus_read_apart_too() {
             .iter()
             .map(|(name, _)| name)
             .filter(|name| {
-                name.kind == EntityKind::Edge
-                    && name.node == third
-                    && editor_core::role_leaf(name).node == second
+                name.kind == EntityKind::Edge && editor_core::role_leaf(name).node == second
             })
             .cloned()
             .collect();
@@ -972,19 +980,22 @@ fn leaf_role_nodes_name_the_feature_and_each_join() {
             .table_at(at)
             .unwrap_or_else(|| panic!("{op:?} evaluates: {:?}", corpus::failures(&ev)));
         let by = Speaker::of(&r.doc);
-        let through = |read| {
+        let through = |read, made: RecipeNodeId| {
             table
                 .iter()
                 .map(|(name, _)| name)
-                .find(|name| {
-                    matches!(name.path.as_slice(), [RoleSeg::From { read: r, .. }] if *r == read)
+                .find(|name| match name.path.as_slice() {
+                    [RoleSeg::From { read: r, .. }] => *r == read,
+                    // A subtract passes on the names of its `from`.
+                    [_] => name.kind == EntityKind::Face && name.node == made,
+                    _ => false,
                 })
                 .unwrap_or_else(|| panic!("{op:?}: a face comes through {read:?}"))
                 .clone()
         };
         let (a, b) = (
-            through(fixture::out(&r.doc, block)),
-            through(fixture::out(&r.doc, pin)),
+            through(fixture::out(&r.doc, block), block),
+            through(fixture::out(&r.doc, pin), pin),
         );
         let nodes = |name: &StableName| editor_core::leaf_role(name).nodes(by.at(at));
         let feature = |name: &StableName| editor_core::role_leaf(name).node;

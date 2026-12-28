@@ -64,7 +64,7 @@ revolved blend beside a cone or another blend
   refuses here. The two are tangent along the tube's own section circle,
   so it is the closed form of `geom_brep::shared_section_circle` with a
   point for the second spine. (A ball that is wider crosses the bend, and
-  imports: `geom_brep::crossing_section_circles`.) No body of ours was found that states it:
+  imports: `geom_brep::joint_section_circles`.) No body of ours was found that states it:
   the union of such a bend and ball refuses `TangencyUnsupported`. The
   same ball on a straight re-imports, as a coaxial pair.
 - **A bent bar of polygon section**, which has its own row

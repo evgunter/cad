@@ -13,6 +13,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Frame, NurbsSurface, Surface};
+use geom_core::SizedPass;
 use geom_core::k_stats::{OneSided, Wanting, one_sided};
 use geom_core::period::Period;
 use geom_core::spline::KnotVector;
@@ -27,6 +28,9 @@ use crate::ssi::{ChartAxis, ChartSide};
 /// The widest turn one arc of a patch takes, a third of a circle: its
 /// middle weight is then a half at least.
 const ARC: f64 = PI / 1.5;
+
+/// Why a gap not shown costs no member its answer.
+const AT_A_POINT: &str = "a proof: the patch is read at `f64` alone, which has no other member";
 
 /// An implicit surface's patch over a rectangle of its chart.
 pub(super) struct Patch {
@@ -121,12 +125,7 @@ impl Patch {
         let whole = Period::<f64>::angle().length();
         let part = |(a, b): (f64, f64), r: f64| {
             let gap = Margin::of((whole - (b - a)) * r);
-            one_sided(
-                ImplicitPatch::Gap,
-                gap,
-                band,
-                "a gap not shown leaves the sides there no edge of the face, and a loop free to cross them",
-            )
+            one_sided(ImplicitPatch::Gap, gap, band, AT_A_POINT)
         };
         let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
         // The meridian as `(distance off the axis, height)`.
@@ -184,7 +183,7 @@ impl Patch {
                     *up *= minor;
                 }
                 let gap = part(chart.along, ring.minor_radius());
-                let shown = gap.shows_positive();
+                let shown = gap.prunes(SizedPass::Positive).is_some();
                 tube = Some(gap);
                 (frame, arc, [shown; 2])
             }
@@ -208,7 +207,7 @@ impl Patch {
         let wall = NurbsSurface::new(turn.knots()?, meridian.knots()?, control, weights).ok()?;
         Some(Self {
             wall,
-            bounds: [[turns.shows_positive(); 2], along],
+            bounds: [[turns.prunes(SizedPass::Positive).is_some(); 2], along],
             gaps: [Some(turns), tube],
         })
     }

@@ -7,7 +7,8 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [measure-what-an-exact-nurbs-wall-of-revolution-does-today, profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
+blocked_on: [profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
+design: true
 ---
 
 
@@ -36,24 +37,21 @@ meridian.
 - Full and partial revolves of an off-axis ellipse arc build and are at
   rest at every lane scalar.
 
-## Check first
+## The open question (why `design: true`)
 
-The construction of the angular direction, which
-`measure-what-an-exact-nurbs-wall-of-revolution-does-today` will have
-measured. The standard circle (quarter or third arcs on interior double
-knots) puts C⁰ knots in `u` that are smooth but read as creases (SPLICE's
-`a-meeting-on-a-g1-arc-joint-of-a-spline-face-refuses-as-a-crease`);
-one designer's unchecked alternative is a single-span rational cubic
-semicircle (weights 1, 1/3, 1/3, 1). Which one is a choice the
-measurement informs and this unit must not make alone: report the
-measured costs of each and ask.
+Into how many walls a turn is cut, and on what net. Every other full revolve
+mints one wall for each run of the profile, closed on a seam. The one full
+turn that works at every stage today is four quarter walls, and
+`[topology.conventions]` cuts a wall where its net is not C¹. What each
+construction does is in
+`measure-what-an-exact-nurbs-wall-of-revolution-does-today`, "Result".
+Weighed by two designers (`analysis/design-fork/how-a-nurbs-wall-goes-round`),
+and the answer goes to Ev.
 
 ## Rows and ground
 
-- Reaches SPLICE's three rows and CHARTTAIL's
-  `a-nurbs-wall-with-a-collapsed-boundary-column-has-no-loop-joint`
-  from an everyday verb; each one this unit's bodies hit becomes its
-  blocker and is re-banded P1 (`work/README.md`, a blocker inherits).
+- What an egg needs past this door is what
+  `the-egg-and-the-elliptic-prism-meet-the-bar` waits on.
 - Crosses LATHE (`revolve/*`), NURBS. Announce on LATHE's and SPLICE's
   logs.
 - Review: **dual**. Difficulty **H**.

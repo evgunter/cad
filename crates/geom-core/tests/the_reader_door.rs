@@ -6,9 +6,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Bracket, Ended, Pick, Recorded, Says, Unanswered, check_unlogged,
-    decide, read_in_turn, read_in_turn_with, steer,
+    Answer, Answered, AttemptEnd, Bracket, DoorRead, Ended, Pick, Recorded, Says, Unanswered,
+    ask_in_turn, check_unlogged, decide, read_in_turn, read_in_turn_with, steer,
 };
+use geom_core::ladder::Aborts;
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
 geom_core::decisions! {
@@ -408,4 +409,47 @@ fn a_value_the_answer_does_not_carry_stops_the_door() {
 #[should_panic(expected = "an answer's value is there exactly where the answer carries one")]
 fn a_missing_value_stops_the_door() {
     let _ = spot(Answered::bare(Spot::Inside));
+}
+
+/// **A question of several attempts refuses as its last one does, and an abort
+/// ends it there**: no later attempt is asked, and the abort comes back.
+#[test]
+fn several_attempts_refuse_as_the_last_and_stop_at_an_abort() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Said {
+        Yes,
+        Limit(u8),
+        Fault,
+    }
+    let ask = |attempts: &[Said]| {
+        let asked = std::cell::Cell::new(0);
+        let scope = Bracket::open();
+        let read = ask_in_turn(
+            Asked::DoorRowQuestion,
+            attempts,
+            |&said| {
+                asked.set(asked.get() + 1);
+                decide(Asked::DoorRowStep, Margin::of(1.0f64), band()).unwrap();
+                match said {
+                    Said::Yes => Ok(Answered::<bool, ()>::bare(true)),
+                    refused => Err(refused),
+                }
+            },
+            |refused| match refused {
+                Said::Fault => Err(Aborts),
+                _ => Ok(AttemptEnd::Unread),
+            },
+        );
+        let read = read.map(|answered| answered.answer);
+        (read, asked.get(), names(&scope.finish()))
+    };
+    let answered = vec![Asked::DoorRowQuestion.erased()];
+    let refused = vec![DoorRead::Unanswered.erased()];
+    let (one, two) = (Said::Limit(1), Said::Limit(2));
+    assert_eq!(ask(&[one, Said::Yes]), (Ok(true), 2, answered));
+    assert_eq!(ask(&[one, two]), (Err(two), 2, refused));
+    assert_eq!(
+        ask(&[Said::Fault, Said::Yes]),
+        (Err(Said::Fault), 1, vec![])
+    );
 }

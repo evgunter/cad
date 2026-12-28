@@ -622,7 +622,7 @@ fn a_loop_on_the_wall_is_carried_on_a_periodic_carrier() {
             let c = one(&section);
             assert_eq!(c.shape, ComponentShape::Loop, "{what}");
             assert!(
-                matches!(c.carrier, geom::Curve3::Periodic(_)),
+                matches!(*c.carrier, geom::Curve3::Periodic(_)),
                 "{what}: {:?}",
                 c.carrier
             );

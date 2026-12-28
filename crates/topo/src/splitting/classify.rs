@@ -1114,10 +1114,10 @@ mod tests {
                             .ends_with(&format!(". Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE)),
                     "{label}: the split's lever: {split}"
                 );
-                let boolean = crate::BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                let boolean = crate::BooleanError::escalated_on(
+                    BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
                     diag,
-                }
+                )
                 .render(geom_brep::recourse::Reading::Build);
                 assert!(
                     boolean.contains("if this gap is intended, tighten the tolerance below")
@@ -1203,7 +1203,7 @@ mod thin_ellipse_rows {
                         pair: SurfacePair::new(wall, plane),
                         selector: CurveSelector::Witness(carrier.eval(2.0 * half)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
                 },

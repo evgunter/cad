@@ -6297,7 +6297,7 @@ mod tests {
                 pair: geom_brep::SurfacePair::new(s_seed, s_plus),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(chord)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(chord))),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -6440,7 +6440,7 @@ mod tests {
             .position(|e| {
                 matches!(
                     e,
-                    crate::ValidationError::SplineSideUnread { .. }
+                    crate::ValidationError::CurvedSideUnread { .. }
                         | crate::ValidationError::Pcurve { .. }
                 )
             })

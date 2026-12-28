@@ -317,7 +317,7 @@ fn a_slit_on_an_arc_is_the_gates<T: Scalar>() {
                 edge,
                 geom_brep::EdgeCurveSpec {
                     description: geom_brep::EdgeDescriptionSpec::chart(chart),
-                    carrier: arc,
+                    carrier: geom_brep::StatedCurve::new(arc),
                     param_start: angle(from),
                     param_end: angle(to),
                 },
@@ -403,7 +403,7 @@ fn an_enclosed_edge_is_read<T: Scalar>() {
             edges[0],
             geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(chart),
-                carrier: arc,
+                carrier: geom_brep::StatedCurve::new(arc),
                 param_start: T::from_f64(0.0),
                 param_end: T::from_f64(1.0),
             },
@@ -481,7 +481,7 @@ fn set_on<T: AtRestPolicy>(
     let chart = sheet.body.get_face(sheet.faces[0]).unwrap().surface;
     let spec = geom_brep::EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::chart(chart),
-        carrier: carrier.fixture_at(Embed),
+        carrier: geom_brep::StatedCurve::new(carrier.fixture_at(Embed)),
         param_start: T::from_f64(span.0),
         param_end: T::from_f64(span.1),
     };

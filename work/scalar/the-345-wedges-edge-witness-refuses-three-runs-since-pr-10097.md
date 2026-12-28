@@ -2,8 +2,10 @@
 id: the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097
 kind: issue
 title: The 345 wedge's edge witness at 1e-6 refuses three of its six runs since PR 10097's probe step
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-26
+pr: 11260
 priority: P2
 cost: M
 ---
@@ -51,3 +53,12 @@ when it builds five again.
 
 Bisected locally (GREEN, lane B), first-parent merges from `f66c6a7e28` to
 `7f0c81b154`.
+
+**2026-12-25 (BOXFINISH):** it builds on main `77cf03df235` at 1e-6: the row runs green under its pin, which
+fails it for that (`near_tangent_pierce_poses::the_edge_and_twin_witnesses_build`, "and it passed"). Which merge
+brought it back was not looked for. The pin can come out.
+
+## Closed (PR 11260)
+
+The witness builds its five at 1e-6 again, seen on main before that PR, which takes the pin out.
+What cured it was not looked for.

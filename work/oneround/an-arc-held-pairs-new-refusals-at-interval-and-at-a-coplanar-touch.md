@@ -66,3 +66,7 @@ A further 31 entries answer and are off the list as well. All are on `curve_pair
 - "two in one plane", at 1e-6.
 
 They answer in each of six repeated runs at 1e-9, so this is not a flip between runs. All thirteen `arc_held_rows` pass at all three ε with the slow set included.
+
+**The counts above on `curve_pair_pose_basin` were taken before two conics across planes were read
+by either way** (PR 11110, `curve_pair::by_either_way`): where the first way refuses, the other now
+answers if it can, so those on the circle door and family G are to be taken again.

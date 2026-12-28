@@ -36,6 +36,7 @@ use super::{
     ConicRead, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
     offset_crests, offset_extent, running_anomaly_offsets, running_sin_cos,
 };
+use crate::Frame;
 use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
 
@@ -97,6 +98,16 @@ impl<T: Real> Position<T> {
             semi,
             held,
         }
+    }
+
+    /// The position of the conic of semi-axes `semi` centred on `frame`.
+    pub(crate) fn centred(frame: &Frame<T>, semi: (T, T)) -> Self {
+        Self::new(
+            frame.origin(),
+            (frame.u_ref(), frame.v_ref(), frame.axis()),
+            semi,
+            Held::Centre,
+        )
     }
 
     /// The form every polynomial along this conic is written in: about a

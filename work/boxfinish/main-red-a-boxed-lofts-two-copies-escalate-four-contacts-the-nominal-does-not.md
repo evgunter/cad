@@ -2,9 +2,11 @@
 id: main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not
 kind: issue
 title: Main red: over its box a loft placed twice in one place escalates four contacts that its census at f64 does not
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
+closed: 2026-12-26
+pr: 10798
 ---
 
 
@@ -32,3 +34,6 @@ The test is in the slow set (`.config/nextest.toml`), so no PR's gate
 ran it. It landed with PR 9750
 (`a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory`).
 Not bisected.
+
+**Closed 2026-12-26.** The row passes on main at 6f56cef9e00 (default ε, 60 s): the same
+findings over the box as at `f64`. PR 10798 cured it.

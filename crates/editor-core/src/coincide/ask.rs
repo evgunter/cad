@@ -23,8 +23,8 @@ use super::kept::{Answer, Inputs, KeptProofs, Kind, Limits, Run};
 use super::replay::{self, FromCells, Left, Session};
 use super::whole::{Asking, Rows, Whole};
 use super::{
-    Canceled, Decided, NamedCell, Proof, Rung, Traced, Unreplayed, axes_one, constructions, drawn,
-    edit, edits_settle, first_rung, left_of, recourse_of, traced, unproven,
+    Canceled, Decided, NamedCell, Proof, Reading, Rung, Unreplayed, constructions, drawn, edit,
+    edits_settle, first_rung, left_of, recourse_of, traced, unproven,
 };
 use crate::ident::DocRef;
 use crate::{ProfileDoc, VarId};
@@ -335,7 +335,7 @@ impl<'a> Door<'a> {
             return Ok(Answer::Proven(Rung::SameConstruction));
         }
         let left = |why| Ok(Answer::Left(replay::unread(row, why)));
-        let read = (axes_one(doc, whole, &walked), heading(traced));
+        let read = Reading::of(doc, whole, row, &walked, traced, asker.tol);
         if row.site == topo::DecisionSite::CensusAtRest {
             // The census is not re-run: its row is read off the copies.
             if !replay::reads_copies(row) {
@@ -343,7 +343,7 @@ impl<'a> Door<'a> {
             }
             let resolver = handed(&question.inputs);
             return Ok(said(
-                asker.session.by_its_copies(cut, row, read.0, resolver)?,
+                asker.session.by_its_copies(cut, row, &read, resolver)?,
             ));
         }
         if whole.on_a_part(node) {
@@ -351,7 +351,7 @@ impl<'a> Door<'a> {
         }
         Ok(asker
             .session
-            .by_its_cells(cut, row, read)?
+            .by_its_cells(cut, row, &read)?
             .map_or_else(Answer::AskNode, Answer::Proven))
     }
 
@@ -423,14 +423,6 @@ pub(super) struct Asker<'s> {
     session: &'s Session<'s>,
     stop: &'s crate::Stop,
     tol: geom_core::Tol,
-}
-
-/// The heading of a traced sweep the replay reads.
-fn heading(traced: Traced) -> Option<super::Heading> {
-    match traced {
-        Traced::HeadingUnread(heading) => Some(heading),
-        Traced::No | Traced::Stated => None,
-    }
 }
 
 /// The parts `inputs` hands a replay, as the resolver it reads them

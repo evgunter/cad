@@ -1015,9 +1015,9 @@ mod recertify_door_tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, 0.5)),
             },
-            carrier: Curve3::Nurbs(Arc::new(
+            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
                 NurbsCurve3::new(kv, vec![p0, p1], vec![1.0, 1.0]).unwrap(),
-            )),
+            ))),
             param_start: 0.0,
             param_end: 1.0,
         };

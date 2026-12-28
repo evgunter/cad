@@ -244,7 +244,7 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
 /// Crate-visible for the same reason [`slab`] is.
 pub(crate) fn sliver_axis() -> ProfileDoc {
     use editor_core::Operand;
-    use editor_core::pose::{PoseDef, RoleRead};
+    use editor_core::pose::{PoseDef, PoseRole, RoleRead};
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: name("axis"),
@@ -272,13 +272,21 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
         about: edge.clone(),
         by: Formula::named(name("axis"), Dimension::Angle),
     })));
-    let meet = Operand::Pose(Box::new(PoseDef::Meet { a: top, b: spun }));
+    let cut = PoseDef::Cut {
+        pose: top,
+        by: spun,
+    };
+    let meet = RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Line);
+    // The same edge off the two faces as they look out, which runs down x.
+    let wall = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]);
+    let lid = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let own = PoseDef::Cut {
+        pose: wall,
+        by: lid,
+    };
+    let own = RoleRead::through(Operand::Pose(Box::new(own)), PoseRole::Line);
     let target = fixture::space(&r.doc, block);
-    let placed = editor_core::Placed::of(
-        &r.doc,
-        vec![fixture::same(edge.read.clone(), meet)],
-        Vec::new(),
-    );
+    let placed = editor_core::Placed::of(&r.doc, vec![fixture::opposed(own, meet)], Vec::new());
     r.insert(Node::place(
         editor_core::BodyRead::plain(Operand::Node(block)),
         Operand::Var(target),

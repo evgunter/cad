@@ -219,15 +219,8 @@ fn a_tie_with_one_surviving_candidate_narrows_back_to_unique() {
     let up_ties = ties(table(&ev, sub));
     assert!(!up_ties.is_empty(), "fixture lost its upstream tie");
     let t = table(&ev, sub2);
-    let sub_read = crate::fixture::out(&doc, sub);
     for (tn, _) in &up_ties {
-        let descendants: Vec<(&StableName, &Entry)> = t
-            .iter()
-            .filter(|(n, _)| match n.path.first() {
-                Some(RoleSeg::From { read, of: inner }) => *read == sub_read && &**inner == *tn,
-                _ => false,
-            })
-            .collect();
+        let descendants: Vec<(&StableName, &Entry)> = t.iter().filter(|(n, _)| n == tn).collect();
         assert_eq!(
             descendants.len(),
             1,

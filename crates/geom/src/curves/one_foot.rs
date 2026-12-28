@@ -79,6 +79,9 @@ geom_core::decisions! {
         LiftSlope,
         /// Which of two feet of one point is kept (ledger row F32).
         Nearer,
+        /// Whether a clamped spline's two ends are one point (ledger row
+        /// F32).
+        Closes,
     }
 }
 

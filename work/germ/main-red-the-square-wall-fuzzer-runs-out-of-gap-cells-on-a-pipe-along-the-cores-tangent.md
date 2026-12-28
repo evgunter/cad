@@ -32,3 +32,8 @@ Main fails so itself: nightly 51731502766, at `977a256b55`, with
 
 **Done** when such a pose is classified, or the row takes the typed refusal
 there as an answer and says why.
+
+Two more seeds, 2026-12-25 (SCALAR, PR 11121's run of `topo`'s fast set):
+`CAD_FUZZ_SEED=0x47cd54cda726f771` on main alone at `1669d975848`, 6 mismatches,
+and `0x5204923f53a7446a` on that PR's branch, 12, both at `CAD_FUZZ_EFFORT=1`.
+Neither was replayed on the other.

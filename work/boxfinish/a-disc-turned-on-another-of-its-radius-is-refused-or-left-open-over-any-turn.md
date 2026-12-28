@@ -42,7 +42,7 @@ on that rim beforehand, and the question is needed. What is wrong is how the gap
 the distance from the point to the circle evaluated at the point's own angle. The
 angle is an `atan2` and the circle a `cos` and a `sin` of it, which the forms do
 not reduce. That is
-`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`.
+`work/boxfinish/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`.
 
 **The gap's closed form alone does not cure it** (tried in a scratch build:
 `circle_clearance` for a circle's gap). Containment then passes, and the union
