@@ -4918,7 +4918,7 @@ mod middle_on_the_boundary {
 
 /// **A marched edge reads off a surface only where it crosses it**: a
 /// plane tilted against the ring torus `(2, 0.5)` cuts two loops round the
-/// tube, each marched to a periodic cubic. Half of one, on its clamped
+/// tube, each marched to a periodic spline. Half of one, on its clamped
 /// view, is crossed at isolated points by the cylinder of radius 2 about
 /// the torus's axis, so the composite door reads it off that surface;
 /// against its own torus it lies within the band along every piece, so
@@ -4949,7 +4949,7 @@ mod marched_rider {
             .carry(Some(geom_brep::SsiLane::marched()), band)
             .unwrap();
         let geom::Curve3::Periodic(loop_) = &**carried.components()[0].carrier() else {
-            panic!("a marched loop is a periodic cubic");
+            panic!("a marched loop is a periodic spline");
         };
         let (a, b) = loop_.base_span();
         let span = (a, a + 0.5 * (b - a));
@@ -6867,6 +6867,7 @@ mod piece_rung_rows {
     /// **A refusal of the whole query stops the reading, and is never set aside
     /// as a piece not placed**: a corrupt face, ahead of a piece in it.
     #[test]
+    #[allow(clippy::result_large_err)] // the Err is the door's typed refusal
     fn a_refusal_of_the_whole_query_is_told_from_a_piece_not_placed() {
         use super::ContainError;
         let unread = |why: Option<ContainError>| BooleanError::ClassificationInvariant {

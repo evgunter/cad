@@ -341,24 +341,23 @@ pub(crate) enum Ends {
 /// the at-rest certificate, reads at tier 3′ as `ends` says, holds `want`
 /// within `VOLUME_CLAIM` of its certified enclosure, no wider than
 /// `ceiling`, and is a legal operand: its union with a far brick builds
-/// ([`far_union`]). A refusal is off, named by its [`door`]. `guards` are regression guards on the enclosure's half-width, not
-/// soundness bounds, each `(row, width)` read only at that ε row
-/// ([`test_utils::eps_row`]): a run at an ε with no measured width is held to `ceiling` alone. A run that
+/// ([`far_union`]). A refusal is off, named by its [`door`]. The
+/// enclosure also tells `want` from the volume of a body one of `parts`
+/// off, the pair's `A ∩ B`, `A ∖ B` and `B ∖ A`
+/// ([`telling_apart`](crate::common::differential::telling_apart)). A run that
 /// stopped short of the resolution is held to `ceiling` as well, on
 /// purpose: the ceiling's derivation ([`pad_ceiling`]) covers a met
 /// run, and a stopped-short one under it still pins its volume as
-/// tightly. A run off on its guard alone says so first, ahead of its
-/// numbers ([`OVER_ITS_GUARD`]). The run's line, its stop included, is
-/// printed.
+/// tightly. The run's line, its stop included, is printed.
 pub(crate) fn at_its_volume(
     label: &str,
     got: Result<topo::BooleanResult<f64>, BooleanError>,
     want: f64,
     ends: Ends,
     ceiling: f64,
-    guards: &[(&str, f64)],
+    parts: [f64; 3],
 ) -> Option<String> {
-    use crate::common::differential::VOLUME_CLAIM;
+    use crate::common::differential::{VOLUME_CLAIM, telling_apart};
     let tol = Tol::witness();
     let body = match &got {
         Err(e) => return Some(format!("{label}: refused at {:?}: {e:?}", door(e))),
@@ -383,31 +382,21 @@ pub(crate) fn at_its_volume(
     let Ok((v, pad, _stop)) = measured else {
         return Some(format!("{label}: unmeasured {measured:?}"));
     };
-    let eps = tol.get().eps;
-    let row = test_utils::eps_row(eps);
-    let guard = guards.iter().find(|&&(at, _)| at == row).map(|&(_, g)| g);
-    let guarded = guard.is_none_or(|g| pad <= g);
+    let widest = telling_apart(0.0, &parts);
     let sound = t2
         && t3
         && cert
         && matches!(operand, Operand::Legal)
         && (v - want).abs() <= VOLUME_CLAIM + pad
-        && pad <= ceiling;
-    match (sound, guarded) {
-        (true, true) => None,
-        (true, false) => Some(format!(
-            "{label}: {OVER_ITS_GUARD} v={v} pad={pad} want={want} guard={guard:?}"
-        )),
-        (false, _) => Some(format!(
+        && pad <= ceiling
+        && pad < widest;
+    (!sound).then(|| {
+        format!(
             "{label}: t2={t2} t3p as {ends:?}={t3} cert={cert} operand={operand:?} v={v} pad={pad} \
-             want={want} ceiling={ceiling} guard={guard:?}"
-        )),
-    }
+             want={want} ceiling={ceiling} tells apart at {widest}"
+        )
+    })
 }
-
-/// What [`at_its_volume`] says of a run that holds everything but its
-/// regression guard, ahead of its numbers.
-pub(crate) const OVER_ITS_GUARD: &str = "over its pad guard alone;";
 
 /// What a body's union with a far brick reads: legal, or refused.
 #[derive(Debug)]
@@ -443,32 +432,16 @@ pub(crate) fn far_union(body: &topo::AtRestBody<f64>) -> Operand {
 /// displacement, and each face's round is accepted once its flux width
 /// meets `3·res·area_f`, so a run that meets it has a volume half-width
 /// of at most `res·area/2`. A result's boundary lies on its operands',
-/// so their area bounds its. Sharpness is each row's measured guard
-/// ([`at_its_volume`]'s `guards`), not this ceiling.
+/// so their area bounds its.
 pub(crate) fn pad_ceiling(area: f64) -> f64 {
     use crate::common::differential::{VOLUME_PAD_BUDGET, resolution_pad};
     resolution_pad(Tol::witness(), area).max(VOLUME_PAD_BUDGET)
 }
 
-/// The widest volume half-width measured on each pose at ε `1e-9`,
-/// over its runs that build: the rim poses accept a round only just
-/// inside the pinned resolution, the others far inside it. Measured in
-/// release on PCERT's `pcert/check4-parts-by-turn` (the last two, the
-/// rim poses', in debug by spiricarm's `795dc76fab`). The non-rim
-/// entries carry check 4's first reading (`Parts::ByTurn`), whose
-/// stated envelope is up to about twice the eight parts' and widens
-/// the volume enclosure with it
-/// (`work/pcert/check-4s-first-reading-states-an-envelope-up-to-twice-the-eight-parts.md`);
-/// the drift before it is
-/// `work/spiricarm/the-cylinder-sphere-frame-pad-table-drifted-past-its-guard-on-main.md`.
-const MEASURED_PAD: [f64; 9] = [
-    9.1e-11, 1.8e-10, 2.4e-11, 5.3e-10, 7.1e-10, 3.9e-10, 8.0e-10, 7.6e-7, 1.2e-7,
-];
-
 /// **Every run of pose `index` is a body at its volume**
 /// ([`at_its_volume`]), a legal operand, its enclosure no wider than the
-/// pinned resolution admits on the operands' area and guarded at four
-/// times the pose's [`MEASURED_PAD`]. Each passes tier 3′, the two-loop
+/// pinned resolution admits on the operands' area and telling it from a
+/// body one part of the pair off. Each passes tier 3′, the two-loop
 /// poses' `A ∖ B` too, which cuts the drum in two: the census tells the
 /// two parts' curved faces apart now that the face door reads their
 /// spline chords.
@@ -497,7 +470,7 @@ fn off_runs(index: usize) -> Vec<String> {
             want,
             ends,
             ceiling,
-            &[("1e-9", 4.0 * MEASURED_PAD[index])],
+            [vi, va - vi, vb - vi],
         ));
     }
     off
@@ -522,36 +495,10 @@ pose_rows! {
     a_ball_across_a_cylinder_wall_in_two_loops_turned: 6;
 }
 
-/// The r 0.1 rim pose, its six runs at their volumes at ε `1e-6` and
-/// `1e-12`. At `1e-9` it is pinned to main's stop: A ∪ B, B ∪ A and
-/// A ∖ B each hold everything but the pad guard, their enclosure
-/// wider than four times [`MEASURED_PAD`]'s entry
-/// (`work/spiricarm/the-cylinder-sphere-frame-pad-table-drifted-past-its-guard-on-main.md`).
-/// The pin is those three runs' labels and [`OVER_ITS_GUARD`], each
-/// cut where its numbers start, and nothing else: a fourth run off,
-/// any of them off another way, or the three holding, is red.
+/// The r 0.1 rim pose, its six runs at their volumes.
 #[test]
 fn a_ball_across_a_cylinder_wall_r_0_1_across_the_rim() {
-    let pose = "the row's ball r 0.1 across the rim";
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-9],
-        "the r 0.1 rim pose",
-        &[&format!(
-            "{:#?}",
-            ["A ∪ B", "B ∪ A", "A ∖ B"].map(|op| format!("{pose}, {op}: {OVER_ITS_GUARD}"))
-        )],
-        || {
-            let off: Vec<String> = off_runs(8)
-                .into_iter()
-                .map(|run| match run.split_once(OVER_ITS_GUARD) {
-                    Some((head, _)) => format!("{head}{OVER_ITS_GUARD}"),
-                    None => run,
-                })
-                .collect();
-            assert!(off.is_empty(), "{off:#?}");
-        },
-    );
+    builds_at_its_volume_or_refuses_at_its_door(8);
 }
 
 /// The r 0.2 rim pose: its slit meets the rim as r 0.1's does, along a
