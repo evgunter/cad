@@ -4917,6 +4917,18 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SetbackDoesNotFit",
+            E::SetbackDoesNotFit {
+                meet: sweep::blend::Meet::Edge(edge),
+                margin: decided(
+                    sweep::blend::BlendDecision::ChamferRoom.erased(),
+                    -0.2,
+                    Sign::Negative,
+                ),
+                setback: 0.6,
+            },
+        ),
+        (
             "Ungrown/Stops",
             E::Ungrown(Box::new(sweep::blend::Ungrown {
                 meet: sweep::blend::Meet::Edge(edge),
@@ -4977,18 +4989,6 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 refusal: Box::new(geom_brep::BlendFitError::SpineLost {
                     at: [0.0, 0.01, 0.0],
                 }),
-            },
-        ),
-        (
-            "SetbackDoesNotFit",
-            E::SetbackDoesNotFit {
-                meet: sweep::blend::Meet::Edge(edge),
-                margin: decided(
-                    sweep::blend::BlendDecision::SetbackRoom.erased(),
-                    -0.2,
-                    Sign::Negative,
-                ),
-                setback: 0.6,
             },
         ),
         (

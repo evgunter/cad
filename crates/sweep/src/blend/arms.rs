@@ -1853,13 +1853,19 @@ impl<T: Real> Meridian<T> {
     pub fn trace(&self, s: &Surface<T>, side: SurfaceSide) -> Option<(SupportTrace<T>, T)> {
         let radial = self.radial();
         let lever = self.lever();
+        let straight = |normal| SupportTrace::Straight { normal, side };
+        let round = |center, radius| SupportTrace::Round {
+            center,
+            radius,
+            side,
+        };
         match *s {
             // A plane ⊥ the axis: its chart normal IS the meridian
             // trace's normal, and it must be the axis itself.
             Surface::Plane { frame, .. } => {
                 let normal = frame.axis();
                 Some((
-                    SupportTrace::Straight { normal, side },
+                    straight(normal),
                     normal.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
@@ -1869,10 +1875,7 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { frame, .. } => {
                 let axis = frame.axis();
                 Some((
-                    SupportTrace::Straight {
-                        normal: radial,
-                        side,
-                    },
+                    straight(radial),
                     axis.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
@@ -1889,10 +1892,7 @@ impl<T: Real> Meridian<T> {
                     // sign alone
                     ((self.rim - apex).dot(axis) * axis.dot(self.axis().dir.get())).unit_sign();
                 Some((
-                    SupportTrace::Straight {
-                        normal: radial * cos_a - self.axis().dir.get() * (nappe * sin_a),
-                        side,
-                    },
+                    straight(radial * cos_a - self.axis().dir.get() * (nappe * sin_a)),
                     axis.cross(self.axis().dir.get()).norm() * lever,
                 ))
             }
@@ -1903,14 +1903,7 @@ impl<T: Real> Meridian<T> {
             Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
                 let level = self.axis().foot(center);
-                Some((
-                    SupportTrace::Round {
-                        center: level,
-                        radius: radius.get(),
-                        side,
-                    },
-                    (center - level).norm(),
-                ))
+                Some((round(level, radius.get()), (center - level).norm()))
             }
             // A torus about the axis: its meridian trace in the rim's
             // half-plane is its tube's circle, a major radius off the
@@ -1920,11 +1913,7 @@ impl<T: Real> Meridian<T> {
                 let major = ring.major_radius();
                 let tilt = frame.axis().cross(self.axis().dir.get()).norm();
                 Some((
-                    SupportTrace::Round {
-                        center: level + radial * major,
-                        radius: ring.minor_radius(),
-                        side,
-                    },
+                    round(level + radial * major, ring.minor_radius()),
                     (frame.origin() - level).norm() + tilt * major,
                 ))
             }

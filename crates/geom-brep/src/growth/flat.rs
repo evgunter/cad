@@ -858,8 +858,8 @@ mod rows {
             size: Interval::point(7.0),
             band: Band::linear(Tol::witness()).unwrap(),
             along: super::super::region::Along {
-                from: lift(e),
-                toward: V3::new(Interval::zero(), Interval::zero(), Interval::one()),
+                from: lift(near),
+                toward: lift(near),
                 to: None,
             },
         };

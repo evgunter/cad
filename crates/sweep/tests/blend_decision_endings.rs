@@ -65,6 +65,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_BALL_ROOM_RECOURSE,
     ),
     (
+        BlendDecision::ChamferRoom,
+        sweep::blend::CHAMFER_ROOM_RECOURSE,
+    ),
+    (
+        BlendDecision::ChamferForm,
+        sweep::blend::CHAMFER_FORM_RECOURSE,
+    ),
+    (
         BlendDecision::ContactsApart,
         sweep::blend::GROWTH_CONTACTS_RECOURSE,
     ),
@@ -75,10 +83,6 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     (
         BlendDecision::SetbackFold,
         sweep::blend::GROWTH_FOLD_RECOURSE,
-    ),
-    (
-        BlendDecision::ChamferForm,
-        sweep::blend::CHAMFER_FORM_RECOURSE,
     ),
     (
         BlendDecision::RingClearance,

@@ -164,38 +164,19 @@ fn reach<T: Decide + Bounds + topo::AtRestPolicy>(
     runs: &[GrownRun],
     band: Band,
 ) -> Result<(), BlendError> {
-    let mut held = Vec::with_capacity(runs.len());
+    let mut bands = Vec::with_capacity(runs.len());
     for run in runs {
-        let mut supports: [Vec<FaceKey>; 2] = [Vec::new(), Vec::new()];
-        let mut edges = Vec::with_capacity(run.parts.len());
-        for part in &run.parts {
-            // A chain's carve takes a feature wholly inside its band with
-            // it, edges and all.
-            if body.get_edge(part.edge).is_none() {
-                return Err(unbuilt_chain(
-                    part.edge,
-                    "another band of the request takes this edge with its material",
-                ));
-            }
-            edges.push(part.edge);
-            for (faces, f) in supports.iter_mut().zip(part.faces) {
-                if !faces.contains(&f) {
-                    faces.push(f);
-                }
-            }
+        let edges: Vec<EdgeKey> = run.parts.iter().map(|p| p.edge).collect();
+        // A chain's carve takes a feature wholly inside its band with it,
+        // edges and all.
+        if let Some(&gone) = edges.iter().find(|&&e| body.get_edge(e).is_none()) {
+            return Err(unbuilt_chain(
+                gone,
+                "another band of the request takes this edge with its material",
+            ));
         }
-        held.push((run, edges, supports));
+        bands.push(GrownBand::of(body, (edges[0], &edges), &run.growth, band)?);
     }
-    let bands: Vec<GrownBand<'_>> = held
-        .iter()
-        .map(|(run, edges, supports)| GrownBand {
-            growth: &run.growth,
-            named: edges[0],
-            edges,
-            supports: [&supports[0], &supports[1]],
-            convexity: run.footing.convexity,
-        })
-        .collect();
     grown_reach(body, &bands, band)
 }
 

@@ -4,7 +4,7 @@ kind: issue
 title: Nothing reads whether one band about a general spine runs into a far part of itself
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
 ---
@@ -24,11 +24,19 @@ exactly `2ρ` apart. (On a support, `p` would be the contact of both, and
 the centres one.) So there is nothing to read where no two centres of one
 radius are `2ρ` apart along a direction that lies in both arcs' cones.
 
-It cannot happen where each support is a plane, or a cylinder or a sphere
-with the ball inside it. Their distances are concave there, so half way
-between the two centres each would be at least `ρ`, and on the short arc
-between the contacts one of the two is less. Neither witness is covered by
-this: the shaft's hole and both pipes of the tee have the ball outside.
+It cannot happen where each support is a plane, or a cylinder, a cone or a
+sphere with the ball inside it. Their distances are concave there, so half
+way between the two centres each would be at least `ρ`, and on the short arc
+between the contacts one of the two is less.
+
+Nor at the witness of a hole straight across a shaft, though the ball is
+outside the hole. Along the hole's axis every ball of one mouth has its
+contacts on the same side of its centre, and at `p` the two balls would lean
+opposite ways along it.
+
+**No proof covers the pipe tee**, whose ball is outside both pipes. The
+review of PR 10488 looked for a counterexample over about 6,000 closed edges
+of a ball outside a cylinder, and found none while the band did not fold.
 
 ## Done when
 

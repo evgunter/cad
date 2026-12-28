@@ -1475,9 +1475,13 @@ fn missed_on_kind<T: Real>(
     (sa, sb): (&Surface<T>, &Surface<T>),
     table: &'static str,
 ) -> &'static str {
-    match (sa, sb) {
-        (Surface::Spindle { .. }, _) | (_, Surface::Spindle { .. }) => SPINDLE_SUPPORT,
-        _ => table,
+    if [sa, sb]
+        .iter()
+        .any(|s| s.kind() == geom::SurfaceKind::Spindle)
+    {
+        SPINDLE_SUPPORT
+    } else {
+        table
     }
 }
 
@@ -1733,7 +1737,7 @@ fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) ->
 /// In order, each on its own margin: the two supports' departures from
 /// the circle's axis (`BlendDecision::SupportCoaxiality`, as the
 /// fillet's coaxial rows decide theirs); the room the traces leave the
-/// band (`BlendDecision::SetbackRoom`, [`setback_room`]), before a foot is
+/// band (`BlendDecision::ChamferRoom`, [`setback_room`]), before a foot is
 /// read past where its trace runs; each trim circle off the axis; and
 /// which surface runs through the two circles ([`revolved_form`]). A
 /// support the sheet does not trace is a pair the chamfer's table does
@@ -1780,7 +1784,7 @@ fn chamfer_arm<T: Decide + Bounds>(
     let room = setback_room(p, supports, setback);
     match classify(
         at.site(),
-        BlendDecision::SetbackRoom,
+        BlendDecision::ChamferRoom,
         Margin::of(room),
         band,
     )? {
@@ -1788,7 +1792,7 @@ fn chamfer_arm<T: Decide + Bounds>(
         sign => {
             return Err(BlendError::SetbackDoesNotFit {
                 meet: at.meet,
-                margin: classified(BlendDecision::SetbackRoom, room, band, sign),
+                margin: classified(BlendDecision::ChamferRoom, room, band, sign),
                 setback: certified_lo(setback),
             });
         }
@@ -1815,7 +1819,7 @@ fn chamfer_arm<T: Decide + Bounds>(
 /// neither certainly flat nor certainly a cone, and it escalates.
 ///
 /// Both zero would put the feet at one point, which
-/// `BlendDecision::SetbackRoom` has decided they are not: the room is no
+/// `BlendDecision::ChamferRoom` has decided they are not: the room is no
 /// more than their distance.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
 // through classify; a bracket read only to report a refusal or to pick

@@ -3727,7 +3727,7 @@ struct StripLevel<T: Real> {
 #[derive(Clone, Copy)]
 enum Latitude<T: Real> {
     /// The distance from the centre: a plane's.
-    Distance,
+    Radial,
     /// The height along this unit: a cylinder's, a cone's, a sphere's,
     /// and a straight strip's reach across its edge.
     Height(Vec3<T>),
@@ -3843,9 +3843,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .get_face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a rim's support"))?;
             match body.get_surface(fd.surface) {
-                Ok(Surface::Plane { .. }) => {
-                    (ci, Latitude::Distance, si.get(), rim_circle.radius())
-                }
+                Ok(Surface::Plane { .. }) => (ci, Latitude::Radial, si.get(), rim_circle.radius()),
                 Ok(Surface::Cylinder { .. } | Surface::Cone(_) | Surface::Sphere { .. }) => {
                     let u = rim_circle.axis();
                     (
@@ -3966,7 +3964,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
             }
         };
         let ((low, high), bounded) = match self.latitude {
-            Latitude::Distance => range(None)?,
+            Latitude::Radial => range(None)?,
             Latitude::Height(u) => range(Some(u))?,
             Latitude::Tube(tube) => {
                 let ((distance, _), (height, _)) = (range(None)?, range(Some(tube.axis))?);
@@ -7318,7 +7316,7 @@ mod tests {
             let behind = vec![(p(0.0, 0.0), v(0.0, 1.0)), (p(0.0, 0.0), v(-1.0, 0.0))];
             let level = |window| StripLevel {
                 centre: p(0.0, 0.0),
-                latitude: Latitude::Distance,
+                latitude: Latitude::Radial,
                 at_trim: T::from_f64(0.25),
                 rim_at: T::from_f64(0.3),
                 rim_above: true,

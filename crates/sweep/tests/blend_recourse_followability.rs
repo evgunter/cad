@@ -1041,16 +1041,16 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
     );
 }
 
-/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges whose two supports are
-/// both planes, or are planes, spheres, cylinders, cones or tori about
-/// one axis that the edge runs round: a whole rim, an arc of one between
-/// flat faces through its axis, or a rounded outline, its lines and arcs
-/// together".**
+/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges between two planes; or, where
+/// planes, spheres, cylinders, cones or ring tori share an axis, a whole
+/// rim, an arc of one between flat faces through that axis, or a whole
+/// rounded outline".**
 ///
 /// The rod's crease is cylinder–plane along a ruling, which no arm of the
 /// chamfer takes. The requests the sentence names are the cube, a dome's
 /// equator, a post's top rim, a quarter post's top arc and a rounded
-/// outline's top, and each chamfers.
+/// outline's top, and each
+/// chamfers.
 #[test]
 fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
     let rod = rod_with_flat(tol());

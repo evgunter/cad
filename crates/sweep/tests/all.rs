@@ -343,6 +343,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_ray_past_an_arc_leaves_no_belly_open.rs"]
 mod a_ray_past_an_arc_leaves_no_belly_open;
+#[path = "a_reach_holds_every_point_its_blend_changes.rs"]
+mod a_reach_holds_every_point_its_blend_changes;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
@@ -397,6 +399,8 @@ mod a_seam_region_carrying_both_poles;
 mod a_seam_region_covering_the_sphere_twice;
 #[path = "a_section_a_few_eps_wide_is_cut.rs"]
 mod a_section_a_few_eps_wide_is_cut;
+#[path = "a_section_of_few_spans_measures_as_finely.rs"]
+mod a_section_of_few_spans_measures_as_finely;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
@@ -1896,8 +1900,8 @@ mod a_moved_body_keeps_its_verdict;
 mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
-#[path = "a_notched_plate_over_a_family_ends_at_its_pairs.rs"]
-mod a_notched_plate_over_a_family_ends_at_its_pairs;
+#[path = "a_notched_plate_over_a_wide_family_is_embedded.rs"]
+mod a_notched_plate_over_a_wide_family_is_embedded;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]

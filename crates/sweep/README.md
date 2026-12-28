@@ -514,7 +514,8 @@ how a shared refusal names its verb.
 | any two of plane (square to the axis), cylinder, cone, sphere and torus, about the axis of the circle they meet in | the cone through the two foot circles; a plane where the feet stand at one height, a cylinder where at one distance from the axis | two circles |
 
 Both are closed forms of the chamfer's definition ("What a blend means").
-*Not yet*: every other pair, which refuses `ChamferArmUnsupported`
+*Not yet*: every other pair, which is judged by its growth ("What a blend
+means") and refuses `ChamferArmUnsupported` where a band exists
 (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`), and a
 torus whose circle crosses the axis
 (`work/canal/a-blend-against-a-spindle-sheet-refuses.md`). Everything
@@ -721,18 +722,12 @@ nothing up to the final one, and the region is the union of the short arcs
 between their two contacts. So it is held in boxes, each about a range of
 stations, of radii and of places along the arc, and a box is cut until a
 bound of its distance clears the face. What is not shown clear refuses as a
-bound, never as a crossing. Today's means is `grown_reach`
-(`blend/reach/grown.rs`).
-
-- **Every face is read that is not on a support's surface.** The region is
-  on the ball's side of the whole of that surface and touches it in the
-  strip and nowhere else, so it reaches a face there through the strip or
-  not at all. A cone's far nappe is the exception, so beside a cone only
-  the supports themselves are left out.
-- **The strip is read against every edge of the supports but the band's
-  own**, which is what shows that it stays on them. A wall seam that ends
-  on the band's edge crosses the strip by construction, and is read from
-  where it leaves the trim.
+bound, never as a crossing. The supports are the one thing that the region
+touches, in the strip its contacts sweep, so what is read there is whether
+the strip stays on them. **A band is of the edges its growth went over**, and
+one put together from any others is refused. Today's means is `grown_reach`,
+and the head of `blend/reach/grown.rs` lists what it reads and what it leaves
+out.
 
 *Not yet:* a chamfer's region is not kept
 (`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
@@ -859,7 +854,7 @@ through, and is no condition on the request. *Not yet*: a definite turn at
 a round link builds only where the two edges round alike and share a flat
 face, and at a ruled link not at all. Each refuses `ChainNotG1`, but a
 chamfer's ruled link, which has no strip and refuses
-`ChamferArmUnsupported` first.
+`ChamferArmUnsupported`, or what its growth tells, first.
 
 - **A junction of links on different supports**, a line into an arc, is
   one more station: each link keeps its own band face, and the two share
