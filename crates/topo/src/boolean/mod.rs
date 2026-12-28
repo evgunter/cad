@@ -11203,24 +11203,25 @@ fn face_unread_refusal(
 ///
 /// # Errors
 ///
-/// [`crate::census::RecordUnread::Undecided`] with what is in band or is not read.
-/// [`crate::census::RecordUnread::Kind`] with what the pair reads instead:
+/// What is in band or is not read, as a census pass reports it. Else the
+/// inner error is what the pair reads instead:
 ///
 /// - [`crate::UnreadTie::FaceFacePoint`] where they are two cylinders on
 ///   skew axes, or a sphere on a plane, a cylinder or a sphere with no
 ///   circle derived: they touch at a point, if anywhere;
 /// - [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, where the
 ///   kernel derives no line for any other two, and where the two could meet
-///   again off the line ([`meet_along_one_line`]);
+///   again off the line (`rest_facts::meet_along_one_line`);
 /// - [`crate::UnreadTie::FaceFaceNotOneTouch`] where the line is not one
 ///   stretch inside both;
 /// - [`crate::UnreadTie::FaceFaceUnread`] where they are read apart, or not
 ///   tangent: the record's confirm refuses either first.
-pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
+#[allow(clippy::type_complexity)] // the line and its stretch, and each way it is none
+pub fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [a, b]: [FaceKey; 2],
     band: Band,
-) -> Result<(geom::Curve3<T>, (T, T)), crate::census::RecordUnread> {
+) -> Result<Result<(geom::Curve3<T>, (T, T)), crate::UnreadTie>, Vec<ValidationError>> {
     use crate::UnreadTie::{
         FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint, FaceFaceUnread,
     };
@@ -11233,12 +11234,15 @@ pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
         matches!(of(a), Sphere { .. })
             && matches!(of(b), Plane { .. } | Cylinder { .. } | Sphere { .. })
     };
-    let kind = |kind| Err(crate::census::RecordUnread::Kind(kind));
+    let kind = |kind| Ok(Err(kind));
     let (carrier, overlap) = match tangent_pair_at_rest(body, a, b, band) {
         Ok(RestTangent::Locus {
             carrier, overlap, ..
         }) if carrier.as_line().is_some()
-            && meet_along_one_line(&record_face(body, a).0, &record_face(body, b).0) =>
+            && crate::rest_facts::meet_along_one_line(
+                record_face(body, a).0,
+                record_face(body, b).0,
+            ) =>
         {
             (carrier, overlap)
         }
@@ -11252,9 +11256,7 @@ pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
         }
         Ok(RestTangent::Apart | RestTangent::NotTangent(_)) => return kind(FaceFaceUnread),
         Err(refusal) => {
-            return Err(crate::census::RecordUnread::Undecided(vec![
-                crate::census::pair_lane_refused(a, b, refusal),
-            ]));
+            return Err(vec![crate::census::pair_lane_refused(a, b, refusal)]);
         }
     };
     let runs = line_runs_through_faces(
@@ -11263,24 +11265,11 @@ pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
         overlap,
         (band, true),
         crate::census::line_unread(a, b),
-    )
-    .map_err(crate::census::RecordUnread::Undecided)?;
+    )?;
     match runs[..] {
-        [run] if run.interior => Ok((carrier, run.span)),
+        [run] if run.interior => Ok(Ok((carrier, run.span))),
         _ => kind(FaceFaceNotOneTouch),
     }
-}
-
-/// **Whether two carriers tangent along a line meet nowhere else**: a plane
-/// and a cylinder, or two cylinders, whose axes that line makes parallel. A
-/// cone and a cylinder tangent along one ruling can cross further round, so
-/// no other two are read by a touch line's tie.
-pub(crate) fn meet_along_one_line<T: Real>(a: &geom::Surface<T>, b: &geom::Surface<T>) -> bool {
-    use geom::Surface::{Cylinder, Plane};
-    matches!(
-        (a, b),
-        (Cylinder { .. }, Plane { .. } | Cylinder { .. }) | (Plane { .. }, Cylinder { .. })
-    )
 }
 
 fn validate_declarations<T: geom_brep::ScalarLanes>(

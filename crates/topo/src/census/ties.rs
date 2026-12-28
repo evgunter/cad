@@ -1215,7 +1215,9 @@ fn touch_of<T: crate::props::AtRestPolicy>(
     ties: &RecordTies<T>,
     band: Band,
 ) -> Result<(TouchTie<T>, [crate::link::TouchRay<T>; 2]), RecordUnread> {
-    let (carrier, (t0, t1)) = crate::boolean::touch_line_at_rest(body, faces, band)?;
+    let (carrier, (t0, t1)) = crate::boolean::touch_line_at_rest(body, faces, band)
+        .map_err(RecordUnread::Undecided)?
+        .map_err(RecordUnread::Kind)?;
     let named = points_on_both(body, faces, pairs, ties);
     let end = |t| {
         let at = carrier.eval(t);

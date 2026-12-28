@@ -417,6 +417,21 @@ pub(crate) struct TouchTie<T: geom_core::Real> {
     pub(crate) ends: [TiePoint; 2],
 }
 
+/// **Whether two carriers tangent along a line meet nowhere else**: a plane
+/// and a cylinder, or two cylinders, whose axes that line makes parallel. A
+/// cone and a cylinder tangent along one ruling can cross further round, so
+/// no other two are read by a touch line's tie.
+pub(crate) fn meet_along_one_line<T: geom_core::Real>(
+    a: &geom::Surface<T>,
+    b: &geom::Surface<T>,
+) -> bool {
+    use geom::Surface::{Cylinder, Plane};
+    matches!(
+        (a, b),
+        (Cylinder { .. }, Plane { .. } | Cylinder { .. }) | (Plane { .. }, Cylinder { .. })
+    )
+}
+
 /// **What one record tie reaches** ([`RecordTies::reaches`]).
 struct Reach {
     /// The point tier 3′ keeps the faces' runs from, where the faces meet

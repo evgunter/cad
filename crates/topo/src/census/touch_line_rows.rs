@@ -393,7 +393,7 @@ fn each_other_touch_refuses_by_its_own_name() {
 }
 
 /// **Only two carriers that meet nowhere but along the line are tied by it**
-/// ([`crate::boolean::meet_along_one_line`]). Red where a cone is, which can
+/// ([`crate::rest_facts::meet_along_one_line`]). Red where a cone is, which can
 /// cross a cylinder it is tangent to along a ruling further round.
 #[test]
 fn a_touch_line_ties_a_cylinder_to_a_plane_or_a_cylinder_alone() {
@@ -409,7 +409,7 @@ fn a_touch_line_ties_a_cylinder_to_a_plane_or_a_cylinder_alone() {
     for (i, a) in all.iter().enumerate() {
         for (j, b) in all.iter().enumerate() {
             let want = matches!((i, j), (1, 0 | 1) | (0, 1));
-            let got = crate::boolean::meet_along_one_line(a, b);
+            let got = crate::rest_facts::meet_along_one_line(a, b);
             assert_eq!(got, want, "{:?} and {:?}", a.kind(), b.kind());
         }
     }

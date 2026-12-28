@@ -4282,7 +4282,7 @@ where
             // unlooked for: the tie is made only of a plane and a cylinder or
             // of two cylinders on parallel axes, whose carriers, tangent
             // along the line, meet nowhere else
-            // (`boolean::meet_along_one_line`).
+            // (`rest_facts::meet_along_one_line`).
             let touching = !same
                 && !apart
                 && (x.boundary.facts.as_ref()).is_some_and(|facts| facts.touches(y.face));

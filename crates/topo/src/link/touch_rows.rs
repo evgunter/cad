@@ -203,31 +203,51 @@ fn undersides_on_two_surfaces_refuse<T: Decide>() {
     }
 }
 
-/// **An open end with another edge in its mouth refuses**: a wedge of
-/// material under the floor, its edge along `x` bending half as far as the
-/// rod's, so that it stands between the two edges one order down; and so
-/// with that edge a touch line's in its place, this touch's or another's.
-/// Red where a sheet that is a face of neither edge is passed at an open end,
-/// or one cut by any touch line is.
+/// **An open end with another edge in its mouth refuses**: two rods standing
+/// on one floor, tangent along a line that ends there, their feet's rims
+/// bending apart, rest; a wedge of material under the floor, its straight edge
+/// along the ray between the two rims, refuses at either end, and so with that
+/// edge a touch line's in its place, this touch's or another's. Red where a
+/// sheet that is a face of neither rim is passed at an open end, or one cut by
+/// any touch line is.
 fn an_edge_across_the_open_end_refuses<T: Decide>() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let [near, far] = apexes::<T>();
+    let ([own], [side, under]) = (keys(), keys());
     let ([e], [left, right]) = (added(), added());
+    // [`stand`] with the plate a rod of its own radius, its axis along `−y`.
+    let rods = |p: Point3<T>| {
+        let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+        let rod = geom::Surface::Cylinder {
+            frame: geom::Frame::new(p - y, z, y),
+            radius: geom::Radius::fixture_at(1.0, Tol::witness()),
+        };
+        let mut pieces = stand(p, 0.0, true);
+        let (wall, foot) = (pieces.remove(2), pieces.remove(2));
+        vec![
+            half(p, rod, (y, -x), edge(own, -1.0), side),
+            half(p, plane(p, -z, x), (-z, x), edge(own, -1.0), under),
+            wall,
+            foot,
+        ]
+    };
     for (p, along) in [
         (near, Along::Edge(e)),
         (far, Along::Edge(e)),
         (near, Along::Touch(0)),
         (near, Along::Touch(1)),
     ] {
+        let got = read(p, rods(p), TOUCH);
+        assert!(rests(&got), "no wedge: {got:?}");
         let x = v(1.0, 0.0, 0.0);
         let (l, r) = (v(0.0, -h, h), v(0.0, h, h));
-        let bent = || Bound {
+        let straight = || Bound {
             edge: along,
-            ..edge(e, 0.5)
+            ..edge(e, 0.0)
         };
-        let mut pieces = stand(p, 0.0, true);
-        pieces.push(half(p, plane(p, l, x), (l, -x), bent(), left));
-        pieces.push(half(p, plane(p, r, x), (r, x), bent(), right));
+        let mut pieces = rods(p);
+        pieces.push(half(p, plane(p, l, x), (l, -x), straight(), left));
+        pieces.push(half(p, plane(p, r, x), (r, x), straight(), right));
         let got = read(p, pieces, TOUCH);
         assert!(matches!(got, TouchVerdict::Unread(_)), "{along:?}: {got:?}");
     }
