@@ -775,29 +775,34 @@ fn the_body_two_tipped_cones_share_is_embedded() {
 }
 
 /// **Two cones joined at one apex are embedded across the ellipse one cuts on
-/// the other's base.** Each pair is tipped, the second turned about `z`, and
+/// the other's base.** Each pair is tipped, the second turned about it, and
 /// united: 20° and 50°, and 45° and 30°, turned by 0.02, where the wider cone
 /// holds all of the narrower but a sliver of its foot; and 45° and 30° turned
-/// by half their sum, where the two cross. One face of the pair along the
-/// ellipse is a corner past a straight angle, which no reading presents, so the
-/// other, a cone's, is signed by the carrier of that one. Red, refused naming
-/// the ellipse's edge, if a section ellipse is read by its enclosures alone.
+/// by half their sum, where the two cross, about `z` and about an axis aslant.
+/// One face of the pair along the ellipse is a corner past a straight angle,
+/// which no reading presents, so the other, a cone's, is signed by the carrier
+/// of that one. Red, refused naming the ellipse's edge, if a section ellipse is
+/// read by its enclosures alone.
 #[test]
 fn two_cones_united_at_one_apex_are_embedded_across_their_section_ellipse() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    for (alpha1, alpha2, turn) in [
-        (20.0_f64, 50.0_f64, 0.02),
-        (45.0, 30.0, 0.02),
-        (45.0, 30.0, 37.5_f64.to_radians()),
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let aslant = Vec3::new(1.0, 0.3, 1.0).normalize();
+    let half = 37.5_f64.to_radians();
+    for (alpha1, alpha2, axis, turn) in [
+        (20.0_f64, 50.0_f64, z, 0.02),
+        (45.0, 30.0, z, 0.02),
+        (45.0, 30.0, z, half),
+        (45.0, 30.0, aslant, half),
     ] {
         let tipped = |alpha: f64| one_wrap_edge(cone(alpha), true).0;
-        let m = Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), turn);
+        let m = Affine3::rotation_about_axis(NORTH, axis, turn);
         let (a, b) = (
             finished("a", tipped(alpha1), tol()),
             moved(&tipped(alpha2), m),
         );
         let Ok(BooleanResult::Body(whole)) = union(&a, &b, tol()) else {
-            panic!("{alpha1} and {alpha2}, turned {turn}: a union");
+            panic!("{alpha1} and {alpha2}, turned {turn} about {axis:?}: a union");
         };
         let report = embedded(
             &whole.body.geometric(),
@@ -811,7 +816,7 @@ fn two_cones_united_at_one_apex_are_embedded_across_their_section_ellipse() {
         assert_eq!(
             report.verdict,
             Embedding::Embedded,
-            "{alpha1} and {alpha2}, turned {turn}: {:?}",
+            "{alpha1} and {alpha2}, turned {turn} about {axis:?}: {:?}",
             report.receipt
         );
     }
