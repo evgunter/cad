@@ -4525,7 +4525,11 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// **Whether the face pair `(a, b)`'s held section is the two
 /// generators a plane through a cone's apex cuts**
 /// ([`geom_brep::PlaneConeSection::ApexLinePair`]), the one plane × cone
-/// pose whose apex is a node.
+/// pose that may list its apex as a node: it does where the region the
+/// pair is read over holds the apex, and lists the two generators cut
+/// with no node where that region stands clear of it (a frustum's virtual
+/// apex). Its callers read which from the section's nodes
+/// ([`super::node::apex_node`]).
 pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,
