@@ -168,7 +168,7 @@ fn holds_with_the_plane(across: usize, most: usize) {
 /// plane face's part is a corner of two spline edges, which no reading may
 /// present. Then nothing but the plane itself is left to sign the wall there, and
 /// it has to be read as holding the cut. Red, refused `Departure` at the cut, if it
-/// is not. The cells clear in 55 to 157 splits.
+/// is not. The cells clear in 55 to 145 splits.
 ///
 /// **The least ε.** The cells of every ask clear there too, in as many splits.
 /// What is asked beside what the two faces share may still refuse, naming the
@@ -184,7 +184,7 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
 /// end, the plane face's corner is of the cut and the end's line, square to
 /// each other and each along an axis of the plane's chart, and the face lies
 /// round the outside of it. Red, refused `Departure` at the cut, if the
-/// corner is read over the chart's own axes alone. The cells clear in 127 to 843
+/// corner is read over the chart's own axes alone. The cells clear in 127 to 337
 /// splits.
 ///
 /// At the least ε the cut is a spline of some 1,650 control points, and the
