@@ -260,15 +260,29 @@ pub(crate) fn shared_ruling<T: Real>(
     })
 }
 
-/// **Whether a cone and its partner could cross along a straight line**:
-/// such a line is a ruling of each cone and so runs through its apex,
-/// which lies on the other wall. False for a pair without a cone.
+/// **Whether a cone and its partner could meet along a straight line, or
+/// touch along any curve**, distinct as they are: only where every apex lies
+/// on the other wall. False for a pair without a cone.
+///
+/// A line on a cone is a ruling and runs through its apex, so a line that
+/// both walls hold puts each apex on the other wall. Two quadrics that touch
+/// along a curve hold it twice over, and it is a line or a conic. Along a
+/// conic in the plane `l = 0` their forms are `Q1 = λ·Q2 ± l²`. Each is a
+/// form of rank three whose null vector is the apex (a cylinder's at
+/// infinity), and `λ·Q2 ± l²` has rank four unless `l` vanishes at `Q2`'s
+/// apex. So both have one apex, and the conic is two rulings through it.
+/// A plane that touches a wall does so along lines alone.
+///
+/// So an apex decided off the other wall, either one of the two, answers
+/// no: of no wall in a box that decides it, and of a line that both hold
+/// exactly. A ruling can still run within the band over a stretch of two
+/// walls whose apex stands just outside it.
 ///
 /// # Errors
 ///
 /// The farther apex in the band. It stands off the wall, and a finer band only reads
 /// it further off.
-pub fn may_cross_on_a_ruling<T: Decide>(
+pub fn may_share_a_ruling<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
@@ -276,7 +290,7 @@ pub fn may_cross_on_a_ruling<T: Decide>(
     let (Some(one), Some(two)) = (Wall::of(a), Wall::of(b)) else {
         return Ok(false);
     };
-    // The farther apex answers for both.
+    // Either apex off the other wall answers, so the farther is read.
     let farthest = [(&one, &two), (&two, &one)]
         .into_iter()
         .filter_map(|(wall, partner)| match wall {
@@ -561,12 +575,12 @@ mod tests {
             ("a cone clear of it", aside, Some(false)),
         ] {
             for (a, b) in [(&one, &other), (&other, &one)] {
-                let read = may_cross_on_a_ruling(a, b, band()).ok();
+                let read = may_share_a_ruling(a, b, band()).ok();
                 assert_eq!(read, want, "{name}");
             }
         }
         let flat = through(0.0);
-        let read = may_cross_on_a_ruling(&flat, &rod(0.0), band());
+        let read = may_share_a_ruling(&flat, &rod(0.0), band());
         assert!(matches!(read, Ok(false)), "no cone");
     }
 }

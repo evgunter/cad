@@ -533,6 +533,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// faces, there is nothing for the door to glue, and the pair is met by
 /// its section.
 ///
+/// A pair outside the lane, and one whose rim is no touch, is answered by
+/// [`touching_nowhere`].
+///
 /// Beside the glue, whether the pair stands ([`read_candidate`]): one with
 /// a glue does, and so does a junction the routing places outside what
 /// the zip builds, whose two faces do meet along a rim. A tangency along a
@@ -553,24 +556,70 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
     fb: FaceKey,
     band: Band,
 ) -> Result<(CandidateRead, Option<super::DistinctGlue<T>>), BooleanError> {
-    let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
+    let sa = a.proven_face(fa).expect_described();
+    let sb = b.proven_face(fb).expect_described();
     let read = DeclarationRead::Moot;
-    let kinds = (kind(a, fa), kind(b, fb));
-    if !ruled(kinds)
-        && !geom_brep::coaxial_tangent_kinds(kinds.0, kinds.1)
+    let kinds = (sa.kind(), sb.kind());
+    let read_there = ruled(kinds) || geom_brep::coaxial_tangent_kinds(kinds.0, kinds.1);
+    if !read_there
         && !crate::rim_wedge::rim_exists(a, fa, b, fb, band)
             .map_err(|why| BooleanError::with_read(why, Some(read)))?
     {
-        return Ok((CandidateRead::Clear, None));
+        return Ok((touching_nowhere(sa, sb, band), None));
     }
     match verify_distinct(a, fa, b, fb, read, band) {
         Ok(glue) => Ok((CandidateRead::Stands, Some(glue))),
         Err(TangencyFailure::Refused(e)) => Err(e),
         Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
-        Err(TangencyFailure::NotTangent) => Ok((CandidateRead::Clear, None)),
+        Err(TangencyFailure::NotTangent) if read_there => Ok((CandidateRead::Clear, None)),
+        // Not tangent along the rim, which says nothing of another curve.
+        Err(TangencyFailure::NotTangent) => Ok((touching_nowhere(sa, sb, band), None)),
         // Nobody says that the pair touches along no curve: no reading of its
         // kinds is built in this pose, or the one that is did not decide.
         Err(TangencyFailure::Unsupported) => Ok((CandidateRead::Unread, None)),
+    }
+}
+
+/// **Whether two distinct carriers touch along no curve**, of a pair
+/// that [`verify_distinct`] has no locus for: clear where that is proved, and
+/// unread everywhere else, since nobody read it.
+///
+/// - *Two planes, two spheres, a plane and a sphere or a spheroid* touch at
+///   a point at most, or lie on one carrier.
+/// - *A cone and a plane, a cylinder or a cone* touch along no curve where an
+///   apex is decided off the partner ([`geom_brep::may_share_a_ruling`]).
+///   With every apex on it, the angle between them would say, and no reading
+///   takes it.
+/// - *An elliptic cylinder, a spindle or a spline, and a spheroid beside
+///   anything but a plane*: no reading is built.
+///
+/// What it answers is of an exact touch, at every member of a box: two
+/// carriers that touch along no curve may still run within the band of each
+/// other over a stretch of both faces.
+fn touching_nowhere<T: Decide>(
+    sa: &geom::Surface<T>,
+    sb: &geom::Surface<T>,
+    band: Band,
+) -> CandidateRead {
+    use geom::SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
+    match (sa.kind(), sb.kind()) {
+        (Plane, Plane | Sphere | Spheroid) | (Sphere, Plane | Sphere) | (Spheroid, Plane) => {
+            CandidateRead::Clear
+        }
+        (Cone, Plane | Cylinder | Cone) | (Plane | Cylinder, Cone) => {
+            match geom_brep::may_share_a_ruling(sa, sb, band) {
+                Ok(false) => CandidateRead::Clear,
+                // An apex in the band is on the record, which names the pair undecided.
+                Ok(true) | Err(_) => CandidateRead::Unread,
+            }
+        }
+        (
+            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
+            | Nurbs | Approx,
+            _,
+        ) => CandidateRead::Unread,
     }
 }
 
@@ -942,5 +991,155 @@ mod closure_rows {
             top_cells.contains(&Cell::Vertex(lone)),
             "the top face's closure holds its lone vertex: {top_cells:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod touching_nowhere_rows {
+    use geom::{Cone, ConeSlope, Frame, Radius, SpheroidRadii, Surface};
+    use geom_core::k_stats::{Bracket, CandidateRead, Verdict};
+    use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
+
+    use CandidateRead::{Clear, Unread};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The frame at `at` whose axis is `axis`, a unit vector in the plane
+    /// `y = 0`.
+    fn frame<T: Decide>(at: [T; 3], axis: [f64; 2]) -> Frame<T> {
+        let k = T::from_f64;
+        let axis = Vec3::new(k(axis[0]), T::zero(), k(axis[1]));
+        let [x, y, z] = at;
+        Frame::new(Point3::new(x, y, z), axis, Vec3::unit_y())
+    }
+
+    fn plane<T: Decide>(at: [T; 3], axis: [f64; 2]) -> Surface<T> {
+        Surface::Plane {
+            frame: frame(at, axis),
+        }
+    }
+
+    /// A cone of half-angle asin 0.6, its apex at `at`.
+    fn cone<T: Decide>(at: [T; 3], axis: [f64; 2]) -> Surface<T> {
+        let slope = ConeSlope::new(T::from_f64(0.75)).unwrap();
+        Surface::Cone(Cone::at_apex(frame(at, axis), slope))
+    }
+
+    fn radius<T: Decide>(r: f64) -> Radius<T> {
+        Radius::new(T::from_f64(r), band()).unwrap()
+    }
+
+    fn cylinder<T: Decide>(at: [T; 3], axis: [f64; 2]) -> Surface<T> {
+        Surface::Cylinder {
+            frame: frame(at, axis),
+            radius: radius(0.5),
+        }
+    }
+
+    fn sphere<T: Decide>(at: [T; 3]) -> Surface<T> {
+        Surface::Sphere {
+            frame: frame(at, [0.0, 1.0]),
+            radius: radius(0.5),
+        }
+    }
+
+    /// What is answered of the pair, in both orders alike, and the record.
+    fn read<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> (CandidateRead, Vec<Verdict>) {
+        let once = |a, b| {
+            let bracket = Bracket::open();
+            let read = super::touching_nowhere(a, b, band());
+            (read, bracket.finish().verdicts)
+        };
+        let out = once(a, b);
+        assert_eq!(out.0, once(b, a).0, "the order of the two");
+        out
+    }
+
+    /// A partner of the cone whose apex is the origin and whose axis is `z`,
+    /// `off` along `x` from where the apex lies on it.
+    type Beside<T> = fn(T) -> Surface<T>;
+
+    fn partners<T: Decide>() -> [(&'static str, Beside<T>); 5] {
+        // The ruling at (0.6, 0.8), and the normal of the plane along it.
+        const RULING: [f64; 2] = [0.6, 0.8];
+        const ACROSS: [f64; 2] = [0.8, -0.6];
+        [
+            ("a plane along a ruling", |off| {
+                plane([off, T::zero(), T::zero()], ACROSS)
+            }),
+            ("a plane through the tip alone", |off| {
+                plane([T::zero(), T::zero(), off], [0.0, 1.0])
+            }),
+            ("a cylinder along a ruling", |off| {
+                let k = T::from_f64;
+                cylinder([k(0.4) + off, T::zero(), k(-0.3)], RULING)
+            }),
+            ("a cone along a ruling", |off| {
+                // Its axis is the first one's, mirrored in the ruling.
+                cone([off, T::zero(), T::zero()], [0.96, 0.28])
+            }),
+            ("a cone across the first", |off| {
+                cone([off, T::zero(), T::zero()], [1.0, 0.0])
+            }),
+        ]
+    }
+
+    /// **A cone beside a plane, a cylinder or a cone is clear only where its
+    /// apex is decided off the partner**: ten bands off it is, and on it or
+    /// in the band it is not, whether the two touch along a ruling there or
+    /// not. Over a box of offsets that holds none of the band, the answer and
+    /// the record are each member's. Red where the kinds alone answer.
+    #[test]
+    fn a_cone_is_clear_where_its_apex_is_off_the_partner() {
+        let (zero, past) = (band().zero(), band().escalate());
+        for ((what, at), (_, over)) in partners::<f64>().into_iter().zip(partners::<Interval>()) {
+            let tip = |axis| cone([0.0; 3], axis);
+            let up = [0.0, 1.0];
+            assert_eq!(read(&tip(up), &at(0.0)).0, Unread, "{what}: on it");
+            // The offset along `x` is 0.8 of the distance off a slanted wall.
+            let (near, far) = (10.0 * past, 30.0 * past);
+            let of_box = read(
+                &cone([Interval::zero(); 3], up),
+                &over(Interval::from_bounds(near, far)),
+            );
+            assert_eq!(of_box.0, Clear, "{what}: over the box");
+            assert!(!of_box.1.is_empty(), "{what}: a reading says so");
+            for off in [near, 20.0 * past, far] {
+                assert_eq!(read(&tip(up), &at(off)), of_box, "{what}: {off:e} off");
+            }
+            let across = Interval::from_bounds(0.0, far);
+            let straddled = read(&cone([Interval::zero(); 3], up), &over(across));
+            assert_eq!(straddled.0, Unread, "{what}: a box that reaches it");
+            let in_band = 0.5 * (zero + past) / 0.8;
+            assert_eq!(read(&tip(up), &at(in_band)).0, Unread, "{what}: in band");
+        }
+    }
+
+    /// **Distinct spheres, planes and a spheroid beside a plane are clear by
+    /// their kinds**, with nothing read, though they touch at a point.
+    #[test]
+    fn what_touches_at_a_point_at_most_is_clear_unread() {
+        let up = [0.0, 1.0];
+        let floor = plane([0.0; 3], up);
+        let ball = sphere([0.0, 0.0, 0.5]);
+        let egg = Surface::Spheroid {
+            frame: frame([0.0, 0.0, 0.3], up),
+            radii: SpheroidRadii::new(0.5, 0.3, band()).unwrap(),
+        };
+        for (a, b) in [
+            (&floor, &ball),
+            (&floor, &egg),
+            (&ball, &sphere([0.0, 0.0, 1.5])),
+            (&floor, &plane([0.0; 3], [1.0, 0.0])),
+        ] {
+            assert_eq!(read(a, b), (Clear, Vec::new()), "{a:?} and {b:?}");
+        }
+        // A spheroid and a ball about one centre touch along its equator.
+        let about = sphere([0.0, 0.0, 0.3]);
+        assert_eq!(read(&egg, &about), (Unread, Vec::new()));
+        assert_eq!(read(&egg, &cylinder([0.0; 3], up)), (Unread, Vec::new()));
     }
 }

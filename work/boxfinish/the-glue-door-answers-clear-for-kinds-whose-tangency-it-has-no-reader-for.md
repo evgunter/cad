@@ -2,10 +2,12 @@
 id: the-glue-door-answers-clear-for-kinds-whose-tangency-it-has-no-reader-for
 kind: issue
 title: The glue door answers clear for kinds whose tangency along a line it has no reader for
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
+closed: 2026-12-27
+branch: boxfinish/an-unread-candidate-certifies-nothing
 ---
 
 
@@ -43,3 +45,30 @@ up by readers that were not asked it.
 **Done when** the door answers `Clear` for these kinds only on a reading that says
 so, and `Unread` otherwise, with the certificates that this costs counted; or the
 line lane reads them.
+
+## 2026-12-27: clear on a proof, and unread everywhere else
+
+`touching_nowhere` (`crates/topo/src/boolean/glue.rs`) answers for a pair of
+distinct carriers that the door has no locus for. Two planes, two spheres, a
+plane and a sphere or a spheroid touch at a point at most, by kind. A cone and a
+plane, a cylinder or a cone are clear where an apex is decided off the other wall
+(`geom_brep::may_share_a_ruling`, whose doc has the argument). Everything else is
+unread. The same answers a pair that shares a rim and is not tangent along it,
+since the rim says nothing of another curve.
+
+**What it costs**, counted on main 7b8140d13b8 with PR 11907's 4592f514412:
+
+| Set | Compared | Certified before | Lost |
+|---|---|---|---|
+| a cone beside a block, a rod or a cone, drawn | 206 drives, 70 scenes | 102, of 34 scenes | none |
+| a loft's spline walls beside a block or a rod, gaps 0 to 0.3 | 96 | none | none |
+| a lemon or an apple beside a block or a rod, the same gaps | 32 | 10, whose boxes do not meet | none |
+
+Of the 96, main ran out of memory on six
+(`a-union-over-a-box-with-a-loft-a-little-off-a-block-runs-past-thirteen-gigabytes`),
+and 72 that spent their leaves refuse at the witness instead. A loft of circles
+refuses over a box at its own skin, and a document builds no solid with a spheroid
+wall whole or cut flat at both ends, so neither has anything to lose.
+
+The angle, with every apex on the partner, is
+`no-reading-says-whether-a-cone-whose-apex-is-on-its-partner-touches-it`.

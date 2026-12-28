@@ -1673,7 +1673,7 @@ fn lies_on(off: StandOff, unread: &mut Unread) -> bool {
 /// more. An apex in the band stands off the wall, which a finer one only
 /// reads further off, so only touching joins those.
 fn cross_there((sa, sb): (&Surface<f64>, &Surface<f64>), band: geom_core::Band) -> bool {
-    matches!(geom_brep::may_cross_on_a_ruling(sa, sb, band), Ok(true))
+    matches!(geom_brep::may_share_a_ruling(sa, sb, band), Ok(true))
 }
 
 /// **What a joint is read by: the whole printed circle that `spec` is an

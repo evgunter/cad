@@ -425,7 +425,7 @@ pub use shared_curves::{
     Beside, CoaxialArm, CurveKind, CurveUnread, SharedCurve, SharedCurveTag, curve_kinds,
     shared_curves,
 };
-pub use shared_ruling::{SharedRulingRead, may_cross_on_a_ruling};
+pub use shared_ruling::{SharedRulingRead, may_share_a_ruling};
 pub use shared_run::SharedRunRead;
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
