@@ -410,14 +410,6 @@ const ADMITS: [geom::CurveKind; 4] = [
     geom::CurveKind::Nurbs,
 ];
 
-/// The edge kinds it reads on an elliptic cylinder: those the round image
-/// is read of ([`geom_brep::RoundWall::curve`]).
-const ADMITS_STRETCHED: [geom::CurveKind; 3] = [
-    geom::CurveKind::Line,
-    geom::CurveKind::Circle,
-    geom::CurveKind::Ellipse,
-];
-
 /// A leg's course: a parallel, or a ruling.
 #[derive(Clone, Copy)]
 pub(crate) enum LegShape<T: geom_core::Real> {
@@ -502,8 +494,8 @@ type Leg<T> = region::Leg<T, LegShape<T>>;
 /// `face`'s region on its cylinder of either kind or cone, or `None` when
 /// an edge of it is not a line, a circle, an ellipse or a spline: a
 /// spiric. An elliptic cylinder's is read on its round image
-/// ([`Stretched`]), and is `None` with a spline edge too, or where an
-/// edge's image is not read on `band`.
+/// ([`Stretched`]), and is `None` too where an edge's image is not read on
+/// `band`.
 /// A line, circle or ellipse is taken as a ruling, a parallel or a plane
 /// section of the surface, and a spline as a curve on it, unchecked; a
 /// spline is crossed by the curve × face table's ring composite
@@ -564,12 +556,7 @@ pub(crate) fn ruled_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
     let round = stretch.as_ref().map(geom_brep::RoundWall::cylinder);
     let read_on = round.as_ref().unwrap_or(stored);
     let surface = Ruled::of(read_on).ok_or_else(corrupt)?;
-    let admits: &[geom::CurveKind] = if stretch.is_some() {
-        &ADMITS_STRETCHED
-    } else {
-        &ADMITS
-    };
-    let Some(mut edges) = region::boundary::<A, T>(body, face, admits)? else {
+    let Some(mut edges) = region::boundary::<A, T>(body, face, &ADMITS)? else {
         return Ok(None);
     };
     // Read for a cone alone: a wall's reach is its radius.
