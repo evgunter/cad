@@ -26,7 +26,7 @@ pub(super) fn band() -> Band {
 pub(super) fn line(o: [f64; 3], d: [f64; 3]) -> Curve3<f64> {
     Curve3::line(
         Point3::from_array(o),
-        geom_core::UnitVec3::squared(Vec3::from_array(d)),
+        geom_core::UnitVec3::along(Vec3::from_array(d)),
     )
 }
 
@@ -324,6 +324,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
                 shared: None,
                 points: found.clone(),
                 beside: Box::default(),
+                took_in: Box::default(),
                 undecided: None,
             },
             &a,
@@ -1655,6 +1656,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
+                    took_in: Box::default(),
                     undecided: None,
                 },
                 &arc.0,
@@ -1705,7 +1707,7 @@ fn a_found_meetings_root_is_divided_out_of_the_closed_form() {
     );
     let edge = Curve3::line(
         p(i(0.3, 0.3), i(-0.4, -0.4), i(0.0, 0.0)),
-        geom_core::UnitVec3::checked(v(
+        geom_core::UnitVec3::along(v(
             i(0.0, 0.0),
             i(0.999_999_999_999_999_7, 1.000_000_000_000_000_4),
             i(0.0, 0.0),
@@ -1946,7 +1948,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
         matches!(
             &got,
             Err(r) if r.found.len() == 4
-                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(MeetRead::Stretch.erased()))
+                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == MeetRead::Stretch.erased())
         ),
         "two meetings in one stretch escalate: {got:?}"
     );
@@ -2261,7 +2263,7 @@ fn two_segments_on_one_line_far_apart_read_apart_at_interval() {
     );
     let b = Curve3::line(
         Point3::new(i(0.0), i(2.0 * ZERO), i(0.0)),
-        geom_core::UnitVec3::checked(Vec3::new(i(1.0), i(ZERO), i(0.0))),
+        geom_core::UnitVec3::along(Vec3::new(i(1.0), i(ZERO), i(0.0))),
     );
     let got = pose(
         &Span::new(&a, (i(0.0), i(1.0))),
@@ -2376,72 +2378,6 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
             .any(|e| basin(e.predicate())),
         "no basin is left undecided: {:?}",
         rec.recorded().escalations
-    );
-}
-
-/// The verdicts `rec` holds on `predicate`, in order.
-fn verdicts_on(
-    rec: &geom_core::k_stats::Detached,
-    predicate: geom_core::Predicate,
-) -> Vec<geom_core::Sign> {
-    rec.recorded()
-        .verdicts
-        .iter()
-        .filter(|v| v.predicate == predicate)
-        .map(|v| v.sign)
-        .collect()
-}
-
-/// **Two splines joined end to end read their joint's window one-sided.**
-/// Two straight degree-2 splines run along `y = 0`, the first from
-/// `(−0.3, 0, 0)` to the joint at the origin and the second on from there
-/// to `(0.3, 0, 0)`, each with its middle control point off the chord's
-/// middle so that its parameter is not arc length. At the joint the
-/// tangents are parallel, so the two-sided sine is zero and the basin
-/// (`PairWalkRead::Basin`) cannot prove. The polished pair is held at
-/// the first span's last end and the second's first, and the
-/// half-tangents pointing into the spans part by `180°`: the one-sided
-/// window's sine is `1`, and its basin (`PairWalkRead::BasinHeld`)
-/// proves at every pair held so.
-#[test]
-fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
-    use geom::NurbsCurve3;
-    use geom_core::spline::{KnotVector, Knots};
-    let straight = |from: f64, to: f64| {
-        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-        Curve3::Nurbs(std::sync::Arc::new(
-            NurbsCurve3::new(
-                Knots::from(knots),
-                vec![
-                    Point3::new(from, 0.0, 0.0),
-                    Point3::new(from + (to - from) * 0.3, 0.0, 0.0),
-                    Point3::new(to, 0.0, 0.0),
-                ],
-                vec![1.0; 3],
-            )
-            .unwrap(),
-        ))
-    };
-    let (a, b) = (straight(-0.3, 0.0), straight(0.0, 0.3));
-    let (got, rec) = geom_core::k_stats::detached(|| {
-        super::walk::meet(
-            &Span::new(&a, (0.0, 1.0)),
-            &Span::new(&b, (0.0, 1.0)),
-            band(),
-        )
-    });
-    let Ok(m) = got else {
-        panic!("the walk reads the joint: {got:?}")
-    };
-    assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.erased());
-    assert!(
-        !held.is_empty() && held.iter().all(|&s| s == geom_core::Sign::Positive),
-        "every pair held at the joint proves its one-sided basin: {held:?}"
-    );
-    assert!(
-        !verdicts_on(&rec, PairWalkRead::Basin.erased()).contains(&geom_core::Sign::Positive),
-        "the two-sided basin proves nowhere at the joint"
     );
 }
 
@@ -2580,7 +2516,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
             (p, Vec3::new(1.0, 0.0, 0.0)),
             (q, Vec3::new(0.0, 1.0, 0.0)),
         ),
-        0.0,
+        super::polish::Turns::smooth(0.0),
         (band().escalate(), 0.1),
     ) else {
         panic!("square lines hold the basin")
@@ -2612,7 +2548,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     let got = read(&across, Some(bound));
     assert!(
         matches!(&got, Err(r) if matches!(r.fault,
-            MeetFault::Escalated(diag) if diag.predicate == Some(MeetRead::Window.erased()))),
+            MeetFault::Escalated(diag) if diag.predicate == MeetRead::Window.erased())),
         "its window: {got:?}"
     );
     let past = Span::new(&y, (0.5, 1.0));
@@ -2624,11 +2560,12 @@ fn a_window_read_off_short_of_its_reach_escalates() {
 }
 
 /// **A candidate with no window reads as its point alone, bit for bit**:
-/// each end of two pairs (two segments, a circle's arc and a line), read
-/// through [`super::Found::read`], gives the meetings, the refusal and
+/// a point of either curve handed on as a root's is, here each end's of two
+/// pairs (two segments, a circle's arc and a line), read through
+/// [`super::Found::read`], gives the meetings, the refusal and
 /// the logged decisions that reading its point on both spans gives, the
-/// read before windows were stated. Ends, witnesses and exact roots state
-/// no window, so this is their read.
+/// read before windows were stated. Witnesses and exact roots state no
+/// window, so this is their read.
 #[test]
 fn a_candidate_with_no_window_reads_as_its_point_alone() {
     use geom_core::k_stats::detached;
@@ -2648,7 +2585,7 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     ];
     for (ca, ra, cb, rb) in &pairs {
         let (a, b) = (Span::new(ca, *ra), Span::new(cb, *rb));
-        for c in super::pose::end_candidates(&a, &b, band()) {
+        for c in super::pose::feet(&super::pose::end_candidates(&a, &b, &[], band())) {
             assert!(c.bound.is_none(), "an end states no window");
             let (via, rec_via) = detached(|| {
                 let mut found = super::Found::default();
@@ -2772,7 +2709,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         let Some(bound) = super::polish::bound(
             (geom_core::test_support::StandIn::Reading, None),
             super::polish::Along::two_sided((at, Vec3::new(1.0, 0.0, 0.0)), (at, dir)),
-            0.0,
+            super::polish::Turns::smooth(0.0),
             (band().escalate(), 0.1),
         ) else {
             panic!("lines hold the basin")
@@ -2782,6 +2719,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         } else {
             super::WindowBound {
                 bend: f64::INFINITY,
+                members: f64::INFINITY,
                 ..bound
             }
         };

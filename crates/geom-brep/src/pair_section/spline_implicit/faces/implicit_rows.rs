@@ -87,10 +87,10 @@ fn bulges() -> [(&'static str, Face); 4] {
         (
             "cone",
             face(
-                Surface::Cone {
+                Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: ConeSlope::fixture_half_angle(0.5),
-                },
+                    ConeSlope::fixture_half_angle(0.5),
+                )),
                 turn,
                 (0.6, 1.4),
             ),
@@ -116,7 +116,7 @@ fn on(f: &Face, (a, s): (f64, f64)) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
     let lerp = |(lo, hi): (f64, f64), t: f64| lo + (hi - lo) * t;
     let turn = lerp(f.turn, a);
     let p = f.at(turn, lerp(f.along, s));
-    let round = f.frame().tangential(turn);
+    let round = f.frame().tangential(turn).get();
     (p, f.normal(p), round)
 }
 
@@ -320,10 +320,10 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
         face(surface, round, (-r, r))
     };
     let cone = |along| {
-        let surface = Surface::Cone {
-            frame: upright(),
-            slope: ConeSlope::fixture_half_angle(0.5),
-        };
+        let surface = Surface::Cone(geom::Cone::at_apex(
+            upright(),
+            ConeSlope::fixture_half_angle(0.5),
+        ));
         face(surface, round, along)
     };
     let ring = face(torus(upright(), 1.0, 0.3), round, round);
@@ -551,10 +551,10 @@ fn a_face_held_a_rounding_short_of_a_pole_reaches_it() {
         frame: upright(),
         radius: radius(1.0),
     };
-    let cone = Surface::Cone {
-        frame: upright(),
-        slope: ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        upright(),
+        ConeSlope::fixture_half_angle(0.5),
+    ));
     let sides = [ChartEnd::Low, ChartEnd::High].map(|end| ChartSide {
         fixed: ChartAxis::V,
         end,

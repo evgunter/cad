@@ -79,7 +79,7 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
         ProfileError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesInternal.erased())
+                profile::Gate::CarrierCirclesInternal.erased()
             );
             match source.margin.diagnostic_f64_for_error_text() {
                 ErrorTextReading::Enclosure { lo, hi } => {

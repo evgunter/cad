@@ -54,7 +54,10 @@ def latitude(v):
 
 def by_quadrature(a, c, lo, hi):
     stops = [lo] + ([mpf(0)] if lo < 0 < hi else []) + [hi]
-    root = lambda v: sqrt((a * sin(v)) ** 2 + (c * cos(v)) ** 2)
+
+    def root(v):
+        return sqrt((a * sin(v)) ** 2 + (c * cos(v)) ** 2)
+
     area = a * quad(lambda v: cos(v) * root(v), stops, maxdegree=12)
     slope = a * quad(lambda v: c * cos(v) ** 3 / root(v), stops, maxdegree=12)
     return area, slope

@@ -283,7 +283,7 @@ fn is_bore_circle(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool {
 fn assert_in_band_payload(source: geom_core::Indeterminate) {
     assert_eq!(
         source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         "the escalation must name the must-carry rule's one metered predicate"
     );
     let b = band();
@@ -484,14 +484,14 @@ fn a_transverse_out_of_lane_pair_reads_transverse_in_both_orders() {
 /// gate is the only thing that withholds the demand.
 fn out_of_lane_triple() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let half = core::f64::consts::FRAC_PI_4;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    };
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     // The ruling in the x = z half-plane, and the plane containing it
     // and the cone's tangent plane's other direction (ŷ).
     let dir = Vec3::new(half.sin(), 0.0, half.cos());
@@ -671,7 +671,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
                 );
                 assert_eq!(
                     escalation.diag().predicate,
-                    Some(geom_brep::WedgeRead::Wedge.erased()),
+                    geom_brep::WedgeRead::Wedge.erased(),
                     "{order}: the sliver is the first-order wedge's escalation"
                 );
             }
@@ -728,7 +728,7 @@ fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {
             let source = escalation.diag();
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::Arm.erased()),
+                geom_brep::WedgeRead::Arm.erased(),
                 "{order}, extent {extent:e}: the escalation is the first-order arm's"
             );
             assert_eq!(
@@ -1036,19 +1036,13 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
                 frame: geom::Frame::new(origin.map(Probe), normal.map(Probe), u_ref.map(Probe)),
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            Surface::Cone {
-                frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                slope: geom::ConeSlope::fixture(Probe(slope.get())),
-            }
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
+                geom::ConeSlope::fixture(Probe(slope.get())),
+            ))
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),
     }

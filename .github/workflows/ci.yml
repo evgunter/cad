@@ -551,9 +551,19 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
+      # The kernel shard builds the same big test crates as the slow set below, and
+      # its runner is killed the same way (exit 143, mid-`build`): jobs 161250786987
+      # and 161260831065, and both tries of run 52143218429.
+      - name: a 16 GB swap file (several big test crates may compile at once)
+        run: |
+          if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+            [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null; }
+            sudo swapon /swapfile2
+          fi
+          free -m
       # `--tests` on every nextest call: without it cargo also links each
       # package's examples, which nextest never runs. Clippy checks them on the
-      # PR (--all-targets), and the nightly's archive links them.
+      # PR (--all-targets), and the nightly checks them at default features.
       - name: build
         id: build
         run: cargo nextest run --tests --no-run --profile ci ${{ matrix.scope }}
@@ -774,6 +784,15 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: clippy (viewer app feature)
         run: cargo clippy -p viewer --features app --all-targets -- -D warnings
+      # Every call into the system libm, whatever attribute sits over it.
+      # The lint job's census leaves the viewer out of an unscoped run, and
+      # never checks it under `app`.
+      - name: system-libm census (viewer, app feature)
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          cargo clippy -p viewer --features app --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods \
+            | python3 scripts/system_libm_census.py --check --scope "-p viewer"
       - name: install a software Vulkan adapter (lavapipe)
         if: '!cancelled()'
         timeout-minutes: 8
@@ -820,6 +839,12 @@ jobs:
         run: |
           rustup target add wasm32-unknown-unknown
           RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo clippy -p viewer --features app --target wasm32-unknown-unknown -- -D warnings
+      - name: system-libm census (the browser entry point)
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo clippy -p viewer --features app --target wasm32-unknown-unknown --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods \
+            | python3 scripts/system_libm_census.py --check --scope "-p viewer"
 
   python:
     name: python suite (wheel + guide + north-star)

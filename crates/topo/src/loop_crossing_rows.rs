@@ -1277,7 +1277,7 @@ fn draw<T: AtRestPolicy>(body: &mut Body<T>, edge: EdgeKey, curve: geom::NurbsCu
     let image = geom::NurbsCurve2::new(
         curve.knot_values().clone(),
         image.map(|(u, v)| geom_core::Point2::new(u, v)).collect(),
-        curve.weights().to_vec(),
+        curve.held_weights().to_vec(),
     )
     .unwrap();
     let (param_start, param_end) = curve.knot_values().domain();
