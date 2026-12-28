@@ -1041,10 +1041,10 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
     );
 }
 
-/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges between two planes, or
-/// between planes, spheres, cylinders, cones or ring tori about one axis:
-/// a whole rim, an arc of one between flat faces through its axis, or a
-/// whole rounded outline".**
+/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges between two planes; or, where
+/// planes, spheres, cylinders, cones or ring tori share an axis, a whole
+/// rim, an arc of one between flat faces through that axis, or a whole
+/// rounded outline".**
 ///
 /// The rod's crease is cylinder–plane along a ruling, which no arm of the
 /// chamfer takes. The requests the sentence names are the cube, a dome's
