@@ -39,3 +39,11 @@ push.
 
 Report the full head, the merge base, which conflicts needed judgement and
 what is red, each with the same test on main.
+
+**Added 07:50Z.** Read PR 9588 closest of all if your unit is in
+`injective.rs` or `cover.rs`. It removes the few-ulps slack from the touch, the
+reach and the sheets' overlap: a cell is empty only where every value of the
+line lies past it (`vacuous`, `Behind`, `EmptyCell`), and a sheet is missed only
+where every value of the extent's ends misses it. A reading of yours that
+answers for a dropped strip may have nothing left to answer for. Say so before
+you resolve conflicts, rather than after.
