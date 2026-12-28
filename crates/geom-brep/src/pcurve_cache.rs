@@ -14211,10 +14211,9 @@ impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
 /// **[`read_edge_incidence`], its residual held where the scalar
 /// certifies**: the one read, its verdict, and on a certifying scalar the
 /// record of what it decided ([`Mint`]): for a line read on an analytic
-/// chart, and at an enclosure scalar a conic on a plane
-/// ([`conic_off_plane`]), the supremum of its distance from the chart over
-/// the span with how its zero was decided ([`crate::Recorded`]); `None` for
-/// every other read.
+/// chart, the supremum of its distance from the chart over the span with
+/// how its zero was decided ([`crate::Recorded`]); `None` for every other
+/// read.
 ///
 /// # Errors
 ///
@@ -14226,47 +14225,66 @@ pub fn read_edge_incidence_held<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
-    let held = edge_incidence(carrier, t0, t1, surface, band)?
-        .or_else(|| conic_off_plane(carrier, (t0, t1), surface, band));
+    let held = edge_incidence(carrier, t0, t1, surface, band)?;
     let record = T::certified(Mint(held))?;
     Ok(record)
 }
 
-/// **A conic's farthest distance from a plane over `span`, where that is
-/// decided zero**, at an enclosure scalar ([`crate::Recorded`]): its height
-/// along the plane's normal is a first-degree trigonometric function, whose
-/// sup over the span is a closed form ([`first_degree_sup`]). The incidence
-/// read decides the conic's samples, which is no bound between them, so the
-/// record takes a decision of its own. `None` where the sup is not decided
-/// zero: the read's verdict stands, and nothing is held. `None` at a point
-/// scalar, whose pass would count the whole band ([`crate::DecidedBy::Band`]);
-/// so the decision is kept out of the verdict log (ledger row F104), which
-/// holds the same readings at every scalar.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F104): a bound held for a later reader, taken at an enclosure scalar alone; check 5's verdict does not read it, and an open one holds nothing"
-)]
-fn conic_off_plane<T: Decide>(
+/// **A bound on how far a conic stands from a plane over `span`**, held where
+/// the scalar certifies: `None` for any other carrier or chart, where the
+/// bound is not finite, and at a point scalar, whose value is a rounded
+/// reading and no bound. The incidence read decides a conic's samples, which
+/// bound nothing between them.
+///
+/// The conic's height along the plane's normal is a first-degree trigonometric
+/// function, whose sup over the span is a closed form ([`first_degree_sup`]).
+/// Nothing is decided here: each of its terms that the scalar's expression
+/// proves zero is spelled so ([`geom_core::Expression::proves_zero`]), and the
+/// bound is the enclosure's upper end.
+///
+/// # Errors
+///
+/// None: the half has no finding.
+pub fn conic_off_plane<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     surface: &Surface<T>,
-    band: Band,
-) -> Option<(T, ProofSought)> {
-    let (Surface::Plane { frame }, Some(conic), geom_core::Witness::Exact) =
-        (surface, carrier.conic(), T::WITNESS)
-    else {
-        return None;
+) -> Result<T::Carries<Option<f64>>, core::convert::Infallible> {
+    let read = match (surface, carrier.conic(), T::WITNESS) {
+        (Surface::Plane { frame }, Some(conic), geom_core::Witness::Exact) => {
+            use geom_core::Expression as _;
+            let half = T::from_f64(0.5);
+            let height = conic.position().height(frame.origin(), frame.axis());
+            let [value, first, second, _] = height.jet_at((t0 + t1) * half).map(|d| {
+                let proof = d.value.expression().and_then(|e| e.proves_zero());
+                proof.map_or(d.value, geom_core::ProvedZero::zero)
+            });
+            Some(first_degree_sup(
+                [value, first, second],
+                (t1 - t0).abs() * half,
+            ))
+        }
+        _ => None,
     };
-    let half = T::from_f64(0.5);
-    let height = conic.position().height(frame.origin(), frame.axis());
-    let [value, first, second, _] = height.jet_at((t0 + t1) * half).map(|d| d.value);
-    let sup = first_degree_sup([value, first, second], (t1 - t0).abs() * half);
-    let margin = Margin::held(Held::read(sup)).upper_bound();
-    let read = || geom_core::k_stats::decide_keeping_proof(ChartIncidence::Plane, margin, band);
-    geom_core::k_stats::unlogged("F104", read)
-        .ok()
-        .filter(|sought| sought.decided().sign == Sign::Zero)
-        .map(|sought| (sup, sought))
+    let bound = T::certified(UpperEnd(read))?;
+    Ok(bound)
+}
+
+/// A number's certified upper end, where it is finite ([`conic_off_plane`]).
+struct UpperEnd<T>(Option<T>);
+
+impl<T: geom_core::Real> geom_core::CertifyHalf<T> for UpperEnd<T> {
+    type Record = Option<f64>;
+    type Finding = core::convert::Infallible;
+    // bounds: certify-half — 2026-12-28, the clause on CertifyHalf::run, which makes a half no
+    // function at a dual; reads the upper end of the number it holds
+    fn run(self) -> Result<Self::Record, core::convert::Infallible>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        let ends = self.0.and_then(|x| x.certified_bracket());
+        Ok(ends.map(|ends| ends.hi()).filter(|hi| hi.is_finite()))
+    }
 }
 
 /// **[`read_point_incidence`], its residual held where the scalar

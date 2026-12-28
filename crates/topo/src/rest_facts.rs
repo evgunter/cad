@@ -288,11 +288,11 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// its span, at every member at the body's scalar, with the residual
     /// the check decided where the scalar certifies ([`HeldResidual`]).
     on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
-    /// **How far each plane face's other edges stand from its plane**, over
-    /// the span, where check 5 held it: a conic's, at an enclosure scalar.
-    /// The check itself decides samples, so an edge here with nothing held
-    /// says no more than that they are on it.
-    off_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
+    /// **How far each plane face's conics stand from its plane, at most**,
+    /// over the span ([`geom_brep::conic_off_plane`]), where an enclosure
+    /// scalar bounds it: check 5 decides their samples alone. A bound, on
+    /// which no check rests.
+    off_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<Option<f64>>>>,
     /// **Each face's images of its edges as check 8 certified them**
     /// ([`geom_brep::RowCertificate`]), at an enclosure scalar: how far each
     /// stands from its edge over the edge's span. A slit's edge has two.
@@ -411,7 +411,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         keep_first(&mut self.on_plane, face, edge, held);
     }
 
-    pub(crate) fn keep_off_plane(&mut self, face: FaceKey, edge: EdgeKey, held: HeldResidual<T>) {
+    pub(crate) fn keep_off_plane(
+        &mut self,
+        face: FaceKey,
+        edge: EdgeKey,
+        held: T::Carries<Option<f64>>,
+    ) {
         keep_first(&mut self.off_plane, face, edge, held);
     }
 
@@ -712,9 +717,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
     }
 
-    /// The edges of `face`, a plane, that are no lines, each with its
-    /// distance from the plane where check 5 held one.
-    pub fn off_plane(&self, face: FaceKey) -> impl Iterator<Item = (EdgeKey, &HeldResidual<T>)> {
+    /// The edges of `face`, a plane, that are no lines, each with a bound on
+    /// its distance from the plane where one is held.
+    pub(crate) fn off_plane(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (EdgeKey, &T::Carries<Option<f64>>)> {
         self.off_plane
             .get(face)
             .into_iter()

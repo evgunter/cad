@@ -1424,11 +1424,12 @@ pub(crate) struct Facts {
     /// where it holds one. Empty off a plane and in a fixture's facts that
     /// read no check.
     vertices_on_plane: BTreeMap<VertexKey, Option<geom_brep::Recorded<Interval>>>,
-    /// **How far tier 3 holds each edge from the face, over its span**: from
-    /// a plane its check 5's supremum ([`crate::Tier3Facts::on_plane`],
-    /// [`crate::Tier3Facts::off_plane`]). Read by [`Rests`] alone. Empty off a
-    /// plane and in a fixture's facts that read no check.
-    off_plane: BTreeMap<EdgeKey, geom_brep::Recorded<Interval>>,
+    /// **How far each edge stands from the face's plane, at most**, over its
+    /// span: a line's by check 5's residual ([`crate::Tier3Facts::on_plane`]),
+    /// a conic's by its bound ([`crate::Tier3Facts::off_plane`]). Read by
+    /// [`Rests`] alone. Empty off a plane, at a point scalar and in a fixture's
+    /// facts that read no check.
+    off_plane: BTreeMap<EdgeKey, f64>,
     /// **How far the face's image of each edge stands from it, at most**, over
     /// its span ([`crate::Tier3Facts::images`]): nothing where check 8 proved
     /// it zero, and the greater of a slit's two. Empty at a point scalar and in
@@ -1545,8 +1546,17 @@ impl Facts {
                 .collect(),
             off_plane: kept
                 .on_plane(face)
-                .chain(kept.off_plane(face))
-                .filter_map(|(e, held)| Some((e, crossed::<T>(held)?)))
+                .map(|(e, held)| {
+                    (
+                        e,
+                        crossed::<T>(held).and_then(|r| Some(r.read()?.ends()?.hi())),
+                    )
+                })
+                .chain(
+                    kept.off_plane(face)
+                        .map(|(e, held)| (e, *<T as geom_core::CertifiedEnclosure>::held(held))),
+                )
+                .filter_map(|(e, off)| Some((e, off?)))
                 .collect(),
             images: kept
                 .images(face)
@@ -5942,7 +5952,7 @@ fn side_at(
         // Decided off the separator: nothing held turns that round.
         Ok(_) => None,
         Err(_) => {
-            let off = rests?.off(p, s, band)?;
+            let off = rests?.off(p, s)?;
             is_zero(off, band).then(|| hull(-off, off))
         }
     }
@@ -5956,10 +5966,9 @@ fn side_at(
 /// as wide as the family's motion, though at each member the edge lies on
 /// the plane. At each member the face's image of the edge stands from the
 /// edge by at most the image's envelope ([`Facts::images`]), and the edge
-/// from the plane by at most check 5's supremum ([`Facts::off_plane`]). So
-/// the image is within the two's sum of the plane, at every member. Each is
-/// counted by how its zero was decided: one proved counts nothing, and two
-/// passes at the band never decide.
+/// from the plane by at most the bound tier 3 keeps ([`Facts::off_plane`]). So
+/// the image is within the two's sum of the plane, at every member, and that
+/// sum is decided within ε once.
 ///
 /// **The image is not the side.** The rectangle's side is a number past the
 /// image's line at every member, and the line moves with the member. What is
@@ -5980,7 +5989,7 @@ struct Rests<'a> {
 impl Rests<'_> {
     /// How far `p`'s side `s` stands from the plane at most, where it is the
     /// chart's own and lies on its edges; the greatest of them.
-    fn off(&self, p: &Presented<'_>, s: Side, band: Band) -> Option<Interval> {
+    fn off(&self, p: &Presented<'_>, s: Side) -> Option<Interval> {
         let (Map::Chart, Zero::Side(side, along)) = (&p.map, &p.zero) else {
             return None;
         };
@@ -5990,7 +5999,7 @@ impl Rests<'_> {
         along
             .edges
             .iter()
-            .map(|e| Some(self.plane.off_plane.get(e)?.count(band) + at(*self.face.images.get(e)?)))
+            .map(|e| Some(at(*self.plane.off_plane.get(e)?) + at(*self.face.images.get(e)?)))
             .reduce(|a, b| Some(a?.max(b?)))?
     }
 }

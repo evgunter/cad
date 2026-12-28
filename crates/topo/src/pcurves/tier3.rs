@@ -331,7 +331,9 @@ fn row_at_rest<T: geom_core::Real>(
     half_edge: HalfEdgeKey,
     at_rest: geom_brep::RowAtRest<'_, T>,
 ) -> Result<HeldImage<T>, PcurveMintError> {
-    T::certified(at_rest).map_err(|error| PcurveMintError::Certify { half_edge, error })
+    let held =
+        T::certified(at_rest).map_err(|error| PcurveMintError::Certify { half_edge, error })?;
+    Ok(held)
 }
 
 /// A row's certificate at rest, held where the scalar certifies

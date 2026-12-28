@@ -112,6 +112,18 @@ impl<T: Real> Recorded<T> {
         }
     }
 
+    /// What the residual was read as: zero for an identity, the value's
+    /// magnitude for a value read, and `None` for a pass at the band, which
+    /// read no enclosure.
+    #[must_use]
+    pub fn read(&self) -> Option<T> {
+        match self.by {
+            DecidedBy::Identity => Some(T::zero()),
+            DecidedBy::Value => Some(self.value.abs()),
+            DecidedBy::Band => None,
+        }
+    }
+
     /// The record at another certifying scalar, its value read through
     /// `f` and its kind kept: the crossing a reader at another lane makes.
     #[must_use]

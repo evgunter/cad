@@ -8,7 +8,6 @@
 //! the wall's image of it from the edge (check 8).
 
 use super::*;
-use geom_brep::{DecidedBy, Recorded};
 use geom_core::Tol;
 
 fn eps() -> f64 {
@@ -51,13 +50,10 @@ fn wall<'a>(surface: &'a Surface<Interval>, edges: &[u64], on_edges: bool) -> Pr
     }
 }
 
-/// The plane's facts, each edge `off` it as `by` decided.
-fn plane_facts(off: &[(u64, f64, DecidedBy)]) -> Facts {
+/// The plane's facts, each edge at most `off` from it.
+fn plane_facts(off: &[(u64, f64)]) -> Facts {
     Facts {
-        off_plane: off
-            .iter()
-            .map(|&(e, off, by)| (edge(e), Recorded::stated(iv0(off), by)))
-            .collect(),
+        off_plane: off.iter().map(|&(e, off)| (edge(e), off)).collect(),
         ..Facts::default()
     }
 }
@@ -76,20 +72,19 @@ fn signed(psi: &Psi, p: &Presented<'_>, plane: &Facts, face: &Facts) -> Option<S
     sign_on_or_held(psi, None, p, None, band(), rests).map(|d| d.side())
 }
 
-/// **The two numbers are one sum, held within ε once.** With both proved zero
-/// the wall is signed off the moving cap; so it is with 0.4 ε each. **Must
-/// refuse**: 0.6 ε each, either alone being within the band; and a pass at the
-/// band beside 0.1 ε. Red if either number is left out of the sum, or each is
+/// **The two numbers are one sum, held within ε once.** With both zero the
+/// wall is signed off the moving cap; so it is with 0.4 ε each. **Must
+/// refuse**: 0.6 ε each, either alone being within the band. Red if either number is left out of the sum, or each is
 /// held to its own ε.
 #[test]
 fn a_boxed_caps_edge_concedes_the_two_numbers_together() {
     let (s, psi) = (cylinder(), cap((-motion(), motion())));
     let p = wall(&s, &[1], true);
-    let read = |off: f64, by, image: f64| {
+    let read = |off: f64, image: f64| {
         signed(
             &psi,
             &p,
-            &plane_facts(&[(1, off, by)]),
+            &plane_facts(&[(1, off)]),
             &wall_facts(&[(1, image)]),
         )
     };
@@ -98,24 +93,12 @@ fn a_boxed_caps_edge_concedes_the_two_numbers_together() {
         "the value alone decides nothing"
     );
     let (up, e) = (Some(Sign::Positive), eps());
-    assert_eq!(
-        read(motion(), DecidedBy::Identity, 0.0),
-        up,
-        "both proved zero"
-    );
-    assert_eq!(read(0.4 * e, DecidedBy::Value, 0.4 * e), up, "0.4 ε each");
-    for alone in [
-        read(0.6 * e, DecidedBy::Value, 0.0),
-        read(0.0, DecidedBy::Value, 0.6 * e),
-    ] {
+    assert_eq!(read(motion(), 0.0), up, "both zero");
+    assert_eq!(read(0.4 * e, 0.4 * e), up, "0.4 ε each");
+    for alone in [read(0.6 * e, 0.0), read(0.0, 0.6 * e)] {
         assert_eq!(alone, up, "0.6 ε alone");
     }
-    assert_eq!(read(0.6 * e, DecidedBy::Value, 0.6 * e), None, "0.6 ε each");
-    assert_eq!(
-        read(0.0, DecidedBy::Band, 0.1 * e),
-        None,
-        "a pass at the band beside 0.1 ε"
-    );
+    assert_eq!(read(0.6 * e, 0.6 * e), None, "0.6 ε each");
 }
 
 /// **What is not held of every edge the side lies on is not read**: a number
@@ -125,7 +108,7 @@ fn a_boxed_caps_edge_concedes_the_two_numbers_together() {
 #[test]
 fn a_side_not_held_on_all_its_edges_is_not_read() {
     let (s, psi) = (cylinder(), cap((-motion(), motion())));
-    let zero = |e: u64| (e, 0.0, DecidedBy::Identity);
+    let zero = |e: u64| (e, 0.0);
     let one = wall(&s, &[1], true);
     let (plane, face) = (plane_facts(&[zero(1)]), wall_facts(&[(1, 0.0)]));
     assert!(signed(&psi, &one, &plane, &face).is_some(), "both held");
@@ -139,7 +122,7 @@ fn a_side_not_held_on_all_its_edges_is_not_read() {
     );
     let two = wall(&s, &[1, 2], true);
     assert!(signed(&psi, &two, &plane, &face).is_none(), "edge 2 unheld");
-    let far = plane_facts(&[zero(1), (2, 1.5 * eps(), DecidedBy::Value)]);
+    let far = plane_facts(&[zero(1), (2, 1.5 * eps())]);
     let both = wall_facts(&[(1, 0.0), (2, 0.0)]);
     assert!(
         signed(&psi, &two, &far, &both).is_none(),
@@ -154,13 +137,13 @@ fn a_side_not_held_on_all_its_edges_is_not_read() {
 
 /// **A side decided off the plane stays refused, whatever is held.** The cap
 /// `100 ε` above the side or below it, at one height and over a family of
-/// them, is decided apart from it, and two numbers proved zero turn none of it
+/// them, is decided apart from it, and two numbers of zero turn none of it
 /// round. Red if they are asked wherever the value is not zero.
 #[test]
 fn a_side_decided_off_the_plane_is_not_turned_round() {
     let s = cylinder();
     let p = wall(&s, &[1], true);
-    let plane = plane_facts(&[(1, 0.0, DecidedBy::Identity)]);
+    let plane = plane_facts(&[(1, 0.0)]);
     let face = wall_facts(&[(1, 0.0)]);
     let e = eps();
     for heights in [
@@ -212,7 +195,7 @@ fn a_family_with_one_edge_off_the_plane_is_refused_for_the_box() {
             &facts,
             &wall_facts(&[(1, 0.0)]),
         );
-        let held = facts.off_plane.get(&edge(1)).map(|r| r.count(band()).hi());
+        let held = facts.off_plane.get(&edge(1)).copied();
         (finding.is_none(), held, signed.is_some())
     };
     let e = eps();

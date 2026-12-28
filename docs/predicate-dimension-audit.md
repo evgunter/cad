@@ -3584,28 +3584,6 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
   `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
 
-- **F104** (added by EMBEDGATE's boxed caps) the farthest a conic edge stands
-  from its plane face over its span, in `geom-brep/src/pcurve_cache.rs`
-  `conic_off_plane`: `ChartIncidence::Plane`, metres, a bound from above.
-
-  **Kind: a bound held.** Check 5 decides the edge by its samples, on the log,
-  and its verdict does not read this. Where the bound is decided zero it is
-  kept beside the verdict (`Tier3Facts::off_plane`), and the embedding question
-  counts it in the sum that it decides within ε, on its own log. An open or
-  definite answer keeps nothing, and the question then reads the edge by its
-  value.
-
-  **Why it is off the log.** It is asked at an enclosure scalar alone: at a
-  point scalar a pass would count the whole band, and hold nothing of use. On
-  the log it stood in a box's record and not in its witness's, and a drive that
-  compares the two found that they part.
-
-  **Carried as `k_stats::unlogged("F104", ..)`.** Not a `decide_flagged` site;
-  `LEDGER_FLAGGED_SITES` does not move. Rows, in `sweep`:
-  `a_cut_that_touches_a_rim_leaves_one_record_at_an_enclosure` and
-  `a_cavity_that_passes_leaves_nothing_and_a_refused_one_its_battery`, each red
-  with it logged.
-
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
