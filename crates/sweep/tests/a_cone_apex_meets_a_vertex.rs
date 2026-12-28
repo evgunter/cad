@@ -802,10 +802,8 @@ fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
 /// **A cone less a shorter one tipped at its apex is embedded**: two of half a
 /// right angle's aperture, 1 and 2 high, the taller turned 0.6 about the apex.
 /// The cut leaves a notch in the taller wall between two rulings that meet at the
-/// apex, so every cell at the apex between them is near both, at any size. Such a
-/// cell is read empty behind the ruling beside it, and the two faces that share
-/// both rulings are parted near each alone. Red, out of cell pairs, without
-/// either.
+/// apex, so every cell at the apex between them is near both, at any size. Red,
+/// out of cell pairs, if no such cell is dropped or parted there.
 #[test]
 fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};

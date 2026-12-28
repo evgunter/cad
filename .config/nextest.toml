@@ -1094,7 +1094,7 @@ failure-output = "immediate-final"
 #    0.42 s  topo boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval
 #     3.8 s  topo boolean::recl::tests::two_recorded_edges_off_their_wall_answer_as_on_it
 #    0.34 s  sweep::all a_cone_apex_meets_a_vertex::two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex
-#    1.0 s  sweep::all a_cone_apex_meets_a_vertex::a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded
+#    6.5 s  sweep::all a_cone_apex_meets_a_vertex::a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded
 # A split edge's description beside its rows: two prisms built once per
 # described edge (PR 7393's hosted run):
 #    0.68 s  sweep::all split_edge_loft_charts::a_split_edges_description_carries_the_parents_image
