@@ -465,29 +465,30 @@ mod tests {
     }
 
     /// **A corner that the next step fuses with another is carried to the vertex that
-    /// the two became.** The first step holds the corner as two vertices, and the
-    /// second fuses one of them with a corner of its own.
+    /// the two became.** The first step holds the corner as one vertex, and the second
+    /// fuses it with another corner, first or last of the two.
     ///
-    /// Red where a set of corners says nothing of where it came from.
+    /// Red where a set of corners is carried from one of them alone.
     #[test]
-    fn a_corner_fused_with_another_counts_among_its_own_copies() {
+    fn a_corner_fused_with_another_is_carried_to_their_vertex() {
         let union = RecipeNodeId::new(0, 9);
         let base = corner(union);
-        let mut first = GroupRecord::new();
-        first.record(&base, vec![vertex(1), vertex(2)], Parent::Elsewhere);
-        let mut second = GroupRecord::new();
-        let set = StableName {
-            path: vec![RoleSeg::Merged(vec![base.clone()])],
-            ..base.clone()
-        };
-        let fused = Parent::AOperand(vec![vertex(1), vertex(3)]);
-        second.record(&set, vec![vertex(4)], fused);
-        let kept = Parent::AOperand(vec![vertex(2)]);
-        second.record(&base, vec![vertex(5)], kept);
-        let steps = [Arc::new(first), Arc::new(second)];
         let mut published = Rederived::default();
         published.by_fold.insert(base.clone());
-        let read = FragmentGroups::folded(union, &steps, &published);
-        assert_eq!(read.sizes(&base), Some(vec![2, 1]), "both copies, then one");
+        for from in [[vertex(1), vertex(3)], [vertex(3), vertex(1)]] {
+            let mut first = GroupRecord::new();
+            first.record(&base, vec![vertex(1)], Parent::Elsewhere);
+            let mut second = GroupRecord::new();
+            let mut set = base.clone();
+            for seg in &mut set.path {
+                if let RoleSeg::From { read, .. } = seg {
+                    *read = crate::VarId::new(1, 2);
+                }
+            }
+            second.record(&set, vec![vertex(4)], Parent::AOperand(from.to_vec()));
+            let steps = [Arc::new(first), Arc::new(second)];
+            let read = FragmentGroups::folded(union, &steps, &published);
+            assert_eq!(read.sizes(&base), Some(vec![1]), "{from:?}");
+        }
     }
 }
