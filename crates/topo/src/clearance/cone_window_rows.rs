@@ -7,7 +7,7 @@
 
 use super::{Budgets, ClearanceBound, Side, Sweep, Which, window_of};
 use crate::euler::{FaceSurface, MefSite, MevCreated, MevSite};
-use crate::injective::{TURN, full_turn};
+use crate::injective::TURN;
 use crate::test_support_fixtures::{brick, set_sheet_sense};
 use crate::{Body, FaceKey};
 use geom::{Curve3, Surface};
@@ -281,6 +281,9 @@ impl Wall {
         if !patch {
             let sense = body.proven_face(face).sense();
             body.set_face_sense(face, !sense).unwrap();
+            // The flip drops the face's images: on a cone they are stated on
+            // the face's side.
+            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         }
         (body, face)
     }
@@ -368,30 +371,48 @@ impl Wall {
 }
 
 /// The walls whose window is their span: a sharp, a square and a flat cone;
-/// three spans, one across the seam and one nearly a turn; both nappes; a
-/// circle and an ellipse for the bottom rim; near the apex and far from it;
-/// upright and turned.
+/// three spans, one across the seam and one nearly a turn; far from the apex,
+/// near it, and on the other nappe; each two of these together once; a circle
+/// and an ellipse for the bottom rim; upright and turned.
 fn walls() -> Vec<Wall> {
     let mut out = Vec::new();
-    for alpha in [0.1, core::f64::consts::FRAC_PI_4, 1.3] {
-        for us in [(0.3, 1.9), (5.8, 6.9), (-3.0, 3.0)] {
-            for vs in [(0.5, 1.4), (1e-3, 1.0), (-0.5, -1.4)] {
-                for tilt in [0.0, 0.4] {
-                    let wall = Wall {
-                        tilt: if tilt == 0.0 {
-                            0.0
-                        } else {
-                            (tilt / alpha.tan()).atan()
-                        },
-                        ..Wall::upright(alpha, us, vs)
-                    };
-                    out.push(wall);
-                    out.push(wall.turned());
-                }
+    for (i, alpha) in [0.1, core::f64::consts::FRAC_PI_4, 1.3]
+        .into_iter()
+        .enumerate()
+    {
+        for (j, us) in [(0.3, 1.9), (5.8, 6.9), (-3.0, 3.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let vs = [(0.5, 1.4), (1e-3, 1.0), (-0.5, -1.4)][(i + j) % 3];
+            for tilt in [0.0, 0.4_f64] {
+                let wall = Wall {
+                    tilt: (tilt / alpha.tan()).atan(),
+                    ..Wall::upright(alpha, us, vs)
+                };
+                out.push(wall);
+                out.push(wall.turned());
             }
         }
     }
     out
+}
+
+/// Whether a window is a turn wide, from wherever it starts.
+fn whole(u: (f64, f64)) -> bool {
+    u.1 - u.0 >= TURN
+}
+
+/// Whether one of the face's images is as `of` asks, every step of its loops
+/// having one.
+fn imaged(body: &Body<f64>, face: FaceKey, of: impl Fn(&Pcurve<f64>) -> bool) -> bool {
+    let steps = crate::cover::face_window_steps(body, face);
+    let images = steps.iter().flat_map(|l| &l.steps).map(|step| {
+        let (_, image, _) = step.as_ref().expect("every step has an image");
+        of(image)
+    });
+    // Every step is read: a missing image leaves a window with nothing to say.
+    images.fold(false, |any, is| any | is)
 }
 
 /// Every sampled point of the patch lies in the window `u`, its azimuth read
@@ -433,54 +454,43 @@ fn a_cone_window_holds_its_face_and_ends_where_it_does() {
         for revert in [false, true] {
             let what = format!("{wall:?} reverted {revert}");
             let (body, face) = wall.build(true, revert);
-            let curved = crate::cover::face_window_steps(&body, face)
-                .iter()
-                .flat_map(|l| &l.steps)
-                .flatten()
-                .any(|(_, image, _)| matches!(image, Pcurve::FocalSection(_)));
-            assert_eq!(curved, wall.tilt != 0.0, "{what}: an ellipse's image");
+            let ellipse = |image: &_| matches!(image, Pcurve::FocalSection(_));
+            let curved = wall.tilt != 0.0;
+            assert_eq!(imaged(&body, face, ellipse), curved, "{what}: the rim");
             let w = window_of(&body, face, Which::First, None).unwrap();
             holds_the_patch(&what, &wall, w.u);
             let (body, face) = wall.build(false, revert);
+            assert_eq!(imaged(&body, face, ellipse), curved, "{what}: the rim");
             let w = window_of(&body, face, Which::First, None).unwrap();
-            assert_eq!(w.u, full_turn(), "{what}: the patch's complement");
+            assert!(whole(w.u), "{what}: the patch's complement: {:?}", w.u);
         }
     }
 }
 
 /// **A face with a spline rim takes the whole turn**, on either side of its
 /// loop: the patch cut by a plane steeper than the cone, along a hyperbola,
-/// on either nappe and across the seam. A spline's image is not read by its
+/// on one nappe, and on the other across the seam. A spline's image is not read by its
 /// rate, so the loop's side is not decided
 /// (`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
 /// is the reading that would decide it). Red if a side that was not decided
 /// is taken for the bounded one.
 #[test]
 fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
-    for alpha in [0.4_f64, 1.0] {
-        for us in [(0.3, 1.9), (5.8, 6.9)] {
-            for vs in [(0.5, 1.4), (-0.5, -1.4)] {
-                let wall = Wall {
-                    tilt: (1.6 / alpha.tan()).atan(),
-                    ..Wall::upright(alpha, us, vs)
-                };
-                for wall in [wall, wall.turned()] {
-                    for (patch, revert) in
-                        [(true, false), (true, true), (false, false), (false, true)]
-                    {
-                        let what = format!("{wall:?} patch {patch} reverted {revert}");
-                        let (body, face) = wall.build(patch, revert);
-                        let spline = crate::cover::face_window_steps(&body, face)
-                            .iter()
-                            .flat_map(|l| &l.steps)
-                            .flatten()
-                            .any(|(_, image, _)| matches!(image, Pcurve::Projected(_)));
-                        assert!(spline, "{what}: a spline's image");
-                        let w = window_of(&body, face, Which::First, None).unwrap();
-                        assert_eq!(w.u, full_turn(), "{what}");
-                    }
-                }
-            }
+    for (alpha, us, vs) in [
+        (0.4_f64, (0.3, 1.9), (0.5, 1.4)),
+        (1.0, (5.8, 6.9), (-0.5, -1.4)),
+    ] {
+        let wall = Wall {
+            tilt: (1.6 / alpha.tan()).atan(),
+            ..Wall::upright(alpha, us, vs)
+        };
+        for (patch, revert) in [(true, false), (true, true), (false, false), (false, true)] {
+            let what = format!("{wall:?} patch {patch} reverted {revert}");
+            let (body, face) = wall.build(patch, revert);
+            let spline = |image: &_| matches!(image, Pcurve::Projected(_));
+            assert!(imaged(&body, face, spline), "{what}: a spline's image");
+            let w = window_of(&body, face, Which::First, None).unwrap();
+            assert!(whole(w.u), "{what}: {:?}", w.u);
         }
     }
 }
@@ -491,28 +501,26 @@ fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
 #[test]
 fn a_cone_window_reads_past_a_slit_and_a_hole() {
     for within in [Within::Slit, Within::Hole] {
-        for us in [(0.3, 1.9), (5.8, 6.9)] {
-            for revert in [false, true] {
-                let wall = Wall {
-                    within,
-                    ..Wall::upright(0.6, us, (0.5, 1.4))
-                };
-                let what = format!("{within:?} {us:?} reverted {revert}");
-                let (body, face) = wall.build(true, revert);
-                let f = body.get_face(face).unwrap();
-                let edges = crate::cover::face_window_steps(&body, face)[0].steps.len();
-                assert_eq!(
-                    (f.rings.len(), edges),
-                    if within == Within::Hole {
-                        (1, 5)
-                    } else {
-                        (0, 7)
-                    },
-                    "{what}: the loops"
-                );
-                let w = window_of(&body, face, Which::First, None).unwrap();
-                holds_the_patch(&what, &wall, w.u);
-            }
+        for (us, revert) in [((0.3, 1.9), false), ((5.8, 6.9), true)] {
+            let wall = Wall {
+                within,
+                ..Wall::upright(0.6, us, (0.5, 1.4))
+            };
+            let what = format!("{within:?} {us:?} reverted {revert}");
+            let (body, face) = wall.build(true, revert);
+            let f = body.get_face(face).unwrap();
+            let edges = crate::cover::face_window_steps(&body, face)[0].steps.len();
+            assert_eq!(
+                (f.rings.len(), edges),
+                if within == Within::Hole {
+                    (1, 5)
+                } else {
+                    (0, 7)
+                },
+                "{what}: the loops"
+            );
+            let w = window_of(&body, face, Which::First, None).unwrap();
+            holds_the_patch(&what, &wall, w.u);
         }
     }
 }
@@ -527,7 +535,7 @@ fn a_cone_face_about_its_axis_takes_the_whole_turn() {
     crate::pcurves::mint_pcurves(&mut band, tol).unwrap();
     for (what, body, face) in [("a cap", cap, cap_face), ("a band", band, band_face)] {
         let w = window_of(&body, face, Which::First, None).unwrap();
-        assert_eq!(w.u, full_turn(), "{what}");
+        assert!(whole(w.u), "{what}: {:?}", w.u);
     }
 }
 

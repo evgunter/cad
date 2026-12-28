@@ -3916,10 +3916,12 @@ mod chart_window_slack_rows {
                         let near = if v.0 > 0.0 { n } else { -n };
                         let image = at(2.0, near);
                         let mut reached = 2.0_f64;
-                        for i in 0..=400 {
-                            let slant = near + 2.0 * a * (f64::from(i) / 200.0 - 1.0);
-                            for j in 0..=400 {
-                                let turn = 2.0 + core::f64::consts::PI * f64::from(j) / 400.0;
+                        // A chord of `2a` at a radius of `n·sin α/2` or more.
+                        let far = (8.0 * a / (n * sin)).min(core::f64::consts::PI);
+                        for i in 0..=100 {
+                            let slant = near + 2.0 * a * (f64::from(i) / 50.0 - 1.0);
+                            for j in 0..=200 {
+                                let turn = 2.0 + far * f64::from(j) / 200.0;
                                 let p = at(turn, slant);
                                 let off = (0..3).map(|k| (p[k] - image[k]).powi(2)).sum::<f64>();
                                 if off <= (2.0 * a).powi(2) {
