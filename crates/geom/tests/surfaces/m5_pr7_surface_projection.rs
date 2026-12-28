@@ -321,19 +321,17 @@ fn opaques(profile: &geom_core::sym::profile::SymProfile) -> u64 {
     profile.opaque_ids.iter().map(|s| s.len() as u64).sum()
 }
 
-/// The seeding sweep's samples feed only `mid` comparisons, so no
-/// payload carries them; each still enters `T` as its own unknown, which
-/// the session profile counts at the session's end. The sweep mints one
-/// per `u` row and one per sample; each Newton pass mints two for its
-/// jet, one pass a step, and the best iterate two more where it is read
-/// at the end. A run pressed against a side reads the net's points on that
+/// The seeding sweep's samples are places the code chose
+/// (`Real::from_place`), so the sweep mints no unknown, which the session
+/// profile counts at the session's end. Each Newton pass mints two for
+/// its jet, one pass a step, and the best iterate two more where it is
+/// read at the end. A run pressed against a side reads the net's points on that
 /// side and on the opposite one, two more each. It is run again from there
 /// where the point is no nearer than the two sides are to each other, one
 /// unit on the bump: from `4` past a side and not from `0.4`. The step is a length
 /// decided at `f64` and mints none.
 #[test]
-fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
-    use geom::PROJECT_SEEDS_PER_SPAN;
+fn the_newton_jets_mint_their_unknowns_and_the_sweep_none() {
     use geom_core::sym::profile::{start_profile, take_profile};
     use geom_core::sym::with_session;
     use geom_core::{Real, Sym, SymBudget};
@@ -350,11 +348,10 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
             .fixture_at(S::from_f64)
             .project_seed(point((0.5, 0.5, 2.0)))
     });
-    let n = PROJECT_SEEDS_PER_SPAN as u64;
     assert_eq!(
         opaques(&take_profile()),
-        n + n * n,
-        "the bump is one window: one unknown per u row and one per sample"
+        0,
+        "a sweep sample is a place, not an unknown"
     );
     for (label, q, sides_read, rerun_from) in [
         ("crown foot", (0.5, 0.5, 2.0), 0, None),
@@ -376,8 +373,8 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
         });
         assert_eq!(
             atoms,
-            n + n * n + 2 * (steps as u64 + 1 + sides_read + rerun),
-            "{label}: the sweep's samples and every pass's jet are unknowns"
+            2 * (steps as u64 + 1 + sides_read + rerun),
+            "{label}: every pass's jet is read at unknowns, and nothing else is"
         );
     }
 }

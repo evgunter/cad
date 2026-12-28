@@ -83,9 +83,12 @@ fn authored_ring(tol: Tol) -> (DocSession, RecipeNodeId) {
         &mut session,
         SessionOp::AddProfile {
             loops: [RO, RI]
-                .map(|radius| LoopProgram::Circle {
-                    centre: [len(R), Formula::zero(Dimension::Length)],
-                    radius: len(radius),
+                .map(|radius| {
+                    LoopProgram::Circle {
+                        centre: [len(R), Formula::zero(Dimension::Length)],
+                        radius: len(radius),
+                    }
+                    .into()
                 })
                 .into(),
         },
@@ -122,7 +125,7 @@ fn a_revolve_lands_unplaced_whatever_its_axis_reads() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([R, 0.0], RO)],
+            loops: vec![circle_at([R, 0.0], RO).into()],
         },
     );
     let outcome = session.perform(SessionOp::AddRevolve {
@@ -356,9 +359,9 @@ fn the_op_vocabulary_exceeds_the_chrome_templates_and_that_works() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![
-                rectangle_at([0.0, 0.0], 0.06, 0.03),
-                circle_at([-0.015, 0.0], 0.005),
-                circle_at([0.015, 0.0], 0.005),
+                rectangle_at([0.0, 0.0], 0.06, 0.03).into(),
+                circle_at([-0.015, 0.0], 0.005).into(),
+                circle_at([0.015, 0.0], 0.005).into(),
             ],
         },
     );
@@ -448,7 +451,7 @@ fn new_document_refuses_a_blank_name_and_a_gesture_in_flight() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], 0.01)],
+            loops: vec![circle_at([0.0, 0.0], 0.01).into()],
         },
     );
     let extrude = session_insert(
@@ -482,7 +485,7 @@ fn new_document_refuses_a_blank_name_and_a_gesture_in_flight() {
             chains: vec![common::rectangle_chain([0.0, 0.0], 0.002, 0.002)],
         },
         SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], 0.01)],
+            loops: vec![circle_at([0.0, 0.0], 0.01).into()],
         },
         SessionOp::AddExtrude {
             profile,
@@ -517,7 +520,7 @@ fn the_rectangle_template_is_the_rectangle_as_written() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![rectangle_at([0.005, -0.002], 0.04, 0.02)],
+            loops: vec![rectangle_at([0.005, -0.002], 0.04, 0.02).into()],
         },
     );
     // The session's only profile: its one `rectangle` step is every id
@@ -538,7 +541,11 @@ fn the_rectangle_template_is_the_rectangle_as_written() {
     );
     assert_eq!(minted.ids.iter().flatten().count(), 1, "one step");
     let want = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::rectangle(0.005, -0.002, 0.04, 0.02).expect("finite fields")],
+        loops: vec![
+            LoopProgram::rectangle(0.005, -0.002, 0.04, 0.02)
+                .expect("finite fields")
+                .into(),
+        ],
         ids: minted.ids.clone(),
         on: None,
     });
@@ -640,7 +647,7 @@ fn profile_refusals_are_typed_at_the_door() {
     let states = session.history().len();
 
     let one_arc = session.perform(SessionOp::AddProfile {
-        loops: vec![common::one_arc_circle()],
+        loops: vec![common::one_arc_circle().into()],
     });
     assert!(
         matches!(one_arc.refusal, Some(Refusal::Edit(_))),
@@ -683,7 +690,7 @@ fn profile_refusals_are_typed_at_the_door() {
     // refuse at evaluation.
     for radius in [0.0, -0.01] {
         let degenerate = session.perform(SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], radius)],
+            loops: vec![circle_at([0.0, 0.0], radius).into()],
         });
         assert!(degenerate.refusal.is_none(), "{:?}", degenerate.refusal);
         let [profile] = degenerate.minted.as_slice() else {
@@ -719,7 +726,7 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
             name: String::new(),
         },
         SessionOp::AddProfile {
-            loops: vec![common::one_arc_circle()],
+            loops: vec![common::one_arc_circle().into()],
         },
         SessionOp::AddExtrude {
             profile: block,
@@ -752,7 +759,7 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
             },
             traced: Vec::new(),
             chains: vec![
-                pncad::trace::Chain::at(scl(0.0), scl(0.0))
+                pncad::trace::Chain::start(scl(0.0), scl(0.0))
                     .line_to(pncad::document::ProgramTarget::Point([
                         len(0.002),
                         len(0.0),
@@ -779,7 +786,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([R, 0.0], RO)],
+            loops: vec![circle_at([R, 0.0], RO).into()],
         },
     );
     let extrude = session_insert(
@@ -862,10 +869,7 @@ fn extrude_and_revolve_require_their_node_kinds() {
 }
 
 /// A NewDocument under a held pick: a reconciling consumer hears the
-/// drop, typed. (A consumer that SKIPS reconcile is not reliably
-/// caught — fresh inserts re-mint the same small ids and the stale
-/// pick aliases the new node; the module docs state the hazard and
-/// issue #1384 tracks the class.)
+/// drop, typed: the new document does not hold the picked node.
 #[test]
 fn reconcile_drops_the_pick_across_a_new_document() {
     let tol = Tol::witness();
@@ -873,7 +877,7 @@ fn reconcile_drops_the_pick_across_a_new_document() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([R, 0.0], RO)],
+            loops: vec![circle_at([R, 0.0], RO).into()],
         },
     );
     let body = session_insert(
@@ -934,7 +938,8 @@ fn a_form_authoring_in_millimetres_reads_back_in_millimetres() {
                     mm,
                     &|_, _| None,
                 )
-                .expect("a 5 mm circle"),
+                .expect("a 5 mm circle")
+                .into(),
             ],
         },
     );
@@ -1105,7 +1110,7 @@ fn an_add_profile_mints_only_the_profile() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let outcome = session.perform(SessionOp::AddProfile {
-        loops: vec![circle_at([0.0, 0.0], RO)],
+        loops: vec![circle_at([0.0, 0.0], RO).into()],
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert_eq!(outcome.minted.len(), 1, "{:?}", outcome.minted);
@@ -1469,7 +1474,14 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     assert_eq!(first, sections[0], "the first pick is the first section");
     assert_eq!(then, sections[1..], "the later picks, in pick order");
 
-    let op = loft_op(first, &then, Some(0.02), Notation::CANONICAL).expect("the steps are lengths");
+    let op = loft_op(
+        first,
+        &then,
+        Some(0.02),
+        pncad::document::LoftMatch::InOrder,
+        Notation::CANONICAL,
+    )
+    .expect("the steps are lengths");
     assert!(
         tools.commits_open_tool(&op),
         "the loft is the loft tool's edit"
@@ -1562,6 +1574,7 @@ fn a_lofts_step_is_read_off_its_sections() {
         node(1),
         &[node(2), node(3), node(4)],
         Some(0.0028),
+        pncad::document::LoftMatch::InOrder,
         Notation::DEFAULT,
     );
     let Ok(SessionOp::AddLoft { then, .. }) = op else {
@@ -1648,7 +1661,7 @@ fn cap(body: RecipeNodeId, end: CapEnd) -> FaceSelection {
 /// tool takes a face of a second body, or the shell is not selected.
 #[test]
 fn a_shell_opens_its_picked_faces_in_pick_order() {
-    use viewer::shelltool::ShellEvent;
+    use viewer::facelist::FaceListEvent;
     use viewer::tools::{ToolKind, ToolNotice, Tools};
 
     let tol = Tol::witness();
@@ -1694,7 +1707,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
     assert!(
         matches!(
             &notices[..],
-            [ToolNotice::Shell(ShellEvent::OtherTarget { .. })]
+            [ToolNotice::Shell(FaceListEvent::OtherTarget { .. })]
         ),
         "a face on another body is refused, typed: {notices:?}"
     );
@@ -1704,10 +1717,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         "and the held faces stand"
     );
 
-    let op = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001))
+    let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("a body is held");
     assert!(
         tools.commits_open_tool(&op),
@@ -1747,7 +1757,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
 /// survivors are reordered.
 #[test]
 fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
-    use viewer::shelltool::ShellEvent;
+    use viewer::facelist::FaceListEvent;
     use viewer::tools::{ToolKind, ToolNotice, Tools};
 
     let tol = Tol::witness();
@@ -1779,7 +1789,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
     session.pump();
     let notices = tools.reconcile(session.committed_doc(), session.landed_pair());
     match &notices[..] {
-        [ToolNotice::Shell(ShellEvent::FacesLost { names, kept, .. })] => {
+        [ToolNotice::Shell(FaceListEvent::FacesLost { names, kept, .. })] => {
             assert_eq!(names, &[stranded.name], "the stranded face, named");
             assert_eq!(*kept, 2, "two faces kept");
         }
@@ -1799,7 +1809,7 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
     assert!(
         matches!(
             &notices[..],
-            [ToolNotice::Shell(ShellEvent::FacesHeld { picked, .. })] if *picked == block
+            [ToolNotice::Shell(FaceListEvent::FacesHeld { picked, .. })] if *picked == block
         ),
         "a graph pick with faces held is refused, typed: {notices:?}"
     );
@@ -1825,10 +1835,7 @@ fn a_tree_pick_shells_the_body_sealed() {
     let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.02]);
     let mut tools = Tools::new();
     tools.open(ToolKind::Shell);
-    let none = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001));
+    let none = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001));
     assert!(
         matches!(
             &none,
@@ -1848,14 +1855,11 @@ fn a_tree_pick_shells_the_body_sealed() {
         &[SessionOp::Select(Selection::Node(block))],
     );
     assert!(notices.is_empty(), "{notices:?}");
-    let op = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001))
+    let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("the body is held");
     assert_eq!(
         tools.shell().expect("the shell tool is open").target(),
-        Some(viewer::shelltool::Shelled::Whole(block)),
+        Some(viewer::facelist::FacesOn::Whole(block)),
         "a graph pick holds the node whole, not a body of it"
     );
     let SessionOp::AddShell { target, open, .. } = &op else {
@@ -1879,7 +1883,7 @@ fn a_tree_pick_shells_the_body_sealed() {
 /// deleted body is carried to the commit, or dropped silently.
 #[test]
 fn a_deleted_shelled_body_leaves_the_tool_loudly() {
-    use viewer::shelltool::ShellEvent;
+    use viewer::facelist::FaceListEvent;
     use viewer::tools::{ToolKind, ToolNotice, Tools};
 
     let tol = Tol::witness();
@@ -1898,7 +1902,10 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
     assert!(
         matches!(
             &notices[..],
-            [ToolNotice::Shell(ShellEvent::TargetLost { faces: 1, .. })]
+            [ToolNotice::Shell(FaceListEvent::TargetLost {
+                faces: 1,
+                ..
+            })]
         ),
         "the body and its one face dropped, said: {notices:?}"
     );
@@ -1938,10 +1945,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
         &[SessionOp::Select(Selection::Face(top))],
     );
     assert!(held.is_empty(), "{held:?}");
-    let op = tools
-        .shell()
-        .expect("the shell tool is open")
-        .op(len(0.001))
+    let op = viewer::shelltool::op(tools.shell().expect("the shell tool is open"), len(0.001))
         .expect("the body is held");
     let shell = session_insert(&mut session, op);
     tools.close();
@@ -2088,7 +2092,10 @@ fn a_revolve_over_a_failed_profile_draws_no_axis_and_its_profile_stands_in() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([R, 0.0], RO), circle_at([R, RO], RO)],
+            loops: vec![
+                circle_at([R, 0.0], RO).into(),
+                circle_at([R, RO], RO).into(),
+            ],
         },
     );
     let revolve = session_insert(
@@ -2137,7 +2144,7 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([R, 0.0], RO)],
+            loops: vec![circle_at([R, 0.0], RO).into()],
         },
     );
     let revolve = session_insert(
@@ -2184,7 +2191,7 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
     let block = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], RO)],
+            loops: vec![circle_at([0.0, 0.0], RO).into()],
         },
     );
     session.pump();
@@ -2226,7 +2233,7 @@ fn a_revolves_turn_arrow_follows_its_evaluated_angle() {
         let profile = session_insert(
             &mut session,
             SessionOp::AddProfile {
-                loops: vec![circle_at([R, 0.0], RO)],
+                loops: vec![circle_at([R, 0.0], RO).into()],
             },
         );
         let revolve = session_insert(
@@ -2299,7 +2306,7 @@ fn a_revolve_angle_written_as_a_negated_variable_turns_left_handed() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([R, 0.0], RO)],
+            loops: vec![circle_at([R, 0.0], RO).into()],
         },
     );
     let revolve = session_insert(
@@ -2334,7 +2341,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([R, 0.0], RO)],
+            loops: vec![circle_at([R, 0.0], RO).into()],
         },
     );
     let revolve = session_insert(
@@ -2360,7 +2367,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
     let shift = 0.25;
     // A quarter turn about `x`, then `shift` up: the profile's plane
     // stands upright, its normal along the space's `-y`.
-    let moved = pncad::document::Frame::rotate_by_turns_then_translate(
+    let moved = pncad::document::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         pncad::geom_core::Turns::quarters(1),
         [0.0, 0.0, shift],
@@ -2371,7 +2378,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
         SessionOp::BeginFreeMove { node: profile },
         SessionOp::PreviewFreeMove {
             node: profile,
-            frame: moved,
+            frame: moved.into(),
         },
         SessionOp::CommitFreeMove { node: profile },
     ] {
@@ -2420,6 +2427,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
         Node::Extrude {
             profile: section.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -2479,10 +2487,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
     let doc = common::pin(
         &doc,
         copy,
-        &pncad::document::Frame {
-            translation: [shift, 0.0, 0.0],
-            ..pncad::document::Frame::IDENTITY
-        },
+        &editor_core::test_support::shift([shift, 0.0, 0.0]),
         &pncad::document::EvalOptions::default(),
         tol,
     );

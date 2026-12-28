@@ -327,7 +327,7 @@ fn no_width_or_refusal_hides_a_piece_from_the_swept_box() {
         let net = NurbsCurve3::new(
             net.knot_values().clone(),
             controls.collect(),
-            net.weights().to_vec(),
+            net.held_weights().to_vec(),
         );
         image.carrier = FramedCarrier::Net(Arc::new(net.expect("a net")));
         let (swept, _) = is_every_parts_hull(&image, point, (0.0, 1.0), what);

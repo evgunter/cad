@@ -127,7 +127,7 @@ A cut reads its tool as material (`crates/topo/README.md` `[topo.cut-material]`)
 - `a_block_inside_the_seats_material_is_cut_away`: ridge, down, above, below and blade are typed empty.
 - `a_cut_by_the_seat_is_the_cut_by_each_piece_in_turn`: the fold identity.
 - `a_tool_of_three_stacked_solids_is_one_material`.
-- The split post, both ways, in `a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry`.
+- The split post, both ways, in `a_seat_met_with_a_seat_refuses_at_the_carry`.
 
 **Elsewhere:**
 - `nary.rs`'s `a_tools_seat_is_taken_and_decided_nowhere`: no step decides a carrier pair.

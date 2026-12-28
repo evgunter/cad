@@ -135,3 +135,9 @@ raise site supports (`crates/profile/src/sugar.rs`, the
 `NoCornerSideCandidate` raise), or "There is no way through" if none.
 
 Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST merged into PROFILE: PROFILEREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## Two labels gone (2026-12-25, `smooth/recourses`)
+
+`ProfileReplay/Path/CircleSplitCount` and
+`ProfileReplay/Path/SeamRetrimsArcFirstSide` open with no label and spell no
+call, and their `FILED` entries are dropped.

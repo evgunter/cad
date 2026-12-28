@@ -3,8 +3,7 @@
 //! gate's pair budget holds every body of the `budfillet` stop. Its base
 //! disc's window is read off its rim circle's cover, and a window an ulp
 //! wider than the circle's own bound halves to cells a rounding off the
-//! circle that no presentation reads
-//! (`work/embed/a-cell-whose-side-lies-a-rounding-off-a-curved-edge-reads-local-at-every-depth.md`).
+//! circle, which are read against the part of it nearest them.
 //! Red if the stop refuses or crosses.
 
 use pncad::geom_core::{Band, Tol};

@@ -26,6 +26,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::beside::{Said, said};
 use core::f64::consts::PI;
 
 use geom_core::RigidMotion;
@@ -762,7 +763,6 @@ enum Pinned {
 /// - a sealed tube, a bar with a void inside it wholly inside `F`
 ///   (`S ∪ F` fills the void): `WhollyInside`, at the void's shell, which
 ///   has no cap cycle;
-/// - an island, a free box wholly inside `F` (absorbed): `WhollyInside`;
 /// - a blind hole drilled through one end wall, or one through each,
 ///   its mouth inside the sliver (`S ∪ F` seals it into a void): a
 ///   bound, the hole's wall meeting the wall's plane;
@@ -789,16 +789,6 @@ fn shapes_the_carve_does_not_build_refuse_conservatively() {
         (
             "a sealed tube",
             boolean(false, barred(), rod((0.3, 0.7), (d, d), 0.003)),
-            None,
-            Pinned::WhollyInside,
-        ),
-        (
-            "an island",
-            boolean(
-                true,
-                die(),
-                pocket_box((0.4, 0.6), (0.005, 0.015), (0.005, 0.015)),
-            ),
             None,
             Pinned::WhollyInside,
         ),
@@ -848,7 +838,30 @@ fn shapes_the_carve_does_not_build_refuse_conservatively() {
                 _ => false,
             };
             assert!(held, "{what} ({verb:?}): refuses {want:?}, got {got:?}");
+            if let Err(e @ BlendError::WhollyInside { margin, .. }) = &got {
+                assert_eq!(margin.sign, geom_core::Sign::Negative, "{what}: {margin}");
+                let text = e.render(geom_brep::recourse::Reading::Build);
+                assert!(
+                    text.contains("the material its band adds"),
+                    "{what}: {text}"
+                );
+            }
         }
+    }
+}
+
+/// **An island wholly inside `F` is a solid of its own, and stays**: a free
+/// box in the pocket's corner. Either verb builds round it and says that the
+/// fill overlaps it.
+#[test]
+fn an_island_inside_the_fill_stays_and_overlaps_it() {
+    let box_in = pocket_box((0.4, 0.6), (0.005, 0.015), (0.005, 0.015));
+    let body = boolean(true, die::<f64>(1.0, 0.0), box_in);
+    for verb in VERBS {
+        let out = blend(verb, &body, &[floor(&body, 1.0)], D)
+            .unwrap_or_else(|e| panic!("{verb:?}: another solid refuses nothing: {e:?}"));
+        assert_eq!(out.body.solids().count(), 2, "{verb:?}: the island stays");
+        assert_eq!(said(&out.made), Said::Overlap, "{verb:?}: {:?}", out.made);
     }
 }
 

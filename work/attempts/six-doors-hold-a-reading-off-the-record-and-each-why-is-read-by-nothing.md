@@ -41,3 +41,9 @@ and a reading that is neither is a compiler warning. `OneSided` has the first
 exit and not the second: a test read and let fall says nothing where it falls.
 
 Not built, and the sites of these doors were not swept for a wrong pick.
+
+**Built since for a whole run** (PR 11128): `k_stats::sealed` returns a
+`must_use` value whose exits are `splice`, `superseded` and
+`dropped_under("F..")`, and the census holds the row to exist and to state its
+kind. The one-sided doors, `step` and `supersede` still take a `why` that
+nothing reads.

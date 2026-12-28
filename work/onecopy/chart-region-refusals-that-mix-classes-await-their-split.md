@@ -23,7 +23,7 @@ Two variants of `ChartRegionError` each carry refusals of more than one `[failur
   - `IncidenceRead::Undecided(Indeterminate)`, in band, row 1(b), ranked by its margin.
 - **`DegenerateLoop { face, loop }`** is raised at two sites (`chart_region.rs`):
   - a loop whose chart polygon has fewer than three points (`poly.len() < 3`), a structural fact no band moves (1(a) at a build, 4 at rest);
-  - an orientation (`chart_region_orientation`, `twice_area` over its perimeter) the band decides `Zero`, in band, row 1(b): a tighter band may part it.
+  - on a closed surface alone, an outline whose area shows neither order (`turn_of_polygon`), in band, row 1(b): a tighter band may part it.
 
 ## Done when
 

@@ -16,10 +16,11 @@
 //! A slot's variable is read in exactly one loop
 //! ([`eval_rows`]), and a refusal at any of them arrives in one shape.
 
-use geom_core::Decide;
+use geom_core::{Decide, Vec3};
 
 use crate::expr::{EvalError, VarEnv, eval_var, eval_var_count};
 use crate::node::{Node, SlotId};
+use crate::pose2::SketchAxis;
 use crate::var::VarId;
 
 /// An evaluated slot: continuous scalar or exact count.
@@ -89,6 +90,66 @@ pub(crate) fn scalar<T: Copy>(values: &SlotValues<T>, slot: SlotId) -> Option<T>
         SlotVal::Scalar(x, _) if *s == slot => Some(*x),
         _ => None,
     })
+}
+
+/// **The translation an extrude's slots come to** ([`Node::Extrude`]):
+/// where its far end stands from its profile, in the profile's own
+/// coordinates, `z` the signed depth and `x` and `y` the slides. **The
+/// one reading of how a depth and a slant are written**: every reader of
+/// an extrude's course takes this, and none the slots, so another form
+/// of either is read here alone. `None` where the slots are no
+/// extrude's.
+pub(crate) fn translation<T: geom_core::Real>(values: &SlotValues<T>) -> Option<Vec3<T>> {
+    Some(Vec3 {
+        x: scalar(values, SlotId::Slide(SketchAxis::X))?,
+        y: scalar(values, SlotId::Slide(SketchAxis::Y))?,
+        z: scalar(values, SlotId::Distance)?,
+    })
+}
+
+/// **Where an extrude's far end stands from its profile**, in the
+/// profile's own coordinates, under `env`: `z` the signed distance
+/// between the end planes, `x` and `y` how far it leans. `None` for any
+/// other node, and where a slot does not evaluate.
+#[must_use]
+pub fn extrude_translation<T: Decide, P: crate::program::ProfilePayload>(
+    node: &Node<P>,
+    env: &VarEnv<T>,
+) -> Option<Vec3<T>> {
+    if !matches!(node, Node::Extrude { .. }) {
+        return None;
+    }
+    translation(&eval_rows(node.own_rows(), env).ok()?)
+}
+
+/// **Whether an extrude runs along its profile's normal by
+/// construction**: its slides are the constant zero, whatever its
+/// variables hold and however its depth is written, which is not read.
+/// `false` for a slide that only happens to be zero, and for any other
+/// node.
+pub(crate) fn runs_along_its_normal<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    node: &Node<P>,
+) -> bool {
+    let Node::Extrude { slide, .. } = node else {
+        return false;
+    };
+    let defs = crate::param_source::definitions_of(doc);
+    let env = doc.nominal_env();
+    let at = slide.map(|var| eval_var(var, crate::Dimension::Length, env).ok());
+    states_no_slide(slide, &defs, at)
+}
+
+/// Whether an extrude's `slide` is the constant zero along both axes
+/// ([`runs_along_its_normal`]), off the document's definitions and the
+/// slide's values at its nominal.
+pub(crate) fn states_no_slide(
+    slide: &[crate::VarId; 2],
+    defs: crate::param_source::Definitions<'_, '_>,
+    nominal: [Option<f64>; 2],
+) -> bool {
+    let constant = |&var: &crate::VarId| crate::param_source::lowers_to_constant(defs, var);
+    slide.iter().all(constant) && nominal == [Some(0.0); 2]
 }
 
 /// The angle in a named slot, with the form it was written in

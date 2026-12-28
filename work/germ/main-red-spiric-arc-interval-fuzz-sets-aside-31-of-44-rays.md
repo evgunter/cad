@@ -30,3 +30,17 @@ The last change under `crates/topo/src/splitting/spiric_arc/` is GERM's `fef5755
 
 Bisect at this seed. Either the rays set aside are honest refusals and the fuzz's bound on them is wrong at the interval scalar, or the read refuses where it should decide; fix whichever, and pin this seed as a fixture (`test_utils::fuzz::pinned_sweep`).
 
+
+## Read 2026-12-26 (nothing run)
+
+- The assertion this row quotes (`Interval: 31 of 44 rays set aside`) is no
+  longer in the code. The fuzz moved to `crates/topo/src/spiric_arc/fuzz.rs`,
+  and its ceiling is now `clear_abandoned * 3 <= clear_asked`, over the clear
+  rays alone (the clearance is `√(ε·R)`-scaled, per the doc there).
+- That is the repair recorded in the closed sibling
+  `main-red-spiric-arc-interval-fuzz-fails-at-1e-6-on-seed-0x139cdf42d954efca`,
+  which traced the set-aside rays to the documented band of
+  `line_torus_roots`. It names two other seeds, not this one.
+- So this row is likely the same failure and already repaired. Seed
+  `0xeae65a327c6e4602` is not named in that file.
+- Next step: one replay of the seed at ε 1e-6 at the new path, then close.

@@ -18,9 +18,9 @@ use crate::PoseValue;
 use geom_core::Decide;
 use topo::SplitPlane;
 
-/// A plane pose is a parting plane; no other pose kind is. A FRAME
-/// carries a plane's worth of placement and is still refused: a slot
-/// holds its kind, and a frame reaches a split as its plane only
+/// A plane pose is a parting plane; no other pose kind is. A frame
+/// or a flag carries a plane's worth of placement and is still refused:
+/// a slot holds its kind, and either reaches a split as its plane only
 /// through the projection that says so (D10). The pose's normal is the
 /// [`UnitVec3`](geom_core::UnitVec3) witness the kernel's split plane
 /// takes, and its sense says which half is above.
@@ -33,6 +33,8 @@ pub(crate) fn plane_of<T: Decide>(pose: &PoseValue<T>) -> Option<SplitPlane<T>> 
         PoseValue::Axis(_)
         | PoseValue::Point { .. }
         | PoseValue::Direction { .. }
+        | PoseValue::Pivot { .. }
+        | PoseValue::Flag(_)
         | PoseValue::Frame { .. } => None,
     }
 }
@@ -46,8 +48,7 @@ mod tests {
 
     /// **The tool reading takes a plane and nothing else.** An axis and
     /// a point are two of the other pose kinds a document can hand a
-    /// split (a direction and a frame are the rest, refused by the same
-    /// exhaustive arm), and each is refused by the reading rather than
+    /// split (the rest are refused by the same exhaustive arm), and each is refused by the reading rather than
     /// read as some plane.
     #[test]
     fn the_tool_reading_takes_a_plane_only() {

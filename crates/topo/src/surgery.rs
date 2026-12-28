@@ -88,7 +88,7 @@
 //!
 //! `Body::enter_surgery` and its two closes — `leave_surgery_and_sweep`
 //! and `leave_surgery` — are the sweeping and the non-sweeping close
-//! without the guard, for the two sites in this crate where a borrow
+//! without the guard, for the sites in this crate where a borrow
 //! forbids one; the guardless path has no gated close. They are
 //! `pub(crate)` and their obligation is the caller's; the method docs
 //! carry it.
@@ -101,16 +101,18 @@
 //!
 //! - **A guarded scope cannot be left open**: the borrow is released
 //!   only by dropping the guard or consuming it in a close, and both
-//!   decrement. That is every scope in the tree but two.
+//!   decrement. That is every scope in the tree but
+//!   the three guardless sites'.
 //! - **A lexical read** — `scripts/gates/mutation-doors.sh` — reds on
 //!   a door that opens a scope and closes nothing. Its population is the `pub fn … &mut self` doors of `topo/src`, so it
 //!   covers none of `sweep`, `step-import` or `editor-core`, and it
 //!   reads text: two opens against one close, or a close on one path
 //!   only, read as closed.
 //! - **A runtime read** — [`Body::open_surgery_scopes`], which any
-//!   crate can call — is what the two guardless sites have, in the
+//!   crate can call — is what the guardless sites have, in the
 //!   shape of a `debug_assert` at the next phase boundary
-//!   (`boolean::finish`, `splitting::finish`) plus
+//!   (`boolean::finish`, `splitting::finish`, `Assembled::completed`)
+//!   plus
 //!   `surgery::tests::every_door_returns_with_its_scopes_closed`.
 //!
 //! **What none of them sees** is a DELETED SWEEP, as opposed to a
@@ -425,14 +427,17 @@ impl<T: Real> Body<T> {
     /// to drop it or to consume it in a close. **This pair exists for
     /// the one shape that borrow forbids** — a scope on a body that is
     /// a FIELD OF A STRUCT the next call takes whole, where a guard
-    /// borrowing the field would deny the call the struct. Two sites
+    /// borrowing the field would deny the call the struct. Three sites
     /// in this crate are that shape and there are no others:
-    /// `boolean::ops`' reduction operands across `bool_connect`, and
-    /// `splitting`'s reduced body across `split_connect`.
+    /// `boolean::ops`' reduction operands across `bool_connect`,
+    /// `splitting`'s reduced body across `split_connect`, and the graft
+    /// a `⊔`'s arrivals join ([`crate::Assembling`]).
     ///
     /// **The obligation, and it is on the caller**: the open and its
-    /// close sit in one function, and the body they are about is a
-    /// LOCAL VALUE THE FAILURE PATH DROPS. That is what makes an early
+    /// close sit in one function, or in the two ends of a type that
+    /// shows its body to nobody between them (`Assembling`), and the
+    /// body they are about is a LOCAL VALUE THE FAILURE PATH DROPS.
+    /// That is what makes an early
     /// `?` between them harmless — the scope dies with the body it was
     /// open on, and no later call can reach a body a scope was left
     /// open on. A scope left open on a body that SURVIVES silences
@@ -440,7 +445,7 @@ impl<T: Real> Body<T> {
     ///
     /// **Nothing checks that obligation**, and that is why this is
     /// `pub(crate)` and takes `&mut self`. A deleted close at one of
-    /// the two surviving sites is undetected — the residue is sized in
+    /// the sites is undetected — the residue is sized in
     /// `work/perf/door-scopes-outside-topo-are-unguarded`. `&mut self`
     /// is not needed by the mechanism (the depth is interior-mutable
     /// for the operators, which hold `&self`); it is here so that
@@ -794,15 +799,14 @@ pub(crate) mod tests {
     ///
     /// A scope a door forgot to close silences every later operator on
     /// that body, and this is the row that sees it. It is the only
-    /// check the **guardless** pair has: the two sites that cannot
+    /// check the **guardless** pair has: the sites that cannot
     /// take a guard
     /// (`BooleanReduction::enter_join_surgery`, `splitting`'s reduced
-    /// body across `split_connect`) hold their scope on a body the
-    /// pipeline then MOVES into its result, so a deleted close travels
-    /// out of the pipeline as a nonzero depth on a body a caller
-    /// holds — which is exactly what the two pipeline arms below
-    /// assert away. Deleting either surviving `leave_surgery*` line
-    /// reds this row.
+    /// body across `split_connect`, `Assembling`) hold their scope on a
+    /// body the pipeline then MOVES into its result, so a deleted close
+    /// travels out of the pipeline as a nonzero depth on a body a caller
+    /// holds — which is exactly what the pipeline arms below assert
+    /// away. Deleting any `leave_surgery*` line reds this row.
     ///
     /// **The arms this replaced were vacuous** and worth naming so
     /// they are not written again: `merge_coplanar_faces` on
@@ -868,6 +872,19 @@ pub(crate) mod tests {
             united.body.open_surgery_scopes(),
             0,
             "a boolean result came back inside a scope"
+        );
+
+        // A graft of many arrivals, whose aggregate crosses the third.
+        let mut grafting = crate::Assembling::<f64>::new();
+        for arrival in [block, offset] {
+            grafting
+                .graft_finished(&arrival, None, tol)
+                .expect("grafts");
+        }
+        assert_eq!(
+            grafting.close().body().open_surgery_scopes(),
+            0,
+            "an aggregate came back inside a scope"
         );
 
         // A door that opens a scope and REFUSES: the staging clone's
