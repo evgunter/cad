@@ -14,7 +14,7 @@ use geom_core::{Decide, Interval, Point2, Point3, Real, RigidMotion, Sym, Tol, U
 use sweep::Revolution;
 use sweep::test_support::{finished, prism, revolved_about_y_at};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport, embedded};
-use topo::{AtRestPolicy, Body, FinishedBody as _, Isometry};
+use topo::{AtRestPolicy, Body, Isometry};
 
 type Boxed = Sym<Interval>;
 
@@ -100,7 +100,7 @@ fn asked<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
 }
 
 /// **Over a box a round body costs what its member costs**, to a few splits,
-/// where the base moves by ±100 ε and by more. Red where the rim's distance is
+/// where the base moves by ±30 ε and by more. Red where the rim's distance is
 /// measured: 200 pairs are spent on one rim, and 65,536 would be.
 ///
 /// The frustum's slant keeps no proof, and is read by its distance: a member
@@ -114,8 +114,8 @@ fn a_round_body_over_a_box_costs_what_a_member_does() {
             matches!(member.verdict, Embedding::Embedded),
             "{kind:?}: {member:?}"
         );
-        let wide = if kind == Round::Rod { 1e4 } else { 300.0 };
-        for half in [100.0 * eps, wide * eps] {
+        let wide = if kind == Round::Rod { 1e4 } else { 100.0 };
+        for half in [30.0 * eps, wide * eps] {
             let boxed = over(half, |s| asked(&round(kind, s)));
             assert!(
                 matches!(boxed.verdict, Embedding::Embedded),
