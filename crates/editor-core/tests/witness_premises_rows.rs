@@ -145,11 +145,14 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
 fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
     // Pinned red: the cup's vectors part
     // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
+    // Since BOXFINISH's PR 11279 the row stops before that, on the ball's
+    // witness vector, which holds no premise
+    // (`work/boxfinish/three-editor-core-slow-rows-moved-by-boxfinish-prs-11155-11156-and-11279.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::every_row(),
         "the point replay's parity",
-        &["vectors part on [\"cup\"]"],
+        &["the ball's premises are not on the vector: {}"],
         a_point_replay_states_the_witnesss_vector_on_curved_documents_row,
     );
 }
