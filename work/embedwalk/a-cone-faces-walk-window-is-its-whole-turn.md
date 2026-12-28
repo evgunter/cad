@@ -2,10 +2,13 @@
 id: a-cone-faces-walk-window-is-its-whole-turn
 kind: issue
 title: A cone face's walk window is its whole turn in azimuth; the cylinder's bounded-side reading carries over only with a radius floor and a nappe guard
-status: open
+status: closed
 opened: 2026-12-03
 priority: P3
 cost: E
+branch: embedwalk/cone-window
+pr: 12015
+closed: 2026-12-28
 ---
 
 
@@ -85,3 +88,6 @@ The argument is at `PeriodicChartWindow`, "a cone". The face's side is read as
 the cylinder's is, which
 `the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
 will change for both.
+
+A face with a spline rim keeps its whole turn: its loop's side is not decided,
+which that same row's reading is to change.
