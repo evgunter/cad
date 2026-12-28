@@ -8715,3 +8715,16 @@ are inside, now none.
   merges it in and draws one family with it: 11904 (classes at a pinch), 11974 (the glue door's kinds), 11972
   (held sections), 11982 (a cone against it), and #47's tangent pair. PR 11975 conflicts with it in
   `chord_join.rs`, by meaning too; its lane has the resolution.
+
+**2026-12-28T06:10Z.**
+
+- **The two reds of PR 9588 have two causes.** *The refused union*: interval sums are not isotone. `add_lo` and `add_hi`
+  (`interval-transcendentals/src/round.rs`) step outward at every inexact sum, also where it was rounded outward already, so `[0, x] + t` can
+  miss the low end of `x + t`. A vertex's box then no longer holds the edge that ends in it, once both are moved by a turn. The cure steps only where
+  the sum was rounded inward. Tier: single, full; its effect is broad, but it is two comparisons under one lemma. Products, quotients and roots
+  have the same fault and get a row. *The bearing plate* has another cause, not traced yet.
+- **A block met with a plate that a V-ring parted** has two vertices at one point of the plate's top and one circle there twice: it waits for step 4
+  of what a point holds (fuse, then contract). Answering the tie of its germs by hand builds nothing.
+- **An offset corner on a round edge past its groove**: which crossing is the corner's is read off how far anything moved, and not off where the
+  search landed. A place farther from the wall than the move is long was never on it.
+- **The gate cure for the switch's deletion**: 20,439 fast tests at three ε, main's two reds alone.
