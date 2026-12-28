@@ -1123,6 +1123,8 @@ impl super::refusal_routes::CoincidenceQuestion for crate::vertex_section::Verte
             | Self::SineStraddle
             | Self::Along
             | Self::AlongStraddle
+            | Self::Bearing
+            | Self::BearingStraddle
             | Self::Sweep
             | Self::SweepStraddle => Coincide::VertexOnSection,
         }

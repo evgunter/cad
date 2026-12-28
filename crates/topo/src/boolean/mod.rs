@@ -994,6 +994,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SineStraddle
             | R::Along
             | R::AlongStraddle
+            | R::Bearing
+            | R::BearingStraddle
             | R::Sweep
             | R::SweepStraddle => {
                 "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"

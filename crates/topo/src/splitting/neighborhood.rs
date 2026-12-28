@@ -43,13 +43,14 @@ use super::{SectorReading, SplitPlane, SplitReduceError};
 use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, DividerReach, NoReach};
-use crate::corner_pass::{CornerStand, corner_width, left_between, sides_passed};
+use crate::corner_pass::{CornerStand, left_between, sides_passed};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::link::arc::{End, Way};
 use crate::plane_side::{EdgeSide, EntryFault, bound_side, side_of};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
 use crate::star::{Moved, Star, StarFace, StarFault};
+use crate::validate::decide;
 use geom_brep::sector_shape::{SectorFault, corner_turn};
 
 impl SectorFaceError {
@@ -401,21 +402,28 @@ fn corner_passes<T: Decide>(
         reading: SectorReading::Escalated(diag),
     };
     let dirs = (star.bounds[k].dir, star.start(k).dir);
+    // The face's own reach: how far the corner's points may stand, and an
+    // edge's need not.
+    let lever = match reading {
+        WallReading::Clear { reach, .. } => *reach,
+        _ => sector.seam,
+    };
+    let edge = |end| match end {
+        End::Out => dirs.1.get(),
+        End::Back => dirs.0.get(),
+    };
+    let off = |direction: Vec3<T>| Margin::levered(direction.dot(plane.normal.get()), lever);
+    // An edge that reads along the plane at its own length, at that reach.
+    let bearing = |end| {
+        decide(crate::rows::SplitRuleRead::Bearing, off(edge(end)), band)
+            .map_err(|why| sliver(why.erased()))
+    };
     // The direction a quarter turn on from an edge: the side that the corner
     // goes to as it passes one that leaves along the plane.
     let sweep = |end| {
-        let edge = match end {
-            End::Out => dirs.1,
-            End::Back => dirs.0,
-        };
-        let on = normal.vec().cross(edge.get()).dot(plane.normal.get());
-        let lever = match reading {
-            WallReading::Clear { reach, .. } => *reach,
-            _ => sector.seam,
-        };
         geom_core::k_stats::decide_nonzero(
             crate::rows::SplitRuleRead::Sweep,
-            Margin::levered(on, lever),
+            off(normal.vec().cross(edge(end))),
             band,
         )
         .map(|sign| match sign {
@@ -434,13 +442,12 @@ fn corner_passes<T: Decide>(
                 Ok(CornerStand::Along(side))
             }
         },
+        bearing,
         sweep,
         || {
             let bounds = tips.bounds(vertex, sector.face, star.bounds.len() == 1);
-            let turn = corner_turn(dirs, sector.arm, normal, bounds, band);
-            let turn =
-                turn.map_err(|why| StarFault::Shape(sector.face, why).split_refusal(vertex, band))?;
-            corner_width(turn, edges[0].class, || sweep(End::Out))
+            corner_turn(dirs, sector.arm, normal, bounds, band)
+                .map_err(|why| StarFault::Shape(sector.face, why).split_refusal(vertex, band))
         },
     )
 }

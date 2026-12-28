@@ -49,7 +49,7 @@ use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::FaceBend;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
-use crate::corner_pass::{CornerStand, corner_width, sides_passed};
+use crate::corner_pass::{CornerStand, sides_passed};
 use crate::entity::{FaceKey, VertexKey};
 use crate::link::Dir;
 use crate::link::arc::{End, On, Tie, Way, place_in};
@@ -75,6 +75,11 @@ geom_core::decisions! {
         Along,
         /// That sine's two readings disagree.
         AlongStraddle,
+        /// Which side of the plane an edge that leaves along it by its own
+        /// reach is on at its corner's.
+        Bearing,
+        /// That side's two readings disagree.
+        BearingStraddle,
         /// Which side of the plane a corner goes to past an edge that leaves
         /// along it.
         Sweep,
@@ -531,12 +536,20 @@ impl<T: Decide> CornerAt<'_, T> {
             face,
             diag: diag.erased(),
         };
+        let edge = |end| match end {
+            End::Out => next.dir.get(),
+            End::Back => own.dir.get(),
+        };
+        let bearing = |end| {
+            let names = (
+                VertexSectionRead::Bearing,
+                VertexSectionRead::BearingStraddle,
+            );
+            arm.decide_levered(names, edge(end).dot(normal), band)
+                .map_err(undecided)
+        };
         let sweep = |end| {
-            let edge = match end {
-                End::Out => next.dir,
-                End::Back => own.dir,
-            };
-            let on = outward.vec().cross(edge.get()).dot(normal);
+            let on = outward.vec().cross(edge(end)).dot(normal);
             let names = (VertexSectionRead::Sweep, VertexSectionRead::SweepStraddle);
             let read = arm.decide_levered_reading(names, on, band);
             let read = read.map_err(undecided)?;
@@ -595,8 +608,9 @@ impl<T: Decide> CornerAt<'_, T> {
                     }
                 }))
             },
+            bearing,
             sweep,
-            || corner_width(turn()?, edges[0].class, || sweep(End::Out)),
+            turn,
         )?;
         Ok(crossed || !sides.is_empty())
     }
