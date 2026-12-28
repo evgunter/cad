@@ -2220,9 +2220,9 @@ fn old_sense<T: Real>(
 ///
 /// **`far` is the old edge's reach from the seed**; a carrier that repeats is
 /// read over a whole turn to each side, where the table names each crossing
-/// once, by its copy nearest the seed. A corner that moved farther than its edge was long has no
-/// root here ([`CornerVerdict::NoRoot`]), a true corner included, where the
-/// edge's other end moved too
+/// once, by its copy nearest the seed. A corner that moved farther than its
+/// edge was long has no root here ([`CornerVerdict::NoRoot`]), a true corner
+/// included, where the edge's other end moved too
 /// (`work/boxfinish/an-offset-corner-past-its-edges-own-length-has-no-root.md`).
 fn own_crossing<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
