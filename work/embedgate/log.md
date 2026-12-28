@@ -3234,3 +3234,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:50Z **PR 12063:** hosted kernel green; `gate ok` red by main's random box-crossing row alone (tracked in GREEN), so it merges by hand after a compile with today's main, with a comment there.
 
 2026-12-28 23:52Z **PR 12071:** its author takes all nine points in one push; the two tongue rows pass, no slower than on main (4,270 and 4,312 s against 4,323 and 4,374). **The wider `wall_row`** has lost its headline body: today's main embeds it without the change at 1e-9. The table is taken again; with no body gained at the three ε, no PR.
+
+2026-12-28 23:52Z **PR 12063 merged into main** (the half of a cone its face lies on, read at the apex). Next there: the boolean's half, on today's main.
