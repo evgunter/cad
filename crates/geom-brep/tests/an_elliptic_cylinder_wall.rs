@@ -126,6 +126,54 @@ fn a_tilted_plane_cuts_the_section_ellipse() {
     }
 }
 
+/// **A section stands on the plane and the wall to rounding wherever the
+/// plane leans**: beside a body, where the plane runs nearly along the wall
+/// and the section is up to 2 km long, and all round where it is nearly
+/// round, a few bands to either side of it, so that each semi-axis in turn
+/// is the longer.
+///
+/// Mutants, each of which stores a small difference of two long vectors at
+/// one of the poses: the section's first direction always formed from the
+/// conjugate pair; the first direction always read square to the second.
+#[test]
+fn a_section_stands_on_its_surfaces_to_rounding_at_any_lean() {
+    let mut worst = Vec::new();
+    for (a, b) in [(2.0, 1.25), (0.75, 2.0), (1.0, 1.00001)] {
+        let w = wall::<f64>(a, b);
+        // Facing the wall's first axis, its second, and between.
+        for turn in [0.0, PI / 2.0, 0.7, -2.3, 3.0, 1.56] {
+            for c in [1e-3, -1e-3, 3e-3, 0.03, 0.3] {
+                let p = plane(0.8, f64::acos(c), turn);
+                let section = conic(cut(&p, &w));
+                let (x, y) = section.conic().expect("a conic").semi_axes();
+                let far = (-20..=20)
+                    .map(|i| f64::from(i) * 0.1 / x.max(y))
+                    .map(|t| off(section.eval(t), [&p, &w]))
+                    .fold(0.0, f64::max);
+                worst.push((far, format!("({a}, {b}) at c {c}, turned {turn}")));
+            }
+        }
+    }
+    // The plane leaned by `acos(b/a)` toward the wall's longer axis cuts a circle.
+    for (a, b, turn) in [(2.0, 1.25, PI / 2.0), (0.75, 2.0, 0.0)] {
+        let w = wall::<f64>(a, b);
+        let even = f64::acos(a.min(b) / a.max(b));
+        for bands in [-400.0, -40.0, 40.0, 400.0] {
+            let p = plane(0.8, even + bands * eps(), turn);
+            let PlaneEllipticSection::Ellipse(section) = cut(&p, &w) else {
+                panic!("({a}, {b}), {bands} bands from round: not an ellipse");
+            };
+            let far = (0..32)
+                .map(|i| off(section.eval(f64::from(i) * TAU / 32.0), [&p, &w]))
+                .fold(0.0, f64::max);
+            worst.push((far, format!("({a}, {b}), {bands} bands from round")));
+        }
+    }
+    for (far, what) in worst {
+        assert!(far <= 1e-14, "{what}: {far:e} off");
+    }
+}
+
 /// **A lean that rounds the section cuts a circle**: on a wall of
 /// semi-axes `r` and `r·cos θ`, the plane leaned by `θ` the way the
 /// shorter one runs cuts the circle of radius `r`. That is the outline a

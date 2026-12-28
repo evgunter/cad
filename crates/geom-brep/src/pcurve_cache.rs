@@ -13475,6 +13475,29 @@ pub fn chart_pcurve_over<T: Decide>(
     )
 }
 
+/// **[`chart_pcurve_over`], a closed conic read on the chart over the edge
+/// alone** ([`read_edge_incidence`]'s read) and not over its whole turn: the
+/// door of a caller that takes the image over `[t0, t1]` and no farther.
+///
+/// # Errors
+///
+/// As [`chart_pcurve`].
+pub(crate) fn chart_pcurve_of_edge<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Pcurve<T>, PcurveCertifyError> {
+    chart_image_at(
+        carrier,
+        Some((t0, t1)),
+        Placement::over((t0, t1), carrier, surface).edge_only(),
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
+}
+
 /// [`chart_pcurve_over`] for an edge whose producer states which of its
 /// ends lie on the chart's singular set (`ends`, decided where the loop
 /// walk decides those ends' joints): a conic's projected image on a sphere
@@ -13515,6 +13538,18 @@ fn chart_image<T: Decide>(
         || Placement::own(carrier, surface),
         |span| Placement::over(span, carrier, surface),
     );
+    chart_image_at(carrier, span, place, ends, surface, band)
+}
+
+/// [`chart_image`] at the placement `place`.
+fn chart_image_at<T: Decide>(
+    carrier: &Curve3<T>,
+    span: Option<(T, T)>,
+    place: Placement<T>,
+    ends: projected::EndsRead<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Pcurve<T>, PcurveCertifyError> {
     // The spiric's two exact images come FIRST, because the kind has no
     // `{1, cos, sin, t}` form at all: `carrier_harmonic` answers `None`
     // for it and would turn the one carrier with a closed image on two

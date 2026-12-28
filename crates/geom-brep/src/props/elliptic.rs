@@ -12,7 +12,7 @@
 //! **Every edge is exact on the chart.** A plane section of the wall, the
 //! ellipses and the circles among them, runs `u` at `±1` of its own
 //! parameter, and its height is `h + P·cos u + Q·sin u`
-//! ([`crate::pcurve_cache::chart_pcurve_over`] certifies the edge and says
+//! ([`crate::pcurve_cache::chart_pcurve_of_edge`] certifies the edge and says
 //! which way it turns); a ruling holds `u`. So `∮ F(v) du` over the
 //! boundary is elementary for the flux, which is linear in `v`, and an
 //! oblique cut needs no quadrature.
@@ -32,7 +32,9 @@ use super::curved::{
     require_holes_wound_against, require_rim_span,
 };
 use super::{FaceContribution, LoopEdge, PropsCheck, PropsError};
-use crate::pcurve_cache::{Channel, IncidenceRead, Pcurve, PcurveCertifyError, chart_pcurve_over};
+use crate::pcurve_cache::{
+    Channel, IncidenceRead, Pcurve, PcurveCertifyError, chart_pcurve_of_edge,
+};
 use crate::recourse::RefusedArm;
 
 /// A plane section's height as a function of the eccentric anomaly past
@@ -157,7 +159,7 @@ fn boundary<T: Decide>(
         let (mut area, mut length) = (T::zero(), T::zero());
         let mut turns = Vec::with_capacity(edges.len());
         for e in edges.iter() {
-            let image = chart_pcurve_over(&e.carrier, e.t0, e.t1, surface, band)
+            let image = chart_pcurve_of_edge(&e.carrier, (e.t0, e.t1), surface, band)
                 .map_err(|refusal| refused(&refusal))?;
             let Pcurve::Harmonic {
                 u: Channel::Angle { winding, .. },
