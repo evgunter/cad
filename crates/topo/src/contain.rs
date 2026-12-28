@@ -1703,7 +1703,7 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
     let Asked::Station(station) = asked else {
         return trimmed(body, face, q, band);
     };
-    match FaceRegion::of(body, face).map_err(solid_err)? {
+    match FaceRegion::of(body, face, band).map_err(solid_err)? {
         Some(FaceRegion::Torus(region)) => {
             region_placement(face, region.contains_at_chart(station.uv, band))
         }

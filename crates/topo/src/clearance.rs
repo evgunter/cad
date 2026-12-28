@@ -12785,7 +12785,13 @@ mod buried_rows {
                 section: geom::SectionAxes::fixture(1.0, 0.5, tol()),
             })
             .unwrap();
-        let window = super::window_of(&body, face, Which::First, None);
+        let window = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &super::PointTies::default(),
+        );
         assert!(
             matches!(
                 window,
@@ -12815,7 +12821,14 @@ mod buried_rows {
             radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol()),
         })
         .unwrap();
-        let window = super::window_of(&body, face, Which::First, None).unwrap();
+        let window = super::window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &super::PointTies::default(),
+        )
+        .unwrap();
         let (u, v) = (window.u, window.v);
         assert!(u.1 - u.0 >= core::f64::consts::TAU, "the turn: {u:?}");
         assert!(

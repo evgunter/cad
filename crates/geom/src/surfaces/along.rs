@@ -72,6 +72,7 @@ impl Surface<Interval> {
     pub fn jet_along(&self, n: Vec3<Interval>, u: (f64, f64), v: (f64, f64)) -> Option<JetAlong> {
         let zero = Interval::zero();
         let v = Interval::from_bounds(v.0.min(v.1), v.0.max(v.1));
+        let harmonic = |p: Interval, q: Interval| harmonic(u, p, q);
         // `(R(u), T(u), z)` over the window.
         let legs = |frame: &Frame<Interval>| {
             let (r, t) = radial_legs(frame, n, u)?;
@@ -171,32 +172,40 @@ impl Surface<Interval> {
     pub fn radial_along(&self, n: Vec3<Interval>, u: (f64, f64)) -> Option<(Interval, Interval)> {
         match self {
             Surface::Cylinder { frame, .. }
-            | Surface::Cone { frame, .. }
             | Surface::Sphere { frame, .. }
+            | Surface::Spheroid { frame, .. }
             | Surface::Torus { frame, .. }
             | Surface::Spindle { frame, .. } => radial_legs(frame, n, u),
-            Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::Cone(cone) => radial_legs(&cone.held_frame(), n, u),
+            // An elliptic cylinder's `u` is no azimuth.
+            Surface::EllipticCylinder { .. }
+            | Surface::Plane { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 }
 
+/// `p·cos + q·sin` over the azimuth window `u`: one harmonic, its range the
+/// window's.
+fn harmonic(u: (f64, f64), p: Interval, q: Interval) -> Option<Interval> {
+    let window = ArcWindow::new(
+        Interval::from_bounds(u.0, u.0),
+        Interval::from_bounds(u.1, u.1),
+    );
+    let (lo, hi) = window.extent(Interval::zero(), p, q);
+    Some(Interval::from_bounds(lo.ends()?.lo(), hi.ends()?.hi()))
+}
+
 /// `(R(u), T(u))` of a frame over the azimuth window `u`
-/// ([`Surface::jet_along`]): each one harmonic, its range the window's.
+/// ([`Surface::jet_along`]).
 fn radial_legs(
     frame: &Frame<Interval>,
     n: Vec3<Interval>,
     u: (f64, f64),
 ) -> Option<(Interval, Interval)> {
-    let window = ArcWindow::new(
-        Interval::from_bounds(u.0, u.0),
-        Interval::from_bounds(u.1, u.1),
-    );
-    let harmonic = |p: Interval, q: Interval| {
-        let (lo, hi) = window.extent(Interval::zero(), p, q);
-        Some(Interval::from_bounds(lo.ends()?.lo(), hi.ends()?.hi()))
-    };
     let (p, q) = (n.dot(frame.u_ref()), n.dot(frame.v_ref()));
-    Some((harmonic(p, q)?, harmonic(q, -p)?))
+    Some((harmonic(u, p, q)?, harmonic(u, q, -p)?))
 }
 
 #[cfg(test)]

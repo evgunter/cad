@@ -132,12 +132,8 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
         .count();
     assert_eq!(rims, 2, "the cavity carries two spiric rims");
 
-    let text = step_export::step_string(
-        &native,
-        &step_export::StepOptions::default(),
-        tol(),
-    )
-    .expect("the cavity exports at the kernel's ε");
+    let text = step_export::step_string(&native, &step_export::StepOptions::default(), tol())
+        .expect("the cavity exports at the kernel's ε");
     assert_eq!(
         text.matches("B_SPLINE_CURVE_WITH_KNOTS").count(),
         rims,

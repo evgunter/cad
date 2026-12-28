@@ -2783,7 +2783,6 @@ pub enum ValidationError {
         /// The solid.
         solid: SolidKey,
         /// The record's two cells.
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         cells: [crate::Cell; 2],
         /// Why it is no tie the question reads.
         kind: UnreadTie,
@@ -12496,7 +12495,7 @@ impl<T: Real> WedgeSide<T> {
     /// its extent's two bounds.
     fn leaving(side: &crate::tied_vertex::Leaving<T>) -> Self {
         Self::along_side(
-            UnitVec3::squared(side.dir),
+            UnitVec3::along(side.dir),
             SideLength::of_bounds(geom_brep::LeverBounds::Between {
                 below: side.extent,
                 above: side.reach,
@@ -14765,8 +14764,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn asked_on_records(
         body: &Body<T>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        records: &crate::boolean::ContactRecords,
+        records: &crate::ContactRecords,
         facts: &crate::Tier3Facts<T>,
         faces: Vec<FaceKey>,
         band: Band,
@@ -14808,8 +14806,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// body refuses whole.
     fn read_ties(
         body: &Body<T>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        records: &crate::boolean::ContactRecords,
+        records: &crate::ContactRecords,
         read: &crate::census::Confirmation,
         facts: &mut crate::Tier3Facts<T>,
         band: Band,
@@ -14824,8 +14821,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// The gate and [`Self::asked_on_records`] both keep them by this.
     fn keep_ties(
         body: &Body<T>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        records: &crate::boolean::ContactRecords,
+        records: &crate::ContactRecords,
         read: &crate::census::Confirmation,
         facts: &mut crate::Tier3Facts<T>,
         band: Band,
@@ -15067,7 +15063,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
 /// refuses whole, never passes.
 fn tie_refusals(
     sides: Vec<ValidationError>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     unread: Vec<(SolidKey, [crate::Cell; 2], UnreadTie)>,
 ) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
     let mut refused = std::collections::BTreeMap::new();
@@ -15107,7 +15102,6 @@ mod tie_refusal_rows {
             solid,
             witness: "(0.0, 0.0, 0.0)".to_owned(),
         };
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let cell = crate::Cell::Face(crate::FaceKey::default());
         let unread = (solid, [cell; 2], UnreadTie::FaceFace);
         let got = tie_refusals(vec![crossing.clone()], vec![unread]);

@@ -243,6 +243,7 @@ fn two_arc_horn(
                     parting,
                     parting_dir: parting,
                     arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
+                    across: false,
                 },
             )]
         }

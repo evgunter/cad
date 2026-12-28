@@ -34020,7 +34020,7 @@ mod decided_meeting_rows {
     use std::collections::BTreeSet;
 
     use crate::separating::SeparatingRead;
-    use geom_core::{Band, Tol};
+    use geom_core::{Band, Tol, k_stats};
 
     use super::{Undecided, ValidationError};
     use crate::{Body, ContactRecords, EntityId, FaceKey};

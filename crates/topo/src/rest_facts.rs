@@ -1530,7 +1530,7 @@ mod rows {
                 );
                 let mirror = geom_core::linalg::frame::mirror_across_unit_plane(
                     geom_core::Point3::origin(),
-                    geom_core::UnitVec3::squared(z),
+                    geom_core::UnitVec3::along(z),
                 );
                 let mirrored = facts.moved(&body, &mirror, true).unwrap();
                 let mate = crate::validate::mate(&body, side).unwrap();

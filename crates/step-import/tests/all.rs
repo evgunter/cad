@@ -126,10 +126,10 @@ mod a_step_placement_is_built_by_its_axes;
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
-#[path = "a_tangency_is_held_to_what_tier_3_read_of_it.rs"]
-mod a_tangency_is_held_to_what_tier_3_read_of_it;
 #[path = "a_swept_bar_round_trips.rs"]
 mod a_swept_bar_round_trips;
+#[path = "a_tangency_is_held_to_what_tier_3_read_of_it.rs"]
+mod a_tangency_is_held_to_what_tier_3_read_of_it;
 #[path = "a_threads_flank_is_stated_in_patches.rs"]
 mod a_threads_flank_is_stated_in_patches;
 #[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]

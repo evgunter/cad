@@ -496,16 +496,13 @@ fn a_tie_across_a_record_moves_with_the_body() {
 #[test]
 fn a_record_dropped_drops_its_ties() {
     let (body, [v, w]) = drums::<f64>(0.5, false, HERE);
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let read = |records: crate::ContactRecords, held| {
         crate::census::self_ties(&body, &records, held, band())
             .ties
             .across
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let record = || -> crate::ContactRecords {
         [crate::Cited::new(
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Vertex(w)).unwrap(),
             crate::Cites::decided(0),
         )]

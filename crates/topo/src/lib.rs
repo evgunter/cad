@@ -181,8 +181,8 @@ pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
-mod carry;
 pub(crate) mod carrier_pair;
+mod carry;
 pub(crate) mod carve;
 mod cell;
 pub mod cell_region;
@@ -1002,9 +1002,9 @@ pub mod test_support {
         cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube, describe_as_intersections,
         drill_hole, every_chord_stated_as_its_pair, face_facing, flush_seat, fresh_keyed_body,
         geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line, mapped_cube,
-        mef_unit_circle, overhang_seat, pairs, plane, plane_every_face, plant_disc_face, plant_ring_face,
-        prism, prism_ops, prism_z, set_sheet_sense, spike_overhang_seat, split_plane,
-        straddle_seat, tool_on_a_block_corner, turned_brick, unit_circle_from,
+        mef_unit_circle, overhang_seat, pairs, plane, plane_every_face, plant_disc_face,
+        plant_ring_face, prism, prism_ops, prism_z, set_sheet_sense, spike_overhang_seat,
+        split_plane, straddle_seat, tool_on_a_block_corner, turned_brick, unit_circle_from,
         wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
@@ -1642,7 +1642,6 @@ pub mod test_support {
     #[allow(clippy::expect_used)]
     pub fn asked_on_records(
         body: &Body<f64>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: &crate::ContactRecords,
         faces: Vec<crate::FaceKey>,
         tol: geom_core::Tol,

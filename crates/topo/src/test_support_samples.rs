@@ -2910,7 +2910,6 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "SelfContactUnread".to_owned(),
         ValidationError::SelfContactUnread {
             solid: crate::entity::SolidKey::default(),
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             cells: [crate::Cell::Face(face); 2],
             kind: crate::UnreadTie::FaceFace,
         },

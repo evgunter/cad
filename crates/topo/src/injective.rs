@@ -21492,7 +21492,10 @@ impl LineCorner {
             Surface::Plane { .. } | Surface::Cylinder { .. } => Some(Self::Any),
             Surface::Cone { .. } | Surface::Torus { .. } | Surface::Nurbs(_) => Some(Self::Leaning),
             Surface::Sphere { .. } => Some(Self::Convex),
-            Surface::Spindle { .. } | Surface::Approx(_) => None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Approx(_) => None,
         }
     }
 
@@ -23760,21 +23763,6 @@ impl LensVertex {
                 })
             })
     }
-
-    /// The direction the curve (the second edge asked of [`Self::tied`])
-    /// stands past the other: the tie's whole parting, turned to the curve's.
-    fn parting(&self) -> Vec3<Interval> {
-        self.tie.parting_dir * at(self.past)
-    }
-}
-
-/// **Whether a tie's parting points along `across`**: the one reading of which
-/// side of one tied edge the other stands on, by its sign alone, off its
-/// enclosure ([`enclosure_sign_as`]), so no length or scale of either vector
-/// enters. `parting` runs from the edge asked about to the other
-/// ([`LensVertex::parting`]).
-fn parts_toward(parting: Vec3<Interval>, across: Vec3<Interval>) -> bool {
-    enclosure_sign_as(parting.dot(across), InjectiveRead::DepartureSide) == Some(Sign::Positive)
 }
 
 /// **A tied curve `O`, decided onto its straight side's face side at
@@ -28159,8 +28147,10 @@ fn c1_chart(surface: &Surface<Interval>) -> bool {
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => true,
         Surface::Nurbs(s) => [s.knot_values_u(), s.knot_values_v()]
@@ -28446,7 +28436,8 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
     /// which it read the edge's bend ([`crate::edge_in_corner`]). The face's
     /// sense turns all three alike.
     ///
-    /// **`None` for a cone: the side is not read.** Tier 3 read the clear
+    /// **`None` for an elliptic cylinder and a spheroid**, which hold no edge
+    /// to its side yet, **and for a cone: the side is not read.** Tier 3 read the clear
     /// point by the double cone, whichever nappe is nearer, and `ψ` is one
     /// nappe's, so inside the other nappe the two have opposite signs. A
     /// side off a cone neither holds an edge nor refuses it
@@ -28469,6 +28460,8 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
                 })
             }
             Surface::Cone { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -47368,10 +47361,10 @@ mod presentation_rows {
         let (sin, cos) = 0.3_f64.sin_cos();
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let (apex, axis) = (origin() - ex(), v3(cos, 0.0, -sin));
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(apex, axis, v3(sin, 0.0, cos)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(0.3)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, v3(sin, 0.0, cos)),
+            geom::ConeSlope::fixture_half_angle(iv0(0.3)),
+        ));
         (cone, apex, axis)
     }
 
@@ -47509,10 +47502,10 @@ mod presentation_rows {
             }
         }
         // A cone's face stands on the nappe its vertices do.
-        let cone = Surface::Cone {
+        let cone = Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(iv0(0.6)),
-        };
+            geom::ConeSlope::fixture_half_angle(iv0(0.6)),
+        ));
         for up in [1.0, -1.0] {
             let on_nappe = |h: f64| {
                 let (sin, cos) = 0.6_f64.sin_cos();
@@ -76574,10 +76567,10 @@ mod presentation_rows {
             let (dir, len) = geom_core::UnitVec3::chord(b - a);
             Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len)))
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let plane = Surface::Plane {
             frame: geom::Frame::new(origin(), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)),
         };
@@ -76816,10 +76809,10 @@ mod presentation_rows {
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let root = origin() + v3(1f64.cos() * s2, 1f64.sin() * s2, s2);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         let (dir, len) = geom_core::UnitVec3::chord(root - origin());
         let mut slit = rim(9, [1, 2], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0));
         slit.arc = Some(RunEdge::new(Curve3::line(origin(), dir), (iv0(0.0), len)));
@@ -77805,10 +77798,10 @@ mod presentation_rows {
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let on = |u: f64| origin() + v3(u.cos() * s2, u.sin() * s2, s2);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ));
         for (other, in_the_cell) in [(-5e-3, true), (5e-3, true), (-0.5, false), (2.0, false)] {
             let ruling = |n: u64, to: u64, u: f64| {
                 let mut r = rim(n, [1, to], Axis::U, u, (u, 0.0), (u, 1.0));
@@ -78187,10 +78180,10 @@ mod presentation_rows {
     /// The 45° cone about `z`, its apex at the origin.
     fn apex_cone() -> Surface<Interval> {
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
-        Surface::Cone {
-            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
+        ))
     }
 
     /// [`apex_cone`]'s unit ruling at `u`, from the apex.

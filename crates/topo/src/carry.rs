@@ -851,14 +851,11 @@ mod tests {
         first: crate::AtRestBody<f64>,
         rest: [crate::AtRestBody<f64>; N],
     ) -> crate::AtRestBody<f64> {
-        rest.into_iter().fold(first, |a, b| {
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-            match crate::union(&a, &b, tol()) {
-                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        rest.into_iter()
+            .fold(first, |a, b| match crate::union(&a, &b, tol()) {
                 Ok(crate::BooleanResult::Body(r)) => r.body,
                 other => panic!("the union builds: {other:?}"),
-            }
-        })
+            })
     }
 
     /// The one plane face of `body` across `axis` at `at` on it.
