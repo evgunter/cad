@@ -1728,6 +1728,9 @@ mod tests {
     /// top loses a piece at either end of that one, and both border the edge that the
     /// other drew. Were they one obstacle, it would part the two ends of the wedge.
     /// A region lost across the whole of that edge a step later joins them.
+    ///
+    /// *Breaks if* a part of a seam is dropped where a fused tool's steps are restated
+    /// for its cut, or is taken for all of the seam.
     #[test]
     fn two_regions_on_far_parts_of_one_kept_edge_are_two_obstacles() {
         let tol = Tol::witness();
@@ -1815,6 +1818,47 @@ mod tests {
                 .iter()
                 .all(|w| !w.is_empty()),
             "each end has a region that borders it"
+        );
+
+        // The same of a tool that a cut fused so, whose cut took nothing of it. A union
+        // of finished solids is not known to border a seam in part, so this operation
+        // stands in for one.
+        let edges: Vec<_> = body.edges().map(|(e, _)| (e, e)).collect();
+        let naming = topo::BooleanNaming {
+            a_keys: topo::OperandKeys::Direct,
+            b_keys: topo::OperandKeys::Grafted,
+            graft_edges: edges.clone(),
+            ..topo::BooleanNaming::default()
+        };
+        let fused = built(topo::intersect(&lump, &block, tol));
+        let step = topo::ToolStep {
+            parts: (0..fused.naming.discards.len())
+                .map(|row| fused.lost.parts(row))
+                .collect(),
+            body: topo::FinishedBody::into_body(fused.body),
+            naming: fused.naming,
+            lost: fused.lost,
+            holdings: fused.holdings,
+        };
+        let fold = topo::ToolFold {
+            steps: vec![step],
+            edges,
+        };
+        let mut tools = Obstacles::<FaceKey, f64>::new();
+        let of_member = |m| if m == (1, top) { top } else { face(1) };
+        tools.record_tool(&[fold], &naming, of_member).unwrap();
+        let nothing = |row| panic!("no discard {row}");
+        let lost = topo::LostRegions::none();
+        tools.record(&naming, &lost, body, nothing).unwrap();
+        assert_eq!(
+            walls(body, &tools, &ends),
+            [BTreeSet::new(), BTreeSet::new()],
+            "of a fused tool, neither end's region reaches the other"
+        );
+        assert_eq!(
+            walls(body, &tools, &again),
+            walls(body, &obstacles, &again),
+            "of a fused tool, each end has a region that borders it"
         );
 
         // What the other wedge kept of the top goes next, and that wedge with it: its
