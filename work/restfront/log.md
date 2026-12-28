@@ -954,3 +954,14 @@ main, so the row planned for it is not filed. What an operation that meets the
 joint still refuses has rows at SPLITDOOR and SHELL.
 
 **Next:** PR 10099, re-scoped to the edges whose normals oppose (step 5).
+
+## 2026-12-28, 22:30Z: step 5 is dispatched as `restfront/shorter-run`
+
+PR 10099 re-scoped, on a new branch from PR 10868: the class is read over the
+shorter face's run, and the thickness of a blade or slit is asked where the
+normals oppose. A new branch, since 10099's is on an old main and half of what
+it did was settled otherwise on PR 10745; its meter is ported. The alternative
+was to merge main into it, which would have kept its thread and its number.
+
+- **Letter H, tier dual**: every edge of every body reads it, and it changes
+  what tier 3 passes.
