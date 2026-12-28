@@ -6933,11 +6933,8 @@ mod lone_rim_rows {
             [he] => he,
             ref more => panic!("{more:?}: one circle"),
         };
-        let loops = |body: &Body<f64>, f| {
-            let face = body.get_face(f).unwrap();
-            core::iter::once(face.outer)
-                .chain(face.rings.iter().copied())
-                .collect::<Vec<_>>()
+        let loops = |body: &Body<f64>, f| -> Vec<_> {
+            body.face(f).unwrap().loops().map(|(l, ..)| l).collect()
         };
         // The band's rim whose plus half runs in the band, and its cap.
         let (at_loop, rim) = loops(&body, band)
@@ -6969,22 +6966,29 @@ mod lone_rim_rows {
             two
         };
         let want = both([made.kept, made.minted]);
-        let (rings, outline) = (
-            |f| body.get_face(f).unwrap().rings.clone(),
-            |f| body.get_face(f).unwrap().outer,
-        );
-        assert_eq!(rings(floor).len(), 1, "the divided face's one ring");
+        let circles = |f| loops(&body, f).into_iter().map(circle).collect::<Vec<_>>();
+        // The divided face keeps the square for its outline, and its one ring is a
+        // circle; the disc parted off it is its outline alone.
+        let held = loops(&body, floor);
+        let [_, ring] = held[..] else {
+            panic!("the divided face's one ring: {held:?}");
+        };
+        let [parted] = circles(piece)[..] else {
+            panic!("the disc's outline alone");
+        };
         assert_eq!(
-            both([circle(rings(floor)[0]), circle(outline(piece))]),
+            both([circle(ring), parted]),
             want,
-            "the two sides of the divided face"
+            "the divided face's sides"
         );
         assert!(
             loops(&body, band).contains(&at_loop),
             "the band keeps its loop"
         );
+        // The cap holds the rim for its outline, and the square as a ring.
+        let outline = loops(&body, cap)[0];
         assert_eq!(
-            both([circle(at_loop), circle(outline(cap))]),
+            both([circle(at_loop), circle(outline)]),
             want,
             "the rim's own two faces"
         );
