@@ -83,7 +83,7 @@ fn cut_twice(corners: [(f64, f64); 4], half: f64, h: f64, (z, x): (f64, f64)) ->
 /// as `Negative` and the nominal as `Zero`, so no leaf certifies at
 /// `w = 1.13 ± 1e-3`: since PR 9980 the cut of a corner is moved over the
 /// box and not at the nominal. Its fix is
-/// `work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`.
+/// `work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`.
 /// At 1e-6 and the least ε the row runs as written, and passes.
 #[test]
 fn a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf() {

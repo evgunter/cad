@@ -84,6 +84,11 @@ fn size(g: &TaylorRows<CARRIED>, w: &TaylorRows<CARRIED>) -> f64 {
     (0..=8).map(at).fold(0.0, max_bound)
 }
 
+/// The panels an integral of a `G` of `degree` starts from (module docs).
+pub(super) fn least_panels(degree: usize) -> usize {
+    degree.next_power_of_two()
+}
+
 /// `∫₀¹ G/w³` from the Bernstein rows of `G` and `w` (module docs), `None`
 /// where [`PANELS`] panels do not settle it. The panels it reads are counted
 /// in `read`, answered or not. Over a weight of one coefficient it is the
@@ -97,7 +102,7 @@ pub(super) fn integral(g: &[Interval], w: &[Interval], read: &mut usize) -> Opti
     }
     let (g, w) = (TaylorRows::of(g), TaylorRows::of(w));
     // Dyadic, a few bits long: every step on `c` and `r` is exact.
-    let start = g.degree().next_power_of_two();
+    let start = least_panels(g.degree());
     #[allow(clippy::cast_precision_loss)]
     let r = 0.5 / start as f64;
     #[allow(clippy::cast_precision_loss)]
@@ -202,6 +207,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **An integral carries its panels' remainders**: over the line
+    /// `1 + 15ξ/64` one panel's is just small enough to settle, some five times
+    /// as wide as its terms' rounding, and the terms alone miss the closed form.
+    /// Red where a panel is added without its remainder.
+    #[test]
+    fn an_integral_carries_what_its_panels_leave() {
+        // Exact but for the division: `1 + a` and its square are short.
+        let a = 15.0 / 64.0;
+        let want = (1.0 + 0.5 * a) / ((1.0 + a) * (1.0 + a));
+        let (g, w) = (row([1.0]), row([1.0, 1.0 + a]));
+        let mut read = 0;
+        let got = integral(&g, &w, &mut read).unwrap();
+        let (terms, rest) = whole(&g, &w);
+        assert_eq!(read, 1, "FIXTURE: one panel settles");
+        assert!(
+            rest.width() > 4.0 * terms.width() && misses(terms, want) > 0.0,
+            "FIXTURE: {terms:?} and {rest:?}"
+        );
+        assert!(
+            got.width() >= rest.width() && misses(got, want) == 0.0,
+            "{got:?} of {terms:?} and {rest:?}, {want}"
+        );
     }
 
     /// **The quotient's coefficients over a panel hold those at every place

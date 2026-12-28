@@ -3377,13 +3377,19 @@ fn free_residual<T: Decide>(
 /// piece of its span and is not asked, nor is a spline surface, which has no
 /// implicit form.
 ///
-/// It is asked off the record (ledger row F104): a scalar that cannot prove
+/// **The data is certified by the margin's number** (`free_residual`'s rule):
+/// the residual's own value at `at` is built from every number the identity
+/// is, so where one of them has no real value at some member, or a radius
+/// may be nothing, it has no bound and nothing is proved. It is added to how
+/// far the image may stand off with nothing measured, so it never decides.
+///
+/// It is asked off the record (ledger row F106): a scalar that cannot prove
 /// it asks nothing, and the two records would part.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: off the log under ledger row F104. No scalar but the symbolic one can prove the identity, so a logged question would part a box's record from its members'"
+    reason = "reader door, dropped: off the log under ledger row F106. No scalar but the symbolic one can prove the identity, so a logged question would part a box's record from its members'"
 )]
-pub fn image_is_on<T: Decide>(
+pub fn image_is_on<T: Decide + geom_core::Bounds>(
     image: &crate::Pcurve<T>,
     chart: &Surface<T>,
     on: &Surface<T>,
@@ -3400,14 +3406,16 @@ pub fn image_is_on<T: Decide>(
     };
     // How far the image may stand from the surface, with nothing measured: both
     // are in the session box, whose diagonal is under four of its half-widths.
-    let apart = 4.0 * geom_core::tolerance::SESSION_BOX_EXTENT;
+    // The value there is what certifies the data.
+    let certified = geom_core::interval::certified_hi(residual(&|t| t).abs());
+    let apart = 4.0 * geom_core::tolerance::SESSION_BOX_EXTENT + certified;
     let asked = || {
         let margin = geom_core::Margin::between_with_identity(0.0, apart, residual);
         geom_core::k_stats::decide_keeping_proof(crate::WithinBandRead::ImageOn, margin, band)
             .ok()
             .filter(|read| read.proven())
     };
-    geom_core::k_stats::unlogged("F104", || {
+    geom_core::k_stats::unlogged("F106", || {
         geom_core::k_stats::search_step(crate::WithinBandRead::ImageOn, asked)
     })
     .is_some()
@@ -4566,13 +4574,14 @@ mod tests {
     /// against the plane that moves with it, is proved. The plane stood off by
     /// half of ε, by 3 ε, by 30 ε or by one part in 2⁶⁰ is not, whichever
     /// side of the band the distance is on, nor is the plane that stays while
-    /// the rim moves, though one member's rim is on it. No other scalar proves
-    /// any, and the asking leaves nothing on the record.
+    /// the rim moves, though one member's rim is on it. Nor is one whose height
+    /// is a root that some member has not, though its form cancels. No other
+    /// scalar proves any, and the asking leaves nothing on the record.
     #[test]
     fn an_image_is_proved_on_a_surface_only_where_it_is_on_it_at_every_member() {
         use geom_core::sym::{ParamSymbol, SymRules, with_session_rules};
         use geom_core::{Interval, Sym, SymBudget};
-        fn asked<T: Decide>(z: T, plane: T) -> bool {
+        fn asked<T: Decide + geom_core::Bounds>(z: T, plane: T) -> bool {
             let (wall, row) = rim_on_its_wall(z);
             image_is_on(&row, &wall, &level(plane), T::from_f64(0.25), band())
         }
@@ -4592,6 +4601,8 @@ mod tests {
                 assert!(!asked(z, z + S::from_f64(off)), "{off:e} off");
             }
             assert!(!asked(z, S::from_f64(0.75)), "the plane that stays");
+            let no_real = S::from_f64(0.75) + s.sqrt();
+            assert!(!asked(no_real, no_real), "a height some member has not");
         });
         assert!(counts.symbolic > 0, "{counts:?}");
         assert!(!asked(0.75_f64, 0.75));

@@ -216,7 +216,7 @@ its caller, and no stored hint.
   which of the two images is built turns on a rounding, and a reader of one
   point of the wall asks whether it closes only where the point leaves the
   knot rectangle
-  (`work/boxfinish/an-edge-on-a-spline-walls-side-is-named-in-the-domain-only-where-an-enclosure-leaves-it.md`).
+  (`work/leafrecord/an-edge-on-a-spline-walls-side-is-named-in-the-domain-only-where-an-enclosure-leaves-it.md`).
 - A curve that crosses a closed wall's seam is followed in the chart's
   cover, where one lap further is another point. The image breaks at the
   crossing, with its foot on the seam's line, and the certificate charges
@@ -691,7 +691,7 @@ The fourth has one question and one answer, for every reader:
   inside it, unless the window shows that the curve keeps to that side
   there. An answer from short of the window does not. *Not
   yet* in the ring composite's walk
-  (`work/boxfinish/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
+  (`work/leafrecord/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.
@@ -1087,11 +1087,13 @@ validates. *Not yet*: the intersection search (C3;
 - It inserts, refines and removes knots, raises degrees, projects points
   with a certified residual, and fits: interpolation, skinning by
   columns, and the bounded approximation loop.
-- **A loft or a sweep defines its surface.** A NURBS that holds it exactly
-  *is* the wall and approximates nothing, so it owes no residual. Only what
-  is derived from it carries a certificate. A loft's wall whose exact form
-  the kernel cannot read is an `Approx` of the surface that its sections
-  define (`crates/sweep/README.md`, "What a loft's wall is"). A wall that has a kind of its own is
+- **A loft's surface is defined by its sections, and a sweep's by its
+  section and its motion.** A NURBS that holds that surface exactly *is*
+  the wall and approximates nothing, so it owes no residual. Only what is
+  derived from it carries a certificate. A wall whose exact form the
+  kernel does not have, or cannot read, is an `Approx` of the surface so
+  defined (`crates/sweep/README.md`, "What a loft's wall is" and
+  `[sweep.frame]`). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
   wall as a NURBS, a flat one
@@ -1128,21 +1130,21 @@ numbers are cited from code.
    *Not yet*: a section is read again by the Boolean for each chord
    (`work/boxfinish/a-boolean-reads-a-plane-pairs-section-once-for-each-chord.md`),
    each arc of an open conic is a spline of its own
-   (`work/boxfinish/two-arcs-of-one-open-conic-are-two-splines.md`), and
+   (`work/leafrecord/two-arcs-of-one-open-conic-are-two-splines.md`), and
    some doors move each edge's curve by itself
-   (`work/boxfinish/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
+   (`work/leafrecord/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
    Two edges so made are walked, which a wide box can leave undecided.
    *Not yet*: before the split joins, two readers still read a wall over one
    face's own reach, for a germ at a cone's apex and for the angle that a
    section leaves a vertex at, so near the band they can differ from the
    wall's choice
-   (`work/boxfinish/a-split-reads-a-walls-section-over-one-face-for-an-apex-germ-and-a-sections-angle.md`).
+   (`work/leafrecord/a-split-reads-a-walls-section-over-one-face-for-an-apex-germ-and-a-sections-angle.md`).
    *Not yet*: a plane that runs nearly along the rulings of a cylinder or a
    cone is refused where neither kind of section can be held to the band. Off
    the rulings by more than the band over the wall, it cuts no rulings, and
    the conic that it does cut is held about a centre so far off that its own
    rounding is past the band. The row has the leans
-   (`work/boxfinish/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
+   (`work/nearcopy/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a
    margined verdict. A curved run that closes its chart's
@@ -1645,7 +1647,7 @@ the planes' side). Neither is chosen over the other, no carrier is built from
 it, and at a point scalar the line is the chord alone.
 
 *Not yet*: three readers still take the stored line
-(`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
+(`work/leafrecord/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section

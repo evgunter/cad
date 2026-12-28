@@ -9699,7 +9699,7 @@ pub(crate) fn edge_on_plane<T: Decide>(
 /// image: a face that holds both sides of the edge has two images of it, and
 /// none is kept there. An edge that is no crease separates by no face's
 /// carrier, so nothing asks it.
-fn images_on_surfaces<T: Decide>(
+fn images_on_surfaces<T: Decide + geom_core::Bounds>(
     facts: &mut crate::Tier3Facts<T>,
     body: &Body<T>,
     edge: EdgeKey,

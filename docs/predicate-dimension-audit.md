@@ -417,7 +417,7 @@ which is what actually moves the number.
 | certify.rs:1175 | interval_span_forward (Nurbs) | span × (m/param) | m | OK |
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
 | `within_band.rs` `line_on_plane` | `WithinBandRead::LineEnd` | a line's distance from a plane at each end of its span, a length: its height read two ways and met, at a point scalar on its data lifted to intervals. The plane's normal is a frame's axis, unit to rounding | m | OK |
-| `edge_nurbs.rs` `image_is_on` | `WithinBandRead::ImageOn` | how far an edge's image on one face can stand from the other face's surface, a length: between nothing and the session box's size, unmeasured, so the number decides nowhere and the zero is the identity's alone, `on`'s implicit residual of `chart(image(t))` with `t` free. Verdicts off the log (F104) | m | OK |
+| `edge_nurbs.rs` `image_is_on` | `WithinBandRead::ImageOn` | how far an edge's image on one face can stand from the other face's surface, a length: between nothing and more than the session box's size, the residual's own value added so that data with no real value proves nothing, so the number decides nowhere and the zero is the identity's alone, `on`'s implicit residual of `chart(image(t))` with `t` free. Verdicts off the log (F106) | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | geom-brep tangent.rs (`TangentJet::parallelism`; decided in certify.rs `run_checks` and, as `contact_tangent_parallel`, in topo `contact_verify.rs`) | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) where the second order is Positive at the sample; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) elsewhere, where the certificate's definite reading only renames its refusal and the contact table's is its verdict | m | OK (note N4) |
@@ -2277,7 +2277,7 @@ Flagged, NOT fixed here (dispositions):
   subdivision driver on the node's error and not on its log, where the
   driver's conservative arm bisects; the side of the box where the
   sign is the other one gets no flip verdict, only the leaf budget
-  (`work/boxfinish/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`)
+  (`work/leafrecord/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`)
   (`editor-core/tests/m10_3_driver_interval.rs`,
   `an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect`).
   **Every definite outcome is the direction**, and it refuses only where
@@ -2892,7 +2892,7 @@ Flagged, NOT fixed here (dispositions):
   middle of the box's seed, or at a conic's own angle for the box, and a
   member's own start can lead to another branch within the zero of it, which
   nothing says
-  (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
+  (`work/leafrecord/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
 
 - **F56** (added by SECTARMS' one image function, PR 7537)
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
@@ -3581,7 +3581,7 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
   `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
 
-- **F104** (added by BOXFINISH's round shells) whether a crease's image on one
+- **F106** (added by BOXFINISH's round shells) whether a crease's image on one
   face lies on the other's surface as an identity, in `geom-brep/src/edge_nurbs.rs`
   `image_is_on`: `WithinBandRead::ImageOn`, a length.
   - What keeps it off the log: **only the symbolic scalar can prove it**. Every
@@ -3595,7 +3595,7 @@ Flagged, NOT fixed here (dispositions):
   - Its K samples decide nothing, so they are `SampleOutcome::NotShown`
     (`k_stats::search_step`).
 
-  **Carried as `k_stats::unlogged("F104", ..)`**. Not a `decide_flagged` site;
+  **Carried as `k_stats::unlogged("F106", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
   **Kind: answer.** The one question it speaks for is the embedding certificate's,

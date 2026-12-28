@@ -139,6 +139,49 @@ fn a_round_body_over_a_box_costs_what_a_member_does() {
     assert!(spent, "{boxed:?}");
 }
 
+/// **A rod turned an exact quarter is read as it was, and one turned by the
+/// number `π/2` is not.** That number's cosine is 6.1e-17, so the turned axis
+/// stands off the end plane's normal by as much: the rim is on the plane only
+/// to a rounding, no identity says so, and the measured distance is as wide as
+/// the box. Its member is embedded, and over the box the pairs run out
+/// (`work/boxwidth/a-turned-round-walls-rim-is-off-its-plane-by-a-rounding-…`).
+#[test]
+fn a_rod_turned_by_a_typed_quarter_keeps_no_proof_and_spends_its_pairs() {
+    fn turned<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
+        typed: bool,
+        move_by: T,
+    ) -> Body<T> {
+        let rod = round(Round::Rod, move_by);
+        let x = UnitVec3::exact_x();
+        let map = if typed {
+            RigidMotion::rotation(x, T::from_f64(core::f64::consts::FRAC_PI_2)).unwrap()
+        } else {
+            RigidMotion::turned(Point3::origin(), x, geom_core::Turns::quarters(1))
+        };
+        topo::transform_rigid(&rod, &map).unwrap()
+    }
+    let proofs = |kept: Vec<BTreeSet<topo::EdgeKey>>| kept.iter().map(BTreeSet::len).sum::<usize>();
+    for typed in [false, true] {
+        let member = asked(&turned::<f64>(typed, 0.0));
+        assert!(matches!(member.verdict, Embedding::Embedded), "{member:?}");
+        let (kept, boxed) = over(20.0 * tol().eps(), |s| {
+            let rod = turned(typed, s);
+            (proofs(fresh(&rod)), asked(&rod))
+        });
+        if typed {
+            assert_eq!(kept, 0);
+            let spent = matches!(
+                boxed.verdict,
+                Embedding::Refused(topo::clearance::EngineRefusal::Budget { .. })
+            );
+            assert!(spent, "{boxed:?}");
+        } else {
+            assert_eq!(kept, 4);
+            assert!(matches!(boxed.verdict, Embedding::Embedded), "{boxed:?}");
+        }
+    }
+}
+
 /// Each face's edges held on it by the proof, as `facts` keeps them.
 fn held<T: Real>(body: &Body<T>, facts: &topo::Tier3Facts<T>) -> Vec<BTreeSet<topo::EdgeKey>> {
     let faces = body.faces().map(|(face, _)| face);
@@ -186,9 +229,11 @@ fn a_rim_is_proved_at_the_symbolic_scalar_alone_and_off_the_record() {
     assert!(!asked(&point) && !asked(&boxed));
 }
 
-/// **A proof goes with its body and with nothing else.** Slid, turned a
-/// quarter and mirrored, a finished pot holds what tier 3 reads afresh on the
-/// image. Gathered beside another it holds each arrival's own. Shelled, the
+/// **A proof goes with its body and with nothing else.** Slid, mirrored and
+/// turned an exact quarter, a finished pot holds what tier 3 reads afresh on
+/// the image. Turned by a typed angle, about a far axis, or by an angle that
+/// is itself a box, it holds the source's still, and what is read afresh is
+/// no more: the turned numbers are rounded. Gathered beside another it holds each arrival's own. Shelled, the
 /// result holds what tier 3 reads afresh on it: its cavity's walls are other
 /// surfaces, and their rims are asked anew.
 #[test]
@@ -214,6 +259,42 @@ fn a_proof_is_carried_by_a_move_and_read_again_on_a_built_body() {
             let carried = held(&moved, moved.geometric().facts());
             assert_eq!(carried, kept, "{what}: the keys are the source's");
             assert_eq!(carried, fresh(&moved), "{what}");
+        }
+        let far = Point3::new(k(40.0), k(-7.0), k(3.0));
+        let lean = UnitVec3::new(
+            geom_core::Vec3::new(k(1.0), k(2.0), k(-0.5)),
+            geom_core::test_support::StandIn::Reading,
+            geom_core::Band::linear(tol()).unwrap(),
+        )
+        .expect("a direction");
+        let by = |angle| RigidMotion::rotation_about_axis(far, lean, angle).unwrap();
+        let quarter = geom_core::Turns::quarters(1);
+        for (what, turn, exact) in [
+            (
+                "an exact quarter",
+                RigidMotion::turned(far, UnitVec3::exact_x(), quarter),
+                true,
+            ),
+            (
+                "a typed quarter",
+                by(k(core::f64::consts::FRAC_PI_2)),
+                false,
+            ),
+            ("a typed angle", by(k(0.7)), false),
+            ("an angle that is a box", by(k(0.7) + s), false),
+        ] {
+            let moved = pot.moved_by(&Isometry::Proper(turn), tol());
+            let moved = moved.expect("the pot turns");
+            let carried = held(&moved, moved.geometric().facts());
+            assert_eq!(carried, kept, "{what}: the keys are the source's");
+            let read = fresh(&moved);
+            let no_more = read.iter().zip(&carried).all(|(a, b)| a.is_subset(b));
+            assert!(no_more, "{what}: {read:?}");
+            eprintln!(
+                "ZZT {what} {}",
+                read.iter().map(BTreeSet::len).sum::<usize>()
+            );
+            assert!(!exact || read == carried, "{what}: {read:?}");
         }
 
         let dome = finished("the dome", round(Round::Dome, s), tol());
