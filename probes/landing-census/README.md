@@ -102,6 +102,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   `d2_no_input_reaches_a_panic` asks 4,893 bodies in 959 s: 504 s of it on its input
   `boss_union`, and 433 s of that at the fillet radius 1e-6, where 14 torus tubes against
   the box face `1v1` each run to the 65,536-pair budget and are refused, 27 to 39 s each.
+  The two `cut_cylinder` replays were stopped by hand at 3,354 s and 2,178 s, not by the
+  cap; main has no verdict on them at 1,800 s either.
 - `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
   A red with no refused body in it that main's nightly has too is MAIN; one with a refused
   body stays at its cause.
