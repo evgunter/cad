@@ -733,9 +733,9 @@ pub fn interior_crease_at<T: Decide>(
 ///   ([`crate::CellResolution::LADDER`]). There is none where the chart may have
 ///   no normal, where the strip runs past an end of the domain (at a closed
 ///   chart's seam, that is), or where a knot line of full multiplicity lies in
-///   the strip or meets the line, its ends included. The strip is as wide as the band, so a
-///   crease this line may lie on is one that [`interior_crease_at`] refuses at
-///   a point of it.
+///   the strip or meets the line, its ends included. The strip is as wide as
+///   the band, so a crease this line may lie on is one that
+///   [`interior_crease_at`] refuses at a point of it.
 ///
 /// `Ok(false)` says only that this does not show it, and so does a scalar with
 /// no reader.
@@ -796,14 +796,9 @@ pub fn one_smooth_line<T: Decide>(
     // any-climb: pin — a_wall_bounded_loosely_whole_answers_at_a_finer_cut
     climb(Answering::Any, crate::CellResolution::LADDER, |cut| {
         bend(chart, &strip, cut).map_or(Rung::Passes, |radius| {
-            match crate::dihedral::decide_positive(
-                WedgeChartRead::Bend,
-                Margin::<T, _>::at_least(radius),
-                band,
-            ) {
-                Ok(()) => Rung::Answers(()),
-                Err(short) => Rung::kept(short.erased()),
-            }
+            let margin = Margin::<T, _>::at_least(radius);
+            let past = crate::dihedral::decide_positive(WedgeChartRead::Bend, margin, band);
+            Rung::of_reading(past.map(Some).map_err(geom_core::Escalation::erased))
         })
     })
     .into_reading()
