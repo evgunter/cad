@@ -4,7 +4,7 @@ kind: issue
 title: revalue_loft_prism launders geom_brep::ContactRead::RowSpan at the least eps, since its re-pin in PR 11208
 status: open
 opened: 2026-12-28
-priority: P2
+priority: P1
 cost: E
 ---
 

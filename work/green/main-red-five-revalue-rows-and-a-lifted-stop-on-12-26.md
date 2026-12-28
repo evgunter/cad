@@ -55,7 +55,7 @@ bisected over main's first-parent merges:
 - **`revalue_loft_prism`** passes at 1e-9 and 1e-6 since BOXFINISH PR 11208. At
   the least ε it launders `geom_brep::ContactRead::RowSpan`, red at PR 11208's
   own merge: pinned there, on BOXFINISH's
-  `work/boxfinish/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md` (P2).
+  `work/boxfinish/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md` (P1).
 - **`revalue_heat_sink_fins`**: the 21 steps that BOXFINISH PR 11155 named
   `ShellWitnessRead::Side` are read since BYPIECE PR 11074 (`91c4bf7844f`; the
   merge before it, `c241f034810`, leaves them unread), which hands each point
