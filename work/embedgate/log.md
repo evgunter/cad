@@ -2669,3 +2669,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 09:15Z **Check-in.** Every lane has started again since the usage limit's stop and is at work; most are running their checks on a head merged with main and push once. In review: 12006, 12004. Next check-in 10:30Z.
 
 2026-12-28 09:18Z **Where the rod's and the donut's cells go** (speed lane, gate a2c327908f): each ball and its partner are stuck along a whole curve, where the section passes nearest the ball's pole; splits grow by 1.2 a level and nothing certifies there. A separator is missing, and cheaper cells only move the refusal. Beside it, 30 to 40% of a dear cell's decisions ask whether a spline's weights are positive, always with the same answer. **Next:** both bodies on today's main; the weights' sign kept once per curve (small PR into main); then `d2_no_input_reaches_a_panic`.
+
+2026-12-28 09:19Z **PR 12008 (a thorn between two tangent walls is no crossing), into main: letter M, one reviewer, no draw.** Frozen at e82480ce452; the reviewer runs on the orchestrator's machine. A false "crosses itself" becomes undecided; it is still refused.
