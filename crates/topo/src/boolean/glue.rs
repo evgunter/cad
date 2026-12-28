@@ -394,9 +394,8 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // of no edge that it lies on the other's carrier, and the edge's
                 // own reading does.
                 let along = glue.as_ref().and_then(super::DistinctGlue::stretch);
-                let stand = along.map(|(locus, stretch)| {
-                    stand_along((a, fa), (b, fb), &locus.curve(), stretch, band)
-                });
+                let stand = along
+                    .map(|(locus, stretch)| stand_along((a, fa), (b, fb), locus, stretch, band));
                 let glue = glue.filter(|_| stand != Some(Stand::Parted));
                 found.extend(glue.map(|glue| Some(GluedPair::distinct(fa, fb, glue))));
                 Ok(match stand {

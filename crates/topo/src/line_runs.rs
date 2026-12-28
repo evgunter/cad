@@ -13,7 +13,7 @@
 // census-origin: crates/topo/src/boolean/mod.rs (the tangent line's runs, which
 // the glue door and the census both read)
 
-use geom_core::{Band, Margin, Sign};
+use geom_core::{Band, Margin, Real, Sign};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
@@ -236,14 +236,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         .filter(|t| !t.is_poison())
         .map(|t| t.max(overlap.0).min(overlap.1))
         .collect();
-    // A compare-exchange sort: `min`/`max` order any scalar.
-    for i in 0..cuts.len() {
-        for j in (i + 1)..cuts.len() {
-            let (lo, hi) = (cuts[i].min(cuts[j]), cuts[i].max(cuts[j]));
-            cuts[i] = lo;
-            cuts[j] = hi;
-        }
-    }
+    in_order(&mut cuts);
     let swept = geom_brep::curve_pair::Span::new(locus, overlap);
     // The first of face `i`'s undecided windows the run reaches into.
     let undecided_over = |i: usize, run: &[T]| {
@@ -347,6 +340,111 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         Some(why) if all || !interior => Err(why),
         _ => Ok(runs),
     }
+}
+
+/// A compare-exchange sort: `min`/`max` order any scalar.
+fn in_order<T: Real>(cuts: &mut [T]) {
+    for i in 0..cuts.len() {
+        for j in (i + 1)..cuts.len() {
+            let (lo, hi) = (cuts[i].min(cuts[j]), cuts[i].max(cuts[j]));
+            cuts[i] = lo;
+            cuts[j] = hi;
+        }
+    }
+}
+
+/// **What a face holds of a curve on its carrier** ([`pieces_in_face`]), its
+/// boundary included.
+pub(crate) struct Pieces<T> {
+    /// Stretches of the curve that the face holds; a point is one of no length.
+    pub(crate) held: Vec<(T, T)>,
+    /// Whether it holds nothing else of the curve.
+    pub(crate) whole: bool,
+}
+
+/// **The pieces of `locus` over `span` that `face` holds**, its boundary
+/// included: each run between two cuts of its boundary ([`boundary_cuts`])
+/// that its middle places in the face, and each place where the boundary meets
+/// the curve, which is on the face by how it was found and is not placed.
+///
+/// Where a member of the boundary is not read, a run's middle speaks for
+/// itself alone; there, and where a middle is not placed or rests on something
+/// undecided, the pieces are not known to be the whole.
+pub(crate) fn pieces_in_face<T: geom_brep::ScalarLanes>(
+    (body, face): (&Body<T>, FaceKey),
+    locus: &geom::Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Pieces<T> {
+    use geom_brep::curve_pair::{Hit, Span, SpanEnd};
+    // Whether the face holds the curve at the middle of `run`; `None` where that
+    // is not placed, or rests on something undecided.
+    let holds = |middle: T| {
+        let (at, undecided) = geom_core::k_stats::rests_undecided(|| {
+            let station = crate::held::Held::settled(locus.eval(middle));
+            let at = crate::contain::placement_on_carrier(body, face, station, band);
+            station_place(at.map(|(at, ..)| at))
+        });
+        (at.ok().filter(|_| !undecided)).map(|at| at != FaceContainment::Out)
+    };
+    let no_length = |(a, b): (T, T)| {
+        let length = Margin::of(b - a);
+        matches!(
+            decide(
+                crate::boolean::BooleanSiteRead::TangentLineRun,
+                length,
+                band
+            ),
+            Ok(Sign::Zero | Sign::Negative)
+        )
+    };
+    // A stretch inside the zero band is one point, and so is one whose ends stand
+    // the other way round: two extents that do not meet have no more between them.
+    if no_length(span) {
+        let at = geom::mid_param(span.0, span.1);
+        let held = holds(at);
+        return Pieces {
+            held: held
+                .filter(|&held| held)
+                .map(|_| (at, at))
+                .into_iter()
+                .collect(),
+            whole: held.is_some(),
+        };
+    }
+    let read = boundary_cuts(body, face, locus, span, band).ok();
+    let mut out = Pieces {
+        held: Vec::new(),
+        whole: read.is_some(),
+    };
+    let mut cuts = vec![span.0, span.1];
+    if let Some(located) = &read {
+        out.held
+            .extend(located.meetings().iter().map(|m| match m.on_span {
+                Hit::On { t, .. } => (t, t),
+                Hit::End(SpanEnd::Start) => (span.0, span.0),
+                Hit::End(SpanEnd::Stop) => (span.1, span.1),
+            }));
+        let inside = located.cuts().into_iter().filter(|t| !t.is_poison());
+        cuts.extend(inside.map(|t| t.max(span.0).min(span.1)));
+    }
+    in_order(&mut cuts);
+    let swept = Span::new(locus, span);
+    for run in cuts.windows(2) {
+        let run = (run[0], run[1]);
+        // A run inside the zero band is one cut met twice, and is held as such.
+        if no_length(run) {
+            continue;
+        }
+        let known = (read.as_ref()).is_some_and(|l| l.undecided_over(&swept, run, band).is_none());
+        let middle = geom::mid_param(run.0, run.1);
+        let held = holds(middle);
+        if held == Some(true) {
+            out.held.push(if known { run } else { (middle, middle) });
+        }
+        out.whole &= known && held.is_some();
+    }
+    out
 }
 
 /// **A run of a tangent line both faces hold** ([`line_runs_through_faces`]):
