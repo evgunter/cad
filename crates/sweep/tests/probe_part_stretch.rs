@@ -1,7 +1,7 @@
 //! Probe, never merged: which operations leave a loss that borders a seam in part.
 #![allow(clippy::all, clippy::unwrap_used, clippy::panic)]
 use geom_core::Tol;
-use sweep::test_support::{finished, prism_z};
+use topo::test_support::{finished, prism_z};
 use test_utils::fuzz::Rng;
 use topo::{BooleanOp, BooleanResult, NaryEnd, NaryMember, NaryOp, SweepStrategy};
 type Body = topo::AtRestBody<f64>;
