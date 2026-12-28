@@ -13380,8 +13380,8 @@ fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, 
 }
 
 /// **Two bushings, spigot in socket and one spun on their axis, are embedded
-/// whichever is named first**, at both scalars and over a box that lifts the
-/// spun one by a tenth of ε either way. Each bore is two half walls,
+/// whichever is named first**, at both scalars and over a box that moves the
+/// whole body by a tenth of ε either way along the axis. Each bore is two half walls,
 /// and the seams of the two are 0.3 apart, so where the bores meet two coaxial
 /// walls share both arcs of a circle. With the spun one named first the union
 /// restates that circle in its frame, whose axis at `Interval` is an enclosure,
@@ -13391,7 +13391,7 @@ fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, 
 #[test]
 fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
     use geom_core::{Affine3, Vec3};
-    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, up: T) {
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str, moved: Option<T>) {
         use sweep::test_support::{finished, revolved_about_y_at};
         let at = T::from_f64;
         let section = [
@@ -13407,7 +13407,7 @@ fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
         .map(|(x, y)| (Point2::new(at(x), at(y)), T::zero()));
         let bushing = revolved_about_y_at::<T>(section.to_vec(), Revolution::Full, tol());
         let bushing = finished("the bushing", bushing, tol());
-        let place = Affine3::translation(Vec3::new(T::zero(), up, T::zero()))
+        let place = Affine3::translation(Vec3::unit_y())
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), at(0.3));
         let place = geom_core::test_support::rigid(&place, tol());
         let spun = topo::transform_rigid(&bushing, &place).expect("the place moves it");
@@ -13416,11 +13416,21 @@ fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
             ("spun last", &bushing, &spun),
             ("spun first", &spun, &bushing),
         ] {
-            let topo::BooleanResult::Body(both) = topo::union(a, b, tol()).expect("they unite")
-            else {
+            let united = topo::union(a, b, tol())
+                .unwrap_or_else(|e| panic!("{order} at {scalar}: they unite: {e:?}"));
+            let topo::BooleanResult::Body(both) = united else {
                 panic!("{order} at {scalar}: the union is one body");
             };
-            let report = embedding_of_finished(&both.body);
+            let both = match moved {
+                Some(by) => {
+                    let by = geom_core::RigidMotion::translation(Vec3::unit_y() * by)
+                        .expect("the box is finite");
+                    let body = topo::transform_rigid(&both.body, &by).expect("it moves");
+                    finished("the moved union", body, tol())
+                }
+                None => both.body,
+            };
+            let report = embedding_of_finished(&both);
             assert!(
                 matches!(report.verdict, topo::clearance::Embedding::Embedded)
                     && report.receipt.splits < 100,
@@ -13430,10 +13440,10 @@ fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
             );
         }
     }
-    row("f64", 1.0);
-    row("Interval", Interval::one());
-    let box_of = 0.1 * tol().eps();
-    row("a box", Interval::from_bounds(1.0 - box_of, 1.0 + box_of));
+    row::<f64>("f64", None);
+    row::<Interval>("Interval", None);
+    let by = 0.1 * tol().eps();
+    row("a box", Some(Interval::from_bounds(-by, by)));
 }
 
 // ------------------------------------------- a loft cut across its seams

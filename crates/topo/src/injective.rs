@@ -59509,9 +59509,9 @@ mod presentation_rows {
                 extent: Some([
                     (0.0, 2.0),
                     if above {
-                        (LAT, LAT + 0.5)
+                        (LAT.min(lat(off)), LAT + 0.5)
                     } else {
-                        (LAT - 0.5, LAT)
+                        (LAT - 0.5, LAT.max(lat(off)))
                     },
                 ]),
                 walk: None,
