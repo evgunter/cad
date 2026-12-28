@@ -3823,8 +3823,11 @@ pub(crate) fn march_cylinder_sphere(
             &tubes,
         );
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings with the sphere in no found \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting with the sphere in no found \
              branch's tube: the count missed a loop, or a tube is not its branch's"
         );
     }
@@ -4071,6 +4074,24 @@ pub fn march_torus_torus(
     )
 }
 
+/// **The ℝ³ march of an elliptic cylinder against a sphere or a torus** over
+/// `domain`, the cube about the bounded side's ball, in the order the pose was
+/// asked of. No reading decides a tangency ahead of it, so a pair that touches
+/// refuses here, by the cells the accounting cannot settle.
+///
+/// # Errors
+///
+/// The door's checks, and [`implicit_pair_r3`]'s.
+pub(crate) fn march_elliptic(
+    pose: &crate::EllipticMarchedPose<f64>,
+    domain: SsiDomain,
+    band: Band,
+) -> Result<SsiOutcome, SsiError> {
+    let (a, b) = pose.operands();
+    checked([("first operand", a), ("second operand", b)], domain)?;
+    implicit_pair_r3(a, b, domain, band)
+}
+
 /// **cone × torus** — the ℝ³ implicit-pair arm, as
 /// [`sphere_torus_ssi`]: the pose decided once
 /// ([`crate::ConeTorusPose::decide`]), the cone read as the double cone
@@ -4233,8 +4254,11 @@ pub fn cone_ruled_ssi(
 /// section's, a touch classified and never carried), so anything else
 /// here is the caller's defect.
 ///
-/// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// In a debug build the count is held against the ruling angle's coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
+/// which panics on a meeting proved in no branch's tube. A coverage that runs
+/// out of cells or halvings on both walls says nothing, so it checks the
+/// sections it closes on and no other.
 ///
 /// # Errors
 ///
@@ -4315,10 +4339,13 @@ pub(crate) fn march_cone_ruled(
     // ball the march ends at lie in a found branch's tube.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(ruled.0, ruled.1, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either(ruled, ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );
@@ -4381,8 +4408,11 @@ fn crossing_cube(
 /// refuse before any march, so a tangent pose here is the caller's
 /// defect.
 ///
-/// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// In a debug build the count is held against the ruling angle's coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
+/// which panics on a meeting proved in no branch's tube. A coverage that runs
+/// out of cells or halvings on both walls says nothing, so it checks the
+/// sections it closes on and no other.
 ///
 /// # Errors
 ///
@@ -4413,22 +4443,27 @@ pub(crate) fn march_cylinder_cylinder(
     // (`Cargo.toml`, `[profile.release]`) until the pre-publish revert,
     // so until then it runs in release builds too.
     //
-    // **Calibration** (2026-11-02): over the 17 carries of a crossing
-    // cylinder pair in `tests/cylinder_pair_section.rs`, the carry's
-    // `pair_section::wiring` rows and the cylinder rows of
-    // `topo::boolean::section_cert_rows`, every coverage closed by its
-    // 7th halving of the first cut's 64 cells and within 1324 cells,
-    // against `COVERAGE_DEPTH`'s 30 halvings and `COVERAGE_CELLS`'s 2¹⁸.
-    // Coverage converges once a cell's meetings fit a tube box, so the
-    // depth grows with the log of the section's length over its tube
-    // radius; a firing one is a component the count did not list, or a
-    // branch whose tube box the march's certificate did not hold.
+    // **Its room**: a drill of 0.15 of a wall's half thickness along its flat,
+    // the wall 8 times as wide as thick, closes within a sixty-fourth of
+    // `COVERAGE_CELLS`, as
+    // `a_thin_drill_through_a_wide_wall_is_covered_on_the_drill` holds it to.
+    // That is on the narrower wall's rulings, which
+    // `coverage_of_either` reads first; the wide wall's run out of
+    // `COVERAGE_CELLS_PER_BOX`. Coverage converges once a cell's meetings fit a
+    // tube box, so the depth grows with the log of the section's length over
+    // its tube radius. A walk that stops short on both walls asserts
+    // nothing; a firing one is a meeting proved in no tube: a component the
+    // count did not list, or a branch whose tube box the march's certificate
+    // did not hold.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(a, b, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either((a, b), ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );

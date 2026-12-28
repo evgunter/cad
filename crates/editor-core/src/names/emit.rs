@@ -497,9 +497,10 @@ shapes! {
     /// Which shape a seam vertex's incident edges met
     /// ([`NamingError::UnsupportedSeamVertex`]).
     SeamVertexShape {
-        /// A seam between two faces of one operand: it lies along the
-        /// other operand's edge that filled the gap, and has no A and B
-        /// side to cross.
+        /// A seam between two faces of one operand along none of its edges
+        /// that the boolean classified there: it lies along the other
+        /// operand's edge that filled the gap, and has no A and B side to
+        /// cross.
         OneOperandSeam => "lies on a seam between two faces of one operand, which has no side of \
                            each operand to cross",
         /// A point where parts of a cut's tool meet: the cut fused them,
@@ -508,8 +509,9 @@ shapes! {
         /// tool's nor a seam between two of the parts.
         FusedToolPoint => "stands where parts of the cutting tool meet",
         /// One edge line meeting several faces across it and no seam.
-        /// With planar faces no manifold result reaches this; curved
-        /// faces are outside that argument.
+        /// With planar faces a result reaches this only where parts of an
+        /// operand touch along the line; curved faces are outside that
+        /// argument.
         LineAcrossSeveralFaces => "lies on one edge line meeting several faces across it and no \
                                    seam",
         /// Any other parentage: one operand's edge with no single face

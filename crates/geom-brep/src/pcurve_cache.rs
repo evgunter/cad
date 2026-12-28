@@ -4750,12 +4750,13 @@ fn spans_of(
                 upper(far, ok),
                 (lower(z.0, ok), upper(z.1, ok)),
             );
+            let share = meters.own_share(&controls);
             let meters_sup = meters.part_bound(
                 f_sup,
                 (rho_lo, rho_hi),
                 z,
                 |lever| lower(lever, true),
-                |m| upper(m, true),
+                |m| upper(share.map_or(m, |share| m * share), true),
             );
             // A Bézier part interpolates its end controls, so they are
             // its points at its ends.
@@ -4788,6 +4789,7 @@ fn spans_of(
                 rho_lo,
                 rho_hi,
                 z,
+                share: share.map_or(1.0, |share| upper(share, ok)),
                 meters: meters_sup,
                 floors,
                 signed,
@@ -4900,6 +4902,8 @@ mod span_memo {
             // The sign of `major` names the sheet.
             Meters::Spindle { major, minor } => k.variant(5, &[major, minor]),
             Meters::Spheroid { equatorial, polar } => k.variant(6, &[equatorial, polar]),
+            // `round` is the greater of the two.
+            Meters::Elliptic { semi, .. } => k.variant(7, &semi),
         }
         k.word(input.parts.key());
         k.count(knots.degree());
@@ -4981,7 +4985,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
             Limb2Locus::Carrier => projected::Locus::Carrier,
         };
         let twin = limb2_twin(surface);
-        let Some((o, te)) = projected::chart_frame(&twin) else {
+        let Some((o, te)) = projected::form_frame(&twin) else {
             unreachable!("an analytic chart has a frame")
         };
         let frame = crate::carrier_net::Frame::of(o, te);
@@ -5629,6 +5633,7 @@ mod limb2_quick {
                 rho_lo: 1.0,
                 rho_hi: 1.0,
                 z: (0.0, 0.0),
+                share: 1.0,
                 meters: 0.0,
                 floors: (0.0, 0.0),
                 signed: (0.0, 0.0),
@@ -17883,6 +17888,9 @@ pub(crate) mod spline_door_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod stated_image_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod stretched_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod trim_error_rows;

@@ -987,3 +987,14 @@ it.
 - 2026-12-27 — (GREEN, lane A, round 12) Six rows. The 25 mesh digests and route_rows' two bytes re-taken: ONEROUND's PR 11713 (a stored direction is a unit vector) moved 23 and the two bytes, ONEROUND's PR 11642 and BOXFINISH's PR 11156 one body each; no vertex moved, triangles re-chosen. The gap's edge row re-blessed at 126 after PR 11713; every end keeps its meeting. The ring in its groove settled by IMPORTGATE's PR 11828, the move SCALAR's PR 11813. The slab cut twice pinned red at 1e-9 on BOXFINISH's P0 corner row (PR 9980's turn). The bend's radius pinned red at every ε after PYDOOR's PR 11479, with a P2 on PYDOOR. The cone's seed was red since its test came (ONEROUND's PR 11711): moved to ONEROUND at P1. None traces to nearpoint.
 - 2026-12-27 — (GREEN orchestrator, PR 11925) The 12-27 nightly (52062352842, `654cfd53fa`): 194 failing, 76 new; seventeen with no open row, filed as `main-red-seventeen-nightly-rows-no-row-holds-at-654cfd53fa` (P1). Green's sitting reopens.
 - 2026-12-28 — (GREEN, lane C, PR 11976) Round 13: five rows. Re-blessed: the far torus's meridian (ONEROUND PR 11570 dropped its charge), the headed press fit now quietable (SCALAR PR 11219 records a round seat), the dual corpus's loft pin off (SHELL PR 10798), heat_sink_fins' point steps read (BYPIECE PR 11074). Pinned at main's reading with P2s: the ball's premises (BOXFINISH PR 11279), four revalue rows (ATTEMPTS PRs 10503 and 10504, SECT PR 10902), loft_prism laundering at the least ε (new, red at BOXFINISH PR 11208's merge, banded P1), path_sweeps' census at the least ε (PYDOOR's known row), the pick seed (VGEOM PR 7928) and the bricks seed (born red in BYPIECE PR 11074) as deterministic rows. Five green rows and SCALAR's dual corpus row closed. None traces to nearpoint.
+- 2026-12-28 05:30Z — **From BOXFINISH:** `main-red-the-bearing-plates-violated-gap-runs-out-of-cell-pairs` moves to `work/boxfinish`: a lane there traces it with a second red of the same merge (PR 9588).
+
+## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
+
+Ev asked in chat today that every program with an orchestrator and a load over 80 be split, and that this note say so. The board has this one at **102 against 30**.
+
+- **How**: `work/README.md`, "Track size". Cut along semantic seams, so that each successor tells one story, move rows by `git mv` with their ids, and open the successors `ready`.
+- **What to keep**: an amount that is sensible for one orchestrator, about 20 units. Ev is fine with more where it finishes work already begun.
+- BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
+
+(BOXFINISH orchestrator)

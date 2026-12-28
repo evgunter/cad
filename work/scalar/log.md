@@ -4625,3 +4625,17 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   `the-at-rest-gate-certifies-embedding` or
   `a-sensitivity-request-is-one-gated-build-and-the-record-goes`. Nothing P0 or P1 is
   left to dispatch until one of the three moves.
+
+## 2026-12-28 06:45Z: Ev says yes to PR 11000
+
+- **One cap for each question, in one unit, about 100 s, and no total** (Ev, PR 11000). Ev
+  expects that the size may have to be raised. Both fork rows are filled in.
+- **`a-reached-cap-has-no-typed-refusal-of-its-own` is parked on two units cut from it**, both
+  dispatched now, side by side: `work-is-counted-in-one-unit-where-it-is-done` and
+  `which-searches-does-no-question-hold`. The first only reports: two equal surfaces are two
+  entries today, so a count may not yet decide a refusal.
+- **Tiers.** The count: dual, since every crate will read it and it is hard to change later. The
+  trace: my own read, since it lands text alone.
+- **The stop inside an operation is P1 now**, with a note on DOCTAIL's log.
+- **The cap's row is `dispatched`, not parked**: `work-bound-says-what-it-is` holds two constants of the
+  symbolic tier to an item that is open or in flight, and its first units are in flight.

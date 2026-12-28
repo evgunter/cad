@@ -69,7 +69,7 @@
 //! them apart is below what a crossing is read at. No drawn body reaches it.
 //!
 //! *Not yet*: a face that leaves the other boundary tangent to it
-//! (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
+//! (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
 //! or a spline face, whose normal no point of its edge gives
 //! (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 //!
@@ -108,7 +108,7 @@
 //!
 //! *Not yet*: a pair that reader cannot read, a spline wall's first, is
 //! taken for one that covers
-//! (`work/boxfinish/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
+//! (`work/nearcopy/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
 //!
 //! A shell whose faces off the other boundary are all curved reaches
 //! the `On` question too, since the ladder takes an interior witness on
