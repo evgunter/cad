@@ -111,10 +111,12 @@ pub(crate) mod crossing;
 pub mod enclose;
 mod ends;
 pub mod exhaust;
+mod fit;
 pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
+pub(crate) mod known_line;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
@@ -131,7 +133,7 @@ pub use crossing::PartnerZeroRead;
 pub use march::MarchRead;
 use std::rc::Rc;
 
-use geom::{Collocation, Curve3, FitError, NurbsCurve2, NurbsCurve3};
+use geom::{Curve3, FitError, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Real, SizedPass};
@@ -180,10 +182,12 @@ use system::ImplicitPairR3;
 /// wall's, on one shared parameter.
 pub type TracedTriple = (NurbsCurve3<f64>, NurbsCurve2<f64>, NurbsCurve2<f64>);
 
-/// The degree of a fitted rung-3 carrier (C1 rung 3 / C11): cubic, the
-/// standard choice for a curve that must carry curvature and torsion.
+/// The degree of a fitted rung-3 carrier (C1 rung 3 / C11). A spline of
+/// degree `p` holds the branch within a share
+/// of ε on about `ε^{−1/(p+1)}` spans, and every reader of the edge walks
+/// them.
 // work-bound: unspendable — no loop: a degree
-pub const SSI_FIT_DEGREE: usize = 3;
+pub const SSI_FIT_DEGREE: usize = 5;
 
 /// The steps one branch may hold: the gaps between its samples,
 /// whether the march stepped them or refinement split them, and every
@@ -644,7 +648,7 @@ pub enum SsiError {
         /// The last distance the projection saw, in meters.
         last_distance: f64,
     },
-    /// The fitting stack refused the marched polyline. The trace is the
+    /// The fitting stack refused the marched samples. The trace is the
     /// march's own, so the fit's prose, whose repairs are addressed to a
     /// caller supplying samples, is not rendered; the `FitError` rides
     /// in `Debug` for the report.
@@ -733,10 +737,10 @@ pub enum SsiError {
         from: Option<BoundaryPoint>,
     },
     /// A branch too short at this tolerance: samples none of whose gaps
-    /// halves to the cubic fit's, half of each falling in the band
-    /// (`MarchRead::RefineHalving`), or, between known ends, a march refused
-    /// for want of step and a Hermite refused on ends whose distance over
-    /// five falls in the band (`MarchRead::ShortBranch`).
+    /// halves to the fewest a fit is measured on, half of each falling in the
+    /// band (`MarchRead::RefineHalving`), or, between known ends, a march
+    /// refused for want of step and a Hermite refused on ends whose distance
+    /// over five falls in the band (`MarchRead::ShortBranch`).
     ShortBranchUncertified {
         /// The branch's length in metres: along its samples, or between
         /// its ends.
@@ -763,7 +767,7 @@ pub enum SsiError {
         /// ends.
         limb: Box<SsiError>,
     },
-    /// A plane × NURBS branch's samples, short of the cubic fit's four,
+    /// A plane × NURBS branch's samples, short of the fit's four,
     /// none of whose gaps halves, and not every one because half of it
     /// falls in the band: some gap's midpoint did not settle onto the
     /// locus where the surfaces cross clear of the band, or settled
@@ -788,13 +792,16 @@ pub enum SsiError {
     /// where, and refinement by certification could not answer it: no
     /// refused gap could be halved, or the next round would overrun the
     /// branch's step budget. The certificate's refusal stands, with
-    /// where refinement stopped, how many samples the refused carrier
-    /// had, and what each earlier round refused.
+    /// where refinement stopped, on how many samples and spans, and what each
+    /// earlier round refused.
     RefinementExhausted {
         /// Where refinement stopped.
         stop: RefineStop,
-        /// The refused carrier's samples.
+        /// The branch's samples.
         samples: usize,
+        /// The spans the refused carrier stood on: none where the branch
+        /// was short of the samples a fit needs, and nothing was fitted.
+        spans: usize,
         /// The certificate's refusal of it, the last round's.
         refusal: Box<SsiError>,
         /// The rounds before it, the marched carrier's first.
@@ -1269,7 +1276,7 @@ impl core::fmt::Display for SsiError {
                         return write!(
                             f,
                             "ssi: a branch {length:e} m long is too short at this tolerance to \
-                             halve its gaps to the cubic fit's samples"
+                             halve its gaps to the fit's samples"
                         );
                     }
                     Some(
@@ -1281,7 +1288,7 @@ impl core::fmt::Display for SsiError {
                 write!(
                     f,
                     "ssi: a branch {length:e} m long is too short at this tolerance for the march \
-                     to give the cubic fit its samples, and {refused} refused the cubic through \
+                     to give the fit its samples, and {refused} refused the cubic through \
                      its two ends"
                 )
             }
@@ -1293,7 +1300,7 @@ impl core::fmt::Display for SsiError {
                 ..
             } => write!(
                 f,
-                "ssi: the march gave the branch {samples} samples, short of the cubic fit's four, \
+                "ssi: the march gave the branch {samples} samples, short of the fit's four, \
                  and no gap between them halves ({in_band} in the band, {unsettled} \
                  not settling where the surfaces cross clearly, {off_domain} settling outside \
                  the wall)"
@@ -1323,6 +1330,7 @@ impl core::fmt::Display for SsiError {
             Self::RefinementExhausted {
                 stop,
                 samples,
+                spans,
                 refusal,
                 earlier,
             } => {
@@ -1352,7 +1360,7 @@ impl core::fmt::Display for SsiError {
                         rounds,
                     ) => write!(
                         f,
-                        "ssi: refined over {rounds} round{} to {samples} samples, then no \
+                        "ssi: refined over {rounds} round{} to {spans} spans, then no \
                          refused gap halved further ({in_band} in the band, \
                          {unsettled} not settling where the surfaces cross clearly, \
                          {off_domain} settling outside the domain): {refusal}",
@@ -1365,7 +1373,7 @@ impl core::fmt::Display for SsiError {
                     ),
                     (RefineStop::StepBudget { budget, .. }, rounds) => write!(
                         f,
-                        "ssi: refined over {rounds} round{} to {samples} samples, then the \
+                        "ssi: refined over {rounds} round{} to {spans} spans, then the \
                          {budget}-step budget stopped it: {refusal}",
                         if rounds == 1 { "" } else { "s" }
                     ),
@@ -1485,6 +1493,15 @@ impl SsiError {
                 limb: SsiLimb::Tube,
                 cause,
             } if certify::tube_enclosure_undecided(cause)
+        )
+    }
+
+    /// Whether an accounting refused with ground it could not clear or
+    /// place in a branch's tube: its cells spent, or a cell at the floor.
+    pub(crate) fn unaccounted(&self) -> bool {
+        matches!(
+            self,
+            Self::CellBudget { .. } | Self::ExhaustivenessInconclusive(_)
         )
     }
 
@@ -1778,7 +1795,7 @@ impl SsiError {
                 refusal,
                 ..
             } => refusal.end(reading),
-            // Refinement hands the fit the cubic's samples or refuses
+            // Refinement hands the fit its fewest samples or refuses
             // (`refine::fit_minimum`), and a sample that is not a number
             // `chord_parameters` refuses as `NonFinitePoint` before the
             // interpolation counts: a short polyline reaching the count
@@ -1786,8 +1803,10 @@ impl SsiError {
             Self::Fit(FitError::TooFewPoints { .. }) => End::Defect,
             // Interpolation takes no tolerance, runs no knot algebra and
             // reads no rows: these are the approximating fits' refusals,
-            // and the march asks no degree 0 (`Structure`) and names no
-            // knots for its fits (`ParamOffSupport`).
+            // and the march asks no degree 0 (`Structure`). The knots it names
+            // for its fits stand where its parameters do, each inside its
+            // basis function's support once the parameters are known to ascend
+            // (`fit::dense`), so none is off it (`ParamOffSupport`).
             Self::Fit(
                 FitError::InvalidTolerance { .. }
                 | FitError::Structure(_)
@@ -1915,7 +1934,7 @@ impl SsiError {
             // answer, so its ending is the branch's.
             Self::NodeGradesExhausted { refusal, .. } => refusal.end(reading),
             // The box chain and the pcurve are the kernel's: a fitted
-            // cubic's span hulls meet at the knots it passes through, and
+            // spline's span hulls meet at the knots it passes through, and
             // its tangent names a direction.
             Self::TubeProbeSilent { .. }
             | Self::TubeDegenerate(TubeDegeneracy::PcurveTangentUnusable) => End::Defect,
@@ -2213,7 +2232,7 @@ mod counter_rows {
         let ((), record) = run_replayable(derive);
         let once = marches();
         assert_eq!(once, before + 1, "the premise");
-        let got = replay_or_derive(Some(((), &record)), derive, |(), ()| true);
+        let got = replay_or_derive(Some(((), &record)), derive);
         assert!(matches!(got, Got::Held(())), "the premise");
         assert_eq!(derived.get(), 2, "the premise: the check derives again");
         assert_eq!(marches(), once);
@@ -2351,6 +2370,9 @@ pub struct SsiBranch {
     /// on every certified door, enforced at the certifying seam
     /// ([`SsiError::MarchTolMismatch`]).
     pub march_tol: f64,
+    /// What the carrier is fitted to on shorter spans, where a span is
+    /// left to halve ([`refine::Finer`]); none on a carrier no fit made.
+    finer: Option<std::sync::Arc<refine::Finer>>,
 }
 
 impl SsiBranch {
@@ -2369,6 +2391,7 @@ impl SsiBranch {
             pcurve_a,
             pcurve_b,
             march_tol,
+            finer: None,
         }
     }
 
@@ -2403,6 +2426,7 @@ impl SsiBranch {
             pcurve_a: None,
             pcurve_b: Some(pcurve),
             march_tol: 1e-9,
+            finer: None,
         }
     }
 
@@ -2815,31 +2839,6 @@ const WALL_COLLAPSED_RECOURSE: &str = geom_core::move_recourse!(
     "so the spline face does not collapse to a point or a curve where the surfaces meet"
 );
 
-/// Fit a marched polyline into a cubic NURBS carrier, on its chord
-/// parameters. Its wall images are derived from it
-/// ([`crate::carrier_image`]) on its own knots, so `P(t)` and `C(t)` are
-/// the same `t` by construction (the OQ4 contract).
-fn fit_branch(points: &[Point3<f64>]) -> Result<NurbsCurve3<f64>, SsiError> {
-    let params = NurbsCurve3::<f64>::chord_parameters(points)?;
-    // **Interpolation, not approximation, and the reason is
-    // refinement.** The march aims its spacing at a cubic within ε of
-    // the locus between samples (`SSI_STEP_DEVIATION`), a target it can
-    // miss by far, and the certificate's refinement adds samples exactly
-    // where it missed, so the samples end at the density the cubic
-    // needs — running the A9.10 removal loop on top of
-    // that spends O(n²) work per removal attempt to rediscover a
-    // structure the step rule already picked, and on a tight loop at
-    // ε = 1e-9 that is the operation's whole runtime. Cache *shape* is
-    // an f64 selection decision (C6), and this is the selection: the
-    // certificate is what governs, and it is computed against the
-    // curve that comes out either way. Compacting a rung-3 carrier
-    // through `approximate_with_params` (which exists, and takes the
-    // same shared parameters) is a profiled optimization for a later
-    // PR, not a semantic change.
-    let collocation = Collocation::new(&params, SSI_FIT_DEGREE)?;
-    Ok(NurbsCurve3::<f64>::interpolate_on(points, &collocation)?)
-}
-
 /// A wall image's refusal, in the trace's vocabulary
 /// ([`crate::carrier_image::ImageRefusal::into_lane`]): a foot the path
 /// could not reach as limb 1's own, the image's miss at its finest as
@@ -2869,27 +2868,8 @@ impl crate::carrier_image::ImageLane for SsiError {
     }
 }
 
-/// **A closed marched polyline's carrier**: the periodic cubic through
-/// its points ([`geom::PeriodicNurbs3::interpolate`]), `points` ending
-/// on its first point again as a closed march leaves it. The chord
-/// parameters are [`fit_branch`]'s of the same list, the closing chord
-/// the list's last, so a span read on one fit is read on the other.
-fn fit_loop(points: &[Point3<f64>]) -> Result<geom::PeriodicNurbs3<f64>, SsiError> {
-    let Some((_, open)) = points.split_last() else {
-        return Err(geom::FitError::TooFewPoints { have: 0, need: 2 }.into());
-    };
-    Ok(geom::PeriodicNurbs3::interpolate(open)?)
-}
-
-/// How deep into its node's cube an ℝ³ arc's grading reaches, as a
-/// share of the certificate's cube's half-width (D9;
-/// [`march::node_cube_half`]): past the cube's face, so the control hull
-/// of every span the cube does not absorb reads graded spans only, not
-/// the long span the fit leaves at the node.
-const NODE_CUBE_GRADE_SHARE: f64 = 1.0 / 4.0;
-
-/// A branch's fitted carrier: a clamped cubic where the branch has ends,
-/// a periodic one where it closed (C11).
+/// A branch's fitted carrier ([`fit`]): a clamped spline where the branch
+/// has ends, a periodic one where it closed (C11).
 #[derive(Clone)]
 struct Fitted {
     /// The clamped net the certificate reads, the whole branch: an open
@@ -2901,15 +2881,20 @@ struct Fitted {
 }
 
 impl Fitted {
-    fn of(points: &[Point3<f64>], closed: bool) -> Result<Self, SsiError> {
-        if closed {
-            let periodic = fit_loop(points)?;
-            Ok(Self {
-                net: periodic.base_opening(),
-                periodic: Some(periodic),
-            })
-        } else {
-            Ok(Self::open(fit_branch(points)?))
+    /// A closed branch's: the loop, and its base opening.
+    fn closed(periodic: geom::PeriodicNurbs3<f64>) -> Self {
+        Self {
+            net: periodic.base_opening(),
+            periodic: Some(periodic),
+        }
+    }
+
+    /// The carrier read about the place `by`, put back: a loop's net its
+    /// opening's, as [`Self::on_grid`] keeps it.
+    fn about(self, by: geom_core::Vec3<f64>) -> Self {
+        match self.periodic {
+            Some(turn) => Self::closed(turn.map_points(|p| p + by)),
+            None => Self::open(self.net.map_points(|p| p + by)),
         }
     }
 
@@ -2946,46 +2931,20 @@ impl Fitted {
     }
 
     /// An open branch's carrier graded toward its node ends at grade
-    /// `level`, knots inserted ([`ends::node_grades`] over the fitted
-    /// `points`' chords, at most the chart lane's [`ends::NODE_GRADES`]
-    /// an end): the same curve, its spans shrinking toward the node down
-    /// to `deep` inside the cube, so each box of limb 3's chain there
+    /// `level` ([`ends::graded_toward_nodes`]), over the fitted `points`'
+    /// chords: the same curve, its spans shrinking toward the node down
+    /// to the last sample settled there, so each box of limb 3's chain
     /// stands a share of its distance from the node across, the share
-    /// halving with each level. Any other branch as it is.
-    fn graded(
-        &self,
-        (end, level): (BranchEnd, u32),
-        (points, deep): (&[Point3<f64>], f64),
-    ) -> Result<Self, SsiError> {
-        let (BranchEnd::Node { from, to }, None, Some(&[a0, a1]), Some(&[b0, b1])) = (
-            end,
-            &self.periodic,
-            points.first_chunk(),
-            points.last_chunk(),
-        ) else {
-            return Ok(self.clone());
-        };
-        let length: f64 = points.windows(2).map(|w| (w[1] - w[0]).norm()).sum();
-        let add = ends::node_grades(
-            (from, to),
-            level,
-            self.net.domain(),
-            (
-                [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
-                length,
-            ),
-            ends::NODE_GRADES,
-        );
-        if add.is_empty() {
+    /// halving with each level. A short edge cut from the branch at the
+    /// node has a cube as narrow as its own length makes it
+    /// ([`march::node_cube_half`]), well inside the branch's, and is read
+    /// over the spans in between. Any other branch as it is.
+    fn graded(&self, at: (BranchEnd, u32), points: &[Point3<f64>]) -> Result<Self, SsiError> {
+        if self.periodic.is_some() {
             return Ok(self.clone());
         }
-        let net = self
-            .net
-            .refine_knots(&add)
-            .map_err(|_| SsiError::UnsupportedCertificate {
-                what: "the node grading's knot insertion refused distinct interior knots",
-            })?;
-        Ok(Self::open(net))
+        let chord = |a: &Point3<f64>, b: &Point3<f64>| (*b - *a).norm();
+        ends::graded_toward_nodes(self.net.clone(), at, points, chord).map(Self::open)
     }
 
     fn carrier(self) -> Curve3<f64> {
@@ -3387,6 +3346,7 @@ impl OneArcRefusal {
             Self::Count { .. }
             | Self::Unlinked
             | Self::Short
+            | Self::JoinsArms
             | Self::AlongSide { .. }
             | Self::EndOnSides { .. }
             | Self::NodeUnclaimed { .. } => RefusedArm::SignCertain(None),
@@ -3822,8 +3782,11 @@ pub(crate) fn march_cylinder_sphere(
             &tubes,
         );
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings with the sphere in no found \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting with the sphere in no found \
              branch's tube: the count missed a loop, or a tube is not its branch's"
         );
     }
@@ -4070,6 +4033,24 @@ pub fn march_torus_torus(
     )
 }
 
+/// **The ℝ³ march of an elliptic cylinder against a sphere or a torus** over
+/// `domain`, the cube about the bounded side's ball, in the order the pose was
+/// asked of. No reading decides a tangency ahead of it, so a pair that touches
+/// refuses here, by the cells the accounting cannot settle.
+///
+/// # Errors
+///
+/// The door's checks, and [`implicit_pair_r3`]'s.
+pub(crate) fn march_elliptic(
+    pose: &crate::EllipticMarchedPose<f64>,
+    domain: SsiDomain,
+    band: Band,
+) -> Result<SsiOutcome, SsiError> {
+    let (a, b) = pose.operands();
+    checked([("first operand", a), ("second operand", b)], domain)?;
+    implicit_pair_r3(a, b, domain, band)
+}
+
 /// **cone × torus** — the ℝ³ implicit-pair arm, as
 /// [`sphere_torus_ssi`]: the pose decided once
 /// ([`crate::ConeTorusPose::decide`]), the cone read as the double cone
@@ -4092,8 +4073,8 @@ pub fn cone_torus_ssi(
         expected: "a cone and a torus in ℝ³ on their implicit pair",
     };
     let (cone, torus) = match (a, b) {
-        (Surface::Cone { .. }, Surface::Torus { .. }) => (a, b),
-        (Surface::Torus { .. }, Surface::Cone { .. }) => (b, a),
+        (Surface::Cone(_), Surface::Torus { .. }) => (a, b),
+        (Surface::Torus { .. }, Surface::Cone(_)) => (b, a),
         _ => return Err(wrong()),
     };
     checked([("cone", cone), ("torus", torus)], domain)?;
@@ -4232,8 +4213,11 @@ pub fn cone_ruled_ssi(
 /// section's, a touch classified and never carried), so anything else
 /// here is the caller's defect.
 ///
-/// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// In a debug build the count is held against the ruling angle's coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
+/// which panics on a meeting proved in no branch's tube. A coverage that runs
+/// out of cells or halvings on both walls says nothing, so it checks the
+/// sections it closes on and no other.
 ///
 /// # Errors
 ///
@@ -4314,10 +4298,13 @@ pub(crate) fn march_cone_ruled(
     // ball the march ends at lie in a found branch's tube.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(ruled.0, ruled.1, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either(ruled, ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );
@@ -4380,8 +4367,11 @@ fn crossing_cube(
 /// refuse before any march, so a tangent pose here is the caller's
 /// defect.
 ///
-/// In a debug build the count is re-derived by the ruling angle's
-/// coverage ([`coverage`](crate::pair_section::ruling::coverage)).
+/// In a debug build the count is held against the ruling angle's coverage
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
+/// which panics on a meeting proved in no branch's tube. A coverage that runs
+/// out of cells or halvings on both walls says nothing, so it checks the
+/// sections it closes on and no other.
 ///
 /// # Errors
 ///
@@ -4412,22 +4402,27 @@ pub(crate) fn march_cylinder_cylinder(
     // (`Cargo.toml`, `[profile.release]`) until the pre-publish revert,
     // so until then it runs in release builds too.
     //
-    // **Calibration** (2026-11-02): over the 17 carries of a crossing
-    // cylinder pair in `tests/cylinder_pair_section.rs`, the carry's
-    // `pair_section::wiring` rows and the cylinder rows of
-    // `topo::boolean::section_cert_rows`, every coverage closed by its
-    // 7th halving of the first cut's 64 cells and within 1324 cells,
-    // against `COVERAGE_DEPTH`'s 30 halvings and `COVERAGE_CELLS`'s 2¹⁸.
-    // Coverage converges once a cell's meetings fit a tube box, so the
-    // depth grows with the log of the section's length over its tube
-    // radius; a firing one is a component the count did not list, or a
-    // branch whose tube box the march's certificate did not hold.
+    // **Its room**: a drill of 0.15 of a wall's half thickness along its flat,
+    // the wall 8 times as wide as thick, closes within a sixty-fourth of
+    // `COVERAGE_CELLS`, as
+    // `a_thin_drill_through_a_wide_wall_is_covered_on_the_drill` holds it to.
+    // That is on the narrower wall's rulings, which
+    // `coverage_of_either` reads first; the wide wall's run out of
+    // `COVERAGE_CELLS_PER_BOX`. Coverage converges once a cell's meetings fit a
+    // tube box, so the depth grows with the log of the section's length over
+    // its tube radius. A walk that stops short on both walls asserts
+    // nothing; a firing one is a meeting proved in no tube: a component the
+    // count did not list, or a branch whose tube box the march's certificate
+    // did not hold.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage(a, b, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either((a, b), ball, &tubes);
         debug_assert!(
-            covered.is_ok(),
-            "the ruling angle's cells {covered:?} hold meetings inside the ball the march ends \
+            !matches!(
+                covered,
+                Err(crate::pair_section::ruling::Uncovered::Missed(_))
+            ),
+            "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
         );
@@ -4483,7 +4478,7 @@ fn implicit_pair_r3(
     // Both floors and the march's tolerance are minted over the slab
     // before any sweep or march runs, the proof obligation's first.
     // The march settles to what the slab's coordinates resolve.
-    let account_floor = SweepFloor::r3(slab, domain.floor(band), FloorKind::Accounting)?;
+    SweepFloor::r3(slab, domain.floor(band), FloorKind::Accounting)?;
     let seed_floor = SweepFloor::r3(slab, domain.seed_floor(), FloorKind::Seeding)?;
     let tol = MarchTol::of(band);
 
@@ -4491,18 +4486,114 @@ fn implicit_pair_r3(
     let seeds = exhaust::seed_r3(a, b, seed_floor)?;
     let seed_count = seeds.len() as u32;
 
-    let (branches, tubes) = march_seeds(a, b, &seeds, &march::SlabExit, domain, tol, band)?;
+    let (branches, _) = march_seeds(a, b, &seeds, &march::SlabExit, domain, tol, band)?;
 
-    // ---- accounting: the same subdivision, asked for its proof duty.
-    // An empty `tubes` here means nothing was found, so nothing is
-    // proved. ----
-    let exhaustiveness = exhaust::account_r3(a, b, &tubes, account_floor)?;
+    // ---- accounting: the same subdivision, asked for its proof duty. ----
+    let exhaustiveness = accounted_r3(&branches, (a, b), domain, band)?;
     Ok(SsiOutcome {
         branches,
         boundary: Vec::new(),
         exhaustiveness,
         seeds: seed_count,
     })
+}
+
+/// **The ℝ³ accounting of `branches` over their tubes**. No branch means
+/// nothing was found, so nothing is proved.
+///
+/// A refusal for cells no tube holds is answered by wider tubes, each
+/// branch's the widest limb 3 proves of it
+/// ([`LocusCertificate::wider_tube`]), and not by shorter spans: a box
+/// is a span's hull and the tube's radius about it, so shorter spans of a
+/// radius make thinner boxes, and leave more cells outside them.
+///
+/// # Errors
+///
+/// [`exhaust::account_r3`]'s, over the wider tubes.
+fn accounted_r3(
+    branches: &[SsiBranch],
+    pair: (&Surface<f64>, &Surface<f64>),
+    domain: SsiDomain,
+    band: Band,
+) -> Result<Exhaustiveness, SsiError> {
+    let floor = SweepFloor::r3(domain.slab(), domain.floor(band), FloorKind::Accounting)?;
+    let account = |tube: &dyn Fn(&SsiBranch) -> Vec<Box3>| {
+        let tubes: Vec<Box3> = branches.iter().flat_map(tube).collect();
+        exhaust::account_r3(pair.0, pair.1, &tubes, floor)
+    };
+    let certified = |branch: &SsiBranch| branch_tubes(branch, pair);
+    match account(&certified) {
+        Err(e) if e.unaccounted() && !branches.is_empty() => {
+            account(&|b| b.locus().wider_tube().unwrap_or_else(|| certified(b)))
+        }
+        read => read,
+    }
+}
+
+/// **A marched section's `branches`, those `which` names on shorter
+/// spans**, for a reader past their certificates that refused them, or
+/// none where no span of theirs is left to halve. A section its march
+/// `swept` is accounted again over the new tubes; one its pose counted is
+/// matched to that count again by the caller.
+///
+/// # Errors
+///
+/// [`accounted_r3`]'s.
+pub(crate) fn finer_marched(
+    mut branches: Vec<SsiBranch>,
+    which: impl Fn(usize) -> bool,
+    pair: (&Surface<f64>, &Surface<f64>),
+    (domain, swept): (SsiDomain, bool),
+    band: Band,
+) -> Result<Option<Vec<SsiBranch>>, SsiError> {
+    if !finer_r3(&mut branches, which, pair, domain, band) {
+        return Ok(None);
+    }
+    if swept {
+        accounted_r3(&branches, pair, domain, band)?;
+    }
+    Ok(Some(branches))
+}
+
+/// The ℝ³ march's context over `domain`.
+fn march_context(domain: SsiDomain, tol: MarchTol) -> MarchContext<3> {
+    let slab = domain.slab();
+    MarchContext::<3> {
+        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
+        extent: domain.extent,
+        tol,
+        max_steps: SSI_MAX_STEPS,
+        spent: Default::default(),
+    }
+}
+
+/// **The branches `which` names on spans half as long**, where their
+/// samples hold two gaps each and the finer carrier certifies; whether any
+/// was halved.
+fn finer_r3(
+    branches: &mut [SsiBranch],
+    which: impl Fn(usize) -> bool,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    domain: SsiDomain,
+    band: Band,
+) -> bool {
+    let sys = ImplicitPairR3 { a, b };
+    let ctx = march_context(domain, MarchTol::of(band));
+    let mut any = false;
+    for (i, branch) in branches.iter_mut().enumerate() {
+        let Some(kept) = branch.finer.clone().filter(|_| which(i)) else {
+            continue;
+        };
+        let end = branch.end;
+        let finer = finished_r3(end, (a, b), &domain, &ctx, band, |certify| {
+            refine::refine_finer(&sys, (&kept, end), &ctx, band, certify)
+        });
+        if let Ok(finer) = finer {
+            *branch = finer;
+            any = true;
+        }
+    }
+    any
 }
 
 /// **The ℝ³ march from `seeds`**: each one marched both ways to `exit`
@@ -4529,14 +4620,7 @@ where
 {
     count_march();
     let sys = ImplicitPairR3 { a, b };
-    let slab = domain.slab();
-    let ctx = MarchContext::<3> {
-        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
-        extent: domain.extent,
-        tol,
-        max_steps: SSI_MAX_STEPS,
-        spent: Default::default(),
-    };
+    let ctx = march_context(domain, tol);
     let mut branches: Vec<SsiBranch> = Vec::new();
     let mut tubes: Vec<Box3> = Vec::new();
     // The tubes' boxes less their node cubes: a cube holds the ends of
@@ -4642,54 +4726,68 @@ fn finish_r3(
     ctx: &MarchContext<3>,
     band: Band,
 ) -> Result<SsiBranch, SsiError> {
-    use system::LocalSystem as _;
-    let march_tol = seam_tol(ctx.tol, band)?;
-    let closed = trace.end == BranchEnd::Closed;
-    let locus =
-        refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
-            let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-            let fitted = Fitted::of(&points, closed)?;
-            // A node end's carrier is graded toward the node as the chart
-            // lane's is (`ends::node_grades`), climbing while limb 3 cannot
-            // read the tube there (`grades_on_r3`), up to
-            // `ends::NODE_GRADE_LEVELS`, and refused by name where the last
-            // level still cannot; every other refusal stands at once.
-            let deep =
-                NODE_CUBE_GRADE_SHARE * march::node_cube_half(band.escalate(), domain.extent);
-            let noded = matches!(trace.end, BranchEnd::Node { .. });
-            let mut level = 0;
-            loop {
-                let carrier = fitted.graded((trace.end, level), (&points, deep))?;
-                let lane = certify::Lane::Spatial {
-                    pair: (a, b),
-                    slab: domain.slab(),
-                };
-                match branch_limbs(carrier.carrier(), lane, domain.extent, band, limbs) {
-                    Ok(locus) => return Ok(locus),
-                    Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
-                        if level + 1 < ends::NODE_GRADE_LEVELS {
-                            level += 1;
-                        } else {
-                            return Err(certify::Located {
-                                error: SsiError::NodeGradesExhausted {
-                                    levels: ends::NODE_GRADE_LEVELS,
-                                    refusal: Box::new(error),
-                                },
-                                at: None,
-                            });
-                        }
-                    }
-                    Err(refused) => return Err(refused),
-                }
-            }
-        })?;
-    Ok(SsiBranch::of(
-        proved(locus),
-        trace.end,
-        (None, None),
-        march_tol,
-    ))
+    finished_r3(trace.end, (a, b), domain, ctx, band, |certify| {
+        let followed = refine::Marched {
+            states: trace.states.clone(),
+            end: trace.end,
+        };
+        refine::refine_by_certificate(sys, followed, ctx, band, certify)
+    })
 }
+
+/// The ℝ³ branch `refined` certifies, handed the lane's certificate.
+fn finished_r3(
+    end: BranchEnd,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    domain: &SsiDomain,
+    ctx: &MarchContext<3>,
+    band: Band,
+    refined: impl FnOnce(
+        &mut dyn FnMut(refine::Candidate<'_, 3>, certify::Limbs) -> Result<Limbed, certify::Located>,
+    ) -> Result<(Limbed, Option<refine::Finer>), SsiError>,
+) -> Result<SsiBranch, SsiError> {
+    let march_tol = seam_tol(ctx.tol, band)?;
+    let (locus, finer) = refined(&mut |refine::Candidate { fitted, points, .. }, limbs| {
+        // A node end's carrier is graded toward the node as the chart
+        // lane's is (`ends::node_grades`), climbing while limb 3 cannot
+        // read the tube there (`grades_on_r3`), up to
+        // `ends::NODE_GRADE_LEVELS`, and refused by name where the last
+        // level still cannot; every other refusal stands at once.
+        let noded = matches!(end, BranchEnd::Node { .. });
+        let mut level = 0;
+        loop {
+            let carrier = fitted.graded((end, level), points)?;
+            let lane = certify::Lane::Spatial {
+                pair: (a, b),
+                slab: domain.slab(),
+            };
+            match branch_limbs(carrier.carrier(), lane, domain.extent, band, limbs) {
+                Ok(locus) => return Ok(locus),
+                Err(certify::Located { error, .. }) if noded && grades_on_r3(&error) => {
+                    if level + 1 < ends::NODE_GRADE_LEVELS {
+                        level += 1;
+                    } else {
+                        return Err(certify::Located {
+                            error: SsiError::NodeGradesExhausted {
+                                levels: ends::NODE_GRADE_LEVELS,
+                                refusal: Box::new(error),
+                            },
+                            at: None,
+                        });
+                    }
+                }
+                Err(refused) => return Err(refused),
+            }
+        }
+    })?;
+    Ok(SsiBranch {
+        finer: finer.map(std::sync::Arc::new),
+        ..SsiBranch::of(proved(locus), end, (None, None), march_tol)
+    })
+}
+
+/// What [`branch_limbs`] answers: the certificate, none from limb 3 alone.
+type Limbed = Option<LocusCertificate<f64>>;
 
 /// **What refinement asks of a fitted `carrier`**
 /// ([`refine::refine_by_certificate`]): its certificate, or, where limb 3
@@ -4700,7 +4798,7 @@ fn branch_limbs(
     extent: f64,
     band: Band,
     limbs: certify::Limbs,
-) -> Result<Option<LocusCertificate<f64>>, certify::Located> {
+) -> Result<Limbed, certify::Located> {
     match limbs {
         certify::Limbs::All => LocusCertificate::searched(carrier, lane, extent, band).map(Some),
         certify::Limbs::Tube => {
@@ -4912,49 +5010,54 @@ fn trace_plane_nurbs_within(
     let pass = read.pass(&form)?;
     let wall_op = SsiOperand::Nurbs(read.charted().clone());
     let ends = ends::Ends::implicit(&sys, ctx, &wall_op, band, (&[], &[]));
-    let (states, _) = ends.through_seed([seed_uv.0, seed_uv.1], &pass.crossings)?;
+    let (states, end) = ends.through_seed([seed_uv.0, seed_uv.1], &pass.crossings)?;
+    // The triple is clamped whichever way the branch ends, so a loop is
+    // fitted as an arc from its first sample round to it again.
+    let end = match end {
+        BranchEnd::Closed => BranchEnd::Cut,
+        end => end,
+    };
+    let followed = refine::Marched { states, end };
     // The last triple the certificate refused; the verdict is the
     // certifying door's to report, not this one's.
     let mut refused = None;
     // This door returns its last refused triple, so it refines as long
     // as limbs 1 and 2 locate a refusal: the limb-3 ask, which would end
     // refinement on a coarser triple, passes here.
-    let densified = refine::refine_by_certificate(&sys, states, &ctx, band, |states, limbs| {
-        let carrier = ends::fit_states(&sys, states)?;
-        // An image that misses reads the partner's limbs first, by the
-        // one rule.
-        let image = crate::carrier_image::carrier_image(
-            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
-            carrier.knot_values().domain(),
-            wall,
-            band,
-        )
-        .map_err(|e| certify::located_image_refusal(e, &carrier, Some(plane), band))?;
-        let fitted = (carrier, image);
-        if limbs == certify::Limbs::Tube {
-            return Ok(fitted);
-        }
-        match certify::certify_located(
-            &fitted.0,
-            certify::Lane::AtRest {
-                a: &SsiOperand::Analytic(plane),
-                b: &wall_op,
-                pcurve_a: None,
-                pcurve_b: Some(&fitted.1),
-            },
-            domain.extent,
-            band,
-            certify::Limbs::All,
-        ) {
-            Ok(_) => Ok(fitted),
-            Err(verdict) => {
-                refused = Some(fitted);
-                Err(verdict)
+    let densified =
+        refine::refine_by_certificate(&sys, followed, &ctx, band, |candidate, limbs| {
+            let carrier = ends::on_grid(&sys, &candidate.fitted.net)?;
+            // An image that misses reads the partner's limbs first, by the
+            // one rule.
+            let image = crate::carrier_image::carrier_image(
+                &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
+                carrier.knot_values().domain(),
+                wall,
+                band,
+            )
+            .map_err(|e| certify::located_image_refusal(e, &carrier, Some(plane), band))?;
+            if limbs == certify::Limbs::Tube {
+                return Ok((carrier, image.uncertified()));
             }
-        }
-    });
+            let settled = image.settle(|image| {
+                certify::certify_located(
+                    &carrier,
+                    certify::Lane::AtRest {
+                        a: &SsiOperand::Analytic(plane),
+                        b: &wall_op,
+                        pcurve_a: None,
+                        pcurve_b: Some(image),
+                    },
+                    domain.extent,
+                    band,
+                    certify::Limbs::All,
+                )
+                .inspect_err(|_| refused = Some((carrier.clone(), image.clone())))
+            });
+            settled.map(|(image, _)| (carrier, image))
+        });
     let (carrier, pb) = match densified {
-        Ok(fitted) => fitted,
+        Ok((fitted, _)) => fitted,
         // A refusal before any triple was fitted is the fit's own.
         Err(e) => refused.ok_or(e)?,
     };
@@ -5030,14 +5133,7 @@ pub fn idealized_trace_r3(
     finite_operand("second operand", b)?;
     domain.check()?;
     let sys = ImplicitPairR3 { a, b };
-    let slab = domain.slab();
-    let ctx = MarchContext::<3> {
-        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
-        extent: domain.extent,
-        tol: MarchTol::of(band),
-        max_steps: SSI_MAX_STEPS,
-        spent: Default::default(),
-    };
+    let ctx = march_context(domain, MarchTol::of(band));
     let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
     let pts = trace_points::<2, 3, _, _>(&sys, &trace);
     Ok((pts, trace.end))
@@ -5737,6 +5833,7 @@ mod ending_tests {
                 trend,
             },
             samples: 10_221,
+            spans: 640,
             refusal: Box::new(SsiError::CertificateLimb {
                 limb: SsiLimb::HullSupChart,
                 margin: MarginDiag::value(last),
@@ -5744,11 +5841,13 @@ mod ending_tests {
             earlier: vec![
                 RefusedRound {
                     samples: 5_110,
+                    spans: 160,
                     limb: SsiLimb::OnLocus,
                     margin: RoundMargin::InBand(MarginDiag::value(9.0e-15)),
                 },
                 RefusedRound {
                     samples: 7_400,
+                    spans: 320,
                     limb: SsiLimb::HullSupChart,
                     margin: RoundMargin::Over(MarginDiag::value(before)),
                 },
@@ -5804,7 +5903,7 @@ mod ending_tests {
         let rendered = budget.render(Reading::Build);
         assert!(
             rendered.contains(
-                "refined over 2 rounds to 10221 samples, then the 20000-step budget stopped it"
+                "refined over 2 rounds to 640 spans, then the 20000-step budget stopped it"
             ),
             "the wall and the rounds before it: {rendered}"
         );
@@ -5814,6 +5913,7 @@ mod ending_tests {
                 trend: ResidualTrend::Falling,
             },
             samples: 18_299,
+            spans: 700,
             refusal: Box::new(SsiError::CertificateLimb {
                 limb: SsiLimb::HullSupChart,
                 margin: MarginDiag::value(1.17e-14),
@@ -5837,16 +5937,18 @@ mod ending_tests {
         let once = SsiError::RefinementExhausted {
             stop,
             samples: 19_000,
+            spans: 900,
             refusal,
             earlier: vec![RefusedRound {
                 samples: 18_299,
+                spans: 700,
                 limb: SsiLimb::HullSupChart,
                 margin: RoundMargin::Over(MarginDiag::value(1.3e-14)),
             }],
         };
         assert!(
             once.to_string()
-                .starts_with("ssi: refined over 1 round to 19000 samples, then the 20000-step"),
+                .starts_with("ssi: refined over 1 round to 900 spans, then the 20000-step"),
             "one round, singular: {once}"
         );
         let halving = |earlier: usize| {
@@ -5857,6 +5959,7 @@ mod ending_tests {
                     off_domain: 0,
                 },
                 samples: 348,
+                spans: 44,
                 refusal: Box::new(SsiError::CertificateLimb {
                     limb: SsiLimb::HullSupChart,
                     margin: MarginDiag::value(2.4e-9),
@@ -5864,6 +5967,7 @@ mod ending_tests {
                 earlier: (0..earlier)
                     .map(|_| RefusedRound {
                         samples: 346,
+                        spans: 40,
                         limb: SsiLimb::HullSupChart,
                         margin: RoundMargin::Over(MarginDiag::value(3.1e-9)),
                     })
@@ -5878,11 +5982,11 @@ mod ending_tests {
             ),
             (
                 1,
-                "ssi: refined over 1 round to 348 samples, then no refused gap",
+                "ssi: refined over 1 round to 44 spans, then no refused gap",
             ),
             (
                 2,
-                "ssi: refined over 2 rounds to 348 samples, then no refused gap",
+                "ssi: refined over 2 rounds to 44 spans, then no refused gap",
             ),
         ] {
             let shown = halving(earlier);
@@ -6088,31 +6192,43 @@ mod ending_tests {
     }
 
     /// **A chord the running total absorbs ties two parameters**, and
-    /// the fit refuses the trace as `ParamCountMismatch`: five finite,
-    /// distinct points whose second chord (1e-17 m) is below the
-    /// rounding of a third of the total. It ends in the last resort.
+    /// the fit refuses the trace as `ParamCountMismatch`: finite, distinct
+    /// points along a line, one chord of which (1e-17 m) is below the
+    /// rounding of the running length. It ends in the last resort. The tie is
+    /// beside the start, where one of the two is a knot of the cubic, and in
+    /// the middle, where both are.
+    ///
+    /// Mutant: the parameters not checked before they are knots (`fit::dense`).
+    /// Either tie answers `ParamOffSupport`, which ends as a defect.
     #[test]
     fn an_absorbed_chord_refuses_the_fit_in_the_last_resort() {
-        use geom_core::Point3;
-        let points = [
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(1.0, 1e-17, 0.0),
-            Point3::new(2.0, 0.0, 0.0),
-            Point3::new(3.0, 0.0, 0.0),
-        ];
-        let error = super::fit_branch(&points).err();
-        assert!(
-            matches!(
-                error,
-                Some(SsiError::Fit(geom::FitError::ParamCountMismatch { .. }))
-            ),
-            "{error:?}"
-        );
-        assert_eq!(
-            error.map(|e| e.ending(Reading::Build)).as_deref(),
-            Some(KERNEL_LIMIT_RECOURSE)
-        );
+        for (tied, count) in [(1, 5), (4, 9)] {
+            let points: Vec<[f64; 3]> = (0..count)
+                .map(|i| match i {
+                    i if i <= tied => [f64::from(i), 0.0, 0.0],
+                    i if i == tied + 1 => [f64::from(tied), 1e-17, 0.0],
+                    i => [f64::from(i - 1), 0.0, 0.0],
+                })
+                .collect();
+            let error = super::fit::Followed::of(
+                &super::march::tests::FixedSpeedR3::at_speed(1.0),
+                &points,
+                super::BranchEnd::Cut,
+            )
+            .err();
+            assert!(
+                matches!(
+                    error,
+                    Some(SsiError::Fit(geom::FitError::ParamCountMismatch { .. }))
+                ),
+                "tied after {tied}: {error:?}"
+            );
+            assert_eq!(
+                error.map(|e| e.ending(Reading::Build)).as_deref(),
+                Some(KERNEL_LIMIT_RECOURSE),
+                "tied after {tied}"
+            );
+        }
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
@@ -6198,9 +6314,9 @@ mod ending_tests {
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         });
         let in_band = cause(MarginDiag::value(5e-9));
-        let stalled = || {
+        let undecided = || {
             super::march::MarchTol::of(band())
-                .unsettled(3.0 * band().zero(), super::SettleStop::Stall)
+                .unsettled(3.0 * band().zero(), super::SettleStop::Cap)
         };
         let missed = || {
             super::march::MarchTol::of(band())
@@ -6299,12 +6415,14 @@ mod ending_tests {
                         off_domain: 0,
                     },
                     samples: 348,
+                    spans: 44,
                     refusal: Box::new(SsiError::CertificateLimb {
                         limb: SsiLimb::HullSupChart,
                         margin: MarginDiag::value(2.4e-9),
                     }),
                     earlier: vec![RefusedRound {
                         samples: 346,
+                        spans: 40,
                         limb: SsiLimb::HullSupChart,
                         margin: RoundMargin::Over(MarginDiag::value(3.1e-9)),
                     }],
@@ -6318,12 +6436,14 @@ mod ending_tests {
                         trend: ResidualTrend::Falling,
                     },
                     samples: 17_375,
+                    spans: 640,
                     refusal: Box::new(SsiError::CertificateLimb {
                         limb: SsiLimb::HullSupChart,
                         margin: MarginDiag::value(2.15e-11),
                     }),
                     earlier: vec![RefusedRound {
                         samples: 10_337,
+                        spans: 320,
                         limb: SsiLimb::HullSupChart,
                         margin: RoundMargin::Over(MarginDiag::value(1.30e-10)),
                     }],
@@ -6339,6 +6459,7 @@ mod ending_tests {
                         trend: ResidualTrend::Stalled,
                     },
                     samples: 14_965,
+                    spans: 640,
                     refusal: Box::new(SsiError::CertificateEscalated {
                         limb: SsiLimb::HullSupChart,
                         cause: in_band,
@@ -6346,6 +6467,7 @@ mod ending_tests {
                     earlier: (0..4)
                         .map(|k| RefusedRound {
                             samples: 4_245 << k,
+                            spans: 80 << k,
                             limb: SsiLimb::HullSupChart,
                             margin: RoundMargin::InBand(MarginDiag::value(1.6e-14)),
                         })
@@ -6380,7 +6502,7 @@ mod ending_tests {
                 "seed",
                 SsiError::SeedRefinementFailed {
                     mode: super::StepperMode::Idealized.name(),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6418,7 +6540,7 @@ mod ending_tests {
                 SsiError::StepRefinementFailed {
                     mode: super::StepperMode::Realized.name(),
                     step_meters: 1e-3,
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6658,7 +6780,7 @@ mod ending_tests {
                 SsiError::EndNotOnLocus {
                     side: bottom,
                     bracket: (0.25, 0.25 + 1e-9),
-                    unsettled: stalled(),
+                    unsettled: undecided(),
                 },
             ),
             (
@@ -6711,7 +6833,7 @@ mod ending_tests {
                     in_band: 0,
                     unsettled: 1,
                     off_domain: 0,
-                    reading: Some(stalled().verdict),
+                    reading: Some(undecided().verdict),
                 },
             ),
             (
@@ -7029,6 +7151,95 @@ mod budget_tests {
     }
 }
 
+/// The unit ball about the origin and the rod of radius 0.3 about the `z`
+/// axis, a slab holding both, and the two circles they meet in as the ℝ³
+/// march finds them at ε 1e-6, ball first.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+pub(crate) fn tests_of_two_loops() -> ([Surface<f64>; 2], SsiDomain, Vec<SsiBranch>) {
+    let frame = geom::Frame::new(
+        Point3::origin(),
+        geom_core::Vec3::unit_z(),
+        geom_core::Vec3::unit_x(),
+    );
+    let radius = |r| geom::Radius::fixture(r, geom_core::Tol::witness());
+    let ball = Surface::Sphere {
+        frame,
+        radius: radius(1.0),
+    };
+    let rod = Surface::Cylinder {
+        frame,
+        radius: radius(0.3),
+    };
+    let domain = SsiDomain {
+        center: Point3::origin(),
+        half_extent: 1.2,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    let band = Band::new(1e-6, 1e-5).unwrap();
+    let out = implicit_pair_r3(&ball, &rod, domain, band).unwrap();
+    assert_eq!(out.branches.len(), 2, "two circles");
+    ([ball, rod], domain, out.branches)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod finer_tests {
+    use geom_core::Band;
+
+    use super::{certify, finer_marched, tests_of_two_loops};
+    use crate::locus_certificate::LocusCertificate;
+
+    /// **A section read again on shorter spans is proved again**
+    /// ([`finer_marched`]). Each finer circle has more control points and
+    /// the certificate that its own carrier derives, and not the one the
+    /// longer spans had; and the finer tubes are accounted for: handed one
+    /// circle of the two, a section its march swept refuses the cells the
+    /// other leaves over, while one its pose counted is the caller's to
+    /// match.
+    ///
+    /// Red against the old certificate kept beside the finer carrier, and
+    /// against no accounting after the halving.
+    #[test]
+    fn a_section_on_shorter_spans_is_proved_again() {
+        let ([ball, rod], domain, branches) = tests_of_two_loops();
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let finer = |of: &[super::SsiBranch], swept| {
+            finer_marched(of.to_vec(), |_| true, (&ball, &rod), (domain, swept), band)
+        };
+        let made = finer(&branches, true).unwrap().expect("spans to halve");
+        for (old, new) in branches.iter().zip(&made) {
+            let points = |b: &super::SsiBranch| b.locus().net().control().len();
+            assert!(
+                points(new) > points(old),
+                "{} to {}",
+                points(old),
+                points(new)
+            );
+            let lane = certify::Lane::Spatial {
+                pair: (&ball, &rod),
+                slab: domain.slab(),
+            };
+            let own = LocusCertificate::searched(new.carrier().clone(), lane, domain.extent, band)
+                .unwrap_or_else(|e| panic!("{:?}", e.error));
+            assert_eq!(
+                format!("{:?}", new.certificate()),
+                format!("{:?}", own.limbs().unwrap()),
+                "the finer carrier's own"
+            );
+            assert_ne!(
+                format!("{:?}", new.certificate()),
+                format!("{:?}", old.certificate()),
+                "the longer spans' would read the same"
+            );
+        }
+        let refused = finer(&branches[..1], true).expect_err("a circle left over");
+        assert!(refused.unaccounted(), "{refused:?}");
+        assert!(finer(&branches[..1], false).unwrap().is_some());
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod crossing_cube_tests {
@@ -7057,10 +7268,10 @@ mod crossing_cube_tests {
     #[test]
     fn a_crossings_cube_is_about_its_zero() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),

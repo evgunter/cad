@@ -153,7 +153,7 @@ fn undecided<T: Real>(got: Result<ClosedLoop<T>, PathError<T>>) -> Gate {
 /// a circle and an ellipse, it is stored as the ellipse.
 #[test]
 fn it_draws_and_validates_at_every_lane() {
-    fn check<T: geom_core::Decide>(what: &str, a: T) {
+    fn check<T: geom::StoresFoot>(what: &str, a: T) {
         let v = T::from_f64;
         let closed = ellipse(
             Point2::new(v(C.x), v(C.y)),
@@ -185,8 +185,8 @@ fn it_draws_and_validates_at_every_lane() {
 }
 
 /// **With a hole, or as one, it refuses as unbuilt**, by name, and for no
-/// other reason: the pairs of an ellipse arc are not read yet
-/// (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
+/// other reason: the two loops are read to be clear of each other, and
+/// whether one lies inside the other is not read yet.
 #[test]
 fn with_another_loop_it_refuses_as_unbuilt() {
     let oval = |a, b| draw((3.0, 4.0), a, b).unwrap().loop_;
@@ -208,7 +208,7 @@ fn with_another_loop_it_refuses_as_unbuilt() {
             .validate(tol())
             .map(|_| ());
         assert!(
-            matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
+            matches!(got, Err(ProfileError::EllipseContainmentUnbuilt { .. })),
             "{what}: {got:?}"
         );
     }

@@ -5031,7 +5031,8 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The assertion node's verdict, projected onto the numeric channel.
+        /// The assertion node's verdict, its two numbers each read as its
+        /// ends over the leaf.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
     }
 
@@ -5049,10 +5050,6 @@ pub(crate) mod leaf {
     ///
     /// How the replay stopped short, where it did: there is nothing to
     /// read.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
-    )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
@@ -5065,8 +5062,7 @@ pub(crate) mod leaf {
             geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
                 let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
                     evaluate(doc, None, cancel, opts, tol)?;
-                let project = |v: geom_core::Sym<geom_core::Interval>| v.value();
-                Ok(read_leaf(doc, &ev, want, project))
+                Ok(read_leaf(doc, &ev, want))
             });
         out
     }
@@ -5112,15 +5108,15 @@ pub(crate) mod leaf {
         out
     }
 
-    /// The reads themselves, at whatever scalar the lane ran — `project`
-    /// takes the lane scalar down to the numeric channel, which is where
-    /// every number a consumer sees is quoted from.
+    /// The reads themselves, at whatever scalar the lane ran, inside the
+    /// session it ran in: every number a consumer sees is a value's ends,
+    /// read through its expression where it moves over the leaf
+    /// (ERROR-DESIGN E12).
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the evaluation-service seam
     fn read_leaf<T: EvalScalar + geom_core::CertifiedEnclosure>(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         ev: &Evaluation<T>,
         want: LeafRequest,
-        project: impl Fn(T) -> geom_core::Interval,
     ) -> LeafReadback {
         let mut out = LeafReadback::default();
         if want.keys {
@@ -5138,7 +5134,7 @@ pub(crate) mod leaf {
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
-                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(&project)),
+                Some(ValuePayload::Assertion(a)) => Some(a.clone().map(T::bracket_read)),
                 _ => None,
             };
         }
@@ -9771,6 +9767,12 @@ mod tag {
             LEFT_OUT = 2,
             ROWS = 3,
         }
+        /// The word of an extrude that states a slide
+        /// ([`super::slots::states_no_slide`]), written only by one: its
+        /// walls are read for a lean, though the slide come to zero.
+        slide {
+            STATED = 1,
+        }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
         /// each index and value; a family's is `FAMILY`, then each
@@ -10564,6 +10566,7 @@ where
                 // Tag 4 was a retired primitive's: a content-key tag is
                 // an identity, so it retired with it and is not reused.
                 P::Solids { .. } => 5,
+                P::Diameter { .. } => 6,
             });
             for &r in primitive.refs() {
                 let names = selected(selections, r);
@@ -10695,10 +10698,10 @@ where
                 }
             }
         }
-        // The form of the motion, and how a screw's section stands to its
-        // axis: which numbers the slots are.
+        // The form of the motion, how a screw's section stands to its axis
+        // and what says how far it goes: which numbers the slots are.
         Node::Sweep { section: _, motion } => {
-            use crate::node::{ScrewStance, SweepMotion};
+            use crate::node::{ScrewExtent, ScrewStance, SweepMotion};
             h.write_tag(match motion {
                 SweepMotion::Path { .. } => 0,
                 SweepMotion::Screw { stance, .. } => match stance {
@@ -10707,6 +10710,12 @@ where
                     ScrewStance::Across { .. } => 3,
                 },
             });
+            if let SweepMotion::Screw { extent, .. } = motion {
+                h.write_tag(match extent {
+                    ScrewExtent::Turns(_) => 0,
+                    ScrewExtent::Length(_) => 1,
+                });
+            }
         }
         // Fully expressed by tag plus slots: their whole recipe payload
         // is either an input edge (excluded from the key by design — the
@@ -10715,9 +10724,15 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
-            slide: _,
+            slide,
+        } => {
+            let nominal = [crate::SketchAxis::X, crate::SketchAxis::Y]
+                .map(|axis| slots::scalar(nominal_values, SlotId::Slide(axis)));
+            if !slots::states_no_slide(slide, defs, nominal) {
+                h.write_tag(tag::slide::STATED);
+            }
         }
-        | Node::Revolve {
+        Node::Revolve {
             profile: _,
             axis: _,
             angle: _,

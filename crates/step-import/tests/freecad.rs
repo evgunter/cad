@@ -778,8 +778,8 @@ fn base_placement_cone_apex_matches_the_closed_form() {
     let apexes: Vec<_> = body
         .described_surfaces()
         .filter_map(|(_, s)| match *s {
-            geom::Surface::Cone { frame, .. } => {
-                let apex = frame.origin();
+            geom::Surface::Cone(cone) => {
+                let apex = cone.apex();
                 Some(apex)
             }
             _ => None,

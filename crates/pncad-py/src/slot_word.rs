@@ -69,6 +69,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "heading" => SlotId::Heading,
         "climb" => SlotId::Climb,
         "turns" => SlotId::Turns,
+        "length" => SlotId::ScrewLength,
         "across_x" => SlotId::AcrossX,
         "across_y" => SlotId::AcrossY,
         "clearance_low" => SlotId::ClearanceBound(BoundEnd::Low),

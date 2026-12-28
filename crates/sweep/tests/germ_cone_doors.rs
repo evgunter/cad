@@ -98,7 +98,7 @@ fn faces_where(body: &Body<f64>, pred: impl Fn(&geom::Surface<f64>) -> bool) -> 
 }
 
 fn cone_faces(body: &Body<f64>) -> Vec<FaceKey> {
-    faces_where(body, |s| matches!(s, geom::Surface::Cone { .. }))
+    faces_where(body, |s| matches!(s, geom::Surface::Cone(_)))
 }
 
 /// A point at azimuth `phi` about `y` (`x = ρ cos φ`, `z = ρ sin φ`).
@@ -541,7 +541,7 @@ fn an_offset_axis_normal_cap_passes_the_pose_gate() {
         });
         // Every corner of the moved disc lies on the moved plane and on
         // the untouched cone.
-        let cone = faces_where(&work, |s| matches!(s, geom::Surface::Cone { .. }))[0];
+        let cone = faces_where(&work, |s| matches!(s, geom::Surface::Cone(_)))[0];
         let cone = work.face_surface(cone).cloned().expect("the cone");
         let mut corners = 0;
         for he in work

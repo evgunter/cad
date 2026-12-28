@@ -551,9 +551,19 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
+      # The kernel shard builds the same big test crates as the slow set below, and
+      # its runner is killed the same way (exit 143, mid-`build`): jobs 161250786987
+      # and 161260831065, and both tries of run 52143218429.
+      - name: a 16 GB swap file (several big test crates may compile at once)
+        run: |
+          if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+            [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null; }
+            sudo swapon /swapfile2
+          fi
+          free -m
       # `--tests` on every nextest call: without it cargo also links each
       # package's examples, which nextest never runs. Clippy checks them on the
-      # PR (--all-targets), and the nightly's archive links them.
+      # PR (--all-targets), and the nightly checks them at default features.
       - name: build
         id: build
         run: cargo nextest run --tests --no-run --profile ci ${{ matrix.scope }}

@@ -1,9 +1,8 @@
 //! **A cone read from STEP splits along a parabola and a hyperbola**, each
-//! half holding its volume, and holding it again where its cut face is
-//! moved on (`topo::replace_face_offset`). A parabola's halves read back: the arc is
-//! written as the spline it is stored as, and imported on the two faces it
-//! parts. *Not yet* a hyperbola's, whose import refuses at the apex pass
-//! (`work/importgate/the-singularity-pass-refuses-boundary-carriers-its-meeting-reader-reads.md`).
+//! half holding its volume and reading back: the arc is written as the spline
+//! it is stored as, and imported on the two faces it parts. Each half holds
+//! its volume again where its cut face is moved on
+//! (`topo::replace_face_offset`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -47,14 +46,13 @@ fn a_read_cone_splits_along_an_open_conic() {
         .body;
     let whole = 7.0 * PI / 12.0;
     let read = round_trip("the frustum", &frustum, whole);
-    for (name, at, phi, comes_back) in [
+    for (name, at, phi) in [
         (
             "parabola",
             Point3::new(0.0, 0.5, 0.0),
             FRAC_PI_2 - 0.5f64.atan(),
-            true,
         ),
-        ("hyperbola", Point3::new(0.3, 0.0, 0.0), FRAC_PI_2, false),
+        ("hyperbola", Point3::new(0.3, 0.0, 0.0), FRAC_PI_2),
     ] {
         let normal = Vec3::new(phi.sin(), phi.cos(), 0.0);
         let band = Band::linear(tol()).unwrap();
@@ -94,11 +92,7 @@ fn a_read_cone_splits_along_an_open_conic() {
                 });
             let moved = topo::test_support::finished("the moved half", moved, tol());
             holds(&format!("{name}, moved on"), &moved, moved_want);
-            if comes_back {
-                round_trip(&name, half, want);
-            } else {
-                holds(&name, half, want);
-            }
+            round_trip(&name, half, want);
         }
     }
 }
