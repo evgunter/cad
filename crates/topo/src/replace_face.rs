@@ -4861,11 +4861,29 @@ impl Made {
     }
 }
 
+/// **How far anything that a corner stands on has moved, at a point `p` of its
+/// edge**, metres: the offset of the wall `k`, and the way a point of the edge
+/// goes with its `sides`. Where these cross at the sine `s`, offsets of `a` and
+/// `b` move it by at most `(|a| + |b|)/s`.
+fn moved_at<'s, T: Decide>(
+    charts: &[MovedChart<'_, T>],
+    (k, sides): (SurfaceKey, [SurfaceKey; 2]),
+    surface_of: impl Fn(SurfaceKey) -> &'s Surface<T>,
+    p: Point3<T>,
+) -> T {
+    let by = |key| moved_of(charts, key).map_or(T::zero(), |c| c.d.abs());
+    let normal = |key| geom_brep::implicit_gradient(surface_of(key), p).normalize();
+    let sine = normal(sides[0]).cross(normal(sides[1])).norm();
+    by(k) + (by(sides[0]) + by(sides[1])) / sine
+}
+
 /// One end of an [`Incident`] edge.
 struct IncidentEnd<T: Real> {
     is_start: bool,
     /// The parameter of the edge's carrier to seek the end from.
     seed: T,
+    /// The old corner's parameter on the old edge's carrier.
+    from: T,
     /// The way the old edge ran at the old corner.
     ran: Vec3<T>,
 }
@@ -4876,6 +4894,8 @@ struct Incident<T: Real> {
     /// Its carrier after the move: the plan's on the boundary, its own
     /// elsewhere.
     carrier: Curve3<T>,
+    /// Its carrier before the move.
+    stood: Curve3<T>,
     sides: [SurfaceKey; 2],
     /// Each of its ends at the corner.
     ends: Vec<IncidentEnd<T>>,
@@ -5627,6 +5647,7 @@ fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                     for &IncidentEnd {
                         is_start,
                         seed,
+                        from,
                         ran,
                     } in &inc.ends
                     {
@@ -5697,6 +5718,12 @@ fn solve_corners<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
                                 &inc.carrier,
                                 (seed, was),
                                 inc.span,
+                                &crate::offset_derive::Moved {
+                                    wall: stood,
+                                    carrier: &inc.stood,
+                                    from,
+                                    by: &|p| moved_at(charts, (k, inc.sides), surface_of, p),
+                                },
                                 band,
                             )
                             .map_err(esc)?
@@ -6022,6 +6049,7 @@ fn incident_edges<T: Decide>(
             .map(|(_, is_start, seed, old)| IncidentEnd {
                 is_start,
                 seed,
+                from: old,
                 ran: curve.carrier().ders1(old).1,
             })
             .collect()
@@ -6057,6 +6085,7 @@ fn incident_edges<T: Decide>(
             };
             out.push(Incident {
                 edge,
+                stood: curve.carrier().clone(),
                 span: (t0, t1),
                 carrier,
                 sides: plan.sides,
@@ -6071,6 +6100,7 @@ fn incident_edges<T: Decide>(
         } else {
             out.push(Incident {
                 edge,
+                stood: curve.carrier().clone(),
                 carrier: curve.carrier().clone(),
                 sides: edge_side_keys(body, edge, edge_data),
                 ends: ends_at((old_t0, old_t1)),
@@ -8970,10 +9000,12 @@ mod place_on_pair_rows {
             let edge = Incident {
                 edge: EdgeKey::default(),
                 carrier: carrier.clone(),
+                stood: carrier.clone(),
                 sides,
                 ends: vec![IncidentEnd {
                     is_start: true,
                     seed: l(0.0),
+                    from: l(0.0),
                     ran: carrier.ders1(l(0.0)).1,
                 }],
                 boundary: true,
