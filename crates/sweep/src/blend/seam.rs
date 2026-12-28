@@ -412,8 +412,8 @@ impl<T: Decide + Bounds> Seam<T> {
                 / det
         };
         let weight = middle(T::one(), T::one());
-        // A carrier's weight is a point at every scalar. A parabola's is one
-        // by its form, and any other conic's its own where that is a point. Over
+        // The seam's weight is held as a number at every scalar. A parabola's
+        // is one by its form, and any other conic's its own where that is a point. Over
         // a box it is picked at the middle, which moves the carrier by the
         // weight's spread, the certificate's to hold.
         let line = self

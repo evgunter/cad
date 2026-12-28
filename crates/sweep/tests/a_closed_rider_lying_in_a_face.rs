@@ -596,20 +596,16 @@ fn both(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
 /// closed rim, is divided where the rim is parted second**: a V-ring from below,
 /// whose apex sweeps a circle in the top, with a straight V-groove inside the
 /// circle, with one from side to side beside it, and with a second such ring
-/// about the same centre. The first edge
+/// about the same centre; and with the groove inside it in a block bored
+/// outside the circle. The first edge
 /// parted leaves a ring in the top face, a slit or a circle, and the closed rim
 /// divides the face all the same: the pieces the rings cut the block into are
-/// solids of their own, each with its own top.
-///
-/// *Not yet* in every turn of the join's list. Where the edge parted first divides
-/// the face, the second one's record still names the half that kept the key, and
-/// those turns are held to their refusal: `RingInsideRing` for the groove inside
-/// (`work/boxfinish/a-groove-inside-a-ring-parted-after-it-refuses-ring-inside-ring.md`),
-/// `Recorded` for the others
-/// (`work/heldrecords/a-face-the-parting-divides-refuses-a-record-the-carry-could-place.md`).
+/// solids of their own, each with its own top, in every turn of the join's list.
 ///
 /// *Breaks if* a closed rim leaves a face with rings whole: the block and the
-/// disc inside the rim are then one solid that touches itself along the rim.
+/// disc inside the rim are then one solid that touches itself along the rim. Or
+/// if a record of the second edge still names the half that kept the face's key:
+/// `RingInsideRing` for the groove inside, `EdgeInFace` for the second ring.
 #[test]
 fn a_closed_rim_parted_second_divides_its_face() {
     let v_ring = |r: f64| {
@@ -627,54 +623,57 @@ fn a_closed_rim_parted_second_divides_its_face() {
     // Each V is 0.2 wide at the block's bottom, one below its apex, and the
     // grooves two thirds of what they are at the tool's.
     let less_ring = |r: f64| 2.0 * PI * r * 0.1;
+    let square = [(-1.8, -1.8), (-1.4, -1.8), (-1.4, -1.4), (-1.8, -1.4)];
+    let bored = match subtract(&block(), &along_y(&square, (-1.0, 2.0)), tol()) {
+        Ok(BooleanResult::Body(cut)) => cut.body,
+        other => panic!("the bored block: {:?}", other.map(drop)),
+    };
     let cases = [
         (
             "a ring and a groove inside it",
+            block(),
             both(&v_ring(1.2), &groove((-0.5, 0.5), 0.0, 0.1)),
             16.0 - less_ring(1.2) - 1.0 / 15.0,
             (2, 14),
-            &[1, 2, 4][..],
-            "RingInsideRing",
+        ),
+        (
+            "a ring and a groove inside it, a hole outside",
+            bored,
+            both(&v_ring(1.2), &groove((-0.2, 0.2), 0.6, 0.1)),
+            16.0 - 0.16 - less_ring(1.2) - 2.0 / 75.0,
+            (2, 18),
         ),
         (
             "a ring and a groove beside it",
+            block(),
             both(&v_ring(0.5), &groove((-3.0, 3.0), -1.5, 0.2)),
             16.0 - less_ring(0.5) - 8.0 / 15.0,
             (3, 16),
-            &[],
-            "gap: Recorded",
         ),
         (
             "two rings",
+            block(),
             both(&v_ring(0.5), &v_ring(1.2)),
             16.0 - less_ring(0.5) - less_ring(1.2),
             (3, 14),
-            &[0, 1, 3],
-            "gap: Recorded",
         ),
     ];
-    for (what, tool, volume, cells, left_out, named) in cases {
+    for (what, target, tool, volume, cells) in cases {
         let sites = topo::test_support::boolean_segment_sites(
             topo::BooleanOp::Subtract,
-            &block(),
+            &target,
             &tool,
             tol(),
         );
         let count = sites.unwrap().unwrap().1.len();
         assert!(count > 1, "{what}: nothing to turn");
-        let mut refused = Vec::new();
         for by in 0..count {
             topo::join_segments_in_order(Some((0..count).map(|i| (i + by) % count).collect()));
-            let cut = subtract(&block(), &tool, tol());
+            let cut = subtract(&target, &tool, tol());
             topo::join_segments_in_order(None);
             let cut = match cut {
                 Ok(BooleanResult::Body(cut)) => cut,
-                other => {
-                    let why = format!("{:?}", other.map(drop));
-                    assert!(why.contains(named), "{what} turned by {by}: {why}");
-                    refused.push(by);
-                    continue;
-                }
+                other => panic!("{what} turned by {by}: {:?}", other.map(drop)),
             };
             let body = &cut.body;
             assert_eq!(
@@ -698,7 +697,6 @@ fn a_closed_rim_parted_second_divides_its_face() {
                 "{what} by {by}: {got}"
             );
         }
-        assert_eq!(refused, left_out, "{what}: the turns that refuse");
     }
 }
 
