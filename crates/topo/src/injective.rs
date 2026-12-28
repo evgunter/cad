@@ -16088,11 +16088,12 @@ impl ChartCurve {
         })
     }
 
-    /// `row` as a chart curve holds it: what it reads over the [`PIECES`]
-    /// pieces of its span kept with it and its clones
-    /// ([`geom_brep::HeldRow`]), since the curve of a face's lifted
-    /// boundary lives for one question and every cell near its edge asks
-    /// them again ([`runs`], [`wall_told`]). Each lift of a face holds its
+    /// `row` as a chart curve holds it: what it reads kept with it and its
+    /// clones ([`geom_brep::HeldRow`]), since the curve of a face's lifted
+    /// boundary lives for one question and the cells near its edge ask the
+    /// same ranges again: the [`PIECES`] pieces of its span ([`runs`],
+    /// [`wall_told`]), and those cut to a cell's columns
+    /// ([`Pieces::cut_to`]). Each lift of a face holds its
     /// own, and on a curved face each use of the edge in it; a plane face's
     /// uses share the one its rim keeps ([`PlaneImage`]). The ends
     /// [`Self::deck`] reads are kept by nothing.
@@ -16100,7 +16101,7 @@ impl ChartCurve {
         row: geom_brep::Pcurve<Interval>,
         span: (f64, f64),
     ) -> std::sync::Arc<geom_brep::HeldRow> {
-        std::sync::Arc::new(geom_brep::HeldRow::new(row, span, PIECES))
+        std::sync::Arc::new(geom_brep::HeldRow::new(row, span))
     }
 
     /// The row.
