@@ -1674,18 +1674,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
                 let in_plane = match section.components()[k].carrier().curve() {
-                    geom::Curve3::Ellipse(e) => e
-                        .axis()
-                        .normalize()
+                    geom::Curve3::Ellipse(e) => Some(e.axis()),
+                    geom::Curve3::Circle(c) => Some(c.axis()),
+                    _ => None,
+                }
+                .is_some_and(|axis| {
+                    axis.normalize()
                         .cross(datum.vec().normalize())
                         .norm()
                         .point_value()
-                        .is_none_or(|sine| sine < 1e-9),
-                    _ => false,
-                };
+                        .is_none_or(|sine| sine < 1e-9)
+                });
                 debug_assert!(
                     in_plane,
-                    "a pierce's recorded bisector plane names another ellipse than the arc its \
+                    "a pierce's recorded bisector plane names another conic than the arc its \
                      site reads on"
                 );
             }

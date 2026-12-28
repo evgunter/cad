@@ -69,3 +69,28 @@ fn zz_probe() {
         }
     }
 }
+
+/// Two round rods mitred at the plane that bisects them, on its one side.
+#[test]
+fn zz_round_foot() {
+    use geom_core::Vec3;
+    let tol = crate::a_plane_splits_a_leaned_wall::tol();
+    let half = 0.4f64;
+    let rod = |sign: f64, turn: f64| {
+        let r = crate::common::germ_pair::spin(&crate::common::germ_pair::cyl(1.0, 4.0), Vec3::unit_z(), turn);
+        let r = crate::common::germ_pair::spin(&r, Vec3::unit_y(), sign * half);
+        let r = sweep::test_support::finished("r", r, tol);
+        let b = sweep::test_support::finished("b", sweep::test_support::brick::<f64>((-9.0, 9.0), (-9.0, 9.0), (0.0, 2.0), tol), tol);
+        match topo::intersect(&r, &b, tol) { Ok(topo::BooleanResult::Body(b)) => b.body, other => panic!("{other:?}") }
+    };
+    for (t1, t2) in [(0.7, 1.1), (0.0, 0.0)] {
+        let (a, b) = (rod(1.0, t1), rod(-1.0, t2));
+        for op in 0..4 {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match combine(op, &a, &b) {
+                Ok(g) => format!("ok {:?}", held("round", g).volume),
+                Err(e) => format!("{e:?}").chars().take(260).collect::<String>(),
+            }));
+            println!("ROUND seams {t1} {t2} {}: {}", OPS[op], r.unwrap_or("PANIC".into()));
+        }
+    }
+}
