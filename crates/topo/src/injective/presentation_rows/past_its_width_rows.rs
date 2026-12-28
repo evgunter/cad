@@ -143,9 +143,9 @@ fn ball(c: f64, off: f64) -> (Surface<Interval>, Boundary, f64) {
     (s, b.with_tier_3_read(), at)
 }
 
-/// The wall and the ball `(c, off)`, each over the heights `z` above the circle,
+/// The wall and the ball `(c, off)`, each over its heights `z` above the circle,
 /// asked in either order: whether both certify, and whether either does.
-fn parted((c, off): (f64, f64), z: (f64, f64)) -> (bool, bool) {
+fn parted((c, off): (f64, f64), [on_wall, on_ball]: [(f64, f64); 2]) -> (bool, bool) {
     let (s, w) = (cylinder(), wall());
     let (q, b, at) = ball(c, off);
     let r = (c * c + (1.0 + off) * (1.0 + off)).sqrt();
@@ -173,8 +173,8 @@ fn parted((c, off): (f64, f64), z: (f64, f64)) -> (bool, bool) {
         local: &local,
         ball: Ball::holding(origin(), origin()),
     };
-    let x = piece(1, &s, &w, z);
-    let y = piece(2, &q, &b, (lat(z.0), lat(z.1)));
+    let x = piece(1, &s, &w, on_wall);
+    let y = piece(2, &q, &b, (lat(on_ball.0), lat(on_ball.1)));
     let near = Near {
         edges: vec![(0, 0)],
         vertices: Vec::new(),
@@ -201,16 +201,19 @@ fn parted((c, off): (f64, f64), z: (f64, f64)) -> (bool, bool) {
 #[test]
 fn a_ball_back_across_the_wall_past_the_circle_is_not_told_apart() {
     assert!(
-        parted((2.0, 0.0), CELL.1).0,
+        parted((2.0, 0.0), [CELL.1; 2]).0,
         "a ball that does not come back"
     );
     for crossing in [0.31, 0.35, 0.39] {
         assert!(
-            !parted((crossing / 2.0, 0.0), CELL.1).1,
+            !parted((crossing / 2.0, 0.0), [CELL.1; 2]).1,
             "crossed at {crossing}, in the cell"
         );
     }
-    assert!(parted((0.05, 0.0), CELL.1).0, "crossed at 0.1, in the gap");
+    assert!(
+        parted((0.05, 0.0), [CELL.1; 2]).0,
+        "crossed at 0.1, in the gap"
+    );
 }
 
 /// **A gap to the shared edge is no depth, and none is added to it.** The wall
@@ -227,12 +230,27 @@ fn a_gap_and_a_depth_beside_it_are_not_conceded_together() {
     let z = (0.6 * e, 0.9 * e);
     for off in [0.0, -0.5] {
         assert!(
-            parted((1.0, off * e), z).0,
+            parted((1.0, off * e), [z; 2]).0,
             "the circle {off} ε off the ball"
         );
     }
     assert!(
-        !parted((1.0, -1.2 * e), z).1,
+        !parted((1.0, -1.2 * e), [z; 2]).1,
         "a gap and a depth of 0.6 ε each"
     );
+}
+
+/// **One cell standing off the circle is read toward it, on either face**, where
+/// the other reaches the circle and is too tall to be told apart itself: past
+/// the ball's equator at `0.175` the two faces turn back to each other, though
+/// they do not meet under `0.35`.
+///
+/// *Breaks if* one face's cell alone is asked whether it stands off.
+#[test]
+fn one_cell_past_its_width_is_read_toward_the_circle_on_either_face() {
+    let e = band().zero();
+    let (off, tall) = ((0.6 * e, 0.9 * e), (0.0, 0.3));
+    for (heights, what) in [([off, tall], "wall"), ([tall, off], "ball")] {
+        assert!(parted((0.175, 0.0), heights).0, "the {what}'s cell off it");
+    }
 }
