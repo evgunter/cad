@@ -14,8 +14,8 @@ use std::sync::Arc;
 
 use crate::fixture::{self, Recorder, ename, len, piece, vpiece};
 
-use editor_core::analysis::{BoxAxis, ParamBox};
-use editor_core::drive::{SymbolicDials, assertion_at};
+use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
+use editor_core::drive::{DriveConfig, SymbolicDials, assertion_at, drive};
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Claim, Dimension, Distribution,
     DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node,
@@ -44,6 +44,11 @@ fn extrude(r: &mut Recorder, sketch: LoopProgram<Formula>, by: f64) -> RecipeNod
 
 /// The gap is `−0.1` where `s ≥ 0`, and `−(0.1 + h/3)` at `s = −h/2`. It is
 /// asserted at least `−(0.1 + h/4)`, over `s` from `−h/2` to `3h/2`.
+///
+/// **And the drive ends**: it splits down to where the gap meets the bound, at
+/// `s = −h/3`, and leaves nothing else open. Over the half of the box above
+/// `s = h/2` the box loses the place of a tie that the witness reads, and neither
+/// record holds it.
 #[test]
 fn an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it() {
     // The lean over the edge's length, 1 m.
@@ -150,4 +155,35 @@ fn an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it() {
         "it holds over a box that holds the low end: {:?}",
         verdict(&whole)
     );
+
+    let settings = DriveConfig {
+        max_leaves: 64,
+        ..DriveConfig::default()
+    };
+    let driven = drive(
+        &doc,
+        &analyzed_box(&doc, &AnalysisPolicy::default()),
+        &settings,
+        &Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the drive runs");
+    let span = |b: &ParamBox| b.get(var).expect("the corner's axis").span();
+    assert!(
+        driven.certified().iter().any(|l| {
+            let (lo, hi) = span(&l.box_);
+            lo <= 0.25 * h && 0.75 * h <= hi
+        }),
+        "one leaf holds the upper half"
+    );
+    for leaf in driven.refused() {
+        let (lo, hi) = span(&leaf.box_);
+        assert!(
+            (lo + 5.0 * h / 6.0).abs() < 1e-4 * h && (hi + 5.0 * h / 6.0).abs() < 1e-4 * h,
+            "[{:.6}, {:.6}]h is refused away from the bound: {:?}",
+            lo / h,
+            hi / h,
+            leaf.reason
+        );
+    }
 }
