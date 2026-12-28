@@ -2940,3 +2940,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 15:34Z **Main's red slow row traced** (`no_body_at_the_crossing_rims_is_told_it_crosses`): PR 11495's arm reads a curved rim's fact along the presented axis, which leans 1/16 off the rim, so a right fact gives a wrong `TangentContact`. Fix on its way from the line-and-arc lane: the arm takes only a fact of a side presented as the edge itself. M, single. PRs 12027 and 12035 merged.
 
 2026-12-28 15:38Z **PR 12015 merged into main** (a06939226c2): a cone face's walk window ends where the face does.
+
+2026-12-28 15:41Z **PR 12040 merged by hand** (one row: a cone less a shorter one tipped at its apex is embedded). Its one hosted red is main's own, on file at GREEN since 12-13; said on the PR.
