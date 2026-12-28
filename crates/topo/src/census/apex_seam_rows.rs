@@ -22,6 +22,9 @@ type P = Point3<f64>;
 /// The cone's half-angle, and its height.
 const WIDE: f64 = 1.4;
 const HIGH: f64 = 0.1;
+/// The least ε a spline that ends at the apex certifies at, along the axes:
+/// 1e-9.
+const LEAST: f64 = 0.9e-9;
 /// Where the apex stands.
 const TIP: P = P::new(0.0, 0.0, 0.0);
 
@@ -46,7 +49,7 @@ fn moved(body: &Body<f64>, by: &Affine3<f64>) -> Body<f64> {
 fn level(body: &Body<f64>, z: f64, up: f64, but: &[FaceKey]) -> FaceKey {
     let holds = |f: FaceKey| {
         let normal = crate::face_normal::face_outward_normal(body, f)?;
-        let geom::Surface::Plane { frame } = body.face_surface(f).ok()? else {
+        let geom::Surface::Plane { frame } = body.face(f)?.surface().ok()? else {
             return None;
         };
         (normal.vec().z * up > 0.99 && (frame.origin().z - z).abs() < 1e-9).then_some(())
@@ -141,8 +144,9 @@ fn cone(off: f64) -> Body<f64> {
     body
 }
 
-/// Tier 3 passes `body` turned by `pose`; what tier 3′ says, the apex on the
-/// bottom on record.
+/// What tier 3′ says of `body` turned by `pose`, the apex on the bottom on
+/// record. It runs tier 3's own checks first, and any finding of theirs comes
+/// alone.
 fn read(mut body: Body<f64>, pose: &Affine3<f64>) -> Result<(), Vec<ValidationError>> {
     let bottom = level(&body, 0.0, -1.0, &[]);
     let tip = body
@@ -152,7 +156,6 @@ fn read(mut body: Body<f64>, pose: &Affine3<f64>) -> Result<(), Vec<ValidationEr
         .unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
     let body = moved(&body, pose);
-    crate::validate_geometric(&body, tol()).unwrap();
     assert_eq!((body.solids().count(), body.shells().count()), (1, 1));
     let pair = (crate::Cell::Vertex(tip), crate::Cell::Face(bottom));
     let records = crate::test_support::records(&body, [pair]);
@@ -174,7 +177,7 @@ fn cases() -> Vec<(f64, Affine3<f64>)> {
     let about = Vec3::new(0.3, 0.7, 0.4).normalize();
     let turned = Affine3::rotation_about_axis(P::origin(), about, 0.9);
     let mut cases = vec![(0.0, Affine3::identity()), (0.0, turned)];
-    for (pose, least) in [(Affine3::identity(), 0.9e-9), (turned, 0.9e-6)] {
+    for (pose, least) in [(Affine3::identity(), LEAST), (turned, 0.9e-6)] {
         if tol().eps() >= least {
             cases.extend(off.map(|off| (off, pose)));
         }
@@ -186,16 +189,33 @@ fn block(high: f64) -> Body<f64> {
     brick::<f64>((-3.0, 1.5), (-1.5, 1.5), (0.0, high), tol())
 }
 
+/// The one case that the fast rows read: 14° off, along the axes, or the
+/// straight seam where no other certifies.
+fn worst() -> (f64, Affine3<f64>) {
+    let certifies = tol().eps() >= LEAST;
+    let off = if certifies { 14_f64.to_radians() } else { 0.0 };
+    (off, Affine3::identity())
+}
+
+/// The pit, whose apex stands on its block's bottom, passes.
+fn the_pit_passes((off, pose): (f64, Affine3<f64>)) {
+    let mut body = block(HIGH);
+    glue(&mut body, &cone(off).reverted(), HIGH, 1.0);
+    let read = read(body, &pose);
+    assert!(read.is_ok(), "the seam {off} off: {read:?}");
+}
+
 /// **A conical pit whose apex stands on its block's bottom passes**: the two
 /// touch there and nowhere else.
 #[test]
 fn a_pit_that_touches_its_blocks_bottom_with_its_apex_passes() {
-    for (off, pose) in cases() {
-        let mut body = block(HIGH);
-        glue(&mut body, &cone(off).reverted(), HIGH, 1.0);
-        let read = read(body, &pose);
-        assert!(read.is_ok(), "the seam {off} off: {read:?}");
-    }
+    the_pit_passes(worst());
+}
+
+/// The same wherever its seam leaves, and turned.
+#[test]
+fn a_pits_apex_passes_whichever_way_its_seam_leaves() {
+    cases().into_iter().for_each(the_pit_passes);
 }
 
 /// A block whose chamber hangs out through its bottom by a neck, wide below,
@@ -215,18 +235,26 @@ fn hanging(spire: Option<f64>) -> Body<f64> {
     body
 }
 
+/// The chamber with its spire is named as crossing itself.
+fn the_spire_crosses((off, pose): (f64, Affine3<f64>)) {
+    let got = read(hanging(Some(off)), &pose).expect_err("it passes");
+    let crossed = |e: &ValidationError| matches!(e, ValidationError::BoundaryCrossesItself { .. });
+    assert!(got.iter().all(crossed), "the seam {off} off: {got:?}");
+}
+
 /// **A chamber that hangs out through its block's bottom, with a spire back up
 /// to it, does not pass**: the spire's void lies against the bottom from
 /// outside the block. No edge pierces the bottom, since the wall that leaves
 /// through it has no seam, so of tier 3′ the apex alone tells.
 #[test]
 fn a_spire_that_comes_back_to_its_blocks_bottom_does_not_pass() {
-    for (off, pose) in cases() {
-        let got = read(hanging(Some(off)), &pose).expect_err("it passes");
-        let crossed =
-            |e: &ValidationError| matches!(e, ValidationError::BoundaryCrossesItself { .. });
-        assert!(got.iter().any(crossed), "the seam {off} off: {got:?}");
-    }
+    the_spire_crosses(worst());
+}
+
+/// The same wherever its seam leaves, and turned.
+#[test]
+fn a_spires_apex_crosses_whichever_way_its_seam_leaves() {
+    cases().into_iter().for_each(the_spire_crosses);
 }
 
 /// **The gate's question refuses the chamber without its spire**, whose neck
