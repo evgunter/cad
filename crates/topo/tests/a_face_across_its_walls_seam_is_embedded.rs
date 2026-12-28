@@ -12,7 +12,7 @@
 
 use geom::{NurbsSurface, SurfaceKind};
 use geom_brep::ChartAxis;
-use geom_core::{Band, Tol};
+use geom_core::{Affine3, Band, Point3, Tol, Vec3};
 use topo::clearance::{
     Budgets, CellFloor, CertificateArm, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
     embedded,
@@ -32,11 +32,16 @@ fn tol() -> Tol {
 
 /// `faces` of `body` against each other and themselves.
 fn asked(what: &str, body: &Body<f64>, faces: Vec<FaceKey>) -> Embedding {
+    asked_at(what, body, faces, 65_536)
+}
+
+/// [`asked`] with a budget of `max_cell_pairs`.
+fn asked_at(what: &str, body: &Body<f64>, faces: Vec<FaceKey>, max_cell_pairs: usize) -> Embedding {
     let of =
         topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3 refuses it: {e:?}"));
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: 65_536,
+        max_cell_pairs,
     };
     embedded(&of, faces, Band::linear(tol()).unwrap(), budgets).verdict
 }
@@ -304,6 +309,110 @@ fn a_face_beside_a_corner_at_the_seam_is_embedded() {
                 );
             }
         }
+    }
+}
+
+/// **A face that lies across a corner its wall turns at the seam is never told
+/// to cross itself**: it is embedded where the corner turns 44° or 82° at
+/// mid-height, and refused at 85°, 95° and 117°, where no cell across the
+/// corner is one to one, however small, on a wall that bulges besides. The
+/// sharpest is asked turned off its axes too. Whether a face may lie across
+/// such a corner is open
+/// (`work/topo/a-corner-at-a-closed-charts-closing-line-is-cut-by-no-door-and-refused-by-no-tier.md`).
+///
+/// *Breaks if* two neighbours on the two sides of the corner, a part of ε
+/// apart, are taken for two places the face meets itself at (`Crosses`).
+#[test]
+fn a_face_across_a_corner_at_the_seam_is_no_crossing() {
+    let turned =
+        Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.1), Vec3::new(0.48, 0.6, 0.64), 0.7);
+    let turned = geom_core::test_support::rigid(&turned, tol());
+    for ((x, y), axis, embeds) in [
+        ((1.1, 0.3), ChartAxis::U, true),
+        ((0.823, 0.35), ChartAxis::V, true),
+        ((0.797, 0.35), ChartAxis::U, false),
+        ((0.701, 0.35), ChartAxis::V, false),
+        ((0.4, 0.35), ChartAxis::U, false),
+        ((0.4, 0.35), ChartAxis::V, false),
+    ] {
+        let wall = barrel_moved(1.0, &[(1, (x, y)), (16, (x, -y))]);
+        let body = solid(&wall, axis, (0.3, 0.7));
+        let poses = if x > 0.5 || axis == ChartAxis::V {
+            vec![body]
+        } else {
+            vec![topo::transform_rigid(&body, &turned).unwrap(), body]
+        };
+        for body in poses {
+            let across = walls(&body).0[1];
+            let read = asked_at("across a corner", &body, vec![across], 512);
+            let as_owed = match read {
+                Embedding::Embedded => embeds,
+                Embedding::Refused(_) => !embeds,
+                Embedding::Crosses(_) => false,
+            };
+            assert!(as_owed, "({x}, {y}), {axis:?}: {read:?}");
+        }
+    }
+}
+
+/// The wall whose columns 8 and 9, half a turn from its seam, change places by
+/// `back`: about mid-height it turns back on itself there, in one loop.
+fn looped(back: f64) -> NurbsSurface<f64> {
+    let y = (std::f64::consts::PI / 16.0).tan() + back;
+    barrel_moved(1.0, &[(8, (-1.0, -y)), (9, (-1.0, y))])
+}
+
+/// Where [`looped`]'s mid-height passes through itself, `(½ − s, ½ + s)`, and
+/// how far its loop stands off that place.
+fn crossing(wall: &NurbsSurface<f64>) -> (f64, f64) {
+    let y = |s: f64| wall.eval(0.5 + s, 0.5).y;
+    // It runs back from the middle of the loop, and on past its two ends.
+    let (mut lo, mut hi) = (0.0, 0.06);
+    while y(lo) * y(hi) >= 0.0 {
+        lo = if lo == 0.0 { 1e-7 } else { 2.0 * lo };
+        assert!(lo < hi, "the mid-height loops");
+    }
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if y(lo) * y(mid) <= 0.0 {
+            hi = mid
+        } else {
+            lo = mid
+        }
+    }
+    let height = (wall.eval(0.5 + lo, 0.5).x - wall.eval(0.5, 0.5).x).abs();
+    (lo, height)
+}
+
+/// **A trimmed face that crosses itself in a tight loop is never certified**,
+/// the loop some five, five hundred and a million ε high at mid-height and less toward the
+/// rims, so that its two sheets are within the band of each other at some
+/// heights and past it beside. It is told, or refused.
+///
+/// *Breaks if* two places near in the chart, taken for one, let their cells
+/// pass.
+#[test]
+fn a_tight_loop_in_a_trimmed_face_is_never_certified() {
+    for high in [5.0, 500.0, 1e6] {
+        let want = high * tol().eps();
+        let (mut lo, mut hi) = (0.0, 0.5);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if crossing(&looped(mid)).1 < want {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let wall = looped(hi);
+        let (s, height) = crossing(&wall);
+        assert!((height / want - 1.0).abs() < 0.1, "{height:e} for {want:e}");
+        let apart = wall.eval(0.5 - s, 0.5).distance(wall.eval(0.5 + s, 0.5));
+        assert!(apart < 1e-14, "one point: {apart:e}");
+        let body = solid(&wall, ChartAxis::U, (0.3, 0.7));
+        let read = asked_at("a tight loop", &body, vec![walls(&body).0[0]], 512);
+        eprintln!("{high} ε, s {s:e}: {read:?}");
+        assert_ne!(read, Embedding::Embedded, "{high} ε");
     }
 }
 

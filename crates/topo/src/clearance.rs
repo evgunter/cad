@@ -2943,15 +2943,14 @@ impl<'s, T: Real> Candidate<'s, '_, T> {
                 ([a], [b]) => Some((*a, *b)),
                 _ => None,
             });
-        let whole = |w: &Window<'_, T>| w.region == Region::Whole && w.placed.is_none();
         Enclosure {
             a: self.x.surface.clone(),
             b: self.y.surface.clone(),
             coincident,
-            one_patch: self.x.face == self.y.face
+            one_face: self.x.face == self.y.face
                 && core::ptr::eq(self.x.body, self.y.body)
-                && whole(self.x)
-                && whole(self.y),
+                && self.x.placed.is_none()
+                && self.y.placed.is_none(),
             box_dependent: self.box_dependent,
         }
     }
@@ -2975,10 +2974,9 @@ pub struct Enclosure<'s> {
     /// M — the shared vertex, or one vertex of one face — read on each
     /// side.
     coincident: Option<((f64, f64), (f64, f64))>,
-    /// Whether the two sides are one face read against itself over its
-    /// whole patch ([`Region::Whole`]), so that every chart rectangle
-    /// between two of its stations lies in the face ([`Self::joins`]).
-    one_patch: bool,
+    /// Whether the two sides are one face read against itself, and so one
+    /// wall over one chart ([`Self::one_place`]).
+    one_face: bool,
     box_dependent: &'s core::cell::Cell<Option<(f64, f64)>>,
 }
 
@@ -3003,26 +3001,38 @@ impl Enclosure<'_> {
         (self.a.eval(at(a.0), at(a.1)) - self.b.eval(at(b.0), at(b.1))).norm()
     }
 
-    /// **Whether the face joins station `a` to station `b` within the
-    /// band**, so that the two are one point of the boundary there and
-    /// no crossing. Only for one face read against its own whole patch,
-    /// where every chart rectangle between two of its points lies in the
-    /// face. The chart path is the polyline through `k + 1` stops from
+    /// **Whether stations `a` and `b` of one face are one place of its wall**,
+    /// to the band: the wall over a chart path from one to the other lies in
+    /// the band's ball. Such a pair is two names of one place of one sheet,
+    /// and is no witness that the face crosses itself.
+    ///
+    /// **It withdraws a witness and certifies nothing.** The path runs in the
+    /// wall, not in the face: a trimmed face may leave out some of it, and the
+    /// two may lie on the two banks of a slit narrower than the band. What the
+    /// pair is not told, nobody is told: its cells stay as undecided as they
+    /// were, for the walk to certify or to refuse.
+    ///
+    /// Where the trim is not all of the patch this matters at a corner the
+    /// wall turns inside the face, at a closing line, which the trim leaves
+    /// there and tier 3 passes: no cell that holds it is one to one, however
+    /// small, so the walk comes down to two neighbours on its two sides.
+    ///
+    /// The chart path is the polyline through `k + 1` stops from
     /// `a` to `b`, each leg in the rectangle its two stops span, and the
-    /// patch over that rectangle in the hull of its restricted control
+    /// wall over that rectangle in the hull of its restricted control
     /// points ([`NurbsSurface::rect_net`]). Where every such point is
     /// decided within the band of the path's middle point, a coincidence
     /// at `ClearanceRead::SelfGap`, the ball about that point holds the
     /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
     /// stand off a path oblique to the chart's axes by its sides, and
-    /// narrower legs shrink them. Any other reading, an undecided one
-    /// included, joins nothing.
+    /// narrower legs shrink them. On any other reading, an undecided one
+    /// included, the two are not shown to be one place.
     ///
     /// At most 85 rectangles are read, each afresh
     /// ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
     /// pair's own, so keeping it in the walk's memo would only grow it.
-    fn joins(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
-        let Some(patch) = self.a.spline_chart().filter(|_| self.one_patch) else {
+    fn one_place(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
+        let Some(patch) = self.a.spline_chart().filter(|_| self.one_face) else {
             return false;
         };
         let patch = patch.without_rect_memo();
@@ -10640,9 +10650,9 @@ pub struct EmbeddingReport {
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided `Zero` at the strict site: at most ε apart. A
 /// separation in the band is neither a coincidence nor a gap, and the
-/// pair is declined. A pair of one face that the face itself joins
-/// within the band (`Enclosure::joins`) is one point of the boundary
-/// there, so it is passed over for the next. Between two faces that
+/// pair is declined. A pair of one face that is one place of its wall, to
+/// the band (`Enclosure::one_place`), is no two points of it, so it is
+/// passed over for the next. Between two faces that
 /// share an edge or a vertex, distance only clears a pair of cells: what
 /// it does not clear is the certificate's: on the two cells, and on the two
 /// grown to what the faces share, an edge first (`injective::strip`) or,
@@ -10707,7 +10717,7 @@ pub fn embedded<
             // band's zero, so a pair it does not answer is followed by none it answers; the `?`
             // returns the closest unjoined pair's reading, the verifier's answer.
             ask.confirms(distance, band)?;
-            if !over.joins(stations[0], stations[1], band) {
+            if !over.one_place(stations[0], stations[1], band) {
                 return Ok(Crossing::Coincidence {
                     faces,
                     stations,
@@ -10716,7 +10726,7 @@ pub fn embedded<
             }
         }
         Err(
-            "every pair of stations whose separation answers, the face joins within the band"
+            "every pair of stations whose separation answers is one place of the face's wall"
                 .into(),
         )
     });
@@ -20749,14 +20759,14 @@ mod self_join_rows {
 
     fn on<'s>(
         s: &Surface<Interval>,
-        one_patch: bool,
+        one_face: bool,
         cell: &'s core::cell::Cell<Option<(f64, f64)>>,
     ) -> Enclosure<'s> {
         Enclosure {
             a: s.clone(),
             b: s.clone(),
             coincident: None,
-            one_patch,
+            one_face,
             box_dependent: cell,
         }
     }
@@ -20810,23 +20820,22 @@ mod self_join_rows {
             over.separation(a, b)
         );
         assert!(
-            over.joins(a, b, band()),
+            over.one_place(a, b, band()),
             "the ruling joins its two stations within the band"
         );
     }
 
-    /// **Two windows that are not one face's whole patch join nothing**:
-    /// [`a_short_ruling_joins_its_stations`]'s stations, on an enclosure
-    /// not marked one patch. Red if the guard reads a pair whose chart
-    /// rectangle need not lie in the face.
+    /// **Two stations of two faces are never one place**:
+    /// [`a_short_ruling_joins_its_stations`]'s, on an enclosure not marked one
+    /// face. Red if the guard withdraws a witness that two faces meet.
     #[test]
-    fn windows_that_are_not_one_whole_patch_join_nothing() {
+    fn stations_of_two_faces_are_never_one_place() {
         let cell = core::cell::Cell::new(None);
         let wall = pinched(8.0 * band().zero());
         let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
         assert!(
-            !on(&wall, false, &cell).joins(a, b, band()),
-            "two windows that are not one whole patch join nothing"
+            !on(&wall, false, &cell).one_place(a, b, band()),
+            "two faces' stations are two places"
         );
     }
 
@@ -20854,7 +20863,7 @@ mod self_join_rows {
             over.separation(a, (b.0, a.1))
         );
         assert!(
-            over.joins(a, b, band()),
+            over.one_place(a, b, band()),
             "the face joins two stations along an oblique path"
         );
     }
@@ -20877,7 +20886,7 @@ mod self_join_rows {
             over.separation(a, b)
         );
         assert!(
-            !over.joins(a, b, band()),
+            !over.one_place(a, b, band()),
             "the face does not join the fold's two stations"
         );
     }
@@ -20906,7 +20915,7 @@ mod self_join_rows {
                 over.separation(a, b)
             );
             assert_eq!(
-                over.joins(a, b, band()),
+                over.one_place(a, b, band()),
                 joined,
                 "k {k}: the loop {height:e} high joins its stations {a:?} {b:?}"
             );
