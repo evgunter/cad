@@ -52,6 +52,8 @@
 // directory carrying a `mod.rs`.
 mod shared;
 
+#[path = "a_bands_contact_is_read_from_its_description.rs"]
+mod a_bands_contact_is_read_from_its_description;
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
 #[path = "a_cap_reached.rs"]
@@ -168,6 +170,8 @@ mod chart_singularity_sweep;
 mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
+#[path = "growth.rs"]
+mod growth;
 
 #[path = "a_closed_box_reads_as_its_members.rs"]
 mod a_closed_box_reads_as_its_members;
