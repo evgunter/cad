@@ -340,7 +340,7 @@ use geom_brep::{EdgeCurveSpec, EdgeDescription, SurfacePair};
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported};
+use geom_core::k_stats::{Pick, decide, decide_reported, steer_at};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 use geom_core::scalar_map::resting_on;
@@ -2763,46 +2763,47 @@ fn solve_pairs<T: Decide>(
     let mut carried: Vec<(T, T)> = Vec::new();
     let resolving = climb(Answering::First, pairs_of(profiles.len()), |(i, j)| {
         let (a, b) = (&profiles[i], &profiles[j]);
-        let conditioned = |det: T| {
-            for &arm in arms {
-                let read = (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle);
-                if crate::validate::decide_levered(read, det.abs(), arm, band)? != Sign::Positive {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
-        };
         // What the pair's crossing answers, where it is read.
         let crossing = || {
             let Some(det) = transversality(a, b) else {
                 return Rung::Passes;
             };
-            match conditioned(det).map_err(Escalation::erased) {
-                Ok(true) => match branch(a, b, det, old.0, old.1, band) {
-                    Ok(Some(root)) => Rung::Answers(Ok(root)),
-                    Ok(None) => Rung::Aborts(Err(tie(vertex))),
-                    Err(source) => Rung::kept(source),
-                },
-                Ok(false) => Rung::Passes,
+            for &arm in arms {
+                match crate::validate::decide_levered(
+                    (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
+                    det.abs(),
+                    arm,
+                    band,
+                ) {
+                    Ok(Sign::Positive) => {}
+                    Ok(_) => return Rung::Passes,
+                    Err(source) => return Rung::kept(source.erased()),
+                }
+            }
+            match branch(a, b, det, old.0, old.1, band) {
+                Ok(Some(root)) => Rung::Answers(Ok(root)),
+                Ok(None) => Rung::Aborts(Err(tie(vertex))),
                 Err(source) => Rung::kept(source),
             }
         };
         let carry = || carried_corner(OffsetAxialRead::CornerCarried, (a, b), old, band);
+        let crosses = transversality(a, b).is_some();
         let near = match line_circle(a, b) {
             Some((r, d, _)) => near_tangent(r - d.abs(), band),
-            None => transversality(a, b).is_none() && smooth(i, j),
+            None => !crosses && smooth(i, j),
         };
-        if near && let Ok(Some(corner)) = carry() {
+        let first = near.then(carry);
+        if let Some(Ok(Some(corner))) = first {
             carried.push(corner);
             return Rung::Passes;
         }
         let unresolved = match crossing() {
             answered @ Rung::Answers(_) => return answered,
             // Two circles that cross: no reading of them was undecided.
-            passed if !near && transversality(a, b).is_none() => return passed,
+            passed if !near && !crosses => return passed,
             unresolved => unresolved,
         };
-        match carry() {
+        match first.unwrap_or_else(carry) {
             Ok(Some(corner)) => {
                 carried.push(corner);
                 Rung::Passes
@@ -2819,14 +2820,11 @@ fn solve_pairs<T: Decide>(
 }
 
 /// Whether the gap `r − |d|` between a circle and a line is not past the
-/// band: they touch, miss, or cross at roots the gap does not place. Only
-/// routes: a pair that is near tangency and carries no corner is solved as
-/// any other.
+/// band: they touch, miss, or cross at roots the gap does not place. It
+/// steers which of the two readings of the pair is taken first, and each
+/// answers on its own decisions, so it is off the record (ledger row F107).
 fn near_tangent<T: Decide>(gap: T, band: Band) -> bool {
-    !matches!(
-        decide(OffsetAxialRead::Tangency, Margin::of(gap), band),
-        Ok(Sign::Positive)
-    )
+    steer_at(OffsetAxialRead::Tangency, Margin::of(gap), "F107", band) != Pick::Positive
 }
 
 /// The meeting points of two profile curves whose transversality the
