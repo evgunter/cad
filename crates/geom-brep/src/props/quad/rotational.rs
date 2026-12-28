@@ -1111,7 +1111,7 @@ fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     let mut removable = 0.0_f64;
     for (lo, hi) in pieces_between(a, b, pieces) {
         let h = pt(hi) - pt(lo);
-        let m = (pt(lo) + pt(hi)) * pt(0.5);
+        let m = geom::mid_param(pt(lo), pt(hi));
         // The value at the middle. Its trig is the base's by exactly ONE
         // rotation, so the base bracket's width never compounds across
         // pieces (a cursor march would amplify it by ~e^span).
