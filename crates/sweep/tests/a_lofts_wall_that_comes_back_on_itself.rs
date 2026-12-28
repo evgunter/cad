@@ -104,9 +104,15 @@ fn a_bar_whose_legs_touch_passes_at_rest() {
         assert_eq!(topo::validate_geometric(&bar, tol), Ok(()), "{gap} ε");
     }
     let bar = bar_with_gap(0.0);
-    let (wall, _) = waist(&bar);
-    let said = embedded(
-        &topo::geometric(&*bar, tol).unwrap(),
+    let said = question(&bar);
+    assert!(meets_itself(&bar, &said), "{said:?}");
+}
+
+/// The embedding question, asked of the whole bar.
+fn question(bar: &AtRestBody<f64>) -> Embedding {
+    let tol = Tol::witness();
+    embedded(
+        &topo::geometric(&**bar, tol).unwrap(),
         bar.faces().map(|(face, _)| face).collect(),
         Band::linear(tol).unwrap(),
         Budgets {
@@ -114,12 +120,33 @@ fn a_bar_whose_legs_touch_passes_at_rest() {
             max_cell_pairs: 65_536,
         },
     )
-    .verdict;
-    let itself = matches!(
-        &said,
+    .verdict
+}
+
+/// Whether `said` is that the wall inside the bend meets itself.
+fn meets_itself(bar: &Body<f64>, said: &Embedding) -> bool {
+    let (wall, _) = waist(bar);
+    matches!(
+        said,
         Embedding::Crosses(Crossing::Coincidence { faces, .. }) if *faces == (wall, wall)
-    );
-    assert!(itself, "{said:?}");
+    )
+}
+
+/// **The bar is embedded once its legs stand clear**, a millimetre apart. Its
+/// square edges run down both legs, so beside the waist a cell on one leg is
+/// near the other leg's stretch of the same edge.
+///
+/// Its legs half an ε apart are one place, and the question says so. Five
+/// ε apart they are inside the band, where it answers neither way.
+#[test]
+fn a_bar_is_embedded_once_its_legs_stand_clear() {
+    let eps = Tol::witness().eps();
+    assert_eq!(question(&bar_with_gap(1e-3)), Embedding::Embedded);
+    let touching = bar_with_gap(0.5 * eps);
+    let said = question(&touching);
+    assert!(meets_itself(&touching, &said), "{said:?}");
+    let said = question(&bar_with_gap(5.0 * eps));
+    assert!(matches!(said, Embedding::Refused(_)), "{said:?}");
 }
 
 /// **And two rings on it that touch**: a slot through both legs leaves
