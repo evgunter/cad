@@ -345,3 +345,51 @@ fn a_square_corner_folds_back_the_other_way_along_the_columns() {
     assert!(v.1 < 1e-9, "R stops within the band of the column: {v:?}");
     assert!(v.0 <= -0.01, "R holds the face below the column: {v:?}");
 }
+
+/// Whether the cell about the vertex is presented where the corner's second
+/// presentation is asked for ([`Piece::folded`]).
+fn read_asked_folded(b: &Boundary) -> bool {
+    let (s, local) = (
+        floor(),
+        Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: vec![vertex(1)],
+        },
+    );
+    let piece = Piece {
+        toward: None,
+        folded: true,
+        face: FaceKey::default(),
+        surface: &s,
+        whole: false,
+        boundary: b,
+        u: CELL.0,
+        v: CELL.1,
+        local: &local,
+        ball: Ball::holding(origin(), origin()),
+    };
+    present_plane(&piece, &[0], &[], band()).is_ok()
+}
+
+/// **Asked for its second presentation, a corner is folded back no more freely**:
+/// a next edge that comes back into `R` on the curve's far side
+/// ([`returning_next_edge`]), one that dips past the vertex's column beyond the
+/// band, and a horn, whose next edge leaves back along the curve's own ray, tied
+/// there by tier 3 or not, are not presented; the square corner is. Red if the
+/// request drops a guard of the fold-back.
+#[test]
+fn a_corner_asked_for_its_second_presentation_keeps_every_guard() {
+    let of = |next: Rim| spline_corner(&SQUARE, next, Vec::new());
+    assert!(read_asked_folded(&of(next_edge(0.0, 0.0))), "square");
+    assert!(!read_asked_folded(&of(returning_next_edge())), "returning");
+    assert!(!read_asked_folded(&of(next_edge(0.0, -0.004))), "dipping");
+    let horn = || {
+        let ctrl = [(0.0, 0.0), (0.5, 0.6), (1.0, 0.3), (1.0, 0.0)];
+        of(spline_rim(20, [3, 1], &ctrl))
+    };
+    assert!(!read_asked_folded(&horn()), "a horn");
+    let way = |x: f64, y: f64| Vec3::new(iv0(x), iv0(y), iv0(0.0));
+    let edges = [edge(0), edge(20)];
+    let tied = horn().with_tie_between(vertex(1), edges, way(0.0, 1.0), way(-1.0, 0.0));
+    assert!(!read_asked_folded(&tied), "a tied horn");
+}
