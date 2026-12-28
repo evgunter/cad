@@ -18,22 +18,80 @@
 //! meets it in the strip its contacts sweep and nowhere else. A strip in
 //! turn meets the other support only in the edge: its point there would be
 //! the contact with both, and the supports' slopes are independent.
+//!
+//! **Nothing of the region is outside its pieces.** Each is the image of a
+//! whole range of stations and radii, and no plane, line or side is used to
+//! cut one:
+//!
+//! - *Past a cone's apex.* `φ` is that of one nappe, with the height
+//!   counted from the apex by its sign and not its size. So it is positive
+//!   all round the axis past the apex, where the nappe's outside is, and a
+//!   ball whose centre is there is held like any other.
+//! - *Behind the edge.* A piece follows from the ball's centre and its two
+//!   contacts, and nothing asks on which side of the edge they are.
+//! - *At an open edge's ends.* The pieces hold the start and the end at
+//!   every radius, and go past them by no more than each is enclosed to.
+//!   What they do not hold is a band that goes on past those two sections,
+//!   in a face that leans out ([`Region::pieces`]).
+//!
+//! **It is of the size asked for.** The growth itself goes on past that, to
+//! find a stop that is near, and the pieces end where the size does.
 
+use geom::Surface;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
-use super::support::{length, position};
-use super::tube::{Cell, Pair, jets};
-use super::{V3, boxed, greatest};
+use super::ask::Stretch;
+use super::support::{Support, length, one_box, position, vector};
+use super::tube::{Cell, Layer, Pair, jets};
+use super::{V3, boxed, greatest, least};
+use crate::SurfaceSide;
 
-/// The cells of every layer up to the final radius, with the supports they
-/// were proved of.
+/// The edge's own stretch of every layer up to the final radius, with the
+/// supports the cells were proved of.
 #[derive(Clone, Debug)]
 pub struct Region {
     pub(super) pair: Pair,
-    pub(super) cells: Vec<Cell>,
+    pub(super) parts: Vec<Part>,
     pub(super) size: Interval,
+    pub(super) along: Along,
+    pub(super) slender: f64,
+}
+
+/// What of the edge's stretch one cell holds, at the radii of its layer.
+#[derive(Clone, Debug)]
+pub(super) struct Part {
+    cell: Cell,
+    stations: Interval,
+    /// As offsets from the cell's own radius.
+    radii: Interval,
+}
+
+/// The parts of a layer, up to the radius `size`: none of one above it.
+pub(super) fn parts(layer: &Layer, size: f64) -> impl Iterator<Item = Part> + '_ {
+    let (from, to) = (least(layer.radii), greatest(layer.radii).min(size));
+    layer
+        .cells
+        .iter()
+        .zip(&layer.spans)
+        .filter(move |_| from < size)
+        .filter_map(move |(cell, span)| {
+            let (a, b) = span.outer()?;
+            Some(Part {
+                cell: cell.clone(),
+                stations: Interval::from_bounds(a, b),
+                radii: cell.offsets(Interval::from_bounds(from, to)),
+            })
+        })
+}
+
+/// The stretch the growth was asked to go along, as it was asked.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Along {
+    pub(super) from: V3,
+    pub(super) toward: V3,
+    pub(super) to: Option<V3>,
 }
 
 /// **A piece of the region**: a range of stations, of radii and of places
@@ -62,8 +120,45 @@ fn halved(x: Interval) -> [Interval; 2] {
 }
 
 impl Region {
-    /// Pieces that cover the region. Past an open edge's end they may run
-    /// on a little, along the same two supports.
+    /// **Whether this is the region of a growth over `edge`** between
+    /// `supports`, on `sides` of them, and in that order: of one asked for
+    /// with the same surfaces and the same places, to the last bit. A closed
+    /// edge is gone round whichever way it is told, so its way along is not
+    /// compared.
+    #[must_use]
+    pub fn went_over<T: CertifiedBounds>(
+        &self,
+        supports: [&Surface<T>; 2],
+        sides: [SurfaceSide; 2],
+        edge: Stretch<T>,
+    ) -> bool {
+        let from = position(edge.from);
+        let on = |i: usize| {
+            Support::of(supports[i], sides[i], from).is_some_and(|s| s.is(&self.pair[i]))
+        };
+        let along = &self.along;
+        let ends = match (along.to, edge.to) {
+            (None, None) => true,
+            (Some(mine), Some(to)) => {
+                one_box(mine, position(to)) && least(along.toward.dot(vector(edge.toward))) > 0.0
+            }
+            _ => false,
+        };
+        ends && one_box(along.from, from) && on(0) && on(1)
+    }
+
+    /// About how many times its size the edge is long: what cutting the
+    /// region costs goes with it. A proposal, which no enclosure rests on.
+    #[must_use]
+    pub fn slenderness(&self) -> f64 {
+        self.slender
+    }
+
+    /// Pieces that cover the region. An open edge's goes from the section at
+    /// its start to the section at its end, each in the plane square to the
+    /// edge, and the pieces go past both by no more than the width the ends
+    /// are enclosed to. A band that ends in a face which leans out may go
+    /// farther than they do.
     #[must_use]
     pub fn pieces(&self) -> Vec<Piece> {
         self.over(Interval::from_bounds(0.0, 1.0))
@@ -77,10 +172,10 @@ impl Region {
     }
 
     fn over(&self, arc: Interval) -> Vec<Piece> {
-        self.cells
+        self.parts
             .iter()
             .enumerate()
-            .map(|(cell, c)| self.piece(cell, (c.stations(), c.radii()), arc))
+            .map(|(cell, part)| self.piece(cell, (part.stations, part.radii), arc))
             .collect()
     }
 
@@ -91,7 +186,7 @@ impl Region {
     /// meeting that box with images that keep every centre the box holds,
     /// so it encloses the same one and proves nothing afresh.
     fn piece(&self, cell: usize, (station, radius): (Interval, Interval), arc: Interval) -> Piece {
-        let center = self.cells[cell].over(&self.pair, station, radius);
+        let center = self.parts[cell].cell.over(&self.pair, station, radius);
         Piece {
             cell,
             station,
@@ -102,10 +197,10 @@ impl Region {
         }
     }
 
-    /// The radii of a piece. A cell's are padded past its layer by
-    /// rounding, and no radius is below zero.
+    /// The radii of a piece. They are rounded outward, and no ball's radius
+    /// is below nought.
     fn radii(&self, p: &Piece) -> Interval {
-        (Interval::point(self.cells[p.cell].rho) + p.radius).clamped_to(0.0, f64::MAX)
+        (Interval::point(self.parts[p.cell].cell.rho) + p.radius).clamped_to(0.0, f64::MAX)
     }
 
     /// A box about every point of the region in the piece.
@@ -114,15 +209,32 @@ impl Region {
         let [a, b] = p.slopes;
         let along = p.arc;
         let toward = if along.width() > 0.0 {
-            let w = a + (b - a) * along;
+            // Linear in the place, so its range is between its ends'.
+            let w = |k: fn(V3) -> Interval| {
+                let at = |l: f64| {
+                    let l = Interval::point(l);
+                    k(a) * (Interval::one() - l) + k(b) * l
+                };
+                along
+                    .ends()
+                    .map_or(along, |e| Interval::hull(at(e.lo()), at(e.hi())))
+            };
+            let w = Vec3::new(w(|v| v.x), w(|v| v.y), w(|v| v.z));
             // `|w|² = 1 − 2λ(1 − λ)(1 − a·b)`, and `λ(1 − λ)` is
             // `1/4 − (λ − 1/2)²`.
             let bulge = Interval::point(0.25) - (along - Interval::point(0.5)).sqr();
             let square =
                 Interval::one() - Interval::point(2.0) * bulge * (Interval::one() - a.dot(b));
-            let n = square.sqrt();
-            let unit = |x: Interval| (x / n).clamped_to(-1.0, 1.0);
-            Vec3::new(unit(w.x), unit(w.y), unit(w.z))
+            // An arc of nearly half a turn may leave `|w|` unread, and a
+            // direction is within one of nought in each coordinate.
+            if least(square) > 0.0 {
+                let n = square.sqrt();
+                let unit = |x: Interval| (x / n).clamped_to(-1.0, 1.0);
+                Vec3::new(unit(w.x), unit(w.y), unit(w.z))
+            } else {
+                let any = Interval::from_bounds(-1.0, 1.0);
+                Vec3::new(any, any, any)
+            }
         } else if middle_of(along) < 0.5 {
             a
         } else {
@@ -176,5 +288,47 @@ impl Region {
         let x = position(x);
         let m = self.pair[support].jet(x).m;
         self.pair[1 - support].value(x + m * self.size) - self.size
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use geom_core::{Band, Tol};
+
+    use super::*;
+    use crate::growth::{Grown, grow};
+
+    /// **The region ends at the size asked for**, read on two pipes of the
+    /// radii 10 and 6 that cross. The band is coarse, so that how far the
+    /// growth goes on past the size is far more than any rounding.
+    #[test]
+    fn no_piece_is_of_a_larger_ball_than_was_asked_for() {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let pipe = |axis, u, r| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), axis, u),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let growth = grow(
+            [&pipe(z, x, 10.0), &pipe(x, z, 6.0)],
+            [SurfaceSide::Outer; 2],
+            Stretch {
+                from: Point3::new(8.0, 6.0, 0.0),
+                toward: z,
+                to: None,
+            },
+            39.0,
+            (Grown::Ball, 1.0),
+            Band::new(1e-3, 1e-2).unwrap(),
+        )
+        .expect("the seam takes the ball");
+        let region = growth.region().unwrap();
+        let largest = region
+            .pieces()
+            .iter()
+            .map(|p| greatest(region.radii(p)))
+            .fold(0.0, f64::max);
+        assert!((largest - 1.0).abs() < 1e-9, "{largest}");
     }
 }

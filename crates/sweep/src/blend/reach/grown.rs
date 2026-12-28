@@ -120,6 +120,8 @@ fn corners(x: Point3<Interval>) -> ([f64; 3], [f64; 3]) {
 
 /// **A piece of a region as one obstacle's walk reads it**, `gap` a lower
 /// bound of their distance over a cell.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn reading<T: Real<Value = T> + Bounds>(
     region: &Region,
     piece: &Piece,
@@ -358,8 +360,8 @@ impl<T: geom_brep::ScalarLanes> geom_core::BracketHalf<T::Value> for BandReading
     }
 }
 
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
-// meter, deciding only the meter's own question, on the value channel of `grown_reach`'s scalar
+// The reach meter, deciding only the meter's own question, on the value channel of
+// `grown_reach`'s scalar.
 fn read_bands<T: geom_brep::ScalarLanes>(
     BandReadings {
         body,
@@ -457,6 +459,8 @@ fn hull(region: &Region) -> ([f64; 3], [f64; 3]) {
 /// The place in the middle of a cell, and how far from it any point of the
 /// cell is at most: for a reading of the body's own numbers, which is at
 /// their scalar and not the cell's.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn beside<T: Real<Value = T> + Bounds>(cell: &Cell<T>) -> ([f64; 3], T) {
     let (lo, hi) = (cell.lo.to_array(), cell.hi.to_array());
     let at: [f64; 3] =

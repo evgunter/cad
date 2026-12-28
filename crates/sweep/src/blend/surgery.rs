@@ -3771,6 +3771,8 @@ impl<T: Real> TubeStrip<T> {
             major,
             minor,
             middle: [sum[0] / length, sum[1] / length],
+            // atan2: upper-half — half an arc from its chord and its middle, two lengths, so the
+            // read lies clear of the cut
             half: run.atan2(length),
         }
     }
@@ -3778,6 +3780,8 @@ impl<T: Real> TubeStrip<T> {
     /// The angle, in `[0, π]`, a direction makes with the arc's middle.
     fn away(&self, [x, z]: [T; 2]) -> T {
         let [mx, mz] = self.middle;
+        // atan2: upper-half — the unsigned angle between two directions, its y a magnitude, so
+        // the read lies clear of the cut
         (mx * z - mz * x).abs().atan2(mx * x + mz * z)
     }
 

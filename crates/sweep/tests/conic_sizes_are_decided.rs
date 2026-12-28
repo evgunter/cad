@@ -6,6 +6,8 @@
 
 test_utils::gated_to![
     "crates/sweep/src/blend/",
+    "crates/geom-brep/src/growth.rs",
+    "crates/geom-brep/src/growth/",
     "crates/topo/src/replace_face.rs",
     "crates/topo/src/offset_axial.rs",
     "crates/geom-brep/src/intersect.rs",
@@ -109,6 +111,29 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
             "{size:e}: the chamfer's foot is far off its face: {c:?}"
         );
     }
+}
+
+/// **A setback past half the float range is judged as one a little too large
+/// is**: the chamfer has no cone × cap arm, so its edge's growth is read, and
+/// is proved some of the way. That it stops there is left open, since every
+/// place of a round lip stops at once.
+#[test]
+fn a_chamfer_past_half_the_float_range_is_judged_by_its_growth() {
+    use geom_core::{Dimension, Told};
+    use sweep::blend::UngrownWhy;
+    let t = Tol::witness();
+    let made = keyed::lantern(t);
+    let body = finished("the lantern", made.body.clone(), t);
+    let lip = made.rim_in(&body, 0, lantern_rims::LIP);
+    let c = chamfer_edges(&body, &lip, f64::MAX, t).expect_err("no setback this large is built");
+    let BlendError::Ungrown(ungrown) = &c.error else {
+        panic!("the growth answers: {c:?}");
+    };
+    assert!(
+        matches!(&ungrown.why, UngrownWhy::Undecided { proved }
+            if *proved != Told::computed(&0.0, Dimension::Length)),
+        "proved some of the way: {c:?}"
+    );
 }
 
 /// **A ball whose centre lands on the axis meets predicate 1 first, as

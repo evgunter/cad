@@ -3554,8 +3554,9 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
-    # `BlendError::Ungrown`'s payload, which the blend's tag (`ungrown`)
-    # already names at the Python seam.
+    # `BlendError::Ungrown`'s payload, which the blend's tag already names at
+    # the Python seam: `ungrown` for a blend that does not exist, and
+    # `growth_undecided` for one the kernel could not tell of.
     "Ungrown": INTERIOR,
     "UngrownWhy": INTERIOR,
     "GrowthEnd": INTERIOR,
@@ -4318,6 +4319,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
     "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
+    "ValidationError::EdgeIntoCornerUnparted": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",

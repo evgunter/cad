@@ -25,9 +25,13 @@ enum Shape {
         axis: V3,
         radius: Interval,
     },
-    /// One nappe, `axis` pointing from the apex into it.
+    /// One nappe, `axis` pointing from the apex into it, about a point of
+    /// the axis at which it stands `rise` over the cosine of its angle from
+    /// it. The point is where the cone is held, since a slender cone's apex
+    /// is far from its wall.
     Cone {
-        apex: V3,
+        origin: V3,
+        rise: Interval,
         axis: V3,
         sin: Interval,
         cos: Interval,
@@ -49,6 +53,18 @@ pub(super) struct Support {
     shape: Shape,
     /// `φ` over the distance along the chart's normal: one or minus one.
     sign: Interval,
+}
+
+/// Whether two enclosures have the same ends; a refusal is the same as none.
+fn one_enclosure(a: Interval, b: Interval) -> bool {
+    a.ends()
+        .zip(b.ends())
+        .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())
+}
+
+/// [`one_enclosure`] in each coordinate.
+pub(super) fn one_box(a: V3, b: V3) -> bool {
+    one_enclosure(a.x, b.x) && one_enclosure(a.y, b.y) && one_enclosure(a.z, b.z)
 }
 
 /// The second derivative of `φ`, as what it is a sum of.
@@ -121,14 +137,47 @@ fn axial(x: V3, origin: V3, axis: V3) -> Axial {
 }
 
 impl Support {
-    /// `s` with the ball on `side`, read beside `near`, a point of it,
+    /// Whether it is `other`, to the last bit: the one a surface was read
+    /// into is the one it is read into again.
+    pub(super) fn is(&self, other: &Self) -> bool {
+        let none = Interval::zero();
+        let read = |s: &Self| match s.shape {
+            Shape::Plane { origin, normal } => (0u8, [origin, normal], [none; 3]),
+            Shape::Sphere { center, radius } => (1, [center; 2], [radius, none, none]),
+            Shape::Cylinder {
+                origin,
+                axis,
+                radius,
+            } => (2, [origin, axis], [radius, none, none]),
+            Shape::Cone {
+                origin,
+                rise,
+                axis,
+                sin,
+                cos,
+            } => (3, [origin, axis], [rise, sin, cos]),
+            Shape::Torus {
+                center,
+                axis,
+                major,
+                minor,
+            } => (4, [center, axis], [major, minor, none]),
+        };
+        let ((kind, places, sizes), (their, at, of)) = (read(self), read(other));
+        kind == their
+            && one_enclosure(self.sign, other.sign)
+            && places.into_iter().zip(at).all(|(a, b)| one_box(a, b))
+            && sizes.into_iter().zip(of).all(|(a, b)| one_enclosure(a, b))
+    }
+
+    /// `s` with the ball on `side`, read at `beside`, a point by it,
     /// which says the nappe of a cone. `None` for a kind that has no
-    /// distance in closed form here (a stretched quadric, a spindle sheet, a
-    /// spline, a fit).
+    /// distance in closed form here (an elliptic cylinder, a spheroid, a
+    /// spindle sheet, a spline, a fit).
     pub(super) fn of<T: CertifiedBounds>(
         s: &Surface<T>,
         side: SurfaceSide,
-        near: V3,
+        beside: V3,
     ) -> Option<Self> {
         let shape = match *s {
             Surface::Plane { frame, .. } => Shape::Plane {
@@ -145,18 +194,20 @@ impl Support {
                 radius: Interval::from_certified(radius.get()),
             },
             Surface::Cone(cone) => {
+                let origin = position(cone.held_point());
                 let axis = vector(cone.axis()).normalize();
                 let (sin, cos) =
                     crate::implicit::cone_sin_cos(cone.slope(), Interval::from_certified);
-                let rise = Interval::from_certified(cone.radius()) * cos / sin;
-                let apex = position(cone.held_point()) - axis * rise;
+                let rise = Interval::from_certified(cone.radius()) * cos;
                 // The nappe is a choice, and every reading of the cone is
                 // of the one chosen: a point beside the apex picks one
                 // whose distance the edge is then not at, and refuses.
-                let opens = geom_core::interval::middle_of((near - apex).dot(axis)) >= 0.0;
+                let height = (beside - origin).dot(axis);
+                let opens = geom_core::interval::middle_of(height * sin + rise) >= 0.0;
                 Shape::Cone {
-                    apex,
+                    origin,
                     axis: if opens { axis } else { -axis },
+                    rise: if opens { rise } else { -rise },
                     sin,
                     cos,
                 }
@@ -193,13 +244,14 @@ impl Support {
                 radius,
             } => axial(x, origin, axis).distance - radius,
             Shape::Cone {
-                apex,
+                origin,
                 axis,
+                rise,
                 sin,
                 cos,
             } => {
-                let at = axial(x, apex, axis);
-                at.distance * cos - at.height * sin
+                let at = axial(x, origin, axis);
+                at.distance * cos - at.height * sin - rise
             }
             Shape::Torus {
                 center,
@@ -232,12 +284,13 @@ impl Support {
                 (at.radial, Bends::Lines([round, flat]))
             }
             Shape::Cone {
-                apex,
+                origin,
                 axis,
                 sin,
                 cos,
+                ..
             } => {
-                let at = axial(x, apex, axis);
+                let at = axial(x, origin, axis);
                 let round = (s * cos / at.distance, axis.cross(at.radial));
                 (at.radial * cos - axis * sin, Bends::Lines([round, flat]))
             }
@@ -281,11 +334,12 @@ impl Support {
         };
         match self.shape {
             Shape::Cone {
-                apex,
+                origin,
                 axis,
                 sin,
                 cos,
-            } => (radial(axial(x, apex, axis)) * cos - axis * sin) * self.sign,
+                ..
+            } => (radial(axial(x, origin, axis)) * cos - axis * sin) * self.sign,
             Shape::Torus {
                 center,
                 axis,
@@ -306,9 +360,11 @@ impl Support {
     pub(super) fn bore(&self) -> Option<Interval> {
         let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
         match self.shape {
-            Shape::Sphere { radius, .. } | Shape::Cylinder { radius, .. } if inside => Some(radius),
-            Shape::Torus { minor, .. } if inside => Some(minor),
-            _ => None,
+            Shape::Sphere { radius, .. } | Shape::Cylinder { radius, .. } => {
+                inside.then_some(radius)
+            }
+            Shape::Torus { minor, .. } => inside.then_some(minor),
+            Shape::Plane { .. } | Shape::Cone { .. } => None,
         }
     }
 
@@ -317,17 +373,22 @@ impl Support {
     pub(super) fn holds_the_contact(&self, x: V3) -> bool {
         match self.shape {
             Shape::Cone {
-                apex,
+                origin,
                 axis,
+                rise,
                 sin,
                 cos,
             } => {
-                let at = axial(x, apex, axis);
-                (at.distance * sin + at.height * cos)
+                // How far up the wall from the apex, times the sine.
+                let at = axial(x, origin, axis);
+                ((at.distance * sin + at.height * cos) * sin + rise * cos)
                     .ends()
                     .is_some_and(|l| l.lo() > 0.0)
             }
-            _ => true,
+            Shape::Plane { .. }
+            | Shape::Sphere { .. }
+            | Shape::Cylinder { .. }
+            | Shape::Torus { .. } => true,
         }
     }
 
@@ -337,9 +398,9 @@ impl Support {
     pub(super) fn axis(&self) -> Option<(V3, V3)> {
         let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
         match self.shape {
-            Shape::Cone { apex, axis, .. } if inside => Some((apex, axis)),
-            Shape::Torus { center, axis, .. } if !inside => Some((center, axis)),
-            _ => None,
+            Shape::Cone { origin, axis, .. } => inside.then_some((origin, axis)),
+            Shape::Torus { center, axis, .. } => (!inside).then_some((center, axis)),
+            Shape::Plane { .. } | Shape::Sphere { .. } | Shape::Cylinder { .. } => None,
         }
     }
 }
@@ -349,7 +410,7 @@ impl Support {
     /// axis there; a refusal for a support that has none.
     pub(super) fn on_the_axis(&self, a: Interval) -> (Interval, Interval) {
         let (value, slope) = match self.shape {
-            Shape::Cone { sin, .. } => (-(a * sin), -sin),
+            Shape::Cone { sin, rise, .. } => (-(a * sin + rise), -sin),
             Shape::Torus { major, minor, .. } => {
                 let d = (major.sqr() + a.sqr()).sqrt();
                 (d - minor, a / d)

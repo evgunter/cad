@@ -186,6 +186,7 @@ pub use chain::{
 /// on each link ([`geom_brep::WedgeVerdict::Crease`], or the end of a
 /// cusp or slit), whose convex side is the material's.
 pub use geom_brep::Convexity;
+pub use geom_brep::growth::GrowthEnd;
 pub use naming::{BandSense, BlendNaming, RimSide};
 pub use trihedron::Trihedron;
 
@@ -1616,8 +1617,8 @@ pub const FILLET3_BALL_ROOM_RECOURSE: &str = "reduce the fillet radius until a b
 pub const GROWTH_CONTACTS_RECOURSE: &str =
     "reduce the radius or setback, or leave that edge out of the request";
 /// The lever of `BlendDecision::SetbackFold`.
-pub const GROWTH_FOLD_RECOURSE: &str =
-    "reduce the chamfer setback, or leave that edge out of the request";
+pub const GROWTH_FOLD_RECOURSE: &str = "reduce the chamfer setback until its flat no longer folds, or leave that edge out of the \
+     request";
 /// The recourse for an edge whose supports leave a chamfer's band no room
 /// ([`BlendDecision::SetbackRoom`]). Where the faces meet at an angle a
 /// smaller setback always has some, since near the rim both are nearly
@@ -2633,7 +2634,8 @@ pub struct Ungrown {
     /// bare `f64` for the reason [`BlendError::RadiusHeadroom`]'s is.
     pub size: f64,
     /// Where it fails: the ball's centre, or for a chamfer the point of the
-    /// edge.
+    /// edge. Where it is not known where the growth stops, a place that the
+    /// proof stood at.
     pub at: geom_core::Point3<f64>,
     /// What fails.
     pub why: UngrownWhy,
@@ -2644,12 +2646,19 @@ pub struct Ungrown {
 pub enum UngrownWhy {
     /// The growth stops short of the size asked for.
     Stops {
-        /// Why it does.
-        stop: GrowthEnd,
-        /// The size it stops at.
+        /// Why it does not go past [`by`](UngrownWhy::Stops::by).
+        stop: GrowthEnd<FaceKey>,
+        /// A size that no blend grows past.
         by: Told,
-        /// That size less the one asked for, as the stop's own decision
-        /// ([`GrowthEnd::decision`]) classified it.
+        /// The size that one is proved to grow to: every smaller one does,
+        /// though its band may still fold.
+        grown: Told,
+        /// Whether the growth stops at `by`, being proved to just short of
+        /// it. Otherwise it may stop anywhere from `grown` to there, and
+        /// [`Ungrown::at`] is no place of the stop's.
+        first: bool,
+        /// `by` less the size asked for, as the stop's own decision
+        /// ([`growth_decision`]) classified it.
         margin: ClassifiedMargin,
     },
     /// It grows to the size asked for, and its two contact lines meet
@@ -2676,35 +2685,14 @@ pub enum UngrownWhy {
     },
 }
 
-/// What stops a blend growing ([`UngrownWhy::Stops`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GrowthEnd {
-    /// The ball is caught between the two faces: a larger one does not fit.
-    BallDoesNotFit,
-    /// The ball rests on both faces at one point.
-    ContactsMeet,
-    /// The ball's centre reaches the centre of a face's own bend.
-    Headroom {
-        /// The face.
-        face: FaceKey,
-    },
-    /// A face reaches no farther from the edge, square to it.
-    FootRunsOut {
-        /// The face.
-        face: FaceKey,
-    },
-}
-
-impl GrowthEnd {
-    /// The decision its margin is classified under.
-    #[must_use]
-    pub const fn decision(self) -> BlendDecision {
-        match self {
-            Self::BallDoesNotFit => BlendDecision::BallRoom,
-            Self::ContactsMeet => BlendDecision::ContactsApart,
-            Self::Headroom { .. } => BlendDecision::RadiusHeadroom,
-            Self::FootRunsOut { .. } => BlendDecision::SetbackRoom,
-        }
+/// The decision that a stop's margin is classified under.
+#[must_use]
+pub const fn growth_decision(stop: GrowthEnd<FaceKey>) -> BlendDecision {
+    match stop {
+        GrowthEnd::BallDoesNotFit => BlendDecision::BallRoom,
+        GrowthEnd::ContactsMeet => BlendDecision::ContactsApart,
+        GrowthEnd::Headroom { .. } => BlendDecision::RadiusHeadroom,
+        GrowthEnd::FootRunsOut { .. } => BlendDecision::SetbackRoom,
     }
 }
 
@@ -2713,7 +2701,7 @@ impl Ungrown {
     #[must_use]
     pub const fn decision(&self) -> Option<(BlendDecision, ClassifiedMargin)> {
         match &self.why {
-            UngrownWhy::Stops { stop, margin, .. } => Some((stop.decision(), *margin)),
+            UngrownWhy::Stops { stop, margin, .. } => Some((growth_decision(*stop), *margin)),
             UngrownWhy::ContactsMeet { margin } => Some((BlendDecision::ContactsApart, *margin)),
             UngrownWhy::Folds { margin } => Some((
                 match self.kind {
@@ -2746,19 +2734,34 @@ impl Tell for Ungrown {
             BlendKind::Chamfer => ("chamfer", "setback"),
         };
         match &self.why {
-            UngrownWhy::Stops { stop, by, margin } => {
-                let by = by.told_in(notation);
+            UngrownWhy::Stops {
+                stop,
+                by,
+                grown,
+                first,
+                margin,
+            } => {
+                let (by, grown) = (by.told_in(notation), grown.told_in(notation));
                 let why = match stop {
                     GrowthEnd::BallDoesNotFit => "it is caught between the two faces",
-                    GrowthEnd::ContactsMeet => "its two contacts meet",
+                    GrowthEnd::ContactsMeet => "its two edges meet",
                     GrowthEnd::Headroom { .. } => "it fills a face's bend",
                     GrowthEnd::FootRunsOut { .. } => "a face reaches no farther from the edge",
                 };
-                write!(
-                    f,
-                    "no {what} of {size_of} {size} grows from the edge: at {by} {why}, near \
-                     ({x}, {y}, {z}) ({margin})"
-                )
+                if *first {
+                    write!(
+                        f,
+                        "no {what} of {size_of} {size} grows from the edge: at {by} {why}, near \
+                         ({x}, {y}, {z}) ({margin})"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "no {what} of {size_of} {size} grows from the edge: none does past {by}, \
+                         where {why}, and it may stop sooner, being proved to grow to {grown} \
+                         ({margin})"
+                    )
+                }
             }
             UngrownWhy::ContactsMeet { margin } => write!(
                 f,
