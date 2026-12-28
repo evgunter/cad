@@ -291,6 +291,21 @@ macro_rules! each_cited {
                 $c!(Operand::A, Vertex, *a_vertex);
                 $c!(Operand::B, Vertex, *b_vertex);
             }
+            BooleanError::RunBetweenVertices {
+                operand,
+                face,
+                vertices: [v, w],
+            }
+            | BooleanError::SelfTouchUnread {
+                operand,
+                face,
+                vertices: [v, w],
+                ..
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(*operand, Vertex, *v);
+                $c!(*operand, Vertex, *w);
+            }
             BooleanError::NonManifoldResult {
                 a_vertex,
                 b_vertices: [b, c],

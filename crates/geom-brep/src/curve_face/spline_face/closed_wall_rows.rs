@@ -515,3 +515,50 @@ fn a_box_across_the_seam_holds_every_partial_on_both_sides() {
         }
     }
 }
+
+/// **A wall whose seam rows' weights are equal brackets is read as open, and
+/// one whose rows hold one symbol as closed**, where the brackets are
+/// narrow enough that the net closes at the band: a member of the first may
+/// hold one end on one row and the other on the other, and its two ends are
+/// then two curves. *Breaks if* two equal brackets are taken for one weight.
+#[test]
+fn a_seam_of_equal_weight_brackets_is_open_and_of_one_symbol_closed() {
+    use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+    let numbers = wall();
+    let top = 1.0 + 0.01 * band().zero();
+    let over = Interval::from_bounds(1.0, top);
+    let read = |chart: &NurbsSurface<Sym<Interval>>| ClosedIn::of(chart, band()).0;
+    let ends = |k: usize| k < 2 || k + 2 >= numbers.control().len();
+    let lifted = |weight: &dyn Fn(usize) -> Sym<Interval>| {
+        NurbsSurface::new(
+            numbers.knot_values_u().map(Sym::from_f64).unwrap(),
+            numbers.knot_values_v().map(Sym::from_f64).unwrap(),
+            (numbers.control().iter())
+                .map(|p| p.map(Sym::from_f64))
+                .collect(),
+            (0..numbers.control().len()).map(weight).collect(),
+        )
+        .unwrap()
+    };
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (got, _) = geom_core::sym::with_session(budget, || {
+        let one = Sym::param_over(ParamSymbol::new(1), over, 1.0, top);
+        let each: Vec<_> = (2..6)
+            .map(|k| Sym::param_over(ParamSymbol::new(k), over, 1.0, top))
+            .collect();
+        let last = numbers.control().len();
+        let of_one = lifted(&|k| if ends(k) { one } else { Sym::one() });
+        let of_each = lifted(&|k| match (k < 2, ends(k)) {
+            (true, _) => each[k],
+            (false, true) => each[k + 4 - last],
+            _ => Sym::one(),
+        });
+        let closes = crate::pcurve_cache::spline_net_closes(&of_each, crate::ChartAxis::U, band());
+        assert!(closes, "the brackets are what is asked, not the net");
+        [read(&of_one), read(&of_each)]
+    });
+    assert_eq!(got, [[true, false], [false, false]]);
+}
