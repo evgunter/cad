@@ -3038,3 +3038,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 18:56Z **PR 12034's fix push read and accepted** (a327caf596d; `one_epsilon` is the one home of what place and depth concede; no new red at three ε against the change off). Its row's models filled; compiling with the gate's tip, then merges.
 
 2026-12-28 18:58Z **PR 12034 is in the gate** (tip 54a3adb6e54). Row recorded (OO, no MAJOR). Elliptic cylinders: branch `embedgate/elliptic-walls`, on main's shared implicit form; the row moves here from LATHE with a line in their log.
+
+2026-12-28 19:00Z **Check-in.** Every lane has worked within the last hour. In review: 12051, 12045 (two), 10576. PR 12047 (tracker, CENSUSREAD's two rows) merging. Next check 21:00Z.
