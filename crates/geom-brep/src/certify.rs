@@ -337,11 +337,11 @@ pub enum CertCheck {
     /// (D4 ¶1), which must be definitely positive (the jet system's
     /// IFT denominator).
     TangentSecondOrder,
-    /// TangentIntersection: the touch between samples — a certified
-    /// enclosure of the pair's signed separation `r₁ − σ·r₂` over the
-    /// edge, each `rᵢ` the carrier's signed distance from its surface read
-    /// on one partition both share (`CertifyRead::TangentGapHullSup`), within ε:
-    /// never a sampled max pretending to be a sup.
+    /// TangentIntersection: the touch between samples — the
+    /// pair's signed separation `r₁ − σ·r₂` over the edge, each `rᵢ` the
+    /// carrier's signed distance from its surface, bounded over the whole
+    /// of it ([`crate::TouchMargin`], `CertifyRead::TangentGapHullSup`),
+    /// within ε: never a sampled max pretending to be a sup.
     TangentHull,
     /// TangentIntersection: the C2.3-style tube statement on the JET
     /// system — the sampled `|κ_rel|` minus its certified
@@ -699,12 +699,6 @@ pub enum CertifyError {
     /// [`NurbsLane`]. The **NURBS × NURBS** rung: two spline charts,
     /// through the same lane.
     Unimplemented,
-    /// A described surface is of an analytic kind no edge is certified on
-    /// yet ([`crate::unbuilt_kind`]). The geometry is valid.
-    KindUnbuilt {
-        /// The surface's kind.
-        kind: geom::SurfaceKind,
-    },
     /// A two-surface description (`Intersection`, `TangentIntersection`,
     /// `OnPair`) names one surface twice — a locus on one surface is an
     /// image in its chart, never a pair's.
@@ -1234,12 +1228,6 @@ impl core::fmt::Display for CertifyError {
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
                  two spline charts"
             ),
-            Self::KindUnbuilt { kind } => write!(
-                f,
-                "the edge lies on a {} surface, on which no edge is certified yet; the \
-                 geometry is valid",
-                kind.word()
-            ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
                 "a two-surface description names surface {key} twice (a locus \
@@ -1632,7 +1620,6 @@ impl CertifyError {
             | Self::UnresolvedSurface { .. }
             | Self::PendingSurface { .. }
             | Self::Unimplemented
-            | Self::KindUnbuilt { .. }
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::FitStated
@@ -4277,12 +4264,13 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.tangent_witness)(carrier, params, operand, band)
     }
 
-    /// **A tangent carrier's touch between samples** (C7): a certified
-    /// enclosure over `params` of the pair's signed separation
-    /// `s = c₁·d₁ + c₂·d₂`, each `dᵢ` the carrier's signed distance from
-    /// its operand and `cᵢ` the side it is read from (`true` for `+1`),
-    /// read on one partition the two operands share. The caller decides
-    /// it at ε.
+    /// **A tangent carrier's touch between samples** (C7): the pair's
+    /// signed separation `s = c₁·d₁ + c₂·d₂`, each `dᵢ` the carrier's
+    /// signed distance from its operand and `cᵢ` the side it is read from
+    /// (`true` for `+1`), bounded over `params` by a certified enclosure
+    /// on one partition the two operands share and, where the scalar holds
+    /// enclosures, by the two distances in closed form. The caller decides
+    /// it at ε ([`crate::TouchMargin::decide`]).
     ///
     /// # Errors
     ///
@@ -5398,7 +5386,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
 ///
 /// Public because the contact vocabulary's tangency verification runs
 /// the SAME schedule over a locus that is not an edge yet
-/// (`topo::boolean::contact_verify`): two samplers over one schedule
+/// (`topo::contact_verify`): two samplers over one schedule
 /// is the twin this export exists to prevent.
 pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
     schedule_param(t0, t1, i, CERT_SAMPLES)
@@ -5871,12 +5859,10 @@ fn end_residual<N: geom_core::decision::Names, T: geom_core::Certifies>(
     max_residual: &mut T,
 ) -> Result<crate::Recorded<T>, CertifyError> {
     *max_residual = max_residual.max(residual.abs());
-    let decided = residual_verdict(
-        check,
-        sample,
-        decide_reported(name, Margin::of(residual), band).map_err(N::erase),
-    )?;
-    Ok(crate::Recorded::of(residual, &decided))
+    let sought = geom_core::k_stats::decide_keeping_proof(name, Margin::of(residual), band)
+        .map_err(|open| residual_open(check, sample, N::erase(open)))?;
+    residual_zero(check, sample, sought.decided())?;
+    Ok(crate::Recorded::of(residual, sought))
 }
 
 fn check_residual<N: geom_core::decision::Names, T: Decide>(
@@ -5906,33 +5892,39 @@ fn decide_residual<N: geom_core::decision::Names, T: Decide>(
         sample,
         decide_reported(name, residual, band).map_err(N::erase),
     )
-    .map(drop)
 }
 
 /// [`decide_residual`]'s verdict on a residual already decided: `Zero`
-/// passes, with its decision, a sign is the residual exceeded, and an
-/// undecided one escalates.
+/// passes, a sign is the residual exceeded, and an undecided one escalates.
 fn residual_verdict(
     check: CertCheck,
     sample: u32,
-    decided: Result<Decided, geom_core::Indeterminate>,
-) -> Result<Decided, CertifyError> {
+    read: Result<Decided, geom_core::Indeterminate>,
+) -> Result<(), CertifyError> {
+    let decided = read.map_err(|open| residual_open(check, sample, open))?;
+    residual_zero(check, sample, decided)
+}
+
+/// [`residual_verdict`] of a decided residual.
+fn residual_zero(check: CertCheck, sample: u32, decided: Decided) -> Result<(), CertifyError> {
     match decided {
-        Ok(
-            decided @ Decided {
-                sign: Sign::Zero, ..
-            },
-        ) => Ok(decided),
-        Ok(Decided { margin, .. }) => Err(CertifyError::ResidualExceeded {
+        Decided {
+            sign: Sign::Zero, ..
+        } => Ok(()),
+        Decided { margin, .. } => Err(CertifyError::ResidualExceeded {
             check: crate::pcurve_cache::general(check),
             sample,
             margin,
         }),
-        Err(cause) => Err(CertifyError::Escalated {
-            check: crate::pcurve_cache::general(check),
-            sample,
-            cause,
-        }),
+    }
+}
+
+/// A residual left undecided on `cause`.
+fn residual_open(check: CertCheck, sample: u32, cause: geom_core::Indeterminate) -> CertifyError {
+    CertifyError::Escalated {
+        check: crate::pcurve_cache::general(check),
+        sample,
+        cause,
     }
 }
 
@@ -6275,11 +6267,7 @@ fn resolve_spec<T: Decide>(
     // would meter poison. A plane × spline `Intersection`, fitted or
     // not, never reaches it: `plane_nurbs_pair` takes that pair first.
     let described = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
-        let s = surfaces(key).map_err(|miss| CertifyError::missed(key, miss))?;
-        match crate::edge_nurbs::unbuilt_kind(&s) {
-            Some(kind) => Err(CertifyError::KindUnbuilt { kind }),
-            None => Ok(s),
-        }
+        surfaces(key).map_err(|miss| CertifyError::missed(key, miss))
     };
     let resolve = |key: SurfaceKey| -> Result<Surface<T>, CertifyError> {
         let s = described(key)?;
@@ -7335,9 +7323,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                                 sample: i,
                                 cause: escalation.diag(),
                             });
-                        }
-                        Err(FirstOrderEscalation::Kind(kind, _)) => {
-                            return Err(CertifyError::KindUnbuilt { kind });
                         }
                         Err(FirstOrderEscalation::NoTangentPlane(cause)) => {
                             return Err(CertifyError::Escalated {
@@ -11388,7 +11373,7 @@ mod tests {
         );
         let verdict = Refused::rejected(&proved).unwrap();
         assert!(
-            matches!(verdict, Refused::Zero(Classified { margin, .. }) if margin.proven()),
+            matches!(verdict, Refused::Zero(Classified { margin, .. }) if margin.marked_proven()),
             "the fixture is a proved zero: {verdict:?}"
         );
         let span = CertifyError::IntervalNotForward { verdict };
@@ -13148,10 +13133,10 @@ mod tests {
     fn an_intersection_through_a_cone_apex_refuses_on_the_arm() {
         let half = std::f64::consts::FRAC_PI_6;
         let (keys, lookup) = table(vec![
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(half),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(half),
+            )),
             Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_y()),
             },
@@ -13257,7 +13242,7 @@ mod tests {
         );
         let proved = Refused::rejected(&proved).unwrap();
         assert!(
-            matches!(proved, Refused::Zero(Classified { margin, .. }) if margin.proven()),
+            matches!(proved, Refused::Zero(Classified { margin, .. }) if margin.marked_proven()),
             "the fixture is a proved zero: {proved:?}"
         );
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
@@ -13413,7 +13398,7 @@ mod tests {
                 arm => panic!("every row is a refused verdict: {arm:?}"),
             };
             // An exact or proved zero shows no size, so its ending says so.
-            if shown == none || shown.proven() {
+            if shown == none || shown.marked_proven() {
                 continue;
             }
             for reading in [Reading::Build, Reading::AtRest] {

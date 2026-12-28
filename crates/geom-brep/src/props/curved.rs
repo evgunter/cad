@@ -49,6 +49,10 @@ use geom_core::NonzeroSign;
 
 mod spheroid;
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+pub(super) use spheroid::{
+    mean_to_the_pole as spheroid_mean_to_the_pole, whole_mean as spheroid_whole_mean,
+};
+pub use spheroid::{reads_by_quadrature, spheroid_face_rounds};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.
@@ -123,6 +127,8 @@ geom_core::decisions! {
         PoleTurning,
         /// An arc is a whole circle.
         PoleArcFull,
+        /// Two arcs of a spheroid face that share no vertex stand apart.
+        EdgesApart,
     }
 }
 
@@ -447,8 +453,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_material_sign(origin, axis, radius.get(), loops, band)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             cone_material_sign(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
@@ -660,8 +667,9 @@ pub fn iso_rectangle_sides<T: Decide>(
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             let b = cone_boundary(apex, axis, slope, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
@@ -867,11 +875,11 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
                 CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
             ))),
-            Surface::Cone { frame, slope } => {
-                let (sin_a, cos_a) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (sin_a, cos_a) = cone.slope().sin_cos();
                 Some(Self::Ruled(RuledChart::Cone {
-                    apex: frame.origin(),
-                    axis: frame.axis(),
+                    apex: cone.apex(),
+                    axis: cone.axis(),
                     sin_a,
                     cos_a,
                 }))
@@ -1206,8 +1214,8 @@ pub fn require_one_chart_branch<T: Decide>(
                    singularity and no branch for an arc to leave)",
         }),
         Surface::Cylinder { .. } => Ok(()),
-        Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
+        Surface::Cone(cone) => {
+            let apex = cone.apex();
             // A definite crossing anywhere refuses; an apex the band cannot
             // place answers with its cause only where none is definite, so
             // the door's `Ok` means decided on one branch.
@@ -2708,8 +2716,9 @@ fn curved_face_read<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_face_about(origin, axis, radius.get(), loops, band, about)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             cone_face_contribution(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
@@ -2806,7 +2815,7 @@ pub fn curved_face_about<T: Decide>(
         ),
         Surface::Plane { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
@@ -2962,7 +2971,7 @@ pub fn closed_surface<T: Real>(
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. } => None,
+        | Surface::Cone(_) => None,
         Surface::Spheroid { radii, .. } => Some(ClosedSurface::Spheroid {
             equatorial: radii.equatorial_radius(),
             polar: radii.polar_radius(),
@@ -4987,6 +4996,8 @@ struct SphereRegion<T: Real> {
     vector_area: Vec3<T>,
     /// Its loops' length.
     length: T,
+    /// The straight pieces that close its loops ([`SphereLoop::gaps`]).
+    gaps: Vec<(Point3<T>, Point3<T>)>,
 }
 
 /// **A sphere face's area and its shape term about its anchor**, under
@@ -5057,6 +5068,7 @@ fn sphere_region<T: Decide>(
         anchor,
         vector_area: shape.vector_area,
         length: gauss.iter().fold(T::zero(), |sum, lp| sum + lp.length()),
+        gaps: gauss.iter().flat_map(SphereLoop::gaps).collect(),
     })
 }
 
@@ -5321,13 +5333,15 @@ fn sphere_curvature<T: Decide>(
             let (d, fit) = arc.plane(center);
             // `(A − e)·n̂`, one number along the arc.
             let lean = points[0].dot(arc.axis);
-            let segment = segment_curvature(fit / (T::one() + d.abs()), third);
+            // Odd in `d`, in two forms that are each smooth through the
+            // centre's own plane, where a dual reads the slope of either.
+            let segment = |d: T| segment_curvature(fit / (T::one() + d), third);
             let stored = points
                 .windows(2)
                 .fold(T::zero(), |k, ab| k + triangle_curvature(e, ab[0], ab[1]))
                 + T::from_f64(3.0)
                     * (lean * fit * T::from_f64(0.5) * third.less_sin()
-                        + d.select_le_zero(-segment, segment));
+                        + d.select_le_zero(-segment(-d), segment(d)));
             sum = if arc.forward {
                 sum + stored
             } else {
@@ -5480,11 +5494,11 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
     for (arc, ends) in lp.arcs.iter().zip(&thirds) {
         let delta = arc.third();
         let (d, fit) = arc.plane(center);
-        // `1 − d`, accurate for either sign of `d`.
-        let one_less = |d: T| {
-            let below = d.min(T::zero());
-            fit / (T::one() + d.max(T::zero())) + below.powi(2) - below
-        };
+        // `1 − d`, accurate for either sign of `d`, and in two forms that
+        // are each smooth through zero. No row would show a wrong slope
+        // there: `segment` takes this times `g`, and `f` times `d`, and
+        // each of those is nothing where `d` is.
+        let one_less = |d: T| d.select_le_zero(fit + d.powi(2) - d, fit / (T::one() + d));
         // The side the stored axis points into is left of the stored
         // direction; the region's side of a traversed arc is that one
         // when its traversal and the region's side agree.
@@ -10003,7 +10017,7 @@ mod ruling_on_wall_rows {
                     )
                     .unwrap_or_else(|e| panic!("along {name}, radius {spelling}: {e:?}"));
                     assert_eq!(
-                        (d.sign, d.margin.proven()),
+                        (d.sign, d.margin.marked_proven()),
                         (Sign::Zero, true),
                         "along {name}, radius {spelling}"
                     );
@@ -10063,7 +10077,7 @@ mod ruling_on_wall_rows {
                     )
                     .unwrap_or_else(|e| panic!("{name}, radius {spelling}: {e:?}"));
                     assert_eq!(
-                        (d.sign, d.margin.proven()),
+                        (d.sign, d.margin.marked_proven()),
                         (Sign::Zero, true),
                         "{name}, radius {spelling}"
                     );

@@ -83,10 +83,10 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
-        Kind::Cone => Surface::Cone {
-            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(f(HALF)),
-        },
+        Kind::Cone => Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(f(HALF)),
+        )),
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),

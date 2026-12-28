@@ -463,7 +463,7 @@ fn an_absent_reach_proves_a_zero_and_a_reach_of_zero_does_not() {
         let x = Sym::<f64>::param(crate::sym::ParamSymbol::new(1), 0.75);
         let read = |reach| {
             decide_lengthened(SolvedAsked::SolvedRow, Margin::of(x - x), reach, band())
-                .map(|d| (d.sign, d.margin.proven()))
+                .map(|d| (d.sign, d.margin.marked_proven()))
                 .ok()
         };
         (read(None), read(Some(Reach::metres(0.0))))
@@ -504,7 +504,7 @@ fn a_zero_that_only_a_retry_shows_is_no_answer_under_a_reach() {
             let a = || x.abs();
             let off = z.abs() * ((a() * a()) * (a() * a())) - z * (((a() * a()) * a()) * a());
             decide_lengthened(SolvedAsked::SolvedRow, Margin::of(off.abs()), reach, band())
-                .map(|d| (d.sign, d.margin.proven()))
+                .map(|d| (d.sign, d.margin.marked_proven()))
                 .ok()
         })
         .0

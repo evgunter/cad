@@ -76,7 +76,7 @@ pub struct TangentJet<T: Real> {
 /// **What a tangency is asked of its jet**, each question's margin
 /// spelled here and decided by its readers under their own names: the
 /// edge certifier and the wedge walk of this crate, and `topo`'s contact
-/// table (`topo::boolean::contact_verify`).
+/// table (`topo::contact_verify`).
 impl<T: Real> TangentJet<T> {
     /// **Whether the two surfaces part at second order at the sample**:
     /// `|κ_rel|`, as a sagitta. Positive is jet-determinate, the locus
@@ -336,7 +336,7 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
 /// `UnderDetermined`), the tier-3 must-carry enforcement in
 /// `topo::validate` (`TangentNotIntrinsic` is demanded only inside it),
 /// and the declared-contact verifier in
-/// `topo::boolean::contact_verify` (which gates on it before taking any
+/// `topo::contact_verify` (which gates on it before taking any
 /// per-sample verdict). The four read this one predicate, so the set
 /// each gates on is one set. It is a set of (carrier kind, surface
 /// kinds) triples, and a triple inside it is not thereby certifiable: a
@@ -416,7 +416,7 @@ pub fn tangent_certificate_lane<T: Real>(
                 | Surface::Cylinder { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
         )
     };
     match carrier {
@@ -512,7 +512,7 @@ pub(crate) fn tangent_step_bounds<T: Real>(
             // No closed second-fundamental-form bound for a spline
             // stand-in, so no tangent span bound — `Approx` declines
             // with the rest, and the caller keeps its own door.
-            Surface::Cone { .. }
+            Surface::Cone(_)
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
@@ -635,9 +635,9 @@ fn circle_span_bounds<T: Real>(
             // carrier's least distance from the axis,
             // `√(g₀ − A₁ − A₂)` for `g = |w|²`'s harmonic amplitudes,
             // `R_c` on a coaxial carrier.
-            Surface::Cone { frame, .. } => {
-                let (apex, a) = (frame.origin(), frame.axis_unit());
-                let e = perp(center - apex, a);
+            Surface::Cone(cone) => {
+                let (on_axis, a) = (cone.held_point(), cone.axis_unit());
+                let e = perp(center - on_axis, a);
                 let up = perp(u, a);
                 let vp = perp(v, a);
                 let g1 = two * rc * amp(e.dot(up), e.dot(vp));
@@ -646,7 +646,7 @@ fn circle_span_bounds<T: Real>(
                 let g0 =
                     e.norm_squared() + rc.powi(2) * (up.norm_squared() + vp.norm_squared()) / two;
                 let g_lo = (g0 - g1 - g2).max(T::zero()).sqrt();
-                let dev = dev_rot(a, apex, false);
+                let dev = dev_rot(a, on_axis, false);
                 Some((eight * dev / g_lo.powi(2), Some(dev)))
             }
             // No closed form for the spline stand-in or the description

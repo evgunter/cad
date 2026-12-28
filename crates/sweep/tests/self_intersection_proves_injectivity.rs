@@ -1103,10 +1103,7 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 /// moved and turned, whose seam leans and whose walls' common normal turns
 /// along it.
 /// Refused at the root without the quadric.
-///
-/// At `Interval` no such loft is built to ask: an arc's weight is wider
-/// than a point there, which the wall's door refuses. Red the day it
-/// builds, to be asked here as well.
+/// At `Interval` the straight one is asked as built.
 #[test]
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let loft = |top: SketchPlane<f64>| {
@@ -1143,10 +1140,9 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
         1,
         tol(),
     );
-    assert!(
-        format!("{:?}", interval.err()).contains("CarrierWeightNotAPoint"),
-        "an arc loft builds at Interval: ask it as the f64 one is asked"
-    );
+    let interval = interval.expect("the lune lofts at Interval").body;
+    let report = injective(&interval, None, BUDGET);
+    assert_holds("the lofted kiss at Interval", &report, &interval);
 }
 
 /// **`clearance ≥ c` between scopes that share an edge is violated at
@@ -6136,12 +6132,18 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo
 /// asked of no pencil: it then refuses `Departure` across the shared arc,
 /// at the walk's depth floor.
 ///
-/// At `Interval` the bodies of [`ACROSS_THE_PLANES_EDGE`] refuse across the
-/// edge of their plane face and the wall beside it, a pair this reading is
-/// not asked of. Red when any of them holds, or another refuses so.
+/// At `Interval`, "the rod less the foot" at a right angle, as built, rests
+/// on the walk's cut at a reflex corner of a wall
+/// (`topo::injective::corner_cut`). The arc the wall shares with a plane
+/// face is its line `v = 1`, enclosed `7e-15` wide with the face below it.
+/// Cut at the line's own bounds, the part above starts where the enclosure
+/// ends: every value of the line is at or below that part's side, so it
+/// holds none of the face. Red if the cell is not cut at the line's own
+/// bounds: the halving at the middle then leaves `6.4e-15`
+/// between the line and the part above, which no deeper cut closes, and the
+/// two faces refuse `Departure` at the depth floor.
 #[test]
 fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
-    let mut refused = Vec::new();
     for (grid, r, theta, solids) in [
         (
             "at a right angle",
@@ -6172,47 +6174,10 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
             for (what, float, twin) in poses {
                 assert_eq!(float.solids().count(), solids, "{what}: its solids");
                 each_solid_holds(&what, &float);
-                if refuses_across_a_planes_edge(&twin) {
-                    refused.push(what);
-                } else {
-                    each_solid_holds(&format!("{what} at Interval"), &twin);
-                }
+                each_solid_holds(&format!("{what} at Interval"), &twin);
             }
         }
     }
-    assert_eq!(
-        refused, ACROSS_THE_PLANES_EDGE,
-        "the bodies that refuse across the plane's edge at Interval"
-    );
-}
-
-/// The bodies of [`one_arc_node_bodies`] that refuse at `Interval` across
-/// the edge of their plane face and the wall beside it
-/// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`).
-const ACROSS_THE_PLANES_EDGE: &[&str] = &[
-    "at a right angle, the rod less the foot, as built",
-    "at a right angle, the rod less the foot, turned about a generic axis",
-];
-
-/// Whether some solid of `body` refuses `Departure` across an edge of a
-/// plane face and a cylinder wall, asked alone.
-fn refuses_across_a_planes_edge<T: Scalar>(body: &Body<T>) -> bool {
-    body.solids().any(|(solid, _)| {
-        let faces = body.faces_of_solid(solid).unwrap();
-        matches!(
-            injective(body, Some(faces), BUDGET).verdict,
-            BoundVerdict::Refused(EngineRefusal::Uncertified {
-                a,
-                b,
-                shared: SharedCell::Edge(_),
-                arm: CertificateArm::Departure,
-                ..
-            }) if [(a, b), (b, a)].iter().any(|&(p, w)| {
-                matches!(surface(body, p), Surface::Plane { .. })
-                    && matches!(surface(body, w), Surface::Cylinder { .. })
-            })
-        )
-    })
 }
 
 /// Each solid of `body` holds, asked alone, and every pair of its faces
@@ -7331,16 +7296,18 @@ fn adjacent<T: Real>(body: &Body<T>, caps: bool) -> Vec<(FaceKey, FaceKey)> {
 
 /// A body with rational lens walls: two unit lens sections, two arcs on
 /// one chord, stacked one apart three times (`lily_leaf_a`'s section),
-/// lofted straight at `f64` and its carriers held at `T` as points
-/// ([`sweep::test_support::f64_body_held_as_points_construction`]).
+/// lofted straight at `T`, where the arcs' weights are enclosures at
+/// `Interval`.
 fn lens_walled<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
     let lens = vec![profile::test_support::bulge_loop(vec![
         (Point2::new(0.5, 0.0), -0.3),
         (Point2::new(-0.5, 0.0), -0.3),
     ])];
-    sweep::test_support::f64_body_held_as_points_construction::<T>(
-        &[lens.clone(), lens.clone(), lens],
-        &sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]),
+    let places = sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]);
+    sweep::test_support::loft_body_construction::<T>(
+        &sweep::test_support::lift_sections::<T>(&[lens.clone(), lens.clone(), lens]),
+        &sweep::test_support::lift_places::<T>(&places, tol()),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -7349,16 +7316,13 @@ fn lens_walled<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
 }
 
 /// **Rational lens walls hold against themselves, at both scalars and
-/// moved off the origin** ([`lens_walled`]: at `Interval` the `f64`
-/// body's carriers held as points, not the loft built there, which
-/// refuses at the carrier's door until it holds an enclosure weight): each wall alone at the default
+/// moved off the origin** ([`lens_walled`]): each wall alone at the default
 /// budget, at the origin and moved by `(10, 10, 10)`, certifying a
 /// cell-pair count within 1% of its unmoved twin's. The lens arcs are
 /// rational, so the monotone arm reads each wall through a rational
 /// net's derivative over a cell; read in the absolute frame, the moved
 /// walls' derivative carries the distance times the weight's slope.
-/// The `Interval` twin of the tour's `lily_leaf_a` wall rows, which
-/// build at `f64` only.
+/// The section is the tour's `lily_leaf_a`'s.
 #[test]
 fn lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars() {
     fn row<T: Scalar + geom_core::PlaneUnitTarget>(what: &str) {
@@ -9018,12 +8982,6 @@ fn a_cone_and_a_box_across_its_apex<T: Scalar>(
 /// of a pair. At `Interval` the op refuses to read the apex sector's
 /// window (`topo::ApexSectorRead::Window`, as the slivers' split does,
 /// [`the_apex_window`]); red the day it builds, until that leg is asked.
-///
-/// Under an ε of `1e-9` every `f64` leg refuses instead, `Uncertified`
-/// on the departure arm across an edge between the cone face and a box
-/// plane: the cone's cells beside the ruling reach the floor (measured
-/// at `1e-12`; at `1e-6` every leg is `Embedded`). Pinned so, and red
-/// where one is read otherwise.
 #[test]
 fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
     use geom_core::{Affine3, Vec3};
@@ -9062,25 +9020,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                 );
                 let what = format!("the {alpha}° cone, {op}, {pose}");
                 println!("{what}: {:?} {:?}", report.verdict, report.receipt);
-                let read = if tol().eps() < 1e-9 {
-                    matches!(
-                        report.verdict,
-                        Embedding::Refused(EngineRefusal::Uncertified {
-                            a,
-                            b,
-                            shared: SharedCell::Edge(_),
-                            arm: CertificateArm::Departure,
-                            ..
-                        }) if {
-                            let kinds = [a, b].map(|f| posed.face_surface(f).unwrap().clone());
-                            kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
-                                && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                        }
-                    )
-                } else {
-                    report.verdict == Embedding::Embedded
-                };
-                if !read {
+                if report.verdict != Embedding::Embedded {
                     failed.push(format!("{what}: {:?}", report.verdict));
                 }
             }
@@ -10210,9 +10150,9 @@ fn affine_coordinates(surface: &Surface<f64>, p: Point3<f64>) -> [Option<f64>; 2
             let a = frame.axis();
             [None, Some((p - frame.origin()).dot(a) / a.norm_squared())]
         }
-        Surface::Cone { frame, slope, .. } => [
+        Surface::Cone(cone) => [
             None,
-            Some((p - frame.origin()).dot(frame.axis()) / slope.cos()),
+            Some((p - cone.apex()).dot(cone.axis()) / cone.slope().cos()),
         ],
         _ => [None, None],
     }
@@ -10380,7 +10320,7 @@ fn a_turned_cones_window_runs_from_its_apex_to_its_rim() {
             for (face, _, v) in window_rects(what, &cone) {
                 if !matches!(
                     cone.face(face).unwrap().surface().unwrap(),
-                    Surface::Cone { .. }
+                    Surface::Cone(_)
                 ) {
                     continue;
                 }
@@ -11476,7 +11416,7 @@ fn a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds() {
         let wall = body
             .faces()
             .map(|(k, _)| k)
-            .find(|&f| matches!(surface(&body, f), Surface::Cone { .. }))
+            .find(|&f| matches!(surface(&body, f), Surface::Cone(_)))
             .unwrap();
         // The wall's wrap edge: its one edge both of whose uses are the
         // wall's, its upper end the vertex the two section arcs meet at.
@@ -11615,7 +11555,7 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
     use topo::clearance::Embedding;
     fn cone_faces<T: Scalar>(body: &Body<T>) -> usize {
         body.faces()
-            .filter(|&(f, _)| matches!(surface(body, f), Surface::Cone { .. }))
+            .filter(|&(f, _)| matches!(surface(body, f), Surface::Cone(_)))
             .count()
     }
     fn holds<T: Scalar + geom_core::Certifies>(what: &str, body: &Body<T>) {
@@ -11647,8 +11587,7 @@ fn a_cone_cut_out_through_its_base_holds_in_every_placement() {
 /// **The census settles a split cone's side**: every curved edge pair's
 /// meetings are read ([`topo::validate_pseudomanifold`]).
 fn census_settles<T: Scalar>(what: &str, body: &Body<T>) {
-    let found =
-        topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol());
+    let found = topo::validate_pseudomanifold(body, &topo::ContactRecords::default(), tol());
     assert!(
         found.is_ok(),
         "{what}: the census settles the side: {found:?}"
@@ -11817,7 +11756,7 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
     }
     fn asked<T: Scalar>(scalar: &str, angle: f64, turned: bool) -> bool {
         let (body, base) = tipped::<T>(angle, turned);
-        let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
+        let wall = |f| matches!(surface(&body, f), Surface::Cone(_));
         // A cell the base and the wall share: their rim, or one of its ends.
         let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
         println!(

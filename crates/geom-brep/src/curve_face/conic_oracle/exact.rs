@@ -418,10 +418,11 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
                 },
             )
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (sin, cos) = slope_sin_cos(slope.get());
+        geom::Surface::Cone(cone) => {
+            let frame = cone.held_frame();
+            let (sin, cos) = slope_sin_cos(cone.slope().get());
             (
-                frame.origin(),
+                cone.apex(),
                 Form::Cone {
                     axis: polar(&frame)[2],
                     cos,

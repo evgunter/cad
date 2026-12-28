@@ -15,19 +15,19 @@ use sweep::{ExtrudeSide, Extrusion, ScrewSection, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
 use super::sections_swept_along_a_screw::{
-    DEPTH, P, R, axis, m6, m6_climb, meshed, none_but_a_ray, p2, tol,
+    DEPTH, P, R, axis, m6, m6_climb, meshed_within, none_but_a_ray, outline, p2, tol,
 };
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
-struct Pose {
-    o: Point3<f64>,
-    u: Vec3<f64>,
-    v: Vec3<f64>,
-    w: Vec3<f64>,
+pub(super) struct Pose {
+    pub(super) o: Point3<f64>,
+    pub(super) u: Vec3<f64>,
+    pub(super) v: Vec3<f64>,
+    pub(super) w: Vec3<f64>,
 }
 
 impl Pose {
-    fn upright() -> Self {
+    pub(super) fn upright() -> Self {
         Self {
             o: Point3::origin(),
             u: Vec3::new(1.0, 0.0, 0.0),
@@ -37,7 +37,7 @@ impl Pose {
     }
 
     /// An axis that is no coordinate axis, off the origin.
-    fn leaning() -> Self {
+    pub(super) fn leaning() -> Self {
         Self {
             o: Point3::new(0.11, -0.07, 0.05),
             u: Vec3::new(2.0, 1.0, -2.0) / 3.0,
@@ -47,29 +47,43 @@ impl Pose {
     }
 
     /// The plane that holds the axis, its `y` along it from height `h`.
-    fn along(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn along(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.w, tol())
     }
 
     /// The plane square to the axis at height `h`.
-    fn square(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn square(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.v, tol())
     }
 
     /// The thread from `from` to `to`, its crest starting `slide` up it.
-    fn thread(&self, (slide, hand): (f64, f64), (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn thread(
+        &self,
+        (slide, hand): (f64, f64),
+        (from, to): (f64, f64),
+    ) -> AtRestBody<f64> {
         let section = ScrewSection::Around {
             outline: &m6(slide),
             plane: self.along(from),
             axis: axis(0.0),
         };
-        screw_sweep(section, P * hand, (to - from) / P, tol())
-            .unwrap_or_else(|e| panic!("{e}"))
-            .body
+        screw_sweep(
+            section,
+            P * hand,
+            sweep::ScrewExtent::Turns((to - from) / P),
+            tol(),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .body
     }
 
     /// A wire of radius `wire` about the axis, its middle `about` from it.
-    fn coil(&self, (about, wire): (f64, f64), climb: f64, turns: f64) -> AtRestBody<f64> {
+    pub(super) fn coil(
+        &self,
+        (about, wire): (f64, f64),
+        climb: f64,
+        turns: f64,
+    ) -> AtRestBody<f64> {
         let ring = profile::circle(p2(about, 0.0), wire, tol()).unwrap();
         let section = ConstructedProfile::new(self.along(0.0), vec![ring.loop_])
             .validate(tol())
@@ -78,10 +92,12 @@ impl Pose {
             profile: &section,
             axis: axis(0.0),
         };
-        screw_sweep(section, climb, turns, tol()).unwrap().body
+        screw_sweep(section, climb, sweep::ScrewExtent::Turns(turns), tol())
+            .unwrap()
+            .body
     }
 
-    fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
+    pub(super) fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
         let along = Extrusion::straight(height, ExtrudeSide::Along);
         sweep::extrude(&profile.validate(tol()).unwrap(), along, tol())
             .unwrap()
@@ -89,7 +105,7 @@ impl Pose {
     }
 
     /// A square plate, ten millimetres wide.
-    fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let a = 5.0e-3;
         let outline = start(p2(-a, -a))
             .line_to(p2(a, -a), tol())
@@ -106,7 +122,7 @@ impl Pose {
         )
     }
 
-    fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let round = profile::circle(p2(0.0, 0.0), radius, tol()).unwrap();
         self.lifted(
             ConstructedProfile::new(self.square(from), vec![round.loop_]),
@@ -116,7 +132,7 @@ impl Pose {
 }
 
 /// The body that `op` makes, with no general reading of a screw's wall.
-fn made(
+pub(super) fn made(
     what: &str,
     op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
 ) -> BooleanBody<f64> {
@@ -138,7 +154,7 @@ fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
 /// `made` holds `want`, by the enclosure of its volume and what a wall may
 /// stray from its screw; `screws` walls of it are screws'; and what each of
 /// their edges states names the walls that the edge lies on.
-fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, screws: usize) {
+pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, screws: usize) {
     let body = &made.body;
     let (measured, general) = general_routes_of(|| {
         topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -164,8 +180,8 @@ fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, screws: usize) {
 }
 
 /// Every edge of a screw's wall is a row or a column of a wall that it lies
-/// on, by that wall's own slot. A rim that is a whole row runs from the one
-/// end of it to the other at the row's own ends, and not a rounding off them.
+/// on, by that wall's own slot. A rim that comes to an end of its row or its
+/// column ends at that line's own end, and not a rounding off it.
 fn states_its_walls(what: &str, body: &topo::Body<f64>) {
     for edge in body.edge_views() {
         let sides = topo::readback::edge_sides(body, edge.key()).unwrap();
@@ -183,7 +199,10 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
                 assert!(on.contains(&row.surface), "{what}");
                 if let ([_], geom::Curve3::Nurbs(whole)) = (&on[..], curve.carrier()) {
                     let ((a, b), (start, stop)) = (curve.params(), whole.domain());
-                    assert_eq!((a.min(b), a.max(b)), (start, stop), "{what}");
+                    for (t, end) in [(a.min(b), start), (a.max(b), stop)] {
+                        let off = (whole.eval(t) - whole.eval(end)).norm();
+                        assert!(t == end || off > tol().eps(), "{what}: {off:e}");
+                    }
                 }
             }
             EdgeDescription::Intersection {
@@ -200,19 +219,30 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
 /// The census is left out at a tolerance of about a micron, where it does
 /// not tell the walls of a thread apart that nothing has cut.
 fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
-    holds(what, made, want);
+    stands_walls(what, made, want, 4);
+}
+
+/// [`stands`], for a body of `count` walls of a screw.
+pub(super) fn stands_walls(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
+    stands_meshed(what, made, want, count, 0.05);
+}
+
+/// [`stands_walls`], for a body whose mesh strays from it by more: `by` of
+/// what it holds.
+pub(super) fn stands_meshed(what: &str, made: &BooleanBody<f64>, want: f64, count: usize, by: f64) {
+    holds_walls(what, made, want, count);
     let ((), general) = general_routes_of(|| {
         if tol().eps() < 1.0e-7 {
             topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
                 .unwrap_or_else(|e| panic!("{what}: {e:?}"));
         }
-        meshed(what, &made.body, want);
+        meshed_within(what, &made.body, want, by * want.max(m6_climb()));
     });
     assert!(none_but_a_ray(&general), "{what}: {general:?}");
 }
 
 /// What a bar of `radius` and `height` holds.
-fn bar_volume(radius: f64, height: f64) -> f64 {
+pub(super) fn bar_volume(radius: f64, height: f64) -> f64 {
     PI * radius * radius * height
 }
 
@@ -500,14 +530,15 @@ fn a_block_just_past_the_end_takes_nothing() {
 }
 
 /// What a square cut does not serve is refused by name before a wall is
-/// read along its turns: a plane that leans, a bore inside the thread or as
-/// wide as its crest, and a plane in the band of the thread's own end.
+/// read along its turns: a plane that leans, a bore or a shank as wide as its
+/// crest or its root, and a plane in the band of the thread's own end.
 #[test]
 fn what_is_not_cut_square_is_refused() {
-    const WIDER: &str = "wider than the thread's crest, or thinner than its root";
+    use topo::ScrewMeets::{Along, Corner, Crosses};
+    // The walls at the crest or the root run along such a bar, and those
+    // beside them have a corner on it: the first that is read is named.
+    const WIDER: &str = "wider or thinner than it is by a hundredth of its radius";
     let eps = tol().eps();
-    // As wide as the crest, and past the band's far edge inside it.
-    let crest = R - 30.0 * eps;
     let pose = Pose::upright();
     let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
     let leaning = Pose {
@@ -519,31 +550,52 @@ fn what_is_not_cut_square_is_refused() {
         (
             "a plane that leans",
             leaning.plate((0.5 * P, 1.5 * P)),
+            &[Crosses][..],
             "are square to",
         ),
         (
-            "a bore inside",
-            pose.bar(R - 0.5 * DEPTH, (-P, 3.0 * P)),
+            "a bore at the root",
+            pose.bar(R - DEPTH, (-P, 3.0 * P)),
+            &[Along, Corner],
             WIDER,
         ),
-        ("a bore at the crest", pose.bar(crest, (-P, 3.0 * P)), WIDER),
+        (
+            "a bore at the crest",
+            pose.bar(R, (-P, 3.0 * P)),
+            &[Along, Corner],
+            WIDER,
+        ),
         (
             "a shank at the crest",
-            pose.bar(crest, (2.0 * P, 3.0 * P)),
+            pose.bar(R, (2.0 * P, 3.0 * P)),
+            &[Along, Corner],
             WIDER,
         ),
     ];
-    for (what, tool, says) in crosses {
+    for (what, tool, meets, says) in crosses {
         let (refused, general) = general_routes_of(|| topo::subtract(&thread, &tool, tol()));
         assert!(none_but_a_ray(&general), "{what}: {general:?}");
         let why = refused.expect_err(what);
+        // At a tolerance of about a micron a fit is off its section by more
+        // than one of them, so whether a wall keeps off a bar at its own
+        // radius is itself in the band, and that is what is said.
+        if eps >= 1.0e-7
+            && let BooleanError::Escalated(asked) = &why
+        {
+            assert!(
+                matches!(asked.decision(), topo::BooleanDecision::ScrewStand),
+                "{what}: {why:?}"
+            );
+            assert!(!meets.contains(&Crosses), "{what}: {why:?}");
+            continue;
+        }
         assert!(
             matches!(
-                why,
+                &why,
                 BooleanError::CurvedPairUnsupported {
-                    site: topo::PairRefusalSite::ScrewStand,
+                    site: topo::PairRefusalSite::ScrewStand(met),
                     ..
-                }
+                } if meets.contains(met)
             ),
             "{what}: {why:?}"
         );
@@ -561,6 +613,61 @@ fn what_is_not_cut_square_is_refused() {
     );
 }
 
+/// **A bar as wide as a bend of the section is refused for that corner**, by
+/// name and whichever operand comes first: no wall of this thread runs along
+/// a bar, so nothing else of it can be named. A bar a thousandth of a
+/// millimetre wider cuts it.
+///
+/// *Red where* a wall that comes to the cylinder at the end of its chart goes
+/// on to the reduction, which refuses it by another name.
+#[test]
+fn a_bar_as_wide_as_a_bend_of_the_section_is_refused_for_the_corner() {
+    let bend = 2.75e-3;
+    let across = outline(
+        &[
+            (3.0, 0.0),
+            (2.95, 0.15),
+            (2.75, 0.3),
+            (2.4, 0.45),
+            (2.5, 0.7),
+            (3.0, 1.0),
+        ]
+        .map(|(r, h)| (r * 1.0e-3, (0.1 + h) * P)),
+    );
+    for pose in [Pose::upright(), Pose::leaning()] {
+        let section = ScrewSection::Around {
+            outline: &across,
+            plane: pose.along(0.0),
+            axis: axis(0.0),
+        };
+        let thread = screw_sweep(section, P, sweep::ScrewExtent::Turns(1.6), tol())
+            .unwrap()
+            .body;
+        let bar = pose.bar(bend, (-P, 2.6 * P));
+        for (what, one, other) in [
+            ("thread first", &thread, &bar),
+            ("bar first", &bar, &thread),
+        ] {
+            let (cut, _) = general_routes_of(|| topo::intersect(one, other, tol()));
+            let why = cut.expect_err(what);
+            assert!(
+                matches!(
+                    why,
+                    BooleanError::CurvedPairUnsupported {
+                        site: topo::PairRefusalSite::ScrewStand(topo::ScrewMeets::Corner),
+                        ..
+                    }
+                ),
+                "{what}: {why:?}"
+            );
+        }
+        let wider = pose.bar(bend + 1.0e-6, (-P, 2.6 * P));
+        if tol().eps() < 1.0e-7 {
+            made("wider", || topo::intersect(&thread, &wider, tol()));
+        }
+    }
+}
+
 /// **How a wall stands to a plane, a bar and a point, from its flat
 /// section**: a square plane meets it in the row at its height, which lies
 /// in the plane; what the wall's radii keep it from is clear of it; and a
@@ -568,7 +675,9 @@ fn what_is_not_cut_square_is_refused() {
 #[test]
 fn a_wall_stands_to_a_surface_as_its_section_says() {
     use geom::{Frame, Surface};
-    use geom_brep::screw_stand::{ScrewStand, screw_rows_near, screw_stand};
+    use geom_brep::screw_stand::{
+        Heights, ScrewStand, column_on, column_stretches, screw_parts, screw_rows_near, screw_stand,
+    };
     let eps = tol().eps();
     let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     let pose = Pose::leaning();
@@ -585,6 +694,8 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         .map(|(f, _)| body.face_surface(f).unwrap())
         .filter(|s| s.screw().is_some())
         .collect();
+    assert_eq!(walls.len(), 4);
+    let (mut met, mut along, mut ended, mut clear_of) = (0, 0, 0, 0);
     // Each of the last three below crosses one of the walls, and shows it.
     let mut crossed = [false; 3];
     for wall in walls {
@@ -629,6 +740,71 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         ] {
             assert!(matches!(stand(&clear), Ok(ScrewStand::Clear)), "{clear:?}");
         }
+        // A column stands at the radius, to a rounding of the fit's.
+        for deep in [0.1, 0.5, 0.9] {
+            let radius = R - deep * DEPTH;
+            let columns = match stand(&bar(radius, 0.0)) {
+                Ok(ScrewStand::Columns(columns)) => columns,
+                Ok(ScrewStand::Clear) => continue,
+                other => panic!("{deep}: {other:?}"),
+            };
+            for column in columns {
+                for v in [0.0, 0.3 * end, end] {
+                    let p = fit.eval(column.u, v) - pose.o;
+                    let off = (p - pose.w * p.dot(pose.w)).norm() - radius;
+                    assert!(off.abs() <= eps / 2.0, "{deep}: {off:e}");
+                }
+                let on = |radius: f64| column_on(wall, column.u, &bar(radius, 0.0), band);
+                assert_eq!(on(radius), Some(true));
+                assert_eq!(on(radius + 3.0 * eps), None);
+                assert_eq!(on(radius + 20.0 * eps), Some(false));
+                // A ruling of the bar is met once a turn, and a stretch
+                // about each meeting is all that is read.
+                let ruling = geom::Curve3::line(
+                    pose.o + pose.u * radius,
+                    geom_core::UnitVec3::along(pose.w),
+                );
+                let heights = (0.0, high);
+                let read = column_stretches(wall, column.u, (&ruling, (0.0, high)), heights, band);
+                met += 1;
+                // At a tolerance of about a micron the band's reach is not
+                // short beside a turn, and the column is read whole.
+                assert_eq!(read.is_none(), eps >= 1.0e-7);
+                let Some(read) = read else { continue };
+                assert!((3..=4).contains(&read.len()), "{read:?}");
+                let ruled = |v: f64| (fit.eval(column.u, v) - pose.o).dot(pose.v);
+                let mut meetings = 0;
+                for k in 0..3000 {
+                    let v = |k: u32| end * f64::from(k) / 3000.0;
+                    let near = (fit.eval(column.u, v(k)) - pose.o).dot(pose.u) > 0.0;
+                    if near && (ruled(v(k)) < 0.0) != (ruled(v(k + 1)) < 0.0) {
+                        meetings += 1;
+                        assert!(read.iter().any(|&(a, b)| a <= v(k) && v(k + 1) <= b));
+                    }
+                }
+                assert_eq!(meetings, 3);
+            }
+        }
+        let parts = |by: f64| {
+            screw_parts(wall, (0.0, high), (high + by, high + P), band).expect("a screw's wall")
+        };
+        assert_eq!(parts(0.0), Ok(Heights::Touch));
+        assert_eq!(parts(20.0 * eps), Ok(Heights::Apart));
+        assert_eq!(parts(-20.0 * eps), Ok(Heights::Shared));
+        assert!(parts(5.0 * eps).is_err());
+        for flush in [R, R - DEPTH] {
+            match stand(&bar(flush, 0.0)) {
+                Ok(ScrewStand::Along) => along += 1,
+                Ok(ScrewStand::Columns(columns)) => {
+                    assert!(columns.iter().all(|c| c.end.is_some()), "{flush}");
+                    ended += columns.len();
+                }
+                Ok(ScrewStand::Clear) => clear_of += 1,
+                // The fit alone is off by more than such a tolerance.
+                Err(_) if eps >= 1.0e-7 => {}
+                other => panic!("{flush}: {other:?}"),
+            }
+        }
         // Whether these meet the one wall or not, its radii do not say.
         for (open, met) in [lean, beside(1e-3), bar(1e-3, R)].iter().zip(&mut crossed) {
             match stand(open) {
@@ -639,6 +815,13 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
         }
     }
     assert_eq!(crossed, [true; 3]);
+    // Each flank once at each radius, and it ends at the crest's and at the
+    // root's; the crest and the root each run along their own, clear of the
+    // other's.
+    assert_eq!(met, 6);
+    if eps < 1.0e-7 {
+        assert_eq!((met, along, ended, clear_of), (6, 2, 4, 2));
+    }
 
     // A bar that leans well over, inside the root's radius less what the two
     // axes stand apart. The root's wall is nearer to the bar's axis than to
@@ -713,9 +896,14 @@ fn drawn(pose: &Pose, which: usize, hand: f64, turns: f64) -> AtRestBody<f64> {
                 profile: &across,
                 at: p2(1.0e-3, 0.4e-3),
             };
-            screw_sweep(section, hand * 0.02, turns.min(1.0), tol())
-                .unwrap()
-                .body
+            screw_sweep(
+                section,
+                hand * 0.02,
+                sweep::ScrewExtent::Turns(turns.min(1.0)),
+                tol(),
+            )
+            .unwrap()
+            .body
         }
     }
 }
@@ -723,7 +911,8 @@ fn drawn(pose: &Pose, which: usize, hand: f64, turns: f64) -> AtRestBody<f64> {
 /// **What a stand says holds of the wall's own points**, on random walls,
 /// planes and bars, most of them a few tolerances from touching: one that is
 /// clear has every point on one side, a row lies in its plane, one that
-/// crosses has points on both sides, and a point is near the wall at the
+/// crosses has points on both sides, a column lies on its bar and none is
+/// missing, and a point is near the wall at the
 /// rows that hold it.
 #[test]
 fn a_stand_holds_of_the_walls_own_points() {
@@ -732,7 +921,7 @@ fn a_stand_holds_of_the_walls_own_points() {
     let eps = tol().eps();
     let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     let mut rng = test_utils::fuzz::pinned("a screw wall's stand", 7);
-    let mut seen = [0_u32; 3];
+    let mut seen = [0_u32; 4];
     for case in 0..24_usize {
         // The farthest is where a coordinate still rounds well under a tolerance.
         let far =
@@ -836,6 +1025,32 @@ fn a_stand_holds_of_the_walls_own_points() {
                         assert!(least < 0.0 && most > 0.0, "crosses, {what}");
                         seen[2] += 1;
                     }
+                    Ok(ScrewStand::Columns(columns)) => {
+                        for column in &columns {
+                            let at_end = column.end.is_some();
+                            for t in [0.0, 0.41, 1.0] {
+                                let d = off(&fit.eval(column.u, t * end)).abs();
+                                let on = d <= 2.0 * eps + 1e-15 * (far + 1.0);
+                                assert!(on || at_end, "off by {d:e}, {what}");
+                            }
+                        }
+                        // Wherever the wall goes from one side to the other,
+                        // a column stands.
+                        let row = |i: u32| (f64::from(i) / 200.0, 0.37 * end);
+                        let sides = (0..=200)
+                            .map(|i| (row(i).0, off(&fit.eval(row(i).0, row(i).1))))
+                            .filter(|(_, d)| d.abs() > 2.0 * eps + 1e-15 * (far + 1.0));
+                        let sides: Vec<_> = sides.collect();
+                        for pair in sides.windows(2) {
+                            let ((a, from), (b, to)) = (pair[0], pair[1]);
+                            let held = columns.iter().any(|c| a <= c.u && c.u <= b);
+                            assert!((from < 0.0) == (to < 0.0) || held, "{a} to {b}, {what}");
+                        }
+                        seen[3] += 1;
+                    }
+                    Ok(ScrewStand::Along) => {
+                        assert!(least < 3e-6 && most > -3e-6, "along, {what}");
+                    }
                     Ok(ScrewStand::Untold) | Err(_) => {}
                 }
             }
@@ -848,5 +1063,6 @@ fn a_stand_holds_of_the_walls_own_points() {
             }
         }
     }
-    assert!(seen.iter().all(|&n| n > 50), "{seen:?}");
+    assert!(seen[..3].iter().all(|&n| n > 50), "{seen:?}");
+    assert!(seen[3] > 10, "{seen:?}");
 }

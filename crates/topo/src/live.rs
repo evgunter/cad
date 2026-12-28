@@ -2628,7 +2628,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             // The arena rebuilt or thinned, orphans and all.
             ("topo/src/carve.rs", "carve"),
             ("topo/src/copy_out.rs", "copied_out"),
-            ("topo/src/boolean/combine.rs", "graft_solids_impl"),
+            ("topo/src/graft.rs", "graft_solids_impl"),
         ];
         const DOOR: &str = "get_curve_geom(";
         const FIELD: &str = ".curves";

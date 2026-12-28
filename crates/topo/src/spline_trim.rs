@@ -290,20 +290,21 @@ impl<T: Decide<Value = T>> Patch<T> {
         Margin::of((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt())
     }
 
-    /// The diagonal of the control net's box, read on its value channel:
-    /// a cell narrower than half the band's zero is not quartered again,
-    /// since its centre already stands for every point of it. NaN where a
-    /// point has no value, which leaves the cell a leaf.
+    /// The diagonal of the control net's box, from the least end of its
+    /// coordinates to the greatest: a cell narrower than half the band's
+    /// zero is not quartered again, since its centre already stands for
+    /// every point of it. NaN where a coordinate has no value or no bound,
+    /// which leaves the cell a leaf.
     pub(crate) fn extent(&self) -> f64 {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in self.points() {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
-                let x = x.value_channel();
-                if x.is_nan() {
+                let bounded = |e: &geom_core::Ends| e.lo().is_finite() && e.hi().is_finite();
+                let Some(x) = x.structure_ends().filter(bounded) else {
                     return f64::NAN;
-                }
-                lo[k] = lo[k].min(x);
-                hi[k] = hi[k].max(x);
+                };
+                lo[k] = lo[k].min(x.lo());
+                hi[k] = hi[k].max(x.hi());
             }
         }
         (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
@@ -976,27 +977,26 @@ impl<T: Decide> TrimChart<T> {
         })
     }
 
-    /// The chart of a cylinder, a cone, a sphere or a spindle sheet
-    /// (`side::revolved`): closed round the axis and open along it, a
-    /// sphere's between its poles and a sheet's between its apexes. `None`
+    /// The chart of a cylinder, a cone, a sphere, a spheroid or a
+    /// spindle sheet (`side::revolved`): closed round the axis and open along
+    /// it, a sphere's and a spheroid's between its poles and a sheet's between its apexes. `None`
     /// for any other surface. Its ends are a rounding off the angles' own;
     /// where a sheet's apex has no bracket its latitude is under a half turn.
     fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
         let round = surface.angle_periods()?.0?.length();
         let turn: f64 = geom_core::period::Period::angle().length();
         let along = match surface {
-            Surface::Cylinder { .. } | Surface::Cone { .. } => f64::INFINITY,
-            Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
+            Surface::Cylinder { .. } | Surface::Cone(_) => f64::INFINITY,
+            Surface::Sphere { .. } | Surface::Spheroid { .. } => core::f64::consts::FRAC_PI_2,
             Surface::Spindle { sheet, .. } => {
                 let (major, minor) = sheet.radii();
                 let apex = geom::sheet_apex(major, minor).v.structure_ends();
                 apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
             }
-            // How far a point of an elliptic cylinder or a spheroid stands
-            // from an edge on it is not read yet, which its side rests on.
+            // How far a point of an elliptic cylinder stands from an edge on it
+            // is not read yet, which its side rests on.
             Surface::Plane { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,

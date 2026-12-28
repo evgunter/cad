@@ -29,10 +29,10 @@ fn band() -> Band {
 /// OUTWARD NORMAL — so `d` is exactly the perpendicular distance to
 /// the cone, the quantity the pre-collapse seam arm metered.
 fn cone_seam(half_angle: f64, d: f64) -> (Surface<f64>, Curve3<f64>, f64, f64) {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ));
     let (s, c) = half_angle.sin_cos();
     let generator = Vec3::new(s, 0.0, c);
     let outward = Vec3::new(c, 0.0, -s);
@@ -297,14 +297,14 @@ mod at_intervals {
         let alpha = core::f64::consts::FRAC_PI_6;
         let d = 2.5e-10;
         let (s, c) = alpha.sin_cos();
-        let (keys, lookup) = table(vec![Surface::Cone {
-            frame: geom::Frame::new(
+        let (keys, lookup) = table(vec![Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
                 Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(iv(alpha)),
-        }]);
+            geom::ConeSlope::fixture_half_angle(iv(alpha)),
+        ))]);
         let carrier = Curve3::line(
             Point3::new(iv(c * d), iv(0.0), iv(-s * d)),
             geom_core::UnitVec3::along(Vec3::new(s, 0.0, c)).fixture_at(iv),

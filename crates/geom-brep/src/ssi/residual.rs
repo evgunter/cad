@@ -159,6 +159,16 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     )
 }
 
+/// **`foot`'s certified height over a stored plane**, the plane read as
+/// every certified partner read takes a stored frame: its polar
+/// enclosure ([`certified_frame`]), whose normal is
+/// a unit, so the height is the dot along it.
+pub(crate) fn stored_height(plane: &geom::Frame<f64>, foot: geom_core::Point3<f64>) -> Interval {
+    let (o, [_, _, m]) = certified_frame(plane);
+    let a = foot.map(Interval::from_certified);
+    (a.x - o.x) * m.x + (a.y - o.y) * m.y + (a.z - o.z) * m.z
+}
+
 /// The coordinate axes, as a frame's columns.
 fn coordinate_axes() -> [Vec3<Interval>; 3] {
     let (o, i) = (Interval::point(0.0), Interval::point(1.0));
@@ -201,7 +211,12 @@ impl ImplicitForm {
         let stored = surface
             .frame()
             .ok_or("only an analytic surface has a chart frame")?;
-        let (origin, frame) = certified_frame(&stored);
+        let (held, frame) = certified_frame(&stored);
+        // A cone's canonical form stands about its apex, derived on the
+        // enclosure: at `f64` its rounding would go unbounded.
+        let origin = geom_core::scalar_map::Included::included::<Interval>(surface)
+            .cone()
+            .map_or(held, |cone| cone.apex() - geom_core::Point3::origin());
         if !frame
             .iter()
             .all(|v| v.x.is_certified() && v.y.is_certified() && v.z.is_certified())
@@ -278,7 +293,10 @@ impl ImplicitForm {
         let axis = match self.whole() {
             Meters::Plane => return None,
             Meters::Sphere { .. } => None,
-            Meters::Cylinder { .. } | Meters::Cone { .. } | Meters::Torus { .. } => Some(axis),
+            Meters::Cylinder { .. }
+            | Meters::Cone { .. }
+            | Meters::Spheroid { .. }
+            | Meters::Torus { .. } => Some(axis),
         };
         Some(Turns {
             centre: [self.origin.x, self.origin.y, self.origin.z],
@@ -331,6 +349,7 @@ impl ImplicitForm {
             Meters::Cylinder { .. } => "cylinder",
             Meters::Cone { .. } => "cone",
             Meters::Sphere { .. } => "sphere",
+            Meters::Spheroid { .. } => "spheroid",
             Meters::Torus { .. } => "torus",
         }
     }
@@ -418,6 +437,10 @@ impl ImplicitForm {
             Meters::Sphere { radius } => {
                 round(within2(radius), &compensated::dot(&g, &g), &Unweighted)
             }
+            Meters::Spheroid { equatorial, polar } => {
+                let squashed = z.squared().scaled(within2(equatorial / polar));
+                round(within2(equatorial), &radial().plus(&squashed), &Unweighted)
+            }
             Meters::Torus { major, minor } => {
                 let (major2, radial) = (within2(major), radial());
                 torus_by_centre(
@@ -459,6 +482,10 @@ impl ImplicitForm {
                 [[across, o, o], [o, across, o], [o, o, along]]
             }
             Meters::Sphere { .. } => [[two, o, o], [o, two, o], [o, o, two]],
+            Meters::Spheroid { equatorial, polar } => {
+                let along = two * (equatorial / polar).sqr();
+                [[two, o, o], [o, two, o], [o, o, along]]
+            }
             Meters::Torus { major, minor } => {
                 // f = s² − 4R²(x² + y²), s = |q|² + R² − r²: ∇²f is
                 // 4s·I + 8·q qᵀ − 8R²·diag(1, 1, 0).
@@ -495,6 +522,7 @@ impl ImplicitForm {
             Meters::Cylinder { .. }
             | Meters::Cone { .. }
             | Meters::Sphere { .. }
+            | Meters::Spheroid { .. }
             | Meters::Torus { .. } => None,
         }
     }
@@ -973,10 +1001,10 @@ mod tests {
                     round(tube, h),
                 ),
                 (
-                    Surface::Cone {
+                    Surface::Cone(geom::Cone::at_apex(
                         frame,
-                        slope: geom::ConeSlope::fixture_half_angle(half),
-                    },
+                        geom::ConeSlope::fixture_half_angle(half),
+                    )),
                     round(tube, small / half.tan()),
                 ),
                 (
@@ -1099,10 +1127,10 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let cone = ImplicitForm::of(&Surface::Cone {
+        let cone = ImplicitForm::of(&Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.15),
-        })
+            geom::ConeSlope::fixture_half_angle(0.15),
+        )))
         .expect("a cone");
         let rod = ImplicitForm::of(&Surface::Cylinder {
             frame,
@@ -1160,14 +1188,14 @@ mod tests {
         };
         let mut at_apex = 0;
         for half in [0.1f64, 0.7, 1.4] {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half),
-            };
+                geom::ConeSlope::fixture_half_angle(half),
+            ));
             let form = ImplicitForm::of(&cone).expect("a cone is a partner");
             let (sin, cos) = half.sin_cos();
             for case in 0..600 {

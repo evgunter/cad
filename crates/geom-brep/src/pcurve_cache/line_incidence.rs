@@ -98,12 +98,21 @@ pub(super) fn critical_fractions<T: SpanLocate>(
     // out, in units of `|u|` as the span's ends are.
     let centre_foot = |c: Point3<f64>| (c - o).dot(u) / u.norm_squared();
     let ts = match *surface {
-        // The incidence test refuses a spheroid before it asks
-        // (`incidence_chart`).
-        Surface::Plane { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Vec::new(),
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
+        // A place to read more, and not every one the distance peaks at:
+        // where the line passes nearest the centre in the spheroid's
+        // metric, so deepest inside. No line lies on a spheroid, so what
+        // this misses costs a line its refusal here and shows none on it.
+        Surface::Spheroid { frame, radii } => {
+            let axis = mid3(frame.axis());
+            let (a, c) = (
+                middle(radii.equatorial_radius()),
+                middle(radii.polar_radius()),
+            );
+            let under = |v: Vec3<f64>| v + axis * (v.dot(axis) * ((a / c).powi(2) - 1.0));
+            let w = under(u);
+            vec![(mid_point(frame.origin()) - o).dot(w) / u.dot(w)]
+        }
         Surface::Sphere { frame, .. } => {
             let center = frame.origin();
             vec![centre_foot(mid_point(center))]
@@ -133,9 +142,9 @@ pub(super) fn critical_fractions<T: SpanLocate>(
                 .into_iter()
                 .collect()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin, cos) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
+            let (sin, cos) = cone.slope().sin_cos();
             Axial::of(o, u, mid_point(apex), mid3(axis)).cone((middle(sin), middle(cos)), span)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {

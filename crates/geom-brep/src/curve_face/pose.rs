@@ -41,12 +41,13 @@ use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
 };
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign, Vec3,
 };
 
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
+use crate::circle_distance::{Axes, axes};
 use crate::curve_pair::{RootGap, RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
@@ -92,6 +93,8 @@ geom_core::decisions! {
         ConeDepth,
         /// A line touches the cone at its vertex.
         ConeGraze,
+        /// A line touches the spheroid at its vertex.
+        SpheroidGraze,
         /// The residual has a second harmonic.
         SecondHarmonic,
         /// The residual's rounding is within the band.
@@ -281,7 +284,8 @@ pub enum PoseRung {
     Noise,
     /// Whether a residual is constant along the carrier, and its value.
     Coaxial,
-    /// A first harmonic's extremes.
+    /// A first harmonic's extremes, and a round span's distance from an
+    /// elliptic wall.
     Extreme,
     /// The relative curvature across a double root.
     Kappa,
@@ -425,6 +429,13 @@ pub const CONIC_OR_SPLINE_ON_A_SPLINE_FACE: Route = Route {
 pub(super) struct Refused<T> {
     pub(super) why: PoseRefusal,
     window: Option<(T, T)>,
+}
+
+impl<T> Refused<T> {
+    /// `why`, over the stretch `window` of the span.
+    pub(super) const fn over(why: PoseRefusal, window: Option<(T, T)>) -> Self {
+        Self { why, window }
+    }
 }
 
 impl<T> From<PoseRefusal> for Refused<T> {
@@ -879,9 +890,9 @@ pub(super) fn culled<T: Decide>(
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (h, rho) = split(frame.origin(), frame.axis_unit());
-            let (sin, cos) = slope.sin_cos();
+        geom::Surface::Cone(cone) => {
+            let (h, rho) = split(cone.apex(), cone.axis_unit());
+            let (sin, cos) = cone.slope().sin_cos();
             (
                 rho * cos - h.abs() * sin,
                 (sin.powi(2) + cos.powi(2)).sqrt(),
@@ -1065,7 +1076,9 @@ pub(crate) fn within_reach<T: ScalarLanes>(
     let Some(frame) = surface.frame() else {
         return Ok(());
     };
-    let lever = crate::extent::cover_far(span.carrier(), span.params(), frame.origin());
+    // The conic doors read a cone about its apex.
+    let origin = surface.cone().map_or(frame.origin(), geom::Cone::apex);
+    let lever = crate::extent::cover_far(span.carrier(), span.params(), origin);
     let reach = T::from_f64(STORED_FRAME_REACH);
     match geom_core::k_stats::prove(EdgeFacePose::StoredFrameReach, Margin::of(reach - lever)) {
         Ok(Sign::Positive | Sign::Zero) => Ok(()),
@@ -1386,7 +1399,7 @@ fn spline_composite<T: Decide>(
 geom_core::decisions! {
     /// Whether a spline's span lies in a plane, read off its cover
     /// ([`lies_in_plane`]).
-    enum SplinePlaneRead {
+    pub(super) enum SplinePlaneRead {
         /// The question.
         InPlane,
         /// Its one reading: the cover's farthest support stands off the
@@ -1395,21 +1408,29 @@ geom_core::decisions! {
     }
 }
 
-/// The answer of [`lies_in_plane`]'s question, the one it has.
+/// The answer of [`lies_in_plane`]'s question: where the cover stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct InPlane;
+enum CoverStands {
+    /// Within the band's zero of the plane, all of it.
+    InPlane,
+    /// Past the band off it, somewhere. It says nothing of the curve.
+    Off,
+}
 
-impl Answer for InPlane {
+impl Answer for CoverStands {
     fn says(self) -> Says {
         Says {
-            sign: Sign::Zero,
+            sign: match self {
+                Self::InPlane => Sign::Zero,
+                Self::Off => Sign::Positive,
+            },
             beside: [None, None],
         }
     }
 
-    /// The margin it was decided by.
+    /// The margin the cover lies in the plane by.
     fn carries(self) -> bool {
-        true
+        self == Self::InPlane
     }
 }
 
@@ -1421,7 +1442,10 @@ impl Answer for InPlane {
 /// so none stands off the plane by more than the cover's farthest support
 /// does. The converse does not hold (a net may stand off a plane its curve
 /// comes near), so a cover that is not decided within the band's zero
-/// claims nothing, and refuses nothing of its own.
+/// claims nothing, and refuses nothing of its own. One decided off the plane
+/// is an answer of the cover at every member of a box, so the record holds it
+/// as one: a question left without an answer there would be one that every
+/// spline across a plane leaves.
 fn lies_in_plane<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1439,10 +1463,10 @@ fn lies_in_plane<T: Decide>(
         || {
             let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
                 .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
-            match read.sign {
-                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
-                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
-            }
+            Ok::<_, AttemptEnd>(match read.sign {
+                Sign::Zero => Answered::with(CoverStands::InPlane, read.margin),
+                Sign::Positive | Sign::Negative => Answered::bare(CoverStands::Off),
+            })
         },
         |&ending| ending,
     )
@@ -1971,8 +1995,12 @@ fn line<T: ScalarLanes>(
             let center = frame.origin();
             line_sphere(span, on, line, (center, radius.get()), surface, band)
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        geom::Surface::Spheroid { frame, radii } => {
+            line_spheroid_read(line, (frame, radii), band).pose(span, on, surface, band)
+        }
+        geom::Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             line_cone(
                 span,
                 on,
@@ -2026,8 +2054,8 @@ pub(super) enum LineQuadric<T: Real> {
         value: T,
         /// `|F″|` in the line's parameter.
         bend: T,
-        /// The wall's or the sphere's radius.
-        radius: T,
+        /// As [`LineQuadric::Graze`] states it.
+        scale: T,
     },
     /// A discriminant in the zero band: the vertex, the residual there,
     /// and the residual's second derivative in the line's parameter.
@@ -2038,8 +2066,12 @@ pub(super) enum LineQuadric<T: Real> {
         value: T,
         /// `|F″|` in the line's parameter.
         bend: T,
-        /// The wall's or the sphere's radius.
-        radius: T,
+        /// The surface's own scale at the touch: the wall's or the sphere's
+        /// radius, half the spheroid's width along the line.
+        scale: T,
+        /// Whether the vertex is on the surface, where the discriminant's
+        /// zero does not show it ([`line_spheroid_read`]).
+        confirm: Result<(), PoseRefusal>,
     },
 }
 
@@ -2056,17 +2088,16 @@ impl<T: Decide> LineQuadric<T> {
     where
         T: ScalarLanes,
     {
-        let graze = |at, value, bend, radius| Graze {
+        let graze = |at, value, bend, scale, confirm| Graze {
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             at,
             form: Rounded::exact(value),
             bend,
             speed: span.speed_sup().get(),
-            // The wall's or the sphere's radius.
-            scale: radius,
+            scale,
             harmonic: false,
             turn: false,
-            confirm: Ok(()),
+            confirm,
         };
         match self {
             Self::Parallel { at_mid, half_drift } => Ok(axis_offset(at_mid, half_drift, band)?
@@ -2077,18 +2108,19 @@ impl<T: Decide> LineQuadric<T> {
                 at,
                 value,
                 bend,
-                radius,
-            } => kappa(span, on, graze(at, value, bend, radius), band),
+                scale,
+                confirm,
+            } => kappa(span, on, graze(at, value, bend, scale, confirm), band),
             Self::Undecided {
                 diag,
                 at,
                 value,
                 bend,
-                radius,
+                scale,
             } => graze_window(
                 span,
                 on,
-                graze(at, value, bend, radius),
+                graze(at, value, bend, scale, Ok(())),
                 PoseRefusal::in_band(PoseRung::Discriminant)(diag),
                 band,
             ),
@@ -2134,7 +2166,7 @@ pub(super) fn line_wall_read<T: Decide>(
     let offset = WallOffset::of(line, (wall, radius), (t0, t1));
     line_ruled_read(&offset, band, || {
         let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
-        discriminant(&centred, (dp.norm_squared(), radius), band)
+        round_discriminant(&centred, (dp.norm_squared(), radius), band)
     })
 }
 
@@ -2188,7 +2220,7 @@ pub(super) fn line_elliptic_read<T: Decide>(
     line_ruled_read(&offset, band, || {
         let (centred, support) =
             super::line_quadric::elliptic_quadratic(line, (frame, section), clamp);
-        discriminant(&centred, (centred.coeffs[0], support), band)
+        round_discriminant(&centred, (centred.coeffs[0], support), band)
     })
 }
 
@@ -2202,28 +2234,100 @@ fn line_sphere<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_sphere_read(line, sphere, band).pose(span, on, surface, band)
+    let (center, radius) = sphere;
+    line_sphere_read((line.origin - center, line.dir.get()), radius, band)
+        .pose(span, on, surface, band)
 }
 
-/// [`line_sphere`]'s span-free half.
+/// [`line_sphere`]'s span-free half, the line stated from the sphere's
+/// centre ([`super::line_quadric::sphere_quadratic`]).
 pub(super) fn line_sphere_read<T: Decide>(
-    line: geom::Line<T>,
-    (center, radius): (Point3<T>, T),
+    line: (Vec3<T>, Vec3<T>),
+    radius: T,
     band: Band,
 ) -> LineQuadric<T> {
-    let centred = super::line_quadric::sphere_quadratic(line, (center, radius));
-    discriminant(&centred, (line.dir.get().norm_squared(), radius), band)
+    let centred = super::line_quadric::sphere_quadratic(line, radius);
+    round_discriminant(&centred, (line.1.norm_squared(), radius), band)
+}
+
+/// **A line against a spheroid**, read on the sphere that
+/// [`geom::ToSphere`] maps it onto: the image is a line in the same
+/// parameter, so its two roots are the line's own. The depth is not the
+/// image's, which may be as little as the lesser radius over the greater of
+/// the body's own.
+///
+/// The depth decided (`EdgeFacePose::Disc`) is the line's below the tangent
+/// plane `P` of the spheroid on the ray from the centre to its vertex, the
+/// point whose image is nearest the centre. With `M` the map and `w` the
+/// vertex from the centre, `P` is square to `M·Mw` and the line runs along
+/// it, so the image's depth over `|M·Mw|/|Mw|` is its depth below `P`. Read
+/// here over `|M·Mw|/r`, `r` the sphere's radius, and over no less than the
+/// lesser radius over the greater, it has the depth's sign and is
+///
+/// - of a line outside, no more than its distance from the spheroid, which
+///   lies on the far side of `P`: a miss is certified;
+/// - of a line inside and no deeper than the lesser radius over the
+///   greater can read, no less than the depth of any of its points, since
+///   past `P` is outside: a zero is certified. A line through the depths
+///   may read shallower than it is, and is no zero either way;
+/// - equal to both at first order.
+///
+/// What it does not show is how far off a line outside is at most, which a
+/// touch needs: that is the vertex's distance, read from above
+/// ([`geom::cover::to_spheroid`], `EdgeFacePose::SpheroidGraze`).
+pub(super) fn line_spheroid_read<T: Decide>(
+    line: geom::Line<T>,
+    (frame, radii): (geom::Frame<T>, geom::SpheroidRadii<T>),
+    band: Band,
+) -> LineQuadric<T> {
+    let onto = geom::ToSphere::of(frame, radii);
+    let (w0, d) = onto.line(line);
+    let centred = super::line_quadric::sphere_quadratic((w0, d), onto.radius());
+    let [a, b, _] = centred.coeffs;
+    let vertex = centred.shift - b / a;
+    // The radius that makes the image's depth the spheroid's.
+    let radius = onto.radius() * onto.depth_factor((w0, d), vertex);
+    // Half the spheroid's chord through its centre along the line.
+    let scale = onto.radius() * line.dir.get().norm() / a.sqrt();
+    let on = |at, depth| {
+        let above = geom::cover::to_spheroid(frame, radii, line.at(at));
+        match decide(EdgeFacePose::SpheroidGraze, Margin::of(above), band) {
+            Ok(Sign::Zero) => Ok(()),
+            Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
+                PoseRung::Discriminant,
+                EdgeFacePose::Disc,
+                depth,
+                band,
+            )),
+            Err(diag) => Err(PoseRefusal::in_band(PoseRung::Discriminant)(diag.erased())),
+        }
+    };
+    discriminant(&centred, (a, radius, scale), on, band)
+}
+
+/// [`discriminant`] of a surface whose curvature across the line is its
+/// radius's, where the discriminant's zero shows the vertex on it.
+fn round_discriminant<T: Decide>(
+    centred: &super::line_quadric::Centred<T>,
+    (a2, radius): (T, T),
+    band: Band,
+) -> LineQuadric<T> {
+    discriminant(centred, (a2, radius, radius), |_, _| Ok(()), band)
 }
 
 /// **The wall's and the sphere's discriminant** (`EdgeFacePose::Disc`):
 /// `disc/a` over `2r`, the depth the line reaches inside the circle
 /// across the axis or the sphere, a length. Positive: two roots; Zero: a
 /// graze at the vertex, its residual `(|w⊥|² − r²)/2r` exactly quadratic
-/// along the line with second derivative `a/r`; Negative: apart; in the
-/// gap, that graze undecided.
+/// along the line with second derivative `a/r`, `scale` the lever its
+/// curvature is read over and `confirm` whether the vertex is on the
+/// surface; Negative: apart; in the gap, that graze undecided. A
+/// spheroid's is its image sphere's, over a radius that makes the depth its
+/// own ([`line_spheroid_read`]).
 fn discriminant<T: Decide>(
     centred: &super::line_quadric::Centred<T>,
-    (a2, radius): (T, T),
+    (a2, radius, scale): (T, T, T),
+    confirm: impl FnOnce(T, geom_core::Decided) -> Result<(), PoseRefusal>,
     band: Band,
 ) -> LineQuadric<T> {
     let two_r = T::from_f64(2.0) * radius;
@@ -2234,25 +2338,27 @@ fn discriminant<T: Decide>(
         (c - b.powi(2) / a) / two_r,
         a / radius,
     );
-    match decide(
+    let depth = k_stats::decide_reported(
         EdgeFacePose::Disc,
         Margin::over_lever(disc / a2, two_r),
         band,
-    ) {
-        Ok(Sign::Positive) => LineQuadric::Two(centred.roots(disc)),
-        Ok(Sign::Negative) => LineQuadric::Apart,
-        Ok(Sign::Zero) => LineQuadric::Graze {
+    );
+    match depth.map(|read| (read.sign, read)) {
+        Ok((Sign::Positive, _)) => LineQuadric::Two(centred.roots(disc)),
+        Ok((Sign::Negative, _)) => LineQuadric::Apart,
+        Ok((Sign::Zero, read)) => LineQuadric::Graze {
             at,
             value,
             bend,
-            radius,
+            scale,
+            confirm: confirm(at, read),
         },
         Err(diag) => LineQuadric::Undecided {
             diag: diag.erased(),
             at,
             value,
             bend,
-            radius,
+            scale,
         },
     }
 }
@@ -2603,10 +2709,16 @@ fn line_cone<T: ScalarLanes>(
 
 // ------------------------------------------------- conic × quadric
 
+/// **The pose of a conic that the walk reads** ([`Formed::Ladder`]).
+pub(super) fn ladder<T: Real>() -> Pose<T> {
+    Pose::Isolated(Form(Formed::Ladder))
+}
+
 /// **The conic × quadric arm** ([`Door::ConicQuadric`]): its lane choice
 /// and the zero lane's rungs (`super::conic_quadric`'s module docs).
 /// A circle against a sphere has `A₂ ≡ 0` by kind and takes the zero lane
-/// with no decision; a cone reads its apex first, whole.
+/// with no decision; a cone reads its apex first, whole. An elliptic
+/// cylinder has a reading of its own ([`super::conic_elliptic`]).
 fn conic_quadric<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -2617,19 +2729,19 @@ fn conic_quadric<T: ScalarLanes>(
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
+    if let geom::Surface::EllipticCylinder { .. } = surface {
+        return super::conic_elliptic::read(span, surface, band);
+    }
     match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
         QuadricHarmonics::First(first) => {
             first_harmonic(span, on, &conic, first, None, surface, band)
         }
         QuadricHarmonics::Lane { h, cone } => {
-            if let &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            } = surface
-            {
-                let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-                if let Some(through) = conic_apex(span, &conic, (apex, axis, slope), &h, band)? {
+            if let &geom::Surface::Cone(cone) = surface {
+                let (apex, axis) = (cone.apex(), cone.axis_unit());
+                if let Some(through) =
+                    conic_apex(span, &conic, (apex, axis, cone.slope()), &h, band)?
+                {
                     return Ok(through);
                 }
             }
@@ -2671,16 +2783,9 @@ pub(crate) fn quadric_harmonics<T: Decide>(
                 ..
             },
         ) => QuadricHarmonics::First(sphere_first(&circle, sphere_frame.origin(), s_radius.get())),
-        (
-            _,
-            &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-            let h = door::cone_form(conic, (apex, axis, slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
+            let h = door::cone_form(conic, (apex, axis, cone.slope()));
             let floor = h.floor;
             QuadricHarmonics::Lane {
                 h,
@@ -2740,8 +2845,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
         (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
             Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
         }
-        (_, &geom::Surface::Cone { frame, slope, .. }) => {
-            let h = door::cone_form(&conic, (frame.origin(), frame.axis_unit(), slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let h = door::cone_form(&conic, (cone.apex(), cone.axis_unit(), cone.slope()));
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
@@ -3175,7 +3280,7 @@ pub(crate) enum CircleTorus<T: Real> {
     /// Coaxial: its residual read as one value.
     Coaxial(Constant),
     /// Parallel to the axis, off it: the contour placements' to read.
-    Parallel(super::circle_torus::Axes<T>),
+    Parallel(Axes<T>),
     /// A meridian: its deviation in the zero band, at this margin.
     Meridian(MarginDiag),
     /// None of these, its meridian deviation definitely positive.
@@ -3210,7 +3315,7 @@ pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
     };
     let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
     let (t_center, t_axis) = (frame.origin(), frame.axis_unit());
-    let axes = door::axes(circle, (t_center, t_axis));
+    let axes = axes(circle, (t_center, t_axis));
     if let Ok(tilted) = geom_core::k_stats::decide_reported(tilt, Margin::of(axes.tilt), band)
         && tilted.sign == Sign::Zero
     {
@@ -3271,7 +3376,7 @@ fn torus_parallel<T: Decide>(
     circle: &geom::Circle<T>,
     surface: &geom::Surface<T>,
     (major_radius, minor_radius): (T, T),
-    axes: &super::circle_torus::Axes<T>,
+    axes: &Axes<T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     use super::circle_torus::Band3;

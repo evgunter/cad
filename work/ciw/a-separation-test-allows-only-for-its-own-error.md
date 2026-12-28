@@ -43,17 +43,21 @@ face (`census/face_pair.rs`, `face_own_error`).
 |---|---|---|
 | `SolidSeparation` | whether two solids of one operand stand apart, the first rung of `SolidPairs::read` | 11734 |
 | `Separation::apart` | which repeated members of a union cannot meet | 11746 |
+| the census's cross-solid backstop, `backstop_face_proximity`, both of its readings | whether two solids of a body with a curved face near each other are read apart | 11797 |
 | the split's gate and its finish's half-space check, `reach_clears`, `reach_clears_on` | whether the plane misses a face | 11798 |
+| the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | whether two faces that Door 1 leaves undecided, or whose shared area no door reads, stand clear | 11805 |
+| `census::unparted`, asked by `boolean/ops.rs` | whether two faces of two pieces that a Boolean joined are parted, or it must ask further and may refuse | 11878 |
 
 A pair with a face of any other kind keeps the sweep's pad there
 (`the-solids-separation-keeps-the-sweeps-pad-on-a-cone-and-three-other-kinds`).
 
-**Left, in the order to take them.** Each takes off `sweep_pad`, 12ε a face.
+**Left**, each with why it stays. Each takes off
+`sweep_pad`, 12ε a face. Read again on main `6392ca01cdc` (2026-12-27) from every
+call of `sweep_pad` and `sweep_pad_width` in the kernel; the calls not listed here
+or below size a box that picks candidates.
 
 | | test | "not shown apart" then | worth it |
 |---|---|---|---|
-| 1 | the census's cross-solid backstop, `census.rs`, `sweep_cross_solid_backstop` | refuses the body, `CensusUndecidable`: two solids with a curved face between 14ε and 34ε apart are not a finished body | yes: a refusal a user sees |
-| 3 | the census's same-side pairs, `stand_clear` and `InteriorReading::Separation` | leaves the pair to other readings, and refuses where they do not answer | after 1, whose error it shares |
 | 4 | the Boolean's operand gate, `reduce.rs`, `first_unsupported_pair` | refuses the operation for a face kind with no arm | not yet: those kinds (a spheroid, a spindle, a fit) are the ones with no derived error |
 | 5 | the Boolean's edge sweep and section walk, `reduce.rs`, `ops.rs`, `walk_pairs` | reads the pair exactly | only for a pair whose exact reading refuses; needs an edge's own error too |
 | 6 | the glue's `one_carrier::stand`, `census/in_plane.rs`, `point.rs`, `lies_in_face` | asks further readings | with 5: they read edges, and `in_plane` needs its pad past 2ε |
@@ -64,6 +68,14 @@ A pair with a face of any other kind keeps the sweep's pad there
 contact stale where the gap is past the band. A contact within ε whose faces are
 each read up to 2ε off reads as at most 5ε, inside the band, so no true contact
 is called stale. It owes that sentence at the site, and no change.
+
+**The pad as a type, after 4 to 8 and not before.** A pad that only a reader
+that proposes pairs can be handed would keep this table from growing. Counted on
+the same main: about 77 calls ask for the pad, about 30 of them in tests, and
+about 81 lines in 15 files build a box with it. The box builders would take the
+type, and so would each caller. While 4 to 8 use the pad to show two things apart,
+each needs a named way out of the type, so they move first and the type then needs
+none. Whoever takes up 5 or 6 finds it here.
 
 None of the tests in geom-brep takes off `sweep_pad`: `EdgePairPose::Parallel`
 takes off its own drift, and the fit pads their fit's error.

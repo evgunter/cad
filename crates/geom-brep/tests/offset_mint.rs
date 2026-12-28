@@ -73,10 +73,10 @@ fn tilted_surfaces() -> Vec<(&'static str, Surface<f64>)> {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: geom::Frame::new(t_center(), t_axis(), t_uref()),
-                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(t_center(), t_axis(), t_uref()),
+                geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+            )),
         ),
         (
             "sphere",
@@ -153,9 +153,9 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
             let (origin, axis) = (frame.origin(), frame.axis());
             cylinder_dist(origin, axis, radius.get(), q)
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            cone_dist(apex, axis, slope.half_angle(), q)
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
+            cone_dist(apex, axis, cone.slope().half_angle(), q)
         }
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
@@ -217,11 +217,11 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
             out.push(radius.get().to_bits());
             v(&mut out, u_ref);
         }
-        Surface::Cone { frame, slope } => {
-            let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+        Surface::Cone(cone) => {
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             p(&mut out, apex);
             v(&mut out, axis);
-            out.push(slope.get().to_bits());
+            out.push(cone.slope().get().to_bits());
             v(&mut out, u_ref);
         }
         Surface::Sphere { frame, radius } => {
@@ -291,10 +291,10 @@ fn round_trips_bit_exact_for_radius_kinds_and_plane() {
 /// products negate exactly). Both slide signs.
 #[test]
 fn cone_round_trip_bit_exact_at_zero_apex_height() {
-    let base = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.5, -2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-    };
+    let base = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.5, -2.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+    ));
     for d in [0.25, -0.25] {
         let there = offset_surface(&base, d, band()).unwrap();
         let back = offset_surface(&there, -d, band()).unwrap();
@@ -308,19 +308,18 @@ fn cone_round_trip_bit_exact_at_zero_apex_height() {
 /// `fl(fl(a − t) + t)` with the same `t` both ways. Both slide signs.
 #[test]
 fn cone_round_trip_generic_apex_rounds_once_per_leg() {
-    let base = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.5, -2.0, 1.25), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-    };
+    let base = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.5, -2.0, 1.25), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+    ));
     let slide = 0.25 / FRAC_PI_6.sin();
     for d in [0.25, -0.25] {
         let there = offset_surface(&base, d, band()).unwrap();
         let back = offset_surface(&there, -d, band()).unwrap();
-        let (Surface::Cone { frame: fb, .. }, Surface::Cone { frame: ft, .. }) = (&back, &there)
-        else {
+        let (Surface::Cone(returned), Surface::Cone(offset)) = (&back, &there) else {
             panic!("cone offsets must stay cones");
         };
-        let (b, t) = (fb.origin(), ft.origin());
+        let (b, t) = (returned.apex(), offset.apex());
         // x, y ride along bit-exactly (axis is ẑ: their slide
         // component is exactly zero), as do the carried fields.
         assert_eq!(b.x.to_bits(), 0.5f64.to_bits());
@@ -401,23 +400,18 @@ fn defining_equation_rows_all_kinds_both_signs() {
 /// surface is the true offset; this row pins the closed form itself.
 #[test]
 fn cone_slide_closed_form_both_signs() {
-    let base = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-    };
+    let base = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+    ));
     let s = FRAC_PI_6.sin();
     for d in [0.5, -0.5] {
         let minted = offset_surface(&base, d, band()).unwrap();
-        let Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } = minted
-        else {
+        let Surface::Cone(cone) = minted else {
             panic!("cone offset must be a cone");
         };
-        let apex = carrier_frame.origin();
-        assert_eq!(slope.get().to_bits(), FRAC_PI_6.tan().to_bits());
+        let apex = cone.apex();
+        assert_eq!(cone.slope().get().to_bits(), FRAC_PI_6.tan().to_bits());
         assert_eq!(apex.x.to_bits(), 0.0f64.to_bits());
         assert_eq!(apex.y.to_bits(), 0.0f64.to_bits());
         let expected = 2.0 - d / s;
@@ -666,23 +660,19 @@ mod interval {
             "thin inputs stay thin"
         );
 
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 ip(Point3::new(0.0, 0.0, 2.0)),
                 iv(Vec3::unit_z()),
                 iv(Vec3::unit_x()),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(Interval::from_f64(FRAC_PI_6)),
-        };
+            geom::ConeSlope::fixture_half_angle(Interval::from_f64(FRAC_PI_6)),
+        ));
         let minted = offset_surface(&cone, Interval::from_f64(d), band()).unwrap();
-        let Surface::Cone {
-            frame: carrier_frame,
-            ..
-        } = minted
-        else {
+        let Surface::Cone(cone) = minted else {
             panic!("cone offset must stay a cone");
         };
-        let apex = carrier_frame.origin();
+        let apex = cone.apex();
         let expected = 2.0 - d / FRAC_PI_6.sin();
         assert!(
             apex.z.lo() <= expected && expected <= apex.z.hi(),
@@ -735,10 +725,10 @@ mod interval {
             ),
             (
                 "cone",
-                Surface::Cone {
-                    frame: geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
-                    slope: geom::ConeSlope::fixture_half_angle(Interval::from_f64(FRAC_PI_6)),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(ip(t_center()), iv(t_axis()), iv(t_uref())),
+                    geom::ConeSlope::fixture_half_angle(Interval::from_f64(FRAC_PI_6)),
+                )),
             ),
         ];
         for (name, base) in rows {
@@ -769,8 +759,9 @@ mod interval {
                 let h = rel.dot(axis);
                 (rel - axis * h).norm() - radius.get()
             }
-            Surface::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let (apex, axis) = (cone.apex(), cone.axis());
                 let rel = q - apex;
                 let h = rel.dot(axis);
                 let rho = (rel - axis * h).norm();
@@ -810,10 +801,10 @@ fn offset_distance_reads_back_the_minted_distance() {
             frame: geom::Frame::new(o, z, x),
             ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
         },
-        Surface::Cone {
-            frame: geom::Frame::new(o, z, x),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-        },
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(o, z, x),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+        )),
     ];
     for surface in &kinds {
         for d in [0.25, -0.4] {

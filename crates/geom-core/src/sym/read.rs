@@ -1233,7 +1233,7 @@ mod tests {
         assert!(out.0, "the value alone leaves it undecided");
         let d = out.1.expect("the door decides it");
         assert_eq!(d.sign, Sign::Positive);
-        assert!(!d.margin.proven(), "a read is no theorem");
+        assert!(!d.margin.marked_proven(), "a read is no theorem");
         assert_eq!((counts.symbolic, counts.numeric), (0, 1), "{counts:?}");
     }
 
@@ -1297,7 +1297,10 @@ mod tests {
         });
         let d = out.expect("the door reads it inside the zero band");
         assert_eq!(d.sign, Sign::Zero);
-        assert!(!d.margin.proven(), "a zero read so is measured, not proven");
+        assert!(
+            !d.margin.marked_proven(),
+            "a zero read so is measured, not proven"
+        );
         assert_eq!(counts.symbolic, 0, "{counts:?}");
     }
 
@@ -1326,7 +1329,7 @@ mod tests {
         });
         let read = out.expect("the early form is the constant");
         assert_eq!(read.sign, Sign::Negative);
-        assert!(!read.margin.proven(), "a read is no theorem");
+        assert!(!read.margin.marked_proven(), "a read is no theorem");
         assert_eq!(
             (counts.decided, counts.by_form, counts.by_early),
             (1, 0, 1),

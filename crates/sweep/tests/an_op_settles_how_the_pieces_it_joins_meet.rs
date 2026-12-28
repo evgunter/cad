@@ -295,6 +295,41 @@ fn halves_moved_apart_or_whose_touch_is_taken_in_are_joined() {
     one_sound_solid("both points taken in", taken_in);
 }
 
+/// **Two pieces whose touch an op takes in are joined, though faces of theirs
+/// elsewhere are twenty tolerances apart.** Each is a rod, the two touching along
+/// a line, with a neck up to a head, and the heads all but meet. That gap is past
+/// the band and what the two faces can be off by, so the touch, which the operand
+/// left open, is the only place that it was. Red where the heads are asked to be
+/// clear by the boxes' pads as well.
+#[test]
+fn pieces_near_each_other_beside_a_touch_that_is_taken_in_are_joined() {
+    let half_gap = 10.0 * tol().eps();
+    // The heads share no plane but the two that face each other.
+    let piece = |side: f64, y: (f64, f64), z: (f64, f64)| {
+        let across = |near: f64, far: f64| {
+            (
+                f64::min(side * near, side * far),
+                f64::max(side * near, side * far),
+            )
+        };
+        let neck = block(across(0.2, 0.8), (-0.2, 0.2), (0.5, 1.7));
+        let head = block(across(half_gap, 0.9), y, z);
+        let rod = finished(rod(0.5, (side * 0.5, 0.0), (0.0, 1.0)));
+        [neck, head].into_iter().fold(rod, |all, part| {
+            built("a piece", op(BooleanOp::Union, &all, &part))
+        })
+    };
+    let two = assembled(
+        [
+            piece(-1.0, (-0.3, 0.3), (1.5, 2.0)),
+            piece(1.0, (-0.4, 0.4), (1.4, 2.1)),
+        ]
+        .map(AtRestBody::into_body),
+    );
+    let over = block((-2.0, 2.0), (-1.0, 1.0), (-0.5, 1.2));
+    one_sound_solid("the rods taken in", op(BooleanOp::Union, &two, &over));
+}
+
 /// Two walls that touch at a point inside both leave no edge or vertex for the
 /// census to find, which says no more than that it could not look: the same as
 /// it says of two that are clear.

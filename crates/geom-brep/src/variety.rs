@@ -68,7 +68,7 @@ impl<'s, T: Decide> Variety<'s, T> {
     #[must_use]
     pub fn ruled(carrier: &'s Surface<T>) -> Option<Self> {
         match carrier {
-            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone { .. } => {
+            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_) => {
                 Self::quadric(carrier)
             }
             Surface::Plane { .. }
@@ -95,7 +95,7 @@ impl<'s, T: Decide> Variety<'s, T> {
             | Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Sphere { .. }
-            | Surface::Cone { .. } => Some(Self { carrier }),
+            | Surface::Cone(_) => Some(Self { carrier }),
             Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
@@ -187,10 +187,10 @@ mod rows {
                 frame: geom::Frame::new(o, z, x),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(o, z, x),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(o, z, x),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             torus(2.0, 1.0),
         ];
         for s in &admitted {

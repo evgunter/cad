@@ -182,7 +182,9 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
-use geom_core::k_stats::{AttemptEnd, Ended, Replayable, decide, read_in_turn, run_replayable};
+use geom_core::k_stats::{
+    AttemptEnd, Ended, ProofSought, Replayable, decide, read_in_turn, run_replayable,
+};
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -194,6 +196,7 @@ pub(crate) use geom::Window;
 pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
+use crate::chart_cover::laps::NetClosure;
 use crate::elliptic_wall::RoundWall;
 use crate::harmonic::{harmonic_sup, harmonic_sup_held, harmonic_sup_scalar};
 use crate::locus_certificate::Certified;
@@ -222,6 +225,8 @@ geom_core::decisions! {
         Nurbs,
         /// A conic against a sphere.
         Sphere,
+        /// A conic against a spheroid, by a bound under its distance.
+        Spheroid,
         /// A conic against a torus.
         Torus,
         /// A conic against a sheet of a spindle torus.
@@ -312,6 +317,10 @@ geom_core::decisions! {
         ChartPlacement,
         /// A certified span holds the span asked about, step by step.
         SpanCovered,
+        /// The end of its closed `u` domain that an image stands at.
+        ImageAtU,
+        /// The end of its closed `v` domain that an image stands at.
+        ImageAtV,
     }
 }
 
@@ -3264,10 +3273,10 @@ impl PcurveCertifyError {
     /// ([`PcurveCertifyError::render`]).
     fn write_payload(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::UnsupportedChart { chart } if crate::edge_nurbs::kind_unbuilt(*chart) => write!(
+            Self::UnsupportedChart { chart } if crate::edge_nurbs::unprojected(*chart) => write!(
                 f,
-                "pcurve certification: no edge is imaged on a {} chart yet; the geometry is \
-                 valid",
+                "pcurve certification: only a parallel or a meridian is imaged on a {} chart \
+                 yet; the geometry is valid",
                 chart.name()
             ),
             Self::UnsupportedChart { chart } => write!(
@@ -4226,21 +4235,28 @@ impl<T: Decide> PassedEnvelope<T> {
         measured: impl FnOnce() -> T,
         band: Band,
     ) -> Result<Result<Self, geom_core::MarginDiag>, N::Escalation> {
-        let decided = geom_core::k_stats::decide_measured(
+        geom_core::k_stats::decide_measured_keeping_proof(
             name,
             Margin::held(envelope).upper_bound(),
             || measured().without_tangent(),
             band,
-        )?;
+        )
+        .map(|sought| Self::of(envelope, sought, band))
+    }
+
+    /// `envelope` as `sought` decided it at `band`, or the miss that it shows.
+    /// The proof is kept, as the cap, so the decision is one that sought it.
+    fn of(
+        envelope: Held<T>,
+        sought: ProofSought,
+        band: Band,
+    ) -> Result<Self, geom_core::MarginDiag> {
+        let decided = sought.decided();
         if decided.sign != Sign::Zero {
-            return Ok(Err(decided.margin));
+            return Err(decided.margin);
         }
-        let cap = if decided.margin.proven() {
-            0.0
-        } else {
-            band.zero()
-        };
-        Ok(Ok(Self { envelope, cap }))
+        let cap = if sought.proven() { 0.0 } else { band.zero() };
+        Ok(Self { envelope, cap })
     }
 }
 
@@ -4297,7 +4313,7 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
     params: (T, T),
     wall: &NurbsSurface<T>,
     band: Band,
-) -> Result<NurbsCurve2<f64>, PcurveCertifyError> {
+) -> Result<crate::carrier_image::Proposed<NurbsCurve2<f64>>, PcurveCertifyError> {
     crate::carrier_image::carrier_image(carrier, params, wall, band)
         .map_err(crate::carrier_image::ImageRefusal::into_lane)
 }
@@ -4734,12 +4750,13 @@ fn spans_of(
                 upper(far, ok),
                 (lower(z.0, ok), upper(z.1, ok)),
             );
+            let share = meters.own_share(&controls);
             let meters_sup = meters.part_bound(
                 f_sup,
                 (rho_lo, rho_hi),
                 z,
                 |lever| lower(lever, true),
-                |m| upper(m, true),
+                |m| upper(share.map_or(m, |share| m * share), true),
             );
             // A Bézier part interpolates its end controls, so they are
             // its points at its ends.
@@ -4772,6 +4789,7 @@ fn spans_of(
                 rho_lo,
                 rho_hi,
                 z,
+                share: share.map_or(1.0, |share| upper(share, ok)),
                 meters: meters_sup,
                 floors,
                 signed,
@@ -4870,6 +4888,7 @@ mod span_memo {
             CanonicalSurface::Sphere { radius } => k.variant(2, &[radius]),
             CanonicalSurface::Cone { cos2, sin2 } => k.variant(3, &[cos2, sin2]),
             CanonicalSurface::Torus { major, minor } => k.variant(4, &[major, minor]),
+            CanonicalSurface::Spheroid { equatorial, polar } => k.variant(5, &[equatorial, polar]),
         }
         match input.meters {
             Meters::Plane => k.variant::<Interval>(0, &[]),
@@ -4882,6 +4901,9 @@ mod span_memo {
             Meters::Torus { major, minor } => k.variant(4, &[major, minor]),
             // The sign of `major` names the sheet.
             Meters::Spindle { major, minor } => k.variant(5, &[major, minor]),
+            Meters::Spheroid { equatorial, polar } => k.variant(6, &[equatorial, polar]),
+            // `round` is the greater of the two.
+            Meters::Elliptic { semi, .. } => k.variant(7, &semi),
         }
         k.word(input.parts.key());
         k.count(knots.degree());
@@ -4963,7 +4985,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
             Limb2Locus::Carrier => projected::Locus::Carrier,
         };
         let twin = limb2_twin(surface);
-        let Some((o, te)) = projected::chart_frame(&twin) else {
+        let Some((o, te)) = projected::form_frame(&twin) else {
             unreachable!("an analytic chart has a frame")
         };
         let frame = crate::carrier_net::Frame::of(o, te);
@@ -5408,7 +5430,7 @@ mod limb2_memo {
         match surface {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
@@ -5611,6 +5633,7 @@ mod limb2_quick {
                 rho_lo: 1.0,
                 rho_hi: 1.0,
                 z: (0.0, 0.0),
+                share: 1.0,
                 meters: 0.0,
                 floors: (0.0, 0.0),
                 signed: (0.0, 0.0),
@@ -5873,7 +5896,8 @@ fn closed_form_grid<T: Real>(carrier: &Curve3<T>, lo: f64, hi: f64) -> Vec<f64> 
 pub(crate) enum FittedChart<'a, T: Real> {
     /// A spline chart (a described NURBS wall, or an approximating
     /// surface's fit).
-    Spline(&'a Surface<T>),
+    /// With the channels it closes in, which its reader has asked.
+    Spline(&'a Surface<T>, NetClosure),
     /// An analytic chart and its patch's class.
     Patch(&'a Surface<T>, patch::PatchClass),
 }
@@ -5935,13 +5959,13 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     // A spline chart, whose knot rectangle the image is held to below.
     let mut rectangle = None;
     let schart = match chart {
-        FittedChart::Spline(surface) => {
+        FittedChart::Spline(surface, closure) => {
             let chart = match surface {
                 Surface::Nurbs(n) => &**n,
                 Surface::Approx(a) => a.fit(),
                 Surface::Plane { .. }
                 | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::Cone(_)
                 | Surface::Sphere { .. }
                 | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
@@ -5952,7 +5976,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
             };
             scoords = chart.certified_coords();
             sweights = chart.certified_weights();
-            rectangle = Some(chart);
+            rectangle = Some((chart, closure));
             (
                 chart.knots_u_f64_interim(),
                 chart.knots_v_f64_interim(),
@@ -6000,7 +6024,10 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         _ => chart_grid(carrier, image.knots_f64_interim()),
     };
     let escape = rectangle
-        .map(|chart| crate::ssi::certify::chart_escape(pimage, (lo, hi), chart, band))
+        .map(|(chart, closure)| {
+            closure.stand(chart, image, (lo, hi));
+            crate::ssi::certify::chart_escape(pimage, (lo, hi), (chart, closure), band)
+        })
         .transpose()
         .map_err(ssi_refusal)?;
     let closed = escape.as_ref().map_or([false; 2], |escape| escape.closed);
@@ -8067,9 +8094,9 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
         // The M6-3 completion (walk row 4): the cone/sphere/torus
         // closed-form tables. Every arm below is the SNAPPED image —
         // affine angular channels with winding-valued slopes.
-        Surface::Cone { frame, slope } => {
-            let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-            let (s_ha, c_ha) = slope.sin_cos();
+        Surface::Cone(cone) => {
+            let (axis, u_ref) = (cone.axis(), cone.u_ref());
+            let (s_ha, c_ha) = cone.slope().sin_cos();
             let cv = axis.cross(u_ref);
             let (sa, ca) = p0.x.sin_cos();
             let rad = u_ref * ca + cv * sa;
@@ -8081,20 +8108,20 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
                 0 => {
                     let d = axis * c_ha + rad * s_ha;
                     Some(Harmonic3 {
-                        c: apex + d * p0.y,
+                        c: cone.ruling_base(rad) + d * p0.y,
                         a: d * pa.y,
                         b: d * pb.y,
                         l: d * pl.y,
                     })
                 }
                 // Moving azimuth: the rim-circle class at constant
-                // slant v₀ — radius v₀·sin α about the axis point at
-                // height v₀·cos α.
+                // slant v₀ — the cone's radius there, about the axis point
+                // at height v₀·cos α.
                 winding => {
                     let tang = u_ref * (T::zero() - sa) + cv * ca;
-                    let rho = p0.y * s_ha;
+                    let rho = cone.radius_along(p0.y);
                     Some(Harmonic3 {
-                        c: apex + axis * (p0.y * c_ha),
+                        c: cone.held_point() + axis * (p0.y * c_ha),
                         a: rad * rho,
                         b: tang * (rho * angle_rate::<T>(winding)),
                         l: Vec3::zero(),
@@ -8166,13 +8193,44 @@ fn chart_image_harmonic<T: Real>(pcurve: &Pcurve<T>, surface: &Surface<T>) -> Op
                 _ => None,
             }
         }
+        // The sphere's classes with the polar radius along the axis.
+        Surface::Spheroid { frame, radii } => {
+            let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+            let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            let cv = axis.cross(u_ref);
+            let (sa, ca) = p0.x.sin_cos();
+            let rad = u_ref * ca + cv * sa;
+            let (sd, cd) = p0.y.sin_cos();
+            let windings = windings()?;
+            match (windings.u, windings.v.unwrap_or(0)) {
+                (winding @ (-1 | 1), 0) => {
+                    let tang = u_ref * (T::zero() - sa) + cv * ca;
+                    Some(Harmonic3 {
+                        c: center + axis * (c * sd),
+                        a: rad * (a * cd),
+                        b: tang * (a * cd * angle_rate::<T>(winding)),
+                        l: Vec3::zero(),
+                    })
+                }
+                (0, sigma @ (-1 | 1)) => Some(Harmonic3 {
+                    c: center,
+                    a: rad * (a * cd) + axis * (c * sd),
+                    b: (axis * (c * cd) - rad * (a * sd)) * angle_rate::<T>(sigma),
+                    l: Vec3::zero(),
+                }),
+                (0, 0) => Some(Harmonic3 {
+                    c: center + rad * (a * cd) + axis * (c * sd),
+                    a: Vec3::zero(),
+                    b: Vec3::zero(),
+                    l: Vec3::zero(),
+                }),
+                _ => None,
+            }
+        }
         // A spline chart's image has no harmonic decomposition —
         // neither the payload's nor an approximating surface's fit. A
-        // spheroid's and a spindle sheet's harmonic lanes are not built.
-        Surface::Spheroid { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => None,
+        // spindle sheet's harmonic lane is not built.
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
 
@@ -8193,9 +8251,10 @@ struct ChartWindings {
 /// (true arm `r·cos v ≤ r`), elliptic cylinder its longer semi-axis,
 /// spheroid its equatorial radius `a` (true
 /// arm `a·cos v`), torus `R + r` (the outer equator's), cone
-/// `v_sup·sin α` — the cone has no surface-level constant, so the
-/// caller supplies the pcurve box's own `|v|` sup, which dominates the
-/// local arm `v·sin α` everywhere the object being metered lives.
+/// `r + v_sup·sin α`, `r` its held radius — the cone has no
+/// surface-level constant, so the caller supplies the pcurve box's own
+/// `|v|` sup, which dominates the local arm `|r + v·sin α|` everywhere
+/// the object being metered lives.
 /// `v_sup` is read on the cone only.
 fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
     match *surface {
@@ -8206,7 +8265,7 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
             let (major_radius, minor_radius) = surface.revolved_radii();
             major_radius + minor_radius
         }
-        Surface::Cone { slope, .. } => v_sup * slope.sin(),
+        Surface::Cone(cone) => cone.radius_along(v_sup),
         // Non-periodic charts have no azimuth, so there is no lever to
         // answer — not even 1. Every caller asks on a periodic chart
         // only: `chart_sup_arms_at` on the cone arm, and the harmonic lane's
@@ -8225,8 +8284,8 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
 /// cylinder `r` (exact); elliptic cylinder its shorter semi-axis; sphere `r·cos v` at the window's largest `|v|`
 /// (`v` is a latitude, so `cos` decreases in `|v|` up to the pole, where
 /// it reads zero); torus `R − r` (`R + r·cos v ≥ R − r` at every `v`);
-/// cone `v_inf·sin α` with `v_inf` the window's least `|v|`, zero where
-/// the window straddles the apex; spindle sheet `R + r·cos v` at the
+/// cone the least `|r + v·sin α|` over the window, zero where it
+/// straddles the apex; spindle sheet `R + r·cos v` at the
 /// window's largest `|v|` (`cos` decreases in `|v|` up to `π`, and the
 /// sheet's apexes read zero). Never negative: a window on a pole or an
 /// apex reads zero.
@@ -8253,7 +8312,9 @@ pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> Inf
             let (major_radius, minor_radius) = sheet.radii();
             major_radius + minor_radius * v_lo.abs().max(v_hi.abs()).min(T::pi()).cos()
         }
-        Surface::Cone { slope, .. } => v_lo.max(T::zero() - v_hi).max(T::zero()) * slope.sin(),
+        Surface::Cone(cone) => cone
+            .radius_along(v_lo)
+            .max(T::zero() - cone.radius_along(v_hi)),
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => unreachable!(
             "azimuth_lever_inf: a {} chart has no azimuth, and every caller asks on a \
              periodic chart only",
@@ -8587,10 +8648,8 @@ fn run_harmonic_checks<T: Decide>(
     let chart = surface.kind();
     // The closed-form lane is the analytic charts'; a spline chart —
     // the payload's or an approximating surface's fit — goes through
-    // the fitted lane instead. A spheroid's lane is not built.
-    if !crate::edge_nurbs::is_analytic(surface)
-        || crate::edge_nurbs::unbuilt_kind(surface).is_some()
-    {
+    // the fitted lane instead.
+    if !crate::edge_nurbs::is_analytic(surface) {
         return Err(PcurveCertifyError::UnsupportedChart { chart });
     }
     let Some((period_u, _)) = surface.angle_periods() else {
@@ -8775,7 +8834,7 @@ enum Derivation {
 enum FidelityLegs {
     /// `FidelityU` and `FidelityV` are `arm·sup|Δ|` of one chart
     /// segment's two channels on a chart whose `S_u ⊥ S_v` everywhere
-    /// (a cylinder of either kind, the sphere, the torus): the segment's image is no
+    /// (a cylinder of either kind, the sphere, the spheroid, the torus): the segment's image is no
     /// longer than `√(arm_u²·Δu² + arm_v²·Δv²)`, so they are read as the
     /// two legs of one displacement.
     Orthogonal,
@@ -8793,6 +8852,7 @@ impl FidelityLegs {
             Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. } => Self::Orthogonal,
             _ => Self::Summed,
         };
@@ -8997,7 +9057,7 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
         Surface::Plane { .. } => Surface::Plane { frame },
         Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
         Surface::EllipticCylinder { section, .. } => Surface::EllipticCylinder { frame, section },
-        Surface::Cone { slope, .. } => Surface::Cone { frame, slope },
+        Surface::Cone(cone) => Surface::Cone(cone.placed(frame)),
         Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
         Surface::Spheroid { radii, .. } => Surface::Spheroid { frame, radii },
         Surface::Torus { ring, .. } => Surface::Torus { frame, ring },
@@ -9202,8 +9262,9 @@ fn constant_and_pair<T: Real>(c: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     (c.norm_squared() + harmonic_sup(a, b).powi(2) + two * cross).sqrt()
 }
 
-/// **The sphere parallel's radius as its image reads it**: `R·cos v`
-/// with `v = asin(x)` and `x = h/R` the quotient the derivation takes,
+/// **A sphere's or a spheroid's parallel's radius as its image reads
+/// it**: `R·cos v`, `R` the equatorial radius, with `v = asin(x)` and `x`
+/// the height over the polar radius ([`PoledChart::sine`]), the quotient the derivation takes,
 /// spelled `R·√((1 − x)(1 + x))`, with its square.
 ///
 /// Near the pole `asin` is conditioned by `R/ρ`: an ulp of `x` moves the
@@ -9215,10 +9276,66 @@ fn constant_and_pair<T: Real>(c: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
 /// only the round trip through `asin`, `cos` and `sin`: a few ulps of `R`,
 /// which the caller charges beside it (`rounding_charge(R + |h|)`, eight
 /// ulps), together with the image's height `R·sin v` off `h`.
-fn polar_read_radius<T: Real>(radius: T, h: T) -> (T, T) {
-    let x = h / radius;
+fn polar_read_radius<T: Real>(radius: T, x: T) -> (T, T) {
     let rho_sq = radius.powi(2) * ((T::one() - x) * (T::one() + x));
     (rho_sq.sqrt(), rho_sq)
+}
+
+/// **A chart that closes over its poles, read as a sphere of its
+/// equatorial radius**: a sphere is one, and a spheroid is one once its
+/// heights are squashed by `a/c`. The squash keeps every azimuth and every
+/// latitude, so the two kinds share their classes and their images'
+/// angles, and a height is read back at its own length.
+#[derive(Clone, Copy)]
+struct PoledChart<T: Real> {
+    frame: geom::Frame<T>,
+    equatorial: T,
+    polar: T,
+    /// `None` on a sphere, whose heights are read as they are.
+    squash: Option<T>,
+}
+
+impl<T: Real> PoledChart<T> {
+    fn of(surface: &Surface<T>) -> Self {
+        match *surface {
+            Surface::Sphere { frame, radius } => Self {
+                frame,
+                equatorial: radius.get(),
+                polar: radius.get(),
+                squash: None,
+            },
+            Surface::Spheroid { frame, radii } => Self {
+                frame,
+                equatorial: radii.equatorial_radius(),
+                polar: radii.polar_radius(),
+                squash: Some(radii.equatorial_radius() / radii.polar_radius()),
+            },
+            _ => unreachable!("PoledChart: only a sphere and a spheroid close over their poles"),
+        }
+    }
+
+    /// The sine of the latitude at height `h`.
+    fn sine(self, h: T) -> T {
+        h / self.polar
+    }
+
+    /// A height on the sphere the chart is read as.
+    fn squashed(self, h: T) -> T {
+        self.squash.map_or(h, |ratio| h * ratio)
+    }
+
+    /// That sphere's height, on the chart.
+    fn stretched(self, h: T) -> T {
+        self.squash.map_or(h, |ratio| h / ratio)
+    }
+
+    /// An offset from the centre, its height squashed.
+    fn squashed_point(self, v: Vec3<T>) -> Vec3<T> {
+        self.squash.map_or(v, |ratio| {
+            let axis = self.frame.axis();
+            v + axis * (v.dot(axis) * (ratio - T::one()))
+        })
+    }
 }
 
 /// A rim's or a parallel's **class circle** against the carrier's
@@ -9323,15 +9440,8 @@ fn incidence<T: Decide>(
     }
     let Harmonic3 { c, a, b, l } = form;
     match (surface, derivation) {
-        (
-            &Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-            Derivation::ConeRuling { .. } | Derivation::ConeRim { .. },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
+        (&Surface::Cone(cone), Derivation::ConeRuling { .. } | Derivation::ConeRim { .. }) => {
+            let (apex, axis, slope) = (cone.apex(), cone.axis(), cone.slope());
             let (s_ha, c_ha) = slope.sin_cos();
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let w = c - apex;
@@ -9392,14 +9502,12 @@ fn incidence<T: Decide>(
             }
         }
         (
-            &Surface::Sphere {
-                frame: sphere_frame,
-                radius,
-                ..
-            },
+            Surface::Sphere { .. } | Surface::Spheroid { .. },
             Derivation::SphereParallel { .. } | Derivation::SphereMeridian { .. },
         ) => {
-            let (center, axis) = (sphere_frame.origin(), sphere_frame.axis());
+            let poled = PoledChart::of(surface);
+            let radius = poled.equatorial;
+            let (center, axis) = (poled.frame.origin(), poled.frame.axis());
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let w = c - center;
             let (h, w_r) = (w.dot(axis), radial(w));
@@ -9408,16 +9516,17 @@ fn incidence<T: Decide>(
             terms.add(Line, l.norm() * reach);
             match derivation {
                 Derivation::SphereParallel { beta } => {
-                    let (rho, rho_sq) = polar_read_radius(radius.get(), h);
+                    let (rho, rho_sq) = polar_read_radius(radius, poled.sine(h));
                     terms.add(Centre, w_r.norm());
                     class_circle(terms, beta, (rho, rho_sq), (a, b), axis, true, None);
                     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                    terms.add(Radius, geom_core::rounding_charge(radius.get() + h.abs()));
+                    terms.add(Radius, geom_core::rounding_charge(radius + h.abs()));
                 }
                 Derivation::SphereMeridian { pole, sigma, far } => {
                     // The image turns `(1 + k)·(a′·cos t + σ·b′·sin t)` with
                     // `a′ = ‖a_r‖·d̂ + (a·e)·e` and `b′ = ‖a_r‖·e − (a·e)·d̂`
-                    // (`‖a′‖ = ‖b′‖ = ‖a‖`), `d̂` the azimuth direction the
+                    // (`‖a′‖ = ‖b′‖ = ‖a‖`; on a spheroid each height
+                    // is squashed or stretched by its radii's ratio, [`PoledChart`]), `d̂` the azimuth direction the
                     // derivation read ([`sphere_meridian_direction`]): `â_r`
                     // in the carrier's plane, where `a′` is `a` up to that
                     // plane's part of `a_r`, or `b̂_r` at a pole start. A pole start with `b_r` zero too
@@ -9428,8 +9537,9 @@ fn incidence<T: Decide>(
                     let flip = if far { T::zero() - T::one() } else { T::one() };
                     let s_r = a_r.norm() * flip;
                     let d = sphere_meridian_direction(&form, axis, pole) * flip;
-                    let jb = (axis * s_r - d * aa) * angle_rate::<T>(sigma);
-                    let k = stretch(radius.get(), radius.get().powi(2), a);
+                    let jb = (axis * poled.stretched(s_r) - d * poled.squashed(aa))
+                        * angle_rate::<T>(sigma);
+                    let k = stretch(radius, radius.powi(2), poled.squashed_point(a));
                     terms.add(Centre, w.norm());
                     let ja = d * s_r + axis * aa;
                     let cos_part = ja * k + (ja - a);
@@ -9459,7 +9569,7 @@ fn incidence<T: Decide>(
                     #[cfg(test)]
                     let pair = mutants::sphere_meridian(
                         pole,
-                        radius.get(),
+                        radius,
                         (a, b),
                         (a_r, radial(b)),
                         (aa, b.dot(axis)),
@@ -10167,12 +10277,12 @@ fn run_focal_section_checks<T: Decide>(
         )
     };
     let tube = match (surface, carrier) {
-        (Surface::Cone { .. }, Curve3::Ellipse(..)) => None,
+        (Surface::Cone(_), Curve3::Ellipse(..)) => None,
         (Surface::Torus { ring, .. }, Curve3::Circle(..)) => {
             let minor_radius = ring.minor_radius();
             Some(minor_radius)
         }
-        (Surface::Cone { .. } | Surface::Torus { .. }, _) => {
+        (Surface::Cone(_) | Surface::Torus { .. }, _) => {
             return Err(mismatch(
                 "a focal-section image is a cone's ellipse or a torus's circle, and the \
                  carrier is neither on this chart",
@@ -10319,10 +10429,8 @@ fn focal_section_envelope<T: Real>(
     let reach = span.0.abs().max(span.1.abs());
     let one = T::one();
     let (axis, u_ref) = match *surface {
-        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => {
-            let (axis, u_ref) = (frame.axis(), frame.u_ref());
-            (axis, u_ref)
-        }
+        Surface::Cone(cone) => (cone.axis(), cone.u_ref()),
+        Surface::Torus { frame, .. } => (frame.axis(), frame.u_ref()),
         _ => unreachable!("focal_section_envelope: check 1 admits cone and torus charts only"),
     };
     let FocalImage {
@@ -10340,18 +10448,18 @@ fn focal_section_envelope<T: Real>(
     let sense_drift = |lever: T| lever * (sense.abs() - one).abs() * (e_max + T::pi() + one);
     match *surface {
         // A cone section reads about its vertex.
-        Surface::Cone { frame, slope, .. } => {
+        Surface::Cone(cone) => {
             let Channel::Along(slant) = second else {
                 unreachable!(
                     "focal_section_envelope: focal_section_identity refuses a cone's slant \
                      that is not its height"
                 )
             };
-            let (sin_a, cos_a) = slope.sin_cos();
+            let (sin_a, cos_a) = cone.slope().sin_cos();
             let lever = |a_len: T| (sin_a * v_sup).max(a_len.abs());
             focal_cone_vertex_envelope(
                 (curve, slant),
-                (frame.origin(), axis, (sin_a, cos_a)),
+                (cone.apex(), axis, (sin_a, cos_a)),
                 (d0, d1, t0),
                 beta,
                 span,
@@ -11009,7 +11117,7 @@ pub fn chart_stretch_sup<T: SpanLocate>(
     match *surface {
         // The cone's azimuth arm is the caller's to supply; its `v`
         // channel is answered by [`chart_stretch_sup_v`].
-        Surface::Cone { .. } => Err(NoChartSup::ConeAzimuthGrowsWithV),
+        Surface::Cone(_) => Err(NoChartSup::ConeAzimuthGrowsWithV),
         Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
             Ok((azimuth(), SupSpeed::new(T::one())))
         }
@@ -11468,7 +11576,7 @@ pub fn chart_stretch_inf<T: SpanLocate>(surface: &Surface<T>) -> ChartStretchInf
         // an all-zero reading is the refusing answer, never a claim.
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
@@ -11549,14 +11657,25 @@ fn schedule_residuals<T: Decide>(
     band: Band,
     max_residual: &mut T,
 ) -> Result<(), PcurveCertifyError> {
+    let miss = |t| station_miss(pcurve, t, carrier, surface, band);
+    schedule_misses(record, stations, miss, band, max_residual)
+}
+
+/// [`schedule_residuals`], a station's miss `miss`.
+fn schedule_misses<T: Decide>(
+    record: Record,
+    stations: Stations<T>,
+    miss: impl Fn(T) -> T,
+    band: Band,
+    max_residual: &mut T,
+) -> Result<(), PcurveCertifyError> {
     for i in 0..CERT_SAMPLES {
-        let t = stations.at(i);
         check_residual_as(
             record,
             EnvelopeRead::MapResidual,
             PcurveCheck::MapResidual,
             i,
-            Margin::of(station_miss(pcurve, t, carrier, surface, band)),
+            Margin::of(miss(stations.at(i))),
             band,
             max_residual,
         )?;
@@ -11683,13 +11802,16 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     band: Band,
     lane: crate::FittedLane<T>,
 ) -> Result<PcurveVerdict<T>, PcurveCertifyError> {
-    let max_residual = fitted_defects(pcurve, span, carrier, surface, band)?;
+    // Which channels the chart closes in: asked once for the row, whether or
+    // not the image leaves its rectangle, since that can turn on a rounding.
+    let closure = NetClosure::of_surface(surface, band);
+    let max_residual = fitted_defects(pcurve, span, carrier, (surface, closure), band)?;
     let image = fitted_net(pcurve);
     // ---- Check 4: the envelope, RE-DERIVED. ----
     let hull_sup = Held::bound(lane.fitted_certificate(
         carrier,
         image,
-        FittedChart::Spline(surface),
+        FittedChart::Spline(surface, closure),
         span,
         band,
     )?);
@@ -11699,7 +11821,7 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     // sampled max and the sup bound stay separate statements).
     // The bound reads the chart in its cover, where every copy of the image
     // is one curve, so it cannot see which copy the row is.
-    let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, band);
+    let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, closure);
     let envelope = hull_verdict(hull_sup, (off_u, off_v), band)?;
     for (off, term) in [
         (off_u, EnvelopeTerm::FidelityU),
@@ -11748,7 +11870,8 @@ pub(crate) fn fitted_refusal_without_lane<T: Decide>(
     band: Band,
 ) -> PcurveCertifyError {
     let defects = geom_core::k_stats::unlogged("F47", || {
-        fitted_defects(pcurve, span, carrier, surface, band)
+        let closure = NetClosure::of_surface(surface, band);
+        fitted_defects(pcurve, span, carrier, (surface, closure), band)
     });
     match defects {
         Err(defect) => defect,
@@ -11765,7 +11888,7 @@ fn fitted_defects<T: Decide>(
     pcurve: &Pcurve<T>,
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
-    surface: &Surface<T>,
+    (surface, closure): (&Surface<T>, NetClosure),
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
     // ---- Check 1: the lane. ----
@@ -11796,15 +11919,13 @@ fn fitted_defects<T: Decide>(
 
     // ---- Check 3: the schedule, in metres through the map. ----
     let mut max_residual = T::zero();
-    schedule_residuals(
-        Record::Verdict,
-        pcurve,
-        Stations::Computed(t0, t1),
-        carrier,
-        surface,
-        band,
-        &mut max_residual,
-    )?;
+    // A net's image runs in the chart's cover, past a seam too.
+    let miss = |t| {
+        crate::chart_cover::eval_closed(surface, pcurve.eval(t), closure, band)
+            .distance(carrier.eval(t))
+    };
+    let stations = Stations::Computed(t0, t1);
+    schedule_misses(Record::Verdict, stations, miss, band, &mut max_residual)?;
     Ok(max_residual)
 }
 
@@ -12425,16 +12546,23 @@ fn iso_arc_envelope<T: Decide>(
     if !forward {
         chat.reverse();
     }
+    let mut slack_ends = Held::read(T::zero());
     if !ends.is_empty() {
         let mut row = row_ends;
         if !forward {
             row.reverse();
         }
+        let numbers = ends.iter().chain(&row).all(|w| w.point_value().is_some());
         let same = ends.len() == row.len()
-            && ends
-                .iter()
-                .zip(&row)
-                .all(|(a, b)| geom_core::is_exact_zero(*a - *b));
+            && (!numbers
+                || ends
+                    .iter()
+                    .zip(&row)
+                    .all(|(a, b)| geom_core::is_exact_zero(*a - *b)));
+        if same && !numbers {
+            let apart = arc_places_apart(ends, &row);
+            slack_ends = metered_slack(apart * (cu1 - cu0) / T::integer(spans), stretch_u);
+        }
         if !same {
             return Err(bad(
                 "an arc rim whose image's end weights are not its chart column's, in its \
@@ -12481,9 +12609,57 @@ fn iso_arc_envelope<T: Decide>(
     Ok(Held::bound_read(hull)
         + slack_v
         + slack_affine
+        + slack_ends
         + slack_knots
         + Held::read(slack_weight)
         + Held::read(slack_span))
+}
+
+/// **How far two rational curves on one net stand apart for their weights
+/// alone**, at most: `net` under `a` and under `b`, over one knot vector.
+/// Zero where the two rows are one value in every channel.
+///
+/// With `Rᵢ` the rational basis of `a`, `R′ᵢ` that of `b` and `W′` the
+/// denominator of `b`, `Rᵢ − R′ᵢ = (Nᵢ·δᵢ − Rᵢ·Σₖ Nₖ·δₖ)/W′` for
+/// `δ = a − b`. The differences sum to zero, so any point `x` may be taken
+/// from the net, and `|Σᵢ (Rᵢ − R′ᵢ)·(cᵢ − x)| ≤
+/// 2·maxᵢ |cᵢ − x|·maxᵢ |δᵢ| / minᵢ bᵢ`. `x` is the net's first point.
+fn weight_rows_apart<T: Decide>(a: &[T], b: &[T], net: &[Point3<T>]) -> T {
+    let (Some(x), Some(&first)) = (net.first(), b.first()) else {
+        return T::zero();
+    };
+    if a.iter().zip(b).all(|(a, b)| a.same_in_every_channel(*b)) {
+        return T::zero();
+    }
+    let reach = net.iter().fold(T::zero(), |r, p| r.max((*p - *x).norm()));
+    let apart = a
+        .iter()
+        .zip(b)
+        .fold(T::zero(), |d, (a, b)| d.max((*a - *b).abs()));
+    let least = b.iter().fold(first, |l, w| l.min(*w));
+    T::from_f64(2.0) * reach * apart / least
+}
+
+/// **How far one place of an arc's image stands from another's for their
+/// end weights alone**, at most, as a share of the sub-arc: `a` and `b` the
+/// two rows of the sub-arcs' joint weights. Zero where they are one value
+/// in every channel.
+///
+/// A sub-arc's end weights `e₀`, `e₁` place `t` at `λt/(1 − t + λt)` with
+/// `λ = √(e₁/e₀)`. That moves with `ln λ` at `s·(1 − s) ≤ ¼`, `s` the place,
+/// and `ln λ` parts between the two rows by at most the greatest `|Δe|` over
+/// the least weight.
+fn arc_places_apart<T: Decide>(a: &[T], b: &[T]) -> T {
+    let Some(&first) = b.first() else {
+        return T::zero();
+    };
+    if a.iter().zip(b).all(|(a, b)| a.same_in_every_channel(*b)) {
+        return T::zero();
+    }
+    let (apart, least) = a.iter().zip(b).fold((T::zero(), first), |(d, l), (a, b)| {
+        (d.max((*a - *b).abs()), l.min(*a).min(*b))
+    });
+    T::from_f64(0.25) * apart / least
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,
@@ -12938,15 +13114,15 @@ fn seam_envelope<T: Decide>(
     // the same way, either bitwise (a boundary row's, or a collapsed
     // row's with the net's weights constant along `u`) or both
     // constant (`constant_weight`: each is its own polynomial).
-    // Weights that are not numbers are not shown to be shared: equal
-    // enclosures may hold two values.
-    let same_row = match (b.point_weights(), c.point_weights()) {
-        (Some(b), Some(c)) if backward => b.iter().rev().eq(c),
-        (Some(b), Some(c)) => b == c,
-        _ => false,
-    };
-    let shared_weights =
-        same_row || (b.constant_weight().is_some() && c.constant_weight().is_some());
+    // Weights that are not numbers are not shown to be shared, since
+    // equal enclosures may hold two values: what the two rows differ by
+    // is charged below, and nothing is refused for it here.
+    let numbers = b.point_weights().zip(c.point_weights());
+    let shared_weights = match numbers {
+        Some((b, c)) if backward => b.iter().rev().eq(c),
+        Some((b, c)) => b == c,
+        None => b.held_weights().len() == c.held_weights().len(),
+    } || (b.constant_weight().is_some() && c.constant_weight().is_some());
     let shared_knots = if backward {
         b.knots_f64_interim()
             .is_reflection_of(c.knots_f64_interim())
@@ -12968,6 +13144,11 @@ fn seam_envelope<T: Decide>(
     for (i, pc) in c.control().iter().enumerate() {
         let pb = b.control()[if backward { n - 1 - i } else { i }];
         hull = hull.max((pb - *pc).norm());
+    }
+    if numbers.is_none() {
+        let row = b.held_weights();
+        let row = (0..n).map(|i| row[if backward { n - 1 - i } else { i }]);
+        hull = hull + weight_rows_apart(&row.collect::<Vec<_>>(), c.held_weights(), c.control());
     }
     // Parameter map v(t) = v0 + rate·t vs the identity, or
     // vs `S − t` on a column run back (the reflection's sum, the
@@ -13707,25 +13888,15 @@ fn farthest_at<T: Real>(
     ts: impl IntoIterator<Item = T>,
     at: impl Fn(T) -> Point3<T>,
 ) -> (T, T) {
-    let (anchor, size) = match *surface {
-        Surface::Plane { frame, .. } | Surface::Cone { frame, .. } => (frame.origin(), T::zero()),
-        Surface::Cylinder { frame, .. }
-        | Surface::EllipticCylinder { frame, .. }
-        | Surface::Sphere { frame, .. } => (frame.origin(), azimuth_lever(surface, T::zero())),
-        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
-            let (major_radius, minor_radius) = surface.revolved_radii();
-            let center = frame.origin();
-            (center, major_radius.abs() + minor_radius)
-        }
-        // As [`chart_distance`]'s.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("farthest_at: the incidence test reads a chart with a distance")
-        }
-    };
+    let placed = surface.frame().zip(geom::cover::own_size(surface));
+    // As [`chart_distance`]'s.
+    let (frame, size) = placed.unwrap_or_else(|| {
+        unreachable!("farthest_at: the incidence test reads a chart with a distance")
+    });
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
         let far = farther(far, chart_distance(surface, p));
-        (far, reach.max((p - anchor).norm() + size))
+        (far, reach.max((p - frame.origin()).norm() + size))
     })
 }
 
@@ -13921,7 +14092,7 @@ fn edge_incidence<T: Decide>(
     t1: T,
     surface: &Surface<T>,
     band: Band,
-) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
+) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
     if surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs {
         return read_incidence(carrier, t0, t1, surface, band).map(|()| None);
     }
@@ -13962,7 +14133,7 @@ fn point_incidence<T: Decide>(
     point: Point3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<Option<(T, Decided)>, PcurveCertifyError> {
+) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
     incidence::point_read(point, surface, band)?.map_err(|margin| point_off(margin, point, surface))
 }
 
@@ -13988,7 +14159,7 @@ fn point_off<T: geom_core::Real>(
 /// with its decision. The read itself is generic and runs at every
 /// scalar; only the record is a certify half, so a dual reads the same
 /// verdict and holds none (the `geom-core` README, DL5.3).
-struct Mint<T>(Option<(T, Decided)>);
+struct Mint<T>(Option<(T, ProofSought)>);
 
 impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
     type Record = Option<crate::Recorded<T>>;
@@ -14001,7 +14172,7 @@ impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
     {
         Ok(self
             .0
-            .map(|(value, decided)| crate::Recorded::of(value, &decided)))
+            .map(|(value, sought)| crate::Recorded::of(value, sought)))
     }
 }
 
@@ -14065,7 +14236,6 @@ fn net_sampled_incidence<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
-    incidence_chart(surface)?;
     let span = span.unwrap_or_else(|| net.knot_values().domain());
     let ts = sample_schedule(span);
     let sampled = charged_distance(surface, ts, |t| net.eval(t), T::zero(), band);
@@ -14276,11 +14446,12 @@ pub enum IsoFamilyRefusal {
     Image(PcurveCertifyError),
     /// The cylinder arm's class reading was in the band
     /// (`ChartClass::RadialMoving`): a ruling or a moving carrier,
-    /// undecided. The mint takes the general lane there (D3), which lies
-    /// on no family, so the family is the question. Its sentence is the
-    /// question ([`ISO_FAMILY_CLAUSE`]) and the payload, with no ending;
-    /// the join, which holds it, reads the escalation and writes its own
-    /// sentence on the same clause.
+    /// undecided; or it was whether a conic round it is level
+    /// (`ChartClass::CylinderAxial`). The mint takes the general form
+    /// there (D3), which lies on no family, so the family is the
+    /// question. Its sentence is the question ([`ISO_FAMILY_CLAUSE`]) and
+    /// the payload, with no ending; the join, which holds it, reads the
+    /// escalation and writes its own sentence on the same clause.
     Undecided(Indeterminate),
 }
 
@@ -14321,7 +14492,8 @@ crate::ended_by_write!(IsoFamilyRefusal);
 ///
 /// [`IsoFamilyRefusal::Image`] with [`chart_pcurve_over`]'s refusal, and
 /// [`IsoFamilyRefusal::Undecided`] where the cylinder's or the cone's
-/// ruling reading is in the band, where the mint takes the general lane.
+/// ruling reading, or a cylinder's level one, is in the band, where the
+/// mint takes the general form.
 pub fn chart_iso_family<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -14363,9 +14535,11 @@ pub fn chart_iso_family<T: Decide>(
         | Derivation::TorusMeridian { .. } => Some(IsoFamily::U),
         // A cross-section, by the axial gate; an oblique section's
         // sinusoid lies on no family.
-        Derivation::CylinderMoving { axial, .. } => {
-            (axial != Axial::Tilted).then_some(IsoFamily::V)
-        }
+        Derivation::CylinderMoving { axial, .. } => match axial {
+            Axial::Section | Axial::Dropped => Some(IsoFamily::V),
+            Axial::Tilted => None,
+            Axial::Undecided(cause) => return Err(IsoFamilyRefusal::Undecided(cause)),
+        },
         Derivation::ConeRim { .. }
         | Derivation::SphereParallel { .. }
         | Derivation::TorusParallel { .. } => Some(IsoFamily::V),
@@ -14394,7 +14568,7 @@ impl RevolvedTube {
             Surface::Spindle { .. } => Some(Self::Sheet),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
@@ -14513,15 +14687,9 @@ fn derive_class_zero<T: Decide>(
         // Derivations are structure selection; the full residual
         // certification follows every derivation and is what makes a
         // wrong pick fail loudly.
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             let shown = incidence::incident_as(carrier, surface, place, band)?;
             let (s_ha, c_ha) = slope.sin_cos();
             let cv = axis.cross(u_ref);
@@ -14922,10 +15090,10 @@ fn derive_class_zero<T: Decide>(
         // same points also carry the involution twin `(u+π, π−v)`,
         // and the walk selects between the two by certified
         // continuity (`topo::pcurves::sphere_twin`) — never snapped.
-        Surface::Sphere {
-            frame: carrier_frame,
-            radius,
-        } => {
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            let poled = PoledChart::of(surface);
+            let carrier_frame = poled.frame;
+            let radius = poled.equatorial;
             let (center, axis, u_ref) = (
                 carrier_frame.origin(),
                 carrier_frame.axis(),
@@ -14935,8 +15103,13 @@ fn derive_class_zero<T: Decide>(
             // Only circles are the sphere's classes: a bounded surface
             // holds no line, and its plane sections are circles. A line or
             // an ellipse the test did not show off the sphere (one within
-            // ε of it) is no class of it: the general lane.
-            if !matches!(carrier, Curve3::Circle(..)) {
+            // ε of it) is no class of it: the general lane. A spheroid's
+            // plane sections are ellipses, its meridians among them, and
+            // which of its classes one is the gates below read.
+            if !matches!(
+                (carrier, surface),
+                (Curve3::Circle(..), _) | (Curve3::Ellipse(..), Surface::Spheroid { .. })
+            ) {
                 return Err(incidence::general_lane(shown, None));
             }
             let cv = axis.cross(u_ref);
@@ -14970,11 +15143,13 @@ fn derive_class_zero<T: Decide>(
                             return Err(incidence::general_lane(shown, None));
                         }
                     }
+                    // Metered at the parallel's own radius: at the equator's a
+                    // small parallel near a pole reads shorter than it is.
                     let orient = a_r.cross(b_r).dot(axis);
                     let beta = winding_of(
                         decide(
                             ChartClass::Orientation,
-                            Margin::over_lever(orient, radius.get()),
+                            Margin::over_lever(orient, a_r.norm()),
                             band,
                         )
                         .map_err(|e| incidence::undecided(shown)(e.erased()))?,
@@ -14985,7 +15160,7 @@ fn derive_class_zero<T: Decide>(
                         |m| angle_rate::<T>(beta) * m,
                         band,
                     )?;
-                    let polar = (wa / radius.get()).asin();
+                    let polar = poled.sine(wa).asin();
                     Ok((
                         Pcurve::Harmonic {
                             u: Channel::Angle {
@@ -15003,7 +15178,15 @@ fn derive_class_zero<T: Decide>(
                     // Failing either, the circle is a GENERAL one —
                     // on the sphere or off it, which the incidence
                     // test decides.
-                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius.get());
+                    //
+                    // Over the equatorial radius the triple product is a
+                    // length. It is `|a_r × b_r|`, the product of the
+                    // carrier's farthest and least reach across the axis
+                    // from its centre. A section through the centre meets
+                    // the equator's plane, so the farthest is the equatorial
+                    // radius, and the quotient is the least: how far the
+                    // carrier stands off the nearest plane through the axis.
+                    let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius);
                     let meridian = class_gate(ChartClass::SphereMeridian, coax, band, zero)
                         .map_err(|e| incidence::undecided(shown)(e.erased()))?;
                     let centred = match meridian {
@@ -15038,7 +15221,7 @@ fn derive_class_zero<T: Decide>(
                     let sigma_margin = if use_a {
                         ba
                     } else {
-                        T::zero() - b_r.dot(d_hat) * aa / radius.get()
+                        T::zero() - b_r.dot(d_hat) * aa / poled.polar
                     };
                     let sigma_sign = match geom_core::k_stats::decide_reported(
                         ChartClass::SpherePolarRate,
@@ -15087,7 +15270,7 @@ fn derive_class_zero<T: Decide>(
                                 ChartClass::SphereMeridianFrame,
                                 Margin::levered(
                                     d_hat.dot(along),
-                                    crate::uniform_curvature_arm(surface),
+                                    crate::curvature_arm::equatorial_arm(surface),
                                 ),
                                 band,
                                 |d| match d.sign {
@@ -15140,7 +15323,7 @@ fn derive_class_zero<T: Decide>(
                     // named as itself ([`Window::Latitude`]).
                     let delta = place.phase(
                         Along::Latitude,
-                        Azimuth::of(aa, reach),
+                        Azimuth::of(poled.squashed(aa), reach),
                         |m| angle_rate::<T>(sigma) * m,
                         band,
                     )?;
@@ -15335,9 +15518,6 @@ fn derive_class_zero<T: Decide>(
                 }
             }
         }
-        Surface::Spheroid { .. } => Err(Underived::Refused(PcurveCertifyError::UnsupportedChart {
-            chart: geom::SurfaceKind::Spheroid,
-        })),
         Surface::Nurbs(_) => Err(Underived::Refused(PcurveCertifyError::UnsupportedChart {
             chart: geom::SurfaceKind::Nurbs,
         })),
@@ -15484,8 +15664,12 @@ fn cylinder_class<T: Decide>(
                 |m| angle_rate::<T>(beta) * m,
                 band,
             )?;
-            let (a, b, axial) = cylinder_rim_axial(form.a.dot(axis), form.b.dot(axis), band, zero)
-                .map_err(incidence::undecided(shown))?;
+            // Level or oblique is a choice of form for one image: the
+            // oblique one keeps the axial terms, and is exact of a level
+            // carrier too, so in band it is taken.
+            let (a, b) = (form.a.dot(axis), form.b.dot(axis));
+            let (a, b, axial) = cylinder_rim_axial(a, b, band, zero)
+                .unwrap_or_else(|cause| (a, b, Axial::Undecided(cause)));
             Ok((
                 Pcurve::Harmonic {
                     u: Channel::Angle {
@@ -15531,10 +15715,13 @@ impl From<PcurveCertifyError> for Underived {
 
 /// **What the cylinder's axial gate read of a moving carrier's plane**
 /// ([`cylinder_rim_axial`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Axial {
     /// Decided off the plane ⊥ the axis: an oblique section.
     Tilted,
+    /// In band: imaged as an oblique section, which is exact either way.
+    /// Whether it is level is still the question to a reader that asks.
+    Undecided(Indeterminate),
     /// A cross-section whose axial terms are exactly zero.
     Section,
     /// A cross-section whose axial terms were a rounding off zero,
@@ -15545,16 +15732,20 @@ enum Axial {
 
 /// **A moving carrier's axial `cos t` and `sin t` terms on a cylinder's
 /// chart**, `(a, b)`, and what the class gate
-/// `ChartClass::CylinderAxial` read of their sup ([`class_gate`], its
+/// `ChartClass::CylinderAxial` read of twice their sup ([`class_gate`], its
 /// Zero noted in `zero`): the cone arm's `ChartClass::ConeAxial` read
 /// on the cylinder, at every scalar. A cross-section's are written zero;
 /// an oblique section's are as given.
 ///
 /// The terms are dot products of the carrier's frame with the axis, so
 /// on a frame turned off the axes a rim's are a rounding off zero: a
-/// point at `f64`, an enclosure at `Interval`. The dropped drift is
-/// within the band, and check 4 charges it to the envelope's `Drift`
-/// ([`Axial::Dropped`]).
+/// point at `f64`, an enclosure at `Interval`. The dropped drift is at
+/// most half of ε, so the envelope that is charged it keeps the other half
+/// for the image's own rounding, and check 4 charges it to the envelope's
+/// `Drift` ([`Axial::Dropped`]). A wall's producer holds the same rule:
+/// `geom`'s `surfaces::elliptic::reads_round` stores a swept circle's wall
+/// circular where twice the circle's rise along it reads Zero, so its rims
+/// are level here, and the two move together.
 ///
 /// # Errors
 ///
@@ -15568,7 +15759,7 @@ fn cylinder_rim_axial<T: Decide>(
 ) -> Result<(T, T, Axial), Indeterminate> {
     let sign = class_gate(
         ChartClass::CylinderAxial,
-        Margin::of(harmonic_sup_scalar(a, b)),
+        Margin::of(harmonic_sup_scalar(a, b) * T::from_f64(2.0)),
         band,
         zero,
     )
@@ -16363,20 +16554,6 @@ fn torus_oblique_circle<T: Decide>(
 const TORUS_OFF: &str = "the carrier's points are not on the torus (its distance from the torus \
                          at a sample is past the band)";
 
-/// **The charts the incidence test reads**: every kind but one whose
-/// closed forms are not built ([`crate::unbuilt_kind`]): a point's
-/// distance from a spheroid is the root of a quartic no lane solves.
-///
-/// # Errors
-///
-/// [`PcurveCertifyError::UnsupportedChart`] on such a kind.
-fn incidence_chart<T: Real>(surface: &Surface<T>) -> Result<(), PcurveCertifyError> {
-    match crate::edge_nurbs::unbuilt_kind(surface) {
-        Some(chart) => Err(PcurveCertifyError::UnsupportedChart { chart }),
-        None => Ok(()),
-    }
-}
-
 /// The carrier parameters [`chart_incidence`] samples over one turn.
 // work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 const INCIDENCE_SAMPLES: u32 = 64;
@@ -16406,23 +16583,14 @@ fn cylinder_miss<T: Real>(wall: &Surface<T>, p: Point3<T>) -> T {
 /// holds the sheet, so it bounds the sheet's from below: the one-sided
 /// reading [`incidence_over_span_as`] decides. An elliptic cylinder's is
 /// a floor too, the distance itself to first order
-/// ([`crate::elliptic_stand_off`]).
+/// ([`crate::elliptic_stand_off`]). A spheroid's is the
+/// distance to one of its points ([`geom::cover::to_spheroid`]), since a
+/// carrier is read on the chart by it: from above by a thirtieth at most,
+/// at depths to half the least radius of curvature.
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
-        Surface::Cone { frame, slope, .. } => {
-            let apex = frame.origin();
-            crate::implicit::cone_elevation(
-                geom::Line {
-                    origin: apex,
-                    dir: frame.axis_unit(),
-                },
-                slope,
-                None,
-                p,
-            )
-            .abs()
-        }
+        Surface::Cone(cone) => crate::implicit::cone_elevation(&cone, None, p).abs(),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
@@ -16435,9 +16603,8 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             ((p - origin).dot(normal) / normal.norm()).abs()
         }
         Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => cylinder_miss(surface, p),
-        // The incidence test refuses a spheroid before it asks
-        // ([`incidence_chart`]).
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Spheroid { frame, radii } => geom::cover::to_spheroid(frame, radii, p),
+        Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("chart_distance: the incidence test reads a chart with a distance")
         }
     }
@@ -16484,7 +16651,9 @@ fn incidence_over_span_as<N: geom_core::decision::Names, T: Decide>(
 /// somewhere. The largest exact distance from the chart of its points
 /// at `ts` ([`farthest_at`]), less the rounding of the coordinates it is
 /// computed from, bounds its distance from below, so a `Positive`
-/// verdict on it is certified. Where `ts` holds every parameter the
+/// verdict on it is certified. (On a spheroid the distance is itself from
+/// above, [`chart_distance`], so a `Positive` there certifies only that the
+/// carrier is off by all but a thirtieth of the band's far edge.) Where `ts` holds every parameter the
 /// distance can peak at (a line's, `line_incidence`) it is the
 /// distance's supremum, so `Zero` shows the carrier within the band;
 /// where `ts` is a schedule of samples, `Zero` says only that the
@@ -16507,17 +16676,17 @@ fn incidence_at<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     Ok(
-        match incidence_read_at(name, surface, (ts, None), at, slack, band)? {
+        match decided_distance(name, charged_distance(surface, ts, at, slack, band), band)? {
             Ok(_) => Incidence::On,
             Err(margin) => Incidence::Off(margin),
         },
     )
 }
 
-/// **[`incidence_at`]'s one body**: the distance it decides and its
-/// decision where it is not read off (`Ok`), the margin where it is
-/// (`Err`). The distance is what a certifying read holds
-/// ([`Mint`]). `heights` are given for a point or a line against a plane
+/// **[`incidence_at`] of a point or a line, whose distance a certifying
+/// read holds** ([`Mint`]): the distance it decides and its decision where it
+/// is not read off (`Ok`), the margin where it is (`Err`). The proof of its
+/// zero is kept with it, and is sought. `heights` are given for a point or a line against a plane
 /// ([`distance_from_plane`]).
 ///
 /// # Errors
@@ -16530,17 +16699,16 @@ fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
     at: impl Fn(T) -> Point3<T>,
     slack: T,
     band: Band,
-) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
+) -> Result<Result<(T, ProofSought), geom_core::MarginDiag>, PcurveCertifyError> {
     let charged = charged_distance(surface, ts, at, slack, band);
     match heights {
         Some(heights) => distance_from_plane(name, charged, heights, band),
-        None => decided_distance(name, charged, band),
+        None => kept_distance(name, charged, band),
     }
 }
 
-/// **A charged distance's decision** ([`incidence_read_at`]): the distance
-/// and its decision where it is not read off (`Ok`), the margin where it is
-/// (`Err`).
+/// **A charged distance's decision**: its margin, where it is not read off
+/// (`Ok`) and where it is (`Err`).
 ///
 /// # Errors
 ///
@@ -16549,17 +16717,33 @@ fn decided_distance<N: geom_core::decision::Names, T: Decide>(
     name: N,
     charged: T,
     band: Band,
-) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
-        .map_err(|e| incidence_escalated(N::erase(e)))?
-    {
+) -> Result<Result<geom_core::MarginDiag, geom_core::MarginDiag>, PcurveCertifyError> {
+    let Decided { sign, margin, .. } =
+        geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
+            .map_err(|e| incidence_escalated(N::erase(e)))?;
+    Ok(match sign {
+        Sign::Positive => Err(margin),
+        Sign::Zero | Sign::Negative => Ok(margin),
+    })
+}
+
+/// [`decided_distance`] of a distance that is held with its decision
+/// ([`incidence_read_at`]), the proof of its zero sought.
+fn kept_distance<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    charged: T,
+    band: Band,
+) -> Result<Result<(T, ProofSought), geom_core::MarginDiag>, PcurveCertifyError> {
+    let sought = geom_core::k_stats::decide_keeping_proof(name, Margin::of(charged), band)
+        .map_err(|e| incidence_escalated(N::erase(e)))?;
+    Ok(match sought.decided() {
         Decided {
             sign: Sign::Positive,
             margin,
             ..
-        } => Ok(Err(margin)),
-        decided => Ok(Ok((charged, decided))),
-    }
+        } => Err(margin),
+        _ => Ok((charged, sought)),
+    })
 }
 
 /// **What a carrier is to a plane**, as [`distance_from_plane`] answers it.
@@ -16589,7 +16773,7 @@ impl geom_core::k_stats::Answer for OnPlane {
 }
 
 /// **A point's or a line's distance from a plane, decided**
-/// ([`decided_distance`]): `heights` are the point's signed height over the
+/// ([`kept_distance`]): `heights` are the point's signed height over the
 /// plane as it is stored, or the line's at its span's two ends, which bound
 /// it between them.
 ///
@@ -16612,34 +16796,32 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
     distance: T,
     heights: &[T],
     band: Band,
-) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
+) -> Result<Result<(T, ProofSought), geom_core::MarginDiag>, PcurveCertifyError> {
     use geom_core::k_stats::{Answered, AttemptEnd, Ended, Unanswered, read_in_turn_with};
     if T::WITNESS == geom_core::Witness::Inexact {
-        return decided_distance(name, distance, band);
+        return kept_distance(name, distance, band);
     }
     let decide = |x: T| {
-        geom_core::k_stats::decide_reported(name, Margin::of(x), band).map_err(|e| Ended {
+        geom_core::k_stats::decide_keeping_proof(name, Margin::of(x), band).map_err(|e| Ended {
             ending: AttemptEnd::Undecided(N::erase(e)),
             report: (),
         })
     };
     let by_distance = || {
-        decide(distance).map(|decided| match decided.sign {
-            Sign::Zero => Answered::with(OnPlane::On, (distance, decided.margin)),
-            Sign::Positive | Sign::Negative => {
-                Answered::with(OnPlane::Off, (distance, decided.margin))
-            }
+        decide(distance).map(|sought| match sought.decided().sign {
+            Sign::Zero => Answered::with(OnPlane::On, (distance, sought)),
+            Sign::Positive | Sign::Negative => Answered::with(OnPlane::Off, (distance, sought)),
         })
     };
-    // Every height is read before one ends the reading. The margin handed on
+    // Every height is read before one ends the reading. The decision handed on
     // is of a height that the algebra did not prove, where there is one.
     let by_height = || {
         let read: Vec<_> = heights.iter().map(|&height| decide(height)).collect();
         let read = read.into_iter().collect::<Result<Vec<_>, _>>()?;
-        let shown = read.iter().find(|d| !d.margin.proven()).or(read.first());
+        let shown = read.iter().find(|d| !d.proven()).or(read.first());
         shown
-            .filter(|_| read.iter().all(|d| d.sign == Sign::Zero))
-            .map(|d| Answered::with(OnPlane::On, (distance, d.margin)))
+            .filter(|_| read.iter().all(|d| d.decided().sign == Sign::Zero))
+            .map(|d| Answered::with(OnPlane::On, (distance, *d)))
             .ok_or(Ended {
                 ending: AttemptEnd::Unread,
                 report: (),
@@ -16655,17 +16837,10 @@ fn distance_from_plane<N: geom_core::decision::Names, T: Decide>(
     match read {
         Ok(Ok(Answered {
             answer,
-            value: Some((distance, margin)),
+            value: Some((distance, sought)),
         })) => Ok(match answer {
-            OnPlane::On => Ok((
-                distance,
-                Decided {
-                    sign: Sign::Zero,
-                    margin,
-                    predicate: name.predicate(),
-                },
-            )),
-            OnPlane::Off => Err(margin),
+            OnPlane::On => Ok((distance, sought)),
+            OnPlane::Off => Err(sought.decided().margin),
         }),
         Ok(Ok(Answered { value: None, .. })) => {
             unreachable!("both answers carry the distance")
@@ -16749,6 +16924,8 @@ mod incidence {
         Placement, Surface, Underived, chart_incidence, cone_conic_incidence,
     };
     use geom_core::Band;
+
+    use geom_core::k_stats::ProofSought;
 
     /// The carrier's incidence test on its chart did not show it off the
     /// chart. Built only by [`incident_as`]. It holds no margin and no
@@ -16946,9 +17123,7 @@ mod incidence {
         point: geom_core::Point3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<Result<Option<(T, geom_core::Decided)>, geom_core::MarginDiag>, PcurveCertifyError>
-    {
-        super::incidence_chart(surface)?;
+    ) -> Result<Result<Option<(T, ProofSought)>, geom_core::MarginDiag>, PcurveCertifyError> {
         if let Some(chart) = surface.spline_chart() {
             #[cfg(test)]
             if super::mutants::spline_shown_unread() {
@@ -17016,8 +17191,7 @@ mod incidence {
         surface: &Surface<T>,
         place: Placement<T>,
         band: Band,
-    ) -> Result<Option<(T, geom_core::Decided)>, PcurveCertifyError> {
-        super::incidence_chart(surface)?;
+    ) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
         // A placement carrying the read already taken on this chart is
         // not read again (`Placement::shown`).
         if place.shown.is_some() {
@@ -17057,7 +17231,7 @@ mod incidence {
         // The chart's incidence row per surface, spelled where the census
         // reads it.
         let (name, off_why) = match (carrier, surface) {
-            (Curve3::Circle(..) | Curve3::Ellipse(..), Surface::Cone { .. }) => {
+            (Curve3::Circle(..) | Curve3::Ellipse(..), Surface::Cone(_)) => {
                 let turn = if place.edge_only {
                     place.span
                 } else {
@@ -17074,6 +17248,11 @@ mod incidence {
             (_, Surface::Sphere { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Sphere,
                 "the carrier's points are not at the sphere's radius from its centre",
+            ),
+            (_, Surface::Spheroid { .. }) => (
+                crate::pcurve_cache::ChartIncidence::Spheroid,
+                "the carrier's points are not on the spheroid (a bound under its distance from \
+                 a sample is past the band)",
             ),
             (_, Surface::Torus { .. }) => {
                 (crate::pcurve_cache::ChartIncidence::Torus, super::TORUS_OFF)
@@ -17126,7 +17305,7 @@ mod incidence {
         (span, heights): ((T, T), Option<[T; 2]>),
         slack: T,
         band: Band,
-    ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
+    ) -> Result<(T, ProofSought), PcurveCertifyError> {
         let Curve3::Line(line) = carrier else {
             unreachable!("line_incidence: the line arm reads a line")
         };
@@ -17426,11 +17605,12 @@ fn spiric_chart_pcurve<T: Decide>(
         }
         Surface::Cylinder { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Cone { .. }
-        | Surface::Sphere { .. } => {
+        | Surface::Cone(_)
+        | Surface::Sphere { .. }
+        | Surface::Spheroid { .. } => {
             let verdict = spiric_off_own_chart(
                 "a spiric oval is an irreducible quartic, and every planar curve on a \
-                 cylinder, cone or sphere is a conic",
+                 cylinder, cone, sphere or spheroid is a conic",
             );
             Err(verdict.refusal(surface, carrier))
         }
@@ -17439,9 +17619,6 @@ fn spiric_chart_pcurve<T: Decide>(
         }),
         Surface::Approx(_) => Err(PcurveCertifyError::UnsupportedChart {
             chart: geom::SurfaceKind::Approx,
-        }),
-        Surface::Spheroid { .. } => Err(PcurveCertifyError::UnsupportedChart {
-            chart: geom::SurfaceKind::Spheroid,
         }),
         Surface::Spindle { .. } => Err(PcurveCertifyError::UnsupportedChart {
             chart: geom::SurfaceKind::Spindle,
@@ -17470,7 +17647,7 @@ fn cone_conic_incidence<T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    let (Some(conic), &Surface::Cone { frame, .. }) = (carrier.conic(), surface) else {
+    let (Some(conic), &Surface::Cone(cone)) = (carrier.conic(), surface) else {
         unreachable!("cone_conic_incidence: the cone arm reads a conic carrier")
     };
     // The conic's height above the apex, read from the point it stores:
@@ -17481,10 +17658,7 @@ fn cone_conic_incidence<T: Decide>(
     // `lo = c − amp ≥ −c − amp = −hi`; `c < 0`: the mirror), so the
     // sliver reads the same magnitude as the centre's form, posed about
     // the stored point.
-    let (lo, hi) = conic
-        .position()
-        .height(frame.origin(), frame.axis())
-        .extremes();
+    let (lo, hi) = conic.position().height(cone.apex(), cone.axis()).extremes();
     let z_min = lo.max(T::zero() - hi);
     // A pose reading: in the sliver the conic is not shown away from the
     // apex's height, the pose the in-band Zero below names, so it ends in
@@ -17621,6 +17795,9 @@ mod closed_image_rows;
 pub(crate) mod closed_seam_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+mod cone_at_a_circle_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_line_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -17637,11 +17814,17 @@ mod ellipse_lane_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod harmonic_sup_rows;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod image_record_rows;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod kept_proof_rows;
 mod lifted;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -17705,6 +17888,9 @@ pub(crate) mod spline_door_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod stated_image_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod stretched_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod trim_error_rows;
@@ -18948,10 +19134,10 @@ mod tests {
         // derives its closed form (azimuth `α + β·t`, slant constant
         // v₀ = h / cos α).
         let ha = 0.5_f64;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ha),
+        ));
         let h = 2.0_f64;
         let rim = Curve3::circle(
             Point3::new(0.0, 0.0, h),
@@ -19002,10 +19188,10 @@ mod tests {
     #[test]
     fn an_apex_plane_line_on_a_sub_band_span_is_not_called_off_its_face() {
         fn read<T: Decide>(at: impl Fn(f64) -> T) -> PcurveCertifyError {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            }
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            ))
             .fixture_at(geom_core::lift::Stated(&at));
             let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x())
                 .fixture_at(geom_core::lift::Stated(&at));
@@ -19044,10 +19230,10 @@ mod tests {
     /// are argued at their sites in `chart_pcurve`.
     #[test]
     fn uncovered_and_off_chart_carriers_refuse_apart() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         let sphere = Surface::Sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -19433,10 +19619,10 @@ mod tests {
     /// nappes) are swept.
     #[test]
     fn the_cone_azimuth_lever_dominates_the_local_lever_over_the_box() {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture(0.5_f64),
+        ));
         let boxed = ChartWindow {
             u_min: 0.0,
             u_max: FRAC_PI_2,
@@ -19886,7 +20072,7 @@ mod tests {
                     band(),
                 )
                 .unwrap();
-                (d.sign, d.margin.proven())
+                (d.sign, d.margin.marked_proven())
             };
             (theorem(&held), theorem(&frozen))
         });
@@ -19910,14 +20096,14 @@ mod cone_azimuth_sup {
     fn cone() -> (Surface<f64>, f64) {
         let half_angle = core::f64::consts::FRAC_PI_6;
         (
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(half_angle),
-            },
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            )),
             half_angle,
         )
     }
@@ -20025,7 +20211,7 @@ mod fitted_lane_tests {
         let sup = fitted_lane(
             &line(0.0),
             &image,
-            FittedChart::Spline(&wall),
+            FittedChart::Spline(&wall, super::NetClosure::of_surface(&wall, band)),
             (0.0, 1.0),
             band,
         )
@@ -20041,7 +20227,7 @@ mod fitted_lane_tests {
                 fitted_lane(
                     &line(1e-3),
                     &image,
-                    FittedChart::Spline(&wall),
+                    FittedChart::Spline(&wall, super::NetClosure::of_surface(&wall, band)),
                     (0.0, 1.0),
                     band
                 ),
@@ -20052,7 +20238,7 @@ mod fitted_lane_tests {
         match fitted_lane(
             &line(0.0),
             &image,
-            FittedChart::Spline(&wall),
+            FittedChart::Spline(&wall, super::NetClosure::of_surface(&wall, band)),
             (0.0, 1.5),
             band,
         ) {
@@ -20313,9 +20499,11 @@ mod iso_family {
         assert!(
             matches!(
                 chart_iso_family(&circle(1e-7), (0.0, 1.0), &cylinder, band),
-                Err(IsoFamilyRefusal::Image(_))
+                Err(IsoFamilyRefusal::Undecided(cause))
+                    if cause.decided::<super::ChartClass>()
+                        == Some(super::ChartClass::CylinderAxial)
             ),
-            "a tilt in the band refuses"
+            "a tilt in the band is the question"
         );
         assert_eq!(
             chart_iso_family(&circle(3e-5), (0.0, 1.0), &cylinder, band),
@@ -20384,10 +20572,10 @@ mod off_chart_class_rows {
     /// The right circular cone of half-angle `alpha` about `+z`, apex at
     /// the origin.
     fn cone(alpha: f64) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     }
 
     /// **A carrier off the chart never reaches a class reading's "not yet"**
@@ -21158,10 +21346,10 @@ mod limb2_memo_rows {
     fn a_faces_and_a_carriers_reading_of_a_cone_are_two_rounds() {
         use super::Limb2Locus;
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.5_f64),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5_f64),
+        ));
         let on = |z: f64| Point3::new(z * 0.5_f64.tan() + 1e-3, 0.0, z);
         let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let ruling = Curve3::Nurbs(std::sync::Arc::new(
@@ -21449,10 +21637,10 @@ mod limb2_memo_rows {
             ("cylinder", Surface::Cylinder { frame, radius }),
             (
                 "cone of the cylinder's numbers",
-                Surface::Cone {
+                Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: geom::ConeSlope::fixture_half_angle(0.5),
-                },
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
             ),
             ("sphere", Surface::Sphere { frame, radius }),
             (
@@ -22176,6 +22364,15 @@ mod cylinder_rim_rows {
             "at f64 an amplitude past the band is kept"
         );
         let eps = Tol::witness().eps();
+        assert_eq!(
+            read(0.49 * eps, 0.0_f64).0.ok(),
+            Some((0.0, 0.0, Axial::Dropped)),
+            "a drift under half of ε is dropped"
+        );
+        assert!(
+            read(0.51 * eps, 0.0_f64).0.is_err(),
+            "one past it would leave the image's own rounding less than half"
+        );
         assert!(
             read(3.0 * eps, 0.0_f64).0.is_err(),
             "at f64 an amplitude in band is the question"
@@ -22411,3 +22608,6 @@ mod row_support_rows {
         );
     }
 }
+
+#[cfg(test)]
+mod weights_apart_rows;

@@ -25,10 +25,10 @@ fn at(x: f64, z: f64) -> Frame<f64> {
 
 /// The cone of half angle `degrees` with its apex at the origin.
 fn cone(degrees: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: at(0.0, 0.0),
-        slope: ConeSlope::fixture_half_angle(degrees.to_radians()),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        at(0.0, 0.0),
+        ConeSlope::fixture_half_angle(degrees.to_radians()),
+    ))
 }
 
 fn ball((x, z): (f64, f64), r: f64) -> Surface<f64> {
@@ -83,7 +83,7 @@ fn by(
         .expect("a pair about one axis lists its parallels");
     let read = nearest.read(band())?;
     Ok(read.map(|(circle, meeting)| {
-        let coned = [a, b].iter().any(|s| matches!(s, Surface::Cone { .. }));
+        let coned = [a, b].iter().any(|s| matches!(s, Surface::Cone(_)));
         let sided = if coned {
             SharedCurveTag::SidedBeside
         } else {

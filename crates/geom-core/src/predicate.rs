@@ -515,6 +515,11 @@ enum Asked {
     /// [`crate::Sym`] alone, which asks a pick no identity test
     /// ([`crate::sym::Asks::Pick`]).
     Pick,
+    /// Its sign, by a caller that keeps the proof of a zero
+    /// ([`crate::k_stats::ProofSought`]): read as its sign is, and a zero
+    /// that the number decides is put to every attempt that might prove it.
+    /// It differs from [`Asked::Sign`] at [`crate::Sym`] alone.
+    KeptProof,
 }
 
 impl From<Band> for Against {
@@ -564,6 +569,21 @@ impl Against {
         }
     }
 
+    /// The margin's sign, by a caller that keeps the proof of a zero
+    /// ([`decide_keeping_proof`](crate::k_stats::decide_keeping_proof)'s and
+    /// [`decide_measured_keeping_proof`](crate::k_stats::decide_measured_keeping_proof)'s).
+    pub(crate) const fn keeping_proof(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::KeptProof,
+        }
+    }
+
+    /// Whether the caller keeps the proof of a zero.
+    pub(crate) fn keeps_the_proof(self) -> bool {
+        self.asked == Asked::KeptProof
+    }
+
     /// Whether this asks for a pick's side.
     pub(crate) fn asks_a_pick(self) -> bool {
         self.asked == Asked::Pick
@@ -593,7 +613,7 @@ impl Against {
         let one = |but: Sign| a != but && b != but;
         a == b
             || match self.asked {
-                Asked::Sign | Asked::Past | Asked::Pick => false,
+                Asked::Sign | Asked::Past | Asked::Pick | Asked::KeptProof => false,
                 Asked::Claim => one(Sign::Negative),
                 Asked::Apart => one(Sign::Positive),
             }
@@ -603,7 +623,7 @@ impl Against {
     /// open, answers what this asks** with [`Sign::Zero`].
     pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
         match self.asked {
-            Asked::Sign | Asked::Pick => false,
+            Asked::Sign | Asked::Pick | Asked::KeptProof => false,
             Asked::Claim => lo >= -self.band.zero,
             Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
             Asked::Apart => hi < self.band.escalate,
@@ -997,6 +1017,14 @@ impl Band {
     #[must_use]
     pub fn stored_extent_width(self) -> BandWidth {
         BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
+    }
+
+    /// **The run's rounding reach** at this band's `(ε, K)`
+    /// ([`crate::tolerance::rounding_reach`], the one formula): for a door
+    /// that is handed its band and no [`Tol`].
+    #[must_use]
+    pub fn rounding_reach(self) -> crate::RoundingReach {
+        crate::RoundingReach::of_band(self)
     }
 
     /// **The band read about a point known only within `pad` metres** of
@@ -2523,7 +2551,7 @@ impl<T: crate::real::Real> InfSpeed<T> {
 /// ```
 ///
 /// **Beside the reading, the symbolic tier's verdict on a Zero**
-/// ([`MarginDiag::proven`]): whether `Sym` decided the margin
+/// ([`MarginDiag::marked_proven`]): whether `Sym` decided the margin
 /// identically zero (ERROR-DESIGN E12). One bit and not a kind: a
 /// symbolic discharge answers that the margin is zero, and no type a
 /// decision travels in says how. Every other lane leaves it unset.
@@ -3222,8 +3250,9 @@ impl MarginDiag {
 
     /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
     /// enclosure, exactly as classified; `None` where it was poisoned.
-    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
-    #[cfg(feature = "test-support")]
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]) and by
+    /// the K samples ([`crate::k_stats::search_step`]).
+    #[cfg(any(feature = "test-support", feature = "probe"))]
     pub(crate) fn bounds(self) -> Option<(f64, f64)> {
         match self.0 {
             Reading::Value(x, ..) => Some((x, x)),
@@ -3479,8 +3508,15 @@ impl MarginDiag {
     /// decision was taken; `false` where it was decided numerically, was
     /// not decided Zero, or was left for a reader to discharge
     /// ([`crate::sym::deferred::discharge`]).
+    ///
+    /// **`false` may mean that no more was asked**: where the number is
+    /// already a zero, the ring's attempt is made only for a caller that
+    /// keeps the proof. So this is to be told and recorded. What is kept or
+    /// answered otherwise for a proof takes a
+    /// [`ProofSought`](crate::k_stats::ProofSought), or a narrow box, whose
+    /// number is a zero, would hold less than the wide one it was split from.
     #[must_use]
-    pub const fn proven(self) -> bool {
+    pub const fn marked_proven(self) -> bool {
         matches!(self.zero(), Some(Zero::Proven))
     }
 
@@ -3629,7 +3665,7 @@ impl MarginDiag {
     /// reading against `band`: a definite sign on a reading past the band
     /// on that side, and `Zero` on one not past it — within the zero band;
     /// in band, where the symbolic tier proved the margin zero
-    /// ([`MarginDiag::proven`]); or, under the test-only staged-ceiling
+    /// ([`MarginDiag::marked_proven`]); or, under the test-only staged-ceiling
     /// dial, the in-band reading it passes as `Zero` (`k_stats`'
     /// `IDENTITY_PASS`). Never a poisoned reading.
     pub(crate) fn admits_verdict(self, sign: Sign, band: Band) -> bool {
@@ -3693,7 +3729,7 @@ impl MarginDiag {
             };
         }
         match reaches {
-            _ if self.proven() => Shows::NoSize,
+            _ if self.marked_proven() => Shows::NoSize,
             (false, _) => Shows::NoSize,
             // Touching or straddling zero, its sign is not resolved, even
             // where zero passes: a finer reading, not a tolerance, decides.
@@ -4678,7 +4714,7 @@ impl fmt::Display for IndeterminatePayload<'_> {
             ),
             // A proof decided it, so the enclosure is only where the
             // numbers stand.
-            Placement::Undecided if margin.proven() => write!(
+            Placement::Undecided if margin.marked_proven() => write!(
                 f,
                 "enclosure {margin:e} reaches into the ambiguity band ({zero:e}, {escalate:e})"
             ),
@@ -4980,7 +5016,7 @@ impl Indeterminate {
             // stands was decided by nobody.
             Shows::Past | Shows::Refused => (None, KindLever::Door),
             Shows::Unreadable => (None, KindLever::Inputs),
-            Shows::NoSize if margin.proven() => (
+            Shows::NoSize if margin.marked_proven() => (
                 Some("a zero the symbolic tier proved, which no tolerance makes a size"),
                 KindLever::Door,
             ),

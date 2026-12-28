@@ -86,12 +86,14 @@
 //!   reading of a spiric edge ([`PiecedArc::contact`] on a
 //!   [`SpiricArc`]) — the distance to an end, a piece's ball's clearance
 //!   from the point, the distance to a point of the arc, and a piece's
-//!   own radius, which ends the halving.
+//!   own radius, or a multiple of it, which ends the halving
+//!   (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{end,clear,on,leaf}`**: the boundary
 //!   reading of a spline edge ([`PiecedArc::contact`] on a
 //!   [`SplineArc`]) — the distance to an end, a piece's control ball's
 //!   clearance from the point, the distance to the piece's start point,
-//!   and the control ball's own radius, which ends the halving.
+//!   and the control ball's own radius, or a multiple of it, which ends
+//!   the halving (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{side,turn,advance}`**: a ray's
 //!   crossing of a spline piece ([`PiecedCrossing::crossings`]) — a control
 //!   point's offset from the ray line, a step of those offsets along the
@@ -3913,28 +3915,31 @@ pub(crate) mod spline_cap_rows {
     }
 
     /// [`spline_cap`] over the spline of `knots`, on `[0, 1]`, and `ctrl`.
-    pub(crate) fn cap_under(
+    pub(crate) fn cap_under<T: Decide + crate::props::AtRestPolicy + geom_core::SpanLocate>(
         knots: &geom_core::spline::KnotVector,
-        ctrl: &[Point3<f64>],
-    ) -> (Body<f64>, FaceKey, LoopKey, EdgeKey, geom::Curve3<f64>) {
+        ctrl: &[Point3<T>],
+    ) -> (Body<T>, FaceKey, LoopKey, EdgeKey, geom::Curve3<T>) {
         let tol = Tol::witness();
+        let at = |k: &geom_core::spline::KnotVector| {
+            geom_core::spline::Knots::from(k.clone()).fixture_at(T::from_f64)
+        };
         let (first, last) = (ctrl[0], ctrl[ctrl.len() - 1]);
         let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(knots.clone(), ctrl.to_vec(), vec![1.0; ctrl.len()]).unwrap(),
+            geom::NurbsCurve3::new(at(knots), ctrl.to_vec(), vec![T::one(); ctrl.len()]).unwrap(),
         ));
-        let mut body = Body::<f64>::new();
+        let mut body = Body::<T>::new();
         let seed = body
             .mvfs(first, geom_brep::FaceSense::ALONG)
             .expect("a seed");
         let sheet = body.add_surface(geom::Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
-                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-                knots.clone(),
+                at(&geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap()),
+                at(knots),
                 ctrl.iter()
                     .copied()
-                    .chain(ctrl.iter().map(|c| *c - Vec3::unit_y() * 5.0))
+                    .chain(ctrl.iter().map(|c| *c - Vec3::unit_y() * T::from_f64(5.0)))
                     .collect(),
-                vec![1.0; 2 * ctrl.len()],
+                vec![T::one(); 2 * ctrl.len()],
             )
             .unwrap(),
         )));
@@ -3945,10 +3950,17 @@ pub(crate) mod spline_cap_rows {
                 },
                 last,
                 EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::iso(sheet, 0.0, 0.0, 1.0, 0.0, 1.0),
+                    description: EdgeDescriptionSpec::iso(
+                        sheet,
+                        T::zero(),
+                        T::zero(),
+                        T::one(),
+                        T::zero(),
+                        T::one(),
+                    ),
                     carrier: geom_brep::StatedCurve::new(spline.clone()),
-                    param_start: 0.0,
-                    param_end: 1.0,
+                    param_start: T::zero(),
+                    param_end: T::one(),
                 },
                 tol,
             )
@@ -3969,6 +3981,48 @@ pub(crate) mod spline_cap_rows {
             .expect("the chord closes the cap");
         let outer = body.get_face(cap.face).expect("the cap").outer;
         (body, cap.face, outer, arc.edge, spline)
+    }
+
+    /// Passes of [`to_and_fro`]'s spline that outrun its halving. A count of the
+    /// form `4n + 2`, as ten is: its middle pass runs the way whose left is into
+    /// the cap, so that the edge's own line is tried from there.
+    pub(crate) const RUNS_OUT: u32 = 202;
+
+    /// A plane cap under a spline that runs to and fro `spans` times over one
+    /// segment, ten times the band's top over the origin: [`RUNS_OUT`]
+    /// outruns the halving's budget there, and ten does not. The segment's
+    /// length is a multiple of that height, so that the halving meets the band
+    /// at no ε. The cap's chord is as far under the origin, or, where `deep`, as
+    /// far as the segment is long.
+    pub(crate) fn to_and_fro<T: Decide + crate::props::AtRestPolicy + geom_core::SpanLocate>(
+        spans: u32,
+        deep: bool,
+    ) -> (Body<T>, FaceKey) {
+        let height = 10.0 * Band::linear(Tol::witness()).unwrap().escalate();
+        let long = 1e6 * height;
+        let p = |x: f64, y| Point3::new(x * long, y, 0.0).map(T::from_f64);
+        let fro = (0..=spans).map(|i| p(if i % 2 == 0 { -1.0 } else { 2.0 }, height));
+        let under = if deep { -long } else { -height };
+        let ctrl: Vec<_> = core::iter::once(p(-9.0, under))
+            .chain(fro)
+            .chain([p(9.0, under)])
+            .collect();
+        let last = (ctrl.len() - 1) as f64;
+        let places = (0..ctrl.len()).map(|i| i as f64 / last);
+        let knots = core::iter::once(0.0).chain(places).chain([1.0]).collect();
+        let knots = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+        let (mut body, face, ..) = cap_under(&knots, &ctrl);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), -Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let sense = geom_brep::FaceSense::ALONG;
+        let plane = crate::euler::FaceSurface::New {
+            surface: plane,
+            sense,
+        };
+        body.set_face_surface_unvouched_for_tests(face, plane)
+            .unwrap();
+        (body, face)
     }
 
     /// **A planar face bounded by a spline edge is read inside its

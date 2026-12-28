@@ -130,13 +130,14 @@ impl Surface<Interval> {
                     dvv: zero,
                 }
             }
-            Surface::Cone { frame, slope } => {
-                let (r, t, z) = legs(frame)?;
-                let (s_a, c_a) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let (r, t, z) = legs(&cone.held_frame())?;
+                let (s_a, c_a) = cone.slope().sin_cos();
+                let rho = cone.radius_along(v);
                 JetAlong {
-                    du: t * (v * s_a),
+                    du: t * rho,
                     dv: z * c_a + r * s_a,
-                    duu: -(r * (v * s_a)),
+                    duu: -(r * rho),
                     duv: t * s_a,
                     dvv: zero,
                 }
@@ -220,10 +221,10 @@ mod tests {
                 (-2.0, 2.0),
             ),
             (
-                Surface::Cone {
+                Surface::Cone(crate::Cone::at_apex(
                     frame,
-                    slope: ConeSlope::fixture_half_angle(0.4),
-                },
+                    ConeSlope::fixture_half_angle(0.4),
+                )),
                 (0.0, 2.0),
             ),
             (
@@ -356,10 +357,10 @@ mod tests {
         let u_ref = Vec3::new(c, s, 0.0);
         let alpha = core::f64::consts::FRAC_PI_2 - 2.5e-8;
         let cone = geom_core::scalar_map::MapScalar::walked(
-            &Surface::Cone {
-                frame: Frame::new(Point3::new(0.0, 2.5e-8, 0.0), axis, u_ref),
-                slope: ConeSlope::fixture_half_angle(alpha),
-            },
+            &Surface::Cone(crate::Cone::at_apex(
+                Frame::new(Point3::new(0.0, 2.5e-8, 0.0), axis, u_ref),
+                ConeSlope::fixture_half_angle(alpha),
+            )),
             &geom_core::lift::Stated(&iv),
         );
         let j = cone

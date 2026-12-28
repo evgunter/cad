@@ -87,6 +87,7 @@ use geom_core::{Band, Decide, Point3, Sign, Vec3};
 use super::circle_roots::CircleRoots;
 #[cfg(test)]
 use super::circle_roots::DoorRefusal;
+use crate::circle_distance::{Axes, axes};
 #[cfg(test)]
 use crate::roots::Unsettled;
 #[cfg(test)]
@@ -250,46 +251,10 @@ fn torus_data<T: geom_core::Real>(
     }
 }
 
-/// **The circle's placement against the torus's axis**: the tilt of its
-/// axis times its radius (the amplitude of its height about the torus
-/// axis), its centre's height along that axis, and its centre's offset
-/// across it.
-pub(crate) struct Axes<T: geom_core::Real> {
-    pub(crate) tilt: T,
-    pub(crate) h0: T,
-    pub(crate) w_perp: Vec3<T>,
-    pub(crate) offset: T,
-}
-
-/// [`Axes`] of `circle` against the torus `(center, axis)`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-)]
-pub(crate) fn axes<T: Decide>(
-    circle: &geom::Circle<T>,
-    (t_center, t_axis): (Point3<T>, UnitVec3<T>),
-) -> Axes<T> {
-    let tilt = circle.radius() * circle.axis().cross(t_axis.get()).norm();
-    let (h0, w_perp) = geom::Line {
-        origin: t_center,
-        dir: t_axis,
-    }
-    .param_and_offset(circle.frame().origin());
-    Axes {
-        tilt,
-        h0,
-        offset: w_perp.norm(),
-        w_perp,
-    }
-}
-
 /// **A coaxial carrier's constant residual and its spread** (module
-/// docs, "The special poses"): every carrier point lies within
-/// `δ = offset + √2·tilt` of the coaxial circle of the same radius (a
-/// translation by the offset, then a turn of at most a right angle, whose
-/// chord `2ρ·sin(α/2)` is at most `√2·ρ·sin α`), on which the residual is
-/// constant. The residual is `(g² − r²)/2r` in the distance `g` from the
+/// docs, "The special poses"): every carrier point lies within `δ` of the
+/// coaxial circle of the same radius ([`Axes::off_coaxial`]), on which the
+/// residual is constant. The residual is `(g² − r²)/2r` in the distance `g` from the
 /// core circle, which is 1-Lipschitz, so between two points `d` apart
 /// with `g` at most `G` it moves at most `d·G/r`; every point in play has
 /// `g ≤ g₀ + 2δ`. The reading at `θ = 0` is within `δ·G/r` of the coaxial
@@ -302,7 +267,7 @@ pub(super) fn coaxial<T: Decide>(
 ) -> (T, T) {
     let two = T::from_f64(2.0);
     let constant = crate::implicit_residual(torus, circle.point_at(T::zero()));
-    let delta = axes.offset + T::from_f64(core::f64::consts::SQRT_2) * axes.tilt;
+    let delta = axes.off_coaxial();
     let g0 = (minor_radius.powi(2) + two * minor_radius * constant)
         .max(T::zero())
         .sqrt();

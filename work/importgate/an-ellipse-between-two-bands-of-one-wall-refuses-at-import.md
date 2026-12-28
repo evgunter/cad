@@ -2,8 +2,11 @@
 id: an-ellipse-between-two-bands-of-one-wall-refuses-at-import
 kind: issue
 title: A tube of ours cut across on a slant and united again refuses to re-import at the ellipse between its two walls' bands
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
+pr: 11824
+branch: importgate/two-bands
 priority: P1
 cost: M
 ---
@@ -41,3 +44,14 @@ A plane section of one round surface is among the curves an edge inside it may
 be, built by the kernel from a plane that the printed curve chooses, and the
 tubes come back. If the merge that the row above asks for lands first, the
 kernel no longer writes such a wall, but other tools still do.
+
+## Done
+
+An edge inside one round wall that is no generator of it is the wall's section
+by a plane through the edge's built ends, which leans as the printed curve does
+(`plane_section` in `crates/step-import/src/build.rs`). The edge is still a
+curve of the one wall's chart, as the kernel's own is, and keeps no plane. It
+serves an ellipse on a cylinder, an ellipse, a parabola or a hyperbola on a
+cone, and a leaning circle on a sphere. Cones and spheres were tried: they
+refused as cylinders did. What is left is
+`a-curve-inside-one-wall-that-no-plane-cuts-refuses-at-import`.

@@ -395,9 +395,12 @@ fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f6
         | Surface::EllipticCylinder { frame, .. }
         | Surface::Sphere { frame, .. }
         | Surface::Spheroid { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => *frame = frame.with_origin(origin),
+        Surface::Cone(cone) => {
+            let frame = cone.held_frame_mut();
+            *frame = frame.with_origin(origin);
+        }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
     }
     Some(placed)

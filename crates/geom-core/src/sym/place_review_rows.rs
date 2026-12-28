@@ -143,7 +143,7 @@ fn a_select_on_a_place_takes_no_arm_in_the_identity_test() {
     assert!(!proved, "no theorem through the number");
     let d = decided.expect("the door reads the arm the value took");
     assert_eq!(d.sign, Sign::Zero);
-    assert!(!d.margin.proven(), "a read is no theorem");
+    assert!(!d.margin.marked_proven(), "a read is no theorem");
 }
 
 /// **The point reading reads a place as its number**, so a margin that

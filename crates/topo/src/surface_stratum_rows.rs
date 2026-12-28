@@ -195,10 +195,10 @@ impl Patch {
                 frame,
                 ring: geom::RingTorus::fixture(f(big), f(r), tol()),
             },
-            Kind::Cone(a) => Surface::Cone {
+            Kind::Cone(a) => Surface::Cone(geom::Cone::at_apex(
                 frame,
-                slope: geom::ConeSlope::fixture_half_angle(f(a)),
-            },
+                geom::ConeSlope::fixture_half_angle(f(a)),
+            )),
             Kind::Cylinder(r) => Surface::Cylinder {
                 frame,
                 radius: geom::Radius::fixture(f(r), tol()),

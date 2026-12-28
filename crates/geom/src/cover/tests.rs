@@ -1055,10 +1055,10 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
             SurfaceKind::Cylinder,
         ),
         (
-            Surface::Cone {
-                frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: crate::ConeSlope::fixture_half_angle(0.3),
-            },
+            Surface::Cone(crate::Cone::at_apex(
+                crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                crate::ConeSlope::fixture_half_angle(0.3),
+            )),
             SurfaceKind::Cone,
         ),
     ] {

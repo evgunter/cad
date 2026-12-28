@@ -301,14 +301,14 @@ fn a_sampled_carrier_through_the_pole_places_it_on_the_edge() {
 /// bounds under the chart normal, and inside it run west.
 #[test]
 fn a_cone_rim_holds_its_apex_on_one_side() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-    };
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+    ));
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
@@ -436,14 +436,14 @@ fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it()
 
 /// The unit cone about `+Z` with its apex at the origin, half-angle π/4.
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-    }
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+    ))
 }
 
 /// The parallel of the cone at height `z`.

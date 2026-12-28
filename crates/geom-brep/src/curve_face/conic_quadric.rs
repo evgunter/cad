@@ -299,7 +299,7 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
     let arm: fn(Indeterminate) -> ConicQuadricRefusal = match surface {
         geom::Surface::Sphere { .. } => ConicQuadricRefusal::Sphere,
         geom::Surface::Cylinder { .. } => ConicQuadricRefusal::Cylinder,
-        geom::Surface::Cone { .. } => ConicQuadricRefusal::Cone,
+        geom::Surface::Cone(_) => ConicQuadricRefusal::Cone,
         _ => return Err(ConicQuadricRefusal::Invariant(DESYNC)),
     };
     if carrier.conic().is_none() {
@@ -402,9 +402,9 @@ pub(super) fn conic_quadric_method<T: Decide>(
             )?,
         },
         Formed::Ladder => match *surface {
-            geom::Surface::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis_unit());
-                cone_ladder(&conic, (apex, axis, slope), (t0, t1), surface, band)?
+            geom::Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis_unit());
+                cone_ladder(&conic, (apex, axis, cone.slope()), (t0, t1), surface, band)?
             }
             _ => {
                 let surface_of = crate::conic_distance::Surface::of(surface).ok_or(DESYNC)?;
@@ -424,13 +424,13 @@ pub(super) fn conic_quadric_method<T: Decide>(
         _ => return Err("the conic × quadric method was handed a form of another arm"),
     };
     Ok(match *surface {
-        geom::Surface::Cone { frame, .. } => {
+        geom::Surface::Cone(cone) => {
             let roots = CircleRoots::of(&walked.roots)
                 .ok_or("a conic read more roots against a cone than its degree allows")?;
             let clear = geom_core::k_stats::step(
                 "each root is read clear of the apex, the turn's off the span among them, \
                  and a root handed on says so",
-                || off_the_apex(&conic, frame.origin(), roots, band),
+                || off_the_apex(&conic, cone.apex(), roots, band),
                 Result::is_ok,
             );
             match clear {
@@ -634,14 +634,14 @@ pub(super) fn through_the_apex<T: Decide>(
     apex: super::pose::Singular<T>,
     band: Band,
 ) -> Result<Walked<T>, &'static str> {
-    let geom::Surface::Cone { frame, slope, .. } = *surface else {
+    let geom::Surface::Cone(cone) = *surface else {
         return Err("a singular point of a surface that is not a cone");
     };
     let conic = span.carrier().conic().ok_or(DESYNC)?;
     Ok(
         match deflated_roots(
             &conic,
-            (frame.axis_unit(), slope),
+            (cone.axis_unit(), cone.slope()),
             span.params(),
             apex,
             band,

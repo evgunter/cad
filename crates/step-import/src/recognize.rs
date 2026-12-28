@@ -43,6 +43,13 @@
 //! does not; it keeps a freeform patch from paying for four algebraic
 //! certificates.
 //!
+//! A patch is recognized by where it lies, and not by how far round its
+//! kind it goes. A face is what needs an image on the kind's chart, which
+//! has one period: a record is read as its kind only where no edge of the
+//! faces that cite it runs further round ([`runs_past_a_period`], asked at
+//! `entities::Resolver::shell`). A record stated longer than its face is
+//! read as its kind.
+//!
 //! # Estimators (D9-clean: closed form, fixed evaluation order)
 //!
 //! - **Plane**: translate-to-origin Newell over the control net's
@@ -112,9 +119,9 @@
 //! can pose ([`geom::Radius`]), so its estimator declines at that radius:
 //! the same class, under its own kind.
 
-use geom::{NurbsSurface, Surface};
+use geom::{NurbsSurface, Surface, SurfaceJet};
 use geom_core::interval::max_bound;
-use geom_core::{Band, LengthOutOfFormat, NoDirection, Point3, RigidMotion, Vec3};
+use geom_core::{Band, LengthOutOfFormat, NoDirection, Point2, Point3, RigidMotion, Vec3};
 
 use crate::interpret::{FileBand, Read};
 use crate::interpret::{Frame, Reading};
@@ -260,6 +267,45 @@ fn certify_curved(
     let residual = geom_brep::patch_distance_sup(patch, &candidate);
     (file.read(Reading::RecognizedResidual, residual) == Read::Zero)
         .then_some((candidate, residual))
+}
+
+/// **Whether the edge that `carrier` takes over `(t0, t1)` runs round
+/// `surface` past one whole turn**, by more than the file's band reads as
+/// nothing. An analytic chart has one period in each angle, so an edge that
+/// runs further round has no image on it: a thread's crest, two turns of
+/// one helical band, lies on a cylinder everywhere and is no face of one.
+///
+/// The excess is in metres where the edge is furthest round. The walk
+/// ([`crate::chart::lifted_runs`]) is a reading, and no certificate: an edge
+/// it reads short is still refused at the kernel's own period gate.
+pub(crate) fn runs_past_a_period(
+    surface: &Surface<f64>,
+    carrier: &geom::Curve3<f64>,
+    (t0, t1): (f64, f64),
+    file: FileBand,
+) -> bool {
+    let (periodic_u, periodic_v) = crate::chart::periodic(surface);
+    let turn = geom_core::period::Period::<f64>::angle().length();
+    let past = |run: &[Point2<f64>],
+                angle: fn(&Point2<f64>) -> f64,
+                metres: fn(&SurfaceJet<f64>) -> f64| {
+        let ends = run
+            .iter()
+            .min_by(|a, b| angle(a).total_cmp(&angle(b)))
+            .zip(run.iter().max_by(|a, b| angle(a).total_cmp(&angle(b))));
+        ends.is_some_and(|(least, greatest)| {
+            let over = (angle(greatest) - angle(least) - turn).max(0.0);
+            let a_unit = metres(&surface.jet(least.x, least.y))
+                .max(metres(&surface.jet(greatest.x, greatest.y)));
+            file.read(Reading::RecognizedPeriod, over * a_unit) != Read::Zero
+        })
+    };
+    crate::chart::lifted_runs(surface, carrier, (t0, t1), file.band())
+        .iter()
+        .any(|run| {
+            (periodic_u && past(run, |p| p.x, |jet| jet.du.norm()))
+                || (periodic_v && past(run, |p| p.y, |jet| jet.dv.norm()))
+        })
 }
 
 /// Whether some point of a fixed 3×3 grid per knot-span cell (the cell's
@@ -675,10 +721,10 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f6
     let axis = plus_zero(axis);
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
-    Some(Surface::Cone {
-        frame: decided_frame(apex, axis, u_ref, Frame::RecognizedRevolution)?,
+    Some(Surface::Cone(geom::Cone::at_apex(
+        decided_frame(apex, axis, u_ref, Frame::RecognizedRevolution)?,
         slope,
-    })
+    )))
 }
 
 /// A healed net, and each side it made one point with how far that moved
@@ -1621,6 +1667,236 @@ mod review_probes {
         file
     }
 
+    /// A band wound `quarters` quarter turns about `z`, exact, climbing
+    /// `climb` over its whole length: of radius 1 at its low edge and `r1`
+    /// at its high one, 0.5 above.
+    fn wound_band(quarters: usize, climb: f64, r1: f64) -> NurbsSurface<f64> {
+        let n = 2 * quarters + 1;
+        let inner = (1..quarters).flat_map(|k| [k as f64; 2]);
+        let end = [quarters as f64; 3];
+        let ku = [0.0; 3].into_iter().chain(inner).chain(end).collect();
+        let ku = KnotVector::clamped(ku, 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            let (s, c) = (core::f64::consts::FRAC_PI_4 * i as f64).sin_cos();
+            let odd = i % 2 == 1;
+            let out = if odd { core::f64::consts::SQRT_2 } else { 1.0 };
+            let z = climb * i as f64 / (n - 1) as f64;
+            for (r, h) in [(1.0, 0.0), (r1, 0.5)] {
+                control.push(Point3::new(r * out * c, r * out * s, z + h));
+                weights.push(if odd {
+                    core::f64::consts::FRAC_1_SQRT_2
+                } else {
+                    1.0
+                });
+            }
+        }
+        NurbsSurface::new(ku, kv, control, weights).unwrap()
+    }
+
+    /// **A band is recognized by where it lies, however far round it goes.**
+    /// Exact bands on a cylinder, climbing as a thread's crest does and not,
+    /// and on a cone, from half a turn to three, whichever way the net runs.
+    #[test]
+    fn a_band_is_recognized_however_far_round_it_goes() {
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        for (what, climb, r1, want) in [
+            ("a helical band", 3.0, 1.0, PromotedKind::Cylinder),
+            ("a cylinder's", 0.0, 1.0, PromotedKind::Cylinder),
+            ("a cone's", 0.0, 1.5, PromotedKind::Cone),
+        ] {
+            for quarters in [2, 4, 5, 8, 12] {
+                let band = wound_band(quarters, climb, r1);
+                for (way, net) in [("as wound", band.clone()), ("turned", band.transposed())] {
+                    match recognize(&net, file) {
+                        Recognition::Promoted { kind, .. } if kind == want => {}
+                        got => panic!("{what}, {quarters} quarters, {way}: {got:?}"),
+                    }
+                }
+            }
+        }
+    }
+
+    /// A rational arc of `sweep` radians in spans of a quarter turn or less,
+    /// which `place` puts in space from its angle and its distance out.
+    fn wound(sweep: f64, place: impl Fn(f64, f64) -> Point3<f64>) -> geom::Curve3<f64> {
+        let spans = (sweep / core::f64::consts::FRAC_PI_2).ceil();
+        let half = sweep / spans / 2.0;
+        let n = (0..).take_while(|&k| f64::from(k) < spans).count();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..=2 * n {
+            let odd = i % 2 == 1;
+            control.push(place(
+                half * i as f64,
+                if odd { 1.0 / half.cos() } else { 1.0 },
+            ));
+            weights.push(if odd { half.cos() } else { 1.0 });
+        }
+        let inner = (1..n).flat_map(|k| [k as f64; 2]);
+        let knots = [0.0; 3].into_iter().chain(inner).chain([n as f64; 3]);
+        let knots = KnotVector::clamped(knots.collect(), 2).unwrap();
+        let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
+        geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    fn whole(carrier: &geom::Curve3<f64>) -> (f64, f64) {
+        match carrier {
+            geom::Curve3::Nurbs(net) => net.knot_values().domain(),
+            _ => (0.0, core::f64::consts::TAU),
+        }
+    }
+
+    /// **An edge has an image on a chart up to one whole turn of each of its
+    /// angles, by the file's band in metres.** Helices on a cylinder, whose
+    /// excess over a turn is read at its radius: nothing, in band and past
+    /// it; a cone's rim, and a line round a torus each way. An edge over part
+    /// of a carrier wound further is asked for that part.
+    #[test]
+    fn an_edge_past_a_turn_of_an_angle_has_no_image() {
+        let turn = core::f64::consts::TAU;
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let (zero, escalate) = (file.band().zero(), file.band().escalate());
+        let up = geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let past = |surface: &Surface<f64>, edge: &geom::Curve3<f64>| {
+            runs_past_a_period(surface, edge, whole(edge), file)
+        };
+        for radius in [0.01, 1.0, 100.0] {
+            let cylinder = Surface::Cylinder {
+                frame: up,
+                radius: file.derived_radius(radius).unwrap(),
+            };
+            let helix = |sweep: f64| {
+                wound(sweep, |a, out| {
+                    let r = radius * out;
+                    Point3::new(r * a.cos(), r * a.sin(), 0.2 * a)
+                })
+            };
+            for (over, want) in [
+                (-0.25 * turn, false),
+                (0.0, false),
+                (0.5 * zero / radius, false),
+                (0.5 * (zero + escalate) / radius, true),
+                (2.0 * escalate / radius, true),
+                (0.02, true),
+                (0.25 * turn, true),
+                (turn, true),
+            ] {
+                let edge = helix(turn + over);
+                assert_eq!(
+                    past(&cylinder, &edge),
+                    want,
+                    "radius {radius}, {over:e} over"
+                );
+            }
+            let long = helix(2.0 * turn);
+            assert!(!runs_past_a_period(&cylinder, &long, (2.0, 6.0), file));
+            assert!(runs_past_a_period(&cylinder, &long, (2.0, 7.0), file));
+        }
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            up,
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
+        let torus = Surface::Torus {
+            frame: up,
+            ring: file.derived_ring(3.0, 1.0).unwrap(),
+        };
+        for (sweep, want) in [(0.75 * turn, false), (turn, false), (1.1 * turn, true)] {
+            let rim = wound(sweep, |a, out| {
+                let r = 0.5_f64.tan() * out;
+                Point3::new(r * a.cos(), r * a.sin(), 1.0)
+            });
+            assert_eq!(past(&cone, &rim), want, "a cone's rim of {sweep}");
+            let round = wound(sweep, |a, out| {
+                let r = 4.0 * out;
+                Point3::new(r * a.cos(), r * a.sin(), 0.0)
+            });
+            assert_eq!(past(&torus, &round), want, "round the torus, {sweep}");
+            let tube = wound(sweep, |a, out| {
+                Point3::new(3.0 + out * a.cos(), 0.0, out * a.sin())
+            });
+            assert_eq!(past(&torus, &tube), want, "round the tube, {sweep}");
+        }
+    }
+
+    /// **A knot span is stepped finely enough to follow it round.** One
+    /// polynomial piece of degree 24 that goes round a cylinder faster than
+    /// three quarters of a turn in half its span, which two steps read as
+    /// going back.
+    #[test]
+    fn a_span_that_winds_is_followed_round() {
+        let degree = 24;
+        let points = (0..=degree).map(|k| {
+            let a = 0.9 * f64::from(k);
+            Point3::new(a.cos(), a.sin(), 0.0)
+        });
+        let ends = |x: f64| core::iter::repeat_n(x, degree as usize + 1);
+        let knots = KnotVector::clamped(ends(0.0).chain(ends(1.0)).collect(), degree as usize);
+        let weights = vec![1.0; degree as usize + 1];
+        let net = geom::NurbsCurve3::new(knots.unwrap(), points.collect(), weights).unwrap();
+        // The lifted azimuth, by a walk of its own twenty times finer.
+        let (mut round, mut last) = (0.0, net.eval(0.0));
+        for k in 1..=4_000 {
+            let p = net.eval(f64::from(k) / 4_000.0);
+            round += (last.x * p.y - last.y * p.x).atan2(last.x * p.x + last.y * p.y);
+            last = p;
+        }
+        let turn = core::f64::consts::TAU;
+        assert!(round > 1.55 * turn, "{} turns", round / turn);
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: file.derived_radius(1.0).unwrap(),
+        };
+        let edge = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let runs = crate::chart::lifted_runs(&cylinder, &edge, (0.0, 1.0), file.band());
+        let [run] = &runs[..] else {
+            panic!("{} runs", runs.len())
+        };
+        let read = run.last().unwrap().x - run[0].x;
+        assert!((read - round).abs() < 1e-6, "{read} against {round}");
+        assert!(runs_past_a_period(&cylinder, &edge, (0.0, 1.0), file));
+    }
+
+    /// **An edge through a pole is read on either side of it**, where its
+    /// azimuth jumps by half a turn: a meridian all the way round a ball is
+    /// two runs of one azimuth each, and past no turn.
+    #[test]
+    fn a_meridian_through_the_poles_is_read_beside_them() {
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: file.derived_radius(1.0).unwrap(),
+        };
+        let meridian = wound(core::f64::consts::TAU, |a, out| {
+            Point3::new(out * a.sin(), 0.0, out * a.cos())
+        });
+        let runs = crate::chart::lifted_runs(&ball, &meridian, whole(&meridian), file.band());
+        let read: Vec<_> = runs.iter().filter(|run| !run.is_empty()).collect();
+        assert_eq!(read.len(), 2, "{runs:?}");
+        for run in read {
+            assert!(run.iter().all(|p| (p.x - run[0].x).abs() < 1e-9), "{run:?}");
+        }
+        assert!(!runs_past_a_period(
+            &ball,
+            &meridian,
+            whole(&meridian),
+            file
+        ));
+    }
+
     /// **P9 — the cylinder arm executes at every budget an exact
     /// cylinder meets**, on [`unit_full_cylinder`]: a coarse one, where the
     /// plane certificate still refuses so the selection reaches the
@@ -1899,8 +2175,9 @@ mod review_probes {
             }
             let (surface, _) = promoted(&cone, eps_in, "the exact cone frustum");
             match surface {
-                Surface::Cone { frame, slope, .. } => {
-                    let (apex, axis) = (frame.origin(), frame.axis());
+                Surface::Cone(cone) => {
+                    let (apex, axis) = (cone.apex(), cone.axis());
+                    let slope = cone.slope();
                     assert!((slope.get() - 1.0).abs() < 1e-12, "slope {slope:?}");
                     assert!(
                         (apex - Point3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
@@ -2173,12 +2450,14 @@ mod review_probes {
         }
     }
 
-    /// **P17 — the headline's conic torus wall promotes at 1e-12**: nine
-    /// conic spans each way at `R = 24`, `r = 6` m. The curvature estimate
-    /// alone sits a few times over the certificate's own floor at this
-    /// scale; the refinement step (`refine_torus`) brings it under 1e-12.
-    #[test]
-    fn p17_the_headline_torus_wall_promotes_at_1e_12() {
+    /// The torus of radii `big_r` and `r` about `y`, exact: `minor` conic
+    /// spans round the tube over its angles, and `major` round the axis over
+    /// its own. With `big_r` zero and the tube's angles a half turn, a ball.
+    fn conic_torus(
+        (big_r, r): (f64, f64),
+        minor: (f64, f64, usize),
+        major: (f64, f64, usize),
+    ) -> NurbsSurface<f64> {
         type Arc = (Vec<((f64, f64), f64)>, Vec<f64>);
         let arc = |a0: f64, a1: f64, n: usize| -> Arc {
             let mut pts = Vec::new();
@@ -2203,9 +2482,8 @@ mod review_probes {
             knots.extend([n as f64; 3]);
             (pts, knots)
         };
-        let (big_r, r) = (24.0, 6.0);
-        let (minor, ku) = arc(0.0, core::f64::consts::PI, 9);
-        let (major, kv) = arc(0.0, core::f64::consts::FRAC_PI_2, 9);
+        let (minor, ku) = arc(minor.0, minor.1, minor.2);
+        let (major, kv) = arc(major.0, major.1, major.2);
         let (mut control, mut weights) = (Vec::new(), Vec::new());
         for &((cx, sx), wm) in &minor {
             for &((ca, sa), wa) in &major {
@@ -2214,13 +2492,49 @@ mod review_probes {
                 weights.push(wm * wa);
             }
         }
-        let patch = NurbsSurface::new(
+        NurbsSurface::new(
             KnotVector::clamped(ku, 2).unwrap(),
             KnotVector::clamped(kv, 2).unwrap(),
             control,
             weights,
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    /// **A wall that goes round just once is still recognized**: a whole
+    /// ball, and a torus whole both ways, each closed on itself.
+    #[test]
+    fn a_whole_ball_and_a_whole_torus_promote() {
+        use core::f64::consts::{FRAC_PI_2, TAU};
+        let file = crate::interpret::FileBand::test(EPS_IN);
+        let round = (0.0, TAU, 4);
+        for (what, patch, want) in [
+            (
+                "ball",
+                conic_torus((0.0, 1.0), (-FRAC_PI_2, FRAC_PI_2, 2), round),
+                PromotedKind::Sphere,
+            ),
+            (
+                "torus",
+                conic_torus((3.0, 1.0), round, round),
+                PromotedKind::Torus,
+            ),
+        ] {
+            match recognize(&patch, file) {
+                Recognition::Promoted { kind, .. } => assert_eq!(kind, want, "{what}"),
+                other => panic!("the whole {what} promotes: {other:?}"),
+            }
+        }
+    }
+
+    /// **P17 — the headline's conic torus wall promotes at 1e-12**: nine
+    /// conic spans each way at `R = 24`, `r = 6` m. The curvature estimate
+    /// alone sits a few times over the certificate's own floor at this
+    /// scale; the refinement step (`refine_torus`) brings it under 1e-12.
+    #[test]
+    fn p17_the_headline_torus_wall_promotes_at_1e_12() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let patch = conic_torus((24.0, 6.0), (0.0, PI, 9), (0.0, FRAC_PI_2, 9));
         match recognize(&patch, crate::interpret::FileBand::test(1e-12)) {
             Recognition::Promoted { kind, residual, .. } => {
                 assert_eq!(kind, PromotedKind::Torus);

@@ -4589,3 +4589,39 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   245,361 and 202,647 questions and 73,650 operations measured. The first reading's
   cost goes with the number of faces and refining's does not. Work per operation is
   still being measured, and then the designers' round 3.
+
+## 2026-12-27 12:20Z: the thin face was the test's, and PR 11000 is asked again
+
+- **PR 11873 is merged** (`8b34fdcbccd`; row `a-thin-face-on-a-spline-sheet-reads-the-wrong-side-at-1e-12`): the
+  reader was right. The row's hand-stated images stood up to 13.6 ε off their edges, since
+  the test's builder stopped at 512 pieces in silence. Test code and docs alone. Tier:
+  single, full; the reviewer built the case again from the old builder. Beside it a gap
+  is filed, P3: nobody has proved that the way from an iso image's end to its meet, ε at
+  most, leaves a thin face's side as read
+  (`an-iso-images-meets-are-not-held-clear-of-the-point`). The lane's first claim of wrong
+  answers there was of loops that no body can have.
+- **PR 11000 is rewritten as `[ev]`**, with one question. The three designers agree after
+  round 3: each question that the kernel asks itself has one cap, the same for all, about
+  100 s, counted in one unit; no total refuses; a measurement's caller states its own.
+  This session gets no events of that PR, so its comments are read at check-ins.
+- **The measuring session is done and archived** (`stepcost/REPORT-2.md` at `6731d1f9997`
+  on `scalar/what-a-step-costs`). It found on plain main that a plate of 600 round holes
+  cut as one operation peaks at 12.8 GB, all but 0.2 of it the bodies of the fold's
+  earlier steps: filed, P2
+  (`an-n-ary-operation-holds-every-fold-steps-whole-body-until-it-ends`).
+- **`cut_cylinder`'s two rows** were each run here with no limit, beside other builds, and
+  neither ended. I stopped one at 48 minutes to free memory, and the machine killed the
+  other at 55 for want of it. No verdict. They run again one at a time.
+- **On a yes to PR 11000**: `a-reached-cap-has-no-typed-refusal-of-its-own` is dispatched
+  with that text, and the row of the stop inside an operation goes up from P2 (DOCTAIL's).
+
+## 2026-12-28 03:45Z: `cut_cylinder` passes, given two and three hours
+
+- **Both rows pass** on hosted probes, each alone (7,341 s and 11,214 s, about 28 GiB
+  each): the lanes record alike on this body, and main's red is its cost. The figures are
+  on GREEN's row (`main-red-cut-cylinders-two-zero-width-rows-run-past-half-an-hour`),
+  whose the cost is. The runs in this session's container gave no verdict.
+- **PR 11000 has no answer yet**, and every other open P1 here still waits on
+  `the-at-rest-gate-certifies-embedding` or
+  `a-sensitivity-request-is-one-gated-build-and-the-record-goes`. Nothing P0 or P1 is
+  left to dispatch until one of the three moves.

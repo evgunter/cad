@@ -1559,14 +1559,17 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone { slope, .. }) => (
-                        turn_step(cone_grid_step(
-                            delta,
-                            *slope,
-                            cone_face_rho_max(body, s.face, *slope).unwrap(),
-                        )),
-                        f64::INFINITY,
-                    ),
+                    (Reads::ChartRows { .. }, geom::Surface::Cone(cone)) => {
+                        let slope = cone.slope();
+                        (
+                            turn_step(cone_grid_step(
+                                delta,
+                                slope,
+                                cone_face_rho_max(body, s.face, slope).unwrap(),
+                            )),
+                            f64::INFINITY,
+                        )
+                    }
                     (Reads::ChartRows { .. }, _) => {
                         panic!("{ek:?}: an analytic chart the row has no step for")
                     }

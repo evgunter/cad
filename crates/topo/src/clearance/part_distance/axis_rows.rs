@@ -96,10 +96,10 @@ fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
     let eps = band().zero();
     let mut wrong = Vec::new();
     for alpha in [0.01, 0.4, core::f64::consts::FRAC_PI_4, 1.2, 1.55_f64] {
-        let cone = Surface::Cone {
-            frame: about_z(),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            about_z(),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let (sin, cos) = alpha.sin_cos();
         for x in [0.0, 0.5 * eps, eps, 1e-3] {
             for bands in [9.0, 11.0, 1000.0] {
@@ -197,10 +197,10 @@ fn a_segment_beside_a_round_surfaces_axis_reads_its_distance_whole() {
 /// where the height is read at the stretch's middle alone.
 #[test]
 fn a_segment_on_a_cones_apex_stands_at_no_floor() {
-    let cone = Surface::Cone {
-        frame: about_z(),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        about_z(),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     for (what, from) in [("from the apex", 0.0), ("through the apex", -0.3)] {
         for (pose, motion) in &poses() {
             let got = floor(&cone, motion, [0.0, 0.0, from], [0.0, 0.0, 1.0]);
@@ -219,10 +219,10 @@ fn a_segment_on_a_cones_apex_stands_at_no_floor() {
 #[test]
 fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
     let half = core::f64::consts::FRAC_1_SQRT_2;
-    let cone = Surface::Cone {
-        frame: about_z(),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        about_z(),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let arc = Curve3::circle(
         Point3::new(1.0, 0.0, 0.0),
         Vec3::unit_y(),
@@ -276,10 +276,10 @@ fn each_half_plane_reading_clears_what_no_other_floor_does() {
         frame: about_z(),
         sheet: geom::SpindleSheet::fixture(major, 1.0, tol()),
     };
-    let cone = Surface::Cone {
-        frame: about_z(),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        about_z(),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let cylinder = Surface::Cylinder {
         frame: about_z(),
         radius: geom::Radius::fixture(0.7, tol()),
@@ -403,10 +403,10 @@ fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: about_z(),
-                slope: geom::ConeSlope::fixture_half_angle(0.4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                about_z(),
+                geom::ConeSlope::fixture_half_angle(0.4),
+            )),
         ),
     ];
     let mut chords: Vec<([f64; 3], [f64; 3])> = vec![

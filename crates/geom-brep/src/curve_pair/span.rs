@@ -239,7 +239,8 @@ geom_core::decisions! {
         /// A parameter's side of the end and its chord to it
         /// disagree.
         EndStraddle,
-        /// A point stands off the span's end.
+        /// A point stands off the span's end, the span's other end among
+        /// them ([`Span::own_end`]).
         EndChord,
         /// A point past the end stands within the band of the span.
         PastStraddle,
@@ -974,16 +975,19 @@ impl<'a, T: Decide> Span<'a, T> {
     /// by the chord to the end's point; this door is for a reader that
     /// needs the gap's size against the band.
     ///
-    /// **It reads no period; its premise is the caller's naming.** Its
-    /// callers name `t` at or past the span's start, a turn on at most
-    /// (`Period::at_or_above(t, t0)`), not about the span's middle. So
-    /// the one place an enclosure can lie astride two copies is the start
-    /// itself, which the caller reads as an end first; off it a box is
-    /// named whole on the copy the span runs from, and its other copy lies
-    /// a full turn on, past any span's stop. A caller that names `t`
+    /// **Its premise is the caller's naming**: `t` at or past the span's start,
+    /// a turn on at most (`Period::at_or_above(t, t0)`), not about the span's
+    /// middle. A box named so can still run past `t0 + P`, and its members there
+    /// stand on the copy a turn back. Where a closed carrier's `t` is not shown
+    /// short of `t0 + P` the gap is that of both copies (`Period::copies_from`),
+    /// so neither side of an end is decided over a member there. A point is
+    /// always short of it. **A box astride the start itself is the caller's to
+    /// read there first**: its members before the start are named a turn on, past
+    /// the stop, which the stop's gap alone does not say. A caller that names `t`
     /// otherwise owes the copy reading ([`Self::place_param`] holds it).
     #[must_use]
     pub fn end_gap(&self, t: T, end: SpanEnd, meter: GapMeter) -> Margin<T> {
+        let t = (self.carrier.period()).map_or(t, |turn| turn.copies_from(t, self.t0));
         self.end_gap_widened(t, end, T::zero(), meter)
     }
 
@@ -2149,6 +2153,24 @@ impl<'a, T: Decide> Span<'a, T> {
             (Err(place), Ok(_)) => Err(SpanRefusal::Place(place)),
             (Err(_), Err(carrier)) => Err(SpanRefusal::Both(carrier)),
         }
+    }
+
+    /// **An end of the span as its side of a meeting**: that end, with no
+    /// distance from it read. An arc that all but closes has its other end
+    /// there too, and a point at both is the start, as [`Self::read`] has it:
+    /// the stop is the start where the chord between them reads zero. A chord
+    /// left undecided stays on the record, and the name is then the stop's: a
+    /// member may give the start, and a caller that drops an answer's record
+    /// does not see that. An endless span has no end to ask of.
+    pub(super) fn own_end(&self, which: SpanEnd, band: Band) -> Hit<T> {
+        if which == SpanEnd::Stop {
+            let chord = Margin::norm3(self.ends.1 - self.ends.0);
+            let read = decide_reported(SpanRead::EndChord, chord, band);
+            if read.is_ok_and(|read| read.sign == Sign::Zero) {
+                return Hit::End(SpanEnd::Start);
+            }
+        }
+        Hit::End(which)
     }
 
     /// **Whether `q` is on the span**, as a side of a meeting: [`Self::read`]

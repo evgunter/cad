@@ -221,10 +221,10 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
             frame: geom::Frame::new(p, axis, u_ref),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
-        Surface::Cone {
-            frame: geom::Frame::new(p, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        },
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )),
         Surface::Sphere {
             frame: geom::Frame::new(p, axis, u_ref),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),

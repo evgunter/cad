@@ -469,10 +469,10 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
         ),
         "a hoop touching the plane, the run's ends 0.5ε up"
     );
-    let cone = Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::unit_z(),
@@ -862,10 +862,10 @@ fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
 #[test]
 fn a_circle_touching_a_cone_is_not_read_as_staying_on_it() {
     use super::carrier_distance::{Between, between};
-    let cone = Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
     let ruling = Vec3::new(1.0, 0.0, 1.0) * core::f64::consts::FRAC_1_SQRT_2;
     let circle = Curve3::circle(
         Point3::new(1.0, 0.0, 1.0) + ruling * 10.0,

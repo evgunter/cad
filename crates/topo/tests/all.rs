@@ -497,6 +497,8 @@ mod a_gap_in_band_is_not_shown_apart;
 mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
 mod a_leafs_take_relogs_what_its_finish_records;
+#[path = "a_links_least_covers_a_root_its_box_gives_no_place.rs"]
+mod a_links_least_covers_a_root_its_box_gives_no_place;
 #[path = "a_meridian_witness_contradicts_only_off_its_locus.rs"]
 mod a_meridian_witness_contradicts_only_off_its_locus;
 #[path = "a_reflex_corner_pierced_through_a_plate.rs"]
@@ -584,5 +586,7 @@ mod three_solids_on_one_line;
 #[path = "two_copies_filling_one_volume.rs"]
 mod two_copies_filling_one_volume;
 
+#[path = "a_result_meets_its_own_operand_again.rs"]
+mod a_result_meets_its_own_operand_again;
 #[path = "review_pair_walk.rs"]
 mod review_pair_walk;

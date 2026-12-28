@@ -50,7 +50,7 @@ where it says so. "11433" is SECTARMS' PR 11433, a loft's flat wall stored as a 
 | 3, 9 | an arc in a section (7), five sections (1) | a weight or a knot wider than a point | not run | INLANE's |
 | 1, 6 | the frustum: a block flush under, through the side, cut out (3) | `NoMarch`; `SplineFaceRead::RootOn` | certify, one leaf | 11433 |
 | 8 | the frustum on a slant (1) | `CompositeRead::RootOn` | certifies, one leaf | 11433 |
-| 4 | the frustum upright (1) | `NoMarch` | certifies at ±1e-7; refused for good from ±6e-4 to ±1e-3 | 11433 and PR 11794 (a divider placed off the middles): then one leaf, ±1e-7 to ±2e-3 |
+| 4 | the frustum upright (1) | `NoMarch` | certifies at ±1e-7; refused for good from ±6e-4 to ±1e-3 | 11433, and the merge's own fix: PR 11794 (a divider placed off the middles) gave one leaf from ±1e-7 to ±2e-3, and is closed because its question goes, with no cuts in a corner at all (step 3 of what a point holds, the lane of PR 11855). Run this one again when that lane's PR A is up |
 | 5 | the frustum level (1) | `NoMarch` | certifies at ±1e-7; at ±1e-3 `CertifyRead::EndpointEnd` is open by the square of the leaf | 11433 and narrower leaves: ±5e-6 certifies and ±6e-6 does not, so 256 of them at ±1e-3. One takes 36 s in a build with its assertions |
 | 1, 4, 5 | the curved loft flush under, upright, on a slant, level (4) | `NoMarch` | the same, at the two twisted walls | `a-plane-does-not-march-against-a-curved-spline-wall-over-a-box` |
 | 6 | the curved loft, a block through its side or cut out (2) | `SplineFaceRead::RootOn`; at `f64` about 1,000 `SplineRegionRead::Carrier` and 900 `PairWalkRead` open | the same | three: `a-spline-edges-crossing-that-moves-with-the-box-is-read-off-the-face`, ATTEMPTS', and what comes behind |
@@ -58,7 +58,10 @@ where it says so. "11433" is SECTARMS' PR 11433, a loft's flat wall stored as a 
 | 10 | the curved loft shelled (1) | refuses at `f64` | the same | SHELL's |
 
 - **Groups 1, 4, 5 and 8 leave nothing open at `f64` any more** (PR 11030), so each is down to the box's cause.
-- **What PR 11433 takes away.** `three, slabs, middle corner drawn out` certifies on main and parts with it: at `f64` the edge between
-  two slabs reads a foot more (`WallFoot::Image`) and a critical value zero where the box reads it positive (`NurbsSectionRead::CriticalValue`).
-  And a wall flat at the nominal alone is a plane there and a net over the box, so the two records part
-  (`LoftRead::WallKind`). Seen on one of group 2's three; the other two are drawn alike and were not looked at for it.
+- **What PR 11433 takes away.** `three, slabs, middle corner drawn out` certifies on main and parted with it, by one foot of a wall's image
+  (`WallFoot::Image`) and three critical values read at an edge's end (`NurbsSectionRead::CriticalValue`), zero at `f64` and past the band over
+  the box. **Both are closed**: the feet leave with their image's certificate (PR 11845), and the critical value is asked only where a node can
+  stand at the end (`NurbsSectionRead::NodeApart`). With PR 11433 merged it certifies in one leaf at ±1e-3 and ±1e-7 (2026-12-27), 3,331
+  steps in both records.
+- A wall flat at the nominal alone is a plane there and a net over the box, so the two records part (`LoftRead::WallKind`). Seen with PR 11433
+  on two of group 2: `three, smooth, middle corner moves, square` and the spin about zero.

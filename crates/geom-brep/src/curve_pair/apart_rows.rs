@@ -8,7 +8,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide, Interval, Point3, Real, Size, Tol, UnitVec3, Vec3};
 
 use super::nets::{Net, Node, Run, Unclear, Way, search};
-use super::{NotApart, least_way, pieces};
+use super::{NotApart, PAIR_VISITS, least_way, pieces};
 use crate::curve_pair::{Span, SpanEnd};
 
 fn eps() -> f64 {
@@ -33,7 +33,7 @@ fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Result<
 
 /// Whether the nets show `a` and `b` apart, past the escalation.
 fn apart<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, normal: Vec3<T>) -> Result<(), NotApart> {
-    let least = least_way(a, b, normal, band())?;
+    let least = least_way(a, b, normal, PAIR_VISITS, band())?;
     assert!(least > band().escalate(), "{least}");
     Ok(())
 }

@@ -666,7 +666,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     band: Band,
     tol: Tol,
     join: bool,
-) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = crate::offset_together::well_formed(body, moves)?;
     let scope = crate::offset_together::scope_of_moves(body, moves)?;
@@ -704,7 +704,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let first = *m.faces.first().ok_or(ReplaceFaceError::EmptyGroup)?;
         let first_data = body.proven_face(first);
         let d = match first_data.surface() {
-            Ok(Surface::Cone { .. }) => {
+            Ok(Surface::Cone(_)) => {
                 crate::offset_nappe::group_nappe(body, &m.faces, band)?.turn(m.distance)
             }
             _ => m.distance,
@@ -1594,7 +1594,7 @@ fn axial_frame<T: geom_brep::ScalarLanes>(
             // does: the centre is the tube midplane's own point on the
             // axis, and the axis is the revolution axis itself.
             surface @ (Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Torus { .. }) => surface.axis_line(),
             Surface::Plane { .. } => None,
@@ -1745,16 +1745,12 @@ fn classify<T: Decide>(
             }
             Constraint::Wall(radius.get())
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } => {
-            let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             if !sine(parallel(axis), apex, ALIGNMENT)? || !on_axis(apex)? {
                 return Err(not_axial("a cone that is not coaxial with the body"));
             }
-            let (sin_a, cos_a) = slope.sin_cos();
+            let (sin_a, cos_a) = cone.slope().sin_cos();
             Constraint::Generator {
                 h_apex: frame.station(apex),
                 sin_a,
@@ -1860,10 +1856,10 @@ fn tangent_pairs<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Vec<SurfacePai
 /// being shifted by a vector that does not exist.
 fn rigid_shift<T: Real>(old: &Surface<T>, new: &Surface<T>) -> Option<Vec3<T>> {
     match (old, new) {
-        (Surface::Plane { frame: a, .. }, Surface::Plane { frame: b, .. })
-        | (Surface::Cone { frame: a, .. }, Surface::Cone { frame: b, .. }) => {
+        (Surface::Plane { frame: a, .. }, Surface::Plane { frame: b, .. }) => {
             Some(b.origin() - a.origin())
         }
+        (Surface::Cone(a), Surface::Cone(b)) => Some(b.apex() - a.apex()),
         _ => None,
     }
 }
@@ -2962,7 +2958,7 @@ fn mint_carrier<T: Decide>(
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
             // their seams translate with them.
-            (Surface::Plane { .. } | Surface::Cone { .. }, _) => {
+            (Surface::Plane { .. } | Surface::Cone(_), _) => {
                 Ok(translate(ca.rigid.unwrap_or_else(|| {
                     unreachable!("a plane's or a cone's offset is a translation of its own kind")
                 })))
@@ -3849,18 +3845,15 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // The double cone's elevation about the frame's own axis line
         // (`frame.axis.dir` is the cone's axis up to sign, and the
         // double-cone reading is symmetric in it).
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        } => {
-            let apex = carrier_frame.origin();
-            geom_brep::cone_elevation(
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let apex = cone.apex();
+            geom_brep::implicit::elevation_from_apex(
                 geom::Line {
                     origin: apex,
                     dir: frame.axis.dir,
                 },
-                *slope,
+                slope,
                 None,
                 p,
             )

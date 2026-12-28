@@ -101,6 +101,30 @@ those arcs in `recl`, `cone_classes` and `pair_search`. The rest has rows:
 [the check at rest](the-check-at-rest-cuts-a-point-by-directions-of-its-own.md),
 [the record](what-two-solids-share-at-a-point-is-recorded-sign-by-sign.md).
 
-**Done when** the 71 that the trial leaves are each cured or have a row, the
-3,588 documents without such a face answer as before, to the byte, and a run
-between two vertices refuses as a typed limit.
+## The pair search and its fates read by arcs (2026-12-27)
+
+`boolean::pinch` holds a pair's crossings, its coincidences and the cuts that
+the coincidences owe to the arcs. Right answers of the 194, against main at the
+branch's base:
+
+| | `a ∪ b` | `b ∪ a` | `a ∩ b` | `b ∩ a` | `a − b` | `b − a` |
+|---|---|---|---|---|---|---|
+| before | 142 (84 without names) | 39 | 43 | 47 | 36 | 147 |
+| after | 164, all named | 145 | 145 | 164 | 36 | 164 |
+
+Nothing that was right is lost, no volume is wrong, and the 3,588 others answer
+the same to the byte. What still refuses:
+
+- 88 `a − b`: [four sheets on a line](../cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md);
+- 21 `a − b`, and 19 documents in three operations each:
+  [a run between two vertices](a-run-between-two-vertices-at-one-point-is-refused.md);
+- 30 in all six: [not traced](some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md).
+
+The counts can be taken again from the branch `probe/self-touching-faces`
+(`probe/self-touch/README.md`: family `six`, seeds 0 to 4000).
+
+**Left here**: `vtxfac::cone_classes`, which classes an edge by the whole
+corner.
+
+**Done when** `cone_classes` reads the arcs too, and the count of edges read
+`On` that are `In` is none.

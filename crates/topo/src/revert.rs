@@ -176,7 +176,7 @@ impl<T: Real> Reversal<T> {
                 frame: frame.reversed(),
             }),
             Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }

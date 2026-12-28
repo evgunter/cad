@@ -60,10 +60,10 @@ fn ball(at: Vec3<f64>, radius: f64) -> Surface<f64> {
 }
 
 fn cone(apex: Vec3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: frame(apex, axis),
-        slope: ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        frame(apex, axis),
+        ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn torus(at: Vec3<f64>, axis: Vec3<f64>, ring: f64, tube: f64) -> Surface<f64> {
@@ -149,14 +149,14 @@ fn rows() -> Vec<Row> {
             rod(O, Z, 0.25),
             oval(X * 0.75, 0.5, 0.25),
             straight(X * 0.25, Z),
-            SidedBeside,
+            Sided,
         ),
         row(
             "a rod in an oval bore",
             rod(O, Z, 0.25),
             oval(X * -0.75, 1.0, 0.8),
             straight(X * 0.25, Z),
-            SidedBeside,
+            Sided,
         ),
         row(
             "a rod that an oval one touches and runs out through",
@@ -170,7 +170,7 @@ fn rows() -> Vec<Row> {
             oval(O, 0.25, 0.5),
             oval(X * 0.75, 0.5, 0.25),
             straight(X * 0.25, Z),
-            SidedBeside,
+            Sided,
         ),
         row(
             "a ball in a bore",

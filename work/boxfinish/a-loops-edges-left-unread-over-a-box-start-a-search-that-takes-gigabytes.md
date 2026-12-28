@@ -36,6 +36,12 @@ and each piece halves the other in turn, each walk with a budget of its own (`bi
 interns its nodes for the session. Where the box is what is wide, halving a piece does not help (read, and not counted). Memory grew
 from 1.1 to 6.3 GB in 27 s, and no run was seen to end.
 
+**Two arcs across planes take the same search.** Measured by the second review of PR 11769, in one body at `Sym<Interval>`: the
+unit circle's piece about `(0, d, 0)` in `z = 0` over ±0.01 rad, and the one about `(2, 0, 0)` in `y = 0` over `π ± 1`, each closed
+by its chord. The arcs cross at `d = 0`. For `d` in ±0.02 the pair's `meet` refuses in 21 s and 0.96 GB. `meet_off_joints` then
+asks `apart_past_ends`, which passed a limit of 9.5 GB, and with no limit was killed at 12.4 GB. At ±0.001 it dies the same way. Until PR
+11769, `meet` answered the ±0.02 box in 0.18 s, wrongly, that the two do not meet, so more boxes reach the search now.
+
 **Neighbours.** `after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing` is this search on
 another pair, at 8.5 s. `work/embedsmooth/a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes` (closed) is
 another reader with the same shape; its cure, a piece is not halved where the box alone is what is wide, is the model.

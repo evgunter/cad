@@ -869,8 +869,9 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let center = frame.origin();
             Some((x - center).norm() - radius.get())
         }
-        Surface::Cone { slope, .. } => {
-            let (rho, z) = sheet_of(s.axis_line()?, x);
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (rho, z) = sheet_of(cone.apex_frame().axis_line(), x);
             Some(rho * slope.cos() - z.abs() * slope.sin())
         }
         Surface::Torus { ring, .. } => {
@@ -917,7 +918,7 @@ fn surface_range<T: Real>(s: &Surface<T>, cell: &Cell<T>) -> Option<(T, T)> {
 }
 
 /// A cylinder's, a cone's or a torus's own distance as a sheet function
-/// about its own axis, with that axis.
+/// about its own axis, with that axis: a cone's from its apex.
 fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> {
     let one = T::one();
     let f = match s {
@@ -926,12 +927,16 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
             beta: T::zero(),
             gamma: -radius.get(),
         },
-        Surface::Cone { slope, .. } => SheetFn::Cone {
-            q: T::zero(),
-            cos: slope.cos(),
-            sin: slope.sin(),
-            sigma: one,
-        },
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let own = SheetFn::Cone {
+                q: T::zero(),
+                cos: slope.cos(),
+                sin: slope.sin(),
+                sigma: one,
+            };
+            return Some((own, cone.apex_frame().axis_line()));
+        }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -1020,8 +1025,9 @@ fn sheet_fn<T: Decide + Bounds>(
                 rho,
             )
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (rho, z) = off_axis(apex);
             (
                 SheetFn::Cone {

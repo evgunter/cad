@@ -332,10 +332,13 @@ lead into its material, which lie in each of its faces, and which run
 along its edges. It is the same however many vertices stand at the point,
 and no direction that the kernel chose has a part in it. Today a face's
 part of a link is a set of arcs, each from one of the face's edges to the
-next. *Not yet in the operations*, which read a face by its corner at one
-vertex
+next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
+corners by a face's arcs, but classes an edge there by the face's corner at
+one vertex
 (`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
-and cut a corner of half a turn or more
+and refuses a crossing that runs between two vertices
+(`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`).
+Both the Boolean and the split cut a corner of half a turn or more
 (`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns
@@ -944,6 +947,9 @@ tiers".
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
   and on a spline face it misses one in some loops of over a thousand edges
   (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
+  Nor is it proved that such a point on a spline face is clear of the ε
+  that an iso edge's image may be drawn past its own end or short of it
+  (`work/scalar/an-iso-images-meets-are-not-held-clear-of-the-point.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
@@ -1302,8 +1308,7 @@ a curve kind that exists. Hence the three less usual ones:
 - an **elliptic cylinder** is a cylinder whose section square to its
   rulings is an ellipse; an extrusion mints it from an ellipse arc, and
   from a circular arc swept along a direction that leans out of the
-  sketch's normal (*Not yet*:
-  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
+  sketch's normal;
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
 
@@ -1548,9 +1553,7 @@ suits the slot. How variables are stored is
     author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
-    the profile's axes, both `0` for a straight extrude (*Not yet*: a
-    slant over a profile that holds an arc,
-    `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`).
+    the profile's axes, both `0` for a straight extrude.
     Drawn on a `Frame` it may read traces in its plane ("Constructing a
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
@@ -1570,6 +1573,8 @@ suits the slot. How variables are stored is
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
 - *Text:* `Text`, a string; and `Font`, the font file that it is drawn
   with ([variables.text]).
+- *Threads:* `ThreadTable`, a table of standard threads; and
+  `ThreadSize`, one thread of it ([variables.threads]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
@@ -1580,7 +1585,9 @@ a body (a source, a pick), or as an output of an operation. A `Length`,
 an `Angle` or a `Scalar` that one profile's steps read may instead be
 **sketched**: drawn, and fixed by that profile's relations ([sketches]).
 Poses are only defined, spaces only minted, and a `Text` only free. A
-`Font` is free, or is read from another document ([variables.elsewhere]).
+`Font` and a `ThreadTable` are each free, or read from another document
+([variables.elsewhere]). A `ThreadSize` is defined, as a row of a table or
+by a diameter and a pitch, and an `Expr` reads its lengths.
 
 **A value from another document.** `[variables.elsewhere]` What many
 documents share is stated once, in a document of its own, and the others
@@ -1589,7 +1596,7 @@ another document, by a `DocRef` and under its pin ([assemblies.pins]). So
 an edit there changes nothing here until the pin is moved, which is a
 recorded edit. The value read is one that means the same wherever it is
 read, so a pose or a selection is not one, and a body comes through an
-instance. *Today's kinds* are a `Font` and a row of a table of threads.
+instance. *Today's kinds* are a `Font` and a `ThreadTable`.
 The program ships some such documents, the standard tables among them,
 and a document that reads one builds without a folder. *Not yet*
 (`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
@@ -1614,6 +1621,19 @@ Turing-complete stays out of a document ([recipe]).
 A letter's outline is built as the font states it and never fitted
 ([surfaces]). *Not yet*
 (`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
+
+**Threads.** `[variables.threads]` A thread's size refers to a table, and
+the table's numbers stand there and nowhere else in the document. So M6
+becomes M8 by one edit, and every length that follows from the size
+follows it. A document holds its table, as it holds its font, or reads
+one from another document. A size is a row of the table by its name, or a
+diameter and a pitch written out, for which the table still gives
+whatever it lists by pitch. A formula reads a size's lengths and never
+copies them. A name that the table does not have refuses, by name.
+
+*Today's means* is a table for each standard, which names the source of
+its numbers. *Not yet*
+(`work/newverbs/a-thread-is-written-by-its-standard-size.md`).
 
 **No dimensioned literal.** `[variables.literals]` A dimensioned literal
 stands nowhere, neither in a slot nor inside a formula, because a

@@ -1715,10 +1715,10 @@ mod open_conic_rows {
         at: Point3<f64>,
         n: Vec3<f64>,
     ) -> (geom::Surface<f64>, geom_brep::OpenConicSection<f64>) {
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let n = n.normalize();
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(at, n, n.orthonormal_basis().0),

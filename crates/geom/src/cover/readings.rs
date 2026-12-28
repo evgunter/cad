@@ -47,7 +47,7 @@ impl<T: Real> Surface<T> {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. } => Err(refuse(Unknown::Unbounded)),
+            | Surface::Cone(_) => Err(refuse(Unknown::Unbounded)),
             Surface::Sphere { frame, radius } => {
                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
             }
@@ -96,9 +96,7 @@ impl<T: Real> Surface<T> {
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
-    /// - A spheroid's is its whole carrier's ([`Self::cover`]): no piece
-    ///   reads a stretched patch, so it does not narrow with the
-    ///   rectangle.
+    /// - A spheroid's is its bands' ([`Cover::spheroid_patch`]).
     /// - A spline's is its whole control net, as [`Self::cover`]: a
     ///   restricted net is its chart's own reading
     ///   (`NurbsSurface::rect_net`).
@@ -137,9 +135,11 @@ impl<T: Real> Surface<T> {
                         .map(|(lo, hi)| lo.hull(hi).convex()),
                 )
             }
-            Surface::Cone { frame, slope } => {
-                let (sin, cos) = slope.sin_cos();
-                finite(ruled(frame, &|v| (v * cos, v * sin)))
+            Surface::Cone(cone) => {
+                let cos = cone.slope().cos();
+                finite(ruled(&cone.held_frame(), &|v| {
+                    (v * cos, cone.radius_along(v))
+                }))
             }
             Surface::Sphere { frame, radius } => {
                 finite(Cover::patch(frame, (T::zero(), radius.get()), u, v))
@@ -156,7 +156,10 @@ impl<T: Real> Surface<T> {
                 u,
                 v,
             )),
-            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
+            Surface::Spheroid { frame, radii } => {
+                finite(Cover::spheroid_patch(frame, *radii, u, v))
+            }
+            Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }
 
@@ -208,7 +211,7 @@ impl<T: Real> Surface<T> {
             }
             Surface::Plane { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -228,7 +231,7 @@ impl<T: Real> Surface<T> {
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -273,9 +276,7 @@ impl<T: Real> Surface<T> {
             Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
                 Ok(boundary.convex())
             }
-            Surface::Cone { frame, .. } => {
-                Ok(apex.with(frame, boundary).ok_or_else(non_finite)?.convex())
-            }
+            Surface::Cone(cone) => Ok(apex.with(cone, boundary).ok_or_else(non_finite)?.convex()),
             Surface::Sphere { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
@@ -298,11 +299,11 @@ pub enum Apex {
 }
 
 impl Apex {
-    /// A cone face's `boundary`, with the apex, `frame`'s origin, where the
-    /// face may hold it: what the face's rulings run between. `None` for an
+    /// A face of `cone`'s `boundary`, with the apex where the face may hold
+    /// it: what the face's rulings run between. `None` for an
     /// apex that is not a finite point.
-    pub fn with<T: Real>(self, frame: &crate::Frame<T>, boundary: Cover<T>) -> Option<Cover<T>> {
-        let tip = Cover::points(vec![frame.origin()])?;
+    pub fn with<T: Real>(self, cone: &crate::Cone<T>, boundary: Cover<T>) -> Option<Cover<T>> {
+        let tip = Cover::points(vec![cone.apex()])?;
         Some(match self {
             Self::MayHold => boundary.hull(tip),
             Self::Off => boundary,

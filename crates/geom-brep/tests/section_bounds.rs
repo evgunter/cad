@@ -76,10 +76,10 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 
 /// The cone of half-angle `alpha` about `z` with its apex at `(0, 0, 1)`.
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// A point's distance from the surface, and the surface's unit normal
@@ -101,13 +101,13 @@ fn measure(s: &Surface<f64>, y: Point3<f64>) -> (f64, Vec3<f64>) {
             let v = y - center;
             ((v.norm() - radius.get()).abs(), v.normalize())
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             let v = y - apex;
             let z = v.dot(axis);
             let radial = v - axis * z;
             let rho = radial.norm();
-            let (sa, ca) = slope.sin_cos();
+            let (sa, ca) = cone.slope().sin_cos();
             // The distance from each nappe's generator ray in the
             // meridian half-plane: the segment's foot, or the apex.
             let ray = |side: f64| {
@@ -1039,14 +1039,14 @@ fn a_long_arc_states_its_bounds_in_every_frame() {
         let by = Affine3::translation(Vec3::new(0.7, -0.4, 1.1))
             * Affine3::rotation_about_axis(Point3::origin(), axis, angle);
         let turned = |v: Vec3<f64>| by.transform_vec(v).normalize();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 by.transform_point(p(0.0, 0.0, 1.0)),
                 turned(Vec3::unit_z()),
                 turned(Vec3::unit_x()),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let cut = plane(by.transform_point(p(d, 0.0, 0.0)), turned(Vec3::unit_x()));
         // The arc as one span: its end tangents cross on the vertex's far side,
         // and `y = d·sinh t` makes its weight `cosh t` at its ends.

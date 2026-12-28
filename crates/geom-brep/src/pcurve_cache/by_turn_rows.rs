@@ -92,14 +92,14 @@ fn chord(spans: usize) -> Curve3<f64> {
 
 /// The cone of half-angle 30° about `z`, its apex at the origin.
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
-    }
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_6),
+    ))
 }
 
 /// **A short span on the cone**, `0.005` long round its axis at height
@@ -166,10 +166,13 @@ fn twin_net(
             radius: at(radius.get()),
         },
         Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cone { slope, .. } => CanonicalSurface::Cone {
-            cos2: at(slope.cos()).powi(2),
-            sin2: at(slope.sin()).powi(2),
-        },
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            CanonicalSurface::Cone {
+                cos2: at(slope.cos()).powi(2),
+                sin2: at(slope.sin()).powi(2),
+            }
+        }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -208,7 +211,7 @@ fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
 /// `parts`.
 fn widest(carrier: &Curve3<f64>, surface: &Surface<f64>, parts: Parts) -> f64 {
     let (net, chart, _) = twin_net(carrier, surface);
-    let locus = if matches!(surface, Surface::Cone { .. }) {
+    let locus = if matches!(surface, Surface::Cone(_)) {
         projected::Locus::Nappe(crate::offset::Nappe::Opening)
     } else {
         projected::Locus::Carrier
@@ -1069,10 +1072,10 @@ fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
         terms.0[Incidence.slot()].hi(),
     );
     let half = core::f64::consts::FRAC_PI_6;
-    let open = Surface::Cone {
-        frame: cone().frame().unwrap(),
-        slope: geom::ConeSlope::fixture_half_angle(half + 0.05),
-    };
+    let open = Surface::Cone(geom::Cone::at_apex(
+        cone().frame().unwrap(),
+        geom::ConeSlope::fixture_half_angle(half + 0.05),
+    ));
     let carrier = on_cone(1.0);
     let (terms, v_reach) = terms_of((&carrier, &cone()), (&carrier, &open), band);
     let drift = 2.0 * (0.025_f64).sin();

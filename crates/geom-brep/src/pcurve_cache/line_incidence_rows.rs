@@ -78,26 +78,26 @@ fn charts() -> Vec<Chart> {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: geom::Frame::new(c, axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(c, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             vec![c],
         ),
         (
             "narrow cone",
-            Surface::Cone {
-                frame: geom::Frame::new(c, axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(0.05),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(c, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(0.05),
+            )),
             vec![c],
         ),
         (
             "wide cone",
-            Surface::Cone {
-                frame: geom::Frame::new(c, axis, u_ref),
-                slope: geom::ConeSlope::fixture(3.0),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(c, axis, u_ref),
+                geom::ConeSlope::fixture(3.0),
+            )),
             vec![c],
         ),
         (
@@ -383,8 +383,8 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
         let mut lines = Vec::new();
         for u in [0.0, 1.0, -2.5, 3.1415] {
             match surface {
-                Surface::Cone { frame, .. } => {
-                    let apex = frame.origin();
+                Surface::Cone(cone) => {
+                    let apex = cone.apex();
                     for v in [0.3, -0.3] {
                         let wall = surface.eval(u, v);
                         let g = wall - apex;
@@ -486,10 +486,10 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
     // Two points of the cone at height ±0.3, either side of the axis,
     // shifted off the apex by `30·zero`: the chord crosses the apex plane
     // `30·zero` from the apex.
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let r = 0.3 * 0.5f64.tan();
     let side = Vec3::new(0.0, 30.0 * zero(), 0.0);
     cases.push((
@@ -548,10 +548,7 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
 fn a_chord_across_a_cone_reads_its_deepest_point() {
     let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     for slope in [0.05, 0.5, 1.0, 3.0, 20.0] {
-        let cone = Surface::Cone {
-            frame,
-            slope: geom::ConeSlope::fixture(slope),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture(slope)));
         let (a, b) = (cone.eval(1.0, 2.0), cone.eval(1.5, 1.2));
         let (dir, length) = (b - a).direction_and_length();
         let line = geom::Line {

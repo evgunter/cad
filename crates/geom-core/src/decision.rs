@@ -160,6 +160,15 @@ impl<D: Decision> Escalation<D> {
     pub fn erased(self) -> Indeterminate {
         self.source
     }
+
+    /// [`Indeterminate::a_split_may_decide`], under the same decision.
+    #[must_use]
+    pub fn a_split_may_decide(self) -> Self {
+        Self {
+            source: self.source.a_split_may_decide(),
+            ..self
+        }
+    }
 }
 
 impl<D: Decision> fmt::Debug for Escalation<D> {

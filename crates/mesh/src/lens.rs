@@ -89,7 +89,7 @@ pub(crate) fn reads(surface: &Surface<f64>) -> bool {
         Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::EllipticCylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
     )
 }
 

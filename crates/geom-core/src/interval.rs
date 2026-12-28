@@ -1537,6 +1537,11 @@ impl Real for Interval {
         Self(self.0.atan2(x.0))
     }
 
+    /// `atan2`, which answers a box that holds the origin uncertified.
+    fn direction_angle(self, x: Self) -> Self {
+        self.atan2(x)
+    }
+
     /// The interval **envelope** minimum `[min(a.lo, b.lo),
     /// min(a.hi, b.hi)]` — the tight enclosure of `min(x, y)` over the
     /// operand enclosures, the lattice-operation reading of [`Real::min`]
@@ -1740,6 +1745,10 @@ impl crate::spline::SpanLocate for Interval {
 
     fn point_value(self) -> Option<f64> {
         self.ends()?.point()
+    }
+
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.same_structure(other)
     }
 
     fn unasked_ends(self) -> Option<(f64, f64)> {

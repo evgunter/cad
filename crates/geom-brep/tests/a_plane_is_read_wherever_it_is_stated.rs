@@ -71,10 +71,10 @@ fn far_along(frame: &Frame<f64>) -> [Point3<f64>; 3] {
 fn cone(alpha: f64) -> (Surface<f64>, Vec3<f64>, Vec3<f64>) {
     let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
     let radial = (Vec3::unit_x() - axis * axis.x).normalize();
-    let surface = Surface::Cone {
-        frame: Frame::new(Point3::origin(), axis, radial),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(Point3::origin(), axis, radial),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     (surface, axis, radial)
 }
 
@@ -212,14 +212,14 @@ fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
 /// The cone of half-angle `1e-4` with its apex at the origin, its frame
 /// as stored.
 fn needle(axis: [f64; 3], radial: [f64; 3]) -> Surface<f64> {
-    Surface::Cone {
-        frame: Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        Frame::new(
             Point3::origin(),
             Vec3::new(axis[0], axis[1], axis[2]),
             Vec3::new(radial[0], radial[1], radial[2]),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(1e-4),
-    }
+        geom::ConeSlope::fixture_half_angle(1e-4),
+    ))
 }
 
 /// The plane through `q` with the stored unit normal `n`, its bits kept.

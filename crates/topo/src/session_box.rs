@@ -1567,7 +1567,7 @@ mod tests {
                 matches!(
                     f,
                     ValidationError::PastRoundingReach { edge: Some(e), past, .. }
-                        if *e == edge && past.what == geom::StoredPoint::LineOrigin
+                        if *e == edge && past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::LineOrigin)
                 )
             })
         };
@@ -1631,7 +1631,7 @@ mod tests {
                     findings.iter().any(|f| matches!(
                         f,
                         ValidationError::PastRoundingReach { face: g, edge: None, past }
-                            if *g == face && past.what == geom::StoredPoint::PlaneOrigin
+                            if *g == face && past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::PlaneOrigin)
                     )),
                     "the move names the face: {findings:?}"
                 );

@@ -80,7 +80,7 @@ fn allowances() -> Vec<(f64, f64)> {
 /// tier proved it, or which refusal.
 fn word(r: Result<Decided, Indeterminate>) -> String {
     match r {
-        Ok(d) => format!("{:?} proven {}", d.sign, d.margin.proven()),
+        Ok(d) => format!("{:?} proven {}", d.sign, d.margin.marked_proven()),
         Err(e) if e.margin.is_invalid() => "invalid".into(),
         Err(e) => format!("undecided(terminal {})", e.terminal_sliver),
     }
@@ -280,7 +280,7 @@ fn an_allowance_decides_as_the_lifted_spelling_did_at_sym() {
 }
 
 fn proven(m: Result<Decided, Indeterminate>) -> bool {
-    m.unwrap().margin.proven()
+    m.unwrap().margin.marked_proven()
 }
 
 /// **A bound that is exactly zero is still a bound**: no `Zero` is

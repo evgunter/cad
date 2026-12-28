@@ -724,8 +724,8 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
 /// pin one box pad (`topo::test_support::sweep_pad`) inside the same bore: wide
 /// enough that every vertex and edge reads definitely clear of the
 /// other part, so the census decides no contact and no overlap, and
-/// narrower than the two pads the depth gap takes, so it cannot part
-/// the curved pairs either. Each is a could-not-look finding, which
+/// narrower than the band and the two faces' own error, 2ε each, so the
+/// depth gap cannot part the curved pairs either. Each is a could-not-look finding, which
 /// refuses nothing.
 ///
 /// Red if undecided pairs between copies are reported as interference
@@ -768,23 +768,24 @@ fn a_clearance_fit_apart_in_depth_assembles() {
 
 /// **(B) A quiet finding carries no verdict nothing checked.** The
 /// press fit again, its plate drilled with a small hole beside the pin:
-/// radius `0.05`, on the diagonal, its wall 1.5 of the census's box pads
+/// radius `0.05`, on the diagonal, its wall one of the census's box pads
 /// (`sweep_pad`) clear of the pin's wall. The census parts two faces
-/// only on a gap past both faces' pads, so it leaves the pin's wall and
+/// only on a gap past the band and both faces' own error, so it leaves the pin's wall and
 /// that hole's wall undecided (a `CensusUndecidable` face pair), a pair
 /// outside the overlap the assertion's containment check covers, so the
 /// finding stays loud and carries the verdict.
 ///
-/// The pads hold the pair undecided, not a missing direction: the line
-/// between the two axes reads the gap, and the gap is less than the two
-/// pads, as for `sweep`'s `cross_solid_apart::a_rod_between_the_pads_refuses`.
+/// The gap holds the pair undecided, not a missing direction: the line
+/// between the two axes reads it, and it is under the band and the error, as for
+/// `sweep`'s
+/// `cross_solid_apart::a_rod_within_a_band_and_the_faces_error_of_its_bore_refuses`.
 ///
 /// Red if an undecided verdict anywhere on the pair rides a quiet
 /// finding.
 #[test]
 fn an_undecided_pair_beside_the_press_fit_keeps_it_loud() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let gap = 1.5 * topo::test_support::sweep_pad(band);
+    let gap = topo::test_support::sweep_pad(band);
     let at = (0.555 + gap) * core::f64::consts::FRAC_1_SQRT_2;
     let (doc, p, q, _, bore, wall) = bore_pin_and_holes(0.505, &[(at, at, 0.05)]);
     let (doc, _) = gap_at_copies(

@@ -51,14 +51,14 @@ impl Pose {
     }
 
     fn face(&self) -> geom::Surface<f64> {
-        geom::Surface::Cone {
-            frame: geom::Frame::new(
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, self.up()),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(self.half_angle),
-        }
+            geom::ConeSlope::fixture_half_angle(self.half_angle),
+        ))
     }
 
     /// The plane section whose crossing of the axis is at the slant `level`'s
@@ -177,7 +177,7 @@ fn on<T: geom::StoresFoot>(
     surface: &geom::Surface<T>,
     edges: Vec<RegionEdge<T>>,
 ) -> RuledFaceRegion<T> {
-    let geom::Surface::Cone { frame, .. } = surface else {
+    let geom::Surface::Cone(cone) = surface else {
         unreachable!("the rows' face is a cone's")
     };
     let hull = edges
@@ -195,7 +195,7 @@ fn on<T: geom::StoresFoot>(
         sense: geom_brep::FaceSense::ALONG,
         reach: RuledReach::Apex(geom_brep::ExtentBall::of_cover_from(
             hull.as_ref(),
-            frame.origin(),
+            cone.apex(),
         )),
         edges,
     }

@@ -1562,7 +1562,17 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// the cone a point that far from the axis is `|h| ≥ ρ·cot α − δ/sin α`
 /// from the apex plane, on the side it started: the bound is
 /// `cos α·length/(ρ(at) − length − δ/cos α)`, none where that reaches the
-/// axis. `None` for a spheroid, a spindle and a face with no implicit form
+/// axis.
+///
+/// A spheroid's unit gradient is `n̂ + e` made unit, `n̂` the normal of the
+/// homothetic spheroid through the point and `e = −(G/|∇G|²)·Mn̂`
+/// (`crate::implicit`'s module docs). A point within `δ` of the face is on
+/// the homothet of scale `σ ≥ 1 − k`, `k = δ/min(a, c)`, so `n̂` turns at
+/// most `1/(ρ(1 − k))` per metre, and `|e| ≤ |G|/|∇G|` over that radius,
+/// with `|G|/|∇G| ≤ max(a, c)·k·(1 + k)/(1 − k)`. `e` turns the direction
+/// by at most `(π/2)·|e|` at each end of the length.
+///
+/// `None` for a spindle and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(
     surface: &geom::Surface<T>,
@@ -1578,15 +1588,22 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (_, c_a) = slope.sin_cos();
-            let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (_, c_a) = cone.slope().sin_cos();
+            let (_, w) = crate::implicit::axial_radial(at, cone.held_point(), cone.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
         }
+        Surface::Spheroid { radii, .. } => {
+            let one = T::one();
+            let k = band.zero_width().at::<T>() / radii.least();
+            let inside = (one - k).max(T::zero());
+            let radius = crate::implicit::min_radius_of_curvature(surface, at) * inside;
+            let slack = radii.greatest() * k * (one + k) / inside;
+            Some((length + T::pi() * slack) / radius)
+        }
         Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,
@@ -1923,6 +1940,44 @@ mod tests {
     use geom::Surface;
     use geom_core::test_support::fixture_lever;
     use geom_core::{MarginDiag, Point3, Sign, Vec3};
+
+    /// **A spheroid's turn holds between points inside it by the band**, at
+    /// its hardest bend, where the band's depth is a tenth of the radius the
+    /// bound sees: a pole of a long one and the equator of a flat one.
+    ///
+    /// Mutant: the turn without its slack, a hundredth short here.
+    #[test]
+    fn a_spheroids_turn_holds_a_band_inside_it() {
+        let deep = Band::new(1e-3, 1e-2).unwrap();
+        for ((a, c), hardest) in [
+            ((0.1, 1.0), core::f64::consts::FRAC_PI_2),
+            ((1.0, 0.1), 0.0),
+            ((1.0, 1.5), core::f64::consts::FRAC_PI_2),
+            ((1.0, 1.5), 0.4),
+        ] {
+            let surface = Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let inside = |v: f64, by: f64| surface.eval(0.0, v) - surface.normal(0.0, v) * by;
+            for step in [1e-6, 1e-4, 1e-3] {
+                for (near, far) in [(1e-3, 1e-3), (1e-3, -1e-3), (0.0, 1e-3)] {
+                    let (p, q) = (inside(hardest, near), inside(hardest + step, far));
+                    let turned = {
+                        let normal =
+                            |p| crate::implicit::implicit_gradient(&surface, p).normalize();
+                        let (m, n) = (normal(p), normal(q));
+                        m.cross(n).norm().atan2(m.dot(n))
+                    };
+                    let bound = implicit_turn(&surface, p, p.distance(q), deep).unwrap();
+                    assert!(
+                        turned <= bound,
+                        "({a}, {c}) by {step}: {turned} past {bound}"
+                    );
+                }
+            }
+        }
+    }
 
     /// The number a turn is read as at `f64`.
     fn turned_by(turn: Held<f64>) -> f64 {
@@ -3216,10 +3271,10 @@ mod tests {
             implicit_turn(&flat, Point3::new(0.0, 0.0, 0.0), 5.0, band()),
             Some(0.0)
         );
-        let cone = Surface::Cone {
+        let cone = Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(0.5),
-        };
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
         // at most `cos α·¼/(3 − ¼ − δ/cos α)`, and a metre from one
@@ -4503,10 +4558,10 @@ mod cone_ruling_rows {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        ))
     }
 
     /// The cone's ruling in the `xz` plane, from its apex.

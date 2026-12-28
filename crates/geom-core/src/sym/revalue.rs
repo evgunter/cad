@@ -59,7 +59,7 @@ pub struct Decision {
     /// escalation.
     pub answered: bool,
     /// Whether the symbolic tier proved the decision's `Zero`
-    /// ([`crate::MarginDiag::proven`]): `false` for a sign read off the
+    /// ([`crate::MarginDiag::marked_proven`]): `false` for a sign read off the
     /// value channel, or no sign at all.
     pub proven: bool,
     /// What the decision did where it was taken
@@ -165,7 +165,7 @@ pub(super) fn settle(noted: Option<usize>, decided: &Result<SettledSign, OpenSig
         if let Some(x) = r.borrow_mut().as_mut().and_then(|v| v.get_mut(i)) {
             x.sign = Some(d.sign);
             x.answered = true;
-            x.proven = d.margin.proven();
+            x.proven = d.margin.marked_proven();
         }
     });
 }

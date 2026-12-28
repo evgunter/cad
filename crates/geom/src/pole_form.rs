@@ -103,7 +103,7 @@ mod tests {
         let (apex, slope) = (Point3::new(0.0, 0.0, 2.0), ConeSlope::fixture(0.4));
         let axis = Vec3::new(0.0, 0.0, -1.0);
         let frame = crate::Frame::new(apex, axis, u_ref);
-        let cone = Surface::Cone { frame, slope };
+        let cone = Surface::Cone(crate::Cone::at_apex(frame, slope));
         for (u, d) in [(0.0, u_ref), (core::f64::consts::PI, -u_ref)] {
             let g = cone_generator(
                 geom_core::RigidMotion::squared_about(apex, frame.axis_unit(), d),

@@ -230,10 +230,10 @@ fn a_minted_cone_faces_cover_holds_its_apex() {
         0.0,
         core::f64::consts::TAU,
     );
-    let cone = geom::Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     let near = minted_near(&cone, &[rim], &[Point3::new(r, 0.0, h)], Point3::origin());
     assert!(
         near <= 1e-12,
@@ -265,7 +265,8 @@ fn a_held_point_is_asked_for_a_proof_only_where_its_number_is_undecided() {
             let cover = geom::cover::Cover::points(vec![Point3::origin()]).unwrap();
             let point = Point3::new(nothing + Sym::from_f64(off), zero, zero);
             profile::start_profile();
-            let held = super::holds_points(&cover, &[point], band());
+            let built = super::Built { cover, on: None };
+            let held = super::holds_points(&built, &[point], band());
             (held, profile::take_profile().walk_ledger().is_empty())
         })
         .0
@@ -273,4 +274,264 @@ fn a_held_point_is_asked_for_a_proof_only_where_its_number_is_undecided() {
     assert_eq!(read((0.3, 0.3), 0.0), (true, true), "held, by its number");
     assert_eq!(read((0.3, 0.3), 1.0), (false, true), "off, by its number");
     assert!(!read((0.0, 8.0), 1.0).1, "undecided, and no proof asked");
+}
+
+/// **A point of a wall whose radius has a tolerance is held by its residual**:
+/// a point at `0.5 ± 1e-3` from the axis of a wall of that radius. The wall's
+/// distance from it is a norm less a radius, wider than the band over the box;
+/// the residual cancels it. Held, and nothing on the record. A point up to
+/// twenty zeros off the wall over the same box is decided by neither: it is
+/// taken as held and its escalation stands, on the record of a point of the box
+/// that is as far as the gap too. Red where the residual is not asked, and where
+/// an open point is let go in silence.
+#[test]
+fn a_point_of_a_wall_with_a_tolerance_is_held_and_one_that_may_stand_off_it_is_open() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Decide, Interval, Real as _, Sym};
+
+    /// Whether the point `off` the wall of radius `r` is held, what each of
+    /// the two ways would be asked (`true` with the surface), and what the
+    /// record keeps.
+    fn read<T: Decide>(r: T, off: T, residual: bool) -> (bool, super::holds_asked::Asked, usize) {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let radius = geom::Radius::fixture(r, Tol::witness());
+        let wall = geom::Surface::Cylinder { frame, radius };
+        let (c, s) = (T::from_f64(0.8), T::from_f64(0.6));
+        let at = |r: T, h: f64| Point3::new(r * c, r * s, T::from_f64(h));
+        let ends = geom::cover::Cover::points(vec![at(r, 0.0), at(r, 1.0)]).unwrap();
+        let cover = geom::cover::Cover::wall(&frame, r, &ends).unwrap();
+        let bracket = Bracket::open();
+        let (held, asked) = super::holds_asked::during(|| {
+            let on = residual.then_some(&wall);
+            super::holds_points(&super::Built { cover, on }, &[at(r + off, 0.0)], band())
+        });
+        let left = bracket.finish();
+        assert!(left.verdicts.is_empty(), "a decided point is on no record");
+        (held, asked, left.escalations.len())
+    }
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 16,
+    };
+    let half = 1e-3;
+    let [on, by_distance, astray] = with_session(budget, || {
+        let over = Interval::from_bounds(-half, half);
+        let s = Sym::param_over(ParamSymbol::new(1), over, -half, half);
+        let r = Sym::from_f64(0.5) + s;
+        // From nothing to twenty zeros.
+        let off =
+            (Sym::from_f64(1.0) + s / Sym::from_f64(half)) * Sym::from_f64(10.0 * band().zero());
+        let nothing = Sym::from_f64(0.0);
+        [
+            read(r, nothing, true),
+            read(r, nothing, false),
+            read(r, off, true),
+        ]
+    })
+    .0;
+    let open = super::holds_asked::Asked {
+        open: 1,
+        ..Default::default()
+    };
+    assert_eq!((on.0, on.1.held, on.2), (true, 1, 0), "on the wall");
+    assert_eq!(by_distance, (true, open, 1), "by its distance alone");
+    assert_eq!(astray, (true, open, 1), "off the wall at some members");
+    // In the gap at a point: neither way decides it there.
+    let gap = f64::midpoint(band().zero(), band().escalate());
+    assert_eq!(read(0.5_f64, gap, true), (true, open, 1), "in the gap");
+    let off = read(0.5_f64, 1e-2, true);
+    assert_eq!((off.0, off.1.off, off.2), (false, 1, 0), "a centimetre off");
+}
+
+/// **A point slid along its sphere past the face's window is not answered by
+/// the sphere**: the window is read off the face's pcurves, so the point is on
+/// the surface and outside the cover. At a member twenty zeros past the window
+/// there is no bound from above; over the box from the window to there the
+/// question stands. Red where the residual speaks for a window.
+#[test]
+fn a_point_slid_past_a_sphere_faces_window_is_not_answered_by_its_sphere() {
+    use geom_core::{Interval, k_stats::detached};
+    fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(slid: T) -> (bool, usize) {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let (body, cap) =
+            crate::test_support_fixtures::sphere_cap_framed::<T>(-0.5, frame, Tol::witness());
+        let built = super::face_cover_built(&body, cap, band(), true).unwrap();
+        assert!(built.on.is_none(), "a window of the sphere");
+        // From the rim, at latitude -30°, up along the sphere.
+        let up = T::from_f64(-core::f64::consts::FRAC_PI_6) + slid;
+        let point = Point3::new(up.cos(), T::zero(), up.sin());
+        let (held, log) = detached(|| super::holds_points(&built, &[point], band()));
+        assert!(log.recorded().verdicts.is_empty(), "no verdict");
+        (held, log.recorded().escalations.len())
+    }
+    let (zero, far) = (band().zero(), 2.0 * band().escalate());
+    assert_eq!(read(0.0_f64), (true, 0), "on the rim");
+    assert_eq!(read(far), (false, 0), "past the window");
+    let gap = zero + f64::midpoint(zero, band().escalate());
+    assert_eq!(read(gap), (true, 1), "past it in the gap");
+    let box_ = Interval::from_bounds(0.0, far);
+    assert_eq!(read(box_), (true, 1), "from the rim to past the window");
+}
+
+/// **A stored vertex past a cone's apex is in the cover built over it**: a
+/// frustum is cut off at the feet of the boundary, which holds the vertex, so
+/// where the residual speaks for the cone the cover holds the point too. The
+/// cap's rim vertex is put as far up the other nappe, and a third as far. Red
+/// where the frustum's cover stops at the apex.
+#[test]
+fn a_vertex_past_a_cones_apex_is_in_the_cover_built_over_it() {
+    let (mut body, cap) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+    let key = body.vertices.keys().next().unwrap();
+    let rim = body.vertices[key].point;
+    let rim = body.points[rim];
+    for part in [1.0, 1.0 / 3.0] {
+        let across = Point3::origin() - (rim - Point3::origin()) * part;
+        let onto = body.points.insert(across);
+        body.vertices[key].point = onto;
+        let built = super::face_cover_built(&body, cap, band(), false).unwrap();
+        assert!(built.on.is_some(), "a frustum");
+        let (near, _) = (built.cover).distance_range(&geom::cover::Site::Point(across));
+        assert!(near <= band().zero(), "{part}: {near:e} off its own cover");
+    }
+}
+
+/// **A point that may stand off a minted face's surface leaves its question
+/// on the record**, and the cover is kept: a sphere's, with a stored point in
+/// the band's gap off it. Red where the mint lets it go in silence.
+#[test]
+fn a_minted_faces_open_point_stands() {
+    let radius = geom::Radius::fixture(1.0, Tol::witness());
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let sphere = geom::Surface::Sphere { frame, radius };
+    let gap = f64::midpoint(band().zero(), band().escalate());
+    for (off, kept, open) in [(0.0, true, 0), (gap, true, 1), (0.5, false, 0)] {
+        let (cover, log) = geom_core::k_stats::detached(|| {
+            let point = Point3::new(1.0 + off, 0.0, 0.0);
+            super::minted_face_cover(&sphere, &[], &[point], band())
+        });
+        assert_eq!(cover.is_some(), kept, "{off:e}");
+        assert_eq!(log.recorded().escalations.len(), open, "{off:e}");
+    }
+}
+
+/// **A point its surface's residual reads held is not off a cover that runs
+/// past it**, on each kind whose cover is a part of it: drawn points between
+/// the ends of a wall and of a frustum, and of a whole sphere and torus (a
+/// point past a window is
+/// `a_point_slid_past_a_sphere_faces_window_is_not_answered_by_its_sphere`'s), their radii from a hundred escalations to ten metres,
+/// moved off along the normal either way, about the band's zero, about its
+/// escalation, between them and well past. Off the two edges the residual
+/// decides every kind, and on all but the cone, whose cover holds the slab
+/// about it, the cover decides too and they agree. Red where either is read in
+/// another unit, or to a side alone.
+#[test]
+fn a_point_its_surfaces_residual_reads_held_is_not_off_a_cover_past_it() {
+    use geom::Surface;
+    use geom::cover::Cover;
+    use geom_core::{Margin, Sign};
+    use test_utils::fuzz;
+
+    let (tol, band) = (Tol::witness(), band());
+    let (zero, escalate) = (band.zero(), band.escalate());
+    let off = [
+        0.0,
+        0.5 * zero,
+        0.999 * zero,
+        1.001 * zero,
+        0.5 * escalate,
+        0.999 * escalate,
+        1.001 * escalate,
+        3.0 * escalate,
+    ];
+    let mut rng = fuzz::start("a cover's distance and its surface's residual");
+    let (mut decided, mut loose) = ([0_usize; 4], 0_usize);
+    for round in 0..400 {
+        let r = rng.log_uniform(100.0 * escalate, 10.0);
+        let radius = geom::Radius::fixture(r, tol);
+        let axis = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 1.5).normalize();
+        let across = axis.cross(Vec3::unit_x()).normalize();
+        let frame = geom::Frame::new(Point3::origin(), axis, across);
+        let third = axis.cross(across);
+        let (turn, tilt) = (rng.range(0.0, core::f64::consts::TAU), rng.range(-1.5, 1.5));
+        let out = across * turn.cos() + third * turn.sin();
+        let at = |along: f64, away: f64| Point3::origin() + axis * along + out * away;
+        // Each kind's surface, its cover, and a point of it with its normal.
+        let ends = |a: Point3<f64>, b: Point3<f64>| Cover::points(vec![a, b]).unwrap();
+        let slope = geom::ConeSlope::fixture(rng.range(0.2, 3.0));
+        let (sin, cos) = slope.sin_cos();
+        let big = r * rng.range(2.0, 6.0);
+        let ring = geom::RingTorus::fixture(big, r, tol);
+        let round_way = out * tilt.cos() + axis * tilt.sin();
+        let kinds = [
+            (
+                Surface::Cylinder { frame, radius },
+                Cover::wall(&frame, r, &ends(at(-r, r), at(r, r))).unwrap(),
+                (at(0.3 * r, r), out),
+            ),
+            (
+                Surface::Cone(geom::Cone::at_apex(frame, slope)),
+                Cover::cone(
+                    &frame,
+                    slope,
+                    &ends(at(r * cos, r * sin), at(3.0 * r * cos, 3.0 * r * sin)),
+                )
+                .unwrap(),
+                (at(2.0 * r * cos, 2.0 * r * sin), out * cos - axis * sin),
+            ),
+            (
+                Surface::Sphere { frame, radius },
+                Cover::sphere(&frame, r).unwrap(),
+                (Point3::origin() + round_way * r, round_way),
+            ),
+            (
+                Surface::Torus { frame, ring },
+                Surface::Torus { frame, ring }.cover().unwrap(),
+                (at(0.0, big) + round_way * r, round_way),
+            ),
+        ];
+        for (kind, (surface, cover, (on, normal))) in kinds.iter().enumerate() {
+            for (e, side) in off.into_iter().flat_map(|e| [(e, 1.0), (e, -1.0)]) {
+                let p = *on + *normal * (e * side);
+                let read = |way: super::HoldsBy<'_, f64>| {
+                    geom_core::k_stats::decide(
+                        super::CoverRead::HoldsPoint,
+                        Margin::of(way.off(p)),
+                        band,
+                    )
+                    .ok()
+                    .map(|sign| sign == Sign::Zero)
+                };
+                let both = (
+                    read(super::HoldsBy::Cover(cover)),
+                    read(super::HoldsBy::Surface(surface)),
+                );
+                let what = format!(
+                    "{}, round {round}, kind {kind}, r {r:e}, {e:e} · {side}",
+                    fuzz::replay()
+                );
+                assert_ne!(
+                    both,
+                    (Some(false), Some(true)),
+                    "{what}: held, and off its cover"
+                );
+                // A frustum's cover holds the slab about it.
+                let tight = !matches!(surface, Surface::Cone(_));
+                if tight && let (Some(a), Some(b)) = both {
+                    assert_eq!(a, b, "{what}: the two decide opposite ways");
+                }
+                loose += usize::from(!tight && both == (Some(true), Some(false)));
+                if e <= 0.5 * zero || e >= 3.0 * escalate {
+                    let want = Some(e <= zero);
+                    assert_eq!(both.1, want, "{what}: the residual");
+                    if tight {
+                        assert_eq!(both.0, want, "{what}: the cover");
+                    }
+                    decided[kind] += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(decided, [2400; 4]);
+    assert!(loose > 0, "a cone's cover holds points off it");
 }

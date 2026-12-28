@@ -430,10 +430,10 @@ fn sphere(radius: f64) -> Surface<f64> {
 }
 
 fn cone(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn torus(major_radius: f64, minor_radius: f64) -> Surface<f64> {
@@ -512,16 +512,16 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
         ),
         (
             "cone, NaN apex",
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, f64::NAN, 0.0),
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             K::Cone,
-            D::Apex,
+            D::Origin,
             Verdict::Poisoned,
         ),
         (
@@ -579,10 +579,10 @@ fn check_1_names_the_analytic_datum_that_describes_no_locus() {
         ),
         (
             "cone, zero axis",
-            Surface::Cone {
-                frame: geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(o, Vec3::new(0.0, 0.0, 0.0), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             K::Cone,
             D::Axis,
             Verdict::Poisoned,
@@ -1381,7 +1381,7 @@ fn a_grafted_arc_past_a_turn_is_a_kernel_bug() {
     let mut dst = src.clone();
     let solid = dst.solids().next().unwrap().0;
     panics_as_a_kernel_bug_at(KernelSite::Graft, || {
-        let _ = crate::boolean::combine::graft_solid(&mut dst, solid, &src, tol);
+        let _ = crate::graft::graft_solid(&mut dst, solid, &src, tol);
     });
 }
 
@@ -1463,7 +1463,7 @@ fn a_seam_described_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = tilted_pillow_with_an_arc_past_a_turn(tol);
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamIntersection, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -1626,7 +1626,7 @@ fn a_seam_tangency_on_an_arc_past_a_turn_is_a_kernel_bug() {
     };
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamTangency, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -1641,7 +1641,7 @@ fn a_stale_seam_on_an_arc_past_a_turn_is_a_kernel_bug() {
         pillow_with_an_arc_past_a_turn_in(tol, 10.0 * tol.k() * tol.eps(), ArcChart::Unworn);
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamAtRest, || {
-        let _ = crate::boolean::describe_edges(&mut body, [split.edge], &[], band, tol);
+        let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
     });
 }
 
@@ -2671,14 +2671,10 @@ fn the_pseudomanifold_gate_judges_a_cusp_as_tier_3_does() {
     let tol = Tol::witness();
     let p = cusp_prism(tol);
     assert_eq!(
-        crate::validate::validate_pseudomanifold(
-            &p.body,
-            &crate::boolean::ContactRecords::default(),
-            tol
-        ),
+        crate::validate::validate_pseudomanifold(&p.body, &crate::ContactRecords::default(), tol),
         Ok(())
     );
-    let records: crate::boolean::ContactRecords = [crate::Cited::new(
+    let records: crate::ContactRecords = [crate::Cited::new(
         crate::Contact::new(
             &p.body,
             crate::Cell::Face(p.face_side[0]),
@@ -3701,7 +3697,7 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
         matches!(&got, Err(found) if !found.is_empty() && found.iter().all(|e| matches!(
             e,
             ValidationError::PastRoundingReach { past, .. }
-                if past.what == geom::StoredPoint::PlaneOrigin
+                if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::PlaneOrigin)
         ))),
         "{what}, anchored {far} m away: past the scaled box {bound:e}, refused at its planes' \
          origins alone: {got:?}"
@@ -3726,7 +3722,7 @@ fn a_face_alone_past_the_scaled_box_is_refused_by_the_gate() {
             && found.iter().all(|e| matches!(
                 e,
                 ValidationError::PastRoundingReach { edge: None, past, .. }
-                    if past.what == geom::StoredPoint::PlaneOrigin
+                    if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::PlaneOrigin)
             )),
         "six faces, by their planes' origins: {found:?}"
     );
@@ -4036,11 +4032,12 @@ pub(crate) fn half_disc(
 /// rim's apex is `(0.3, 0.45, 0.5)`.
 mod line_conic_review {
     use super::*;
+    use crate::Cell;
     use crate::FaceKey;
-    use crate::boolean::{Cell, Contact, ContactRecords};
     use crate::test_support_fixtures::{
         FaceGeometry, describe_as_intersections, prism_ops, prism_z,
     };
+    use crate::{Contact, ContactRecords};
 
     const APEX: (f64, f64, f64) = (0.3, 0.45, 0.5);
 
@@ -4380,7 +4377,7 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
         .expect("the block is a solid of its own");
     let errors = crate::census::census_and_certify(
         &body,
-        &crate::boolean::ContactRecords::default(),
+        &crate::ContactRecords::default(),
         band,
         tol,
         None,
@@ -4399,7 +4396,8 @@ fn the_census_gate_finds_a_far_slab_nested_in_another_solid() {
 /// outer wall along the cusp's line (x = 0, y = 0), the normals opposed.
 mod a_tangent_record_off_the_cusp {
     use super::*;
-    use crate::boolean::{Cell, ContactRecords};
+    use crate::Cell;
+    use crate::ContactRecords;
 
     /// **A face–face record on two carriers needs the faces to meet.**
     /// The brick stands 4 m above the prism along the tangent line, so
