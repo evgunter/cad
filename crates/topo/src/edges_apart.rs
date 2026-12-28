@@ -98,7 +98,7 @@ impl HowEdgesMeet {
     /// it was from deciding, and one that did not finish says no more than
     /// that.
     fn outranks(&self, kept: &Self) -> bool {
-        self.has_margin() && !kept.has_margin()
+        self.has_margin() && !kept.has_margin() && kept.met()
     }
 
     /// Whether a margin that could be read left it open.

@@ -394,7 +394,7 @@ pub(crate) fn edge_meets_itself<T: geom::StoresFoot>(
                 Ok(met) => (met.points, met.shared),
                 Err(refusal) => (refusal.found, refusal.shared),
             };
-            if shared.is_some() || points.iter().any(|m| !a.joined_at(b, m)) {
+            if shared.is_some() || !points.is_empty() {
                 return ItselfRead::Meets;
             }
             if let Some(fault) = fault {
