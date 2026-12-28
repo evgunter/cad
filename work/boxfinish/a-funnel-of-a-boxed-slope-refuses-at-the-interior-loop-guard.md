@@ -30,4 +30,9 @@ too, one's size, its height or its distance across moving: at ±1e-6 on the sect
 enclosure from 0 to 1e-4 or less), and at ±1e-3 on which nappe a point of the seam is on
 (`topo::ConeNappeRead::Own`, ±1.2e-6).
 
+**A prism whose edge is a frustum's ruling**, the two moving together by ±1e-6 across or along the axis, builds at every
+member and refuses over the box, at that edge: whether it lies on the wall is an enclosure from 0 to 1.9e-6
+(`geom_brep::SectionLimbRead::HullSup`). Where the frustum alone moves the edge lies on it at the middle member alone,
+and the box stays open, as it should.
+
 **Done when** each box certifies, or splits into leaves that do.

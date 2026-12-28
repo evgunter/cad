@@ -29,6 +29,9 @@ one's holds two edges along one circle.
 In the review's 250 drawn documents every meet with the drawn plate first refuses so, 121 of them where main
 refused `SolidsOverlap` before it came to this.
 
+**Not cured by** `boxfinish/probe-og` at 57a2ec3b2f9, where a zero between two opposite germs is an answer: each line of the
+table reads the same there.
+
 **Not known**: which vertex asks for the order. By the numbers it is where the two circles' seam vertices are at
 one place.
 

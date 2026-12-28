@@ -20,6 +20,10 @@ in band only")`. `line_cone_read` can hand it a `PoseRefusal::Fault`: the rungs 
 [-982008.4126273363, -981546.6364654162]. In a draw of two million such generators, stated 1 to 1000 km from a run
 of 1 to 1000 m, 28 panic, on main at 19e6194f885 too.
 
+**No document is known to reach it.** The session box is 1 km each way, so no line is stated there, but a needle's apex may
+be that far off a wall drawn inside the box. Twelve million walls drawn so, radius 1 cm to 1 km, taper 1e-7 to 10,
+their own rulings read against them at three ε: none panics.
+
 At that distance a place rounds by more than the band is wide, so the two readings may part with neither at
 fault. An answer in `Unsettled` would do.
 
