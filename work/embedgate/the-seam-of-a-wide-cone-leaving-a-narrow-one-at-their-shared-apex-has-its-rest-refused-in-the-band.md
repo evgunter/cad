@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-24
 priority: P2
 cost: M
-refs: [10220]
+refs: [10220, 12045]
 ---
 
 ## Finding
@@ -99,9 +99,9 @@ told is off the face. The embedded body has such a foot too, and clears.
 
 **What concedes by ε is the apex, held off at the band.**
 `cell_region::clear_of_singular` decides a cell clear of a cone's apex at the
-verdict's band (`SingularGap`), so no cell within `K·ε`, 10 ε, of the apex is
-ever placed `Outside`, whatever its size. The rulings are not what stops it: they
-are cleared at their edges' certified errors. The least cells at the stall were
+verdict's band (`SingularGap`), so no cell within `K·ε`, 10 ε, of the apex was
+ever placed `Outside`, whatever its size, until PR 12045 (below, "A is built").
+The rulings are not what stopped it: they are cleared at their edges' certified errors. The least cells at the stall were
 all undecided and began within 10 ε of the apex. A rest starts only
 `head_level`'s ε past the band, so near an apex it meets such cells wherever its
 foot's slant is under 10 ε and its distance to the cone is too. That is a ratio
@@ -210,9 +210,11 @@ apex: there a ball of the band's radius does meet the other nappe.
 |---|---|
 | the walk's pair, discharged as off its face | `Outside` |
 | the least-separation bracket (`Bracket::outside`) | `Outside` |
+| that bracket's upper end (`Bracket::witness`) | `Outside` drops the station, `Inside` keeps it, and an undecided cell's station is asked of the point door at the band |
 | `distance_to_face`, a part's and a rest's | `Outside` drops the cell, `Inside` gives a high end |
 | `shown_to_cross` | `Inside` |
-| `a_point_clear_of` and `stands_within`, a whole face's | `Inside` |
+| `a_point_clear_of`, a whole face's | `Outside` drops the cell, `Inside` places the station |
+| `stands_within`, a whole face's | `Inside` |
 
 **The cone alone should change.** A sphere's poles are not read here. A ring torus
 never comes near its axis. A spindle's apexes and axis and a spline's collapsed side
@@ -236,6 +238,14 @@ at `Departure` along a section edge at all three ε
 (`two_cones_united_at_one_apex_are_not_refused_beside_it`). What is left here is
 C's, `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss`, and
 the ellipse's.
+
+**The nappe is read once.** The point door read a station's height over the apex
+twice: where the first reading did not decide, the chart's foot stood on the
+opening nappe by convention, and the height of that foot was then taken for the
+station's. A cell of a face on the mirror nappe could so read `Outside`, at the
+least ε, near a kilometre off, on a flat cone (found in PR 12045's review). The
+door now decides it of the station's own point, and refuses where it does not
+decide (`RuledFaceRegion::contains_beside`).
 
 ## Close when
 
