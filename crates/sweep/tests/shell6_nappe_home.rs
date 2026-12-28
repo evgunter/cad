@@ -100,15 +100,10 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
         .volume;
         for (door, d) in [("per-chart", small), ("axial", T)] {
             let want = geom_brep::offset_surface(&old, nappe.turn(-d), band()).expect("the mint");
-            let Surface::Cone {
-                frame: carrier_frame,
-                half_angle: hb,
-                ..
-            } = &want
-            else {
+            let Surface::Cone(cone) = &want else {
                 panic!("a cone's offset is a cone");
             };
-            let b = carrier_frame.origin();
+            let b = cone.apex();
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -d);
             let outcome = if door == "per-chart" {
@@ -128,23 +123,18 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
                     e_at = e.render(geom_brep::recourse::Reading::Build)
                 )
             });
-            let Surface::Cone {
-                frame: carrier_frame,
-                half_angle: ha,
-                ..
-            } = cone_of(&work, cone_faces(&work)[0])
-            else {
+            let Surface::Cone(held_cone) = cone_of(&work, cone_faces(&work)[0]) else {
                 panic!("a cone's offset is a cone");
             };
-            let a = carrier_frame.origin();
+            let a = cone.apex();
             assert_eq!(
                 (a.x.to_bits(), a.y.to_bits(), a.z.to_bits()),
                 (b.x.to_bits(), b.y.to_bits(), b.z.to_bits()),
                 "{what}: the {door} door's minted apex must be the home's turn, bitwise"
             );
             assert_eq!(
-                ha.get().to_bits(),
-                hb.get().to_bits(),
+                held_cone.slope().get().to_bits(),
+                cone.slope().get().to_bits(),
                 "{what}: {door}: half-angle carried"
             );
             assert_eq!(
@@ -168,10 +158,10 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             // above is a claim about the nappe and not about a
             // difference too small to see.
             let wrong = geom_brep::offset_surface(&old, nappe.turn(d), band()).expect("the mint");
-            let Surface::Cone { frame, .. } = wrong else {
+            let Surface::Cone(cone) = wrong else {
                 panic!("a cone's offset is a cone");
             };
-            let w = frame.origin();
+            let w = cone.apex();
             let separation = (b - w).norm();
             assert!(
                 separation > tol.eps(),
@@ -442,25 +432,16 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         ("widening upward", opening_frustum(), Nappe::Opening),
     ] {
         let face = cone_faces(&body)[0];
-        let Surface::Cone {
-            frame, half_angle, ..
-        } = cone_of(&body, face)
-        else {
+        let Surface::Cone(cone) = cone_of(&body, face) else {
             panic!("a frustum's wall is a cone");
         };
-        let (apex, axis) = (frame.origin(), frame.axis());
+        let slope = cone.slope();
+        let (apex, axis) = (cone.apex(), cone.axis());
         let nappe = topo::face_nappe(&body, face, band()).expect("nappe");
         assert_eq!(nappe, want);
-        let (sin_a, cos_a) = half_angle.sin_cos();
+        let (sin_a, cos_a) = slope.sin_cos();
         for d_face in [-T, T] {
-            let action = ConeOffset::new(
-                geom::Line {
-                    origin: apex,
-                    dir: geom::stated_direction(axis),
-                },
-                half_angle.get(),
-                nappe.turn(d_face),
-            );
+            let action = ConeOffset::new(cone, nappe.turn(d_face));
             for p in corners(&body, face) {
                 let w = p - apex;
                 let s = if w.dot(axis) < 0.0 { -1.0 } else { 1.0 };
@@ -475,4 +456,63 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
             }
         }
     }
+}
+
+/// **A chart on both sides of its apex is refused wherever its nearest
+/// corner stands**, at both doors and in either order of the faces: at the
+/// apex, in its band and past it. In the band that face's own nappe is left
+/// undecided, and the other face's must not stand for it: the doors would
+/// then turn the offset the wrong way for it, and refuse for what comes of
+/// that (`ApexWindow`, `TogetherEdgeDisagreement`) and not for the chart.
+#[test]
+fn a_chart_across_its_apex_is_refused_wherever_its_corner_stands() {
+    let eps = Tol::witness().eps();
+    let built = revolved(&[
+        (0.0, 0.0),
+        (R_NARROW, 0.0),
+        (R_WIDE, H),
+        (R_WIDE, 2.0 * H),
+        (R_NARROW, 3.0 * H),
+        (0.0, 3.0 * H),
+    ]);
+    let mut answered = Vec::new();
+    for near in [0.0, 0.5, 2.0, 5.0, 30.0].map(|n| n * eps) {
+        let mut body = built.clone();
+        let group = cone_faces(&body);
+        reanchor_cone(&mut body, &group, 2.0 * H - near);
+        for faces in [group.clone(), group.iter().rev().copied().collect()] {
+            let nappe = topo::group_nappe(&body, &faces, band());
+            if let Ok(nappe) = &nappe {
+                answered.push(format!("group at {near:e}: {nappe:?}"));
+            }
+            for d in [-T, T] {
+                let mut work = body.clone();
+                let got = topo::replace_faces_offset(
+                    &mut work,
+                    &faces,
+                    d,
+                    Tol::witness(),
+                    geom_core::WorkAllowance::ONE,
+                );
+                match got {
+                    Err(
+                        ReplaceFaceError::NappeStraddles { .. }
+                        | ReplaceFaceError::Escalated { .. },
+                    ) => {}
+                    other => answered.push(format!("door at {near:e}, d={d}: {other:?}")),
+                }
+                let mut work = body.clone();
+                let moves = moves_by(charts(&work), d);
+                let got = topo::offset_charts_together(&mut work, &moves, band(), Tol::witness());
+                if !matches!(
+                    got,
+                    Err(ReplaceFaceError::NappeStraddles { .. }
+                        | ReplaceFaceError::Escalated { .. })
+                ) {
+                    answered.push(format!("axial at {near:e}, d={d}: {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(answered.is_empty(), "{answered:#?}");
 }

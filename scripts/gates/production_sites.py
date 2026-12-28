@@ -14,6 +14,7 @@ the item it heads: a body's closing brace, or a declaration's `;`.
 (`SessionOp::Select`, `status.badge`), and is whole where no identifier
 character stands on either side of it.
 """
+import functools
 import glob
 import os
 import re
@@ -21,6 +22,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rust_strip
+
+# One text is read under several word lists, so each view of it is kept.
+kept = functools.lru_cache(maxsize=None)
+blank = kept(rust_strip.blank)
 
 ITEM_KEYWORDS = {"fn", "impl", "mod", "struct", "enum", "union", "trait", "type", "const",
                  "static", "use", "extern", "unsafe", "async", "let", "macro_rules"}
@@ -37,18 +42,20 @@ def word_at(s, at, word):
     return before and after
 
 
+BRACKET = re.compile(r"[()\[\]{}]")
+
+
 def balanced_end(s, open_):
     depth = 0
-    for i in range(open_, len(s)):
-        c = s[i]
-        if c in "([{":
+    for m in BRACKET.finditer(s, open_):
+        if m.group() in "([{":
             depth += 1
-        elif c in ")]}":
+        else:
             depth -= 1
             if depth < 0:
                 return None
             if depth == 0:
-                return i
+                return m.start()
     return None
 
 
@@ -145,20 +152,21 @@ def attributed_extent(bare, at):
     return None
 
 
+@kept
 def literal_view(text):
     """Comments blanked, literals kept: where a `#[path = ".."]` and a
     feature name are read."""
-    out = list(text)
+    out, i = [], 0
     for kind, a, b in rust_strip.spans(text):
         if kind in ("line", "block"):
-            for k in range(a, b):
-                if out[k] != "\n":
-                    out[k] = " "
-    return "".join(out)
+            out += [text[i:a], re.sub(r"[^\n]", " ", text[a:b])]
+            i = b
+    return "".join(out) + text[i:]
 
 
+@kept
 def test_only_extents(text):
-    bare = rust_strip.blank(text)
+    bare = blank(text)
     code = literal_view(text)
     out = []
     at = 0
@@ -180,7 +188,7 @@ def test_only_extents(text):
 def test_mounted(files):
     out = []
     for rel, text in files:
-        bare = rust_strip.blank(text)
+        bare = blank(text)
         code = literal_view(text)
         d, _, f = rel.rpartition("/")
         stem = f[:-3]
@@ -221,7 +229,7 @@ def sites(src, words):
     for rel, text in files:
         if not any(w in text for w in words) or any(under_module(rel, m) for m in mounted):
             continue
-        seen = rust_strip.blank(text)
+        seen = blank(text)
         extents = test_only_extents(text)
         for w in words:
             at = seen.find(w)

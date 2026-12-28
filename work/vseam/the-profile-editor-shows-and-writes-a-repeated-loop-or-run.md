@@ -43,7 +43,7 @@ run unit, so that the loop and run forms both exist when it is built.
 `drafts.rs` holds the editor's working loops as flat kernel steps
 (`DoorLoops.loops: Vec<Vec<Step<f64>>>`, `ProfileEdit.loops: Vec<Vec<HeldStep>>`).
 A block has no kernel-step form, so the draft model needs a written
-form for it. If that means re-basing the draft on `LoopProgram`, size
+form for it. If that means re-basing the draft on `LoopEntry`, size
 it before building and report if it exceeds M.
 
 `resolve_written_loops` (`crates/editor-core/src/program.rs`) answers
@@ -52,3 +52,14 @@ makes beside them (`WrittenAt`). The preview's resolution
 (`crates/viewer/src/sketch.rs` `written_steps`, and its replay
 refusals' `error.step()`) and `HeldStep`'s read those steps as written.
 Once a run exists, read them through the map.
+
+**A block of a chain panics the held step today** (FACELOOP,
+2026-12-26, measured). `HeldStep::rows` (`crates/viewer/src/sketch.rs`)
+holds a block whole, as one row, and `HeldStep::shape` then asks for the
+one step of that row: `unreachable!("a held step is a one-step program")`.
+For a block whose body is a chain of several steps (a polygon, say), any
+read of the row's shape panics; `runs_from_the_pen` was the one tried, and
+`verb`, `draws_as` and `written` read it too. A block of a circle or a
+rectangle has one step and does not. Nothing in the viewer writes a block,
+so it takes a document written elsewhere, whose profile is opened in the
+editor. Whether it is fixed here or before is this program's to say.

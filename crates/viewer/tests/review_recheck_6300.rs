@@ -12,7 +12,7 @@ use crate::common;
 
 use common::asm;
 use pncad::document::{
-    Coord, Dimension, Formula, Frame, Node, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
+    Coord, Dimension, Formula, Node, RecipeNodeId, SlotId, TargetAxis, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
 use viewer::placement::{PlacementChoice, PlacementEditor};
@@ -62,10 +62,10 @@ fn id_on(
 
 fn rotation(session: &DocSession, placement: RecipeNodeId, tol: Tol) -> [[f64; 3]; 3] {
     let (doc, _) = session.landed_pair().expect("landed");
-    let at: Frame = common::solve(session, doc, tol)
+    let at: pncad::geom_core::RigidMotion<f64> = common::solve(session, doc, tol)
         .placement(doc, placement)
         .expect("a pose");
-    at.columns
+    at.linear().to_cols_array()
 }
 
 fn close(a: &[[f64; 3]; 3], b: &[[f64; 3]; 3]) -> bool {

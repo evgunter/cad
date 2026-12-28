@@ -34,6 +34,7 @@ fn cube_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -286,7 +287,7 @@ fn a_mates_on_side_is_read_in_its_own_placements_copy_alone() {
     let doc = fixture::pin(
         doc,
         b,
-        &editor_core::Frame::translation([5.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
         &opts,
     );
     let (doc, p) = insert(doc, crate::fixture::stood(b));
@@ -372,7 +373,7 @@ fn ghost_side(doc: ProfileDoc, mate: MateRef, instance: RecipeNodeId) -> Profile
                 constraint: mate.id,
                 side: editor_core::MateSide::On,
             }),
-            value: editor_core::SlotValue::Read(fixture::plane(fixture::head_at(instance, ghost))),
+            value: editor_core::SlotValue::from(fixture::plane(fixture::head_at(instance, ghost))),
             fresh: Vec::new(),
         },
     )
@@ -443,6 +444,7 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -553,7 +555,7 @@ fn a_selection_crossing_a_posed_placement_refuses() {
     let doc = fixture::pin(
         doc,
         posed,
-        &editor_core::Frame::translation([0.0, 0.0, 10.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 10.0]),
         &editor_core::EvalOptions::default(),
     );
     let mut cut = std::collections::BTreeSet::from([posed]);

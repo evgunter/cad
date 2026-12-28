@@ -29,3 +29,18 @@ Both designers on that fork raised this independently, as off-question.
 
 - 2026-12-18 (`sectcone/plane-cone-on-the-value`): `boolean::join::surface_pair_reach`
   is deleted, so `Reach::of_face` has one production caller fewer.
+
+## Read 2026-12-26 (nothing run)
+
+- `Reach::of_frame` has no caller on current main (only the module doc of
+  `crates/geom-brep/src/extent.rs` names it), and `FrameExtent` is gone. The
+  other way to build `Reach::Measured` is `Reach::fixture`, which is behind
+  `cfg(any(test, feature = "test-support"))`. So no production code builds that
+  variant: its half of this row is a deletion plus a new home for the fixture.
+- `Reach::of_face` has two production callers:
+  `topo::cover::cone_face_reach` and `chord_join::plane_wall_case`
+  (the row's `wall_face_section` is a name the tree no longer has). The
+  first takes both of its lengths from the face's cover (`range_along` and
+  `ExtentBall::of_cover_from`). The second hands on a reach its caller read.
+  So the lengths are derived from the consumed geometry at the call, and what
+  the README's sentence misses is that the type's door takes any numbers.

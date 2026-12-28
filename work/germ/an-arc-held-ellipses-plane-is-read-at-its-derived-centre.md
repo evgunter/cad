@@ -58,7 +58,7 @@ height formed about it (`h(θ) = n·(A − o) + a(u·n)(cos θ − cos θ₀) +
 b(v·n)(sin θ − sin θ₀)`), would cancel nothing. The anchor is reachable
 from outside `geom` only through `Curve3::data()`'s datum walk
 (`CurveDatum::Anchor`, `Phase`). Ev's ruling on PR 7523 (recorded in
-`work/conic/the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre.md`)
+`work/curve/the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre.md`)
 makes the stored point opaque: "no reader sees `S`, the phase or the
 placement". So that route would read around the decided interface.
 ONEROUND's PR 7510 gates `Conic::frame` and `Curve3::frame` as

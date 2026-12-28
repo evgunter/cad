@@ -44,3 +44,15 @@ atom). Its consumers: the torus row and the blend joints' trig cost.
 
 Within the lowest-terms unit (`sym/lowterms`) the same evaluation
 may serve only as a test-only differential oracle.
+
+**At `Sym<f64>` nothing refutes at all** (2026-12-25, found by LATHE, PR
+11061). The point reading (`sym/point.rs`), which refutes a non-identity
+before the climb, is asked only where the scalar's witness is exact
+(`sym.rs`, `decide_sign`, reads `T::WITNESS`), so a replay at `Sym<f64>`
+climbs for every margin that the number reads in band. Measured on a loft at
+bulges 3.0 and 2.9 with each arc one wall (`lathe/loft-exact-wall`, the
+walls' stretch held as one number): 60 s, of which 53 are 20 verdicts on the
+arc rims, one of them proved. In the 71 verdicts that the tier refused there,
+1,059 nodes froze on the coefficient bound and 134 on the term budget. A
+refuter ends the climb only for those that are no identity; which of these
+are none was not read.

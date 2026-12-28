@@ -87,3 +87,9 @@ is ONEROUND's open fork (`oneround/turn-lever`, PR 7262).
 - 2026-12-14 — **From EMBED (lane `embed/near-run`, PR 8408): beside what two faces share, the embedding question no longer levers at a run.** It asks each part of either face's boundary that does not meet what they share its distance to the other face, and a face with no such part for one point past the band (`topo::clearance::part_distance`; `docs/DESIGN.md` `[topology.tiers]`). It reads no near run from the shared edge and no far run, so neither counts a face's run along a spline edge; tier 3's own wedge reach, which this row is about, is unchanged by it.
 
 - 2026-12-14 — **From EMBED (lane `embed/contact-depth`, PR 8634): the question reads no run at all.** The embedding question's extent (`injective::extent_of`), the test-only lever it fed (`parts`) and tier 3's kept runs in the question's facts are removed, with the rows that read only them, `the_extent_does_not_count_a_strips_run_along_its_edge` among them. Nothing of the question reads this reach now; check 4 and certification are this row's still.
+
+## Read 2026-12-26 (nothing run)
+
+Where does the run along the edge still enter? In the bound from below, at one place: `EdgeReach::over` (`crates/topo/src/wedge_reach.rs`) calls `reach_over`, which takes the farthest point from the carrier's middle. Every caller of `wedge_reach` and `edge_wedge_reach` gets that bound.
+
+`reach_over` also puts the edge's own two ends among the points. So measuring only the faces' points across the edge would not be enough: the ends alone hold the reach at half the edge's chord or more. Both terms have to change together.

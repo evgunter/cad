@@ -69,7 +69,7 @@ fn a_between_samples_net_corruption_is_refused_at_the_envelope() {
     let moved = geom::NurbsCurve3::new(
         built.carrier.knot_values().clone(),
         control,
-        built.carrier.weights().to_vec(),
+        built.carrier.held_weights().to_vec(),
     )
     .unwrap();
     // The moved carrier is not on the sphere, so it is imaged directly on

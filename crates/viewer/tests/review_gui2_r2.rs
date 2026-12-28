@@ -50,7 +50,7 @@ use pncad::prelude::StableName;
 use pncad::select::{HitTestError, Ray, Resolution};
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
-use viewer::evalseam::{EvalDone, EvalRequest, EvalService, InlineEvaluator};
+use viewer::evalseam::{EvalRequest, EvalSeen, EvalService, InlineEvaluator};
 use viewer::input::{InputMap, PickAction, PointerButton, ViewportEvent, ViewportSize};
 use viewer::narrowing::Narrow;
 use viewer::pickindex::{IdMap, PatchId, PickIndex, PictureKey};
@@ -87,6 +87,7 @@ fn slab(w: f64, h: f64, t: f64, label: &str) -> (Doc<ProfileProgram>, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: len(t),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, _) = common::placed(&doc, extrude, tol());
@@ -1372,7 +1373,7 @@ impl HeldEvaluator {
 
     /// Evaluate the OLDEST outstanding request and answer its result,
     /// for the caller to `land`.
-    fn release_one(&self) -> Option<EvalDone> {
+    fn release_one(&self) -> Option<EvalSeen> {
         let request = {
             let mut queue = self.queue.lock().expect("not poisoned");
             if queue.is_empty() {
@@ -1400,7 +1401,7 @@ impl EvalService for HeldEvaluator {
     /// Never ready: this seam only answers through `release_one`, which
     /// is what lets a row observe the window where the shown document
     /// is ahead of the landed one.
-    fn poll(&mut self) -> Option<EvalDone> {
+    fn poll(&mut self) -> Option<EvalSeen> {
         None
     }
 
@@ -1791,6 +1792,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 placed: None,
                 outside: false,
                 stand_in: false,
+                faded: false,
             }],
             delta(),
         );
@@ -1815,6 +1817,7 @@ fn a_part_whose_ids_do_not_pair_with_its_patches_is_refused() {
                 placed: None,
                 outside: false,
                 stand_in: false,
+                faded: false,
             }],
             delta()
         )

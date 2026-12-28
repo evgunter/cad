@@ -45,3 +45,14 @@ anything.
 - `polish::pair_held`'s order-agnostic clamp (`crates/geom-brep/src/curve_pair/polish.rs`).
 
 The fold-in pass should take all three to one.
+
+## Read 2026-12-26 (nothing run)
+
+Is the loop still there? Yes, in `passes`
+(`crates/topo/src/solid_contain/curved_edges.rs`): `FEET = 8` rounds, no
+convergence reading. Two things differ from the text above. The foot is now
+held to the edge's span (`span.span().foot(r, near, band)`), not
+`carrier.foot`. And the result is no longer trusted as it stands: the span's
+`read(r, near, band)` decides on, off or in band of an end. What stays
+undecided is `Reading::Off` after eight rounds that have not converged, which
+answers `Passes::Clear`; likely the case a pin should aim at.

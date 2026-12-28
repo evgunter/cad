@@ -34,7 +34,7 @@ use std::path::Path;
 
 use common::asm;
 use common::{body_volume, near};
-use pncad::document::{Doc, DocumentId, Frame, RecipeNodeId};
+use pncad::document::{Doc, DocumentId, RecipeNodeId};
 use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::select::{Resolution, RunCtx, face_frame};
 use viewer::camera::{self, Camera, CameraOp};
@@ -181,7 +181,7 @@ fn park(session: &mut DocSession, instance: RecipeNodeId, at: [f64; 3]) {
         SessionOp::BeginFreeMove { node: instance },
         SessionOp::PreviewFreeMove {
             node: instance,
-            frame: Frame::translation(at),
+            frame: editor_core::test_support::shift(at).into(),
         },
         SessionOp::CommitFreeMove { node: instance },
     ] {
@@ -518,7 +518,7 @@ fn the_windmill_story() {
         SessionOp::BeginFreeMove { node: hub_i },
         SessionOp::PreviewFreeMove {
             node: hub_i,
-            frame: Frame::translation([0.0, 0.0, 0.2]),
+            frame: editor_core::test_support::shift([0.0, 0.0, 0.2]).into(),
         },
         SessionOp::CancelFreeMove,
     ] {
@@ -790,7 +790,7 @@ fn the_windmill_story() {
         common::solve(&session, doc, tol)
             .placement(doc, sail_a)
             .expect("the instance is solved")
-            .affine()
+            .to_affine()
             .transform_vec(long_axis)
     };
     close3(
@@ -877,7 +877,7 @@ fn the_windmill_story() {
             poses
                 .placement(doc, node)
                 .expect("the instance is solved")
-                .affine()
+                .to_affine()
         };
         let (_, eval) = session.landed_pair().expect("landed");
         for (sail_pick, wall_pick) in [(&sail_a_bottom, &front_wall), (&sail_b_bottom, &back_wall)]

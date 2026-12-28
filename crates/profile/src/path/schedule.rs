@@ -4,10 +4,9 @@
 //!
 //! A step fills the pieces scheduled at it, each owned by the step and
 //! role that name it ([`Piece`]). Most pieces are filled by their own
-//! step; three are filled later, still owned by their authoring step:
+//! step; two are filled later, still owned by their authoring step:
 //!
 //! - a fillet's run in and arc, at the step that resolves its corner;
-//! - an `arc_onto`'s leg, at the director that names its end tangent;
 //! - a fused verb's run in, arc and authored arrival arc, at the step
 //!   that binds that arrival.
 //!

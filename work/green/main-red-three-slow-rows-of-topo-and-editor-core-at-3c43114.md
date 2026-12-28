@@ -33,4 +33,12 @@ It was red in main's nightly 51517239357 too (`b5f71c32d3`), so it is older than
 
 `work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md` says that this row's hexagon has a radius of 0.7 to stay clear of that refusal. It no longer does. A person who follows the loft's two sentences of advice, as the row does, meets it as well.
 
-What is left here is `topo`'s source scan and the loft.
+## The loft's row is gone
+
+**The third row is gone with its test** (PR 10667). A loft whose sections
+differ in vertex count no longer advises a redrawing: its refusal asks for
+a match, so there is no advice to follow and no row that follows it. What
+the row then met is a refusal at rest that the loft still gives, for a seam
+convex at one end and concave at the other, and
+`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`
+holds it. What is left here is `topo`'s source scan.

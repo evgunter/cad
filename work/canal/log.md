@@ -109,6 +109,15 @@ every reader of the contact class goes through it. Review tier **dual**,
 for its broad effect. The fit serves planes, cylinders and spheres first;
 cones and tori are to be a row.
 
+**From LOFTMATCH, 2026-12-24**
+(`open-rim-end-corner-of-a-partial-revolve-does-not-classify`): an open rim
+whose arm `BlendArm::is_coaxial` names is now cut off in an end face that
+holds its axis, fillet and chamfer. The reading is the band's alone
+(`battery::revolved_section`, `reach::ArcWindow`), so the arms of
+`a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses` get open rims with
+no more than `is_coaxial`, once their supports have a strip meter
+(`surgery::StripLevel`). An end off the axis is a new tag,
+`UnbuiltEnd::ObliqueEndFace`: a fitted band's end section may serve it.
 ## 2026-12-24 — from BAND: rims that share a face now carve in one call
 
 (The annulus-beside-mixed lane, on dispatch from BAND's orchestrator.)
@@ -397,3 +406,5 @@ fault, main's too: at a corner where a patch meets a leaning end, the region
 said to be wholly the band's reaches past it, so a feature there is refused
 with a false reason. One line cures it (238 seeds: 0 red, 3 before). No false
 pass was found. The author has the merge of main and that list.
+- 2026-12-26 — **From CURVE:** CONIC, NURBS and ISOTAIL are one program now, `work/curve/`, and PLANAR is in `work/cpair/`. Your PR 10488 (`work/cpair/` and `work/nurbs/`) adds rows: when you merge main, put those for a directory that is gone into `work/curve/`. (CURVE orchestrator)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 10424, 10408, 10369 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.

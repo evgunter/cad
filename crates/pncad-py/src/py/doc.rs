@@ -318,6 +318,7 @@ pub(crate) fn slot_expr(
             slot,
             expected: slot.kind(),
             found,
+            read: pncad::profile::ReadAs::Loops,
         },
     ))
 }
@@ -442,7 +443,13 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
              address — the section and the move's place in its station — is not carried by \
              the word: a parameter the number reads moves it, or the loft is re-authored"
             )
-        } else if word == "section" || word == "member" {
+        } else if word == "strut_fraction" {
+            format!(
+                "`{word}` addresses one end of a strut of a loft's match, and the rest of that \
+             address, the strut and the section, is not carried by the word: a parameter the \
+             number reads moves it, or `DocEdit.set_loft_sections` writes the match"
+            )
+        } else if matches!(word, "section" | "member" | "cut") {
             format!(
                 "`{word}` addresses one entry of a list a node reads, and its position is not \
              carried by the word: `DocEdit.set_members` writes the list whole"
@@ -451,6 +458,11 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
             "`index` addresses one index of a read of a family's member, and the rest of that \
          address — the seat the read sits at and which index — is not carried by the word: \
          the member read is re-authored"
+                .to_owned()
+        } else if word == "left_out" {
+            "`left_out` addresses one index of a member a list leaves out of a family, and the \
+         rest of that address — the seat, which member and which index — is not carried by \
+         the word: `DocEdit.set_members` writes the list whole"
                 .to_owned()
         } else if matches!(word, "value_slide" | "value_spin") {
             format!(
@@ -481,9 +493,10 @@ pub(crate) fn seam(
 #[derive(Clone, Copy)]
 pub(crate) struct NodeId(pub(crate) d::RecipeNodeId);
 
-/// **What `DocEdit.set_param` writes**: a node, read through its
-/// output, a revolve's line, or anything a slot argument is — a
-/// variable, a formula, a value.
+/// **What `DocEdit.set_param` writes**: any read that a node's
+/// constructor takes at an operand — a node, a pose with the role it is
+/// read through, a member of a family, a revolve's line — or anything a
+/// slot argument is: a variable, a formula, a value.
 #[derive(FromPyObject)]
 pub(crate) enum SlotValueArg {
     /// A node, read through its one output.
@@ -492,6 +505,10 @@ pub(crate) enum SlotValueArg {
     Line(super::pose::Pose2Def),
     /// A variable, a formula or a value.
     Slot(super::expr::SlotArg),
+    /// A pose defined at the slot, a pick, or a read through a role.
+    Pose(super::pose::PoseArg),
+    /// One member of a family (`xs[i]`).
+    Body(BodyArg),
 }
 
 /// **An operand as Python writes it**: a node, read at its one output
@@ -586,6 +603,14 @@ pub(crate) enum AtArg {
 }
 
 impl AtArg {
+    /// The read as Python prints it.
+    fn repr(self) -> String {
+        match self {
+            Self::Node(node) => format!("NodeId({})", node.0.full()),
+            Self::Var(var) => format!("Var({})", var.0.full()),
+        }
+    }
+
     /// The read the door looks in.
     pub(crate) fn at(self) -> pncad::select::At {
         match self {
@@ -627,16 +652,80 @@ pub(crate) enum IndexArg {
     Many(Vec<super::expr::SlotArg>),
 }
 
-impl IndexedRead {
-    /// `read` at `index`, each read as a count.
-    fn of(py: Python<'_>, read: AtArg, index: &IndexArg) -> PyResult<Self> {
-        let at = match index {
-            IndexArg::One(one) => vec![one.formula(py, d::Dimension::Count)?],
-            IndexArg::Many(many) => many
+impl IndexArg {
+    /// Each index as a count.
+    fn counts(&self, py: Python<'_>) -> PyResult<Vec<d::Formula>> {
+        match self {
+            Self::One(one) => Ok(vec![one.formula(py, d::Dimension::Count)?]),
+            Self::Many(many) => many
                 .iter()
                 .map(|i| i.formula(py, d::Dimension::Count))
-                .collect::<PyResult<Vec<_>>>()?,
-        };
+                .collect(),
+        }
+    }
+}
+
+/// **A family as one entry of a list** (REFERENCES DM4, D10
+/// `[repetition]`): `xs.less(k)`, every member of the family `xs` but
+/// the one at `k`, spliced into the list in index order. Several keys
+/// leave out several members, and `xs.less()` none. A list seat takes
+/// it, alone or beside other reads. A key outside the family's range
+/// refuses `member_left_out` at `evaluate`, and a key written twice
+/// refuses `left_out_twice` at the door.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct SplicedRead {
+    /// The family, at no index, or a row of it, at fewer than its own.
+    family: IndexedRead,
+    less: Vec<Vec<d::Formula>>,
+}
+
+impl SplicedRead {
+    /// `family` less the members, and the rows, at `keys`.
+    fn of(py: Python<'_>, family: IndexedRead, keys: &[IndexArg]) -> PyResult<Self> {
+        let less = keys
+            .iter()
+            .map(|key| key.counts(py))
+            .collect::<PyResult<_>>()?;
+        Ok(Self { family, less })
+    }
+
+    /// The authored entry.
+    fn entry(self) -> d::Spell<d::Formula> {
+        d::Spell::less(self.family.body(), self.less)
+    }
+}
+
+#[pymethods]
+impl SplicedRead {
+    fn __repr__(&self) -> String {
+        let keys: Vec<String> = self
+            .less
+            .iter()
+            .map(|key| {
+                let at: Vec<String> = key.iter().map(ToString::to_string).collect();
+                match at.as_slice() {
+                    [one] => one.clone(),
+                    several => format!("({})", several.join(", ")),
+                }
+            })
+            .collect();
+        format!("{}.less({})", self.family.__repr__(), keys.join(", "))
+    }
+}
+
+impl IndexedRead {
+    /// `read` whole, at no index: the family a splice is of.
+    pub(crate) fn whole(read: AtArg) -> Self {
+        Self {
+            read,
+            at: Vec::new(),
+        }
+    }
+
+    /// `read` at `index`, each read as a count.
+    fn of(py: Python<'_>, read: AtArg, index: &IndexArg) -> PyResult<Self> {
+        let at = index.counts(py)?;
         Ok(Self { read, at })
     }
 }
@@ -644,12 +733,18 @@ impl IndexedRead {
 #[pymethods]
 impl IndexedRead {
     fn __repr__(&self) -> String {
-        let read = match &self.read {
-            AtArg::Node(node) => format!("NodeId({})", node.0.full()),
-            AtArg::Var(var) => format!("Var({})", var.0.full()),
-        };
         let at: Vec<String> = self.at.iter().map(ToString::to_string).collect();
-        format!("{read}[{}]", at.join(", "))
+        if at.is_empty() {
+            return self.read.repr();
+        }
+        format!("{}[{}]", self.read.repr(), at.join(", "))
+    }
+
+    /// The row this read names, as one entry of a list, less the members
+    /// at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, self.clone(), &keys)
     }
 }
 
@@ -672,11 +767,6 @@ impl IndexedRead {
             ))
         })?;
         Ok((self.read.at(), member))
-    }
-
-    /// The family's read, a node or a variable.
-    pub(crate) fn family(&self) -> AtArg {
-        self.read
     }
 
     /// The authored read.
@@ -716,46 +806,71 @@ impl BodyArg {
 
 /// **A union's, an intersect's or an assemble's members, or a
 /// subtract's tools, as Python writes them**: ONE operand, or a sequence
-/// of reads, each on its own (an operand, or a member `op[i]`) — the
-/// kernel's `Bodies`. One operand of a union, an intersect or an
+/// of entries, each on its own (an operand, a member `op[i]`, or a
+/// family less some members, `op.less(i)`) — the kernel's `Bodies`. One
+/// operand of a union, an intersect or an
 /// assemble is a family read whole, spliced as its every member
 /// (`…xs`, [`Self::bodies`]); a subtract's one tool is one body
 /// ([`Self::tools`]). Whether a read is itself a family is the
 /// kernel's question at the door, not this one's.
 #[derive(FromPyObject)]
 pub(crate) enum MembersArg {
+    /// A family less some members, alone.
+    Splice(SplicedRead),
     /// One read, spelled alone.
     One(BodyArg),
-    /// A sequence of reads, in the order written.
-    Spelled(Vec<BodyArg>),
+    /// A sequence of entries, in the order written.
+    Spelled(Vec<EntryArg>),
+}
+
+/// **One entry of a list as Python writes it**: a family less some
+/// members, spliced in, or one read.
+#[derive(FromPyObject)]
+pub(crate) enum EntryArg {
+    /// A family less some members (`xs.less(k)`).
+    Splice(SplicedRead),
+    /// One read.
+    One(BodyArg),
+}
+
+impl EntryArg {
+    /// The authored entry.
+    fn entry(self) -> d::Spell<d::Formula> {
+        match self {
+            Self::Splice(splice) => splice.entry(),
+            Self::One(read) => d::Spell::One(read.read()),
+        }
+    }
 }
 
 impl MembersArg {
     /// The authored members: one operand is a family read whole,
     /// spliced (`…xs`, D10 `[repetition]`), and a member `xs[i]` alone
     /// is that one body.
-    pub(crate) fn bodies(self) -> d::Bodies<d::BodyRead<d::Formula>> {
+    pub(crate) fn bodies(self) -> d::Bodies<d::Formula> {
         match self {
             Self::One(read) => {
                 let read = read.read();
                 if read.is_indexed() {
                     d::Bodies::one(read)
                 } else {
-                    d::Bodies::Spelled(vec![d::Spell::All(read)])
+                    d::Bodies::Spelled(vec![d::Spell::all(read)])
                 }
             }
-            Self::Spelled(reads) => {
-                d::Bodies::spelled(reads.into_iter().map(BodyArg::read).collect())
+            Self::Splice(splice) => d::Bodies::Spelled(vec![splice.entry()]),
+            Self::Spelled(entries) => {
+                d::Bodies::Spelled(entries.into_iter().map(EntryArg::entry).collect())
             }
         }
     }
 
     /// A subtract's authored tools: one operand is one body, cut once.
-    pub(crate) fn tools(self) -> d::Bodies<d::BodyRead<d::Formula>> {
+    pub(crate) fn tools(self) -> d::Bodies<d::Formula> {
         match self {
             Self::One(read) => d::Bodies::one(read.read()),
-            Self::Spelled(reads) => {
-                d::Bodies::spelled(reads.into_iter().map(BodyArg::read).collect())
+            Self::Splice(splice) => d::Bodies::Spelled(vec![splice.entry()]),
+            Self::Spelled(entries) => {
+                d::Bodies::Spelled(entries.into_iter().map(EntryArg::entry).collect())
             }
         }
     }
@@ -771,6 +886,13 @@ impl NodeId {
     /// count per index of the family ([`IndexedRead`]).
     fn __getitem__(&self, py: Python<'_>, index: IndexArg) -> PyResult<IndexedRead> {
         IndexedRead::of(py, AtArg::Node(*self), &index)
+    }
+
+    /// The family this node's output is, as one entry of a list, less
+    /// the members at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Node(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -1111,6 +1233,26 @@ impl Doc {
         }
     }
 
+    /// **The minted id of every strut the match of the loft at `loft`
+    /// lists**, in the list's order; empty for `LoftMatch.in_order()` and `LoftMatch.wrap()`.
+    ///
+    /// Raises `ValueError` for a node that is not a loft.
+    fn strut_ids(&self, loft: &NodeId) -> PyResult<Vec<super::step::StrutId>> {
+        match self.inner.node(loft.0).and_then(d::Node::loft_strut_ids) {
+            Some(ids) => Ok(ids
+                .into_iter()
+                .flatten()
+                .map(super::step::StrutId)
+                .collect()),
+            None => Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "{} is not a loft",
+                pncad::document::sentence!(
+                    pncad::document::Speaker::TAG.mention(&self.inner.spoken(loft.0))
+                )
+            ))),
+        }
+    }
+
     /// **The id the profile at `profile` minted for the step `h`
     /// addresses** in its loop `loop`, which the author states: `h` is
     /// the `.step` of the chain state (or closed loop) the step's verb
@@ -1315,6 +1457,45 @@ impl Doc {
             .iter()
             .map(|&id| super::mate::MateRef(d::MateRef::new(placement.0, id)))
             .collect())
+    }
+
+    /// **The one mate that says what `held` and `by` say together**, or
+    /// `None` where their kinds make none in this order: a flag mate for
+    /// two plane mates, a pivot mate for a plane and an axis mate, a frame
+    /// mate for a flag and a plane mate or an axis and a point mate. `held`
+    /// is held whole, and `by` places only what `held` leaves open. A pivot
+    /// mate keeps `held`'s sense; in a flag or a frame mate, a `to` pose is
+    /// flipped where its mate is opposed. Three plane mates are one frame
+    /// mate, asked twice.
+    ///
+    /// It evaluates the document and writes the mate only where every
+    /// place it leaves the copy holds both. Raises `NoFinerMate`: a mate
+    /// that would refuse alone (one with no sense) is refused here in the
+    /// same words; two that do not cross; two that face opposite ways; an
+    /// axis not square to the plane, where a pivot leaves a turn that the
+    /// plane mate does not; two that stand to each other otherwise on the
+    /// copy than on the target. `resolver=` reads an instance's part.
+    #[pyo3(signature = (held, by, *, resolver=None))]
+    fn finer_mate(
+        &self,
+        py: Python<'_>,
+        held: &super::mate::Mate,
+        by: &super::mate::Mate,
+        resolver: Option<&super::store::Workspace>,
+    ) -> PyResult<Option<super::mate::Mate>> {
+        let tol = Tol::witness();
+        let opts = d::EvalOptions {
+            resolver: seam(resolver),
+            ..d::EvalOptions::default()
+        };
+        let ran = d::evaluate(&self.inner, None, &d::CancelToken::new(), &opts, tol);
+        let ev: d::Evaluation<f64> = match ran {
+            Ok(ev) => ev,
+            Err(run) => run.reads_settled().into_evaluation(),
+        };
+        d::finer_mate(&self.inner, &ev, (&held.0, &by.0), tol)
+            .map(|one| one.map(super::mate::Mate))
+            .map_err(|refusal| super::mate::no_finer_mate_err(py, &refusal, &self.inner))
     }
 
     /// **Add `mate` to `placement`'s bundle**, and return the
@@ -2318,7 +2499,7 @@ impl Doc {
             .map(|id| Var::of(&self.inner, id)))
     }
 
-    /// **The line a revolve turns its profile about**, as it was written
+    /// **The line a revolve or a screw turns its section about**, as it was written
     /// (`Doc::axis_line`), or `None` for a node that turns about none.
     fn axis_line(&self, node: &NodeId) -> Option<super::pose::Pose2Def> {
         let (line, _) = self.inner.axis_line(self.inner.node(node.0)?)?;
@@ -2609,6 +2790,128 @@ impl StationMove {
     }
 }
 
+/// **Where a strut of a loft's match ends on one section**: at the
+/// start of a piece its profile draws, or part way along one by arc
+/// length from the piece's start as drawn. The kernel's `LoftStrutEnd`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct LoftStrutEnd(pub(crate) d::LoftStrutEnd<d::Formula>);
+
+#[pymethods]
+impl LoftStrutEnd {
+    /// At the vertex, or the station, where `piece` starts.
+    #[staticmethod]
+    fn vertex(piece: super::step::Piece) -> Self {
+        Self(d::LoftStrutEnd::Vertex {
+            piece: piece.drawn(),
+        })
+    }
+
+    /// A `fraction` of the way along `piece`, strictly between 0 and 1.
+    #[staticmethod]
+    fn along(
+        py: Python<'_>,
+        piece: super::step::Piece,
+        fraction: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        Ok(Self(d::LoftStrutEnd::Along {
+            piece: piece.drawn(),
+            fraction: super::pose::scalar_at(
+                py,
+                d::Dimension::Scalar,
+                &fraction,
+                "strut fraction",
+            )?,
+        }))
+    }
+
+    /// The piece it is read on.
+    #[getter]
+    fn piece(&self) -> PyResult<super::step::Piece> {
+        super::step::Piece::of_drawn(self.0.piece())
+    }
+
+    /// How far along the piece, as the formula it was written as; `None`
+    /// at a vertex.
+    #[getter]
+    fn fraction(&self) -> Option<super::expr::Formula> {
+        match &self.0 {
+            d::LoftStrutEnd::Vertex { .. } => None,
+            d::LoftStrutEnd::Along { fraction, .. } => Some(super::expr::Formula(fraction.clone())),
+        }
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+
+    fn __repr__(&self) -> PyResult<String> {
+        let piece = self.piece()?.repr();
+        Ok(match &self.0 {
+            d::LoftStrutEnd::Vertex { .. } => format!("LoftStrutEnd.vertex({piece})"),
+            d::LoftStrutEnd::Along { fraction, .. } => {
+                format!("LoftStrutEnd.along({piece}, {fraction})")
+            }
+        })
+    }
+}
+
+/// **Which points of a loft's sections join**, as a rule: the kernel's
+/// `LoftMatch`. A loft always has one, and none is assumed.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct LoftMatch(pub(crate) d::LoftMatch<d::Formula>);
+
+#[pymethods]
+impl LoftMatch {
+    /// Each vertex to the vertex of the same place in every section's
+    /// loop, in the order drawn.
+    #[staticmethod]
+    fn in_order() -> Self {
+        Self(d::LoftMatch::InOrder)
+    }
+
+    /// The points where the sections face the same way: a straight side
+    /// meets a parallel side or a point, and a corner fans over what faces
+    /// as it does. It reads no order the sections are drawn in. Every
+    /// outline is convex and every section parallel to the first, or the
+    /// loft refuses at `evaluate`. A wall that comes to a corner needs
+    /// v-degree 1. At v-degree 1 two holes that would meet refuse, and at 2
+    /// or more nothing checks that holes keep clear.
+    #[staticmethod]
+    fn wrap() -> Self {
+        Self(d::LoftMatch::Wrap)
+    }
+
+    /// The author's own list: each strut is one `LoftStrutEnd` for each
+    /// section, first to last, with the `StrutId` of the old strut it
+    /// keeps, or `None` for one it adds.
+    #[staticmethod]
+    fn struts(struts: Vec<(Vec<LoftStrutEnd>, Option<super::step::StrutId>)>) -> Self {
+        Self(d::LoftMatch::Struts(
+            struts
+                .into_iter()
+                .map(|(ends, keep)| d::LoftStrut {
+                    ends: ends.into_iter().map(|end| end.0).collect(),
+                    id: keep.map(|k| k.0),
+                })
+                .collect(),
+        ))
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+
+    fn __repr__(&self) -> String {
+        match &self.0 {
+            d::LoftMatch::InOrder => "LoftMatch.in_order()".to_owned(),
+            d::LoftMatch::Wrap => "LoftMatch.wrap()".to_owned(),
+            d::LoftMatch::Struts(struts) => format!("LoftMatch({} strut(s))", struts.len()),
+        }
+    }
+}
+
 /// **A row's direction as Python writes it**: a target axis's word, or
 /// a pose read in the target space.
 #[derive(FromPyObject, Clone)]
@@ -2804,7 +3107,7 @@ impl Recognised {
     }
 }
 
-/// **The loop programs an `outline` argument spells** — ONE
+/// **The entries an `outline` argument spells** — ONE
 /// `ClosedLoop` or a list of them, in the order they were written
 /// (`[outer, hole, hole]`) — the one reading both doors that take a
 /// profile description share: `Node.profile`, which mints a profile
@@ -2822,13 +3125,13 @@ impl Recognised {
 fn loops_from_outline(
     py: Python<'_>,
     outline: &Bound<'_, PyAny>,
-) -> PyResult<Vec<d::LoopProgram<d::Formula>>> {
+) -> PyResult<Vec<d::LoopEntry<d::Formula>>> {
     match outline.cast::<super::path::ClosedLoop>() {
-        Ok(one) => Ok(vec![super::path::loop_program(py, &one.borrow())?]),
+        Ok(one) => Ok(vec![super::path::loop_program(py, &one.borrow())?.into()]),
         Err(_) => {
             let many: Vec<PyRef<'_, super::path::ClosedLoop>> = outline.extract()?;
             many.iter()
-                .map(|l| super::path::loop_program(py, l))
+                .map(|l| Ok(super::path::loop_program(py, l)?.into()))
                 .collect::<PyResult<Vec<_>>>()
         }
     }
@@ -2842,10 +3145,10 @@ fn loops_from_outline(
 fn loops_on_face(
     py: Python<'_>,
     outline: &Bound<'_, PyAny>,
-) -> PyResult<Vec<d::LoopProgram<d::Formula>>> {
-    let one = |at: u32, item: &Bound<'_, PyAny>| -> PyResult<d::LoopProgram<d::Formula>> {
+) -> PyResult<Vec<d::LoopEntry<d::Formula>>> {
+    let one = |at: u32, item: &Bound<'_, PyAny>| -> PyResult<d::LoopEntry<d::Formula>> {
         if let Ok(closed) = item.cast::<super::path::ClosedLoop>() {
-            return super::path::loop_program(py, &closed.borrow());
+            return Ok(super::path::loop_program(py, &closed.borrow())?.into());
         }
         let Ok(chain) = item.extract::<super::trace::Chain>() else {
             return Err(pyo3::exceptions::PyTypeError::new_err(format!(
@@ -2859,6 +3162,7 @@ fn loops_on_face(
                     slot: d::SlotId::Profile { step, arg, .. },
                     expected,
                     found,
+                    read: _,
                 } => d::EditError::SlotDimensionMismatch {
                     slot: d::SlotId::Profile {
                         loop_: at,
@@ -2867,6 +3171,7 @@ fn loops_on_face(
                     },
                     expected,
                     found,
+                    read: pncad::profile::ReadAs::Loops,
                 },
                 other => other,
             };
@@ -2973,7 +3278,7 @@ impl Node {
             .collect::<PyResult<Vec<_>>>()?;
         Ok(Self {
             inner: d::Node::Profile(d::ProfileProgram {
-                loops: vec![d::LoopProgram::polygon_expr(corners)],
+                loops: vec![d::LoopProgram::polygon_expr(corners).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -3022,67 +3327,73 @@ impl Node {
     fn path(py: Python<'_>, path: PyRef<'_, super::path::OpenPath>) -> PyResult<Self> {
         Ok(Self {
             inner: d::Node::Path(d::ProfileProgram {
-                loops: vec![super::path::path_program(py, &path)?],
+                loops: vec![super::path::path_program(py, &path)?.into()],
                 ids: Vec::new(),
                 on: None,
             }),
         })
     }
 
-    /// Sweep an upstream profile along an upstream path, carried rigidly
-    /// without turning about the path.
+    /// Sweep an upstream section by one motion (`SweepMotion`): along a
+    /// path, or along a screw. The motion says what the section is: a
+    /// profile, or, for a screw it stands around, a path. The body lies in
+    /// the section's coordinates.
     ///
-    /// The path's start frame stands on the profile: its start at the
-    /// profile's origin, its start tangent along the profile's +z, and
-    /// its left, the side a counterclockwise turn bends toward, along
-    /// `heading`, an angle in the profile's plane from its x axis (`0`
-    /// along x, `turn/4` along y). Each line leg extrudes the section
-    /// and each arc leg revolves it; a corner turns it about the
-    /// corner. The body lies in the profile's coordinates.
-    ///
-    /// Nothing is pre-checked here. A cusp, a section that reaches
-    /// across a turn's axis or is not wholly outside a corner's bend,
-    /// and the chain sweep's other refusals arrive at `evaluate` as
-    /// `EvaluationError` `kind` `path_sweep`, with `place` naming the
-    /// leg or corner.
+    /// Nothing is pre-checked here. The motion's refusals arrive at
+    /// `evaluate` as `EvaluationError` `kind` `path_sweep` or
+    /// `screw_sweep`.
     #[staticmethod]
-    fn sweep(
-        py: Python<'_>,
-        profile: OperandArg,
-        path: OperandArg,
-        heading: super::expr::SlotArg,
-    ) -> PyResult<Self> {
-        Ok(Self {
+    fn sweep(section: OperandArg, motion: &SweepMotion) -> Self {
+        Self {
             inner: d::Node::Sweep {
-                profile: profile.read(),
-                path: path.read(),
-                heading: slot_expr(py, d::SlotId::Heading, &heading)?,
+                section: section.read(),
+                motion: motion.inner.clone(),
             },
-        })
+        }
     }
 
-    /// Extrude an upstream profile along its own z by a signed depth.
+    /// Extrude an upstream profile by a signed depth, straight along its
+    /// own z or leaning.
     ///
     /// `distance` is the node's `distance` slot, a signed depth. The
     /// body lies in the profile's coordinates, between its xy and
     /// `distance` along z: a `+` depth is a boss up z, a `-` depth a
     /// pocket's tool down it. A depth that is zero, or that the band
     /// cannot sign, is refused at `evaluate`.
+    ///
+    /// `slide` is how far the far end stands sideways of the profile
+    /// along the profile's x and along its y, two lengths, the node's
+    /// `slide_x` and `slide_y` slots; left out, the constant `0` along
+    /// each, a straight extrude. The depth stays the distance between
+    /// the two end planes, so a slide leans the body and changes neither
+    /// plane nor the volume. A lean by an angle is a formula:
+    /// `depth * tan(lean)`.
+    ///
     /// `DocEdit.set_param(node, "distance", expr)` is what moves the
     /// depth, and what makes it a named, editable number: a literal is
     /// a new document per value, a parameter reference is one
     /// `set_var_value` per value.
     #[staticmethod]
+    #[pyo3(signature = (profile, distance, slide=None))]
     fn extrude(
         py: Python<'_>,
         profile: OperandArg,
         distance: super::expr::SlotArg,
+        slide: Option<(super::expr::SlotArg, super::expr::SlotArg)>,
     ) -> PyResult<Self> {
         let distance = slot_expr(py, d::SlotId::Distance, &distance)?;
+        let slide = match slide {
+            None => d::straight(),
+            Some((x, y)) => [
+                slot_expr(py, d::SlotId::Slide(d::SketchAxis::X), &x)?,
+                slot_expr(py, d::SlotId::Slide(d::SketchAxis::Y), &y)?,
+            ],
+        };
         Ok(Self {
             inner: d::Node::Extrude {
                 profile: profile.read(),
                 distance,
+                slide,
             },
         })
     }
@@ -3210,13 +3521,15 @@ impl Node {
     /// own, slides along and spins about the first section's own axes,
     /// applied in the order written. Order is data, and reversing it
     /// reverses the produced surface's v-direction. The loft lies in
-    /// its first section's coordinates. `v_degree` is the v-direction
+    /// its first section's coordinates. `matching` says which points of
+    /// the sections join, one wall lying between each strut and the next
+    /// ([`LoftMatch`]). `v_degree` is the v-direction
     /// interpolation degree, a COUNT (structural material, D3), so it
     /// crosses as `Formula.count` and not as a continuous literal. It
     /// sets the faces too: at degree 1 through three sections or more
-    /// the loft is one wall per profile segment per slab between two
-    /// consecutive sections, each interior section a ring of edges; at 2
-    /// or more one wall per segment spans every section.
+    /// the loft is one wall per strut per slab between two consecutive
+    /// sections, each interior section a ring of edges; at 2 or more one
+    /// wall per strut spans every section.
     ///
     /// The degree is the node's `VDegree` slot —
     /// `DocEdit.bind_v_degree_param` is what makes it a named,
@@ -3224,12 +3537,12 @@ impl Node {
     /// sections' profiles without re-authoring the node (one per
     /// section, else `loft_section_count`), and
     /// `DocEdit.set_loft_sections` writes the sections whole with their
-    /// stations; a station's moves are its `station_slide` and
+    /// stations and the match; a station's moves are its `station_slide` and
     /// `station_spin` slots.
     ///
     /// Nothing is pre-checked here. Too few sections, an empty station,
     /// a degree outside `1 ≤ d ≤ len − 1`, a section that is not a
-    /// profile, sections whose loops do not correspond — every one of
+    /// profile, a match that leaves a vertex on no strut — every one of
     /// those is the kernel's own typed refusal, arriving from `insert`
     /// or from `evaluate` exactly where the Rust surface raises it.
     #[staticmethod]
@@ -3237,6 +3550,7 @@ impl Node {
         py: Python<'_>,
         first: OperandArg,
         then: Vec<(OperandArg, Vec<StationMove>)>,
+        matching: LoftMatch,
         v_degree: super::expr::SlotArg,
     ) -> PyResult<Self> {
         Ok(Self {
@@ -3250,6 +3564,7 @@ impl Node {
                         station: station.into_iter().map(|m| m.0).collect(),
                     })
                     .collect(),
+                matching: matching.0,
                 v_degree: slot_expr(py, d::SlotId::VDegree, &v_degree)?,
                 first_id: None,
             },
@@ -3580,8 +3895,9 @@ impl Node {
     /// bodies are the members in index order. Any count is a union: one
     /// member is that body, none is the typed empty body, and a read
     /// listed twice is the same material twice, so `[a, a]` is `a`. A
-    /// family read beside single reads in one list refuses at
-    /// `Doc.insert` (`slot_var_kind`), as does a member id the document
+    /// family beside single reads in one list is written `xs.less()`,
+    /// or `xs.less(k)` without its member `k`; its bare read there
+    /// refuses at `Doc.insert` (`slot_var_kind`), as does a member id the document
     /// does not hold (`unresolved_input`). Whether a member is a BODY
     /// is the kernel's question at `evaluate`, as it is at every other
     /// operand seat.
@@ -4048,7 +4364,7 @@ impl Var {
     /// **What the variable holds** (VR3, D10), fixed at minting: a
     /// scalar's dimension word (`"length"`, `"angle"`, `"scalar"`,
     /// `"count"`), a pose's (`"point"`, `"direction"`, `"axis"`,
-    /// `"plane"`, `"frame"`) or a shape's (`"body"`, `"bodies"`,
+    /// `"plane"`, `"pivot"`, `"flag"`, `"frame"`) or a shape's (`"body"`, `"bodies"`,
     /// `"profile"`). `None` for a handle read where the document held
     /// no such variable.
     #[getter]
@@ -4072,6 +4388,13 @@ impl Var {
     /// count per index of the family ([`IndexedRead`]).
     fn __getitem__(&self, py: Python<'_>, index: IndexArg) -> PyResult<IndexedRead> {
         IndexedRead::of(py, AtArg::Var(*self), &index)
+    }
+
+    /// The family this variable holds, as one entry of a list, less the
+    /// members at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, IndexedRead::whole(AtArg::Var(*self)), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -4849,13 +5172,16 @@ impl DocEdit {
     /// station**: `first`'s profile, then each later section as
     /// `(profile, station)`, `Node.loft`'s own shape. The edit that
     /// adds, drops or reorders a loft's sections, since each after the
-    /// first stands where its station puts it. The degree is kept.
+    /// first stands where its station puts it, and that writes its
+    /// match, since each strut ends once on every section. The degree is
+    /// kept.
     ///
     /// It admits a loft exactly where `Doc.insert` would, through the
     /// same kernel checks: `slot_var_kind` for a section that is not a
     /// profile, `slot_dimension_mismatch` for a station move of the
     /// wrong dimension, `loft_shape` for too few sections, an empty
-    /// station or a degree outside `1 ≤ d ≤ len − 1`. A node that is
+    /// station, a degree outside `1 ≤ d ≤ len − 1`, or a strut that ends
+    /// other than once on each section's own profile. A node that is
     /// not a loft refuses `set_loft_sections_on_non_loft`.
     ///
     /// Each section says which old section it is, as its last entry:
@@ -4867,12 +5193,14 @@ impl DocEdit {
     /// seams and rings are named by their sections' ids, so a kept
     /// section's names survive the edit wherever it moves. Refuses
     /// `section_ids_refused` for a `keep` this loft does not hold, or
-    /// one kept twice.
+    /// one kept twice. A strut of `matching` keeps its id the same way,
+    /// refusing `strut_ids_refused`.
     #[staticmethod]
     fn set_loft_sections(
         node: &NodeId,
         first: (OperandArg, Option<super::step::SectionId>),
         then: Vec<(OperandArg, Vec<StationMove>, Option<super::step::SectionId>)>,
+        matching: LoftMatch,
     ) -> Self {
         let (first, first_id) = first;
         Self {
@@ -4888,6 +5216,7 @@ impl DocEdit {
                         station: station.into_iter().map(|m| m.0).collect(),
                     })
                     .collect(),
+                matching: matching.0,
                 fresh: Vec::new(),
             },
         }
@@ -4918,9 +5247,14 @@ impl DocEdit {
     /// unlosable. The `bind_*_param` trio is where they are edited.
     ///
     /// **An operand is a slot too** (D10, one door): at an operand's
-    /// word — an extrude's `profile`, a boolean's `a`, a transform's
-    /// `input` — the value is a read, a `NodeId` (its output in that
-    /// seat) or a `Var`, and the node reads it from then on. At a
+    /// word — an extrude's `profile`, a subtract's `from`, a placement's
+    /// `source` — the value is the read that the node's constructor
+    /// takes there: a `NodeId` (its output in that seat), a `Var`, a
+    /// `PoseDef`, a `RoleRead`, a `PickRead` or a member `xs[i]`. The
+    /// node reads it from then on, in place of what it read, the role and
+    /// the indices of that read included. The names that a blend's
+    /// `selection`, a shell's `open` and a draft's `walls` take in their
+    /// constructors are not taken here. At a
     /// scalar slot a node is read through its output, as a `Var` is.
     ///
     /// Refuses typed on `EditError`: `unknown_node`, `unknown_slot`
@@ -4935,12 +5269,22 @@ impl DocEdit {
     #[staticmethod]
     fn set_param(py: Python<'_>, node: &NodeId, slot: &str, value: SlotValueArg) -> PyResult<Self> {
         let slot = slot_from_text(slot)?;
+        // A placement reads its body through a source, as its constructor
+        // writes it.
+        let source = slot == d::SlotId::Operand(d::OperandSlot::Source);
+        let seated = |read: d::SeatRead| match read {
+            d::SeatRead::Whole(read) if source => d::BodyRead::plain(read).sourced().into(),
+            d::SeatRead::Body(read) if source => read.sourced().into(),
+            read => read.into(),
+        };
         let value = match (value, slot.dimension()) {
-            (SlotValueArg::Node(node), _) => d::SlotValue::Read(d::Operand::Node(node.0)),
-            (SlotValueArg::Line(line), _) => d::SlotValue::Read(line.inner.into()),
+            (SlotValueArg::Node(node), _) => seated(d::Operand::Node(node.0).into()),
+            (SlotValueArg::Line(line), _) => d::Operand::from(line.inner).into(),
             (SlotValueArg::Slot(super::expr::SlotArg::Var(var)), None) => {
-                d::SlotValue::Read(d::Operand::Var(var.0))
+                seated(d::Operand::Var(var.0).into())
             }
+            (SlotValueArg::Pose(pose), _) => seated(pose.read().into()),
+            (SlotValueArg::Body(body), _) => seated(body.read().into()),
             (SlotValueArg::Slot(arg), Some(dim)) => d::SlotValue::Formula(arg.formula(py, dim)?),
             // An expression at an operand is the kernel's refusal to
             // make, with the dimension it was offered: written at its
@@ -5416,7 +5760,7 @@ impl DocEdit {
         keep: Vec<Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
         let loops = match outline.cast::<super::path::OpenPath>() {
-            Ok(open) => vec![super::path::path_program(py, &open.borrow())?],
+            Ok(open) => vec![super::path::path_program(py, &open.borrow())?.into()],
             Err(_) => loops_from_outline(py, outline)?,
         };
         let keep = keep
@@ -5526,10 +5870,178 @@ const fn _binds_every_kernel_window(kernel: &d::TubeWindow<d::Formula>) -> &'sta
     }
 }
 
+/// **How a screw's section stands to its axis**, and the axis: a value
+/// with three spellings.
+#[pyclass(module = "pncad", frozen)]
+pub(crate) struct ScrewStance {
+    inner: d::ScrewStance<d::Operand, d::Formula>,
+}
+
+#[pymethods]
+impl ScrewStance {
+    /// A closed profile beside the axis, in a plane that holds it: a
+    /// spring's wire. `axis` is a line in the profile's own coordinates,
+    /// as `Node.revolve`'s is, and never a piece of the profile itself,
+    /// which would touch it.
+    #[staticmethod]
+    fn beside(axis: super::pose::Pose2Def) -> Self {
+        Self {
+            inner: d::ScrewStance::Beside {
+                axis: axis.inner.into(),
+            },
+        }
+    }
+
+    /// An open outline, a `Node.path`, in a plane that holds the axis,
+    /// whose end is its start moved along the axis by one climb: the
+    /// screw closes it about the axis into a threaded rod. `axis` is a
+    /// line in the path's own coordinates: its x or y axis, moved, and
+    /// never a piece of it.
+    #[staticmethod]
+    fn around(axis: super::pose::Pose2Def) -> Self {
+        Self {
+            inner: d::ScrewStance::Around {
+                axis: axis.inner.into(),
+            },
+        }
+    }
+
+    /// A closed profile in the plane square to the axis: a twisted bar.
+    /// `at` is where the axis crosses that plane, as two lengths in the
+    /// profile's coordinates.
+    #[staticmethod]
+    fn across(py: Python<'_>, at: (super::expr::SlotArg, super::expr::SlotArg)) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::ScrewStance::Across {
+                at: [
+                    slot_expr(py, d::SlotId::AcrossX, &at.0)?,
+                    slot_expr(py, d::SlotId::AcrossY, &at.1)?,
+                ],
+            },
+        })
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ScrewStance.{}(...)",
+            _binds_every_kernel_stance(&self.inner)
+        )
+    }
+}
+
+/// The constructor each kernel stance has here: a stance added there
+/// breaks this build.
+const fn _binds_every_kernel_stance(
+    kernel: &d::ScrewStance<d::Operand, d::Formula>,
+) -> &'static str {
+    match kernel {
+        d::ScrewStance::Beside { .. } => "beside",
+        d::ScrewStance::Around { .. } => "around",
+        d::ScrewStance::Across { .. } => "across",
+    }
+}
+
+/// **How a sweep's section moves**: a value with two spellings, one a
+/// form of motion.
+#[pyclass(module = "pncad", frozen)]
+pub(crate) struct SweepMotion {
+    inner: d::SweepMotion<d::Operand, d::Formula>,
+}
+
+#[pymethods]
+impl SweepMotion {
+    /// Along an upstream path, carried rigidly without turning about it.
+    ///
+    /// The path's start frame stands on the profile: its start at the
+    /// profile's origin, its start tangent along the profile's +z, and
+    /// its left, the side a counterclockwise turn bends toward, along
+    /// `heading`, an angle in the profile's plane from its x axis (`0`
+    /// along x, `turn/4` along y). Each line leg extrudes the section
+    /// and each arc leg revolves it; a corner turns it about the corner.
+    ///
+    /// A cusp, a section that reaches across a turn's axis or is not
+    /// wholly outside a corner's bend, and the chain sweep's other
+    /// refusals arrive at `evaluate` as `EvaluationError` `kind`
+    /// `path_sweep`, with `place` naming the leg or corner.
+    #[staticmethod]
+    fn path(py: Python<'_>, path: OperandArg, heading: super::expr::SlotArg) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::SweepMotion::Path {
+                path: path.read(),
+                heading: slot_expr(py, d::SlotId::Heading, &heading)?,
+            },
+        })
+    }
+
+    /// Along a screw: turned about an axis as it rises along it, by
+    /// `climb` for each turn, over `turns` turns or until the body is
+    /// `length` long along the axis.
+    ///
+    /// `stance` is the axis and how the section stands to it
+    /// (`ScrewStance`). `climb` is a signed length: positive turns
+    /// right-handed, negative left-handed. Exactly one of `turns`,
+    /// a positive number, whole or not, and `length`, a positive length,
+    /// is given (`TypeError` otherwise), and it is the one the document
+    /// keeps. The flat ends are square to the axis.
+    ///
+    /// A section that reaches the axis, a turn that meets the next, an
+    /// outline that does not close onto itself and the screw's other
+    /// refusals arrive at `evaluate` as `EvaluationError` `kind`
+    /// `screw_sweep`.
+    #[staticmethod]
+    #[pyo3(signature = (stance, climb, turns = None, *, length = None))]
+    fn screw(
+        py: Python<'_>,
+        stance: &ScrewStance,
+        climb: super::expr::SlotArg,
+        turns: Option<super::expr::SlotArg>,
+        length: Option<super::expr::SlotArg>,
+    ) -> PyResult<Self> {
+        let extent = match (turns, length) {
+            (Some(turns), None) => d::ScrewExtent::Turns(slot_expr(py, d::SlotId::Turns, &turns)?),
+            (None, Some(length)) => {
+                d::ScrewExtent::Length(slot_expr(py, d::SlotId::ScrewLength, &length)?)
+            }
+            (Some(_), Some(_)) | (None, None) => {
+                return Err(pyo3::exceptions::PyTypeError::new_err(
+                    "SweepMotion.screw() takes one of turns and length, which says how far the \
+                     screw goes",
+                ));
+            }
+        };
+        Ok(Self {
+            inner: d::SweepMotion::Screw {
+                stance: stance.inner.clone(),
+                climb: slot_expr(py, d::SlotId::Climb, &climb)?,
+                extent,
+            },
+        })
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "SweepMotion.{}(...)",
+            _binds_every_kernel_motion(&self.inner)
+        )
+    }
+}
+
+/// The constructor each kernel motion has here: a motion added there
+/// breaks this build.
+const fn _binds_every_kernel_motion(
+    kernel: &d::SweepMotion<d::Operand, d::Formula>,
+) -> &'static str {
+    match kernel {
+        d::SweepMotion::Path { .. } => "path",
+        d::SweepMotion::Screw { .. } => "screw",
+    }
+}
+
 /// Register the document surface on the module.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NodeId>()?;
     m.add_class::<IndexedRead>()?;
+    m.add_class::<SplicedRead>()?;
     m.add_class::<PickRead>()?;
     m.add_class::<Doc>()?;
     m.add_class::<DocEdit>()?;
@@ -5545,7 +6057,11 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Node>()?;
     m.add_class::<Recognised>()?;
     m.add_class::<TubeWindow>()?;
+    m.add_class::<ScrewStance>()?;
+    m.add_class::<SweepMotion>()?;
     m.add_class::<StationMove>()?;
+    m.add_class::<LoftStrutEnd>()?;
+    m.add_class::<LoftMatch>()?;
     m.add_function(wrap_pyfunction!(load, m)?)?;
     Ok(())
 }

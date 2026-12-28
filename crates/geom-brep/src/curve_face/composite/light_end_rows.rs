@@ -147,14 +147,14 @@ fn partners(drop: f64, placed: &Placed) -> [(&'static str, Surface<f64>); 5] {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: placed.frame(
+            Surface::Cone(geom::Cone::at_apex(
+                placed.frame(
                     [-5.0, 0.0, -drop],
                     [half.cos(), 0.0, -half.sin()],
                     [half.sin(), 0.0, half.cos()],
                 ),
-                half_angle: geom::HalfAngle::fixture(half),
-            },
+                geom::ConeSlope::fixture_half_angle(half),
+            )),
         ),
         (
             "torus",
@@ -406,6 +406,7 @@ fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
             band(1e-9),
         )
         .unwrap_err();
+        let refusal = refusal.rests();
         let [ref whole] = refusal.windows[..] else {
             panic!("one window: {refusal:?}")
         };
