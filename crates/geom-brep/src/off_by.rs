@@ -84,7 +84,7 @@ impl OffBy {
 // interval scalar from the stored brackets
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the reading only says whether a distance is bounded, and one that is not leaves the pass that decided the row, so no answer rests on a reading in band"
+    reason = "reader door, dropped: the reading only says whether a distance is bounded, and one that is not leaves the pass that decided the row, so no answer rests on a reading in band (ledger row F104)"
 )]
 #[must_use]
 pub fn image_off<T: geom_core::Certifies + geom_core::CertifiedBounds>(
@@ -103,9 +103,10 @@ pub fn image_off<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         Interval::from_certified(span.1),
     );
     let lane = Some(crate::FittedLane::certified());
-    let (distance, _) = geom_core::k_stats::detached(|| {
+    let distance = geom_core::k_stats::sealed(|| {
         crate::pcurve_cache::projected_image_distance(&image, span, &carrier, &surface, band, lane)
-    });
+    })
+    .dropped_under("F104");
     let ends = distance.ok().and_then(geom_core::Held::ends);
     ends.map_or(OffBy::Pass, |d| {
         OffBy::enclosed(Interval::from_bounds(d.lo(), d.hi()))
