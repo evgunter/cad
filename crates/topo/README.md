@@ -1112,12 +1112,15 @@ it.
   separately.
   It is one error for the pair. Each face holds its own image of the
   vertex or edge, off the separator either way, and what lets the two
-  overlap is how far the one's image lies past the other's. That spread
-  is what is held within ε. Where the reading concedes a depth at the
-  same points, the code adds the two and holds the sum, which only
-  refuses more. *Not yet*: under the graph of a curved edge the spread
-  is not read, and each face still concedes ε for itself
-  (`work/embedgate/two-faces-off-a-curved-edges-graph-concede-its-error-each.md`).
+  overlap is how far the one's image lies past the other's, read the way
+  that is least. That spread is what is held within ε. Where the reading
+  concedes a depth at the same points, the code adds the two and holds
+  the sum, which only refuses more. *Not yet*: where an image has no
+  value read off the separator, as under the graph of a curved edge, each
+  face still concedes ε for itself
+  (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`);
+  and three readings hold the depth and the error beside it to ε each
+  (`work/embedgate/three-readings-concede-a-depth-beside-the-gap-they-allow.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.

@@ -253,7 +253,8 @@
 //!   side, and it may stand on the other side beside the vertex by up to
 //!   the depth, decided within the band on its own, beside the vertex's
 //!   gap and not summed with it, so a face point within the depth of the
-//!   separator there goes unread.
+//!   separator there goes unread. *Not yet*: the two are owed one sum
+//!   (`work/embedgate/three-readings-concede-a-depth-beside-the-gap-they-allow.md`).
 //!
 //! The one-chart reading ([`one_sphere_meets_on_shared`]) presents no
 //! face, so it drops no point in those places; it concedes two of
@@ -395,14 +396,15 @@
 //! the sign proved is the departure's. The concession is relative to the
 //! carrier arm's: there one face is the separator, and a point within
 //! `zero` of it goes unread; here each face's image of the edge may lie up
-//! to `zero` off the plane, either way, and the two are one of the other
-//! within `zero` across it (below).
+//! to `zero` off the plane, either way, and the two are within `zero` of each
+//! other across it (below).
 //!
 //! **Whatever a zero is read by, the two faces' images of what they share are
 //! held to one `zero` of each other** across the separator ([`one_spread`]).
 //! So two faces that meet unread do so within `zero` over the sum of the sines
-//! they leave the separator at, and not twice that. *Not yet*: under a curved
-//! edge's graph, where no such spread is read.
+//! they leave the separator at, and not twice that. *Not yet*: where an image has
+//! no value read off the separator, as under a curved edge's graph
+//! ([`Unread`]).
 //!
 //! The second-order arm reads the zero on the separator, or the two tied
 //! curves meeting, to the band ([`curving`], [`tied_parted`] with
@@ -28717,7 +28719,7 @@ impl<'a> Spread<'a> {
 ///
 /// *Not yet*: a zero with no value read is conceded ε beside the other's, in the
 /// three cases that [`Unread`] names
-/// (`work/embedgate/two-faces-off-a-curved-edges-graph-concede-its-error-each.md`).
+/// (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`).
 fn one_spread(
     (psi, on): (&Psi, &On),
     zeros: [&Presented<'_>; 2],
