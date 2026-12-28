@@ -2844,3 +2844,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 12:42Z **Corrected by the same lane:** with the limit lifted one overlapping body does pass `validate_pseudomanifold` outright, at 1e-6 after 1,502,005 pairs. So the work limit is all that holds main there. It runs that body at the real limit, and asks from its model whether any tolerance or run length brings the count under 4,096: if so, P0.
 
 2026-12-28 12:45Z **PR 12026 merged** (1fd7696636a): main's red at the least ε is mended. **The run proof's flaw is closed by CENSUSREAD's PR 11499**, whose author had found it too: its `keep_apart` compares the faces' normals alone, with a row. 11070 by itself does not. The exact body is refused on main at the real limit, that finding alone. One more reason to land the three.
+
+2026-12-28 12:46Z **PRs 10599 and 10600 merged into the gate**, tip b8ae9aee7e3, the very tree that was tested: 1,326 embedding tests pass, topo, sweep and editor-core compile. 10600 frees the three bigger sides of the tilted drum cut.
