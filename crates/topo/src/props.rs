@@ -1522,7 +1522,7 @@ fn walk_set_by<'b, T: AtRestPolicy, V>(
         for (m, member) in members.iter_mut().enumerate().filter(|(m, _)| wants[*m]) {
             let hook = round_hook(member.quad);
             let (body, band, tol) = (member.body, member.band, member.tol);
-            let refine = || {
+            let mut refine = || {
                 geom_core::work::Search::open().round();
                 refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
                     // Each face about what round 0 read it about.
