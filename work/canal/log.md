@@ -423,3 +423,10 @@ gains the crossing's sense, as N2 has it for boolean crossings.
 to its early refusal comes. PR 10408: I read the delta since 5a68c48 (one
 question, `Body::bands_on`, asked at every door) and have nothing against it.
 Its author merges band-fit now.
+
+09:00Z. PR 10488 (reach) is frozen at 17d7b3fc7da, its fix pass done, and I
+have read it: what is not shown clear refuses. It lands after growth, with one
+more merge. **Ruling:** that a grown band is not read against a closed-form
+band of the same request harms nothing until something is carved from a growth,
+so it does not hold reach. It does hold the carve (PR 10424), which carves both
+kinds at once.
