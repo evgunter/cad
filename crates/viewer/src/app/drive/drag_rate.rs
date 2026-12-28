@@ -9,8 +9,8 @@
 use std::time::{Duration, Instant};
 
 use pncad::document::{
-    AuthoredNode, Bodies, Dimension, Doc, DocEdit, EvalOptions, Formula, Frame, FreeVar,
-    LoopProgram, Node, Operand, ProfileProgram, RecipeNodeId, VarDecl, VarId, VarName,
+    AuthoredNode, Bodies, Dimension, Doc, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
+    Node, Operand, ProfileProgram, RecipeNodeId, VarDecl, VarId, VarName,
 };
 use pncad::geom_core::Tol;
 
@@ -69,7 +69,7 @@ impl Dragged {
 
     /// `body` in the space of `onto`, `x` and `z` from it.
     fn beside(&mut self, onto: RecipeNodeId, body: RecipeNodeId, x: f64, z: f64) -> RecipeNodeId {
-        let at = Frame::translation([x, 0.0, z]);
+        let at = editor_core::test_support::shift([x, 0.0, z]);
         let opts = EvalOptions::default();
         let tol = Tol::witness();
         (self.doc, self.last) = against_in(&self.doc, onto.into(), body.into(), &at, &opts, tol);

@@ -629,7 +629,7 @@ fn a_part_is_compared_as_the_document_that_was_read() {
     let (doc, _) = insert(doc, fixture::mated_instance(part_ref));
     let (doc, upper) = insert(doc, fixture::mated_instance(part_ref));
     let opts = with_resolver(store);
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &opts);
     let doc = fixture::assemble_world_copies(doc);
     let rest = rows(&doc, &opts)
@@ -689,7 +689,7 @@ fn a_member_on_a_part_asks_again_the_rows_of_its_union() {
         doc.clone(),
         Node::instantiate_part(part_ref, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &opts);
     let doc = edited(
         &doc,
@@ -1298,7 +1298,7 @@ fn scene(part: DocRef) -> Scene {
     let (doc, lone) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
     let (doc, _) = insert(doc, fixture::mated_instance(part));
     let (doc, upper) = insert(doc, fixture::mated_instance(part));
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &EvalOptions::default());
     let doc = fixture::assemble_world_copies(doc);
     // An instance in the first stack's space, for its union to take in.
@@ -1307,7 +1307,7 @@ fn scene(part: DocRef) -> Scene {
         doc,
         Node::instantiate_part(part, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &EvalOptions::default());
     let profiles = doc
         .ids()

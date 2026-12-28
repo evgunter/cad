@@ -39,10 +39,7 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
     let axis = Vec3::new(0.0, 0.6, 0.8);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let o = Point3::new(0.2, -0.1, 0.3);
-    let cone = |slope| Surface::Cone {
-        frame: geom::Frame::new(o, axis, u_ref),
-        slope,
-    };
+    let cone = |slope| Surface::Cone(geom::Cone::at_apex(geom::Frame::new(o, axis, u_ref), slope));
     let torus = |major_radius, minor_radius| Surface::Torus {
         frame: geom::Frame::new(o, axis, u_ref),
         ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),

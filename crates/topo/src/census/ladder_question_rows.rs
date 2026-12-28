@@ -776,12 +776,12 @@ fn attempts_agree(count: usize, floor: usize) {
 }
 
 /// The probe of a unit block by points of `at`, the first `passed` of them
-/// passed where they are not placed: `Some` of whether one is inside and one
-/// outside, `None` where it refuses or a passed one is left unread.
+/// passed where they are not placed: `Some` of whether one is inside, one
+/// outside, and all outside, `None` where it refuses or a passed one is left unread.
 #[test]
 fn a_probes_vertices_record_what_every_member_records() {
     type Pose = (Vec<[Off; 3]>, usize);
-    fn read<T: AtRestPolicy>(body: &Body<T>, p: T, (at, passed): &Pose) -> Option<[bool; 2]> {
+    fn read<T: AtRestPolicy>(body: &Body<T>, p: T, (at, passed): &Pose) -> Option<[bool; 3]> {
         let solid = body.solids().next().unwrap().0;
         let faces = crate::solid_contain::SolidFaces::of(body, solid).unwrap();
         let mut keys = slotmap::SlotMap::<VertexKey, ()>::with_key();
@@ -804,9 +804,10 @@ fn a_probes_vertices_record_what_every_member_records() {
         k_stats::splice(log);
         match probe {
             _ if unread => None,
-            Probe::In(_) => Some([true, false]),
-            Probe::Clear => Some([false, true]),
-            Probe::AllOn => Some([false, false]),
+            Probe::In(_) => Some([true, false, false]),
+            Probe::AllOut => Some([false, true, true]),
+            Probe::NoneIn => Some([false, true, false]),
+            Probe::AllOn => Some([false; 3]),
             Probe::Refused(_) | Probe::NoVertex => None,
         }
     }
@@ -850,7 +851,7 @@ fn a_vertex_passed_over_is_left_on_the_record() {
             1 => Err(refused()),
             _ => Ok(crate::solid_contain::SolidContainment::Out),
         };
-        assert_eq!(probe_vertices(&at, place, |v| v == passed), Probe::Clear);
+        assert_eq!(probe_vertices(&at, place, |v| v == passed), Probe::NoneIn);
         let log = bracket.finish();
         let named = (log.marks.iter()).filter(|mark| {
             matches!(

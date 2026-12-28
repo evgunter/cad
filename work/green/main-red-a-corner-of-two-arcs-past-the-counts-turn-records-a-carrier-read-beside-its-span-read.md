@@ -2,7 +2,9 @@
 id: main-red-a-corner-of-two-arcs-past-the-counts-turn-records-a-carrier-read-beside-its-span-read
 kind: issue
 title: Main red: a corner of two arcs undecided past the count's turn leaves a carrier read on the record beside the span read the row allows
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11707
 opened: 2026-12-26
 priority: P2
 cost: E
@@ -23,3 +25,13 @@ record: one undecided read more than the row allows. Nothing was traced.
 Next: find the merge that turned it, then say whether the carrier's clearing is a read that the
 corner needs (the row takes both names) or one that should not be asked past the count's turn, which
 is what ATTEMPTS' `a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside` is about.
+
+## Closed (GREEN, lane C, PR 11707)
+
+**ATTEMPTS PR 11234 turned it** (merge `bdfaeda574d`, a one-sided test says whether its longer road
+finds the same). First-parent bisect from nightly `8ac85a28f17`, where the row passes: green at the
+merge's first parent `1d471930c63`, red at the merge. On main `586a3724ca6` it reads the same at
+1e-9, 1e-6 and 1.37e-12. Since PR 11234, `read_steps` drops a carrier's reading only for an answer
+that the span's own walk or its ends give. Pinned red at every ε row on that reading, held by
+`attempts/the-corner-past-the-counts-turn-keeps-a-carrier-read-since-pr-11234` (P2), which asks
+ATTEMPTS whether the read belongs.

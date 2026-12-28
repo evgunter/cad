@@ -82,14 +82,14 @@ impl Carrier {
             },
             Self::Cone(alpha) => {
                 let axis = Z * alpha.cos() + bend * alpha.sin();
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         p - Z * (rho / alpha.sin()),
                         axis,
                         axis.cross(bend.cross(axis)).normalize() * -1.0,
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                }
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                ))
             }
         }
     }
@@ -514,8 +514,8 @@ fn the_chord_is_the_half_plane_through_the_arcs_point() {
                     let (origin, axis) = (frame.origin(), frame.axis());
                     (origin, axis, None)
                 }
-                geom::Surface::Cone { frame, .. } => {
-                    let (apex, axis) = (frame.origin(), frame.axis());
+                geom::Surface::Cone(cone) => {
+                    let (apex, axis) = (cone.apex(), cone.axis());
                     (apex, axis, Some(apex))
                 }
                 _ => unreachable!("a ruled carrier"),
