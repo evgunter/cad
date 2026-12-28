@@ -141,11 +141,11 @@ material in both crescents beside the line, and each refuses:
 | | refuses | with |
 |---|---|---|
 | the frame and the plug united, then cut from a plate, or through it | 73 of 73 | `ToolSeatUnread` |
-| the plug cut from a plate that the frame was cut from, or through it | 73 of 73 | `ResultInvalid { RingMeetsOuter }` |
+| the plug cut from a plate that the frame was cut from, or through it | 73 of 73 | `ResultInvalid` |
 | the same, the plug's own seam on the line of touch | each tried | `EdgeInFace { gap: Tangent }` |
 
 By Ev's decision an owner gets one body: the plate with a groove round the plug, and a rib each side of the line that
 runs out to nothing at it, the line held by two coincident edges, one of each rib.
 
-`ToolSeatUnread` and `RingMeetsOuter` do not tell the user what is wrong. Neither names the two walls that touch, or the
+`ToolSeatUnread` and `ResultInvalid` (its `RingMeetsOuter`) do not tell the user what is wrong. Neither names the two walls that touch, or the
 line. Until the form builds, the refusal owes both.
