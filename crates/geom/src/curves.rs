@@ -88,7 +88,9 @@ pub use on_carrier::{
     PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,
     level_clearance,
 };
-pub use periodic_nurbs::{PeriodicError, PeriodicNurbs3, PeriodicViewError};
+pub use periodic_nurbs::{
+    PeriodicError, PeriodicNurbs3, PeriodicViewError, interpolate_periodic_columns,
+};
 pub use projection::{Projection2, Projection3, ProjectionRun2, ProjectionRun3};
 
 geom_core::decisions! {

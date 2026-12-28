@@ -279,21 +279,21 @@ fn whole_turns(shift: f64, period: f64) -> Option<i32> {
     period.turn_from(shift, -period.half())
 }
 
-/// **The control points about the base knot, and those a clamped opening
+/// **The control rows about the base knot, and those a clamped opening
 /// has at it**, from the cyclic data by inserting the base knot `u₀` until
 /// it stands `p` times (Boehm). Row `m` holds, for `s` from `0`, the
 /// blossom at `s` knots before `u₀`, `u₀` itself `1 + m` times, and the
 /// `p − 1 − m − s` knots after it: row `0` is the cyclic control points
 /// that read `u₀`, an opening starts with the first of each row, the last
 /// row's down to row `0`'s, and ends with the last of each row, row `0`'s
-/// up to the last row's. Each point is a convex combination of two of the
-/// row before, by the knot gaps alone.
-fn base_insertions(
+/// up to the last row's. Each is a convex combination of two of the row
+/// before, by the knot gaps alone.
+fn base_insertions<P: AsRef<[f64]>>(
     degree: usize,
     knots: &[f64],
     period: f64,
-    control: &[Point3<f64>],
-) -> Vec<Vec<Point3<f64>>> {
+    control: &[P],
+) -> Vec<Vec<Vec<f64>>> {
     let n = knots.len();
     let gap = |i: usize| {
         if i + 1 < n {
@@ -305,28 +305,144 @@ fn base_insertions(
     // How far the `k`th knot after the base stands from it, and before it.
     let after = |k: usize| (0..k).fold(0.0, |sum, i| sum + gap(i));
     let before = |k: usize| (n - k..n).fold(0.0, |sum, i| sum + gap(i));
-    let mix = |p: Point3<f64>, q: Point3<f64>, wp: f64, wq: f64| {
+    let mix = |p: &[f64], q: &[f64], wp: f64, wq: f64| -> Vec<f64> {
         let s = wp + wq;
-        Point3::new(
-            (p.x * wp + q.x * wq) / s,
-            (p.y * wp + q.y * wq) / s,
-            (p.z * wp + q.z * wq) / s,
-        )
+        p.iter()
+            .zip(q)
+            .map(|(p, q)| (p * wp + q * wq) / s)
+            .collect()
     };
     let half = (degree - 1) / 2;
     let mut rows = vec![
         (0..degree)
-            .map(|s| control[(half + n - s) % n])
+            .map(|s| control[(half + n - s) % n].as_ref().to_vec())
             .collect::<Vec<_>>(),
     ];
     for m in 1..degree {
         let last = &rows[m - 1];
         let row = (0..degree - m)
-            .map(|s| mix(last[s + 1], last[s], after(degree - m - s), before(s + 1)))
+            .map(|s| mix(&last[s + 1], &last[s], after(degree - m - s), before(s + 1)))
             .collect();
         rows.push(row);
     }
     rows
+}
+
+/// The cyclic control rows of the periodic spline on `knots` whose value
+/// at each of `sites`, one per knot and within its control point's
+/// support, is that of `rows`, every column at once. No row of the system
+/// reads a control row farther than `reach` from its own.
+fn cyclic_control<P: AsRef<[f64]>>(
+    degree: usize,
+    knots: &[f64],
+    period: f64,
+    sites: &[f64],
+    rows: &[P],
+    reach: usize,
+) -> Result<Vec<Vec<f64>>, FitError> {
+    let n = knots.len();
+    // The turn's knots with enough of the turns beside it that the
+    // clamped ends are read by no site.
+    let half = (degree - 1) / 2;
+    let margin = degree + half + 1;
+    let whole = |j: usize| (j % n, (j / n) as f64);
+    #[allow(clippy::cast_precision_loss)]
+    let back = margin.div_ceil(n) * n;
+    let list: Vec<f64> = (back - margin..=back + n + margin)
+        .map(|j| {
+            let (i, turn) = whole(j);
+            knots[i] + period * (turn - (back / n) as f64)
+        })
+        .collect();
+    let ends = |k: f64| core::iter::repeat_n(k, degree);
+    let kv: Vec<f64> = ends(list[0])
+        .chain(list.iter().copied())
+        .chain(ends(list[list.len() - 1]))
+        .collect();
+    let kv = KnotVector::clamped(kv, degree).map_err(|e| FitError::Assembly(Built::new(e)))?;
+    let unit = vec![1.0; kv.control_count()];
+    // Control `c` of the clamped list is the cyclic one whose support
+    // starts `half + 1` knots before its own.
+    let own = |c: usize| c + half + 1 + back - margin - degree;
+    let matrix: Vec<Vec<f64>> = sites
+        .iter()
+        .enumerate()
+        .map(|(i, &s)| {
+            let (first, values) = super::fit::rational_row(&kv, &unit, s);
+            let mut row = vec![0.0; 2 * reach + 1];
+            for (k, v) in values.into_iter().enumerate() {
+                if let Some(to) = (own(first + k) + reach)
+                    .checked_sub(back + i)
+                    .and_then(|j| row.get_mut(j))
+                {
+                    *to = v;
+                }
+            }
+            row
+        })
+        .collect();
+    cyclic_solve(reach, &matrix, rows).map_err(super::fit::lsq)
+}
+
+/// **The C² periodic cubic through `rows`, opened at its first
+/// parameter**: [`super::fit::interpolate_columns`] for data that
+/// closes, every column simultaneous. `params` runs from 0 to 1, one
+/// parameter for each row and the turn's end after them; the knots are
+/// the parameters. The first and last control rows are the first row
+/// itself, the same bits, so the opening closes exactly.
+///
+/// # Errors
+///
+/// [`FitError::TooFewPoints`] under three rows,
+/// [`FitError::ParamCountMismatch`] for parameters that are not one more
+/// than the rows or do not ascend strictly from 0 to 1,
+/// [`FitError::RaggedRows`], [`FitError::NonFinitePoint`],
+/// [`FitError::Lsq`] and [`FitError::Assembly`].
+pub fn interpolate_periodic_columns(
+    params: &[f64],
+    rows: &[Vec<f64>],
+) -> Result<(KnotVector, Vec<Vec<f64>>), FitError> {
+    const CUBIC: usize = 3;
+    let n = rows.len();
+    if n < CUBIC {
+        return Err(FitError::TooFewPoints {
+            have: n,
+            need: CUBIC,
+        });
+    }
+    let ascends = params.windows(2).all(|w| w[0] < w[1]);
+    if params.len() != n + 1 || params[0] != 0.0 || params[n] != 1.0 || !ascends {
+        return Err(FitError::ParamCountMismatch {
+            params: params.len(),
+            points: n + 1,
+        });
+    }
+    let width = rows[0].len();
+    for (index, row) in rows.iter().enumerate() {
+        if row.len() != width {
+            return Err(FitError::RaggedRows {
+                row: index,
+                width,
+                found: row.len(),
+            });
+        }
+        if row.iter().any(|v| !v.is_finite()) {
+            return Err(FitError::NonFinitePoint { index });
+        }
+    }
+    let knots = &params[..n];
+    let control = cyclic_control(CUBIC, knots, 1.0, knots, rows, 1)?;
+    // The base knot put in once: what stands after it and before it.
+    let once = &base_insertions(CUBIC, knots, 1.0, &control)[1];
+    let (after, before) = (once[0].clone(), once[1].clone());
+    let mut kv = vec![0.0; CUBIC + 1];
+    kv.extend_from_slice(&params[1..n]);
+    kv.extend([1.0; CUBIC + 1]);
+    let kv = KnotVector::clamped(kv, CUBIC).map_err(|e| FitError::Assembly(Built::new(e)))?;
+    let mut net = vec![rows[0].clone(), after];
+    net.extend(control.into_iter().skip(1));
+    net.extend([before, rows[0].clone()]);
+    Ok((kv, net))
 }
 
 impl PeriodicNurbs3<f64> {
@@ -368,7 +484,11 @@ impl PeriodicNurbs3<f64> {
         if knots[0] + period <= knots[n - 1] {
             return Err(PeriodicError::Order { index: n });
         }
-        let rows = base_insertions(degree, &knots, period, &control);
+        let held: Vec<[f64; 3]> = control.iter().map(|p| p.to_array()).collect();
+        let rows: Vec<Vec<Point3<f64>>> = base_insertions(degree, &knots, period, &held)
+            .iter()
+            .map(|row| row.iter().map(|c| Point3::new(c[0], c[1], c[2])).collect())
+            .collect();
         let half = (degree - 1) / 2;
         let opening = |turns: usize| -> Result<NurbsCurve3<f64>, PeriodicError> {
             let end = knots[0] + period * turns as f64;
@@ -475,51 +595,10 @@ impl PeriodicNurbs3<f64> {
         {
             return Err(FitError::NonFinitePoint { index });
         }
-        // The turn's knots with enough of the turns beside it that the
-        // clamped ends are read by no site.
-        let half = (degree - 1) / 2;
-        let margin = degree + half + 1;
-        let whole = |j: usize| (j % n, (j / n) as f64);
-        #[allow(clippy::cast_precision_loss)]
-        let back = margin.div_ceil(n) * n;
-        let list: Vec<f64> = (back - margin..=back + n + margin)
-            .map(|j| {
-                let (i, turn) = whole(j);
-                knots[i] + period * (turn - (back / n) as f64)
-            })
-            .collect();
-        let ends = |k: f64| core::iter::repeat_n(k, degree);
-        let kv: Vec<f64> = ends(list[0])
-            .chain(list.iter().copied())
-            .chain(ends(list[list.len() - 1]))
-            .collect();
-        let kv = KnotVector::clamped(kv, degree).map_err(|e| FitError::Assembly(Built::new(e)))?;
-        let unit = vec![1.0; kv.control_count()];
-        // Control `c` of the clamped list is the cyclic one whose support
-        // starts `half + 1` knots before its own.
-        let own = |c: usize| c + half + 1 + back - margin - degree;
-        let rows: Vec<Vec<f64>> = sites
+        let rows: Vec<[f64; 3]> = points.iter().map(|p| p.to_array()).collect();
+        let control = cyclic_control(degree, &knots, period, sites, &rows, reach)?
             .iter()
-            .enumerate()
-            .map(|(i, &s)| {
-                let (first, values) = super::fit::rational_row(&kv, &unit, s);
-                let mut row = vec![0.0; 2 * reach + 1];
-                for (k, v) in values.into_iter().enumerate() {
-                    if let Some(to) = (own(first + k) + reach)
-                        .checked_sub(back + i)
-                        .and_then(|j| row.get_mut(j))
-                    {
-                        *to = v;
-                    }
-                }
-                row
-            })
-            .collect();
-        let rhs: Vec<[f64; 3]> = points.iter().map(|p| [p.x, p.y, p.z]).collect();
-        let control = cyclic_solve(reach, &rows, &rhs)
-            .map_err(super::fit::lsq)?
-            .into_iter()
-            .map(Point3::from_array)
+            .map(|c| Point3::new(c[0], c[1], c[2]))
             .collect();
         Self::new(degree, knots, control, period).map_err(|e| match e {
             PeriodicError::Opening(e) => FitError::Assembly(e),
@@ -618,19 +697,20 @@ fn cyclic_greville(degree: usize, knots: &[f64], period: f64) -> Vec<f64> {
 /// without pivoting, as `curves/banded.rs` eliminates an open fit's (the
 /// leading block of a collocation at sites within their control points'
 /// supports is one itself), and the border is solved dense.
-fn cyclic_solve(
+fn cyclic_solve<P: AsRef<[f64]>>(
     reach: usize,
     rows: &[Vec<f64>],
-    rhs: &[[f64; 3]],
-) -> Result<Vec<[f64; 3]>, geom_core::linalg::lsq::LsqError> {
+    rhs: &[P],
+) -> Result<Vec<Vec<f64>>, geom_core::linalg::lsq::LsqError> {
     use geom_core::linalg::lsq::{LsqError, solve_square};
     let n = rows.len();
     let m = n.saturating_sub(reach);
+    let width = rhs.first().map_or(0, |r| r.as_ref().len());
     // Row `i < m` in its band, its border and its right-hand sides; the
     // border's own rows whole.
     let mut band = vec![vec![0.0; 2 * reach + 1]; m];
-    let mut side = vec![vec![0.0; reach + 3]; m];
-    let mut last = vec![vec![0.0; n + 3]; n - m];
+    let mut side = vec![vec![0.0; reach + width]; m];
+    let mut last = vec![vec![0.0; n + width]; n - m];
     for (i, row) in rows.iter().enumerate() {
         for (k, &v) in row.iter().enumerate() {
             let j = (i + k + n * reach - reach) % n;
@@ -647,7 +727,7 @@ fn cyclic_solve(
         } else {
             &mut last[i - m][n..]
         };
-        to.copy_from_slice(&rhs[i]);
+        to.copy_from_slice(rhs[i].as_ref());
     }
     for k in 0..m {
         let pivot = band[k][reach];
@@ -680,21 +760,24 @@ fn cyclic_solve(
     let square: Vec<Vec<f64>> = last.iter().map(|r| r[m..n].to_vec()).collect();
     let right: Vec<Vec<f64>> = last.iter().map(|r| r[n..].to_vec()).collect();
     let border = solve_square(&square, &right)?;
-    let mut x = vec![[0.0; 3]; n];
+    let mut x = vec![vec![0.0; width]; n];
     for (to, from) in x[m..].iter_mut().zip(&border) {
         to.copy_from_slice(from);
     }
     for i in (0..m).rev() {
-        x[i] = core::array::from_fn(|c| {
-            let mut s = side[i][reach + c];
-            for (j, from) in border.iter().enumerate() {
-                s -= side[i][j] * from[c];
-            }
-            for j in i + 1..(i + reach + 1).min(m) {
-                s -= band[i][j + reach - i] * x[j][c];
-            }
-            s / band[i][reach]
-        });
+        let row = (0..width)
+            .map(|c| {
+                let mut s = side[i][reach + c];
+                for (j, from) in border.iter().enumerate() {
+                    s -= side[i][j] * from[c];
+                }
+                for j in i + 1..(i + reach + 1).min(m) {
+                    s -= band[i][j + reach - i] * x[j][c];
+                }
+                s / band[i][reach]
+            })
+            .collect();
+        x[i] = row;
     }
     Ok(x)
 }
@@ -2283,6 +2366,30 @@ mod tests {
             }
         }
         assert_eq!(read, 4 * 9 * 3);
+    }
+
+    /// **The column interpolation is the loop's**: on the loop's own
+    /// chord parameters its net is the base opening, bit for bit but for
+    /// the two end rows, which are the first sample itself.
+    #[test]
+    fn the_periodic_columns_are_the_loops_base_opening() {
+        let points = loop_points(11);
+        let base = PeriodicNurbs3::interpolate(&points).unwrap().base;
+        let mut closed = points.clone();
+        closed.push(points[0]);
+        let params = NurbsCurve3::<f64>::chord_parameters(&closed).unwrap();
+        let rows: Vec<Vec<f64>> = points.iter().map(|p| p.to_array().to_vec()).collect();
+        let (knots, net) = interpolate_periodic_columns(&params, &rows).unwrap();
+        assert_eq!(knots.knots(), base.knot_values().values());
+        let last = net.len() - 1;
+        for (i, (row, p)) in net.iter().zip(base.control()).enumerate() {
+            let want = if i == 0 || i == last { points[0] } else { *p };
+            assert_eq!(row[..], want.to_array(), "row {i}");
+        }
+        assert!(matches!(
+            interpolate_periodic_columns(&params[..11], &rows),
+            Err(FitError::ParamCountMismatch { .. })
+        ));
     }
 
     /// **An end stated in `T` over poles cut at its value is not the loop

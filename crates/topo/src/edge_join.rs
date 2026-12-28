@@ -900,6 +900,12 @@ fn joinable<T: crate::props::AtRestPolicy>(
                     geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)) => {
                         Locus::Row
                     }
+                    // Its band states how the faces meet along a blend's
+                    // row, so two pieces are one row where they are one
+                    // carrier.
+                    geom_brep::CurveSelector::Structural(geom_brep::Structural::BandRow(_)) => {
+                        Locus::Carrier
+                    }
                 })
             }
             geom_brep::EdgeDescription::TangentIntersection { pair, .. } if on(pair) => {
