@@ -2,7 +2,7 @@
 id: a-boolean-reads-a-plane-pairs-section-once-for-each-chord
 kind: issue
 title: A Boolean reads the section of a plane and a curved wall once for each chord, so two arcs of one circle are two curves
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 pr: 11972

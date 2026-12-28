@@ -2,7 +2,7 @@
 id: the-wide-ring-attempt-asks-again-what-no-fold-of-an-arcsine-proves
 kind: issue
 title: The wide ring's attempt keeps the folds of an arcsine, and a flared rod certifies 12 % dearer: whether to shut them there
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P2
 cost: E

@@ -2,7 +2,7 @@
 id: a-records-open-questions-are-worked-out-in-many-places-that-differ
 kind: issue
 title: What a record leaves open, and whether a smaller box may settle it, is worked out in many places, and they differ on one record
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M
@@ -22,6 +22,12 @@ A record can say *open* in three ways, and no function reads all three:
 
 Findings only, on main `4af55431ce0`. "Seen" is a scratch row that put one record to each
 reader, or a count over tests; the rest is by reading.
+
+**Since:** `Recorded::left_open` is the one reading of the first question, with `any()`.
+`open_question`, a frame's own stretch (`rests_since`, and so `read_candidate` and
+`rests_undecided`), `members::trial` and the fuzz's copy of the driver's rule go through it. The
+table below is what each read before. Still to come: `read_in_turn_with`, `Wanting`,
+`undecided_in` and `Run::passed`; 2 at the other doors, and 3; and the whole second question.
 
 ## Who asks whether anything is open
 

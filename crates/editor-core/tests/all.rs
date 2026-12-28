@@ -155,6 +155,8 @@ mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 mod a_round_ellipses_circle_answers_for_its_zero;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_shell_certifies_over_a_box.rs"]
+mod a_shell_certifies_over_a_box;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
 mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_sweep_follows_a_path_whose_joints_are_checked.rs"]
@@ -493,6 +495,8 @@ mod a_groove_that_moves_parts_a_merged_face_over_its_box;
 mod a_hole_beside_a_rounding_leaves_no_pair_unread;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
+#[path = "a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius.rs"]
+mod a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
@@ -1313,3 +1317,5 @@ mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
 mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
 #[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
 mod two_solids_are_read_for_an_overlap_over_a_box_interval;
+#[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
+mod two_walls_of_one_tool_that_meet_are_named_as_a_seam;

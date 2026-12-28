@@ -2199,6 +2199,8 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::PoisonedCarrierDatum
         | BooleanErrorKind::UnrepresentableResult
         | BooleanErrorKind::NonManifoldResult
+        | BooleanErrorKind::RunBetweenVertices
+        | BooleanErrorKind::SelfTouchUnread
         // Nest another module's refusal, whose offers are that module's
         // to execute: this census does not reach them.
         | BooleanErrorKind::CrossingInsertion
