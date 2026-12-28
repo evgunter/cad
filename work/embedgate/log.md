@@ -3230,3 +3230,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:45Z **PR 12071 reviewed twice: approve with fixes both, no MAJOR**, coded blind (10 findings, 4 shared); about 2.4 million cells between the two oracles, none with part of the face left out or on the wrong side. One list sent. A valid pair with a slot narrower than its walls' enclosure splits at every depth on a spline chart, where main certifies it on an unsound ground: an open row. **The gate's time per split:** one cause (`bowed` reads whole spans that no memo holds); the section memo takes a tube from 28 s to 5.8 s on merge 6. **PR 10438** waits for its tenth TORUS-FITTED test besides the merged tree's sets.
 
 2026-12-28 23:46Z **PR 12077:** its first report is in and held until the second is. **Cones:** the ellipse's freeze and 12045's round are late, by a slow cone test at 1e-6 that spends its budget with the change off too.
+
+2026-12-28 23:50Z **PR 12063:** hosted kernel green; `gate ok` red by main's random box-crossing row alone (tracked in GREEN), so it merges by hand after a compile with today's main, with a comment there.
