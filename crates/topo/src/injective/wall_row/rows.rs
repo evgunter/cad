@@ -741,8 +741,9 @@ fn a_wall_off_the_carrier_at_the_vertex_is_not_exempt() {
 #[test]
 fn a_wall_past_a_cones_apex_is_not_read() {
     let small = 0.3 * band().zero();
-    // As thin as the needle is, so that its slope across is told.
+    // As small as the needle is thin, so that its slope across is told.
     let asked = Asked {
+        x: band().zero(),
         y: 0.5 + band().zero(),
         ..Asked::of(0.0)
     };
