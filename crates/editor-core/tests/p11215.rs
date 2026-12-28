@@ -193,7 +193,8 @@ fn near_far(seed: u64) {
             kind.sort(); let kind = kind.join("+");
             let n = parts.len(); let idx = (1..=n).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
             let (h, b) = ([0.5, 0.4, 0.25][rng.below(3)], [-0.5, 0.0, 0.5][rng.below(3)]);
-            let of = |x: f64| format!("nf_{seed}_{docs}; b -1 {x} -0.6 {h} {b} 1.5; {}; asm {idx}; sub 0 {}; out {}", parts.join("; "), n + 1, n + 2);
+            let nth = docs;
+            let of = |x: f64| format!("nf_{seed}_{nth}; b -1 {x} -0.6 {h} {b} 1.5; {}; asm {idx}; sub 0 {}; out {}", parts.join("; "), n + 1, n + 2);
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (read(&of(1.999)), read(&of(2.001)))));
             docs += 1;
             let Ok((far, near)) = r else { println!("@@NF PANIC {}", of(2.001)); continue };
