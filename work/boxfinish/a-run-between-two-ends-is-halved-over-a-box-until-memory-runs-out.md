@@ -42,6 +42,11 @@ minting of roots.
   `carrier_distance::departure` → `cross` → `conic_quadric_method` → `conic_distance::walk` → `certified_subdivision_past` → `bisect::bisect`,
   inside the read door.
 
+**Two balls that overlap do it too** (seed 9 of the draw in `four-drawn-booleans-leaves-part-from-their-nominals-with-nothing-open`:
+radius a half each, one slid along x, ∩, one leaf at 39e22452236, `Sym<Interval>`): not ended after 40 min at ±1.6e-6, nor after 40 s at ±1e-7 and
+at ±1e-9, and at ±1e-5 refused in 1 s with 132 readings open. It held about 1 GB. Six stack samples of six are in `sectors::departure_side` →
+`carrier_distance::departure` → `clear_first` → `first_harmonic` → `graze_window` → `reaches`, in `place_root_by` or `between_ends`.
+
 **What else the closed forms cost**, so that it is registered in one place (one leaf, release, main `883445cd422` against `da553cfe61`; the review's are its
 own, at opt-level 1 on `5a7becb0bc`): the flared rod where main certifies it 16.2 → 18.2 s (`the-wide-ring-attempt-asks-again-what-no-fold-of-an-arcsine-proves`);
 a plate with a filleted corner less a bar, ±1e-6, 1.19 → 1.32 s (the review's); `hollow_tube_elbow` 3.14 → 3.21 s, `hollow_tube_ring` 2.22 → 2.27 s; and the
@@ -56,4 +61,4 @@ has its own row, `a-square-tube-through-a-ball-is-refused-minutes-later-with-the
 over the box; and to drop a piece's forms with the piece. The first has been done for two others
 (`a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`, `an-edge-refused-on-its-spline-wall-is-then-walked-for-gigabytes-over-a-box`).
 
-**Done** when both poses end at ±1e-3, and the tube's six at ±1e-6, in seconds within 1 GB, refused or not, and no pair that either walk settles today is lost.
+**Done** when both poses end at ±1e-3, the tube's six at ±1e-6 and the two balls at ±1.6e-6, in seconds within 1 GB, refused or not, and no pair that either walk settles today is lost.

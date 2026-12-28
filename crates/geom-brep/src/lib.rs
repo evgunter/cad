@@ -205,7 +205,10 @@ pub use chart_cover::{MEASURED_PARTS, by_lap, eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
 pub use coaxial_cones::CoaxialConesRead;
 pub use conic_bend::ConicBendRead;
-pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
+pub use conic_bend::{
+    BendBounds, BendOver, ConicBend, ConicDeparture, conic_bend_over, conic_bend_side,
+    curvature_vector,
+};
 pub use conic_distance::ConicDistanceRead;
 pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{

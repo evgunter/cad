@@ -12,7 +12,8 @@
 use crate::enters::{EntersMaterial, ReferenceNormal};
 use geom_core::NonzeroSign;
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Margin, Real, Sign, Vec3};
+use geom_core::k_stats::one_sided;
+use geom_core::{Band, Decide, Margin, Real, Sign, SizedPass, Vec3};
 
 geom_core::decisions! {
     /// Which side of a plane a conic edge bends to, where its tangent
@@ -317,6 +318,47 @@ pub fn conic_bend_side<T: Decide>(
     reference_normal: ReferenceNormal<T>,
     band: Band,
 ) -> Result<EntersMaterial, Escalation<ConicBendRead>> {
+    match conic_bend_over(dir, extent, bend, reference_normal, None, band)? {
+        BendOver::Side(side) => Ok(side),
+        BendOver::Hidden => unreachable!("nothing hides a bend that is read over no slack"),
+    }
+}
+
+/// What [`conic_bend_over`] read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BendOver {
+    /// [`conic_bend_side`]'s verdict.
+    Side(EntersMaterial),
+    /// The edge bends off the plane past the band, and by no more than the slack
+    /// may take back.
+    Hidden,
+}
+
+/// **[`conic_bend_side`] of a plane that stands up to `slack` off the edge's
+/// vertex**, `None` for one through it.
+///
+/// The height that the edge is shown to reach off the plane through its vertex is
+/// a length, and the plane read is within the slack of that one. So the slack
+/// comes off the height, once, and what is left has to pass the band
+/// (`ConicBendRead::Bend`). A slack of nothing leaves the reading, and its
+/// record, as it is with none.
+///
+/// **What is left can fall short where the height alone does not**: the slack
+/// hides the side ([`BendOver::Hidden`]). That is an answer where no member of a
+/// box is shown the side, and one in the band's gap is not. Where some member may
+/// be, the reading stays open beside it, so the box is split.
+///
+/// # Errors
+///
+/// [`conic_bend_side`]'s, where the height alone falls short.
+pub fn conic_bend_over<T: Decide>(
+    dir: Vec3<T>,
+    extent: T,
+    bend: ConicBend<T>,
+    reference_normal: ReferenceNormal<T>,
+    slack: Option<T>,
+    band: Band,
+) -> Result<BendOver, Escalation<ConicBendRead>> {
     let n = reference_normal.vec();
     // The first-order residue at arc length `x`: the departure's unit
     // component along `n̂`, times `x`.
@@ -339,7 +381,7 @@ pub fn conic_bend_side<T: Decide>(
             lifts_to,
         } => {
             if flat(residue(reach).abs() + normal_part.abs() * rise) {
-                return Ok(EntersMaterial::Tangent);
+                return Ok(BendOver::Side(EntersMaterial::Tangent));
             }
             let l = extent.max(arc).min(lifts_to);
             let half_turn = (least * l * T::from_f64(0.5)).sin();
@@ -357,26 +399,43 @@ pub fn conic_bend_side<T: Decide>(
             let third = dir.normalize().cross(side);
             let stands = |dir: Vec3<T>, reach: T| (dir.dot(n) * reach).abs();
             if flat(residue(along).abs() + stands(side, rise) + stands(third, off)) {
-                return Ok(EntersMaterial::Tangent);
+                return Ok(BendOver::Side(EntersMaterial::Tangent));
             }
             (T::zero(), extent)
         }
         BendBounds::Unbounded => (T::zero(), extent),
     };
-    crate::dihedral::decide_positive(
-        ConicBendRead::Bend,
-        Margin::of(lift.abs() - residue(l).abs()),
-        band,
-    )?;
+    let height = lift.abs() - residue(l).abs();
+    let shown = |height: T, why| one_sided(ConicBendRead::Bend, Margin::of(height), band, why);
+    let alone = || {
+        let why = "a height short of the band alone is refused as over no slack";
+        shown(height, why).prunes(SizedPass::Positive).is_some()
+    };
+    let past = slack.map(|slack| {
+        let why = "a height that the slack leaves short is asked for alone";
+        shown(height - slack, why)
+    });
+    match past {
+        Some(past) if past.prunes(SizedPass::Positive).is_some() => {
+            let _ = past.rests();
+        }
+        Some(past) if alone() => {
+            let _ = past.answers(SizedPass::Positive);
+            return Ok(BendOver::Hidden);
+        }
+        _ => {
+            crate::dihedral::decide_positive(ConicBendRead::Bend, Margin::of(height), band)?;
+        }
+    }
     // The signed lift is the one that just cleared, so its sign is
     // decided wherever the margin was; the arm refuses rather than
     // trusting that.
-    Ok(
+    Ok(BendOver::Side(
         match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band)? {
             NonzeroSign::Negative => EntersMaterial::Enters,
             NonzeroSign::Positive => EntersMaterial::Exits,
         },
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -612,5 +671,111 @@ mod rows {
         ];
         let read = on_both(3, &net, &[1.0; 4], (0.0, 1.0), [0.0, 1.0, 0.0]);
         assert_eq!(read[0], Some(EntersMaterial::Tangent));
+    }
+
+    /// What an arc of radius a half that leaves a plane tangent to it reads, and
+    /// what it leaves on the record: its verdicts, and what it left open. The arc
+    /// rises `rise` off the plane at its far end, along the normal or against it,
+    /// and the plane stands up to `slack` off.
+    fn over<T: Decide>(
+        (rise, along): (f64, bool),
+        slack: Option<T>,
+    ) -> (Result<BendOver, ()>, Vec<String>, Vec<bool>) {
+        let k = T::from_f64;
+        let radius = 0.5;
+        let turn = 2.0 * (rise / (2.0 * radius)).sqrt().asin();
+        let frame = geom::Frame::new(
+            Point3::new(k(0.0), k(radius), k(0.0)),
+            Vec3::unit_z(),
+            -Vec3::unit_y(),
+        );
+        let arc = Curve3::Circle(geom::Circle::new(
+            frame,
+            geom_core::Size::fixture(k(radius)),
+        ));
+        let (tangent, bends) = (arc.deriv(k(0.0)), arc.deriv2(k(0.0)));
+        let bend = ConicBend::of(&arc, tangent, bends, k(turn));
+        let extent = crate::edge_extent_inf(&arc, k(0.0), k(turn)).length();
+        let n = Vec3::unit_y() * k(if along { 1.0 } else { -1.0 });
+        let n = ReferenceNormal::of_split_plane(n.normalize());
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = conic_bend_over(tangent, extent, bend, n, slack, band());
+        let log = bracket.finish();
+        let said = |v: &geom_core::k_stats::Verdict| format!("{} {:?}", v.predicate, v.sign);
+        (
+            read.map_err(|_| ()),
+            log.verdicts.iter().map(said).collect(),
+            (log.escalations.iter())
+                .map(|e| e.source.terminal_sliver)
+                .collect(),
+        )
+    }
+
+    /// **The slack comes off the height that the arc is shown to reach**: a side
+    /// where what is left passes the band, hidden where it does not, and one
+    /// record over a box of the slack as at its members, a slack of nothing among
+    /// them. The arc rises to either side.
+    #[test]
+    fn a_bend_is_read_past_what_the_slack_may_take_back() {
+        let eps = Tol::witness().eps();
+        let past = 10.0 * eps;
+        for along in [true, false] {
+            let side = BendOver::Side(if along {
+                EntersMaterial::Exits
+            } else {
+                EntersMaterial::Enters
+            });
+            let slacks = [
+                0.0,
+                1e-17,
+                1e-15,
+                0.5 * eps,
+                0.9 * eps,
+                1.1 * eps,
+                3.0 * eps,
+            ];
+            let wide = [0.5, 0.9, 1.1, 3.0].map(|x| x * past);
+            for slack in slacks.into_iter().chain(wide) {
+                for rise in [1.02 * past, 1.2 * past, 2.0 * past, 1e-3, 0.1] {
+                    let shown = rise - slack > past;
+                    let want = if shown { side } else { BendOver::Hidden };
+                    let at = format!("rise {rise:e}, slack {slack:e}, along {along}");
+                    let member = |s: f64| over::<f64>((rise, along), Some(s));
+                    let plain = member(slack);
+                    assert_eq!(plain.0, Ok(want), "{at}");
+                    assert!(plain.2.is_empty(), "{at}: {:?}", plain.2);
+                    if shown {
+                        let none = over::<f64>((rise, along), None);
+                        assert_eq!(plain, none, "{at}: as with no slack");
+                    }
+                    // A box of slacks from nothing, which its nominal is, and one
+                    // about the slack: where it holds both answers it is open.
+                    for (lo, hi) in [(0.0, slack), (0.99 * slack, 1.01 * slack)] {
+                        let boxed = over((rise, along), Some(Interval::from_bounds(lo, hi)));
+                        let ends = [lo, 0.5 * (lo + hi), hi].map(member);
+                        if ends[0] == ends[2] {
+                            assert_eq!(boxed, ends[1], "{at}: {lo:e} to {hi:e}");
+                        } else {
+                            assert_eq!(boxed.2, [false], "{at}: {lo:e} to {hi:e}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A height short of the band alone is refused as it is over no slack**, and
+    /// an arc within the zero of the plane lies in it, whatever the slack.
+    #[test]
+    fn a_bend_short_of_the_band_reads_the_same_over_a_slack() {
+        let eps = Tol::witness().eps();
+        for rise in [0.5 * eps, 3.0 * eps, 9.0 * eps] {
+            let none = over::<f64>((rise, true), None);
+            let lies = Ok(BendOver::Side(EntersMaterial::Tangent));
+            assert_eq!(none.0, if rise < eps { lies } else { Err(()) });
+            for slack in [0.0, 1e-17, 2.0 * eps, 30.0 * eps] {
+                assert_eq!(over::<f64>((rise, true), Some(slack)), none, "{rise:e}");
+            }
+        }
     }
 }
