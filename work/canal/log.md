@@ -606,3 +606,12 @@ the drawn one after the fix pass if it raises a MAJOR. Its report shows a unit
 that the mug still needs and that no row held: the certificate of the band's
 edges on a cone or a torus. It goes to the same author on
 `canal/band-edge-kinds`, stacked on that head.
+
+23:44Z. PR 12072's review is in on bc122930041: APPROVE-WITH-FIXES, no
+MAJOR, so it is the unit's only review. It derived the bound by itself and found
+nothing certified past it. Taken: the chamfer foot's loose bound, which refuses
+sound chamfers after seconds; `NoRoom`'s untrue words; the row that is missing for
+a band that passes a cone's apex along part of its spine; the row that shows the
+wall's normal along the edge is needed. The notes are taken where they cost a
+line. The fix pass goes to the author, who then merges it into
+`canal/band-edge-kinds`.
