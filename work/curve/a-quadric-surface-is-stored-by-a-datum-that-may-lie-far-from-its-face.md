@@ -82,6 +82,13 @@ stands 5/d away: 5e8 m at 1e-8, 5e7 m at 1e-7, where a coordinate rounds by
 - d = ±1e-7: a wall 6 m out refuses in the band, at 7.45e-9. One 8 m out
   builds or refuses `VolumeUncomputable`, by the sketch.
 
+At the least ε (1.37e-12), a wall 0.05 m tall and 4 m from the axis refuses
+at every lean read from 4e-10 to 1.4e-4 (2026-12-28), whole turn and part
+turn alike. At 1e-9 the
+same wall refuses at 3e-7 and builds from 1e-6 up.
+`crates/step-import/tests/a_joint_a_hair_off_tangent_round_trips.rs` leaves
+those leans out of its revolved joint.
+
 A line within the band of the axis direction is a cylinder, so the refusals
 are of a lean past it: ten bands over the wall's length and up.
 
