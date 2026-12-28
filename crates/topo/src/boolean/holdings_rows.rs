@@ -1192,7 +1192,7 @@ fn a_shared_area_is_one_answer_over_a_box_as_at_its_members() {
     use geom_core::{
         Interval, ParamSymbol, Real as _, RigidMotion, Sym, SymBudget, SymRules, Vec3, k_stats,
     };
-    fn read<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
+    fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(
         by: T,
     ) -> (
         Vec<(geom_core::decision::Predicate, geom_core::Sign)>,
