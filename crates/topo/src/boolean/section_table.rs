@@ -443,7 +443,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
     ) -> Option<ExtentBall<T>> {
-        match self.pairs.get(&Self::key(a, b)) {
+        match None::<&Held<T>> {
             Some(held) => held.region.ball(),
             None => {
                 let kind =
