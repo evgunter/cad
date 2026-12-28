@@ -18,10 +18,10 @@ says nothing at the least ε. Seconds, from the junit files of the full suite:
 | 51731502766 (12-25) | `977a256b55` | stopped | 804 | 281 |
 | 51902506956 (12-26) | `8ac85a28f1` | 1683 | 1144 | 802 |
 | 52062352842 (12-27) | `654cfd53fa` | stopped | 743 | 749 |
-| 52231440220 (12-28) | `2d867c8eb8` | stopped | not in the file | not in the file |
+| 52231440220 (12-28) | `2d867c8eb8` | stopped | 1007 | 899 |
 
 It took under 8 minutes at 1e-12 on 12-24. Between that night and the next
-the least ε became 1.37e-12 and main took a day's merges; which of those it is
+the least-ε leg took its present name (`least`, 1.37e-12 now) and main took a day's merges; which of those it is
 was not looked for. Alone on a cloud box at opt 1 and 1.37e-12 it passes: 1965 s on main
 `6d6e2c69068`, and 2029 s with check 9 reading splines (PR 11567), one run
 each.
