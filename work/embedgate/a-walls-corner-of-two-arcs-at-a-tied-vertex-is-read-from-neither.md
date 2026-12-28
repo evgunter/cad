@@ -36,10 +36,17 @@ other arc is decided strictly onto the wall's side of it at order one
 (`injective::Through::strict`). The readings at order two and of a horn are left
 out: each concedes a depth of its own.
 
-It frees `A ∪ B` at four tilts of the nine: (0.2, 0.5), (−0.3, 0.6), (0.3, −0.4)
-and (0.5, 0.2).
+It frees `A ∪ B` at four tilts of the nine, (0.2, 0.5), (−0.3, 0.6), (0.3, −0.4)
+and (0.5, 0.2), at ε 1e-9 and 1.37e-12. At 1e-6 it frees three of them.
 
 ## What it does not reach
+
+(−0.3, 0.6) at ε 1e-6. The walls are refused there in two cells about 6e-3 from
+the vertex, neither of which holds it (`Uncertified`, `Departure`, one of them at
+its 40 cuts). Beside the vertex the walls are within the band of each other out to
+about `√(4·K·ε)`, and the tied-vertex arm reads cells that hold the vertex alone.
+It is the class of
+`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`.
 
 (0.45, 0.5) and (0.5, 0.45) are refused at a flat cap against a wall, where a
 quadrant leans 1/16 past its edges and the two faces are 0.05 rad apart. The
