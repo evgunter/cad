@@ -421,15 +421,25 @@ pub fn station_on_its_sheet<T: geom_brep::ScalarLanes + CertifiedBounds>(
     match crate::spline_region::spline_chart_placement(body, face, uv, bands) {
         ChartSide::In => Some(FaceContainment::In),
         ChartSide::Out => Some(FaceContainment::Out),
-        ChartSide::Near(_) | ChartSide::Unread => by_its_point()
-            .filter(|at| *at != FaceContainment::In || is_its_foot(body, face, uv, band)),
+        ChartSide::Near(_) | ChartSide::Unread => match by_its_point()? {
+            // Not decided to be its own foot, the station has no answer.
+            FaceContainment::In => match is_its_foot(body, face, uv, band) {
+                Ok(true) => Some(FaceContainment::In),
+                Ok(false) | Err(_) => None,
+            },
+            at => Some(at),
+        },
     }
 }
 
-/// **Whether the place of the face that puts the point of `uv` in it is
-/// `uv`'s own**: the foot the point door found in the trim, and the chart
+/// **Whether the place of the face that puts the point of `uv` in it is shown
+/// to be `uv`'s own**: the foot the point door found in the trim, and the chart
 /// between the two one point of the wall, its patch over the rectangle they
 /// span decided within the band of the station.
+///
+/// # Errors
+///
+/// The chart's distance from the station that no band decides.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -437,31 +447,33 @@ fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
     face: FaceKey,
     (u, v): (f64, f64),
     band: Band,
-) -> bool {
+) -> Result<bool, geom_core::Escalation<crate::clearance::ClearanceRead>> {
     let Some(Ok(surface)) = body.face(face).map(|f| f.surface()) else {
-        return false;
+        return Ok(false);
     };
     let station = surface.eval_at(u, v);
     let read = crate::spline_region::spline_face_placement(body, face, station, band);
     let Ok((_, Some(foot))) = read else {
-        return false;
+        return Ok(false);
     };
     let lifted: Surface<Interval> = geom_core::scalar_map::Reads::read_brackets(surface);
     let Some(chart) = lifted.spline_chart() else {
-        return false;
+        return Ok(false);
     };
     let span = |a: f64, b: f64| (a.min(b), a.max(b));
     let centre = lifted.eval_at(u, v);
-    let on_it = |p: Point3<Interval>| {
-        let off = Margin::of((p - centre).norm());
-        matches!(
-            decide(crate::clearance::ClearanceRead::SelfGap, off, band),
-            Ok(Sign::Zero)
-        )
+    let Some(net) = chart.rect_net(span(u, foot.uv.0), span(v, foot.uv.1)) else {
+        return Ok(false);
     };
-    chart
-        .rect_net(span(u, foot.uv.0), span(v, foot.uv.1))
-        .is_some_and(|net| net.into_iter().all(on_it))
+    for p in net {
+        let off = Margin::of((p - centre).norm());
+        // question-mark: not-a-search — every point has to be decided within the band, so one
+        // that is not, undecided or past it, leaves the foot unshown whatever the others read.
+        if decide(crate::clearance::ClearanceRead::SelfGap, off, band)? != Sign::Zero {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `held` is the band the station's premise (it lies on the face's own
