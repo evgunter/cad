@@ -296,7 +296,6 @@ fn every_pair_an_inflection_rulings_fact_names_is_embedded() {
 /// fact names, asked alone, is `Embedded`. Red if a curved edge's fact is not read.
 #[test]
 fn an_arcs_fact_certifies_where_a_line_runs_into_the_arc() {
-    let at_rest = Affine3::translation(Vec3::zero());
     let t = FRAC_PI_8.tan();
     let prism = |chain: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)| {
         let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
