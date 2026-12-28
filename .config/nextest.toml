@@ -1703,6 +1703,9 @@ failure-output = "immediate-final"
 #    2.1 s   sweep::all a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does (hosted run 51421130247)
 # the slope over thin strips, against the finer grid (this box, dev, alone):
 #   3.3 s  geom-brep ssi::boundary::tests::a_thin_strips_partial_has_the_sign_of_the_finer_grid
+# an edge's image on a spline wall, made once in a cut (this box, dev, alone):
+#   56 s  sweep::all an_edges_image_on_a_spline_wall_is_made_once::a_booleans_rows_on_its_walls_are_the_finished_bodys_own
+#   13 s  sweep::all an_edges_image_on_a_spline_wall_is_made_once::a_cut_makes_each_image_on_its_wall_once
 # and a slab under a taker driven over eight box widths, taken and not:
 #   14.36 s  editor-core::all a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip
 # The ops-over-an-overlapping-assemble rows, each an evaluation at f64 and at
@@ -7090,6 +7093,7 @@ not (
   (binary_id(sweep::all) & test(=a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease)) |
   (binary_id(sweep::all) & (test(=a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does) | test(=a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does))) |
   (binary_id(geom-brep) & test(=ssi::boundary::tests::a_thin_strips_partial_has_the_sign_of_the_finer_grid)) |
+  (binary_id(sweep::all) & (test(=an_edges_image_on_a_spline_wall_is_made_once::a_booleans_rows_on_its_walls_are_the_finished_bodys_own) | test(=an_edges_image_on_a_spline_wall_is_made_once::a_cut_makes_each_image_on_its_wall_once))) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
   (binary_id(geom-brep::all) & test(=a_touch_over_a_box_is_its_members_touches::a_touch_over_a_box_holds_every_members_touch)) |
   (binary_id(geom-brep::all) & (test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::a_wall_that_refuses_its_image_does_not_hide_the_other_walls_miss) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::a_wall_in_band_does_not_hide_a_miss_of_the_plane) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_f64) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::a_read_that_names_a_refusal_leaves_no_escalation) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_interval))) |
