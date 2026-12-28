@@ -249,7 +249,7 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// each other out to about `√(4·K·ε)`, where they are apart. Beside what
 /// two faces share distance does not decide, so a pair of cells there is
 /// the certificate's. `A ∖ B` and `A ∩ B` are `Embedded`, and so is `A ∪ B`
-/// where `A` is cut flat. Every other such body is refused at that
+/// at seven of the nine tilts. Every other such body is refused at that
 /// vertex: `A ∪ B` as `Uncertified`, `Departure`, and `B ∖ A` as a
 /// `TangentContact` read against the side tier 3 kept.
 ///
@@ -258,10 +258,10 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// wall lies nowhere under it ([`walls_either_side_of_bs_cut`]). The two meet
 /// on that plane alone, where the rods' sections are tangent at the crossing,
 /// one inside the other. `A`'s wall has a corner there, of its section by
-/// `B`'s cut and of its own rim.
-/// A rim cut flat is straight in the wall's chart, and the corner is read
-/// from the section, an ellipse (`topo::injective`'s `tied_rims`); where both
-/// are ellipses no reading takes it.
+/// `B`'s cut and of its own rim, and is read from the section, an ellipse
+/// (`topo::injective`'s `tied_rims`), whether the other rim is straight in the
+/// wall's chart, cut flat, or a second ellipse. At tilts (0.45, 0.5) and
+/// (0.5, 0.45) the refusal is of a flat cap against a wall.
 ///
 /// Red where distance reads a pair of cells beside the vertex: the
 /// verifier finds two stations within the band about `3e-5` from it and
@@ -367,7 +367,9 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
-                    "A∪B" if t_a == 0.0 => assert!(
+                    // At these two a flat cap stands 0.05 rad off a wall, less
+                    // than a corner's quadrant leans.
+                    "A∪B" if !matches!((t_a, t_b), (0.45, 0.5) | (0.5, 0.45)) => assert!(
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
