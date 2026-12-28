@@ -925,8 +925,12 @@ how a touch is kept.
   band of each other over all of one face: it parts them only where a known
   point of each face is past the band from the other's surface
   (`census/off_surface.rs`). Pieces that share a point or a line are
-  joined, and pieces that stay two solids are not
-  asked about. *Not yet*: two pieces that overlap
+  joined, and pieces that stay two solids are not asked about. A pair left
+  unread, such as a wall merged from both pieces and a face that it borders,
+  is asked again of the operand's own faces, and is parted where every two
+  that it came from are (`Held::apart_at_rest`). A spline face is parted from
+  any other by the part of its wall that it covers
+  (`census/spline_apart.rs`). *Not yet*: two pieces that overlap
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is

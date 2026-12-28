@@ -8391,8 +8391,10 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
     /// from one piece to the other, and so borders faces of both. What each
     /// piece has of it lies inside the operand's face that it came from, so
     /// where that face shares no area with a face of the other piece, no more
-    /// does what is left of it. Only a pair that was not read is asked: an
-    /// area found in the result is one.
+    /// does what is left of it. What the other operand gave either face is no
+    /// part of this question: it was read against the pieces when the two
+    /// operands were. Only a pair that was not read is asked: an area found
+    /// in the result is one.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
     // certified face boxes the sweep built; forwards and reads no bracket of its own
     fn apart_at_rest(
