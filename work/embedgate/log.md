@@ -2585,3 +2585,7 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 20:29Z **The cone's window frees `rounded_outlines…`** (cones lane's trial on main): `Embedded` in 158 splits and 0.4 s, where main refuses after 65,386 and 25 s. The unit is EMBEDWALK's row, on `embedwalk/cone-window`.
 
 2026-12-24 20:31Z **PR 10578 is on main** (387dce551ac), by hand: its hosted tests passed, and lint was red on main's dead doc link alone, which SCALAR has mended (3177e5434cf).
+
+2026-12-28 07:38Z **Restart after the weekly limit** (stopped 2026-12-24 from about 20:40Z to 22:30Z). **PR 10518 is in the gate** (tip b9e4e59b09c; topo's 1,293 embedding and clearance rows pass on the merge, topo, sweep and editor-core compile). **PR 10477 closed**, as Ev said it may be. **PR 10820** (several lanes in one session) merged by the account on the 24th, with one sentence added. Main is about 1,700 merges on; every lane gets `probes/landing-notes/restart-1228.md` (branch `embedgate/review-briefs`) and its own next step. Merge 6 starts now and no longer waits for 10175, 10264 and 10576.
+
+2026-12-28 07:38Z **PR 10353 against the nightlies** (run 51517239357 before it, run 51731502766 after): 186 red names for 145. No program has traced one to PR 10353; GREEN and SCALAR traced theirs to other PRs and to the least ε moving from 1e-12 to 1.37e-12. One is ours: `a-flat-and-a-tiny-corner-ball-refuse-at-the-departure-at-the-least-eps` (PR 10274).
