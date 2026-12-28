@@ -833,8 +833,9 @@ pub(super) fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::EllipticCylinder => super::conic_elliptic::read(span, surface, band),
-            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
+                Err(PoseRefusal::Unbuilt(way).into())
+            }
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -2802,10 +2803,16 @@ fn line_cone<T: ScalarLanes>(
 
 // ------------------------------------------------- conic × quadric
 
+/// **The pose of a conic that the walk reads** ([`Formed::Ladder`]).
+pub(super) fn ladder<T: Real>() -> Pose<T> {
+    Pose::Isolated(Form(Formed::Ladder))
+}
+
 /// **The conic × quadric arm** ([`Door::ConicQuadric`]): its lane choice
 /// and the zero lane's rungs (`super::conic_quadric`'s module docs).
 /// A circle against a sphere has `A₂ ≡ 0` by kind and takes the zero lane
-/// with no decision; a cone reads its apex first, whole.
+/// with no decision; a cone reads its apex first, whole. An elliptic
+/// cylinder has a reading of its own ([`super::conic_elliptic`]).
 fn conic_quadric<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -2816,6 +2823,9 @@ fn conic_quadric<T: ScalarLanes>(
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
+    if let geom::Surface::EllipticCylinder { .. } = surface {
+        return super::conic_elliptic::read(span, surface, band);
+    }
     match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
         QuadricHarmonics::First(first) => {
             first_harmonic(span, on, &conic, first, None, surface, band)
