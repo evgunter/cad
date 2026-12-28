@@ -2,8 +2,9 @@
 id: a-shared-edge-that-runs-down-two-near-legs-is-searched-as-one-piece-over-both
 kind: issue
 title: A shared edge that runs down both legs of a bend is searched as one piece over both where the legs stand close, so a valid bar spends the pair budget
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-28
 priority: P1
 cost: E
 refs: [the-at-rest-gate-certifies-embedding]
@@ -67,3 +68,18 @@ is to be read before anything is built.
 - `a-spline-walls-two-legs-near-the-least-eps-apart-spend-the-pairs-on-square-cells`: the same bar at gaps under about 1e-8 m.
 - A slot cut through the bar: refused at the slot's corners
   (`work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`).
+
+## Closed (2026-12-28)
+
+`edge_piece` asks each piece in halves until it is no longer than the cell's own
+box, and keeps it only where a half still meets that box (`reaches_box`,
+`crates/topo/src/injective.rs`). Where none does, the pieces whose own boxes meet
+are kept, as before.
+
+- The bar at 1e-3 m is `Embedded` at ε 1e-9, 1e-6 and 1.37e-12. At 0 and half an ε
+  its wall still meets itself, and at 5 ε, inside the band, it is still refused:
+  `a_lofts_wall_that_comes_back_on_itself::a_bar_is_embedded_once_its_legs_stand_clear`.
+- What makes dropping a piece sound is a row of its own, over drawn edges and
+  boxes: `injective::edge_piece_rows`.
+- The cost lane's change is in `graph_read`, another reading that cuts an edge into
+  sixty-four. Neither does the other's work.
