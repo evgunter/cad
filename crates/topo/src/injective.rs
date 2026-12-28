@@ -6482,8 +6482,10 @@ impl<'a> Presented<'a> {
     /// **This presentation read at its corner alone**, the origin of a
     /// quadrant at the vertex `v` whose one side is on a shared edge ending
     /// there: the same region, its zero the corner ([`Zero::Point`]). It
-    /// claims less of the zero, and [`sign_on`] reads that the corner is `v`,
-    /// so a presentation whose origin is another point certifies nothing.
+    /// claims less of the zero. That the corner stands for `v`, which
+    /// [`CornerAt`] claims, is read here: the origin's distance along the face
+    /// from `v`'s stored point `at`, within ε. A quadrant from the shared
+    /// edge's other end is `None`.
     /// What the origin was spelled from ([`Presented::origin`]) is not
     /// carried over: the corner is read by its value and its slide alone,
     /// which certifies no more.
@@ -6492,18 +6494,19 @@ impl<'a> Presented<'a> {
     /// own from a corner ([`Map::Affine`], both reaches from zero). A chart
     /// rectangle's corner is wherever the chart puts it, and one that lies at
     /// the chart's zero is told from no other.
-    fn at_its_corner(&self, v: VertexKey) -> Option<Self> {
+    fn at_its_corner(&self, v: VertexKey, at: Point3<Interval>, band: Band) -> Option<Self> {
         let quadrant = matches!(self.map, Map::Affine { .. }) && self.x.0 == 0.0 && self.y.0 == 0.0;
         let on = matches!(
             self.zero,
             Zero::Side(Side::XLo | Side::YLo, _) | Zero::Point(Side::XLo, Side::YLo, _)
         );
-        (quadrant && on).then(|| Self {
+        let there = quadrant && on && is_zero(self.slid_from(Side::XLo, Side::YLo, at), band);
+        there.then(|| Self {
             surface: self.surface,
             map: self.map,
             x: self.x,
             y: self.y,
-            zero: Zero::Point(Side::XLo, Side::YLo, v),
+            zero: Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(v)),
             corner: self.corner,
             cache: Cache::default(),
             origin: None,
@@ -27085,7 +27088,10 @@ fn cut_apart(
         if read == Depth::Within || near.edges.is_empty() {
             return read;
         }
-        match qx.at_its_corner(v).zip(qy.at_its_corner(v)) {
+        let stored = |p: &Piece<'_>| p.boundary.vertices.get(&v).copied();
+        let cx = stored(x).and_then(|at| qx.at_its_corner(v, at, band));
+        let cy = stored(y).and_then(|at| qy.at_its_corner(v, at, band));
+        match cx.zip(cy) {
             Some((qx, qy)) if pieces_parted(x, y, &alone, &qx, &qy, band) == Depth::Within => {
                 Depth::Within
             }
