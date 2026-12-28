@@ -217,6 +217,10 @@ failure-output = "immediate-final"
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
 #   0.37 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole
 #   0.33 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line
+#    1.6 s  editor-core::all a_cuts_tool_is_one_material_wherever_the_target_is_interval::a_cut_is_named_alike_however_near_its_tools_overlap_the_target_ends (a 4-core cloud box, alone)
+#    4.7 s  editor-core::all a_cuts_tool_is_one_material_wherever_the_target_is_interval::a_tool_that_touches_itself_short_of_the_target_certifies_whole (a 4-core cloud box, alone)
+#    6.2 s  editor-core::all a_cuts_tool_is_one_material_wherever_the_target_is_interval::a_box_over_which_the_target_nears_the_overlap_has_its_members_record (a 4-core cloud box, alone)
+#    12.7 s  editor-core::all a_cuts_tool_is_one_material_wherever_the_target_is_interval::two_of_a_joined_tools_solids_that_stand_apart_leave_nothing (a 4-core cloud box, alone)
 #    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
 #    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
 #    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
@@ -5685,6 +5689,10 @@ not (
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |
+  (binary_id(editor-core::all) & test(=a_cuts_tool_is_one_material_wherever_the_target_is_interval::a_cut_is_named_alike_however_near_its_tools_overlap_the_target_ends)) |
+  (binary_id(editor-core::all) & test(=a_cuts_tool_is_one_material_wherever_the_target_is_interval::a_tool_that_touches_itself_short_of_the_target_certifies_whole)) |
+  (binary_id(editor-core::all) & test(=a_cuts_tool_is_one_material_wherever_the_target_is_interval::a_box_over_which_the_target_nears_the_overlap_has_its_members_record)) |
+  (binary_id(editor-core::all) & test(=a_cuts_tool_is_one_material_wherever_the_target_is_interval::two_of_a_joined_tools_solids_that_stand_apart_leave_nothing)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach)) |
   (binary_id(editor-core::all) & test(=two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build)) |
   (binary_id(editor-core::all) & test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves)) |
