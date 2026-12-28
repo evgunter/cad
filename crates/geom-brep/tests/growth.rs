@@ -572,15 +572,23 @@ fn a_flat_on_a_bored_ball_stops_at_the_other_rim() {
     }
 }
 
+/// The cone of half angle 45 degrees on the floor's circle of 10, held at its
+/// apex and at that circle.
+fn cones() -> [Surface<f64>; 2] {
+    let (down, slope) = ([0.0, 0.0, -1.0], geom::ConeSlope::fixture(1.0));
+    let radius = geom::Radius::fixture(10.0 * MM, Tol::witness());
+    [
+        geom::Cone::at_apex(frame([0.0, 0.0, 10.0 * MM], down, X), slope),
+        geom::Cone::at_circle(frame([0.0; 3], down, X), radius, slope),
+    ]
+    .map(Surface::Cone)
+}
+
 /// A ball outside a cone and on the floor it stands on rests on the cone as
 /// far up as its apex and no farther.
 #[test]
 fn a_ball_beside_a_cone_rests_on_it_short_of_its_apex() {
-    let cone = Surface::Cone {
-        frame: frame([0.0, 0.0, 10.0 * MM], [0.0, 0.0, -1.0], X),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
-    let ask = |r: f64| {
+    let ask = |cone: &Surface<f64>, r: f64| {
         about_z(
             [cone.clone(), plane(0.0)],
             TEE,
@@ -590,8 +598,10 @@ fn a_ball_beside_a_cone_rests_on_it_short_of_its_apex() {
     };
     // The contact is `r·tan(22.5°)` up a side of `10·√2`.
     let last = 10.0 * SQRT_2 * MM / (0.5 * FRAC_PI_4).tan();
-    ask(0.9 * last).unwrap();
-    assert!(ask(1.1 * last).is_err());
+    for cone in &cones() {
+        ask(cone, 0.9 * last).unwrap();
+        assert!(ask(cone, 1.1 * last).is_err());
+    }
 }
 
 /// **A support's own radius is told as a size that no ball goes past, and
@@ -919,11 +929,7 @@ fn a_cap_and_a_cone_stop_the_ball_at_their_closed_forms() {
     };
     cap(3.0).unwrap();
     stops_at(cap(4.5), GrowthEnd::BallDoesNotFit, 4.0 * MM);
-    let cone = Surface::Cone {
-        frame: frame([0.0, 0.0, 10.0 * MM], [0.0, 0.0, -1.0], X),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
-    let in_cone = |r: f64| {
+    let in_cone = |cone: &Surface<f64>, r: f64| {
         about_z(
             [cone.clone(), plane(0.0)],
             HOLE,
@@ -931,14 +937,16 @@ fn a_cap_and_a_cone_stop_the_ball_at_their_closed_forms() {
             (Grown::Ball, r * MM),
         )
     };
-    in_cone(4.0).unwrap();
-    // Within a hundredth of the stop, whatever the tolerance.
-    in_cone(4.1).unwrap();
-    stops_at(
-        in_cone(4.5),
-        GrowthEnd::Headroom { support: 0 },
-        10.0 * MM / (1.0 + SQRT_2),
-    );
+    for cone in &cones() {
+        in_cone(cone, 4.0).unwrap();
+        // Within a hundredth of the stop, whatever the tolerance.
+        in_cone(cone, 4.1).unwrap();
+        stops_at(
+            in_cone(cone, 4.5),
+            GrowthEnd::Headroom { support: 0 },
+            10.0 * MM / (1.0 + SQRT_2),
+        );
+    }
 }
 
 /// A flat at the hole's rim is judged by its feet, square to the edge. At

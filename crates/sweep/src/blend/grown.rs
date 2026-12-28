@@ -4,7 +4,7 @@
 //! refuses as not built, as the arm table told it.
 
 use geom_brep::growth::{Grown, Growth, GrowthRefusal, Stretch};
-use geom_brep::{Convexity, FaceSense, ScalarLanes};
+use geom_brep::{Convexity, FaceSense, ValueLanes};
 use geom_core::interval::middle_of;
 use geom_core::{Band, Bounds, Decide, Interval, Margin, Point3, Sign, Size, Told};
 use topo::{Body, EdgeKey, FaceKey, SurfaceKey, VertexKey};
@@ -248,7 +248,7 @@ fn judged<T: topo::AtRestPolicy + Bounds>(
         BlendKind::Fillet => Grown::Ball,
         BlendKind::Chamfer => Grown::Flat,
     };
-    let answer = <T as ScalarLanes>::grow(
+    let answer = <T as ValueLanes>::grow(
         [&*sa, &*sb],
         sides,
         stretch,
@@ -295,9 +295,7 @@ fn judged<T: topo::AtRestPolicy + Bounds>(
         let decided = classify_reported(site, decision, Margin::of(length), band)?;
         Ok(match decided.sign {
             Sign::Positive => None,
-            Sign::Zero | Sign::Negative => {
-                Some(ClassifiedMargin::of(decision.predicate(), decided, band))
-            }
+            Sign::Zero | Sign::Negative => Some(ClassifiedMargin::of(decided, band)),
         })
     };
     let answer = match answer {

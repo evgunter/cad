@@ -2,10 +2,11 @@
 id: a-small-hole-in-a-sphere-face-reads-its-solid-angle-levered-by-the-radius-against-the-band
 kind: issue
 title: The sphere face's mass properties read a hole's solid angle levered by the radius against the band, a length of order ρ²/R, so a hole of radius 1e-3 escalates at ε = 1e-6
-status: open
+status: closed
 opened: 2026-11-25
 priority: P2
 cost: M
+closed: 2026-12-25
 ---
 
 

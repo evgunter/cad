@@ -67,7 +67,7 @@ fn cylinder_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 1]>, Props
     ];
     let record = CylinderRecord::stored(
         p(0.0, 0.0, 0.0),
-        geom_core::UnitVec3::checked(v(0.0, 0.0, 1.0)),
+        geom_core::UnitVec3::along(v(0.0, 0.0, 1.0)),
         T::one(),
     );
     cylinder_windings(
@@ -194,7 +194,7 @@ fn far_patch<T: Decide>(
         LoopEdge::hand_built(
             Curve3::line(
                 o + (x * T::from_f64(c) + y * T::from_f64(s)) * r,
-                geom_core::UnitVec3::checked(n),
+                geom_core::UnitVec3::along(n),
             ),
             T::zero(),
             T::one(),
@@ -225,7 +225,7 @@ fn far_patch<T: Decide>(
             [(T::zero(), d), (T::one(), -T::from_f64(span))],
         )
     };
-    let record = CylinderRecord::stored(o, geom_core::UnitVec3::checked(n), r);
+    let record = CylinderRecord::stored(o, geom_core::UnitVec3::along(n), r);
     let reads = [record.edges(&edges)];
     cylinder_windings(
         record,
@@ -307,7 +307,7 @@ fn a_junctions_turn_counts_the_way_it_goes() {
             .collect();
         let record = CylinderRecord::stored(
             p(0.0, 0.0, 0.0),
-            geom_core::UnitVec3::checked(v(0.0, 0.0, 1.0)),
+            geom_core::UnitVec3::along(v(0.0, 0.0, 1.0)),
             T::from_f64(radius),
         );
         assert_eq!(

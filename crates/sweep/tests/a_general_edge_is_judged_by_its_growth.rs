@@ -34,6 +34,7 @@ fn rod(plane: SketchPlane<f64>, r: f64, h: f64) -> AtRestBody<f64> {
     let depth = Extrusion::Distance {
         depth: h,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let made = extrude(&profile, depth, tol()).unwrap().body;
     topo::test_support::finished("rod", made, tol())
@@ -202,6 +203,7 @@ fn a_rim_cut_short_of_its_thin_sides_is_judged_on_what_is_left() {
     let depth = Extrusion::Distance {
         depth: 0.1,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let slab = extrude(&slab, depth, tol()).unwrap().body;
     let slab = topo::test_support::finished("slab", slab, tol());

@@ -46,3 +46,15 @@ coincide is ill-placed along them by the printed digits over the fold, so
 the ridge rebuilt from the two planes stands off the printed ridge by more
 than the file's band. The certification rows of the second table are
 `an-imported-crease-chosen-over-its-faces-run-refuses-at-certification-over-the-edges-own-extent`.
+
+## A sweep of ours at `VertexBuilt`, with its root
+
+A square swept along a spline (`spline-sweep`, seed 31, case 8 of the
+round-trip survey) comes back from a file that states 1e-9 or 1e-6 m. From
+one that states 1e-5 m, some of its nearly flat walls are read as planes, and
+import refuses at `VertexBuilt`, 1.13e-3 m off. The vertex is a corner between
+four walls. `build::rooted` takes it where one wall's plane crosses the
+straight edge between two others, which it meets at a small angle, so a plane
+that moved by less than the band moves the root by a hundred times as much.
+Nothing asks how far the root can move before the vertex is placed there.
+The advice printed, to re-export the file, does not help: the file is sound.

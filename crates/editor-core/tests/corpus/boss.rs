@@ -28,13 +28,14 @@ pub fn document() -> CorpusDoc {
     let plate_loop =
         LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]).unwrap();
     let plate_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![plate_loop],
+        loops: vec![plate_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(0.8),
+        slide: editor_core::straight(),
     });
 
     // v4 (LIB-SWITCH corpus ruling (a)): the three-arc boss authors as
@@ -46,13 +47,14 @@ pub fn document() -> CorpusDoc {
     // circle).
     let boss_loop = LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0).unwrap();
     let boss_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![boss_loop],
+        loops: vec![boss_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
 
     // The boss stands against the plate with its foot 0.3 up, inside
@@ -60,7 +62,7 @@ pub fn document() -> CorpusDoc {
     let placed = r.against(
         plate,
         boss,
-        &editor_core::Frame::translation([0.0, 0.0, 0.3]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.3]),
     );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![plate.into(), placed.into()]),

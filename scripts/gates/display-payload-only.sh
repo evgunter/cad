@@ -82,37 +82,14 @@ import os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
+from site_scan import without_test_mods  # noqa: E402
 
 sites_path, lines_path, files_path, files = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 
 
 def strip(text):
     return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
-def without_test_mods(text):
-    out, at = [], 0
-    for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", text):
-        if m.start() < at:
-            continue
-        out.append(text[at:m.start()])
-        end = matching(text, m.end() - 1) + 1
-        out.append("\n" * text.count("\n", m.start(), end))
-        at = end
-    out.append(text[at:])
-    return "".join(out)
 
 
 DISPLAY = re.compile(r"\bimpl\b[^{;]*?\bDisplay\s+for\s+[^{;]*\{")
@@ -148,11 +125,14 @@ SPELLS_OPTIONAL = re.compile("|".join(BOTH))
 # Only the mechanism's own home spells a reading inside an optional
 # body (`at_build`, `at_rest`, `read_at`).
 HOME = "crates/geom-brep/src/recourse.rs"
+# Each reading's spellings: the path one goes through, and what follows it.
 KEYS = [
-    ("build", re.compile(r"\bReading::Build\b|\brecourse::at_build\s*\(")),
-    ("at_rest", re.compile(r"\bReading::AtRest\b|\brecourse::at_rest\s*\(")),
-    ("import", re.compile(r"\bReadAt::File\b")),
+    ("build", (("Reading::", r"Build\b"), ("recourse::", r"at_build\s*\("))),
+    ("at_rest", (("Reading::", r"AtRest\b"), ("recourse::", r"at_rest\s*\("))),
+    ("import", (("ReadAt::", r"File\b"),)),
 ]
+KEYS = [(key, tuple(path for path, _ in spelled), re.compile("|".join(r"\b" + path + rest for path, rest in spelled)))
+        for key, spelled in KEYS]
 
 WORD = re.compile(r"(?<![A-Za-z0-9_])(Build|AtRest|File|at_build|at_rest)(?![A-Za-z0-9_])")
 offences, counts = [], {}
@@ -163,8 +143,8 @@ for path in files:
     with open(path, encoding="utf-8") as fh:
         code = without_test_mods(strip(fh.read()))
     rows = code.split("\n")
-    for pat, spells in ((DISPLAY, SPELLS), (OPTIONAL, SPELLS_OPTIONAL)):
-        if pat is OPTIONAL and path == HOME:
+    for pat, word, spells in ((DISPLAY, "Display", SPELLS), (OPTIONAL, "ReadAt", SPELLS_OPTIONAL)):
+        if word not in code or (pat is OPTIONAL and path == HOME):
             continue
         for m in pat.finditer(code):
             body = code[m.end() - 1:matching(code, m.end() - 1) + 1]
@@ -174,11 +154,9 @@ for path in files:
     if path == HOME:
         continue
     read.append(path)
-    for n, row in enumerate(rows, 1):
-        if row.strip():
-            view.write(f"{path}:{n}:{row}\n")
-    for key, pat in KEYS:
-        for m in pat.finditer(code):
+    before = sum(counts.values())
+    for key, paths, pat in KEYS:
+        for m in pat.finditer(code) if any(p in code for p in paths) else ():
             # A site as `site_markers.py` reads it: the file, its line,
             # the reading's last word, its ordinal among that word's
             # matches on the line, the reading as payload, and the line.
@@ -188,6 +166,8 @@ for path in files:
             ordinal = sum(1 for w in WORD.finditer(code, row_start, m.end()) if w.group(1) == word)
             sites.write(f"{path}\t{n}\t{word}\t{ordinal}\t{key}\t{rows[n - 1].replace(chr(9), ' ')}\n")
             counts[key] = counts.get(key, 0) + 1
+    if sum(counts.values()) > before:
+        view.write(rust_strip.records(path, rows))
 sites.close()
 view.close()
 with open(files_path, "w", encoding="utf-8") as fh:
@@ -195,7 +175,7 @@ with open(files_path, "w", encoding="utf-8") as fh:
 
 for o in offences:
     print("DISPLAY " + o)
-for key, _ in KEYS:
+for key, *_ in KEYS:
     print(f"TOTAL {key} {counts.get(key, 0)}")
 PY
   ); then
@@ -268,6 +248,14 @@ plant_stale() {
 
 plant_unmarked_door() {
   printf 'pub fn door(e: &E, at: Option<ReadAt>) -> String {\n    e.render(geom_brep::recourse::at_rest(at))\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
+# Each spelling of a reading, alone in its file.
+READINGS=('Reading::Build:build' 'recourse::at_build(at):build' 'Reading::AtRest:at_rest'
+  'recourse::at_rest(at):at_rest' 'ReadAt::File(file):import')
+plant_spelling_alone() {
+  mkdir -p "$2/crates/planted/src"
+  printf 'pub fn door(e: &E) -> String { e.render(%s) }\n' "$1" > "$2/crates/planted/src/lib.rs"
 }
 
 # The mechanism's home declares the readings and is not read.
@@ -343,12 +331,16 @@ gate_selftest() {
   gate_selftest_passes "a write body that ends only through its at, and a constant lever" plant_write_body_through_at
   gate_selftest_case "with no marker" plant_new_site
   gate_selftest_case "with no marker" plant_unmarked_door
+  local spelled
+  for spelled in "${READINGS[@]}"; do
+    gate_selftest_case --also "UNMARKED crates/planted/src/lib.rs:1 (${spelled##*:})" "with no marker" plant_spelling_alone "${spelled%:*}"
+  done
   gate_selftest_case "where the site spells at_rest" plant_wrong_reading
   gate_selftest_case "covers no spelling" plant_stale
   gate_selftest_passes "two marked sites" plant_marked_sites
   gate_selftest_passes "the mechanism's home" plant_home
   gate_selftest_passes "a formatter helper, a test module and a comment" plant_not_sites
-  printf '%s selftest OK: passes a clean fixture, marked sites, the mechanism'"'"'s home, a formatter helper, a test module, a comment, a write body ending only through its at and a constant lever; fires on a Display that renders at a reading or through a variable, through Ended::ended, read_at(_, Some), defect_ending, defect_after, builders_ending, write(f, Some) or .ending(reading), on a write body that renders at a build, and on an unmarked spelling site, a marker naming another reading and a stale marker\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, marked sites, the mechanism'"'"'s home, a formatter helper, a test module, a comment, a write body ending only through its at and a constant lever; fires on a Display that renders at a reading or through a variable, through Ended::ended, read_at(_, Some), defect_ending, defect_after, builders_ending, write(f, Some) or .ending(reading), on a write body that renders at a build, and on an unmarked spelling site (each spelling alone in its file), a marker naming another reading and a stale marker\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

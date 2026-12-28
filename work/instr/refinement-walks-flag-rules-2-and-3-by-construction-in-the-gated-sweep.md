@@ -73,3 +73,49 @@ two designers and then Ev. It also waits on the owners' reading: if a
 walk's samples turn out to be wrong, there is nothing to rule. The
 lily's scenes are not recorded at 1e-12 (the stem's pinned stop), so
 the walks' 1e-12 population is unknown.
+
+- 2026-12-26 (DEMOS) — The three walks here are read on `demo/lily_walls`, so they cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").
+- 2026-12-27 (CIW) — A fourth walk is now nine in ten of the sweep's flags: `geom_brep::LinePatchRead::Winding` (`crates/geom-brep/src/curve_face/line_patch.rs`), 344,755 of 385,434 over the three ε. The counts by decision are in `k-lint-dev-probe-large-k-gate-fails-on-51730-margins-once-the-sweep-runs`.
+
+## The read of the walks (CIW, 2026-12-27)
+
+**CIW takes this row**; no one holds INSTR. The way out taken is the
+third, the kernel's record. It needs no change to k-lint's rules.
+
+A sweep on a scratch branch (run 52098371843) marked every step that
+settled nothing as `not_shown`. "Before" is the nightly's sweep of
+2026-12-27, on an older main, so the two compare closely, not exactly.
+
+| ε | flags before | flags after |
+|---|--:|--:|
+| 1e-6 | 99,499 | 1,422 |
+| 1e-9 | 117,898 | about 7,300 (from the split; the log's line was cut) |
+| 1.37e-12 | 168,037 | 13,335 |
+
+| walk | before, three ε | stopping answers, still flagged | what settles, and what a wrong answer costs |
+|---|--:|--:|---|
+| `LinePatchRead::Winding` | 344,755 | 13,639 | a whole hull on one side of the parity ray; a wrong side is a wrong parity |
+| `SplineFaceRead::PastTheBand` | 23,075 | 5,129 | a hull past the band; a wrong one drops a piece |
+| `EndRunRead::Run` | 10,848 | 0 | only a run within the band; its margin is an upper bound, so a large one says halve |
+| `CarrierRead::PieceClearBy` | 2,684 | 889 | a piece clear of the carrier, which is dropped |
+| `CarrierRead::Piece` | 1,522 | 0 | only a piece short enough to stop at |
+
+This row's three have no count: `demo/lily_walls` records nothing while it
+is pinned. From the code, `FootClear` settles on "clear", which drops the
+piece; `FootPiece` settles only on "short enough"; and
+`SplineRegionRead::Carrier` settles on a cell clear of the carrier or a
+foot on it. Any other reading halves again and costs only work. Each of
+the three moves only if a fixture other than the lily exercises it.
+
+**What is built.** A step that settles nothing leaves its samples as
+`not_shown` (`k_stats::search_step`), and a walk that ends in a refusal
+puts the judged reading back (`Wanting::rests`), so a real refusal in the
+band is still flagged. No answer, refusal, order or count of steps
+changes. k-lint tallies what was set aside, by decision.
+
+**What is left.** This row's own three walks are as they were: no scene in
+the sweep records them while `demo/lily_walls` is pinned. Each takes the
+same door once a scene other than the lily's exercises it, or the pin goes.
+
+**What stays.** The stopping answers are decisions at small margins, and
+rules 2 and 3 go on judging them.

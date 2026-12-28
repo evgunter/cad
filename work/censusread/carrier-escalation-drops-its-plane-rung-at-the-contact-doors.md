@@ -27,8 +27,8 @@ with no declaration. Two doors drop the rung:
   (`crates/topo/src/boolean/contact_verify.rs`, the `carrier_eq` match
   in the Rest verify) maps `Escalated { diag, .. }` to
   `ContactRefusal::Escalated`, which the census renders as
-  `ValidationError::CensusEscalated` ("whether two parts of the body
-  touch is too close to call …"), a coincidence story, on a DECLARED
+  `ValidationError::CensusEscalated` ("how two faces of the body lie
+  against each other is undecided …"), a coincidence story, on a DECLARED
   contact whose orientation is what could not be read.
 - `flush::pair_finding` (`crates/topo/src/flush.rs`, TOPO's ground) maps
   it to its bare `Indeterminate`, which `FlushRefusal::PairInBand`

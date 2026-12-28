@@ -230,8 +230,8 @@ impl Ceiling {
 /// Why no growth is handed on.
 #[derive(Clone, Copy, Debug)]
 pub enum GrowthRefusal {
-    /// A support has no distance in closed form: a spindle sheet, a spline
-    /// or a fit.
+    /// A support has no distance in closed form: an elliptic cylinder, a
+    /// spheroid, a spindle sheet, a spline or a fit.
     NoDistance,
     /// The supports are not shown to cross at an angle clear of zero at
     /// this end of the edge, or to cross along the way it is said to run, or

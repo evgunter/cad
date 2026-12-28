@@ -160,8 +160,8 @@ fn a_fused_pattern_clicked_at_the_tool_seat_is_read_as_it_was() {
 /// **A family made by "each member" (a mirror of the pattern, in the
 /// pattern's binder) reads whole at the tool seat too**: a ray click on
 /// one mirrored member seats the mirror family whole, and the cut takes
-/// both mirrored holes. The pattern itself, read only member by member
-/// by the mirror, is not seen, so a click on it reads it whole as well.
+/// both mirrored holes. A click on the pattern itself reads it whole as
+/// well.
 #[test]
 fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
     let tol = Tol::witness();
@@ -184,10 +184,6 @@ fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
     let mirrored = out.made.expect("the mirror");
     session.pump();
     let doc = session.committed_doc().clone();
-    assert!(
-        !viewer::world::is_seen(&doc, holes),
-        "the mirror reads members, not the family"
-    );
     let face = common::asm::pick_face(&session, &common::down_at(0.02, 0.0));
     assert_eq!(
         (face.node, face.body),
@@ -423,14 +419,14 @@ fn the_member_row_widens_a_narrowed_read_back_to_every_member() {
     assert!(!kept.widens(0), "the body kept takes no family whole");
 }
 
-/// **A combine homes on its FIRST operand's space**
-/// (`session::relations`): the plate and a pattern of a hole drawn in a
-/// space of its own. A union of [plate, a click on a member] reads the
-/// family whole and moves the pattern into the plate's space; the same
-/// picks in the other order place the plate into the pattern's. Neither
-/// lands by an op that names no relation.
+/// **A union homes on the space of the body made first**, where no list
+/// says whose place it takes (`DocSession::homes`): the plate and a pattern
+/// of a hole drawn in a space of its own. A union of [plate, a click on a
+/// member] reads the family whole and moves the pattern into the plate's
+/// space, and so do the same picks in the other order. Neither lands by an
+/// op that names no relation.
 #[test]
-fn a_union_across_spaces_homes_on_its_first_operand() {
+fn a_union_across_spaces_homes_on_the_body_made_first() {
     use viewer::session::Relation;
     let tol = Tol::witness();
     let mut session =
@@ -455,24 +451,11 @@ fn a_union_across_spaces_homes_on_its_first_operand() {
         }
         tool.spec().expect("held")
     };
-    for (first_is_plate, home, writes) in [
-        (
-            true,
-            plate,
-            Relation::Move {
-                placement: holes,
-                into: space(plate),
-            },
-        ),
-        (
-            false,
-            holes,
-            Relation::Place {
-                body: plate.into(),
-                into: space(holes),
-            },
-        ),
-    ] {
+    let writes = Relation::Move {
+        placement: holes,
+        into: space(plate),
+    };
+    for first_is_plate in [true, false] {
         let spec = union(first_is_plate);
         let mut session = common::inline_without_door(doc.clone(), tol);
         let unnamed = session.perform(SessionOp::AddBoolean {
@@ -489,14 +472,14 @@ fn a_union_across_spaces_homes_on_its_first_operand() {
         );
         let combine = common::named(&session, spec);
         assert!(
-            matches!(&combine, SessionOp::AddBoolean { relates, .. } if *relates == [writes]),
+            matches!(&combine, SessionOp::AddBoolean { relates, .. } if *relates == [writes.clone()]),
             "{combine:?}"
         );
         let made = common::session_insert(&mut session, combine);
         assert_eq!(
             session.committed_doc().node_space(made),
-            Some(space(home)),
-            "the union stands in its first operand's space"
+            Some(space(plate)),
+            "the union stands in the space of the one made first"
         );
     }
 }

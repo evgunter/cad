@@ -16,6 +16,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/ssi.rs",
     "crates/geom-brep/src/ssi/",
     "crates/geom-brep/src/implicit.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::Surface;
@@ -37,10 +39,10 @@ fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, half: f64) -> Surface<f64> {
     } else {
         Vec3::unit_y()
     };
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, seam),
-        half_angle: geom::HalfAngle::fixture(half),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, seam),
+        geom::ConeSlope::fixture_half_angle(half),
+    ))
 }
 
 /// The rows' cone: half-angle [`ALPHA`] about `z`, its apex the origin.

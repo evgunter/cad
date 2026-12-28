@@ -2,10 +2,11 @@
 id: a-leaning-plane-faces-flux-moves-when-a-vertex-is-inserted-on-its-edge
 kind: issue
 title: A plane face whose record leans off it reads a different flux when a vertex is inserted on one of its edges, because its anchor, the vertex mean, moves
-status: open
+status: closed
 opened: 2026-12-19
 priority: P2
 cost: M
+closed: 2026-12-26
 ---
 
 

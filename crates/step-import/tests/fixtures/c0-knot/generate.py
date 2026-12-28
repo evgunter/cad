@@ -36,6 +36,11 @@ B-spline curves on those planes, and its left and right edges are lines.
                    plan: its right edge is the chart's curved iso line at
                    the knot, so the line runs along the face's boundary.
 
+line_crosses_twice.step is not made here: a prism over [0.1, 1.9] x [0.7, 1.6]
+whose top is the chart x = u, y = v + u(2 - u)/2, z = 1 + u^2/8, with double
+knots at v = 0.3 and v = 1.3. Its lines in v are bent, so each crosses one
+edge of the top twice.
+
 Regenerate with `python3 generate.py <dir>`; the outputs are committed
 so the test does not need a Python interpreter.
 """

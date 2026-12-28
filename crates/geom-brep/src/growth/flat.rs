@@ -317,7 +317,7 @@ impl Sheet {
 
 /// The sine and cosine over an enclosure of angles.
 fn sin_cos(psi: Interval) -> (Interval, Interval) {
-    crate::implicit::cone_sin_cos(psi, |x| x)
+    geom_core::Real::sin_cos(psi)
 }
 
 /// **Both feet over the setbacks up to `goal`**, for the stations of
