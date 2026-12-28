@@ -27,7 +27,7 @@ its rim's rest (edges 6v1 and 2v1), after 129 splits.
 
 The pair was `Embedded` at 1.37e-12 before the rests were asked (PR 10220).
 The two wall faces of the solid against each other refuse so too there, on edge
-1v1, where at a wider ε they refuse `Departure`.
+1v1.
 
 Not traced: which reading leaves the bracket neither past the band nor within
 it when neither side halves. At that ε the band is a few hundred roundings of
@@ -41,8 +41,8 @@ It is P2 because no wider ε shows it, and the refusal is typed.
 
 ## Rows
 
-`each_face_of_a_closed_wall_is_embedded_beside_a_cap` and
-`the_two_faces_of_one_wall_are_refused_at_their_generator`
+`a_solid_whose_wall_closes_is_embedded` and
+`the_two_faces_of_one_wall_are_embedded_at_their_generators`
 (`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`) say what is
 read at an ε under 5e-12, and change with this.
 

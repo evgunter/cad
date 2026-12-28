@@ -13,8 +13,8 @@ cost: M
 `topo::clearance::embedded` refuses every solid with a face that winds a closed
 spline wall and has no edge along its seam: a tube's wall between its two rims,
 `topo::test_support::barrel_solid_wrapped_once` with `seamless` set. The
-refusal is typed, `Unsupported`, "a face that winds a closed spline chart, with
-no edge along its seam" (`window_of`, `crates/topo/src/clearance.rs`). The
+refusal is typed, `Unsupported`, "a face that winds a spline chart that may
+close, with no edge along its seam" (`window_of`, `crates/topo/src/clearance.rs`). The
 solid is valid and tier 3 passes it.
 
 Before PR 10576 refused it, the answer was `Crosses`, at `(0, 0)` and `(1, 0)`,

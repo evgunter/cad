@@ -2,10 +2,12 @@
 id: two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them
 kind: issue
 title: Two faces of one spline wall are parted by no separator at the line that cuts them
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
+pr: 10576
+closed: 2026-12-28
 ---
 
 ## Finding
@@ -18,9 +20,7 @@ Each wall face is embedded, by itself and beside the caps. The two together
 are refused at the generator at `u = 0.3`, on the wall that bulges and on the
 straight one (`straight_barrel`), at `f64`, ε 1e-9.
 
-The row that pins it is
-`the_two_faces_of_one_wall_are_refused_at_their_generator`
-(`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`). The false
+The false
 `Crosses` on the same body hid it
 (`a-face-across-a-closed-spline-walls-seam-is-read-as-crossing-itself`), and
 it has nothing to do with the seam.
@@ -65,3 +65,18 @@ The barrel is `Embedded` with every face asked, at the cuts its seam's tests
 use, and a straight wall in two faces with it. Two faces of one wall that
 overlap past their line by 3 ε are refused, and so is a wall that folds over
 the hull of two cells neither of which folds.
+
+## Closed 2026-12-28
+
+Main reads the pair. On main `8bc90969ef` with PR 10576's window it was refused
+`Departure`; on `405b44efc9` with the same window it is `Embedded`, at the
+five cuts tried, in either channel, on the bulging wall, the straight one and
+one that turns a corner at its seam. Which change between the two did it was not
+traced; PR 10808, which reads a spline wall's seam to its end by the wedge
+there, is the likely one. The rows are
+`the_two_faces_of_one_wall_are_embedded_at_their_generators` and
+`a_solid_whose_wall_closes_is_embedded`
+(`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`).
+
+One face on both sides of its cut is still refused:
+`a-face-wrapped-once-round-a-closed-spline-wall-is-refused-at-its-own-cut`.

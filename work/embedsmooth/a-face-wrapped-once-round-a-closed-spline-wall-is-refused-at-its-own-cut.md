@@ -27,18 +27,30 @@ The row that pins it is `a_face_wrapped_once_is_refused_at_its_cut`
 
 ## Reading
 
-The face's two ends meet smoothly along the cut, where no plane parts them. It
-is the case of
-`two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them`
-with one face on both sides.
+The face's two ends meet smoothly along the cut. Two faces that meet so are
+read apart
+(`two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them`,
+closed); one face on both sides of its cut is not, still on main `405b44efc9`.
+Why was not traced.
+
+**What would make one, by reading; none was built.** A loft's or a sweep's wall
+is the whole patch of its net, so its cut is the net's seam and it is read. A
+join of two faces does not cut it elsewhere: `merge_faces` leaves a run on a
+net that is not decided open where it would lose its period's cut
+(`Doubled::PeriodCut`, `MergeCoplanarError::PeriodClosure`). That leaves an
+import whose file cuts the face off its surface's seam, which was not tried.
 
 ## Fix
 
 The wall's own chart parts nothing here, but nothing needs parting. Lay the
 second cell in the first one's lap. Where the wall is one to one over the hull
-of the two, a point they share is one point of the wall, and so one place of
-the one face: no crossing. `injective::one_wall` (PR 10690) reads two faces so,
-and asks of them besides that each keep to its side of the cut.
+of the two, read on the net repeated past the seam, a point they share is one
+point of the wall, and so one place of the one face: no crossing.
+
+PR 10690, closed without merging, has such a reader for two faces
+(`injective::one_wall`, branch `embedgate/one-spline-wall-in-one-chart`). It
+asks besides that each face keep to its side of the cut, which one face does
+not need, so this is about a quarter of it.
 
 ## Done when
 

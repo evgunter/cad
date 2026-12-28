@@ -6,9 +6,7 @@
 //! asks how far apart they are.
 //!
 //! The two faces of one wall meet smoothly along the generators that cut it,
-//! and the pair of them is refused there
-//! (`the_two_faces_of_one_wall_are_refused_at_their_generator`), so a body is
-//! asked with one of its walls at a time.
+//! and are read apart there by the planes through the generator.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -143,21 +141,22 @@ fn stopped_at_the_floor(read: &Embedding) -> bool {
     )
 }
 
-/// **Each face of a closed wall is embedded beside a cap**, the face across
-/// the seam and the other. One cap: each pair is asked for
-/// a rest too, which is most of the row's time.
+/// **A solid whose wall closes is embedded, every face asked**: with the seam
+/// inside one of its two wall faces, and with its rims cut on the seam, each a
+/// span of the rim's one closed curve.
 #[test]
-fn each_face_of_a_closed_wall_is_embedded_beside_a_cap() {
-    for axis in AXES {
-        let body = solid(&barrel(1.0, 0.0), axis, (0.3, 0.95));
-        let (walls, caps) = walls(&body);
-        for wall in walls {
-            let read = asked("a cap", &body, vec![caps[0], wall]);
-            if tol().eps() < REST_READ {
-                assert!(stopped_at_the_floor(&read), "{axis:?}: {wall:?}: {read:?}");
-            } else {
-                assert_eq!(read, Embedding::Embedded, "{axis:?}: {wall:?}");
-            }
+fn a_solid_whose_wall_closes_is_embedded() {
+    let wall = barrel(1.0, 0.0);
+    let cut_on_it = barrel_solid_split_on_the_seam(&wall, ChartAxis::U, (0.3, 0.95), tol());
+    for (what, body) in [
+        ("across it", solid(&wall, ChartAxis::V, (0.3, 0.95))),
+        ("cut on it", cut_on_it),
+    ] {
+        let read = asked(what, &body, body.faces().map(|(k, _)| k).collect());
+        if tol().eps() < REST_READ {
+            assert!(stopped_at_the_floor(&read), "{what}: {read:?}");
+        } else {
+            assert_eq!(read, Embedding::Embedded, "{what}");
         }
     }
 }
@@ -200,36 +199,33 @@ fn a_face_of_iso_rows_across_its_walls_seam_is_embedded() {
     }
 }
 
-/// **The two faces of one wall are refused where they meet**, at a generator
-/// that cuts them, on a straight wall as on one that bulges: they are one
-/// smooth surface there, and no separator the departure arm tries parts them
-/// (`work/embedsmooth/two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them.md`).
-/// The barrel is embedded, so the row says what is read, not what is owed.
+/// **The two faces of one wall are embedded against each other**, at the
+/// generators that cut them, where they are one smooth surface: on a wall that
+/// bulges and a straight one, cut off the seam and on it, with a quarter of ε
+/// between the seam's two rows, with knots that do not move a whole lap
+/// exactly, and along a corner the wall turns at its seam.
 #[test]
-fn the_two_faces_of_one_wall_are_refused_at_their_generator() {
-    for wall in [barrel(1.0, 0.0), straight_barrel()] {
-        let body = solid(&wall, ChartAxis::U, (0.3, 0.95));
-        let ([a, b], _) = walls(&body);
-        let read = asked("two walls", &body, vec![a, b]);
+fn the_two_faces_of_one_wall_are_embedded_at_their_generators() {
+    let gap = 0.25 * tol().eps();
+    for (wall, axis, cuts) in [
+        (straight_barrel(), ChartAxis::U, (0.3, 0.95)),
+        (barrel(1.0, gap), ChartAxis::V, (0.3, 0.95)),
+        (barrel(1.1, 0.0), ChartAxis::U, (0.33, 1.045)),
+        (barrel_moved(1.0, &CORNERED), ChartAxis::V, (0.0, 0.5)),
+    ] {
+        let body = solid(&wall, axis, cuts);
+        let read = asked("two walls", &body, walls(&body).0.to_vec());
         if tol().eps() < REST_READ {
-            assert!(stopped_at_the_floor(&read), "{read:?}");
-            continue;
+            assert!(stopped_at_the_floor(&read), "{axis:?} {cuts:?}: {read:?}");
+        } else {
+            assert_eq!(read, Embedding::Embedded, "{axis:?} {cuts:?}");
         }
-        assert!(
-            matches!(
-                read,
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    ..
-                })
-            ),
-            "{read:?}"
-        );
     }
 }
 
 /// The columns of a wall whose middle turns back on itself about its seam:
-/// one loop, crossing itself a sixteenth or less to either side of it.
+/// one loop, crossing itself three times at each height, a thirteenth of the
+/// turn or less to either side of it.
 const CURLED: [(usize, (f64, f64)); 2] = [(1, (2.0, -2.0)), (16, (2.0, 2.0))];
 
 /// **A closed wall that crosses itself beside its seam is still refused**,
@@ -255,15 +251,27 @@ fn a_closed_wall_that_crosses_itself_beside_its_seam_is_read_crossing() {
             };
             assert_eq!(faces, (across, across));
             assert!(distance <= tol().eps(), "{distance:e}");
+            // At each height the wall crosses itself three times about its
+            // seam, at a pair of places on its two sides each time. Which one
+            // is told is the walk's; that it is one is asked of the wall.
             let mut at = stations.map(|(u, v)| match axis {
-                ChartAxis::U => u / period,
-                ChartAxis::V => v / period,
+                ChartAxis::U => (u, v),
+                ChartAxis::V => (v, u),
             });
-            at.sort_by(f64::total_cmp);
+            at.sort_by(|p, q| p.0.total_cmp(&q.0));
+            let [(u, z), (w, y)] = at;
             assert!(
-                0.9 < at[0] && at[0] < 0.96 && 1.04 < at[1] && at[1] < 1.1,
-                "{axis:?}, period {period}: {at:?}"
+                0.92 * period < u && u < period,
+                "{axis:?}, {period}: {at:?}"
             );
+            assert!(
+                period < w && w < 1.08 * period,
+                "{axis:?}, {period}: {at:?}"
+            );
+            assert!(w - u > 0.06 * period, "{axis:?}, {period}: {at:?}");
+            let wall = barrel_moved(period, &CURLED);
+            let apart = wall.eval(u, z).distance(wall.eval(w - period, y));
+            assert!(apart <= tol().eps(), "{axis:?}, {period}: {apart:e} apart");
         }
     }
 }

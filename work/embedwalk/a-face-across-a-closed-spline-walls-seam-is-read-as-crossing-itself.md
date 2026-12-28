@@ -2,10 +2,12 @@
 id: a-face-across-a-closed-spline-walls-seam-is-read-as-crossing-itself
 kind: issue
 title: A face across a closed spline wall's seam is read as crossing itself
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
+pr: 10576
+closed: 2026-12-28
 ---
 
 ## Finding
@@ -87,14 +89,15 @@ Do the cause and the list of what reads the stored chart still hold on main?
   chart point and a band. `station_region` has all three; `cell_region_lifted`
   has the lifted `Surface<Interval>` and the band.
 
-## Where it stands, 2026-12-24
+## Closed 2026-12-28, by PR 10576
 
-PR 10576 reads each wall face in its lap: each of the two alone, and beside
-the caps, is `Embedded`, in `u` and in `v`. The whole solid is refused
-`Uncertified { Departure }` at a generator its two wall faces share, which is
-no matter of the seam
-(`two-faces-of-one-spline-wall-are-parted-by-no-separator-at-the-line-that-cuts-them`).
-The three tests pass when that lands. This row stays open until they do.
+Each wall face is read in one lap of its wall's cover. The solids of the three
+tests named above are `Embedded` with every face asked, or with both wall faces
+where only the wall differs: the barrel, with a gap at its seam, with a period
+that rounds, and with its rims cut on the seam
+(`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`). The tests
+themselves run the finish, which asks the question on `embedgate/gate` alone,
+and were not run there with this.
 
 A wall of one face is another matter, and refused, typed: with no edge along
 the seam (`a-seamless-face-round-a-closed-spline-wall-is-refused-by-the-embedding-question`),
