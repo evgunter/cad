@@ -249,6 +249,52 @@ mod tests {
         assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
     }
 
+    /// **An edge that reads along the plane by its own length** is asked nothing
+    /// where the corner is under half a turn and its other edge is off the plane.
+    /// Where the corner is wider, it stands where its bearing says. Red where the
+    /// sweep is asked for the first, or the edge is taken for the line in the
+    /// second.
+    #[test]
+    fn a_short_edge_in_the_plane_is_read_by_the_turn_and_then_its_bearing() {
+        use PlaneSide::{Above, Below, On};
+        let (short, off) = (
+            EdgeSide {
+                class: On,
+                along: true,
+            },
+            |class| EdgeSide {
+                class,
+                along: false,
+            },
+        );
+        for side in [Above, Below] {
+            for edges in [[short, off(side)], [off(side), short]] {
+                let got = sides_passed(
+                    edges,
+                    || Err("how the face stands"),
+                    |_| Err("its bearing"),
+                    |_| Err("its sweep"),
+                    || Ok(CornerTurn::Convex),
+                );
+                assert_eq!(got, Ok(vec![]), "{edges:?}");
+            }
+        }
+        // The next edge is short and stands under the plane at the corner's reach.
+        // From it the corner goes over the plane and back to its own edge.
+        let read = |bearing| {
+            sides_passed::<()>(
+                [off(Below), short],
+                || Ok(CornerStand::Across),
+                |_| Ok(bearing),
+                |_| Ok(Way::Rises),
+                || Ok(CornerTurn::Reflex),
+            )
+        };
+        assert_eq!(read(Sign::Negative), Ok(vec![Above, Below]), "under it");
+        assert_eq!(read(Sign::Positive), Ok(vec![Above]), "over it");
+        assert_eq!(read(Sign::Zero), Ok(vec![Above]), "along the line");
+    }
+
     /// **How far a corner turns, for edges on one side of the plane**, is its
     /// own turn, and one in a straight line to the band is over half a turn
     /// where it goes to the other side past its first edge.

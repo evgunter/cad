@@ -1,0 +1,206 @@
+//! **A short side in the plane says nothing of its corner's farther points.**
+//! A side a tenth of a metre long lies in the plane at its own length whichever
+//! way it runs, where the face beside it reaches tens of metres and stands well
+//! off. So how such a corner turns says what it passes between its sides, and not
+//! which way the short one runs.
+//!
+//! Each prism is split through a corner of its top by a plane that tilts by a few
+//! of the band's zeros a metre, under either normal, and the volume over the plane
+//! is the one that the corners' heights span. A box over the lean, or over a
+//! corner, that closes has its members' own records.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::k_stats::Recorded;
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Interval, Point3, Tol, Vec3};
+use topo::splitting::SplitPart;
+use topo::test_support as fx;
+use topo::{AtRestPolicy, Body};
+
+/// The prism 1 m high over `corners`, and the plane through the top's first
+/// corner that its top stands `lean · (x, y)` over.
+fn posed<T: Decide + AtRestPolicy>(
+    corners: &[[T; 2]],
+    lean: [T; 2],
+    sign: f64,
+) -> (T::Finished, topo::SplitPlane<T>) {
+    let (tol, k) = (Tol::witness(), T::from_f64);
+    let names: Vec<(f64, f64)> = (0..corners.len()).map(|i| (i as f64, 0.0)).collect();
+    let mut body = Body::<T>::new();
+    let map = |i: f64, _: f64, z: f64| {
+        let [x, y] = corners[i as usize];
+        Point3::new(x, y, k(z))
+    };
+    let faces = fx::FaceGeometry::Certified;
+    fx::prism_ops(&mut body, &names, (0.0, 1.0), map, faces, tol);
+    fx::describe_as_intersections(&mut body, tol);
+    let [x, y] = corners[0];
+    let normal = Vec3::new(lean[0], lean[1], k(1.0)) * k(sign);
+    let plane = fx::split_plane(Point3::new(x, y, k(1.0)), normal, tol);
+    (fx::finished("a prism", body, tol), plane)
+}
+
+/// The volume over the plane of a top whose corners stand at `heights`: the
+/// integral of the height over the part of the polygon where it is not negative.
+fn over(corners: &[[f64; 2]], lean: [f64; 2]) -> f64 {
+    let height = |[x, y]: [f64; 2]| lean[0] * x + lean[1] * y;
+    let mut kept = Vec::new();
+    for (i, &a) in corners.iter().enumerate() {
+        let b = corners[(i + 1) % corners.len()];
+        let (p, q) = (height(a), height(b));
+        if p >= 0.0 {
+            kept.push(a);
+        }
+        if p * q < 0.0 {
+            let t = p / (p - q);
+            kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    (1..kept.len().saturating_sub(1))
+        .map(|i| {
+            let [a, b, c] = [kept[0], kept[i], kept[i + 1]];
+            let twice = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            twice / 6.0 * (height(a) + height(b) + height(c))
+        })
+        .sum()
+}
+
+/// The top's corners, and the plane's lean in the band's zeros a metre.
+type Pose = (&'static str, &'static [[f64; 2]], [f64; 2]);
+
+/// The short side's far end is the last corner or the second, 0.3 of the zero off
+/// the plane or less.
+const POSES: [Pose; 3] = [
+    (
+        "the side leaves the line at 79°, and the top is wholly under the plane",
+        &[[0.0, 0.0], [-20.0, -4.0], [-8.0, -18.0], [-0.02, -0.1]],
+        [0.0, 3.0],
+    ),
+    (
+        "the side's line runs over the plane, and the top but for its end under it",
+        &[[0.0, 0.0], [0.1, -0.3], [24.0, -15.0]],
+        [-2.4737, -1.6246],
+    ),
+    (
+        "the side's line runs over the plane, and so does the top past its end",
+        &[[0.0, 0.0], [0.04, -0.37], [15.0, -24.0], [26.0, 34.5]],
+        [0.3824, -0.8235],
+    ),
+];
+
+#[test]
+fn a_short_side_in_the_plane_says_nothing_of_its_corner() {
+    let tol = Tol::witness();
+    for (name, corners, lean) in POSES {
+        let lean = lean.map(|l| l * tol.eps());
+        let area = over(corners, [0.0, 0.0]).max(0.0) + {
+            let n = corners.len();
+            let twice = |i: usize| {
+                let (a, b) = (corners[i], corners[(i + 1) % n]);
+                a[0] * b[1] - a[1] * b[0]
+            };
+            (0..n).map(twice).sum::<f64>() / 2.0
+        };
+        for sign in [1.0, -1.0] {
+            let (body, plane) = posed::<f64>(corners, lean, sign);
+            let split = topo::split(&body, &plane, tol).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let volume = |part: &SplitPart<f64>| {
+                part.body().map_or(0.0, |body| {
+                    let read = topo::mass_properties(body, tol, fx::resolution(1e-7)).unwrap();
+                    let bracket = read.met().unwrap().volume_bracket();
+                    (bracket.lo() + bracket.hi()) / 2.0
+                })
+            };
+            let (up, down) = if sign > 0.0 {
+                (&split.above, &split.below)
+            } else {
+                (&split.below, &split.above)
+            };
+            let (up, down, want) = (volume(up), volume(down), over(corners, lean));
+            // The side taken for a line in the plane is worth less than its own
+            // height over the whole top.
+            let slack = area * 0.35 * tol.eps() + 1e-12 * area;
+            assert!(
+                (up - want).abs() <= slack,
+                "{name}, {sign}: {up:e} over, for {want:e}"
+            );
+            assert!(
+                (down - area).abs() < 1e-6 * area,
+                "{name}, {sign}: {down} under"
+            );
+        }
+    }
+}
+
+/// What the split of `corners` under `lean` records, and whether it built.
+fn recorded<T: Decide + AtRestPolicy>(corners: &[[T; 2]], lean: [T; 2]) -> (bool, Recorded) {
+    let (body, plane) = posed(corners, lean, 1.0);
+    let tol = Tol::witness();
+    let (built, run) = geom_core::k_stats::detached(|| topo::split(&body, &plane, tol).is_ok());
+    (built, run.recorded().clone())
+}
+
+/// Whether the record leaves nothing open.
+fn shut(run: &Recorded) -> bool {
+    let unread = |m: &geom_core::k_stats::Mark| m.candidate().is_some_and(|(c, _)| !c.answered());
+    run.escalations.is_empty() && !run.marks.iter().any(unread)
+}
+
+/// `pose` over the box `[lo, hi]`: whether it closes. Where it does, each of
+/// three members has the box's record.
+fn closes(
+    over: impl Fn(Interval) -> (bool, Recorded),
+    member: impl Fn(f64) -> (bool, Recorded),
+    [lo, hi]: [f64; 2],
+) -> bool {
+    let (built, record) = over(Interval::from_bounds(lo, hi));
+    if !shut(&record) {
+        return false;
+    }
+    for at in [lo, 0.5 * (lo + hi), hi] {
+        let (one, own) = member(at);
+        assert_eq!(one, built, "the member at {at:e} of {lo:e} to {hi:e}");
+        assert!(
+            own.verdicts == record.verdicts && own.marks == record.marks,
+            "the member at {at:e} of {lo:e} to {hi:e} records {} and the box {}",
+            own.verdicts.len(),
+            record.verdicts.len()
+        );
+    }
+    true
+}
+
+/// A lean under which the short side goes out of the plane inside the box, and
+/// one under which it stays.
+#[test]
+fn a_box_over_which_a_short_side_leaves_the_plane_is_left_open() {
+    fn at<T: Decide + AtRestPolicy>(lean: T) -> (bool, Recorded) {
+        let corners = POSES[0].1.iter().map(|c| c.map(T::from_f64));
+        recorded(&corners.collect::<Vec<_>>(), [T::zero(), lean])
+    }
+    let eps = Tol::witness().eps();
+    let read = |from: f64, to: f64| closes(at::<Interval>, at::<f64>, [from * eps, to * eps]);
+    assert!(read(3.0, 3.1), "the side stays in the plane");
+    assert!(!read(3.0, 200.0), "the side leaves it");
+}
+
+/// A corner that goes through half a turn inside the box, and one that stays on
+/// either side of it: a long side off the plane, and a short one in it.
+#[test]
+fn a_box_over_which_a_corner_passes_half_a_turn_is_left_open() {
+    fn at<T: Decide + AtRestPolicy>(rise: T) -> (bool, Recorded) {
+        let k = T::from_f64;
+        let corners = [
+            [k(0.0), k(0.0)],
+            [k(-20.0), rise],
+            [k(-8.0), k(-18.0)],
+            [k(0.1), k(0.0)],
+        ];
+        recorded(&corners, [k(-3.0 * Tol::witness().eps()), k(0.0)])
+    }
+    let read = |from, to| closes(at::<Interval>, at::<f64>, [from, to]);
+    assert!(read(-1.001, -1.0), "under half a turn");
+    assert!(read(1.0, 1.001), "over it");
+    assert!(!read(-1.0, 1.0), "through it");
+}
