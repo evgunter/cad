@@ -85,6 +85,8 @@
 //! 8. [`cone_cylinder_section`] — the COAXIAL pose only: one `Circle`
 //!    per nappe at `±R·cot α`, where the region reaches its station;
 //!    tilted and parallel-but-offset refuse typed.
+//! 9. [`plane_spheroid_section`] — the `Circle` of a parallel, or the
+//!    `Ellipse` of an aslant plane; the tangency is a POINT.
 //!
 //! # Rung 3
 //!
@@ -156,6 +158,12 @@ geom_core::decisions! {
         PlaneSphereGap,
         /// The section's circle has a seam direction.
         PlaneSphereSeam,
+        /// A plane touches the spheroid.
+        PlaneSpheroidGap,
+        /// A plane is square to the spheroid's axis.
+        PlaneSpheroidRim,
+        /// An aslant plane's section has one semi-axis longer.
+        PlaneSpheroidShape,
         /// Two spheres are concentric.
         SpheresOne,
         /// Two spheres stand apart.
@@ -196,6 +204,8 @@ geom_core::decisions! {
         PlaneTorusCap,
         /// The same, past the tilt.
         PlaneTorusCapFloor,
+        /// A plane's section of an elliptic cylinder has equal semi-axes.
+        PlaneEllipticRound,
         /// The cone's aperture has a sine.
         ConeSphereSin,
         /// The cone's aperture has a cosine.
@@ -299,7 +309,9 @@ impl PairRoute {
 /// no-wildcard grep row in `tests/pcurve_conic.rs` keeps the property
 /// pinned in CI.
 pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     match (a, b) {
         (Plane, Plane) => PairRoute {
             rung: Rung::Closed,
@@ -567,18 +579,58 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             implemented: false,
             note: "a spindle sheet operand has no section lane yet",
         },
-        // ---- A spheroid: no section lane yet. ----
-        (
-            Spheroid,
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-        )
-        | (Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => {
+        // ---- An elliptic cylinder: its plane section is closed-form, and
+        // one crossing another cylinder is marched; no other section lane
+        // yet. ----
+        (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => PairRoute {
+            rung: Rung::Conic,
+            implemented: true,
+            note: "an ellipse, a circle or rulings (plane_elliptic_section)",
+        },
+        (EllipticCylinder, Cylinder | EllipticCylinder) | (Cylinder, EllipticCylinder) => {
             PairRoute {
                 rung: Rung::General,
-                implemented: false,
-                note: "a spheroid operand has no section lane yet",
+                implemented: true,
+                note: "crossing axes on the section value (pair_section), marched as the \
+                       implicit pair in ℝ³ over the pair's ball cut by the region; parallel \
+                       axes in rulings, counted by the certified walk of one section on the \
+                       other wall; equal half-widths on meeting axes have no section yet",
             }
         }
+        (EllipticCylinder, Sphere | Torus) | (Sphere | Torus, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: true,
+            note: "marched on the section value (pair_section) as the implicit pair in ℝ³, \
+                   seeded and accounted over the bounded side's ball",
+        },
+        (EllipticCylinder, Cone) | (Cone, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: true,
+            note: "classified on the section value (pair_section) by the ruling sweep over the \
+                   operation's region, the cone's rulings read on the round image of the wall, \
+                   each component marched from its witness",
+        },
+        (EllipticCylinder, Spheroid | Spindle | Nurbs | Approx)
+        | (Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: false,
+            note: "an elliptic cylinder has no section lane against a spheroid, a spindle sheet \
+                   or a spline yet",
+        },
+        (Plane, Spheroid) | (Spheroid, Plane) => PairRoute {
+            rung: Rung::Closed,
+            implemented: true,
+            note: "a plane×spheroid cut is a parallel's Circle or the closed-form \
+                   Ellipse (plane_spheroid_section); the tangent gap is a POINT — \
+                   classification data, refused as a carrier",
+        },
+        // ---- A spheroid and a curved kind: no section lane yet. ----
+        (Spheroid, Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => PairRoute {
+            rung: Rung::General,
+            implemented: false,
+            note: "a spheroid has no section lane with a curved operand yet",
+        },
     }
 }
 
@@ -683,7 +735,9 @@ pub fn route_pose<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PairRoute, SectionError> {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     let (ka, kb) = (a.kind(), b.kind());
     let arm = route(ka, kb);
     // The value's answer: its section, or the door it reads the pose
@@ -700,6 +754,8 @@ pub fn route_pose<T: Decide>(
         (Cylinder, Plane) => plane_cylinder_section(b, a, reach, band).map(drop),
         (Plane, Sphere) => plane_sphere_section(a, b, band).map(drop),
         (Sphere, Plane) => plane_sphere_section(b, a, band).map(drop),
+        (Plane, Spheroid) => plane_spheroid_section(a, b, band).map(drop),
+        (Spheroid, Plane) => plane_spheroid_section(b, a, band).map(drop),
         (Sphere, Sphere) => sphere_sphere_section(a, b, band).map(drop),
         (Plane, Torus) | (Torus, Plane) => torus_pose(crate::PlaneTorusPose::decide(a, b, band)),
         (Plane, Cone) => plane_cone_section(a, b, reach, band).map(drop),
@@ -711,13 +767,10 @@ pub fn route_pose<T: Decide>(
         | (Torus, Cylinder | Torus)
         | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Sphere | Torus | Nurbs | Approx, Spindle)
-        | (
-            Spheroid,
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-        )
-        | (Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => {
-            on_the_value()
-        }
+        | (EllipticCylinder, Plane | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Plane | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx, EllipticCylinder)
+        | (Spheroid, Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => on_the_value(),
         (Sphere, Torus) | (Torus, Sphere) => torus_pose(crate::SphereTorusPose::decide(a, b, band)),
         (Cylinder, Sphere) | (Sphere, Cylinder) => {
             match crate::CylinderSpherePose::decide(a, b, band) {
@@ -727,12 +780,16 @@ pub fn route_pose<T: Decide>(
                 }),
             }
         }
-        (Cylinder, Cylinder) => match crate::CylinderCylinderPose::decide(a, b, reach, band) {
-            Some(pose) => pose.map(drop),
-            None => Err(SectionError::WrongLane {
-                expected: "two cylinders",
-            }),
-        },
+        (Cylinder | EllipticCylinder, Cylinder)
+        | (Cylinder, EllipticCylinder)
+        | (EllipticCylinder, EllipticCylinder) => {
+            match crate::CylinderCylinderPose::decide(a, b, reach, band) {
+                Some(pose) => pose.map(drop),
+                None => Err(SectionError::WrongLane {
+                    expected: "two cylinders",
+                }),
+            }
+        }
         // Every pose served: the spline arms read their section whole
         // through the march door, which no pose decides ahead of.
         (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane) | (Nurbs | Approx, Nurbs | Approx) => {
@@ -1285,7 +1342,7 @@ pub enum PlaneCylinderSection<T: Real> {
 /// reading to take refuses: a poisoned one, and an enclosure straddling
 /// a boundary, which a narrower box decides and on which the general
 /// lane's frame (the tilt's own direction) is not yet defined.
-fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: Margin<T>,
     band: Band,
@@ -1477,8 +1534,22 @@ fn tilted_section_anchor<T: Decide>(
     // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
     let w = v.cross(a) * c.unit_sign();
     let wn = w.dot(n);
+    let ((c0, s0), s) = held_level(geom::plane_offset(q, n, f), r * wn, c);
+    let rho = w * c0 + v * s0;
+    (f + rho * r + a * s, (c0, s0))
+}
+
+/// **The hold of a cylinder's section on its arc** ([`tilted_section_anchor`],
+/// and an elliptic wall's, [`crate::elliptic_wall`]): `gap` the plane's
+/// signed offset at the pivot, `support` how far the wall reaches off its
+/// axis along the plane's normal, and `c` the axis's component along that
+/// normal. `(cos, sin)` of the held point's angle from the wall's farthest
+/// ruling along the normal, `cos = −gap/support` level with the pivot and
+/// held to `±(1 − |c|/2)`, `sin ≥ 0`; and the step along the axis from the
+/// pivot's level to the plane, zero unheld.
+pub(crate) fn held_level<T: Decide>(gap: T, support: T, c: T) -> ((T, T), T) {
     let one = T::one();
-    let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
+    let xi = T::zero() - gap / support;
     let held = one - c.abs() * T::from_f64(0.5);
     // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
     // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
@@ -1489,9 +1560,7 @@ fn tilted_section_anchor<T: Decide>(
     let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
     let excess = xi - c0;
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
-    let rho = w * c0 + v * s0;
-    let s = r * wn * excess / c;
-    (f + rho * r + a * s, (c0, s0))
+    ((c0, s0), support * excess / c)
 }
 
 /// The major direction of the ellipse a plane of unit normal `n` cuts
@@ -1831,7 +1900,7 @@ pub fn plane_plane_section<T: Decide>(
     {
         return Ok(PlanePlaneSection::Parallel);
     }
-    let dir = UnitVec3::squared(n1.cross(n2));
+    let dir = UnitVec3::along(n1.cross(n2));
     // Solved for the offset `x` from `at`: the third plane, across the
     // line through `at`, has a zero right-hand side.
     let d = dir.get();
@@ -1946,6 +2015,167 @@ pub fn plane_sphere_section_read<T: Decide>(
         Sign::Negative => PlaneSphereSection::Empty,
     };
     Ok((section, (SectionPoseRead::PlaneSphereGap.erased(), gap)))
+}
+
+// ---------------------------------------------------------------------
+// plane × spheroid
+// ---------------------------------------------------------------------
+
+/// The classified plane×spheroid section: the sphere's circle, carried
+/// through the stretch (rung 1).
+#[derive(Clone, Debug)]
+pub enum PlaneSpheroidSection<T: Real> {
+    /// The plane is square to the axis: a parallel, the `Circle` on the
+    /// spheroid's own frame at the height where the plane meets the axis.
+    /// It is within the band of the plane's own section, and not of the two
+    /// surfaces alone: beside a pole they cross at a small angle, and a plane
+    /// that leans by less than the band over the section can meet the
+    /// spheroid many bands from the parallel.
+    Parallel(Curve3<T>),
+    /// Any other cut: an `Ellipse` about the plane's normal, one semi-axis
+    /// square to the spheroid's axis, or a `Circle` where the two are one
+    /// length.
+    Aslant(Curve3<T>),
+    /// The plane touches the spheroid: the tangency **point**,
+    /// classification data and no edge, as
+    /// [`PlaneSphereSection::TangentPoint`] is.
+    TangentPoint(Point3<T>),
+    /// The plane stands clear.
+    Empty,
+}
+
+/// **Classifies and constructs the plane×spheroid section** (rung 1).
+///
+/// With `n` the plane's unit normal, `d` its signed distance from the
+/// centre `o` and `S` the stretch that takes the unit sphere to the
+/// spheroid, the plane pulled back through `S` stands `d/h` from the unit
+/// sphere's centre, `h = |S·n| = √(a²·|n × axis|² + c²·(n·axis)²)`. That
+/// `h` is the spheroid's support along `n`: how far its tangent planes of
+/// that normal stand from `o`. So the pull-back's circle, of radius
+/// `k = √((h − |d|)(h + |d|))/h`, carried through `S`, has its centre at
+/// `o + S²·n·(d/h²)` and semi-axes `a·k`, square to the axis, and
+/// `a·c·k/h`.
+///
+/// Three trileans, each a length on the body:
+///
+/// 1. `SectionPoseRead::PlaneSpheroidGap` — margin `h − |d|`, the plane's
+///    distance from the tangent plane beside it, exactly. Zero ⇒
+///    [`PlaneSpheroidSection::TangentPoint`]; Negative ⇒
+///    [`PlaneSpheroidSection::Empty`].
+/// 2. `SectionPoseRead::PlaneSpheroidRim` — margin `|n × axis|·N`, how far
+///    along the wall the section stands from the parallel, to first order in
+///    the lean: a lane choice ([`closed_form_shown`]), Zero ⇒
+///    [`PlaneSpheroidSection::Parallel`]. The plane leaves the parallel's by
+///    `|n × axis|·ρ` over the section's radius `ρ = a·k`, and the wall is
+///    met that far off over the sine `ρ/N` of its angle with the plane. `N`
+///    is the wall's radius of curvature about the axis there,
+///    `√(ρ² + (z·a²/c²)²)` at the height `z`, which is `d` where the plane
+///    is square; it is read with `d` at any lean, and is never under `ρ`.
+/// 3. `SectionPoseRead::PlaneSpheroidShape` — margin the difference of the
+///    two semi-axes: a lane choice, Zero ⇒ a `Circle`, so that no ellipse
+///    is minted with equal semi-axes.
+///
+/// # Errors
+///
+/// [`SectionError`] — wrong-lane kinds, an in-band gap, or a section too
+/// large or too small to have a size.
+pub fn plane_spheroid_section<T: Decide>(
+    plane: &impl SectionPlane<T>,
+    spheroid: &Surface<T>,
+    band: Band,
+) -> Result<PlaneSpheroidSection<T>, SectionError> {
+    plane_spheroid_section_read(plane, spheroid, band).map(|(section, _)| section)
+}
+
+/// [`plane_spheroid_section`], with the reading of the gap that classifies
+/// it, whose `Zero` is the tangency.
+///
+/// # Errors
+///
+/// As [`plane_spheroid_section`].
+pub fn plane_spheroid_section_read<T: Decide>(
+    plane: &impl SectionPlane<T>,
+    spheroid: &Surface<T>,
+    band: Band,
+) -> Result<(PlaneSpheroidSection<T>, (geom_core::Predicate, Decided)), SectionError> {
+    let (Some(site), &Surface::Spheroid { frame, radii }) = (plane.site(), spheroid) else {
+        return Err(SectionError::WrongLane {
+            expected: "plane×spheroid",
+        });
+    };
+    let (n, o, axis) = (site.normal(), frame.origin(), frame.axis());
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let d = T::zero() - site.offset(o);
+    let up = n.dot(axis);
+    let across = n.cross(axis);
+    let h = (across.norm_squared() * a.powi(2) + (up * c).powi(2)).sqrt();
+    let gap = decide_reported(
+        SectionPoseRead::PlaneSpheroidGap,
+        Margin::of(h - d.abs()),
+        band,
+    )
+    .map_err(SectionError::undecided)?;
+    // `o + S²·n·(d/h²)` read in the plane, from `o`'s foot on it: `S²·n`
+    // itself carries a flat spheroid's `a²` off the plane at the rounding
+    // of `n`. Its part in the plane is `(c² − a²)·(n·axis)` times the
+    // axis's own.
+    let centre = || {
+        let climb = axis - n * up;
+        let climb = climb - n * climb.dot(n);
+        o + n * d + climb * ((c - a) * (c + a) * up * d / h.powi(2))
+    };
+    let section = match gap.sign {
+        Sign::Positive => {
+            // Both factors are positive under the gap's verdict.
+            let k = ((h - d.abs()) * (h + d.abs())).sqrt() / h;
+            let level = a * k;
+            let bend = (level.powi(2) + (d * (a / c).powi(2)).powi(2)).sqrt();
+            let rim = closed_form_shown(
+                SectionPoseRead::PlaneSpheroidRim,
+                Margin::of(across.norm() * bend),
+                band,
+            )
+            .map_err(SectionError::undecided)?;
+            if let Some(square) = rim {
+                let z = d / up;
+                let radius = section_size(
+                    a * ((c - z.abs()) * (c + z.abs())).sqrt() / c,
+                    "parallel's radius",
+                )?;
+                let rim = geom::Circle::new(frame.with_origin(o + axis * z), radius);
+                PlaneSpheroidSection::Parallel(resting_on(&Curve3::Circle(rim), square))
+            } else {
+                // Square to the axis, brought back onto the plane before it
+                // is normalized ([`tilted_section_major`]).
+                let u_ref = (across - n * across.dot(n)).normalize();
+                let semi = section_size(level, "aslant section's semi-axis")?;
+                let steep = section_size(level * c / h, "aslant section's semi-axis")?;
+                // `a·k·(1 − c/h)`, with no difference taken of near lengths.
+                let longer = level * (a - c) * (a + c) * across.norm_squared() / (h * (h + c));
+                let round = closed_form_shown(
+                    SectionPoseRead::PlaneSpheroidShape,
+                    Margin::of(longer),
+                    band,
+                )
+                .map_err(SectionError::undecided)?;
+                PlaneSpheroidSection::Aslant(match round {
+                    Some(equal) => resting_on(&section_circle(centre(), (n, u_ref), semi), equal),
+                    None => Curve3::Ellipse(geom::Ellipse::new(
+                        Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                            centre(),
+                            UnitVec3::along(n),
+                            u_ref,
+                        )),
+                        semi,
+                        steep,
+                    )),
+                })
+            }
+        }
+        Sign::Zero => PlaneSpheroidSection::TangentPoint(centre()),
+        Sign::Negative => PlaneSpheroidSection::Empty,
+    };
+    Ok((section, (SectionPoseRead::PlaneSpheroidGap.erased(), gap)))
 }
 
 // ---------------------------------------------------------------------
@@ -2212,8 +2442,8 @@ fn frame_seam<N: geom_core::decision::Names, T: Decide>(
 /// a sphere section's seam ([`frame_seam`]) or a torus meridian's axis,
 /// which `SectionPoseRead::PlaneTorusAxisIn` decided in the plane, so the pair is square
 /// to rounding and nothing is left to degenerate. The frame is the one the pair states
-/// about `w` held as the section's unit
-/// ([`UnitVec3::held`](geom_core::UnitVec3::held),
+/// about `w`
+/// ([`UnitVec3::along`](geom_core::UnitVec3::along),
 /// [`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
 fn section_circle<T: Real>(
     center: Point3<T>,
@@ -2223,7 +2453,7 @@ fn section_circle<T: Real>(
     Curve3::Circle(geom::Circle::new(
         Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             center,
-            geom_core::UnitVec3::held(w),
+            geom_core::UnitVec3::along(w),
             u,
         )),
         radius,
@@ -2324,7 +2554,10 @@ pub fn cylinder_cylinder_section<T: Decide>(
             node: Some(CcNode::Bisector { radii, meet }),
             ..
         } => {
-            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), pose.sizes()[0])?;
+            let [size, _] = pose
+                .sizes()
+                .unwrap_or_else(|| unreachable!("the bisector pose is two round walls'"));
+            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), size)?;
             let nodes = pose.nodes();
             Ok(EqualCylinderSection::TwoEllipses {
                 e1,
@@ -2336,6 +2569,11 @@ pub fn cylinder_cylinder_section<T: Decide>(
         CcStance::Parallel { .. } => {
             unreachable!("a parallel pose's section is its closed form, answered above")
         }
+        CcStance::Abreast { .. } => Err(SectionError::RoutesToGeneralRung {
+            pair: "elliptic cylinder×cylinder",
+            why: "the section value lists the rulings of an elliptic cylinder and a cylinder on \
+                  parallel axes",
+        }),
         CcStance::Crossing { .. } => Err(SectionError::RoutesToGeneralRung {
             pair: "cylinder×cylinder",
             why: "crossing axes outside the bisector pose have no conic section; the \
@@ -2438,54 +2676,6 @@ fn separation_swing<T: Real>(
     let at = (T::zero() - u.dot(tau)) / tau.dot(tau).max(T::from_f64(f64::MIN_POSITIVE));
     let least = (u + tau * at.max(lo).min(hi)).norm();
     (greatest - d).abs().max((d - least).abs())
-}
-
-/// `CcDecision::AxesMeet`: whether two crossing cylinder axes `oᵢ + s·aᵢ`
-/// (`aᵢ` unit) meet, the margin their signed gap along the common
-/// perpendicular, `w·(a1×a2)/‖a1×a2‖`, `w` between their feet at `reach`
-/// (`axes_feet`). Zero ⇒ they meet; definite ⇒ skew.
-///
-/// Sliding either point along its axis leaves the gap unchanged, so the
-/// feet name the same gap as any stored origins, with less of the
-/// rounding a far-stored origin's coordinates carry. The division by
-/// `‖a1×a2‖` makes the margin the axis-to-axis LENGTH the band is
-/// denominated in.
-///
-/// The ONE reading, as [`cylinder_axes_parallel`] is: the section
-/// table's step 5 and topo's germ frame ask it here.
-///
-/// # Errors
-///
-/// The trilean's diagnostics where it lands in the band or poisons.
-pub fn cylinder_axes_coplanar<T: Decide>(
-    reach: &Reach<T>,
-    line1: geom::Line<T>,
-    line2: geom::Line<T>,
-    band: Band,
-) -> Result<Sign, Indeterminate> {
-    cylinder_axes_coplanar_reported(reach, line1, line2, band).map(|d| d.sign)
-}
-
-/// [`cylinder_axes_coplanar`], keeping the margin it decided on.
-///
-/// # Errors
-///
-/// As [`cylinder_axes_coplanar`].
-pub fn cylinder_axes_coplanar_reported<T: Decide>(
-    reach: &Reach<T>,
-    line1: geom::Line<T>,
-    line2: geom::Line<T>,
-    band: Band,
-) -> Result<Decided, Indeterminate> {
-    let (foot1, foot2) = axes_feet(reach, line1, line2);
-    let w = foot2 - foot1;
-    let cross = line1.dir.get().cross(line2.dir.get());
-    decide_reported(
-        CcDecision::AxesMeet,
-        Margin::of(w.dot(cross) / cross.norm()),
-        band,
-    )
-    .map_err(Escalation::erased)
 }
 
 /// The feet of `reach` on two axes `oᵢ + s·aᵢ` ([`Reach::foot_on`]),
@@ -2670,7 +2860,7 @@ impl<T: Real> ApexFan<T> {
         // column; at `Interval` the enclosure of it, its inclusion),
         // weighted by one angle's sine and cosine: unit to rounding, and
         // at `Interval` an enclosure of a unit vector.
-        UnitVec3::checked(self.a * self.cos_a + (self.u * c + self.v * s) * self.sin_a)
+        UnitVec3::along(self.a * self.cos_a + (self.u * c + self.v * s) * self.sin_a)
     }
 }
 
@@ -2691,10 +2881,10 @@ pub fn plane_cone_apex_extrema<T: Real>(
     cone: &Surface<T>,
     normal: Vec3<T>,
 ) -> Option<[Vec3<T>; 2]> {
-    let &Surface::Cone { slope, .. } = cone else {
+    let &Surface::Cone(cone) = cone else {
         return None;
     };
-    let fan = ApexFan::of(&cone.frame()?, slope);
+    let fan = ApexFan::of(&cone.held_frame(), cone.slope());
     let phi = fan.azimuth(normal);
     Some([fan.ruling(phi).get(), fan.ruling(phi + T::pi()).get()])
 }
@@ -2717,14 +2907,10 @@ pub fn cone_plane_apex_extrema<T: Real>(
     cone: &Surface<T>,
     normal: Vec3<T>,
 ) -> Option<[Vec3<T>; 2]> {
-    let &Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = cone
-    else {
+    let &Surface::Cone(cone) = cone else {
         return None;
     };
-    let axis = carrier_frame.axis();
+    let axis = cone.axis();
     let n = normal.normalize();
     let p = (axis - n * axis.dot(n)).normalize();
     Some([p, -p])
@@ -3047,20 +3233,12 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         });
     };
     let n = site.normal();
-    let (
-        &Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        },
-        Some(frame),
-    ) = (cone, cone.frame())
-    else {
+    let &Surface::Cone(cone) = cone else {
         return Err(SectionError::WrongLane {
             expected: "plane×cone",
         });
     };
-    let apex = carrier_frame.origin();
+    let (frame, slope, apex) = (cone.held_frame(), cone.slope(), cone.apex());
     let (a, cone_u) = (frame.axis(), frame.u_ref());
 
     let extent = reach.lever_from(apex);
@@ -3216,7 +3394,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
             origin: apex + a * t,
             // The square frame's axis, `a/|a|`: a normalization, so in
             // interval arithmetic it encloses the unit axis.
-            dir: UnitVec3::checked(a),
+            dir: UnitVec3::along(a),
         },
         radius: rim_r,
     })
@@ -3240,7 +3418,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         Some(square) => Ok((
             PlaneConeSection::AxisNormalCircle(resting_on(
                 &Curve3::Circle(geom::Circle::new(
-                    carrier_frame.with_origin(apex + a * t),
+                    frame.with_origin(apex + a * t),
                     section_size(rim_r, "axis-normal circle's radius")?,
                 )),
                 square,
@@ -3975,14 +4153,13 @@ pub fn cone_sphere_section<T: Decide>(
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Sphere {
             frame: sphere_frame,
             radius,
             ..
         },
-    ) = (cone, cone.frame(), sphere)
+    ) = (cone, sphere)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×sphere (cone first)",
@@ -3990,7 +4167,7 @@ pub fn cone_sphere_section<T: Decide>(
     };
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (center, radius.get()),
         lever.into().below(),
         band,
@@ -4033,21 +4210,20 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeSphereSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Sphere {
             frame: sphere_frame,
             radius,
             ..
         },
-    ) = (cone, cone.frame(), sphere)
+    ) = (cone, sphere)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×sphere (cone first)",
         });
     };
     coaxial_cone_sphere(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (sphere_frame.origin(), radius.get()),
         lever.into().below(),
         band,
@@ -4078,7 +4254,7 @@ fn coaxial_cone_sphere<T: Decide>(
         origin: apex,
         // The square frame's axis, `a/|a|`: a normalization, so in
         // interval arithmetic it encloses the unit axis.
-        dir: UnitVec3::checked(a),
+        dir: UnitVec3::along(a),
     };
     let coaxial = decide_reported(
         SectionPoseRead::ConeSphereCoaxial,
@@ -4190,14 +4366,13 @@ pub fn cone_torus_section<T: Decide>(
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Torus {
             frame: torus_frame,
             ring,
             ..
         },
-    ) = (cone, cone.frame(), torus)
+    ) = (cone, torus)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×torus (cone first)",
@@ -4205,7 +4380,7 @@ pub fn cone_torus_section<T: Decide>(
     };
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (center, axis, ring),
         lever.into().below(),
         &BOTH_NAPPES,
@@ -4234,21 +4409,20 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { slope, .. },
-        Some(frame),
+        &Surface::Cone(cone),
         &Surface::Torus {
             frame: torus_frame,
             ring,
             ..
         },
-    ) = (cone, cone.frame(), torus)
+    ) = (cone, torus)
     else {
         return Err(SectionError::WrongLane {
             expected: "cone×torus (cone first)",
         });
     };
     coaxial_cone_torus(
-        (frame, slope),
+        (cone.apex_frame(), cone.slope()),
         (torus_frame.origin(), torus_frame.axis(), ring),
         lever.into().below(),
         nappes,
@@ -4279,7 +4453,7 @@ fn coaxial_cone_torus<T: Decide>(
         origin: apex,
         // The square frame's axis, `a/|a|`: a normalization, so in
         // interval arithmetic it encloses the unit axis.
-        dir: UnitVec3::checked(a),
+        dir: UnitVec3::along(a),
     };
     let off_axis = [
         decide_reported(
@@ -4461,19 +4635,11 @@ pub fn cone_cylinder_section<T: Decide>(
     let wrong = || SectionError::WrongLane {
         expected: "cone×cylinder (cone first)",
     };
-    let (
-        &Surface::Cone {
-            frame: carrier_frame,
-            slope,
-            ..
-        },
-        Some(frame),
-    ) = (cone, cone.frame())
-    else {
+    let &Surface::Cone(cone) = cone else {
         return Err(wrong());
     };
-    let apex = carrier_frame.origin();
-    let a = frame.axis();
+    let (slope, apex) = (cone.slope(), cone.apex());
+    let a = cone.axis();
     let &Surface::Cylinder {
         frame,
         radius: big_r,
@@ -4531,7 +4697,7 @@ pub fn cone_cylinder_section<T: Decide>(
             origin: apex,
             // The square frame's axis, `a/|a|`: a normalization, so in
             // interval arithmetic it encloses the unit axis.
-            dir: UnitVec3::checked(a),
+            dir: UnitVec3::along(a),
         },
         geom::Line { origin: o, dir: b },
     );
@@ -4576,7 +4742,7 @@ pub fn cone_cylinder_section<T: Decide>(
                 .into_iter()
                 .map(|s| {
                     let circle = Curve3::Circle(geom::Circle::new(
-                        carrier_frame.with_origin(apex + a * s),
+                        cone.held_frame().with_origin(apex + a * s),
                         big_r.size(),
                     ));
                     resting_on(&circle, parallel.margin.jointly(coaxial))
@@ -4604,14 +4770,14 @@ mod apex_fan_rows {
         } else {
             Vec3::new(0.0, 1.0, 0.0)
         };
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 axis,
                 (u - axis * u.dot(axis)).normalize(),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(half),
-        }
+            geom::ConeSlope::fixture_half_angle(half),
+        ))
     }
 
     /// **A plane's directions read the cone's axis greatest along its part

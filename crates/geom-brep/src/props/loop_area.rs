@@ -95,7 +95,7 @@ pub fn loop_vector_area<T: SpanLocate>(
             // `√((R + r cos v)² − d²)` against `sin v` and `cos v` — an
             // elliptic integral, no closed form. A face it bounds is
             // measured by the quadrature lane (`super::spiric`).
-            // A periodic cubic's edge is read on its clamped view, a
+            // A periodic spline's edge is read on its clamped view, a
             // spline: the loop itself reaches no arm here.
             Curve3::Spiric { .. } | Curve3::Periodic(_) => return Err(PropsError::Unimplemented),
         };
@@ -708,7 +708,7 @@ pub enum SegmentQ {
 
 impl SegmentQ {
     /// The edge on `carrier` over `(t0, t1)`, traversed `forward` or
-    /// against the parameter, a periodic cubic's on its clamped view over
+    /// against the parameter, a periodic spline's on its clamped view over
     /// the span. `None` for a spline whose enclosure does not build: its
     /// interval's ends or its knots are not exact parameters, its view or
     /// decomposition refuses, or its length bound is not certified.
@@ -756,7 +756,7 @@ impl SegmentQ {
                         .ok()?;
                 Self::Spline(edge, length)
             }
-            // A periodic cubic's span is read on its clamped view, a
+            // A periodic spline's span is read on its clamped view, a
             // spline in the carrier's own parameter.
             Curve3::Periodic(loop_) => {
                 let exact = super::bracket::exact_point;

@@ -25,7 +25,7 @@ use test_utils::fuzz;
 fn data(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> TorusData<f64> {
     TorusData {
         center,
-        axis: geom_core::UnitVec3::squared(axis),
+        axis: geom_core::UnitVec3::along(axis),
         ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }

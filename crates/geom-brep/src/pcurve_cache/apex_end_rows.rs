@@ -49,10 +49,10 @@ fn cone(alpha: f64, oblique: bool) -> Surface<f64> {
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
-    Surface::Cone {
+    Surface::Cone(geom::Cone::at_apex(
         frame,
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// Which ends of a carrier lie on the apex.
@@ -111,10 +111,10 @@ fn net_on(
     add: &[f64],
     (lambda, shift): (f64, f64),
 ) -> Curve3<f64> {
-    let Surface::Cone { slope, .. } = *surface else {
+    let Surface::Cone(cone) = *surface else {
         unreachable!("the rows' chart is a cone")
     };
-    let (sa, ca) = slope.sin_cos();
+    let (sa, ca) = cone.slope().sin_cos();
     let (o, e) = projected::chart_frame(surface).unwrap();
     // Power-basis coefficients of the three frame channels.
     let (x, y, z): (Vec<f64>, Vec<f64>, Vec<f64>) = match ends {
@@ -322,7 +322,7 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
         let envelope = cert.certificate().limbs().1;
         let pcurve = Pcurve::Projected(Box::new(image));
         let (_, e) = projected::chart_frame(&s).unwrap();
-        let Surface::Cone { frame, .. } = s else {
+        let Surface::Cone(cone) = s else {
             unreachable!("the rows' chart is a cone")
         };
         for (at, leaving, on) in [(0.0, true, stated.start), (1.0, false, stated.end)] {
@@ -361,7 +361,7 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
                 );
             }
             assert!(
-                frame.origin().distance(s.eval(p.x, p.y)) < 1e-12,
+                cone.apex().distance(s.eval(p.x, p.y)) < 1e-12,
                 "{name}: S(P) at the apex"
             );
         }
@@ -446,10 +446,10 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
         pole > 0.0 && fidelity >= pole,
         "the envelope's fidelity {fidelity:e} is charged the pole term {pole:e}"
     );
-    let Surface::Cone { slope, .. } = s else {
+    let Surface::Cone(cone) = s else {
         unreachable!("the rows' chart is a cone")
     };
-    let (sa, ca) = slope.sin_cos();
+    let (sa, ca) = cone.slope().sin_cos();
     let pcurve = Pcurve::Projected(image);
     let mut most = 0.0_f64;
     for k in 1..=200 {
