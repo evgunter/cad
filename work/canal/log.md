@@ -387,3 +387,13 @@ PR 10442 (band-fit): the first of the two last looks is in at 56fb816cd0a. The
 cure holds. One early refusal turns away sound bands where ε is a few per cent
 of the part, and goes back with the merge of main, which compiles only after a
 change (`Isometry::motion` is gone there; git saw no conflict).
+
+08:05Z. PR 10442: the second last look agrees, and each found the same two
+MINORs by itself. The author pushes the cures; then I read the delta, the row
+of the protocol goes on last, and the gate runs.
+
+PR 10369 (coaxial): the pad is confirmed. Its new random row found an older
+fault, main's too: at a corner where a patch meets a leaning end, the region
+said to be wholly the band's reaches past it, so a feature there is refused
+with a false reason. One line cures it (238 seeds: 0 red, 3 before). No false
+pass was found. The author has the merge of main and that list.
