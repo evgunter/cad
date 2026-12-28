@@ -11,9 +11,13 @@
 
 use core::f64::consts::PI;
 
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::k_stats::{Bracket, Verdict};
+use geom_core::sym::with_session;
+use geom_core::{
+    Affine3, Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sym, SymBudget, Tol, Vec3,
+};
 use sweep::Revolution;
-use sweep::test_support::{brick, finished, revolved_about_y};
+use sweep::test_support::{brick, finished, revolved_about_y, revolved_about_y_at};
 use topo::{AtRestBody, BooleanError, BooleanResult, intersect, subtract, union};
 
 type Fin = AtRestBody<f64>;
@@ -151,6 +155,66 @@ fn a_funnel_of_one_thickness_builds_in_every_op() {
             builds(&what, intersect(a, b, tol()), (1, both));
             builds(&what, subtract(a, b, tol()), (own.0, own.1 - both));
         }
+    }
+}
+
+/// The verdicts of the funnel cut with its outside wider by `by`.
+fn funnel_wider<T: topo::AtRestPolicy + Decide + Bounds>(by: T) -> Vec<Verdict> {
+    let k = T::from_f64;
+    let solid = |outline: [(T, T); 4]| {
+        let at = |(x, y): (T, T)| (Point2::new(x, y), T::zero());
+        let outline = outline.into_iter().map(at).collect();
+        let body = revolved_about_y_at::<T>(outline, Revolution::Full, tol());
+        finished("a turned body", body, tol())
+    };
+    let outside = solid([
+        (T::zero(), T::zero()),
+        (k(2.0) + by, T::zero()),
+        (k(1.0) + by, k(2.0)),
+        (T::zero(), k(2.0)),
+    ]);
+    let inside = solid([
+        (T::zero(), k(-1.0)),
+        (k(2.3), k(-1.0)),
+        (k(0.3), k(3.0)),
+        (T::zero(), k(3.0)),
+    ]);
+    let bracket = Bracket::open();
+    let cut = subtract(&outside, &inside, tol());
+    let log = bracket.finish();
+    assert!(
+        matches!(cut, Ok(BooleanResult::Body(_))),
+        "{:?}",
+        cut.map(drop)
+    );
+    assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+    log.verdicts
+}
+
+/// **A funnel certifies over a box of its radius with its members' record**: the
+/// ruling is parallel to the other cone's generator at every member, and the
+/// lead of its quadratic is a zero that the box does not decide by value.
+#[test]
+fn a_funnel_of_a_boxed_radius_records_as_its_members() {
+    let half = 1e-6;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (over, _) = with_session(budget, || {
+        let by = ParamSymbol::new(test_utils::symbol_id("funnel_radius"));
+        let range = Interval::from_bounds(-half, half);
+        funnel_wider(Sym::param_over(by, range, -half, half))
+    });
+    for by in [-half, 0.0, half] {
+        let member = funnel_wider(by);
+        let parts = member.iter().zip(&over).position(|(a, b)| a != b);
+        assert!(
+            parts.is_none() && member.len() == over.len(),
+            "wider by {by:e}: {} verdicts against {}, apart at {parts:?}",
+            member.len(),
+            over.len()
+        );
     }
 }
 
