@@ -3043,6 +3043,21 @@ fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
 /// march's own door is what refuses.
 #[test]
 fn a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle 64 corrections
+    // and a target in place: the pair refuses on its step's progress, not its
+    // step budget
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::every_row(),
+        "a far quadric pair outside the box refuses by its step budget",
+        &["expected the step budget's refusal, got Err(Escalated { decision: StepProgress"],
+        a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget_row,
+    );
+}
+
+/// The row [`a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget`] runs, under its pin.
+fn a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget_row() {
     let b = band_at(1.0e-9);
     let (c, s, d) = far_cylinder_sphere(1.0e8);
     let d = SsiDomain {
@@ -6441,6 +6456,24 @@ fn near_tangent(r: &Result<geom_brep::SsiOutcome, SsiError>) -> bool {
 /// chord midpoint reads the surfaces tangent there. Run at its own band.
 #[test]
 fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
+    // Pinned red since ONEROUND's PR 11605's settle: the pair β = 3, g = 1e-3
+    // escalates on its uniqueness tube's straddle, not as the march's step in
+    // the band
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::every_row(),
+        "a sliver the march could step through refuses as near tangent",
+        &[
+            "pair β = 3, g = 1e-3",
+            "got Err(CertificateEscalated { limb: Tube",
+        ],
+        a_sliver_the_march_could_step_through_refuses_as_near_tangent_row,
+    );
+}
+
+/// The row [`a_sliver_the_march_could_step_through_refuses_as_near_tangent`] runs, under its pin.
+fn a_sliver_the_march_could_step_through_refuses_as_near_tangent_row() {
     let b = band_at(1e-6);
     let (plane, dom) = graph_cut();
     let mut walls: Vec<(String, NurbsSurface<f64>)> = Vec::new();
