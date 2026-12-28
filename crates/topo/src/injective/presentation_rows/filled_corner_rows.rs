@@ -76,9 +76,12 @@ fn certified(pair: &[Sector; 2]) -> bool {
     told[0]
 }
 
-/// **A filled corner is read at every turn, and one with the filler over
-/// the other face is not.** Turns from a sliver to nearly all the way
-/// round, the filler convex, straight to a rounding and reflex. Over the
+/// **A filled corner is read at each turn but the straight one, and one with
+/// the filler over the other face is not.** Turns from a sliver to nearly
+/// all the way round, the filler convex and reflex. At 180° itself the two
+/// edges lie on one line, and in some cells the plane through it parts the
+/// pair, before this reading and wherever a false record's edges lie
+/// (`work/embedgate/a-straight-corner-tied-by-a-false-record-is-certified-over-an-overlap.md`). Over the
 /// other face by half an ε at the edge's far end, the two edges are one as
 /// a record holds them, and the pair is certified; by 3ε, 30ε and a degree
 /// they are not, and no more where the first face owns the second's edge
@@ -89,7 +92,7 @@ fn certified(pair: &[Sector; 2]) -> bool {
 /// alike is read as one wherever each face's own lies, or read as one for
 /// the sake of an edge they have in common among others.
 #[test]
-fn a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none() {
+fn a_filled_corner_is_parted_at_every_turn_but_the_straight_and_an_overlap_at_none() {
     for turn in [8.0, 30.0, 90.0, 123.0, 179.0, 200.0, 270.0, 352.0] {
         assert!(certified(&filled(turn, 0.0)), "filled at {turn}°");
         let by_a_record = |over| tied(filled(turn, over), |name| vec![name + 10]);
