@@ -2938,3 +2938,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 15:28Z **PR 10686 reviewed** (single): APPROVE-WITH-FIXES, list sent. A loop that crosses itself by less than ε beside a torus's equator is certified there, the same fault as 10438's MAJOR, and gets the same rule in one shared function. An S-bend of two elbows needs the meridian's half and becomes the body row. PRs 12027 and 12040 (tracker; one test) accepted and waiting for their hosted runs.
 
 2026-12-28 15:34Z **Main's red slow row traced** (`no_body_at_the_crossing_rims_is_told_it_crosses`): PR 11495's arm reads a curved rim's fact along the presented axis, which leans 1/16 off the rim, so a right fact gives a wrong `TangentContact`. Fix on its way from the line-and-arc lane: the arm takes only a fact of a side presented as the edge itself. M, single. PRs 12027 and 12035 merged.
+
+2026-12-28 15:38Z **PR 12015 merged into main** (a06939226c2): a cone face's walk window ends where the face does.
