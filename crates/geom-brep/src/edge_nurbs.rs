@@ -4748,6 +4748,7 @@ mod tests {
             OneArcRefusal::Count { solutions: 4 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
+            OneArcRefusal::JoinsArms,
             OneArcRefusal::Undecided(undecided.erased()),
             OneArcRefusal::EndUndecided {
                 end: 0,

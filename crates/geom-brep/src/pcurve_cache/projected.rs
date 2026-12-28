@@ -1272,26 +1272,49 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
     homogeneous: impl Fn(usize) -> [T; N],
 ) -> Option<Vec<[T; N]>> {
     Some(
-        net_stretches_over(knots, range, homogeneous)?
+        stretches_over(knots, range, homogeneous, false)?
             .into_iter()
-            .flat_map(|(controls, _)| controls)
+            .flat_map(|stretch| stretch.controls)
             .collect(),
     )
 }
 
-/// One Bézier stretch's homogeneous controls and its two ends
-/// ([`net_stretches_over`]).
-pub(super) type Stretch<T, const N: usize> = (Vec<[T; N]>, (T, T));
+/// One Bézier stretch of a net ([`net_stretches_over`]).
+pub(super) struct Stretch<T, const N: usize> {
+    /// Its homogeneous controls.
+    pub(super) controls: Vec<[T; N]>,
+    /// Its two ends.
+    pub(super) ends: (T, T),
+    /// The homogeneous controls of the whole knot span it lies in. `None`
+    /// where the stretch is that span, whose controls are its own, and `None`
+    /// too where they were not asked for ([`stretches_over`]): a stretch says
+    /// it is a part by its `ends` being other than its `span`'s, and a rate is
+    /// only taken of stretches that were.
+    pub(super) whole: Option<Vec<[T; N]>>,
+    /// That span's two ends.
+    pub(super) span: (T, T),
+}
 
 /// [`net_controls_over`] stretch by stretch: each Bézier stretch's
 /// homogeneous controls with its two ends in the scalar (a breakpoint's
-/// held value, any other end the caller's `f64` parameter), which a
-/// reader of the stretch's derivative divides by
+/// held value, any other end the caller's `f64` parameter), and its knot
+/// span's, which a reader of the stretch's derivative differences
 /// ([`super::rate`]'s net arm).
 pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
     knots: &geom_core::spline::Knots<T>,
     range: ParamRange,
     homogeneous: impl Fn(usize) -> [T; N],
+) -> Option<Vec<Stretch<T, N>>> {
+    stretches_over(knots, range, homogeneous, true)
+}
+
+/// [`net_stretches_over`], each stretch's whole span read only where `rates`
+/// asks: a reader of the controls alone pays for one restriction.
+fn stretches_over<T: SpanLocate, const N: usize>(
+    knots: &geom_core::spline::Knots<T>,
+    range: ParamRange,
+    homogeneous: impl Fn(usize) -> [T; N],
+    rates: bool,
 ) -> Option<Vec<Stretch<T, N>>> {
     let kv = knots.structure_f64_interim();
     let held = knots.values();
@@ -1302,17 +1325,26 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
         let held_ends = (held_param(knots, ends.0), held_param(knots, ends.1));
         let window: Vec<[T; N]> = span.window().map(&homogeneous).collect();
         let lines: [Vec<T>; N] = core::array::from_fn(|k| window.iter().map(|c| c[k]).collect());
-        let channels: [Vec<T>; N] = T::restrict_windows(
-            lines.each_ref().map(Vec::as_slice),
-            span,
-            held,
-            ends,
-            held_ends,
-        );
-        let controls = (0..channels[0].len())
-            .map(|j| core::array::from_fn(|k| channels[k][j]))
-            .collect();
-        out.push((controls, held_ends));
+        let controls_over = |ends: (f64, f64), held_ends: (T, T)| -> Vec<[T; N]> {
+            let channels: [Vec<T>; N] = T::restrict_windows(
+                lines.each_ref().map(Vec::as_slice),
+                span,
+                held,
+                ends,
+                held_ends,
+            );
+            (0..channels[0].len())
+                .map(|j| core::array::from_fn(|k| channels[k][j]))
+                .collect()
+        };
+        let of = (kv.knots()[span.index()], kv.knots()[span.index() + 1]);
+        let held_of = (held_param(knots, of.0), held_param(knots, of.1));
+        out.push(Stretch {
+            controls: controls_over(ends, held_ends),
+            ends: held_ends,
+            whole: (rates && ends != of).then(|| controls_over(of, held_of)),
+            span: held_of,
+        });
     }
     Some(out)
 }
@@ -2059,8 +2091,8 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
                         .ok_or(NoSpeedBound::NotASpan)?;
                     let mut acc: Option<[(T, T); 3]> = None;
-                    for (controls, ends) in stretches {
-                        let r = super::rate::net_rate(&controls, ends)?;
+                    for stretch in stretches {
+                        let r = super::rate::net_rate(&stretch)?;
                         let r = [r[0], r[1], r[2]];
                         acc = Some(acc.map_or(r, |o| {
                             core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
@@ -2700,7 +2732,7 @@ pub(crate) fn project_ending<T: Decide>(
     let framed = match carrier {
         Curve3::Nurbs(net) => FramedCarrier::Net(Arc::new(framed_net(net, origin, &e))),
         Curve3::Periodic(_) => unreachable!(
-            "project: `has_lane` admits no periodic cubic, whose span is read on its clamped view"
+            "project: `has_lane` admits no periodic spline, whose span is read on its clamped view"
         ),
         Curve3::Circle(..) | Curve3::Ellipse(..) => {
             let span = span.unwrap_or_else(|| super::own_interval(carrier));
@@ -2893,8 +2925,16 @@ fn refine<T: Decide>(
             }
             Ok(Some(channel)) if depth >= MAX_REFINE => Step::Stop(Refine::Refused(channel)),
             Err(cause) if depth >= MAX_REFINE => Step::Stop(Refine::Escalated(cause)),
-            _ => {
+            verdict => {
                 let m = geom::mid_param(a, b);
+                // A span graded toward an end is short enough beside its
+                // parameters that the halvings run out of values first.
+                if !(a < m && m < b) {
+                    return Step::Stop(match verdict {
+                        Ok(channel) => Refine::Refused(channel.unwrap_or(SectorChannel::Azimuth)),
+                        Err(cause) => Refine::Escalated(cause),
+                    });
+                }
                 Step::Halve([(a, m, depth + 1), (m, b, depth + 1)])
             }
         }
@@ -5793,6 +5833,52 @@ mod tests {
     use super::*;
 
     type S = Sym<f64>;
+
+    /// **A span too short to halve to the cap is refused as one halved to
+    /// it is.** A cone's generator run into its apex and out of it, the apex
+    /// stated at neither end, its knot beside the apex `1e-14` from it, as a
+    /// carrier graded toward a node has: that span holds no sector however it
+    /// is halved, and its parameters run out of values between them after some
+    /// seven halvings, of the [`MAX_REFINE`] there are. Red if the halving
+    /// goes on: the piece it cuts has one parameter for both ends, and its
+    /// breaks are no knot vector.
+    #[test]
+    fn a_short_span_on_the_apex_is_refused_before_its_halvings_run_out() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        // Of two neighbouring values the middle rounds to the even one, here
+        // the apex: the later of the two at 2, and the earlier at 1.
+        for (apex, beside) in [
+            (2.0, 1.5),
+            (2.0, 2.0 - 1e-14),
+            (1.0, 1.5),
+            (1.0, 1.0 + 1e-14),
+        ] {
+            let at = |t: f64| Point3::new((t - apex).abs(), 0.0, (t - apex).abs());
+            let knots = KnotVector::clamped(vec![1.0, 1.0, beside, 2.0, 2.0], 1).unwrap();
+            let net =
+                NurbsCurve3::new(knots, vec![at(1.0), at(beside), at(2.0)], vec![1.0; 3]).unwrap();
+            let read = project(&Curve3::Nurbs(Arc::new(net)), Some((1.0, 2.0)), &cone, band);
+            assert!(
+                matches!(
+                    read,
+                    Err(PcurveCertifyError::SectorRefused { .. }
+                        | PcurveCertifyError::Escalated {
+                            check: PcurveCheck::Sector,
+                            ..
+                        })
+                ),
+                "the apex at {apex}, the knot beside it at {beside:?}: {read:?}"
+            );
+        }
+    }
 
     /// The hull's bounds are the `f64` hull walk's, so at `Sym` each
     /// enters as an unknown and what reads it re-values to nothing; a
