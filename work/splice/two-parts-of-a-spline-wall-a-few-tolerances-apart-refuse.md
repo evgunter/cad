@@ -29,7 +29,7 @@ no wrong body.
 
 ## Where it stops
 
-The parts' walls are read apart past 11 ε (`crates/topo/src/census/spline_apart.rs`),
+The parts' walls are read apart past 12 ε, the band's 10 and one for each, (`crates/topo/src/census/spline_apart.rs`),
 and the glue door leaves a pair in between undecided. The refusals come later:
 
 - **0.9 ε**: the merge asks whether a corner seam's two ends are in one

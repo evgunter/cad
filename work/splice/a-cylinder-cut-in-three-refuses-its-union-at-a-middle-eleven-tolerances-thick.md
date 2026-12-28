@@ -20,7 +20,7 @@ only.
 ## Cause
 
 Of two faces of one spline wall, the parts of the wall that they cover are
-read apart past 11 ε (`crates/topo/src/census/spline_apart.rs`). An analytic
+read apart past 12 ε (`crates/topo/src/census/spline_apart.rs`). An analytic
 wall has no such reading: it needs a window of its own on an analytic chart.
 What reads it instead takes a wider allowance.
 
