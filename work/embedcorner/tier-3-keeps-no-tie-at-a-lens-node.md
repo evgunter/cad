@@ -154,3 +154,17 @@ The two pairs of "What PR 9903 leaves to it" certify
 (`rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall`).
 The rods' crossing rims do not:
 `two-walls-tangent-along-a-ruling-share-a-node-alone-and-no-separator-reads-them`.
+
+## Note (EMBEDGATE, 2026-12-28): a plain body the unit is for
+
+`p` is a rod of radius 0.5 about `z`, `z` in `[0, 1.5]`, less an equal rod about
+`y`. `q` is the same over `[-1.5, 0]`. Before the unit the embedding question
+refused both, `SecondOrder` at the vertex `(±0.5, 0, 0)` (main `4cd384029a8`),
+at ε 1e-9, 1e-6 and the least, so the gate would have refused a cut that main
+builds.
+
+- **The shape.** The rod's wall and the cut's wall are tangent there and share one
+  arc. The body between them is `z² − y²` thick to second order over the sector
+  `|y| ≤ z`: zero along the shared arc and positive inside. So the body is sound.
+- **The unit decides it.** Both are `Embedded` at the three ε, held by
+  `bisector_nodes::a_capped_rod_less_an_equal_rod_across_its_cap_holds`.

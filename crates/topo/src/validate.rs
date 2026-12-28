@@ -1126,7 +1126,9 @@ pub enum ContactMark {
     /// Definitely smooth at first order with a zero-side second-order
     /// margin at some sample: the surfaces UNDER-determine the locus
     /// (a G2 conventional join, a same-surface split) — exempt from
-    /// the must-carry by this very verdict.
+    /// the must-carry by this very verdict. Along a blend's band, whose
+    /// description states the tangency, it says that no bound on the
+    /// bend is known, and nothing of how the surfaces agree.
     SmoothUnderdetermined,
     /// A `Seam`-described edge — exempt by kind, as always.
     ///
@@ -2455,6 +2457,22 @@ pub enum ValidationError {
         /// What was read.
         cause: crate::TiedFacesRefused,
     },
+    /// **Tier 3, an edge into a face's corner, read and found wrong or
+    /// undecided** (`docs/DESIGN.md` `[topology.tiers]`; Ev's ruling, PR
+    /// 9070): `edge` leaves `vertex` tangent to `face`, inside the face's
+    /// corner there, and a face of the edge passes through `face` beside
+    /// the vertex, or the edge's bend off `face` is not decided past the
+    /// band ([`crate::tied_vertex::into_corner_errors`]).
+    EdgeIntoCornerUnparted {
+        /// The vertex the edge leaves.
+        vertex: VertexKey,
+        /// The edge.
+        edge: EdgeKey,
+        /// The face whose corner it leaves into.
+        face: FaceKey,
+        /// What was read.
+        cause: crate::IntoCornerRefused,
+    },
     /// **Tier 3, check 10.** A shell of a solid stands where the
     /// solid's OTHER shells already wind the wrong number, so a region
     /// beside it winds outside `{0, 1}`: an `Outer` shell (which adds
@@ -3460,6 +3478,7 @@ pub enum WedgeCheck {
     /// What every station beside a spline face agrees on, carried across
     /// the spans between them, where the faces' normal bound does not
     /// carry a crease over some span, or a tangency, which no span carries
+    /// unless a blend's band states it ([`geom_brep::DescribedContact`])
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
     /// a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
@@ -3721,6 +3740,40 @@ impl crate::TieRefused {
                 geom_core::move_recourse!(narrow_move!()).into(),
                 Ok(Refusal::Limit),
             ),
+        }
+    }
+}
+
+/// The move an edge into a corner whose bend is not decided names
+/// ([`crate::IntoCornerRefused::InBand`]).
+macro_rules! into_corner_move {
+    () => {
+        "so the edge either clearly leaves the face's tangent plane at the vertex or clearly \
+         curves off the face along it"
+    };
+}
+
+/// At an edge into a face's corner, its bend off the face one order down:
+/// passes where it bends off, refuses in band; its lever is the relative
+/// curvature's reciprocal ([tolerance.epsilon]).
+const INTO_CORNER_BEND: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(into_corner_move!()),
+    size: "curvature difference",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+impl crate::IntoCornerRefused {
+    /// **The ending of an edge into a corner's refusal**: a face that
+    /// passes through another is a defect, as every boundary that crosses
+    /// itself is; a bend in band ends as [`INTO_CORNER_BEND`] gives it,
+    /// ranked by its margin.
+    pub(crate) fn end(&self) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
+        match self {
+            Self::Cross(_) => End::Defect,
+            Self::InBand(source) => End::Sized(INTO_CORNER_BEND, RefusedArm::Undecided(source)),
         }
     }
 }
@@ -4294,10 +4347,24 @@ pub(crate) fn classify_certify(
         | CertifyError::WrapOnNonPeriodic
         | CertifyError::FitStated
         | CertifyError::Row {
-            refusal: geom_brep::RowRefusal::Image(_),
+            refusal: geom_brep::RowRefusal::Image(_) | geom_brep::RowRefusal::NoBand,
             ..
         }
         | CertifyError::PlaneNurbs(P::PcurveFit) => MISMATCH,
+        CertifyError::Row {
+            refusal: geom_brep::RowRefusal::NotTheSupport,
+            ..
+        } => {
+            "a face beside it is not on the surface its blend was made against, and the check \
+             cannot read how the two meet"
+        }
+        CertifyError::Row {
+            refusal: geom_brep::RowRefusal::UnservedSupport(_),
+            ..
+        } => {
+            "a blend stands on a face that is no plane, cylinder or sphere, and the check does \
+             not yet read an edge along such a blend"
+        }
         // The image stored for an arc rim was refused by its own
         // certificate: the edge's stated image is not its image.
         CertifyError::PlaneNurbs(P::StatedImage { .. }) => {
@@ -4476,9 +4543,17 @@ pub(crate) fn classify_certify(
             CertifyError::PendingSurface { .. } => {
                 (crate::pcurves::PENDING_SURFACE_RECOURSE.into(), Err(Aborts))
             }
+            CertifyError::Row {
+                refusal: geom_brep::RowRefusal::NoBand,
+                ..
+            } => (defect_ending(at).into(), Err(Aborts)),
             CertifyError::Unimplemented
             | CertifyError::Row {
-                refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
+                refusal:
+                    geom_brep::RowRefusal::OffSide
+                    | geom_brep::RowRefusal::Singular
+                    | geom_brep::RowRefusal::NotTheSupport
+                    | geom_brep::RowRefusal::UnservedSupport(_),
                 ..
             }
             | CertifyError::TangentCertificateUnsupported
@@ -4724,8 +4799,43 @@ fn classify_offset_fit(
             // A band the run's tolerance cannot form: invalid input, row 1(a).
             Err(Aborts),
         ),
+        O::Blend(e) => classify_blend_fit(e, at),
     };
     (why, recourse.into(), standing)
+}
+
+/// [`classify_offset_fit`]'s arm for a blend band.
+fn classify_blend_fit(
+    e: &geom_brep::BlendCertError,
+    at: ReadAt,
+) -> (&'static str, &'static str, Standing) {
+    use geom_brep::{BlendCertError as B, BlendDescriptionError as D};
+    match e {
+        // A stored band that a tighter run asks more of than the build did.
+        B::Bound { .. } | B::Unproved { .. } => (
+            "the fitted blend is not proved within the tolerance of the one it stands for",
+            geom_brep::blend_fit::BLEND_REFIT_RECOURSE,
+            Ok(Refusal::InBand),
+        ),
+        // The check's own search failed, which says nothing of the band.
+        B::SpineUnfound { .. } => (
+            "the check could not find the spine of the fitted blend, so whether it stays within \
+             the tolerance of the one it stands for is not known",
+            geom_brep::blend_fit::BLEND_REFIT_RECOURSE,
+            Ok(Refusal::InBand),
+        ),
+        B::Description(D::Support { .. }) => (
+            "the kernel cannot yet check a blend against a face of this kind",
+            NOT_YET_ENDING,
+            Ok(Refusal::Limit),
+        ),
+        // A description that names no blend, or a fit that is none's.
+        B::Description(D::Length { .. } | D::NoRoom { .. }) | B::NotABand => (
+            "its stored blend is not well-formed",
+            defect_ending(at),
+            Err(Aborts),
+        ),
+    }
 }
 
 /// **What a mass-properties refusal says about the body**, as tier 3's
@@ -4968,6 +5078,9 @@ pub(crate) fn classify_mass_props(
                             }
                             geom::DescribedKind::Screw => {
                                 "the base scalar does not certify a screw's wall"
+                            }
+                            geom::DescribedKind::Blend => {
+                                "the base scalar does not certify a blend's surface"
                             }
                         }
                         .into(),
@@ -5888,7 +6001,7 @@ impl ValidationError {
                 let (why, recourse, _) = classify_offset_fit(error, door);
                 write!(
                     f,
-                    "a face's fitted offset surface no longer certifies against the surface \
+                    "a face's fitted surface no longer certifies against the surface \
                      it approximates: {why}{}",
                     tail(&recourse)
                 )
@@ -5910,13 +6023,13 @@ impl ValidationError {
                 <f64 as geom_core::Real>::NAME
             ),
             Self::ApproxLaneUnsupported {
-                of: geom::DescribedKind::Offset,
+                of: geom::DescribedKind::Offset | geom::DescribedKind::Blend,
                 scalar,
                 ..
             } => write!(
                 f,
-                "a face carries a fitted offset surface, and the check at the {scalar} scalar \
-                 had no offset-fit door to re-derive its certificate with; only {holders} holds \
+                "a face carries a fitted surface, and the check at the {scalar} scalar \
+                 had no fitting door to re-derive its certificate with; only {holders} holds \
                  that door (the fit is derived there alone). Recourse: check the body at \
                  {holders}",
                 holders = geom_brep::ScalarList(geom_brep::OFFSET_FIT_DOOR_HOLDERS),
@@ -6486,6 +6599,25 @@ impl ValidationError {
                     tail(&cause.end().render(door))
                 ),
             },
+            Self::EdgeIntoCornerUnparted { cause, .. } => match cause {
+                crate::IntoCornerRefused::Cross(_) => write!(
+                    f,
+                    "an edge leaves a vertex along a face it touches there, and a face of the \
+                     edge passes through that face beside the vertex{}",
+                    tail(&cause.end().render(door))
+                ),
+                crate::IntoCornerRefused::InBand(_) => write!(
+                    f,
+                    concat!(
+                        geom_core::undecided!(
+                            "whether an edge that leaves a vertex along a face it touches there \
+                             curves off the face"
+                        ),
+                        "{}"
+                    ),
+                    tail(&cause.end().render(door))
+                ),
+            },
             Self::RingNestingUndecided { source, .. } => {
                 let (why, recourse, _) = classify_contain(source, door);
                 write!(
@@ -6976,6 +7108,7 @@ impl ValidationError {
             Self::JoinUndecidedAtRest { undecided } => undecided.at_rest_refusal(),
             Self::TiedVertexUnread { cause, .. } => cause.refusal(),
             Self::TiedFacesUnparted { cause, .. } => cause.end().standing(rest),
+            Self::EdgeIntoCornerUnparted { cause, .. } => cause.refusal(),
             Self::FaceThroughEdgeWedgeUndecided { why, .. }
             | Self::BoundaryCrossesItselfUndecided { why, .. } => why.at_rest().1,
             Self::CoincidentWedgesOverlapUndecided { why, .. } => why.at_rest_on_line().1,
@@ -7043,6 +7176,11 @@ impl ValidationError {
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
                 Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),
+                // A blend that does not follow its support onto the glue's
+                // record.
+                Merge::OneRecordUncertified {
+                    error: crate::EulerOpError::BandUnrestated { .. },
+                } => Ok(Refusal::Limit),
                 // The merge's other refusals end in their own words, which
                 // mix classes; none is split yet
                 // (`work/embedcorner/findings-that-abort-though-not-definite.md`).
@@ -9245,8 +9383,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// silent: silence would validate a wedge end on an edge whose own
 /// stations disagreed. A reading every station beside a spline face
 /// agrees on, a crease the faces' normal bound does not carry across
-/// some span between them or a tangency, which no span carries
-/// ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// some span between them or a tangency, which no span carries unless a
+/// blend's band states it ([`geom_brep::WedgeRung::Span`]), is unmarked
 /// and raises nothing: the stations prove no defect, and the edge earns
 /// no class.
 pub(crate) fn wedge_reading(
@@ -9875,7 +10013,7 @@ pub(crate) fn tier3_local_checks_marked<
                             None => {
                                 errors.push(ValidationError::ApproxLaneUnsupported {
                                     face: face_key,
-                                    of: geom::DescribedKind::Offset,
+                                    of: approx.description().kind(),
                                     scalar: T::NAME,
                                 });
                             }
@@ -10100,7 +10238,9 @@ pub(crate) fn tier3_local_checks_marked<
         // crease they agree on is a class of the edge where the faces'
         // normal bound carries its sign across every span between them,
         // and is marked as an analytic face's is; a tangency they agree
-        // on (a seam or a wedge end) is never carried across the spans.
+        // on (a seam or a wedge end) is never carried across the spans,
+        // save where a blend's band states it, for the whole edge
+        // (`geom_brep::DescribedContact`).
         // Where nothing is carried (`geom_brep::WedgeRung::Span`) the edge
         // stays `Unmarked` with no class kept. The prefer-intrinsic demand stays off
         // them: their wall junctions keep the conventional descriptions
@@ -10983,6 +11123,9 @@ pub(crate) fn tier3_local_checks_marked<
     // edge classes and closings check 4 has kept above.
     // ------------------------------------------------------------------
     crate::tied_vertex::tied_vertex_errors(body, band, facts, handed, &mut errors);
+    // An edge into a face's corner (`crate::tied_vertex::into_corner_errors`):
+    // a side no tie reads, kept with the side it bends to, or refused.
+    crate::tied_vertex::into_corner_errors(body, band, facts, &mut errors);
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
@@ -24100,7 +24243,8 @@ mod offset_fit_door_rows {
             .expect("the surface re-certifies at the tolerance it was minted at");
         let free = geom_brep::recertify_approx(&approx, tol)
             .expect("the free function agrees that it re-certifies");
-        crate::fixtures::assert_certificates_agree("check 1's recertify door", &door, &free);
+        let [door, free] = [&door, &free].map(|c| c.offset().expect("an offset's certificate"));
+        crate::fixtures::assert_certificates_agree("check 1's recertify door", door, free);
     }
 
     /// The checks window renders every meter refusal whole at rest: a
@@ -24117,7 +24261,8 @@ mod offset_fit_door_rows {
         use geom_brep::offset_meters::{Meter, MeterError};
         use geom_brep::recourse::{Classified, Refused};
         use geom_core::{Indeterminate, MarginDiag};
-        const LEAD: &str = "a face's fitted offset surface no longer certifies against the surface it approximates";
+        const LEAD: &str =
+            "a face's fitted surface no longer certifies against the surface it approximates";
         const SPLIT: &str = "Recourse: split the face clear of any pole, cusp or pinch";
         const DISTANCE: &str =
             "Recourse: use an offset distance of smaller magnitude, or offset to the other side";

@@ -102,3 +102,23 @@ Of the two bodies above:
   That is what this row holds, and
   `a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners` is the
   test to turn.
+
+## Note (EMBEDGATE, 2026-12-28): the lune loft asked again, whole
+
+The loft of the note above, cut by a brick whose top leans through its middle
+section by `±atan 0.2`. Each pair of faces was asked alone, on main `4cd384029a8`:
+
+| body | ε 1e-9 | ε 1e-6 |
+|---|---|---|
+| `loft − brick(−)` | every pair `Embedded` | every pair `Embedded` |
+| `loft ∩ brick(−)` | one refused, 11v1/13v3, `SecondOrder` at the vertex: this row | that one, and 6v1/13v3 on the pair budget: `embedsmooth/a-spline-quadrants-rate-off-the-ties-plane-is-read-so-wide-that-a-tied-pair-spends-the-pairs-at-1e-6` |
+| `loft − brick(+)` | one refused, 13v3/16v3, `SecondOrder` at the vertex: this row | that one alone |
+| `loft ∩ brick(+)` | every pair `Embedded` | every pair `Embedded` |
+
+The walk over the pairs was capped at 8,000 splits, and 6v1/13v3 was asked again
+at the full 65,536. The run at 1.37e-12 is not finished.
+
+**On the gate all four cuts are refused**, and at `Departure` (`d6d08aa5c89`):
+its tree is older than PR 11171, which parted the other pairs. Its next merge of
+main brings that. What is lost after it is this row's one pair, and PR 10175 does
+not cure it, since it keeps no side for a spline face.
