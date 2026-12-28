@@ -6496,6 +6496,12 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
         self.own_number().point_value()
     }
 
+    /// The number and the node: two nodes that hold one value here may
+    /// part under another assignment.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.node() == other.node() && self.own_number().structure_ends().is_some()
+    }
+
     fn structure_positive(self) -> bool {
         self.read_as(|e| e.structure_positive(), |x| x.structure_positive())
     }
@@ -9184,15 +9190,21 @@ mod tests {
     /// **A circle's point where it meets a plane is on the plane**: with the
     /// height `h + r·cos θ` and the root `θ = φ ± 2·asin √ρ`,
     /// `ρ = (h + r)/(2r)`, the crest at `φ`, the height there is zero, and
-    /// the point's place along the plane is the half chord `√(r² − h²)`, with
-    /// `φ` a parameter's `atan2` and with it no angle at all.
+    /// the point's place along the plane is the half chord `√(r² − h²)`, here
+    /// `2r·√(ρ(1 − ρ))`, with `φ` a parameter's `atan2` and with it no angle at
+    /// all.
+    ///
+    /// Mutant: the doubled sine without its factor of two, red here alone.
     #[test]
     fn rule_d_puts_a_circles_root_on_its_plane() {
         for (rv, hv) in [(0.5, 0.2), (0.5, -0.2), (2.0, 0.0), (1.0, 0.999)] {
             let (rows, counts) = with_session(budget(), || {
                 let (r, h) = (p("r", rv), p("h", hv));
-                let two = Sym::from_f64(2.0);
-                let past = two * ((h + r) / (two * r)).sqrt().asin();
+                let (one, two) = (Sym::from_f64(1.0), Sym::from_f64(2.0));
+                let rho = (h + r) / (two * r);
+                let past = two * rho.sqrt().asin();
+                // The half chord over the radius.
+                let chord = two * (rho * (one - rho)).sqrt();
                 let about = p("y", 0.3).atan2(p("x", 0.7));
                 let (sb, cb) = about.sin_cos();
                 let mut rows = Vec::new();
@@ -9201,9 +9213,11 @@ mod tests {
                     // `h − r·cos` about the one it is measured from.
                     let bare = (Sym::from_f64(side) * past).sin_cos();
                     rows.push(how(h + r * bare.1));
+                    rows.push(how(bare.0 - Sym::from_f64(side) * chord));
                     let (s, c) = (about + Sym::from_f64(side) * past).sin_cos();
                     // The same point about the crest's own direction.
                     rows.push(how(h + r * (c * cb + s * sb)));
+                    rows.push(how(s * cb - c * sb - Sym::from_f64(side) * chord));
                 }
                 rows
             });

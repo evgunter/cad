@@ -13211,6 +13211,9 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+mod elliptic_gap;
+#[cfg(test)]
+mod elliptic_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
@@ -20517,8 +20520,8 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     ///   be more than the one the finding is witnessed at.
     /// - A run along a line is placed by the middle of each piece of it,
     ///   where the material about the line is alike all along the piece:
-    ///   each edge's faces are planes, cylinders and cones, which keep one
-    ///   tangent plane along a ruling, and no cone meets another curved
+    ///   each edge's faces are planes, cylinders of either section and cones,
+    ///   which keep one tangent plane along a ruling, and no cone meets another curved
     ///   face there. Two of those can be tangent along the ruling, and a
     ///   cone's bend varies along it, so which lies inside the other can
     ///   change within the piece.
@@ -20620,7 +20623,9 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
             fs.iter()
                 .map(|&f| match self.body.face(f)?.surface().ok()? {
                     geom::Surface::Plane { .. } => Some((false, false)),
-                    geom::Surface::Cylinder { .. } => Some((true, false)),
+                    geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => {
+                        Some((true, false))
+                    }
                     geom::Surface::Cone(_) => Some((true, true)),
                     _ => None,
                 })

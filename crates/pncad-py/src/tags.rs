@@ -535,6 +535,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::Heading => "heading",
         SlotId::Climb => "climb",
         SlotId::Turns => "turns",
+        SlotId::ScrewLength => "length",
         SlotId::AcrossX => "across_x",
         SlotId::AcrossY => "across_y",
         SlotId::Profile { .. } => "program",
@@ -1544,7 +1545,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
         ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
-        ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
+        ExtrudeError::WallFlattened { .. } => "wall_flattened",
         ExtrudeError::ExtrusionEscalated { .. } => "extrusion_escalated",
         ExtrudeError::CosurfaceEscalated { .. } => "cosurface_escalated",
         ExtrudeError::SliverJoin { .. } => "sliver_join",
@@ -1784,6 +1785,8 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
+        BooleanErrorKind::RunBetweenVertices => "run_between_vertices",
+        BooleanErrorKind::SelfTouchUnread => "self_touch_unread",
         BooleanErrorKind::ClassificationInvariant => "classification_invariant",
         BooleanErrorKind::CrossingInsertion => "crossing_insertion",
         BooleanErrorKind::CurvedPairUnsupported => "curved_pair_unsupported",
@@ -2049,6 +2052,7 @@ pub fn screw_sweep_error_tag(err: &ScrewSweepError) -> &'static str {
         ScrewSweepError::Axis { .. } => "axis",
         ScrewSweepError::NoClimb => "no_climb",
         ScrewSweepError::NoRise => "no_rise",
+        ScrewSweepError::NoLength => "no_length",
         ScrewSweepError::MeetsAxis => "meets_axis",
         ScrewSweepError::OutlineOpen => "outline_open",
         ScrewSweepError::DegenerateArc { .. } => "degenerate_arc",
@@ -3579,7 +3583,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
         S::ArcOnFace => "arc_on_face",
-        S::LineOnCurvedFace => "line_on_curved_face",
+        S::LineOnFace => "line_on_face",
     }
 }
 
