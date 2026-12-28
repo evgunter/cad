@@ -13379,6 +13379,60 @@ fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, 
     topo::finish(topo::Built::of(turned), tol()).map(topo::AtRestBody::into_body)
 }
 
+/// **Two bushings, spigot in socket and one spun on their axis, are embedded
+/// whichever is named first**, at both scalars. Each bore is two half walls,
+/// and the seams of the two are 0.3 apart, so where the bores meet two coaxial
+/// walls share both arcs of a circle. With the spun one named first the union
+/// restates that circle in its frame, whose axis at `Interval` is an enclosure,
+/// and the two arcs are then no one value. Red there, on a departure between
+/// two bore walls, where an arc is not held to the other's plane by the band
+/// (`topo::injective`'s `planes_through`).
+#[test]
+fn two_bushings_spun_on_one_axis_are_embedded_in_either_order() {
+    use geom_core::{Affine3, Vec3};
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str) {
+        use sweep::test_support::{finished, revolved_about_y_at};
+        let at = T::from_f64;
+        let section = [
+            (0.25, 0.0),
+            (0.5, 0.0),
+            (0.5, 0.5),
+            (1.0, 0.5),
+            (1.0, 1.5),
+            (0.5, 1.5),
+            (0.5, 1.0),
+            (0.25, 1.0),
+        ]
+        .map(|(x, y)| (Point2::new(at(x), at(y)), T::zero()));
+        let bushing = revolved_about_y_at::<T>(section.to_vec(), Revolution::Full, tol());
+        let bushing = finished("the bushing", bushing, tol());
+        let place = Affine3::translation(Vec3::new(T::zero(), T::one(), T::zero()))
+            * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), at(0.3));
+        let place = geom_core::test_support::rigid(&place, tol());
+        let spun = topo::transform_rigid(&bushing, &place).expect("the place moves it");
+        let spun = finished("the spun bushing", spun, tol());
+        for (order, a, b) in [
+            ("spun last", &bushing, &spun),
+            ("spun first", &spun, &bushing),
+        ] {
+            let topo::BooleanResult::Body(both) = topo::union(a, b, tol()).expect("they unite")
+            else {
+                panic!("{order} at {scalar}: the union is one body");
+            };
+            let report = embedding_of_finished(&both.body);
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded)
+                    && report.receipt.splits < 100,
+                "{order} at {scalar}: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        }
+    }
+    row::<f64>("f64");
+    row::<Interval>("Interval");
+}
+
 // ------------------------------------------- a loft cut across its seams
 
 /// The loft of the straight-sided `sections`, one per height, at
