@@ -79,3 +79,13 @@ same loft with a waist, and a block whose side touches the waist, refuses
 the same way.
 
 - 2026-12-24 — dispatched: SECTARMS builds it as "the belly touch" (its log, 14:10Z and 17:03Z), after PR 10531. (SPLICE orchestrator)
+
+- 2026-12-26 — on main at f6317dfb8d a barrel that touches a flat face at one
+  point **inside one of its walls** builds
+  (`crates/sweep/tests/a_barrel_standing_on_a_slanted_plane.rs`). The pose of
+  *On whole bodies* touches at a seam between two walls, which is an edge's own
+  touch, and is not run again. What is left is the two spline arms of the
+  table. `a_dip_within_the_band_is_never_two_crossings` and
+  `a_dip_within_the_band_of_a_spline_face_is_never_two_crossings` hold both
+  refusals, and `a_face_that_ends_inside_the_near_arc_is_not_glued` and
+  `an_edge_lying_in_a_wall_still_there_refuses` hold the second on whole bodies.
