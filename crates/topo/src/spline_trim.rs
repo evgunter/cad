@@ -290,20 +290,21 @@ impl<T: Decide<Value = T>> Patch<T> {
         Margin::of((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt())
     }
 
-    /// The diagonal of the control net's box, read on its value channel:
-    /// a cell narrower than half the band's zero is not quartered again,
-    /// since its centre already stands for every point of it. NaN where a
-    /// point has no value, which leaves the cell a leaf.
+    /// The diagonal of the control net's box, from the least end of its
+    /// coordinates to the greatest: a cell narrower than half the band's
+    /// zero is not quartered again, since its centre already stands for
+    /// every point of it. NaN where a coordinate has no value or no bound,
+    /// which leaves the cell a leaf.
     pub(crate) fn extent(&self) -> f64 {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in self.points() {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
-                let x = x.value_channel();
-                if x.is_nan() {
+                let bounded = |e: &geom_core::Ends| e.lo().is_finite() && e.hi().is_finite();
+                let Some(x) = x.structure_ends().filter(bounded) else {
                     return f64::NAN;
-                }
-                lo[k] = lo[k].min(x);
-                hi[k] = hi[k].max(x);
+                };
+                lo[k] = lo[k].min(x.lo());
+                hi[k] = hi[k].max(x.hi());
             }
         }
         (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()

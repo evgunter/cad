@@ -118,10 +118,8 @@
 //!   placements that are points are a family of one, built the same
 //!   way, so its walls enclose the `f64` loft by the rounding of their
 //!   own arithmetic. The skin's structure is what every value of the
-//!   family shares, and a carrier's weights and knots are points, so
-//!   an arc section (its weight `cos(Δ/2)` is an enclosure from
-//!   rounding alone), or an interior knot wider than a point, refuses
-//!   typed
+//!   family shares, and a carrier's knots are points, so an interior
+//!   knot wider than a point refuses typed
 //!   (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 //!   A loft's interior v knots are averages of chord-length parameters
 //!   read from its sections, so they are such knots; a path sweep's are
@@ -155,10 +153,10 @@ use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EdgeRun, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
-    PathCarry, ProfileRefusal, RimCurve, Section, SectionLoop, SkinError, WallGrid, body_walls,
-    check_counts, check_degree, check_planes, compatible_strips, grid_rows, loft_curves,
-    on_stations, section_sides, station_sides, swept_curves, validate_at_t, validate_guided,
-    validate_loft,
+    PathCarry, ProfileRefusal, Section, SectionCurves, SectionLoop, SkinError, WallGrid,
+    body_walls, check_counts, check_degree, check_planes, compatible_strips, grid_rows,
+    loft_curves, on_stations, section_sides, station_sides, swept_curves, validate_at_t,
+    validate_guided, validate_loft,
 };
 use crate::strut::{LoftMatch, RimPiece, Struts, WallsMeet, cut_sections, resolve};
 use crate::swept::{
@@ -1127,7 +1125,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 
 /// A loft's walls `[loop][segment][slab]`, the v each section sits at
 /// and the stacking door's verdict, over sections validated at `T` and
-/// their curves `[section][loop][segment]`: the
+/// their curves: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
 /// joints the door pinned.
@@ -1135,7 +1133,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
     struts: &Struts<T>,
-    curves: &[Vec<Vec<RimCurve<T>>>],
+    curves: &SectionCurves<T>,
     v_degree: usize,
     shares: Option<crate::skin::StationShares>,
     tol: Tol,
@@ -1147,7 +1145,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     let pinned =
         stacking::stacking_door(places, stretches, struts, &strips, &joints, v_degree, tol)?;
     let (walls, section_params) = body_walls(
-        compat,
+        (compat, curves.weights),
         v_degree,
         shares,
         &|l, j, s| pinned.at(l, j, s),
@@ -1219,8 +1217,8 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
     /// each section of loops validated at `T` with its decisions
     /// certified there, a family of one included. The skin's structure
     /// is what every value of the family shares, and where it is not (an
-    /// arc, whose weights are no points; an interior knot wider than a
-    /// point) the skin refuses typed ([`SkinError`]).
+    /// interior knot wider than a point) the skin refuses typed
+    /// ([`SkinError`]).
     fn enclosure(self) -> Self::Out {
         let canonical = match self.sections {
             SectionsAtT::Loops(sections) => {
@@ -1266,7 +1264,7 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
     let p = knots.degree();
     let runs: Vec<(T, usize)> = knots.runs().collect();
     let last = runs.len() - 1;
-    let (nu, nv) = wall.control_counts();
+    let nu = wall.control_counts().0;
     // The control column the net interpolates at run `r`.
     let column = |r: usize| match r {
         0 => 0,
@@ -1297,13 +1295,8 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
             }
             piece.push((T::one(), clamp));
             let knots_u = geom_core::spline::Knots::new(piece, p).unwrap_or_else(piece_refused);
-            let at = (column(a)..=column(b)).flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv));
-            let control = at.clone().map(|i| wall.control()[i]).collect();
-            let weights = at.map(|i| wall.held_weights()[i]).collect();
-            let knots_v = wall.knot_values_v().clone();
-            Arc::new(
-                NurbsSurface::new(knots_u, knots_v, control, weights).unwrap_or_else(piece_refused),
-            )
+            let piece = wall.over_rows(knots_u, column(a)..=column(b));
+            Arc::new(piece.unwrap_or_else(piece_refused))
         })
         .collect();
     (walls, joints.iter().map(|&(u, _)| u).collect())

@@ -497,6 +497,8 @@ mod a_groove_that_moves_parts_a_merged_face_over_its_box;
 mod a_hole_beside_a_rounding_leaves_no_pair_unread;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
+#[path = "a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius.rs"]
+mod a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
