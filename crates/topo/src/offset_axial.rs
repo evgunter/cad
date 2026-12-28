@@ -3086,6 +3086,7 @@ fn mint_carrier<T: Decide>(
         let (l1, l2) = match section {
             ConeCapSection::Generators(l1, l2) => (l1, l2),
             ConeCapSection::Conic(section) => {
+                eprintln!("DBGS {section:?}");
                 let conic = |error: geom_brep::ConicArcError| match error {
                     geom_brep::ConicArcError::Escalated(source) => {
                         ReplaceFaceError::Escalated { source }
@@ -3098,7 +3099,7 @@ fn mint_carrier<T: Decide>(
                 let branch = section
                     .branch_at(old.mid_point(old_span.0, old_span.1), band)
                     .map_err(conic)?;
-                return branch.arc(p_start, p_end, band).map_err(conic);
+                eprintln!("DBG {edge:?} branch {branch:?} old {:?} {:?} new {p_start:?} {p_end:?} arc {:?}", old.eval(old_span.0), old.eval(old_span.1), branch.arc(p_start, p_end, band).err()); return branch.arc(p_start, p_end, band).map_err(conic);
             }
             ConeCapSection::Neither => {
                 return Err(refuse(
