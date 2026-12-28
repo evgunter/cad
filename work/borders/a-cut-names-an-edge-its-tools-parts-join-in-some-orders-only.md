@@ -82,3 +82,12 @@ from z = 3 to 6 in the first, and is parted at z = 5 in the other, where two of 
 the third starts. So the output's join leaves two pieces of one edge in one of the orders
 (`crates/topo/README.md`, maximal edges). Not traced. One of 327 drawn cuts and unions of such
 pieces.
+
+## Two tools are enough to leave the vertex (from BOXFINISH, 2026-12-28)
+
+The same slab, over z in [-1, 5], less a lump of two wedges united in this order:
+(2, 1), (1.5, 0.5), (2, 0.375) over z in [0.25, 1], and (2, 1), (1.375, 1), (2, 0.5) over
+[0.5, 1.5]. The cut builds, and its result keeps a vertex where exactly two edges of one line meet
+between the same two faces. It stands where a recorded touch of two edges ends. Found by the review
+of PR 11971, in one build at which that PR's two changes are off, so `main` does it too. Every such
+vertex among those that the review traced stands at the end of a recorded touch. Not traced further.
