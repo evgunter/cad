@@ -418,3 +418,8 @@ with cones: the fit serves planes, cylinders and spheres today. The disk was at
 The carve's Python door found that a document's fillet of the tee was refused:
 the pipe's seam crosses the band twice and both vertices had one name. The name
 gains the crossing's sense, as N2 has it for boolean crossings.
+
+08:50Z. PR 10442 is pushed at e209b0f1ee7 with today's main; one more commit
+to its early refusal comes. PR 10408: I read the delta since 5a68c48 (one
+question, `Body::bands_on`, asked at every door) and have nothing against it.
+Its author merges band-fit now.
