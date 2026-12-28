@@ -128,6 +128,18 @@ fn main() {
     if a.len() < 3 { for (i, c) in cs.iter().enumerate() { println!("{i}\t{}", c.say()); } return; }
     let c = &cs[a[1].parse::<usize>().unwrap()];
     let half: f64 = a[2].parse().unwrap();
+    if a.len() > 3 && a[3] == "faces" {
+        let (doc, id) = build(c, half, 0.0);
+        let ev = editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), Tol::witness());
+        for (node, _) in ev.stands() {
+            if ev.node_error(node).is_some() || !matches!(ev.value(node).map(|v| &v.payload), Some(ValuePayload::Body(_) | ValuePayload::Boolean(_))) { continue; }
+            let body = corpus::body_of(&ev, node);
+            println!("== {} {}", c.say(), kind(&doc, node));
+            for (k, _) in body.faces() { println!("  {k:?} {}", format!("{:?}", body.face_surface(k)).chars().take(230).collect::<String>()); }
+            for (k, _) in body.edges() { println!("  {k:?} between {:?}", topo::edge_faces(&body, k)); }
+        }
+        return;
+    }
     if a.len() > 3 && a[3] == "members" { members(c, half); return; }
     let (doc, id) = build(c, half, 0.0);
     let ev = editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), Tol::witness());
