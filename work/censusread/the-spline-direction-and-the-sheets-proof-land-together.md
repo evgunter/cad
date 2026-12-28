@@ -5,7 +5,7 @@ title: PR 11070 lets a body that crosses itself pass until PR 11499 is in, so th
 status: open
 opened: 2026-12-28
 priority: P0
-cost: S
+cost: E
 refs: [two-overlapping-jaws-are-proved-apart-but-for-the-bound-on-pairs]
 ---
 
