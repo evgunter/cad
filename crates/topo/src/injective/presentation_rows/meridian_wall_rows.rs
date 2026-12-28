@@ -231,6 +231,60 @@ fn a_wall_that_turns_back_over_its_meridian_is_not_read_there() {
     }
 }
 
+/// **How far a point of `c`'s face stands past the region `q` presents it in**: out
+/// of its rectangle, or across its zero, the meridian or the wall, from the side
+/// the zero names; none where it is in it. In whatever frame `q` is read.
+fn past_the_region(c: Corner, q: &Presented<'_>, cell: Rect, (u, v): (f64, f64)) -> f64 {
+    let at = c.at();
+    let near = |x: f64, (lo, hi): (f64, f64)| x - TURN * ((x - 0.5 * (lo + hi)) / TURN).round();
+    let (out, axes) = match q.map {
+        // The cell may stand whole turns off the corner's own sheet.
+        Map::Chart => {
+            let (x, y) = (near(u, q.x), near(v, q.y));
+            let out = [q.x.0 - x, x - q.x.1, q.y.0 - y, y - q.y.1];
+            (
+                out.into_iter().fold(0.0, f64::max),
+                [[1.0, 0.0], [0.0, 1.0]],
+            )
+        }
+        Map::Affine { a, b, .. } => {
+            let mid = |x: Interval| 0.5 * (certified_lo(x) + certified_hi(x));
+            (q.past_affine((u, v), true), [a.map(mid), b.map(mid)])
+        }
+    };
+    let (Zero::Side(side, _) | Zero::Curve(side, _)) = &q.zero else {
+        panic!("a side or a curve: {:?}", q.zero);
+    };
+    // The chart's way off the zero onto the face.
+    let onto = match side {
+        Side::XLo => axes[0],
+        Side::XHi => axes[0].map(|x| -x),
+        Side::YLo => axes[1],
+        Side::YHi => axes[1].map(|x| -x),
+    };
+    // The zero's azimuth at the point's height on the tube, and its slope there.
+    let (zero, slope) = match &q.zero {
+        // Past the vertex a run goes on along the meridian.
+        Zero::Curve(_, w) if !(w.run.is_some() && (v - at.1) * c.wall < 0.0) => {
+            // Read across the tube the curve is the wall between two equators, the
+            // two about its arc's middle in the cell: past one the closed form has
+            // turned back, and is not the zero.
+            let end = c.t + c.wall * c.runs.1;
+            let (low, high) = (at.1.min(end), at.1.max(end));
+            let mid = 0.5 * (cell.1.0.clamp(low, high) + cell.1.1.clamp(low, high));
+            let below = PI * (mid / PI).floor();
+            if onto[1] == 0.0 {
+                (c.cut.azimuth(v), 0.0)
+            } else {
+                (c.cut.azimuth(v.clamp(below, below + PI)), c.cut.slope(mid))
+            }
+        }
+        _ => (at.0, 0.0),
+    };
+    let side = (onto[0] - slope * onto[1]).signum();
+    out.max((zero - u) * side)
+}
+
 /// **What is presented holds the face's part of the cell, on the side it names**
 /// (a counterexample search: the seed varies and is logged, the count rides
 /// `CAD_FUZZ_EFFORT`): random corners of a meridian and a wall, convex and reflex,
@@ -307,59 +361,16 @@ fn a_meridian_corners_reading_holds_the_faces_part_of_its_cell() {
                 continue;
             };
             presented[shared] += u32::from(c.turns() < PI);
-            assert!(matches!(q.map, Map::Chart), "read on the chart");
-            for &(u, v) in &points {
+            for &p in &points {
                 held[shared] += 1;
-                // The cell may stand whole turns off the corner's own sheet.
-                let near = |x: f64, (lo, hi): (f64, f64)| {
-                    x - TURN * ((x - 0.5 * (lo + hi)) / TURN).round()
-                };
-                let (x, y) = (near(u, q.x), near(v, q.y));
-                let slack = 1e-9;
-                let inside = q.x.0 - slack <= x
-                    && x <= q.x.1 + slack
-                    && q.y.0 - slack <= y
-                    && y <= q.y.1 + slack;
-                // The rectangle's side the zero is on: the face lies past it.
-                let beyond = match &q.zero {
-                    Zero::Side(Side::XLo, _) => u - at.0,
-                    Zero::Side(Side::XHi, _) => at.0 - u,
-                    // Past the vertex a run goes on along the meridian, or,
-                    // read alone, the wall by its closed form.
-                    Zero::Curve(side, zero) => {
-                        let past = (v - at.1) * c.wall < 0.0;
-                        let g = if past && zero.run.is_some() {
-                            at.0
-                        } else {
-                            c.cut.azimuth(v)
-                        };
-                        // Over `u` the curve is the wall between two equators,
-                        // the two about its arc's middle in the cell: past one
-                        // the closed form has turned back, and is not the zero.
-                        let end = c.t + c.wall * c.runs.1;
-                        let mid = 0.5
-                            * (cell.1.0.clamp(at.1.min(end), at.1.max(end))
-                                + cell.1.1.clamp(at.1.min(end), at.1.max(end)));
-                        let below = PI * (mid / PI).floor();
-                        let up = c.cut.slope(mid).signum();
-                        let g_over_u = c.cut.azimuth(v.clamp(below, below + PI));
-                        match side {
-                            Side::XLo => u - g,
-                            Side::XHi => g - u,
-                            // Above the curve is at lower azimuth than it where
-                            // it rises.
-                            Side::YLo => (g_over_u - u) * up,
-                            Side::YHi => (u - g_over_u) * up,
-                        }
-                    }
-                    other => panic!("case {case} {c:?}: {other:?}"),
-                };
+                let past = past_the_region(c, &q, cell, p);
                 assert!(
-                    inside && beyond >= -slack,
-                    "case {case} {c:?}, shared {shared}: the face's ({u}, {v}) off {:?} x {:?}, {beyond} past {:?} ({})",
+                    past <= 1e-9,
+                    "case {case} {c:?}, shared {shared}: the face's {p:?} is {past} past {:?} x {:?} off {:?} on {:?} ({})",
                     q.x,
                     q.y,
                     q.zero,
+                    q.map,
                     test_utils::fuzz::replay()
                 );
             }
