@@ -3416,6 +3416,91 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
     }
 }
 
+/// **An arc of a crossing stands within ε of the section right up to its
+/// node**: a rod touching a cone from inside, at two poses, at ε 1e-9. The march
+/// doubles its step out of the node and then takes one twenty times as long.
+/// Each point is read against where the two walls' tangent planes at it meet,
+/// past the 30 ε beside the node, where the walls name no such place.
+///
+/// Mutant: the cubic through the march's samples knotted at averages of their
+/// parameters (`dense` in `ssi::fit`), which stands 55 ε off beside the long
+/// step; and all but the first of the gaps by which an arc leaves its node
+/// measured (`graded_out` in `ssi::refine`), which refuses the first pose as a
+/// desync.
+#[test]
+fn a_crossings_arcs_stand_within_eps_of_the_section() {
+    let eps = 1e-9;
+    let band = Band::linear_at(Tol::witness(), eps).unwrap();
+    let apex = p(0.0, 2.0, 0.0);
+    for (half, r, turn, down, reach) in [
+        (
+            0.999_666_324_573_271_1f64,
+            0.440_107_241_306_089_8f64,
+            0.0f64,
+            0.799_470_427_202_638_1f64,
+            0.72,
+        ),
+        (
+            0.684_647_277_059_059_6,
+            0.479_292_247_704_982_35,
+            0.500_174_792_793_872_6,
+            1.190_479_493_105_160_3,
+            1.07,
+        ),
+    ] {
+        let along = Vec3::new(half.sin(), -half.cos(), 0.0);
+        let normal = Vec3::new(half.cos(), half.sin(), 0.0);
+        let node = apex + along * (down / half.cos());
+        let axis = Vec3::unit_z() * turn.cos() + along * turn.sin();
+        let foot = node - normal * r;
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, -Vec3::unit_y(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(foot, axis, normal),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let off = |q: Point3<f64>| {
+            let (v, w) = (q - apex, q - foot);
+            let round = Vec3::new(v.x, 0.0, v.z);
+            let out = w - axis * w.dot(axis);
+            let f = round.norm() * half.cos() + v.y * half.sin();
+            let g = out.norm() - r;
+            let m = round.normalize() * half.cos() + Vec3::unit_y() * half.sin();
+            let n = out.normalize();
+            let k = m.cross(n);
+            ((n.cross(k) * f + k.cross(m) * g) / k.dot(k)).norm()
+        };
+        let region = ExtentBall::fixture(node, reach);
+        let what = format!("half-angle {half}");
+        let read =
+            geom_brep::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band);
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("{what}: {read:?}")
+        };
+        let carried = (section.carry(Some(SsiLane::marched()), band))
+            .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+        assert_eq!(carried.components().len(), 4, "{what}: its arcs");
+        for (i, c) in carried.components().iter().enumerate() {
+            let (lo, hi) = c.span();
+            // Evenly along the arc, and in even ratios into each end.
+            let evenly = (0..=2000).map(|k| f64::from(k) / 2000.0);
+            let into = (0..400).map(|k| 0.5 * 10f64.powf(-f64::from(k) / 80.0));
+            let worst = (evenly.chain(into.clone()).chain(into.map(|t| 1.0 - t)))
+                .map(|t| c.carrier().curve().eval(lo + (hi - lo) * t))
+                .filter(|q| q.distance(node) > 30.0 * eps)
+                .map(off)
+                .fold(0.0, f64::max);
+            assert!(
+                worst < eps,
+                "{what}: arc {i} stands {:.1} eps off",
+                worst / eps
+            );
+        }
+    }
+}
+
 /// **An arc of a crossing carries its node's ray in either order of the
 /// pair**: the cone of half-angle `atan ½` and a rod of radius 0.2 along `z`,
 /// tangent to it from inside at five distances down its side, at ε 1e-9. Beside
@@ -3423,9 +3508,8 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
 /// off the arcs by its rounding over their sine: `6e-10` at `3e-8` from it.
 ///
 /// Mutant: the gaps by which an arc leaves its node measured as any other
-/// (`graded_out` in `ssi::refine` read as one gap). One arc's end tangent
-/// turns 0.2 rad off its ray, and the rod first at `2.002` down refuses as a
-/// desync.
+/// (`graded_out` in `ssi::refine` answering none). One arc's end tangent turns
+/// off its ray, and the cone first at `2.002` down refuses as a desync.
 #[test]
 fn a_crossings_arcs_carry_their_nodes_rays_in_either_order() {
     let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();

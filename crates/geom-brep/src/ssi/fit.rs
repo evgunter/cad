@@ -5,10 +5,11 @@
 //! to come within a share of ε of it, and holds none of the samples.
 //!
 //! - **The samples** ([`Followed`]) carry the branch between them, as the
-//!   cubic spline through them all: the curve the march's step rule spaces
-//!   them for (`SSI_STEP_DEVIATION`). The carrier's parameter is the arc
-//!   length along them over the whole. No tangent is read off the surfaces,
-//!   whose normals name none where they nearly touch.
+//!   cubic spline through them all, knotted at them ([`dense`]): the curve
+//!   the march's step rule spaces them for (`SSI_STEP_DEVIATION`). The
+//!   carrier's parameter is the arc length along them over the whole. No
+//!   tangent is read off the surfaces, whose normals name none where they
+//!   nearly touch.
 //!   They are read about the branch's own place ([`Anchor::of`]), so the
 //!   splines through them round as the branch's size does and not as its
 //!   distance from the origin.
@@ -393,7 +394,15 @@ impl Followed {
 }
 
 /// The cubic spline through `points` at `params`, periodic for a loop,
-/// whose last point is its first again.
+/// whose last point is its first again. Its knots are the parameters
+/// themselves: a loop's all of them, an open branch's all but the second
+/// from each end (the not-a-knot end).
+///
+/// Averages of the parameters (`NurbsCurve3::interpolate_with_params`) are
+/// the same knots where the samples are even and not where they grade. A
+/// march doubles its step out of a node, and beside its first long step the
+/// spline on averages stood thousands of ε off a branch that this one follows
+/// within a few tenths.
 fn dense(
     points: &[Point3<f64>],
     params: &[f64],
@@ -403,7 +412,10 @@ fn dense(
         let turn = &points[..points.len() - 1];
         PeriodicNurbs3::interpolate_with_params(turn, params)?.base_opening()
     } else {
-        NurbsCurve3::<f64>::interpolate_with_params(points, 3, params)?
+        let within = (params.get(2..params.len().saturating_sub(2))).unwrap_or_default();
+        let knots = KnotVector::clamped([&[0.0; 4], within, &[1.0; 4]].concat(), 3)
+            .map_err(|e| geom::FitError::Assembly(geom_core::spline::Built::new(e)))?;
+        NurbsCurve3::<f64>::interpolate_on(points, &geom::Collocation::on(params, knots)?)?
     })
 }
 

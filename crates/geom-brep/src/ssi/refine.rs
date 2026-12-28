@@ -775,11 +775,13 @@ where
 }
 
 /// How many of the gaps from `tip` on, as long as `chords`, are the march's
-/// steps out of a node: none where `tip` is no node, else the first and those
-/// after it while a gap among the next four is four times as long or more. The
-/// march doubles its step out of a node, so such a step is a quarter or less
-/// of one it went on to take, and a cubic's miss goes as its fourth power. Nor
-/// could a miss be read there. Beside a node the surfaces' sine falls to
+/// steps out of a node: none where `tip` is no node, else the first while one
+/// among the next four is as long, and those after it while one among the next
+/// four is four times as long or more. The march doubles its step out of a
+/// node, so such a step is a quarter or less of one it went on to take, and a
+/// cubic's miss goes as its fourth power. The first is a step onto the ray,
+/// and as long as the longest where the branch is a short loop. Nor could a
+/// miss be read in a short one. Beside a node the surfaces' sine falls to
 /// nothing, and a state settled on both stands off the branch by its rounding
 /// over the sine: taken for the cubic's miss, that turns the carrier's end off
 /// the ray it leaves the node along.
@@ -788,7 +790,8 @@ fn graded_out(chords: &[f64], tip: BranchTip) -> usize {
         return 0;
     }
     let grows = |i: &usize| {
-        *i == 0 || (chords.iter().skip(i + 1).take(4)).any(|on| *on >= 4.0 * chords[*i])
+        let by = if *i == 0 { 1.0 } else { 4.0 };
+        (chords.iter().skip(i + 1).take(4)).any(|on| *on >= by * chords[*i])
     };
     (0..chords.len()).take_while(grows).count()
 }

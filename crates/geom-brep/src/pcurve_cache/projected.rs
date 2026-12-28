@@ -1271,8 +1271,11 @@ pub(super) struct Stretch<T, const N: usize> {
     pub(super) controls: Vec<[T; N]>,
     /// Its two ends.
     pub(super) ends: (T, T),
-    /// The homogeneous controls of the whole knot span it lies in, where it
-    /// is a part of one.
+    /// The homogeneous controls of the whole knot span it lies in. `None`
+    /// where the stretch is that span, whose controls are its own, and `None`
+    /// too where they were not asked for ([`stretches_over`]): a stretch says
+    /// it is a part by its `ends` being other than its `span`'s, and a rate is
+    /// only taken of stretches that were.
     pub(super) whole: Option<Vec<[T; N]>>,
     /// That span's two ends.
     pub(super) span: (T, T),
