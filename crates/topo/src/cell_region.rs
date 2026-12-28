@@ -445,7 +445,7 @@ pub fn station_on_its_sheet<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// The chart's distance from the station that no band decides.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
-fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
+pub(crate) fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
