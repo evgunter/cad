@@ -382,17 +382,21 @@ fn a_convex_corners_edges_bound_a_cell_inside_its_joint_together() {
 /// a torus, a meridian's edge up to `v = 3.785…`, and the parallel from the same
 /// vertex stored a turn back, whose reading a turn on is up to three floats higher.
 /// The side that ends at that reading is covered, as one that ends at the edge's own.
-/// It is not covered where the parallel begins at another vertex, nor by an edge whose
-/// vertex has a reading farther off than a joint.
 ///
-/// *Breaks if* a vertex is read by its edge's own lift alone, or a reading is taken for
-/// it without its key or its measure.
+/// The readings are one joint, measured once and whole: `2ε` apart they are covered to,
+/// and `6ε` apart they are not, though each is a point. The parallel from another
+/// vertex gives nothing. Nor does the joint reach over a gap beside it: with the edge's
+/// line taken up again from another vertex as far past the joint as the joint is wide,
+/// the side across the gap is not covered.
+///
+/// *Breaks if* a vertex is read by its edge's own lift alone, a reading is taken for
+/// it without its key, or the hull goes unmeasured.
 #[test]
 fn an_edge_covers_to_its_vertexs_reading_on_another_lift() {
     let s = ring(2.0);
     let (own, back) = (3.785_093_762_383_077_4_f64, -2.498_091_544_796_509_3_f64);
-    let on = wrap_by(iv0(back), 1.0);
-    assert!(certified_hi(on) > own, "the other reading is past this one");
+    let on = |back: f64| certified_hi(wrap_by(iv0(back), 1.0));
+    assert!(on(back) > own, "the other reading is past this one");
     let face = |from: u64, back: f64| Boundary {
         edges: vec![
             rim(1, [1, 2], Axis::U, 1.5, (1.5, 0.5), (1.5, own)),
@@ -400,22 +404,67 @@ fn an_edge_covers_to_its_vertexs_reading_on_another_lift() {
         ],
         ..Boundary::default()
     };
-    let covers = |b: &Boundary, hi: f64| {
-        let lines = Lines::of(&s, band());
-        let ranges = line_ranges(b, lines, &[0], Axis::U, (1.5, 1.5)).expect("read");
+    let lines = Lines::of(&s, band());
+    let covers = |b: &Boundary, edges: &[usize], hi: f64| {
+        let ranges = line_ranges(b, lines, edges, Axis::U, (1.5, 1.5)).expect("read");
         covered((1.0, hi), &ranges, Axis::V, lines)
     };
     let shared = face(2, back);
-    assert!(covers(&shared, own), "to its own reading");
-    assert!(covers(&shared, certified_hi(on)), "to the other lift's");
-    assert!(
-        !covers(&shared, certified_hi(on).next_up()),
-        "a float past both"
-    );
-    assert!(!covers(&face(4, back), certified_hi(on)), "another vertex");
-    let far = back + 1e2 * band().zero();
-    assert!(
-        !covers(&face(2, far), certified_hi(wrap_by(iv0(far), 1.0))),
-        "a reading off by more than a joint"
-    );
+    assert!(covers(&shared, &[0], own), "to its own reading");
+    assert!(covers(&shared, &[0], on(back)), "to the other lift's");
+    let past = on(back).next_up();
+    assert!(!covers(&shared, &[0], past), "a float past both");
+    assert!(!covers(&face(4, back), &[0], on(back)), "another vertex");
+    // The tube is half a metre round its middle: a radian there is half a metre.
+    for (apart, one) in [(2.0, true), (6.0, false)] {
+        let far = back + 2.0 * apart * band().zero();
+        assert_eq!(
+            covers(&face(2, far), &[0], on(far)),
+            one,
+            "two readings {apart} ε apart"
+        );
+    }
+    let far = back + 4.0 * band().zero();
+    let (end, wide) = (on(far), on(far) - own);
+    let mut gap = face(2, far);
+    let again = end + wide;
+    gap.edges
+        .push(rim(3, [8, 9], Axis::U, 1.5, (1.5, again), (1.5, 5.0)));
+    assert!(covers(&gap, &[0, 2], end), "to the joint's far bound");
+    assert!(!covers(&gap, &[0, 2], 4.5), "over a gap beside it");
+}
+
+/// **A joint moved by whole turns holds its vertex at both ends**
+/// ([`JointEnd::moved`]): on cylinders of radius 1 and 1000 about the origin and a
+/// kilometre from it, a vertex at a stored azimuth, moved by one turn and by two, either
+/// way, spans the turn's whole enclosure, below the vertex and above it. It is no
+/// joint only where that enclosure is itself wider than two of the tolerance's.
+///
+/// *Breaks if* the turn's rounding is dropped, or charged at one end alone.
+#[test]
+fn a_joint_moved_by_turns_is_charged_their_rounding_at_both_ends() {
+    let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+    let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+    for (radius, out) in [(1.0, 0.0), (1.0, 1e3), (1e3, 0.0), (1e3, 1e3)] {
+        let s = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(iv0(out), iv0(0.0), iv0(0.0)), z, x),
+            radius: geom::Radius::fixture(iv0(radius), geom_core::Tol::witness()),
+        };
+        for u in [0.2, 1.0, 6.2] {
+            let joint = JointEnd::of(&s, vertex(1), ((u, u), (0.5, 0.5)), band());
+            let joint = joint.expect("a point is a joint");
+            for turns in [1.0, -1.0, 2.0, -2.0] {
+                let on = span_of(wrap_by(iv0(u), turns));
+                let what = format!("{u}, {turns} turns, radius {radius}, {out} out");
+                assert!(on.0 < on.1, "{what}: a turn rounds");
+                match joint.moved(&s, Axis::U, turns, band()) {
+                    Some(moved) => assert!(moved.spans(Axis::U, on), "{what}: both ends"),
+                    None => assert!(
+                        (on.1 - on.0) * radius > 2.0 * band().zero(),
+                        "{what}: a joint still"
+                    ),
+                }
+            }
+        }
+    }
 }
