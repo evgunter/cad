@@ -3162,3 +3162,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:57Z **PR 12044's rework: APPROVE-WITH-FIXES** from the reviewer who refused it (0/2/3): all it had lost is back, no false certificate in 12,000 random pairs. Text, one row and a P2 (a body refused in 0.4 s on main now takes 189 s to refuse). One push with today's main; own read; merges on its hosted kernel job.
 
 2026-12-28 21:57Z **PR 12071: two reviewers dispatched side by side**, one on the host session, one here.
+
+2026-12-28 21:58Z **The gate's P1 (place and depth within ε each) has a mend**, measured by the line-and-arc lane: one number per face, decided within one ε, for every tangent reading; nothing newly red in topo or sweep at the three ε. M, one reviewer; opens after its gates. The boxed conic's head is now expected at about 00:15Z.
