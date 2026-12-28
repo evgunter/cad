@@ -88,7 +88,7 @@ test_utils::gated_to![
     "crates/sweep/tests/common/",
 ];
 
-use crate::common::{arc_section, moving_strip_sections, quad_rounds, stacked};
+use crate::common::{PATH, PATH_DEGREE, arc_section, grid_strip_sections, quad_rounds, stacked};
 use geom_core::Point3;
 use geom_core::{Point2, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
@@ -271,14 +271,10 @@ fn split_resolution(eps: f64) -> topo::Question<f64> {
     question
 }
 
-/// **The work [`split_resolution`] may spend**, between what the
-/// prisms' targets cost. Measured at ε = 1e-9 on the prisms alone: the
-/// small and the fine prism meet theirs within `1e6`, and the
-/// exhausting prism stops at the budget at `1e6` and `4e6` and meets
-/// its target from `14.25e6` (so within the kernel's own constant,
-/// `geom_brep::props::quad::KERNEL_QUESTION_WORK`, it measures: one
-/// budget for the question, spent where the enclosure is widest, buys
-/// what a wall per face did not).
+/// **The work [`split_resolution`] may spend**: the small and the fine prism
+/// meet their targets within it, and the exhausting prism stops at it, as it
+/// does at `1e6`, where the fine one stops too. `ROUND SPLIT` asserts both at
+/// each ε.
 const SPLIT_BUDGET: usize = 4_000_000;
 
 /// **The bowed prism**, `2s` wide, `s` thick and `s` high, bowed one way
@@ -289,10 +285,10 @@ const SPLIT_BUDGET: usize = 4_000_000;
 /// quarter circle, and it reaches as far.
 fn try_bowed_prism_at(s: f64, dx: f64) -> Result<Body<f64>, sweep::LoftError> {
     loft_body::<f64>(
-        &moving_strip_sections(s, s, false),
-        &[0.0, 1.0].map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
+        &grid_strip_sections(s, s, false),
+        &PATH.map(|h| SketchPlane::xy_at(Point3::new(dx * s, 0.0, h * s))),
         &sweep::LoftMatch::InOrder,
-        1,
+        PATH_DEGREE,
         Tol::witness(),
     )
     .map(|r| r.body.into_body())
@@ -304,7 +300,7 @@ fn try_bowed_prism_at(s: f64, dx: f64) -> Result<Body<f64>, sweep::LoftError> {
 const FINE: f64 = 1.0e9;
 
 /// The bowed prism's exact volume at scale `s`: `2s` by `s` at every height
-/// ([`moving_strip_sections`]), `s` high.
+/// ([`grid_strip_sections`]), `s` high.
 fn bowed_prism_volume(s: f64) -> f64 {
     2.0 * s.powi(3)
 }
