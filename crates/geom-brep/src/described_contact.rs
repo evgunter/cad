@@ -172,10 +172,6 @@ impl<T: Decide> DescribedContact<T> {
     /// ([`Self::touch`]); `None` where the bound shows no parting, and
     /// beside a support no band is certified against ([`Self::serves`]).
     ///
-    /// The lever is no longer than the support's least radius, so that a
-    /// contact within ε of the edge, whose own radius is as near, moves the
-    /// margin by no more than ε.
-    ///
     /// # Errors
     ///
     /// The bound's own escalation, in the band.
@@ -199,10 +195,10 @@ impl<T: Decide> DescribedContact<T> {
         else {
             return Ok(None);
         };
-        let Some(radius) = self.least_radius(support, walk, station.point()) else {
+        let Some((radius, cap)) = self.least_radius(support, walk, station.point()) else {
             return Ok(None);
         };
-        let arm = arm.folded(Lever::curvature_radius(radius));
+        let arm = cap.map_or(arm, |cap| arm.folded(cap));
         let bend = T::one() / self.length - T::one() / radius;
         let decided = crate::dihedral::tube_separation(bend, T::zero(), arm, band)?;
         Ok((decided.sign == Sign::Positive).then_some(decided.margin))
@@ -216,29 +212,26 @@ impl<T: Decide> DescribedContact<T> {
     /// so the distance is bounded over the whole of it
     /// ([`crate::curvature_arm::arms_along`]). `None` along a carrier with no
     /// such bound.
+    ///
+    /// Beside it, where it changes, a cap on the lever that the bend is
+    /// decided at: that distance. The contact is within ε of the edge, and so
+    /// is its own radius, which then moves the margin by no more than ε.
     fn least_radius(
         &self,
         support: &Surface<T>,
         walk: &WedgeWalk<'_, T>,
         p: Point3<T>,
-    ) -> Option<T> {
-        match (support, self.side) {
+    ) -> Option<(T, Option<Lever<T>>)> {
+        let toward = match (support, self.side) {
             (Surface::Cone(cone), NormalSide::Against) => {
                 let (carrier, span) = walk.course();
                 let (least, _) = crate::curvature_arm::arms_along(support, carrier, span)?;
-                Some(least.length() / cone.slope().cos())
+                return Some((least.length() / cone.slope().cos(), Some(least)));
             }
-            (_, NormalSide::Along) => Some(min_radius_of_curvature_toward(
-                support,
-                p,
-                SurfaceSide::Outer,
-            )),
-            (_, NormalSide::Against) => Some(min_radius_of_curvature_toward(
-                support,
-                p,
-                SurfaceSide::Inner,
-            )),
-        }
+            (_, NormalSide::Along) => SurfaceSide::Outer,
+            (_, NormalSide::Against) => SurfaceSide::Inner,
+        };
+        Some((min_radius_of_curvature_toward(support, p, toward), None))
     }
 }
 
