@@ -27,3 +27,7 @@ cost: M
   two ε.
 - **Found by** IMPORTGATE while placing PR 11639's reds. That PR's branch
   refuses in the same words.
+- **Two more of the file's rows** stop there in the same words on main
+  `97d835719df` merged into `embedgate/corner-folded-where-its-run-is-unsigned`
+  (test profile at opt 1, ε 1e-9, 2026-12-28): `the_lens_holds_in_every_pose`
+  and `the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`.

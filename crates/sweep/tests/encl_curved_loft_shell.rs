@@ -1405,6 +1405,9 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
 /// as one run, whose zero goes on along the next edge, off the side's plane:
 /// no separator parts the pair on it, and folded back at the vertex one does.
 /// Red, refused `Departure` on their edge, if the corner is not asked folded.
+/// The side is one across `x`: at ε 1e-9 its edge is a steep graph over the
+/// chart's first axis, and it refuses too if the folded reading does not leave
+/// that axis for the other.
 ///
 /// Below the fit's reach the move refuses, which the row above pins.
 #[test]

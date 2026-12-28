@@ -2586,3 +2586,5 @@ fixes are in. Letters and tiers are set here, before any draw.
   `tier-3-keeps-no-tie-at-a-lens-node`.
 - opus-first rows for PRs 11539 and 11495 are in; all agents were dispatched by alias, so both are excluded from the
   counts, and blind coding was not done.
+
+- 2026-12-28 — **A corner row went to EMBEDGATE, since this sitting has ended:** `embedgate/a-curved-corner-read-as-one-run-is-parted-by-no-separator-from-a-plane-through-its-edge`. A box whose curved fitted cap is moved in refused `Departure` at every side, because PR 11539's fold-back was offered only where the corner reads as no run. It is built there, as a second presentation asked for where nothing signs the run. (EMBEDGATE lane)
