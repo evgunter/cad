@@ -1,0 +1,10 @@
+# Tests that pass, or gave no verdict, over a body the gate refuses: how many bodies on merge 6 (a0016677372) and on 139efb1dead, default eps. A test cut at 900 s counts what it had refused by then, on either head. A 0 on merge 6 is a test that was in passes-over-a-refusal.tsv, or refused on 139efb1dead, and refuses nothing now.
+batch	test	merge 6	bodies refused on merge 6	refusals on merge 6	bodies refused on 139efb1dead	refusals on 139efb1dead	valid, from passes-over-a-refusal.tsv
+a	topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane	pass	0		not run		valid: by an exact reading (plane-vertex lane)
+a	topo boolean::refusal_routes::offer_rows::every_offered_tolerance_passes_just_below_it	pass	3	Budget Pairs Plane/Plane x3	not run		valid: by an exact reading (plane-vertex lane)
+a	topo::all a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer	pass	0		2	Departure at Vertex Plane/Plane x2	
+a	topo::all a_vertex_read_again_classes_every_edge::partners_along_the_face_build_sound_against_the_germ	fail	26	SelfContactUnread EdgeSpanOnTiedEdge x24; Budget Pairs Plane/Plane x2	24	SelfContactUnread  x24	unknown
+b	sweep::all a_ball_cut_from_a_cone_beside_its_apex::a_cone_less_a_ball_a_millimetre_from_its_apex	pass	0		1	Budget/Pairs Sphere/Cone x1	
+b	sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord	pass	0		2	Budget/Decisions Sphere/Cylinder x2	
+b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	timeout	0		3	Budget/Decisions Cylinder/Sphere x2; Budget/Decisions Sphere/Cylinder x1	
+b	sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	timeout	0		2	Departure at Edge Torus/Cylinder x1; Departure at Edge Cylinder/Torus x1	
