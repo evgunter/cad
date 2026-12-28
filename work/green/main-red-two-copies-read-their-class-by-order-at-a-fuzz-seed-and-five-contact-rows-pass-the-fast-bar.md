@@ -2,10 +2,12 @@
 id: main-red-two-copies-read-their-class-by-order-at-a-fuzz-seed-and-five-contact-rows-pass-the-fast-bar
 kind: issue
 title: "Main red: two copies read their class by order at a fuzz seed at the least eps, and five contact and edge-wedge rows pass the fast-set bar"
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-28
+pr: 12080
 ---
 
 Met by the tangent-circle-clear lane (`sectcone/tangent-circle-clear`, CI 51663306503 on `5b7115f4e1`, main `387dce551a` merged in), whose diff does not touch `crates/geom-brep/src/contact*` or `edge_wedge.rs`.
@@ -38,3 +40,15 @@ None is in `.config/nextest.toml`'s slow set on main `387dce551a`.
 ## Done when
 
 The order row reads one class in every order and direction at that seed (or the reading is refused by name), and the five rows are under the bar or in the slow set with their hosted times.
+
+## Closed 2026-12-28 (GREEN, lane C, PR 12080): settled on main
+
+- **The order row** passes on main `37effee9858` at the least ε with seed
+  `0x7bf61e50a569a312`. Bisected: red at `29367e7b02` and through PR 10887's
+  first parent `69a2beeaa57`, green from BOXFINISH PR 10887 ("Two copies of an
+  edge read from either end: the test asks only what rounding leaves", merge
+  `8fcbce5be0a`, 2026-12-24), which holds an edge and its mirror to one class
+  only where the edge owes it. The loose bound behind it is BOXFINISH's
+  `work/boxfinish/a-smallest-piece-where-an-edge-slows-bounds-its-sine-far-past-its-size.md`.
+- **The five rows over the fast-set bar** are in `.config/nextest.toml`'s slow set
+  since ATTEMPTS PR 10501 (merge `5c8936484f6`, 2026-12-24).
