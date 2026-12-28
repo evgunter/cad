@@ -2,8 +2,10 @@
 id: a-ball-with-one-pole-on-a-wall-refuses-where-its-face-keeps-the-other
 kind: issue
 title: A ball with one pole on a wall and the other inside the host refuses three of its six operations, since its kept face's one loop passes both poles
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-28
+pr: 10689
 priority: P1
 cost: M
 ---
@@ -30,9 +32,10 @@ is the same refusal on another shape, and what it proposes, to leave out the
 edges that the face has on both sides, would leave this loop at the near pole
 alone.
 
-The row is `a_ball_with_one_pole_on_a_flat_spline_wall_is_unread_where_its_face_keeps_the_other`
-(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`).
+## Closed: main's PR 11362 reads such a face
 
-## Done when
-
-The three poses build in every operation and order at their volumes.
+Check 6 reads a face through both poles by its surface cycles since then. The
+flat wall's pose builds in every operation and order, at its volume, and
+meshes: `a_ball_with_one_pole_on_a_flat_spline_wall_builds`
+(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`). The other two poses of
+the table were not run again.

@@ -1157,27 +1157,21 @@ fn ball_on_a_barrel(bulge: f64, r: f64, y: f64, refused: impl Fn(&BooleanError) 
 /// **And on a spline wall**, a barrel's at its bulge.
 ///
 /// The ball's meridian touches the wall, and the side it leaves on is zero,
-/// read off a chart point good to ε. The wall leans by `8(b − 1)` of that
-/// point's error, on the ball's diameter as the arm: at most `0.8` ε here,
-/// which reads as the zero it is.
+/// read off a chart point that a march settled. The wall leans by `8(b − 1)`
+/// of that point's error, on the ball's diameter as the arm: at most `0.8` of
+/// the error on the first barrel, and `4.8` on the second.
+///
+/// The second is red where the point is good to ε only: its side then reads
+/// some 3 ε, in the band's gap.
 #[test]
 fn a_ball_with_its_poles_on_a_barrels_wall_builds() {
-    for y in [0.0, -0.3] {
-        assert_eq!(ball_on_a_barrel(1.25, 0.2, y, never), 6, "y = {y}");
+    for (bulge, r, y) in [(1.25, 0.2, 0.0), (1.25, 0.2, -0.3), (2.0, 0.3, 0.0)] {
+        assert_eq!(
+            ball_on_a_barrel(bulge, r, y, never),
+            6,
+            "to {bulge}, ball {r} at y = {y}"
+        );
     }
-}
-
-/// **Where the wall bends more, the same side is undecided**: the point's
-/// error is levered to some 3 ε, in the band's gap
-/// (`work/sectarms/a-ball-tangent-edge-at-a-lofted-wall-reads-its-side-off-a-chart-point-good-to-eps.md`,
-/// which has the poses between).
-#[test]
-fn a_ball_with_its_poles_on_a_tight_barrels_wall_is_undecided() {
-    let side = |e: &BooleanError| {
-        matches!(e, BooleanError::Escalated { .. })
-            && format!("{e:?}").contains("EntersRead::Enters")
-    };
-    assert_eq!(ball_on_a_barrel(2.0, 0.3, 0.0, side), 0);
 }
 
 /// **The mesh check sees a ball that is missing**: the post's own mesh does
@@ -1223,19 +1217,15 @@ fn a_ball_with_its_poles_on_a_flat_spline_wall_builds() {
     );
 }
 
-/// **With one pole on the wall and the other inside it, three of the six
-/// have no side.** What is kept of the ball in them reaches the inner pole
-/// along the ball's seam, so its one loop passes both poles, and the result's
-/// check of a curved face reads no side off such a loop
-/// (`work/sectarms/a-ball-with-one-pole-on-a-wall-refuses-where-its-face-keeps-the-other.md`).
-/// The other three build.
+/// **And with one pole on the wall and the other inside it.** What is kept of
+/// the ball in three of the six reaches the inner pole along the ball's seam,
+/// so its one loop passes both poles.
 #[test]
-fn a_ball_with_one_pole_on_a_flat_spline_wall_is_unread_where_its_face_keeps_the_other() {
-    let both_poles = |e: &BooleanError| {
-        matches!(e, BooleanError::ResultInvalid { .. }) && format!("{e:?}").contains("BothPoles")
-    };
-    let built = ball_by_a_flat_wall([-0.15, 0.8, 1.0], [0.6, 0.8, 0.0], both_poles);
-    assert_eq!(built, 3);
+fn a_ball_with_one_pole_on_a_flat_spline_wall_builds() {
+    assert_eq!(
+        ball_by_a_flat_wall([-0.15, 0.8, 1.0], [0.6, 0.8, 0.0], never),
+        6
+    );
 }
 
 /// **A rod far thinner than the wall it grazes**: 1000 ε into the bulge, of a
