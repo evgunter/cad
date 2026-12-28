@@ -943,3 +943,14 @@ and keeps the loop on a spline face too, as SECTARMS agreed on 2026-12-24.
 - **PR 10868**'s fix pass was near its end. Both are resumed.
 - PR 11426 (TOPO's, on how a line between two planes is stored) is still with
   Ev. PR 10868 fits either answer.
+
+## 2026-12-28, 22:00Z: PR 10868 goes to main
+
+An edge is legal where its faces part: steps 1 to 4 of
+`a-joint-a-hair-off-tangent-refuses-the-body`. Every MAJOR of its two reviews
+is answered, and the orchestrator read the fix and the last merge. A joint
+that is undecided and cut across joins again now, by a change that came from
+main, so the row planned for it is not filed. What an operation that meets the
+joint still refuses has rows at SPLITDOOR and SHELL.
+
+**Next:** PR 10099, re-scoped to the edges whose normals oppose (step 5).
