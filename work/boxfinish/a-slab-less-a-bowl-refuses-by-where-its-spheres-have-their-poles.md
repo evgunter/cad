@@ -35,7 +35,9 @@ bowl.
 Every other pose that was asked builds. The cones were asked turned 1 rad about `y` too: aslant
 the answer is the same, and on `z` with the holes the turned bowl builds.
 
-The second and the third name a fault of the kernel. `Pocket` says that both ends of an edge lie on
+The second and the third name a fault of the kernel. `SectionInvariant` in these words is
+`work/sect/a-path-reading-offers-no-detour-on-a-sphere-a-torus-a-spline-wall-or-to-an-island-chord.md`'s
+(not shown to be the same cause). `Pocket` says that both ends of an edge lie on
 one hole of the face, which the parting would divide into a hole and a piece of face
 (`crates/topo/src/boolean/slit.rs`); for a rim of several arcs that is the last of them. **None is
 traced further.**
