@@ -235,7 +235,7 @@ fn a_sliver_along_a_leaned_wall_builds() {
     for a in [0.3, FRAC_PI_2] {
         let what = format!("a sliver at {a}");
         let plane = beside(0.0, 1.0, a, -30.0 * eps).split_plane(tol());
-        let got = split(&*post, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let got = split(&post, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
         let [above, below] = halves(&what, &got);
         assert!(above.0 > 0.0, "{what}: nothing cut off");
         same(

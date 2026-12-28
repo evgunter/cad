@@ -39,7 +39,7 @@ fn along(h: f64) -> [f64; 3] {
 fn leaned<T: geom_core::Decide + topo::AtRestPolicy>(
     loops: &[Loop],
     (lo, hi): (f64, f64),
-) -> std::sync::Arc<T::Finished> {
+) -> T::Finished {
     let by = along(lo);
     let loops: Vec<Loop> = loops
         .iter()
