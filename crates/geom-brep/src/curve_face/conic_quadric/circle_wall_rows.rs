@@ -567,7 +567,7 @@ fn a_square_circles_crossings_over_a_box_enclose_each_members() {
 }
 
 /// **A circle square within the band alone is searched where it crosses shallowly.**
-/// Tilted so that its second harmonic is most of `ε`, and `30ε` deep, the harmonic's
+/// Tilted so that its second harmonic is a tenth of `ε`, and `30ε` deep, the harmonic's
 /// own roots stand hundreds of bands along the arc from the circle's: the shift says
 /// so, and the residual's are placed on it. Deep, the same circle's are the
 /// harmonic's to within the band. A box that holds both is left open, and a split may
@@ -576,7 +576,7 @@ fn a_square_circles_crossings_over_a_box_enclose_each_members() {
 fn a_circle_nearly_square_is_searched_where_it_is_shallow() {
     let eps = band().zero();
     // `A₂ = (ρ·sin α)²/4r`.
-    let tilt = (4.0 * 0.8 * eps).sqrt().asin();
+    let tilt = (4.0 * 0.1 * eps).sqrt().asin();
     // The farthest centre at which the two cross, less a depth.
     let reach = (4.0 - 0.17f64 * 0.17).sqrt();
     let how = (1.0, 0.3, tilt);
