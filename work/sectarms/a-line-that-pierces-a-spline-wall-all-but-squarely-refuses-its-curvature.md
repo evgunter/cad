@@ -29,8 +29,8 @@ at most `slope² · lever / 4`, here 1.16e-9. The wall's lever is a bound, so
 a charge in the band is undecided and is not read one order down, as it is
 on a cylinder.
 
-The same brick turned an eighth of pi about the barrel's axis, on an ordinary
-generator, refuses at the same margin with `d = 1e-4` and builds at 0 and at
+The same brick turned 45° about the barrel's axis, away from the seam,
+refuses at the same margin with `d = 1e-4` and builds at 0 and at
 1e-3 (ε 1e-9).
 
 The slope is that of a direction no edge runs in. A face that the edge
