@@ -268,12 +268,14 @@ fn a_plain_theorem_is_the_same_receipt_at_every_shape() {
 }
 
 /// **The measured ladder's masks, applied to the shipped set, are the
-/// shipped set minus one rule each** — and the rule-G attempt is ONE
-/// `SymRules` value, `SymRules::without_canonical_root()`, rule G's two
+/// shipped set minus one rule each, and minus rule D's folds of a root's
+/// angle in both** (`SymRules::root_angles`, whose doc
+/// says why) — and the rule-G attempt is otherwise
+/// `SymRules::without_canonical_root()`, rule G's two
 /// halves shut with it as every constructor that shuts rule G spells
 /// them.
 #[test]
-fn the_measured_ladders_masks_are_the_shipped_set_minus_one_rule() {
+fn the_measured_ladders_masks_shut_one_rule_each_and_the_new_folds() {
     let s = SymRules::shipped();
     let [g, a] = SymRetry::kept_atom().without;
     let g = s.masked_by(g.unwrap());
@@ -283,16 +285,23 @@ fn the_measured_ladders_masks_are_the_shipped_set_minus_one_rule() {
     println!("A shut    : {a:?}");
     assert_eq!(
         g,
-        SymRules::without_canonical_root(),
-        "the rule-G attempt is the shipped set with rule G shut, as one value"
+        SymRules {
+            root_angles: false,
+            ..SymRules::without_canonical_root()
+        },
+        "the rule-G attempt shuts rule G and the new folds"
     );
     assert_eq!(
         SymRules {
             sqrt_square: true,
+            root_angles: true,
             ..a
         },
         s,
-        "the rule-A mask took away more than rule A"
+        "the rule-A mask took away more than rule A and the new folds"
     );
-    assert!(!a.sqrt_square, "the rule-A attempt shuts rule A");
+    assert!(
+        !a.sqrt_square && !a.root_angles,
+        "the rule-A attempt shuts rule A and the new folds"
+    );
 }

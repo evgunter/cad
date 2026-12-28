@@ -54,6 +54,7 @@ are taken one by one after the partings (`crates/topo/src/boolean/loop_touch.rs`
 the point, and a loop that touches itself divides the face where it falls apart. All four refusals build, 41.75 and
 48.25 among them, and so do bosses that touch each other, three loops at one point, and a plug cut through the plate.
 
-What stays refused has rows: a round boss, and a flat one whose touch lies on a round floor's seam
+What stays refused has rows: the names of a lump that is cut out whole
+(`a-lump-whose-parts-touch-has-no-names-once-it-is-cut-out`; its body builds), a round boss, and a flat one whose touch lies on a round floor's seam
 (`a-round-boss-that-touches-a-wall-of-its-pocket-along-a-line-refuses`), and two parts that touch corner to corner and are
 cut from a plate (`a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges`).

@@ -238,10 +238,9 @@ pub use ::profile::{
 //   whose subject and ending the refusal states, and `EscalatedAt` the
 //   path door's site for one. `ArcRead` is which read of a constructed
 //   arc missed, in `PathError`'s two read-back arms.
-// - `SegmentRef` is the rung under that one, and under six arms
-//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc` and
-//   `ArcBelowSceneResolution` carry one, `NonSimple` and
-//   `TangentialContact` two apiece. It is where in
+// - `SegmentRef` is the rung under that one, and under every other arm
+//   that refuses a segment: one that is refused by itself carries one, and
+//   `NonSimple` and `TangentialContact` two apiece. It is where in
 //   the INPUT profile a refusal points — a loop index and a segment
 //   index, in the input's own ordering — so a caller that cannot name
 //   it cannot hold the site it was handed.

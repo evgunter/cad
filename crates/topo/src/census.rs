@@ -5748,7 +5748,7 @@ fn undecided_signs<T: Decide>(r: T) -> Vec<Sign> {
 /// a boundary chord of no length does.
 ///
 /// The margin's escalation stays on the record where it is moot
-/// (`work/boxfinish/a-boundary-chord-of-undecided-length-stays-on-the-record-where-it-cuts-nothing.md`);
+/// (`work/nearcopy/a-boundary-chord-of-undecided-length-stays-on-the-record-where-it-cuts-nothing.md`);
 /// a pair's undecided height is read by [`pair_under_signs`].
 fn read_undecided<B: Branch>(branch: B) -> Option<Vec<ValidationError>> {
     branch.finds().then(|| branch.carries())
@@ -10268,7 +10268,7 @@ impl AreaUnread {
     ///   only declared, is filed
     ///   (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`),
     ///   and so is this residue
-    ///   (`work/boxfinish/an-unbuilt-or-region-refused-aligned-area-is-not-named-alone.md`).
+    ///   (`work/nearcopy/an-unbuilt-or-region-refused-aligned-area-is-not-named-alone.md`).
     ///   The split rests on measurement, not on a property of the causes:
     ///   naming these regardless refused bodies the census decides (two
     ///   blocks glued face to face, `Unbuilt`; a split's two lobes on its
@@ -10486,7 +10486,7 @@ enum DoorOne {
 /// *Not yet*: a gap that straddles an edge of the band with neither side
 /// clear is taken for one that a smaller box may show, so such a box is
 /// split for nothing
-/// (`work/boxfinish/a-separation-that-no-part-of-the-box-can-show-still-asks-for-a-split.md`).
+/// (`work/leafrecord/a-separation-that-no-part-of-the-box-can-show-still-asks-for-a-split.md`).
 ///
 /// **The nominal and a box may answer differently here.** Two faces side by
 /// side whose heights slide through one plane are on one carrier at the
@@ -10534,7 +10534,7 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 ///
 /// Two that stand clear and that no direction parts (one in the other's
 /// notch or hole) are not shown so
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
 ///
 /// It leaves nothing on the record: what rests on it is the caller's. It is asked
 /// behind Door 1 and not ahead of it (`separating::unparted`'s order), since only a
@@ -13211,6 +13211,9 @@ pub(crate) use face_pair::{
 };
 #[cfg(test)]
 mod depth_gap_fuzz;
+mod elliptic_gap;
+#[cfg(test)]
+mod elliptic_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
@@ -20517,8 +20520,8 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     ///   be more than the one the finding is witnessed at.
     /// - A run along a line is placed by the middle of each piece of it,
     ///   where the material about the line is alike all along the piece:
-    ///   each edge's faces are planes, cylinders and cones, which keep one
-    ///   tangent plane along a ruling, and no cone meets another curved
+    ///   each edge's faces are planes, cylinders of either section and cones,
+    ///   which keep one tangent plane along a ruling, and no cone meets another curved
     ///   face there. Two of those can be tangent along the ruling, and a
     ///   cone's bend varies along it, so which lies inside the other can
     ///   change within the piece.
@@ -20620,7 +20623,9 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
             fs.iter()
                 .map(|&f| match self.body.face(f)?.surface().ok()? {
                     geom::Surface::Plane { .. } => Some((false, false)),
-                    geom::Surface::Cylinder { .. } => Some((true, false)),
+                    geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => {
+                        Some((true, false))
+                    }
                     geom::Surface::Cone(_) => Some((true, true)),
                     _ => None,
                 })

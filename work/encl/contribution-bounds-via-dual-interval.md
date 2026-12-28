@@ -37,7 +37,7 @@ Moved from STACK to ENCL on 2026-11-20, by `git mv`, when STACK merged into ENCL
 
 Ev decided on `[ev]` PR 7852 that over a parameter box a value is its
 expression and every read encloses it, and that no document is built
-over a box at plain `Interval` (ERROR-DESIGN E1, E6, E12). This row plans a `Dual<Interval>` evaluation over a box, which forgets shared parameters as any interval over a box does (`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+over a box at plain `Interval` (ERROR-DESIGN E1, E6, E12). This row plans a `Dual<Interval>` evaluation over a box, which forgets shared parameters as any interval over a box does (`work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 The rows that carry the decision are on BOXFINISH
 (`work/boxfinish/a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice.md`
 lists them). Disposition is this program's.
@@ -49,7 +49,7 @@ Signed: (BOXFINISH orchestrator)
   evaluation over the box, which PR 7852 retired), and
   `m10_4_seed::seed_and_box_compose_exactly_at_dual_interval` is re-cut
   to a box of no width. What this row's bounds would be read at is
-  `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`'s
+  `work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`'s
   open design question.
 
 ## 2026-12-24, tracker clean-up

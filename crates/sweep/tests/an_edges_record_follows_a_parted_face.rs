@@ -13,7 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::a_join_builds_one_body_in_every_order::{shape, tol};
+use crate::a_join_builds_one_body_in_every_order::{contacts, shape, tol};
 use geom_core::{Point2, Vec3};
 use sweep::test_support::{extruded, finished, prism_at, sketch_from_axes};
 use topo::test_support as fixtures;
@@ -579,5 +579,36 @@ fn an_edge_that_ends_in_a_parted_one_refuses_end_on_boundary_in_every_order() {
             "turned by {by}: {:?}",
             refused.map(drop)
         );
+    }
+}
+
+/// **A record cites decisions of its own two edges, and none of another's**: a
+/// plate with a pocket in its side, less a wedge along `x` whose edge lies in the
+/// side and ends in the middle of an upright line there, then less a prism with
+/// its edge on that line. The prism's edge is parted in two at the wedge's end, and each half's
+/// pair cites what put that half there.
+///
+/// Red where an end that a parting puts on the side's loops is given every
+/// decision that its edge cites, the other end's too: the half parted second
+/// cites a crossing at the far end of the first, and which half that is
+/// follows the order of the join.
+#[test]
+fn each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order() {
+    let plate = upright((&square((0.0, 0.0), 4.0), 0.0), (0.0, 1.0));
+    let pocket = upright(
+        (&[(2.0, -1.0), (3.0, -1.0), (3.0, 0.7), (2.0, 0.7)], 0.0),
+        (0.25, 0.5),
+    );
+    let less = |a: &Solid, b: &Solid| try_op(BooleanOp::Subtract, a, b).unwrap().body;
+    let wedge = along_x(&[(0.0, 0.5), (1.0, 0.3), (1.0, 0.7)], (0.0, 1.5));
+    let prism = upright((&[(1.5, 0.0), (1.1, 1.5), (0.3, 0.5)], 0.0), (-1.0, 3.0));
+    let first = less(&less(&plate, &pocket), &wedge);
+    let pair = (&first, &prism);
+    let n = one_body(BooleanOp::Subtract, pair);
+    assert!(n > 1);
+    let cited = contacts(&try_op(BooleanOp::Subtract, pair.0, pair.1).unwrap());
+    for by in 1..n {
+        let again = contacts(&turned(BooleanOp::Subtract, pair, (n, by)));
+        assert_eq!(again, cited, "turned by {by}: what its records cite");
     }
 }

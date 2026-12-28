@@ -98,6 +98,8 @@ mod a_shared_row_is_certified_per_wall;
 mod a_sphere_face_reads_no_datum_at_a_lever;
 #[path = "a_spheroid_face_measures_its_closed_form.rs"]
 mod a_spheroid_face_measures_its_closed_form;
+#[path = "a_spheroid_face_with_an_edge_aslant.rs"]
+mod a_spheroid_face_with_an_edge_aslant;
 #[path = "a_spheroid_is_read_or_refused_as_unbuilt.rs"]
 mod a_spheroid_is_read_or_refused_as_unbuilt;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
@@ -114,8 +116,16 @@ mod a_touch_is_shown_by_its_two_distances;
 mod a_touch_over_a_box_is_its_members_touches;
 #[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]
 mod an_edge_off_its_spline_wall_ends_as_its_incidence_read;
+#[path = "an_elliptic_cylinder_beside_a_parallel_one.rs"]
+mod an_elliptic_cylinder_beside_a_parallel_one;
+#[path = "an_elliptic_cylinder_crosses_a_cylinder.rs"]
+mod an_elliptic_cylinder_crosses_a_cylinder;
 #[path = "an_elliptic_cylinder_face.rs"]
 mod an_elliptic_cylinder_face;
+#[path = "an_elliptic_cylinder_meets_a_ball_and_a_ring.rs"]
+mod an_elliptic_cylinder_meets_a_ball_and_a_ring;
+#[path = "an_elliptic_cylinder_meets_a_cone.rs"]
+mod an_elliptic_cylinder_meets_a_cone;
 #[path = "an_elliptic_cylinder_wall.rs"]
 mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]

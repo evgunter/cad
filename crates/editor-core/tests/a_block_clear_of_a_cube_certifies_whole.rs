@@ -288,7 +288,7 @@ fn beside(
 
 /// **A block in a notch is not shown clear**, 0.05 off it: no one direction
 /// parts the two faces. Pinned at what it gives
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
 /// the parts whose heights are past the gap certify, and the rest is refused.
 #[test]
 fn a_block_in_a_notch_certifies_outside_the_gap_alone() {
@@ -392,8 +392,11 @@ fn a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot() {
 /// **A box is divided where a smaller one shows the curved pair apart**,
 /// though the gap along the world's `z` is in the band at every member: the
 /// post stands 5ε over the plane of the top, and the cut slides under it from
-/// where the two are apart. Red where the axis's gap speaks alone, and says
-/// that no split helps.
+/// where the two are apart. It reaches the post's rim at 0.84 of the box, and
+/// the drive divides three times, so six eighths are all that can certify. Red
+/// where the axis's gap speaks alone, and says that no split helps, and where
+/// a direction left undecided stays beside the gap that parts the two (five
+/// eighths).
 #[test]
 fn a_box_is_divided_where_a_part_shows_a_post_apart() {
     let mut r = Recorder::new();
@@ -412,7 +415,7 @@ fn a_box_is_divided_where_a_part_shows_a_post_apart() {
     let v = driven(&r, 3);
     let certified = v.accounting().certified.clone().expect("a measure");
     assert!(
-        (certified - 0.625).abs() < 1e-9,
+        (certified - 0.75).abs() < 1e-9,
         "{certified}: {:?}",
         v.receipt()
     );
@@ -451,7 +454,7 @@ fn standing_in(outline: &[(f64, f64)], part: LoopProgram<Formula>, proud: (f64, 
 /// the two are apart throughout. A post beside a cut certifies whole; a block
 /// in a notch, but for the eighth on each side of flush, where the two tops
 /// are in the band of one plane and no direction parts them
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
 /// Red where the box says whether the pair leaves a name.
 #[test]
 fn a_part_whose_top_slides_through_flush_certifies_on_both_sides() {

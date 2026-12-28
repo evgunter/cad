@@ -13,8 +13,11 @@
 //! has a cell or more between them. The rest touch, or overlap or stand
 //! apart by hairs. A hair is under a third of ε at the chart's greatest arm,
 //! so the two together are under ε, and a pair that touches by them is read
-//! as one that touches exactly. A rectangle is any width up to the period,
-//! the whole wall included.
+//! as one that touches exactly. A rectangle is any width up to the period.
+//! One in five is the whole wall, half of those drawn from a whole period,
+//! so that two walls share their sides along the channel; and one in five
+//! is narrower and drawn from a whole period or to one, so that its side
+//! lies on such a wall's seam.
 //!
 //! An area answered for a pair that shares none, or `Empty` for one that is
 //! not apart, is wrong; a refusal never is. Of the pairs drawn across a seam
@@ -106,11 +109,24 @@ fn draw(r: &mut Rng, channel: Channel) -> Cells {
         lo + i64::try_from(r.next_u64() % span).unwrap()
     };
     match channel {
-        // Any first cell, any width up to the period, and a branch of its
-        // own.
+        // A whole wall one time in five, its seam on a whole period one
+        // wall in two, where two walls share their sides along the
+        // channel; one time in five narrower, from a whole period or to
+        // one, where its side lies on such a wall's seam. Otherwise any
+        // first cell and any width up to the period. Each on a branch of
+        // its own.
         Channel::Closed(_) => {
-            let width = pick(1, CELLS);
-            (pick(0, CELLS - 1) + CELLS * pick(-1, 2), width)
+            let branch = CELLS * pick(-1, 2);
+            match pick(0, 9) {
+                0 => (branch, CELLS),
+                1 => (pick(0, CELLS - 1) + branch, CELLS),
+                2 => (branch, pick(1, CELLS - 1)),
+                3 => {
+                    let width = pick(1, CELLS - 1);
+                    (branch + CELLS - width, width)
+                }
+                _ => (pick(0, CELLS - 1) + branch, pick(1, CELLS)),
+            }
         }
         Channel::Open(..) => {
             let first = pick(0, CELLS - 2);
@@ -214,6 +230,12 @@ struct Tally {
     across: usize,
     across_sharing: usize,
     across_answered: usize,
+    /// Readings of two whole walls of one channel that closes, and of them
+    /// those answered.
+    walls: [usize; 2],
+    /// Readings of a whole wall drawn from a whole period against a
+    /// narrower face with a side on that seam, and of them those answered.
+    on_a_seam: [usize; 2],
     /// Across a seam, as drawn: an area where one is shared, and none where
     /// the two are apart.
     drawn: [usize; 2],
@@ -232,7 +254,7 @@ struct Tally {
 fn read_pair<T: Decide + Bounds>(
     surface: &Surface<T>,
     (a, b): (&FaceUv<T>, &FaceUv<T>),
-    (shares, apart, across): (bool, bool, bool),
+    (shares, apart, across, walls, on_a_seam): (bool, bool, bool, bool, bool),
     band: Band,
     tally: &mut Tally,
 ) -> Vec<String> {
@@ -243,6 +265,14 @@ fn read_pair<T: Decide + Bounds>(
         let read = overlap_of_uv(&body_a, key, &body_b, key, surface, x, y, None, band);
         tally.readings += 1;
         tally.sharing += usize::from(shares);
+        if walls {
+            tally.walls[0] += 1;
+            tally.walls[1] += usize::from(read.is_ok());
+        }
+        if on_a_seam {
+            tally.on_a_seam[0] += 1;
+            tally.on_a_seam[1] += usize::from(read.is_ok());
+        }
         if let Err(why) = &read {
             let name = format!("{why:?}");
             let kind = name.split([' ', '(', '{']).next().unwrap_or_default();
@@ -278,6 +308,20 @@ fn read_pair<T: Decide + Bounds>(
     wrong
 }
 
+/// The greatest arm in each channel over every branch drawn.
+fn greatest_arms(surface: &Surface<f64>, channels: [Channel; 2]) -> [f64; 2] {
+    let reach = |c: usize, cell: i64| match channels[c] {
+        Channel::Closed(_) => coordinate(channels[c], cell),
+        Channel::Open(..) => coordinate(channels[c], cell.clamp(0, CELLS)),
+    };
+    let corners = [
+        Point2::new(reach(0, -CELLS), reach(1, -CELLS)),
+        Point2::new(reach(0, 4 * CELLS), reach(1, 4 * CELLS)),
+    ];
+    let (arm_u, arm_v) = geom_brep::chart_sup_arms_at(surface, &window_of(corners.iter()).unwrap());
+    [arm_u.get(), arm_v.get()]
+}
+
 /// Red where a pair on the wall `name` answers wrong at either scalar, at
 /// any ε: an area where the two share none, or none where they touch or
 /// share one; or where a pair across a seam that as drawn answers right
@@ -288,18 +332,7 @@ fn answers_right_on_its_copies(name: &str) {
     let bands = [tol.eps(), 1e-6, 1e-12].map(|eps| Band::linear_at(tol, eps).unwrap());
     let (surface, channels) = wall(name);
     let enclosed: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
-    // The greatest arm in each channel over every branch drawn.
-    let reach = |c: usize, cell: i64| match channels[c] {
-        Channel::Closed(_) => coordinate(channels[c], cell),
-        Channel::Open(..) => coordinate(channels[c], cell.clamp(0, CELLS)),
-    };
-    let corners = [
-        Point2::new(reach(0, -CELLS), reach(1, -CELLS)),
-        Point2::new(reach(0, 4 * CELLS), reach(1, 4 * CELLS)),
-    ];
-    let (arm_u, arm_v) =
-        geom_brep::chart_sup_arms_at(&surface, &window_of(corners.iter()).unwrap());
-    let arms = [arm_u.get(), arm_v.get()];
+    let arms = greatest_arms(&surface, channels);
     let mut wrong = vec![];
     let mut tally = Tally::default();
     for _ in 0..fuzz::scaled(4) {
@@ -312,7 +345,17 @@ fn answers_right_on_its_copies(name: &str) {
             let ((a, wa), (b, wb)) = (a[c], b[c]);
             matches!(channels[c], Channel::Closed(_)) && (a + wa).max(b + wb) - a.min(b) > CELLS
         });
-        let truth = (shares, apart, across);
+        let walls = (0..2).any(|c| {
+            matches!(channels[c], Channel::Closed(_)) && a[c].1 == CELLS && b[c].1 == CELLS
+        });
+        // A wall from a whole period, and a narrower face with a side there.
+        let seamed = |(w, ww): Cells, (f, wf): Cells| {
+            ww == CELLS && w % CELLS == 0 && wf < CELLS && (f % CELLS == 0 || (f + wf) % CELLS == 0)
+        };
+        let on_a_seam = (0..2).any(|c| {
+            matches!(channels[c], Channel::Closed(_)) && (seamed(a[c], b[c]) || seamed(b[c], a[c]))
+        });
+        let truth = (shares, apart, across, walls, on_a_seam);
         for band in bands {
             let hair = arms.map(|arm| band.zero() / 3.5 / arm);
             let (fa, fb) = (
@@ -338,6 +381,7 @@ fn answers_right_on_its_copies(name: &str) {
     println!(
         "{name}: {} readings, {} sharing; {} across a seam, {} of them sharing, {} answered; \
          as drawn, {} areas and {} apart right ({:?} of them answered here); \
+         two whole walls {}, {} answered; a wall and a face on its seam {}, {} answered; \
          refused {:?}, of them sharing a cell or a cell apart {:?} (across a seam, not)",
         tally.readings,
         tally.sharing,
@@ -347,6 +391,10 @@ fn answers_right_on_its_copies(name: &str) {
         tally.drawn[0],
         tally.drawn[1],
         tally.kept,
+        tally.walls[0],
+        tally.walls[1],
+        tally.on_a_seam[0],
+        tally.on_a_seam[1],
         tally.refused,
         tally.refused_clear,
     );
@@ -391,4 +439,31 @@ fn on_a_net_closed_in_u() {
 #[test]
 fn on_a_net_closed_both_ways() {
     answers_right_on_its_copies("net closed both ways");
+}
+
+/// **A pair this fuzzer found where the wall's slab refuses and the pair as
+/// drawn answers**, written down: on the net closed in `u`, at an enclosure
+/// and ε 1e-12, a face across the seam against a whole wall a hair over a
+/// period, the two sharing an area. Read against the wall's slab, drawn
+/// longer, the walk escalates `ChartRegionRead::Parallel` in one order;
+/// read as drawn the pair shares an area ([`super::slab_or_drawn`]), and so
+/// answers in both orders. Red where only the slab's reading is taken.
+/// Found at `CAD_FUZZ_SEED=0x93836e512625291a CAD_FUZZ_EFFORT=200`.
+#[test]
+fn a_pair_whose_slab_escalates_on_a_net_is_read_as_drawn() {
+    let (surface, channels) = wall("net closed in u");
+    let enclosed: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
+    let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+    let hair = greatest_arms(&surface, channels).map(|arm| band.zero() / 3.5 / arm);
+    let a = face_at::<Interval>(channels, [(33, 43), (47, 6)], [(-1, 0), (-1, 0)], hair);
+    let b = face_at::<Interval>(channels, [(0, 64), (49, 11)], [(0, 1), (-1, 0)], hair);
+    let (body_a, body_b) = (Body::<Interval>::new(), Body::<Interval>::new());
+    let key = FaceKey::default();
+    for (order, (x, y)) in [("A, B", (&a, &b)), ("B, A", (&b, &a))] {
+        assert_eq!(
+            overlap_of_uv(&body_a, key, &body_b, key, &enclosed, x, y, None, band),
+            Ok(ChartOverlap::PositiveArea),
+            "{order}"
+        );
+    }
 }

@@ -25,7 +25,8 @@ use sweep::test_support::finished;
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::test_support as fixtures;
 use topo::{
-    AtRestBody, Body, BooleanOp, BooleanResult, Cell, LoopKey, VertexKey, join_segments_in_order,
+    AtRestBody, Backing, Body, BooleanOp, BooleanResult, Cell, LoopKey, VertexKey,
+    join_segments_in_order,
 };
 
 pub(crate) fn tol() -> Tol {
@@ -52,6 +53,65 @@ fn place(p: Point3<f64>) -> String {
     format!("{} {} {}", on(p.x), on(p.y), on(p.z))
 }
 
+/// Each contact record by its two cells, a cell by its kind and where it stands,
+/// with what each decision that it cites says of which cells of the operands: one
+/// list for one pair of operands, whatever the order of the join.
+pub(crate) fn contacts(result: &topo::BooleanBody<f64>) -> Vec<([String; 2], Vec<String>)> {
+    let body = &result.body;
+    let at = |v: VertexKey| {
+        let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        place(*p)
+    };
+    let around = |l: LoopKey| {
+        let points: Vec<String> = body.loop_vertices(l).unwrap().into_iter().map(at).collect();
+        (0..points.len())
+            .map(|k| [&points[k..], &points[..k]].concat())
+            .min()
+            .unwrap_or_default()
+    };
+    let cell = |c: Cell| match c {
+        Cell::Vertex(v) => format!("vertex {}", at(v)),
+        Cell::Edge(e) => {
+            let (from, to) = body.edge_vertices(e).unwrap();
+            let mut ends = [from, to].map(at);
+            ends.sort();
+            let middle = body.edge(e).unwrap().certified().unwrap().mid_point();
+            format!("edge {ends:?} by {}", place(middle))
+        }
+        Cell::Face(f) => {
+            let face = body.get_face(f).unwrap();
+            let mut rings: Vec<_> = face.rings.iter().map(|&l| around(l)).collect();
+            rings.sort();
+            format!("face {:?} about {rings:?}", around(face.outer))
+        }
+    };
+    let mut contacts: Vec<_> = result
+        .contacts()
+        .rows()
+        .iter()
+        .map(|row| {
+            let mut cells = row.record.cells().map(cell);
+            cells.sort();
+            let mut cites: Vec<_> = row
+                .cites
+                .iter()
+                .map(|cited| match cited {
+                    Backing::Decided(row) => {
+                        let row = &result.coincidences[row as usize];
+                        let of = (&row.cells, &row.more, row.relation, row.site);
+                        format!("{of:?}")
+                    }
+                    carried @ Backing::Carried { .. } => format!("{carried:?}"),
+                })
+                .collect();
+            cites.sort();
+            (cells, cites)
+        })
+        .collect();
+    contacts.sort();
+    contacts
+}
+
 pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
     let body = &result.body;
     let at = |v: VertexKey| {
@@ -76,40 +136,15 @@ pub(crate) fn shape(result: &topo::BooleanBody<f64>) -> Shape {
     faces.sort();
     let mut to_a_record: Vec<usize> = records.into_values().collect();
     to_a_record.sort_unstable();
-    // A cell by its kind and where it stands.
-    let cell = |c: Cell| match c {
-        Cell::Vertex(v) => format!("vertex {}", at(v)),
-        Cell::Edge(e) => {
-            let (from, to) = body.edge_vertices(e).unwrap();
-            let mut ends = [from, to].map(at);
-            ends.sort();
-            let middle = body.edge(e).unwrap().certified().unwrap().mid_point();
-            format!("edge {ends:?} by {}", place(middle))
-        }
-        Cell::Face(f) => {
-            let face = body.get_face(f).unwrap();
-            let mut rings: Vec<_> = face.rings.iter().map(|&l| around(l)).collect();
-            rings.sort();
-            format!("face {:?} about {rings:?}", around(face.outer))
-        }
-    };
-    let mut contacts: Vec<_> = result
-        .contacts()
-        .rows()
-        .iter()
-        .map(|row| {
-            let mut cells = row.record.cells().map(cell);
-            cells.sort();
-            cells
-        })
-        .collect();
-    contacts.sort();
     Shape {
         faces,
         to_a_record,
         edges: body.edges().count(),
         solids: body.solids().count(),
-        contacts,
+        contacts: contacts(result)
+            .into_iter()
+            .map(|(cells, _)| cells)
+            .collect(),
     }
 }
 

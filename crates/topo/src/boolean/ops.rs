@@ -363,8 +363,10 @@ pub struct BooleanNaming {
     /// Face absorption groups `(kept, absorbed…)`, result keys:
     /// `merge_coplanar_faces`'.
     pub merge_groups: Vec<(FaceKey, Vec<FaceKey>)>,
-    /// What each piece of a merged face that was parted holds, and what
-    /// holds each line it was parted along: asked of [`super::FaceDescent`].
+    /// What each region holds that a key's history leaves open: a piece of a
+    /// merged face that was parted, a line it was parted along, and of a cut by
+    /// several solids, a region under a face that several of them made. Asked
+    /// of [`super::FaceDescent`].
     pub parted: super::PartedRegions,
     /// The output stage's substitutions, `(dead, by)` in stage order,
     /// result keys: first the merge's lineage, each cell a group killed
@@ -1951,12 +1953,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
-    let joined = CameFrom::of(
-        decls,
-        views,
-        &desc,
-        (&parted, &touches.divided, remerge.as_ref()),
-    );
+    let divided = divided_off(&parted, &touches);
+    let joined = CameFrom::of(decls, views, &desc, (&divided, remerge.as_ref()));
     let (merged, output, edge_joins) = Remerge::fold(
         remerge,
         (merged, output, edge_joins),
@@ -1998,7 +1996,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         seam_edges: seam_edges.listed,
         vertex_merges,
         merge_groups: merge_rows(&merged, &output)?,
-        parted: divisions_of(&parted, &touches.divided),
+        parted: super::PartedRegions::of_divisions(divided.clone()),
         substitutions: output.clone(),
         merge_skipped: merged.skipped.clone(),
         face_fragments_a,
@@ -2090,26 +2088,23 @@ fn name_parted(
     vertex_merges: &mut Fusions,
     discards: &mut Vec<super::DiscardRow>,
 ) -> Result<(), BooleanError> {
-    let mut divided_off = |piece: Option<FaceKey>, of: FaceKey| {
-        let grafted = graft_faces.iter().find(|&&(_, r)| r == of);
-        let (operand, face) = match grafted {
-            Some(&(from, _)) => (Operand::B, from),
-            None => (Operand::A, of),
-        };
-        if let Some(piece) = piece {
-            match operand {
-                Operand::A => face_fragments_a.push((piece, face))?,
-                Operand::B => graft_faces.push((face, piece)),
-            }
-        }
-        Ok::<_, BooleanError>((operand, face))
+    // The operand whose face a face of the result is of, and that face.
+    let owner = |grafts: &[(FaceKey, FaceKey)], of: FaceKey| {
+        let grafted = grafts.iter().find(|&&(_, r)| r == of);
+        grafted.map_or((Operand::A, of), |&(from, _)| (Operand::B, from))
     };
+    for (piece, of) in divided_off(parted, touches) {
+        match owner(graft_faces, of) {
+            (Operand::A, face) => face_fragments_a.push((piece, face))?,
+            (Operand::B, face) => graft_faces.push((face, piece)),
+        }
+    }
     for p in parted {
         for &row in &p.copies {
             cone_splits.push(row)?;
         }
         vertex_merges.extend(&p.fused)?;
-        let (operand, face) = divided_off(p.divided, p.face)?;
+        let (operand, face) = owner(graft_faces, p.face);
         discards.push(super::DiscardRow {
             operand,
             face,
@@ -2128,9 +2123,6 @@ fn name_parted(
         cone_splits.push(row)?;
     }
     vertex_merges.extend(&touches.fused)?;
-    for &(piece, of) in &touches.divided {
-        divided_off(Some(piece), of)?;
-    }
     for row in discards {
         for stretches in [&mut row.bordered, &mut row.bordered_through] {
             touches.along_the_halves(stretches, vertex_merges.rows(), cone_splits.rows());
@@ -2139,14 +2131,15 @@ fn name_parted(
     Ok(())
 }
 
-/// The faces divided off by the partings, and then where a face's loops touch
-/// (`touched`), for the reading of what each holds.
-fn divisions_of(
+/// **Every face that the output stage divided off a face of the result**, with
+/// that face, in the order made: by the partings, and then where a face's loops
+/// touch.
+fn divided_off(
     parted: &[super::slit::Parted],
-    touched: &[(FaceKey, FaceKey)],
-) -> super::PartedRegions {
+    touches: &super::loop_touch::Touches,
+) -> Vec<(FaceKey, FaceKey)> {
     let parted = parted.iter().filter_map(|p| Some((p.divided?, p.face)));
-    super::PartedRegions::of_divisions(parted.chain(touched.iter().copied()).collect())
+    parted.chain(touches.divided.iter().copied()).collect()
 }
 
 /// `body` as the partings left it, where there were any: the body the lines
@@ -2988,8 +2981,8 @@ pub(crate) enum SectionPath {
     /// does not take (a plane, a sphere, a spindle or an approximated
     /// face) — those are the extent scan's ([`sphere_extent_scan`]),
     /// which runs first and keeps its cut-in. A sphere against a
-    /// cylinder, a torus, a cone or a NURBS face is certified here:
-    /// none is ever an escape face, so the
+    /// cylinder, an elliptic cylinder, a torus, a cone or a NURBS face is
+    /// certified here: none is ever an escape face, so the
     /// scan's only question of the pair is disjointness, and with no
     /// event anywhere "every component cleared" is disjointness.
     Fallback,
@@ -3019,10 +3012,13 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone(_) | S::Nurbs(_) => true,
+        S::Cylinder { .. }
+        | S::EllipticCylinder { .. }
+        | S::Torus { .. }
+        | S::Cone(_)
+        | S::Nurbs(_) => true,
         S::Plane { .. }
         | S::Sphere { .. }
-        | S::EllipticCylinder { .. }
         | S::Spheroid { .. }
         | S::Spindle { .. }
         | S::Approx(_) => false,
@@ -3571,6 +3567,24 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
             let Some(pair) = crate::separating::unparted(axes, (a, b), band, apart) else {
                 return (CandidateRead::Clear, Ok(None));
             };
+            // Two kinds with no arm have no section to read, and the operand
+            // gate let the pair in on this proof that the two are apart
+            // ([`super::reduce::gate_operand_pairs`]). An elliptic wall's is
+            // asked whatever its partner: the proof is a closed form, where the
+            // section may have no reading in the pose, or none at the scalar.
+            let kinds = [fa.surface.kind(), fb.surface.kind()];
+            if (!super::reduce::boolean_arm_exists(kinds[0], kinds[1])
+                || kinds.contains(&geom::SurfaceKind::EllipticCylinder))
+                && crate::census::faces_apart(
+                    (a, fa.face),
+                    (b, fb.face),
+                    axes.of(a, b, band),
+                    pad,
+                    band,
+                )
+            {
+                return (CandidateRead::Clear, Ok(None));
+            }
             let certify = || {
                 let verdict = pair_verdict(
                     (a, fa),
@@ -4703,6 +4717,11 @@ pub(super) fn describe_minted_edges<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let worklist = describe_worklist(body, seam_edges, merged);
+    // So that an edge's image on a spline wall is made and proved once: the
+    // describer reads the wall beside the edge through it, and the finish
+    // keeps the row.
+    let spline = |surface: &geom::Surface<T>| surface.spline_chart().is_some();
+    crate::describe::complete_faces_beside(body, &worklist, spline, tol);
     describe_edges(body, worklist, &merged.skipped, band, tol).map_err(of_describe)
 }
 
@@ -8127,17 +8146,13 @@ pub(super) struct CameFrom {
 }
 
 impl CameFrom {
-    /// The pieces `decls`' operands' faces became, in the body as `parted`
-    /// and `remerge` left it.
+    /// The pieces `decls`' operands' faces became, in the body as the faces
+    /// `divided` off ([`divided_off`]) and `remerge` left it.
     fn of<T: geom_brep::ScalarLanes>(
         decls: &Glue<T>,
         views: [&KeyView<'_>; 2],
         desc: &Descendants,
-        (parted, touched, remerge): (
-            &[super::slit::Parted],
-            &[(FaceKey, FaceKey)],
-            Option<&Remerge>,
-        ),
+        (divided, remerge): (&[(FaceKey, FaceKey)], Option<&Remerge>),
     ) -> Self {
         let merged_later: BTreeMap<FaceKey, FaceKey> = remerge
             .iter()
@@ -8156,8 +8171,7 @@ impl CameFrom {
                         Cell::Edge(_) | Cell::Vertex(_) => None,
                     })
                     .collect();
-                let parted = parted.iter().filter_map(|p| Some((p.divided?, p.face)));
-                for (piece, of) in parted.chain(touched.iter().copied()) {
+                for &(piece, of) in divided {
                     if held.contains(&of) {
                         held.insert(piece);
                     }
@@ -9010,7 +9024,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // Neither the scan nor the section pass has a section
                     // for the rest: an approximated face (the pair-scoped
                     // operand gate refuses it by kind before this scan
-                    // runs) and a spindle.
+                    // runs), a spindle and a spheroid.
                     _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
@@ -10372,12 +10386,8 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?;
-            let joined = CameFrom::of(
-                decls,
-                views,
-                &desc,
-                (&parted, &touches.divided, remerge.as_ref()),
-            );
+            let divided = divided_off(&parted, &touches);
+            let joined = CameFrom::of(decls, views, &desc, (&divided, remerge.as_ref()));
             let (merged, output, edge_joins) = Remerge::fold(
                 remerge,
                 (merged, output, edge_joins),
@@ -10425,7 +10435,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 graft_dead_edges,
                 graft_faces,
                 merge_groups: merge_rows(&merged, &output)?,
-                parted: divisions_of(&parted, &touches.divided),
+                parted: super::PartedRegions::of_divisions(divided.clone()),
                 substitutions: output.clone(),
                 merge_skipped: merged.skipped.clone(),
                 reduction_contacts: red.contacts.clone(),
@@ -10766,7 +10776,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&a_view, &b_view],
         tol,
     )?;
-    let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], &[], None));
+    let joined = CameFrom::of(decls, [&a_view, &b_view], &desc, (&[], None));
     let held = Held::of((&contacts, &coincidences), decls, joined);
     let body = gate(body, &held, band, tol)?;
     let joined = held.pieces(&body, band);

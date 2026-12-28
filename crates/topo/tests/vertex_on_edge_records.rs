@@ -649,20 +649,17 @@ fn an_edge_edge_record_carries_onto_the_piece_of_a_split_edge_that_holds_it() {
     }
 }
 
-/// **A split that lands on the crossing puts one vertex on both edges.**
-/// [`skew_crossing`]'s record carried into a union with a slab one of
-/// whose faces is the plane x = 0.5, through the crossing: the slab
-/// splits the cube's top-front edge at (0.5, 0, 1), on the box's edge,
-/// which lies in that plane. The split's vertex is recorded on the box's
-/// edge, and that is a touch of the slab's side with itself: what the cube
-/// and the box leave of it is two regions that meet at the crossing alone.
-/// So the box's edge is divided there, the two are one vertex, and the side
-/// is two faces (`boolean::loop_touch`). Each result certifies 3′, the slab
-/// on either side of the crossing. A slab across it, x∈(0.3, 0.7), buries
-/// the crossing in its material: no record is left there, and the result
-/// certifies. Red when split lineage drops a minted vertex that rests on the
-/// other edge (no record then names the touch, and 3′ refuses
-/// `VertexOnEdge` there).
+/// **A split that lands on the crossing turns the edge-edge record into
+/// a vertex-on-edge record.** [`skew_crossing`]'s record carried into a
+/// union with a slab one of whose faces is the plane x = 0.5, through
+/// the crossing: the slab splits the cube's top-front edge at (0.5, 0,
+/// 1), on the box's edge, which lies in that plane and stays whole. The
+/// split's vertex is recorded on the box's edge, a vertex-on-edge
+/// record, and each result certifies 3′, the slab on either side of the
+/// crossing. A slab across it, x∈(0.3, 0.7), buries the crossing in its
+/// material: no record is left there, and the result certifies. Red
+/// when split lineage drops a minted vertex that rests on the other
+/// edge (3′ refuses `VertexOnEdge` there).
 #[test]
 fn a_split_at_the_crossing_records_its_vertex_on_the_other_edge() {
     let tol = Tol::witness();
@@ -676,24 +673,16 @@ fn a_split_at_the_crossing_records_its_vertex_on_the_other_edge() {
     assert_eq!(errors(&across.body, across.contacts()), vec![]);
     for slab in [(0.5, 0.6), (0.4, 0.5), (0.5, 0.95)] {
         let out = crossing_into(&y, slab, tol);
-        let at_crossing: Vec<_> = (out.body.vertices())
-            .map(|(v, _)| v)
-            .filter(|&v| same(point(&out.body, v), [0.5, 0.0, 1.0]))
+        let at_crossing: Vec<_> = out
+            .contacts()
+            .vertex_edge()
+            .filter(|&(v, _)| same(point(&out.body, v), [0.5, 0.0, 1.0]))
             .collect();
-        let [v] = at_crossing[..] else {
-            panic!("slab {slab:?}: one vertex at the crossing, not {at_crossing:?}");
-        };
-        let side = |f| {
-            let outer = out.body.get_face(f).unwrap().outer;
-            let ends = out.body.loop_vertices(outer).unwrap();
-            let on = |v| (point(&out.body, v)[0] - 0.5).abs() < 1e-12;
-            ends.into_iter().all(on)
-        };
-        let around = out.body.faces_of_vertex(v).unwrap();
         assert_eq!(
-            around.into_iter().filter(|&f| side(f)).count(),
-            2,
-            "slab {slab:?}: the slab's side is two faces that meet at the crossing"
+            at_crossing.len(),
+            1,
+            "slab {slab:?}: one vertex-on-edge record at the crossing: {:?}",
+            out.contacts()
         );
         assert_eq!(
             errors(&out.body, out.contacts()),

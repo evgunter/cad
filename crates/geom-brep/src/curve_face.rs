@@ -102,7 +102,7 @@ pub enum Door {
     /// Any span but a line's against a spheroid's face: no lane yet.
     Spheroid,
     /// A span on any carrier but a line against an elliptic cylinder's
-    /// face: no lane yet.
+    /// face: a conic's shown clear of it, and the rest with no lane yet.
     EllipticCylinder,
 }
 
@@ -145,7 +145,7 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::LineRoots,
             "the certified roots of the surface's residual along the line",
         ),
-        (Circle | Ellipse, Cylinder | Cone | Sphere) => built(
+        (Circle | Ellipse, Cylinder | EllipticCylinder | Cone | Sphere) => built(
             Door::ConicQuadric,
             "the residual's trigonometric polynomial in the conic's angle",
         ),
@@ -184,9 +184,9 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::Sheet,
             "a span against a spindle sheet's face, which has no lane yet",
         ),
-        (Circle | Ellipse | Spiric | Nurbs | Periodic, EllipticCylinder) => unbuilt(
+        (Spiric | Nurbs | Periodic, EllipticCylinder) => unbuilt(
             Door::EllipticCylinder,
-            "a curved span against an elliptic cylinder's face, which has no lane yet",
+            "a spline or a spiric span against an elliptic cylinder's face, which has no lane yet",
         ),
         (Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
             Door::Spheroid,
@@ -928,7 +928,7 @@ pub fn cross<T: crate::ScalarLanes>(
 pub(crate) use cross::Held;
 pub use cross::{
     Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
-    OnSpan, Place, Proposal, Selection, ends_agree,
+    OnSpan, Place, Proposal, Selection, cross_read_of_windows, ends_agree,
 };
 pub use pose::{Form, Pose, PoseMargin, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{
@@ -950,6 +950,9 @@ mod clear_run_rows;
 mod cone_end_rows;
 #[cfg(test)]
 mod cone_run_rows;
+pub mod conic_elliptic;
+#[cfg(test)]
+mod conic_elliptic_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
@@ -958,6 +961,8 @@ mod cone_run_rows;
 )]
 pub mod conic_oracle;
 pub mod conic_quadric;
+#[cfg(test)]
+mod crest_box_rows;
 pub mod cross;
 #[cfg(test)]
 mod cull_rows;
@@ -981,6 +986,8 @@ mod line_run_rows;
 mod one_form_rows;
 #[cfg(test)]
 pub(crate) mod plane_crossing;
+#[cfg(test)]
+mod plane_run_rows;
 pub mod pose;
 #[cfg(test)]
 mod pose_rows;

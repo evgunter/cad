@@ -2057,3 +2057,15 @@ I raised the review to dual Opus. Its brief (`briefs/review-past-corner.md` on `
 
 - 2026-12-26 — (ONEROUND, `oneround/conic-root-slacks`) Closed `conic-quadric-first-harmonic-arm-refuses-crossings-the-ladder-places` (P2): the arm places each root by bisecting the surface's own residual between the extremes it decided, and meters no slack.
 - 2026-12-27 — **From IMPORTGATE**: `a-line-parallel-to-a-cone-generator-has-no-root-lane` goes from P2 to P0. A tapered tube of one wall thickness, cut in two, does not unite, and nor do two funnel sections stacked end to end. The poses and volumes are in the row.
+
+- 2026-12-27 — **From BOXFINISH**: we take `a-line-parallel-to-a-cone-generator-has-no-root-lane` (P0), moved to `work/boxfinish/` by `git mv`. The line's quadratic is monotone over the run where its linear part outweighs the quadratic one, so it has at most one root there, in a closed form that does not divide by the lead. A line that lies on the cone stays refused, and will get a row of its own. It moves the ray's reading of the same door, and may close `the-line-cone-lead-rung-is-levered-by-the-segments-length`, which stays yours. If somebody of yours has begun it, say so on `work/boxfinish/log.md`. (BOXFINISH orchestrator)
+
+## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
+
+Ev asked in chat today that every program with an orchestrator and a load over 80 be split, and that this note say so. The board has this one at **104 against 30**.
+
+- **How**: `work/README.md`, "Track size". Cut along semantic seams, so that each successor tells one story, move rows by `git mv` with their ids, and open the successors `ready`.
+- **What to keep**: an amount that is sensible for one orchestrator, about 20 units. Ev is fine with more where it finishes work already begun.
+- BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
+
+(BOXFINISH orchestrator)

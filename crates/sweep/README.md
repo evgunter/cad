@@ -6,7 +6,8 @@ sweep and path sweep, all driving `topo`'s certified Euler operators
 over one shared lowering. The blends are the constant-radius fillet and
 the equal-setback chamfer: one battery of checks before any surface is
 made, one surgery that carves the band in place, one birth record per
-entity. Nothing is sampled or approximated.
+entity. A wall is exact where the kernel has the surface, and otherwise a
+fit certified within ε of it.
 
 The six predicates of the battery are CURVED-DESIGN C8, in
 `crates/geom-brep/README.md`, and the fillet's table of arms is
@@ -17,12 +18,12 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 
 | Concern | Module |
 |---|---|
-| Extrude: translational sweep along the sketch normal, or leaning off it as far as the profile lets it, by a slide of its far end (`Extrusion::Distance`) or along a vector (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
+| Extrude: translational sweep along the sketch normal, or leaning off it, by a slide of its far end (`Extrusion::Distance`) or along any vector out of the sketch plane (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
 | The screw sweep: a section moved along a screw, its three stances, whether two turns meet, the walls' assembly (the fit, its certificate and what is read off the section are `crates/geom/src/surfaces/screw_fit.rs`) | `crates/sweep/src/screw.rs` |
-| Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
+| Surfaces skinned through placed sections, and the frames carried along a curve that place them | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
@@ -341,13 +342,38 @@ and one end cap. No joint face is made and nothing is glued.
 
 The steps, and what it refuses, are `src/path_sweep.rs`'s docs.
 
-## The station sweep's frame `[sweep.frame]`
+## A sweep along a path `[sweep.frame]`
 
-A station sweep (`sweep_body`) places one section at `n` stations along
-a path. **The author owns the first frame, and the kernel carries it by
+**A sweep along a path is the solid that its section covers as it is
+carried rigidly along the path without turning about it.** The kernel
+builds that solid: exactly where it has the surface, and otherwise with
+walls that are fits certified within ε of it, as a screw's are
+(`[sweep.screw]`). So the path, the section and the frame it starts in
+decide the body, and nothing else does. How many places a fit reads, and
+its degree, are the kernel's to choose and no argument of a call.
+
+**A surface fitted through copies of a section placed along a curve is a
+loft.** It is written as one. It promises to pass through its sections,
+and nothing about the curve between them.
+
+Today the legs of a path are lines and arcs, and each wall is exact
+(`path_sweep`). *Not yet*:
+
+- a chain that leaves one plane
+  (`work/lathe/a-path-sweep-refuses-a-chain-out-of-one-plane.md`);
+- a leg that is a free curve
+  (`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`);
+- a loft through placed sections is still offered as a sweep,
+  `sweep_body`, which takes a number of stations
+  (`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`).
+
+### The frame that is carried
+
+**The author owns the first frame, and the kernel carries it by
 one law, parallel transport**: the frame that turns about no tangent.
 Frenet's frame is undefined on a straight run, and a fixed reference
-direction would read the world's axes.
+direction would read the world's axes. What is said of stations below is
+of a loft whose sections are placed along a curve (`sweep_places`).
 
 - **What the law makes of a path is geometry, not a choice.** On a
   planar path the frame turns only about the plane's normal. On a helix
@@ -373,8 +399,8 @@ direction would read the world's axes.
   and only smoothing cures a hairpin corner. A planar U-turn is neither,
   and sweeps.
 - **A section sits at its station's path parameter**, which on a
-  rational path is not arc length. The skin's fit pays for that a
-  little.
+  rational path is not arc length. So how the curve is parameterised is
+  part of what the loft goes through.
 
 ## The screw, and threads `[sweep.screw]`
 
@@ -423,12 +449,13 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,
-the climb for each turn (its sign is the hand), how many turns, and how
-the section stands to the axis. A form is kept as it was written. A
-constant turn about a straight axis is written as a screw and never as a
-path with a roll, so there is one way to say it. A path whose section
-rolls by a stated rule is a further form, and until it exists a path
-sweep keeps `[sweep.frame]`'s law.
+the climb for each turn (its sign is the hand), how far it goes (so many
+turns, or so long along the axis), and how the section stands to the
+axis. A form is kept as it was written. A constant turn about a straight
+axis is written as a screw and never as a path with a roll, so there is
+one way to say it. A path whose section rolls by a stated rule is a
+further form, and until it exists a path sweep keeps `[sweep.frame]`'s
+law.
 
 **What is known of a screw is used, and not searched for.** Its wall
 carries the motion and the curve that it moves, and is a fit certified
