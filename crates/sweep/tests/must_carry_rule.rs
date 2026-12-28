@@ -138,10 +138,7 @@ fn filleted_block(h: f64) -> Result<Body<f64>, ExtrudeError> {
         .expect("the filleted block is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .map(|e| e.body.into_body())
@@ -168,10 +165,7 @@ fn tangent_strut_prism(free: f64) -> Body<f64> {
     let profile = tangent_strut_profile(free).expect("the tangent-strut prism is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: free / 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(free / 4.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the tangent-strut prism extrudes")
@@ -289,7 +283,7 @@ fn is_bore_circle(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool {
 fn assert_in_band_payload(source: geom_core::Indeterminate) {
     assert_eq!(
         source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         "the escalation must name the must-carry rule's one metered predicate"
     );
     let b = band();
@@ -490,14 +484,14 @@ fn a_transverse_out_of_lane_pair_reads_transverse_in_both_orders() {
 /// gate is the only thing that withholds the demand.
 fn out_of_lane_triple() -> (Surface<f64>, Surface<f64>, Curve3<f64>) {
     let half = core::f64::consts::FRAC_PI_4;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(half),
-    };
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     // The ruling in the x = z half-plane, and the plane containing it
     // and the cone's tangent plane's other direction (ŷ).
     let dir = Vec3::new(half.sin(), 0.0, half.cos());
@@ -677,7 +671,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
                 );
                 assert_eq!(
                     escalation.diag().predicate,
-                    Some(geom_brep::WedgeRead::Wedge.erased()),
+                    geom_brep::WedgeRead::Wedge.erased(),
                     "{order}: the sliver is the first-order wedge's escalation"
                 );
             }
@@ -734,7 +728,7 @@ fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {
             let source = escalation.diag();
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::Arm.erased()),
+                geom_brep::WedgeRead::Arm.erased(),
                 "{order}, extent {extent:e}: the escalation is the first-order arm's"
             );
             assert_eq!(
@@ -992,10 +986,7 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
     k_stats::start_recording();
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: Probe(q),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Probe(q), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the block extrudes")
@@ -1045,19 +1036,13 @@ fn probe_surface(s: &Surface<f64>) -> Surface<geom_core::k_stats::Probe> {
                 frame: geom::Frame::new(origin.map(Probe), normal.map(Probe), u_ref.map(Probe)),
             }
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            half_angle,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            Surface::Cone {
-                frame: geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
-                half_angle: geom::HalfAngle::fixture(Probe(half_angle.get())),
-            }
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex.map(Probe), axis.map(Probe), u_ref.map(Probe)),
+                geom::ConeSlope::fixture(Probe(slope.get())),
+            ))
         }
         _ => panic!("only the out-of-lane triple's kinds are lifted here"),
     }

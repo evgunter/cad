@@ -208,7 +208,7 @@ fn r2_the_mutant_cut_off_arc_is_refused_at_the_attachment_gate() {
                     pair,
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },

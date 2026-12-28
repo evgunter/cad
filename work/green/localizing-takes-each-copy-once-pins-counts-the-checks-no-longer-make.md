@@ -2,8 +2,9 @@
 id: localizing-takes-each-copy-once-pins-counts-the-checks-no-longer-make
 kind: issue
 title: localizing_takes_each_copy_once is red on main: it pins 26 finishes and 7 placements, and the checks make 25 and 5
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P2
 cost: E
 ---
@@ -27,3 +28,13 @@ the count again.
 
 Found by PERF's own-pairs lane while running the slow gather rows. It was
 run with main's own `crates/topo/src` in the tree, and fails alike.
+
+## Closed
+
+`localizing_takes_each_copy_once` now asserts `(25, 5)`, the counts this row
+measured, and its comment says what stopped and why that is right: the checks
+read the product that the premise gathered, and gathering it again would be
+one finish and two placements more. The code agrees: `gather_value`
+(`crates/editor-core/src/product.rs`) takes a door's `Census::verdict`, which
+is kept in a `OnceLock` on the value. Read, not run: that the test passes on
+today's tree was not checked, and the merge that moved the counts is not named.

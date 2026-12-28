@@ -29,7 +29,7 @@
 //!   would ever describe. What it costs, plainly: the mate is now a
 //!   boolean of ONE boolean rather than of two. The `subtract` it gave
 //!   up is on the sheet several times over — `projectbox` runs
-//!   fourteen.
+//!   eleven.
 //! - **One rim helper, both sides of the fit.** The peg extrudes the
 //!   three-arc `circle_split` loop and Q takes the SAME loop as an
 //!   inner ring, so peg wall and bore wall are three faces each and
@@ -65,7 +65,7 @@ use pncad::authoring::{p2, p3, v3, validated};
 use pncad::geom_core::{RigidMotion, Tol, Vec3};
 use pncad::prelude::SurfaceKind;
 use pncad::prelude::{SurfaceKindSet, query};
-use pncad::profile::{ConstructedLoop, Open, SketchPlane, Start, ValidatedProfile, circle_split};
+use pncad::profile::{ConstructedLoop, SketchPlane, Start, ValidatedProfile, circle_split, start};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::{AtRestBody, Body, BooleanBody};
@@ -129,7 +129,7 @@ const V_MATED: f64 = 2.0 * PLATE_VOL;
 fn outline<S: Scalar>(tol: Tol) -> ConstructedLoop<S> {
     let r = S::from_f64(CORNER_R);
     let (w, h) = (PLATE.0, PLATE.1);
-    Open.at(p2::<S>(w / 2.0, 0.0))
+    start(p2::<S>(w / 2.0, 0.0))
         .toward(S::from_f64(1.0), S::from_f64(0.0), tol)
         .expect("the south side runs east")
         .fillet(r, tol)
@@ -187,12 +187,12 @@ fn plate_profile<S: Scalar>(z0: f64, bores: bool, tol: Tol) -> ValidatedProfile<
 fn plate<S: Scalar>(z0: f64, tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(z0, false, tol),
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(PLATE.2),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(PLATE.2),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("the plate extrudes")
@@ -207,12 +207,12 @@ fn peg<S: Scalar>(cx: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<S> {
         validated(plane, vec![rim::<S>(cx, tol)], tol).expect("the peg profile validates");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(h),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(h),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("the peg extrudes")
@@ -260,16 +260,16 @@ fn plate_with_pegs<S: Scalar>(tol: Tol) -> AtRestBody<S> {
 /// transverse curved unions) but Q no longer is, so the mate is a
 /// boolean of ONE boolean rather than of two. The `subtract` op it gave
 /// up is on the sheet several times over — `projectbox` alone runs
-/// fourteen.
+/// eleven.
 fn plate_with_holes<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(PLATE.2, true, tol),
-        Extrusion::Distance {
+        Extrusion::straight(
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            depth: S::from_f64(PLATE.2),
-            side: ExtrudeSide::Along,
-        },
+            S::from_f64(PLATE.2),
+            ExtrudeSide::Along,
+        ),
         tol,
     )
     .expect("the holed plate extrudes")
@@ -277,15 +277,8 @@ fn plate_with_holes<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     finished("plate Q", body, tol)
 }
 
-/// Every cylindrical face of `body` — the kernel's own kind read
-/// (`query::face_surface_matches`), for the scene's face counts.
-///
-/// **A library finding, recorded at the site it was met** (the demos'
-/// purpose rule): there is no selector on the plain body API for "each
-/// peg against its own bore", so the faces are found by walking the
-/// arena and filtering. The document layer has selection
-/// (`GeoSelect`); the kernel-level `Body` does not — the two-doors
-/// gap, #1345.
+/// Every cylindrical face of `body`, selected by kind
+/// (`query::face_surface_matches`).
 fn cylinders<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
     query::all_faces(body)
         .into_iter()
@@ -297,6 +290,9 @@ fn cylinders<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
 
 /// Every cylindrical face of `body` whose axis stands on a peg centre:
 /// the pegs' walls and the bores', as opposed to the corner fillets.
+/// No selection says where an axis stands
+/// (`work/refs/no-selection-says-where-an-axis-stands.md`), so that half
+/// is read off each cylinder's frame.
 pub fn peg_walls<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
     cylinders(body)
         .into_iter()

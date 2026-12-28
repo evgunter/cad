@@ -2,7 +2,7 @@
 id: reachhold
 kind: program
 title: REACHHOLD — REACH's leftovers: the in-band reach stage 4 released, the census at the door, and the P4 tail
-status: active
+status: ready
 opened: 2026-10-08
 group: kernel/boolean/curved
 prefix: reachhold/

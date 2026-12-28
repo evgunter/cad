@@ -42,7 +42,7 @@ Landed as PR 8532 (2026-12-13). `Dual<T, D = T>` with a sealed `Tangent<T>`; one
 
 What it does not make true, each its own row:
 
-- Two sites decide by reading a dual's tangent, so the slot-`i` claim does not hold through them: `SolveScalar::zero_everywhere` (`work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`, P1) and `SpanLocate::plain_constant` (`work/nurbs/a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent.md`, P1). Both predate slots and are pinned as present behaviour.
+- Two sites decide by reading a dual's tangent, so the slot-`i` claim does not hold through them: `SolveScalar::zero_everywhere` (`work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`, P1) and `SpanLocate::plain_constant` (`work/curve/a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent.md`, P1). Both predate slots and are pinned as present behaviour.
 - A request of more than K parameters refuses (`SeedError::SlotUnrepresentable`); splitting it is the request unit's (`a-sensitivity-request-is-one-gated-build-and-the-record-goes`), which also holds the three points the reviews sent there.
 
 The second-reviewer row is `docs/second-reviewer-log/rows/PR-8532.md`.

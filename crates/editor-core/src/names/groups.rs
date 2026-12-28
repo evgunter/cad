@@ -43,18 +43,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::role::StableName;
-use super::table::EntityRef;
+use super::table::{EdgeDescent, EntityRef};
 use crate::node::RecipeNodeId;
 
 /// Where a group's members descend from, as the emitter that formed it
 /// knows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Parent {
-    /// The A operand's entity: every member descends from that one
-    /// operand entity. A union's fold reads it — each step's A operand
+    /// The A operand's entities: every member descends from each of them,
+    /// one but for corners that fused into one vertex. A union's fold reads it — each step's A operand
     /// is the previous step's output, so this is a key of that output —
     /// to carry a group's members forward ([`FragmentGroups::folded`]).
-    AOperand(EntityRef),
+    AOperand(Vec<EntityRef>),
     /// Anything else: a B-operand entity, a seam the op itself formed,
     /// a split's target face. No later fold step carries it.
     Elsewhere,
@@ -82,6 +82,15 @@ pub(crate) struct GroupRecord(BTreeMap<StableName, Vec<Group>>);
 impl GroupRecord {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// The groups under their bases as `base` respells them.
+    pub(crate) fn rebased(self, base: impl Fn(&StableName) -> StableName) -> Self {
+        let mut out = Self::new();
+        for (b, groups) in self.0 {
+            out.0.entry(base(&b)).or_default().extend(groups);
+        }
+        out
     }
 
     /// Records one group of one parent: its `base`, its `members` (the
@@ -125,6 +134,9 @@ pub(crate) struct Rederived {
     pub(crate) groups: GroupRecord,
     /// The vertex bases the fold's entity-followed groups answer for.
     pub(crate) by_fold: BTreeSet<StableName>,
+    /// Whose names the body that a cut continues holds bare, which the
+    /// cut marks (`names::placed`).
+    pub(crate) kept: Option<super::placed::Bare>,
 }
 
 /// One group's count, as the rung reads it: the distinct entities of
@@ -151,6 +163,7 @@ enum Read {
         steps: Vec<BTreeMap<StableName, Vec<Count>>>,
         published: BTreeMap<StableName, Vec<Count>>,
         by_fold: BTreeSet<StableName>,
+        kept: Option<super::placed::Bare>,
     },
 }
 
@@ -186,15 +199,17 @@ fn line_counts(
     line.map(|set| set.len()).into_iter().chain(rest).collect()
 }
 
-/// Whether a union forms every group under `base` over its finished
-/// body rather than by fold step: a face or a seam edge
+/// Whether the union `node` forms every group under `base` over its
+/// finished body rather than by fold step: a face or a seam edge
 /// (`emit_union`'s `name_by_parents`), or a vertex (its
 /// `cite_member_edges`, which names every vertex of the finished body).
-fn rederived(base: &StableName) -> bool {
+fn rederived(node: RecipeNodeId, base: &StableName) -> bool {
     use super::role::{EntityKind, RoleSeg};
     match base.kind {
         EntityKind::Face | EntityKind::Vertex => true,
-        EntityKind::Edge => matches!(base.path.first(), Some(RoleSeg::Seam { .. })),
+        EntityKind::Edge => {
+            base.node == node && matches!(base.path.first(), Some(RoleSeg::Seam { .. }))
+        }
         EntityKind::Body => false,
     }
 }
@@ -236,7 +251,7 @@ impl FragmentGroups {
     ///
     /// The descent is followed HERE, by entity: step `k + 1`'s A operand
     /// is step `k`'s output, so a group of step `k + 1` whose parent is
-    /// [`Parent::AOperand`]`(e)` holds what step `k + 1` made of step
+    /// [`Parent::AOperand`] of `e` holds what step `k + 1` made of step
     /// `k`'s entity `e`. Walking back from the last step, whose output is
     /// the published body, each entity of each step gets the SET of
     /// published entities it descends to, and each group counts the
@@ -292,8 +307,10 @@ impl FragmentGroups {
                         .iter()
                         .flat_map(|m| published(m, &reach))
                         .collect();
-                    if let Parent::AOperand(e) = g.parent {
-                        carried.entry(e).or_default().extend(set.iter().copied());
+                    if let Parent::AOperand(from) = &g.parent {
+                        for &e in from {
+                            carried.entry(e).or_default().extend(set.iter().copied());
+                        }
                     }
                     sets.push(set);
                 }
@@ -306,6 +323,7 @@ impl FragmentGroups {
             steps: counted,
             published: counts(&published.groups),
             by_fold: published.by_fold.clone(),
+            kept: published.kept.clone(),
         })
     }
 
@@ -334,16 +352,22 @@ impl FragmentGroups {
         let counts = match &self.0 {
             Read::Minted(m) => m.get(base).cloned().unwrap_or_default(),
             Read::Folded {
-                published, by_fold, ..
-            } if rederived(base) && !by_fold.contains(base) => {
+                node,
+                published,
+                by_fold,
+                ..
+            } if rederived(*node, base) && !by_fold.contains(base) => {
                 published.get(base).cloned().unwrap_or_default()
             }
-            Read::Folded { node, steps, .. } => {
+            Read::Folded {
+                node, steps, kept, ..
+            } => {
                 let mut found = None;
                 for step in steps.iter().rev() {
                     let mut hit: Option<&Vec<Count>> = None;
                     for (b, counts) in step {
-                        if super::emit_union::collapse_name(*node, b).ok()? != *base {
+                        let b = super::emit_union::collapse_name(*node, b).ok()?;
+                        if super::emit_union::passed_on(*node, kept.as_ref(), &b) != *base {
                             continue;
                         }
                         if hit.is_some() {
@@ -371,13 +395,16 @@ pub(crate) struct Emitted {
     pub(crate) table: Arc<super::NameTable>,
     /// The groups those names were minted from.
     pub(crate) groups: Arc<GroupRecord>,
+    /// What each edge of the A operand came to.
+    pub(crate) edges: EdgeDescent,
 }
 
 impl Emitted {
-    pub(crate) fn new(table: super::NameTable, groups: GroupRecord) -> Self {
+    pub(crate) fn new(table: super::NameTable, groups: GroupRecord, edges: EdgeDescent) -> Self {
         Self {
             table: Arc::new(table),
             groups: Arc::new(groups),
+            edges,
         }
     }
 }
@@ -435,5 +462,33 @@ mod tests {
         published.by_fold.insert(base.clone());
         let read = FragmentGroups::folded(union, &spelled, &published);
         assert_eq!(read.sizes(&base), Some(vec![2]), "left to the fold");
+    }
+
+    /// **A corner that the next step fuses with another is carried to the vertex that
+    /// the two became.** The first step holds the corner as one vertex, and the second
+    /// fuses it with another corner, first or last of the two.
+    ///
+    /// Red where a set of corners is carried from one of them alone.
+    #[test]
+    fn a_corner_fused_with_another_is_carried_to_their_vertex() {
+        let union = RecipeNodeId::new(0, 9);
+        let base = corner(union);
+        let mut published = Rederived::default();
+        published.by_fold.insert(base.clone());
+        for from in [[vertex(1), vertex(3)], [vertex(3), vertex(1)]] {
+            let mut first = GroupRecord::new();
+            first.record(&base, vec![vertex(1)], Parent::Elsewhere);
+            let mut second = GroupRecord::new();
+            let mut set = base.clone();
+            for seg in &mut set.path {
+                if let RoleSeg::From { read, .. } = seg {
+                    *read = crate::VarId::new(1, 2);
+                }
+            }
+            second.record(&set, vec![vertex(4)], Parent::AOperand(from.to_vec()));
+            let steps = [Arc::new(first), Arc::new(second)];
+            let read = FragmentGroups::folded(union, &steps, &published);
+            assert_eq!(read.sizes(&base), Some(vec![1]), "{from:?}");
+        }
     }
 }

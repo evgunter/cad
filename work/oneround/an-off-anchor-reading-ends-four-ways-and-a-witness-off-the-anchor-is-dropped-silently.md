@@ -16,7 +16,7 @@ anchor's reach (`ssi::pose::Anchor::snapped` or `snapped_box` answering
   (`crates/geom-brep/src/ssi/ends.rs:206`–`:215`);
 - a cell's box: `LoopTubeRefusal::OffAnchor`, which ends as the kernel's
   defect (`crates/geom-brep/src/pair_section.rs:3807`, `:3841`;
-  `crates/geom-brep/src/pair_section/spline_implicit/cells.rs:282`);
+  `crates/geom-brep/src/pair_section/cells.rs:282`);
 - a node frame: `NodeFrame::on_grid` answers `None`, and the node refuses
   as `Pinched { NODE_BOX }`
   (`crates/geom-brep/src/pair_section/spline_implicit/sweep/critical.rs:130`);

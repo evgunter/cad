@@ -1,12 +1,15 @@
 //! **A projected cylinder, sphere or torus image as the rotational lane
 //! reads it** ([`ProjectedEdgeQ::of_image`]): the image's carrier and deck map
 //! crossed into certification arithmetic, by the caller's lift, at any
-//! scalar the image holds.
+//! scalar the image holds. An elliptic cylinder's image is its round one's,
+//! and a plane section of it, whose stored image is a closed form, is read as
+//! the conic it is there ([`ProjectedEdgeQ::of_section`]).
 
 use geom_core::Bounds;
 use geom_core::interval::{Interval, certified_hi};
 
 use super::rotational::{FramedQ, ProjectedEdgeQ, RotationalChartQ};
+use crate::pcurve_cache::projected::{form_frame, framed_conic};
 use crate::pcurve_cache::{FramedCarrier, ProjectedChart, ProjectedImage};
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, exact_point as exact, mid, pt, tau_bracket};
@@ -41,7 +44,10 @@ impl ProjectedEdgeQ {
     ) -> Result<Self, PropsError> {
         let unsupported = |what| PropsError::QuadratureUnsupported { what };
         let sphere = match (image.chart(), chart) {
-            (ProjectedChart::Cylinder, RotationalChartQ::Cylinder { .. }) => false,
+            (
+                ProjectedChart::Cylinder,
+                RotationalChartQ::Cylinder { .. } | RotationalChartQ::EllipticCylinder { .. },
+            ) => false,
             (ProjectedChart::Sphere, RotationalChartQ::Sphere { .. }) => true,
             (ProjectedChart::Torus { major }, RotationalChartQ::Torus { major: own, .. }) => {
                 // The tube angle's terms read the frame point about the
@@ -93,7 +99,6 @@ impl ProjectedEdgeQ {
             ));
         };
         let breaks = image.breaks().interior();
-        let vec = |v: geom_core::Vec3<T>| [iv(v.x), iv(v.y), iv(v.z)];
         // A circle's or a line's breaks are on `s = (t − origin)/span`,
         // read where the image placed them: any `f64` cut tiles the
         // interval exactly. They guard no soundness (the rotational
@@ -119,27 +124,27 @@ impl ProjectedEdgeQ {
                 geom_core::Point3::origin(),
                 breaks,
             )?),
-            FramedCarrier::Conic {
+            &FramedCarrier::Conic {
                 centre,
                 a,
                 b,
                 origin,
                 span,
             } => FramedQ::Conic {
-                centre: vec(*centre),
-                a: vec(*a),
-                b: vec(*b),
-                cuts: cuts(*origin, *span),
+                centre: crossed(centre, &iv),
+                a: crossed(a, &iv),
+                b: crossed(b, &iv),
+                cuts: cuts(origin, span),
             },
-            FramedCarrier::Line {
+            &FramedCarrier::Line {
                 point,
                 dir,
                 origin,
                 span,
             } => FramedQ::Line {
-                point: vec(*point),
-                dir: vec(*dir),
-                cuts: cuts(*origin, *span),
+                point: crossed(point, &iv),
+                dir: crossed(dir, &iv),
+                cuts: cuts(origin, span),
             },
         };
         Ok(Self {
@@ -151,6 +156,66 @@ impl ProjectedEdgeQ {
             env,
         })
     }
+
+    /// **A plane section of the elliptic cylinder `wall`, as the conic it is
+    /// on the round image** ([`crate::RoundWall::of`]): `section`, a circle or
+    /// an ellipse, over `(t0, t1)`, whose stored image, a closed form, runs
+    /// from `ends[0]` to `ends[1]` within `env` of it. `None` off an elliptic
+    /// cylinder or a conic, or at inexact ends.
+    ///
+    /// The lane reads the section's projection from the axis and not the
+    /// stored image, and on a wall a point's foot from the axis may be farther
+    /// than its nearest, `(a/b + b/a)/2` times at the most. `env` is taken
+    /// larger by the greater semi-axis over the lesser, which is over that.
+    pub fn of_section<T: geom_core::CertifiedBounds>(
+        (wall, section): (&geom::Surface<T>, &geom::Curve3<T>),
+        (t0, t1): (T, T),
+        forward: bool,
+        ends: [(Interval, Interval); 2],
+        env: Interval,
+        iv: impl Fn(T) -> Interval,
+    ) -> Option<Self> {
+        let geom::Surface::EllipticCylinder { section: semi, .. } = wall else {
+            return None;
+        };
+        let (origin, axes) = form_frame(wall)?;
+        let FramedCarrier::Conic { centre, a, b, .. } =
+            framed_conic(section, (t0, t1), (origin, &axes))?
+        else {
+            return None;
+        };
+        // On the image the section turns about the axis at the rate of its own
+        // parameter, and a piece read whole stays off the axis under a half
+        // turn: each is a quarter at most.
+        let (lo, hi) = (exact(iv(t0))?, exact(iv(t1))?);
+        let pieces = ((hi - lo) / core::f64::consts::FRAC_PI_2).ceil().max(1.0);
+        let mut cuts: Vec<f64> = (0..)
+            .map(|i: u32| f64::from(i))
+            .take_while(|&i| i < pieces)
+            .map(|i| lo + (hi - lo) * (i / pieces))
+            .collect();
+        cuts.push(hi);
+        Some(Self {
+            carrier: FramedQ::Conic {
+                centre: crossed(centre, &iv),
+                a: crossed(a, &iv),
+                b: crossed(b, &iv),
+                cuts,
+            },
+            v_off: pt(0.0),
+            v_sign: 1.0,
+            forward,
+            ends,
+            env: env * (iv(semi.greatest()) / iv(semi.least())),
+        })
+    }
+}
+
+fn crossed<T: geom_core::CertifiedBounds>(
+    v: geom_core::Vec3<T>,
+    iv: impl Fn(T) -> Interval,
+) -> [Interval; 3] {
+    [iv(v.x), iv(v.y), iv(v.z)]
 }
 
 /// Whether the deck level `v_off + v_sign·v` names the latitude `v`'s

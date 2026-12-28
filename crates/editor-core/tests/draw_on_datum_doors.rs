@@ -41,7 +41,8 @@ fn on_datum(doc: ProfileDoc, frame: Operand) -> (ProfileDoc, RecipeNodeId, Recip
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -55,6 +56,7 @@ fn on_datum(doc: ProfileDoc, frame: Operand) -> (ProfileDoc, RecipeNodeId, Recip
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, profile, boss)
@@ -94,7 +96,7 @@ fn a_datum_moved_into_the_space_of_what_is_drawn_on_it_is_refused() {
             DocEdit::SetParam {
                 node: datum,
                 slot: SlotId::Operand(editor_core::OperandSlot::Space),
-                value: SlotValue::Read(Operand::Var(space)),
+                value: SlotValue::from(Operand::Var(space)),
                 fresh: Vec::new(),
             },
         );
@@ -186,7 +188,7 @@ fn set_program_adding_a_trace_step_to_a_profile_on_a_datum_is_refused() {
         &doc,
         DocEdit::SetProgram {
             node: profile,
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids,
             fresh: Vec::new(),
         },
@@ -216,13 +218,13 @@ fn the_load_door_refuses_a_trace_step_past_the_traced_faces() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
     let text = editor_core::persist::save(&scene.doc, Tol::witness()).expect("it saves");
     editor_core::persist::load(&text, Tol::witness()).expect("as saved, it loads");
-    let (header, body) = text.split_once('\n').expect("an id line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut value: serde_json::Value = serde_json::from_str(body).expect("json");
     let mut hit = 0;
     fn walk(v: &mut serde_json::Value, hit: &mut usize) {

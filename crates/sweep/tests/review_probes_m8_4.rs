@@ -38,10 +38,16 @@ fn offset_square_prism() -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 fn is_flat_wall(body: &Body<f64>, key: topo::SurfaceKey) -> bool {
@@ -164,7 +170,7 @@ fn seam_on_chart(reverse_v: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo:
                 pair: SurfacePair::new(plane, bowed),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -294,7 +300,7 @@ fn probe_e_reversed_chart_takes_the_backward_candidate() {
 /// reaches. The mint fed a pair with no plane in it that does name the
 /// edge's faces, now certifiable through the NURBS × NURBS lane, is
 /// untested
-/// (`work/isotail/the-m8-4-mint-with-a-non-plane-pair-is-untested.md`).
+/// (`work/curve/the-m8-4-mint-with-a-non-plane-pair-is-untested.md`).
 #[test]
 fn probe_f_uncertifiable_pair_refuses_at_attachment() {
     // ε-independent: adjacency is decided on keys, at any tolerance, so
@@ -318,7 +324,7 @@ fn probe_f_uncertifiable_pair_refuses_at_attachment() {
                     pair: SurfacePair::new(bowed, bowed),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval((t0 + t1) * 0.5)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             },

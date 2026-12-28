@@ -3,7 +3,7 @@
 # views the shared reader builds. ONE home; ci.yml's `lint` job runs every
 # gate in this directory.
 #
-# THE RULE (`lib.sh`, "THE VIEW CACHE"). A plain run cuts each cached
+# THE RULE (`lib.sh`, "THE VIEW CACHE"). A plain run builds every cached
 # view of the tree once and every gate reads it from there, so a cache
 # that served a view the reader would not have built would blind every
 # gate at once while each printed its OK. Under `run-gates.sh` this gate
@@ -14,36 +14,38 @@
 # call read from the tree; and the cached test-only mount set with the
 # resolver's own answer. Any difference is a red naming the view.
 #
-# THE SELF-TEST builds a cache over a fixture written to break the cut —
-# nested and multi-line block comments, raw strings carrying quotes, a
-# `#[cfg(test)]` module with braces in its literals, a statement left
-# open at the end of a file, an empty file and a comment-only one, a path
-# with a colon — and asks for the same agreement over the files in index
-# order, reversed, with a file named twice in a row and with the
-# unindexed path among them; it shows the cache is what answered by
-# marking an entry, a file written after the build is read afresh, and
-# each claim that does not hold — an entry gone, a builder that did not
-# finish, a cache directory that is not there — is a refusal.
+# THE SELF-TEST builds a cache over a fixture written to break the
+# reader — nested and multi-line block comments, raw strings carrying
+# quotes, a `#[cfg(test)]` module with braces in its literals, a statement
+# left open at the end of a file, an empty file and a comment-only one, a
+# path with a colon and one with a tab — and asks for the same agreement
+# over the files in index order, reversed, with a file named twice in a
+# row and with the path that is not indexed (the tab's) among them; it
+# shows the cache is what answered by marking an entry, a file written
+# after the build is read afresh, and each claim that does not hold — an
+# entry gone, a builder that did not finish, a cache directory that is not
+# there — is a refusal, and so are keys one reading cannot build together.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 GATE_SCAN_NOUN="cached view"
 
-# The flags each cached view was cut with, by its key.
+# The flags each cached view is built with, by its key.
 declare -A VIEW_FLAGS=()
 for flags in "${GATE_VIEW_CACHE_VIEWS[@]}"; do
   # shellcheck disable=SC2086
   VIEW_FLAGS[$(gate_view_cache_key $flags)]=$flags
 done
 
-# agree CACHE FILE... — prints one line per view or mount set the cache
-# serves differently from the tree, over FILE...
+# agree CACHE FILE... — prints one line per view the cache serves
+# differently from the tree, over FILE...
 agree() {
   local cache=$1 key out; shift
   out=$(mktemp -d)
   # Each view is compared in its own process, all at once: the reader's
   # side of each is a full read of the tree.
   for key in $(cat "$cache/complete"); do
+    [ "$key" != mounts ] || continue
     agree_one "$cache" "$key" "$@" > "$out/$key" &
   done
   wait
@@ -51,25 +53,39 @@ agree() {
   rm -rf "$out"
 }
 
+# same_bytes — whether stdin and fd 4 carry the same bytes. Both are read
+# to their end, so neither writer dies of a reader that left. A writer that
+# dies of its own leaves the marker, which `gate_ok` refuses.
+same_bytes() {
+  local status=0
+  cmp -s - /dev/fd/4 || status=$?
+  cat > /dev/null
+  cat <&4 > /dev/null
+  return "$status"
+}
+
 agree_one() {
-  local cache=$1 key=$2 served live; shift 2
-  if [ "$key" = mounts ]; then
-    [ -f "$cache/mounts.key" ] || return 0
-    local -a src=()
-    mapfile -t src < <(find crates/*/src -type f -name '*.rs' 2>/dev/null | sort)
-    served=$(GATE_VIEW_CACHE=$cache gate_test_only_mounts "${src[@]}" | md5sum)
-    live=$( (unset GATE_VIEW_CACHE; gate_test_only_mounts "${src[@]}") | md5sum)
-  else
-    if [ -z "${VIEW_FLAGS[$key]+set}" ]; then
-      printf 'the cache holds a view keyed %s that no flags in lib.sh produce\n' "$key"
-      return 0
-    fi
-    # shellcheck disable=SC2086
-    served=$(GATE_VIEW_CACHE=$cache gate_rust_code ${VIEW_FLAGS[$key]} "$@" | md5sum)
-    # shellcheck disable=SC2086
-    live=$( (unset GATE_VIEW_CACHE; gate_rust_code ${VIEW_FLAGS[$key]} "$@") | md5sum)
+  local cache=$1 key=$2; shift 2
+  if [ -z "${VIEW_FLAGS[$key]+set}" ]; then
+    printf 'the cache holds a view keyed %s that no flags in lib.sh produce\n' "$key"
+    return 0
   fi
-  [ "$served" = "$live" ] || printf 'the cached %s view differs from the reader'"'"'s\n' "$key"
+  # shellcheck disable=SC2086
+  same_bytes < <(GATE_VIEW_CACHE=$cache gate_rust_code ${VIEW_FLAGS[$key]} "$@") \
+    4< <(unset GATE_VIEW_CACHE; gate_rust_code ${VIEW_FLAGS[$key]} "$@") \
+    || printf 'the cached %s view differs from the reader'"'"'s\n' "$key"
+}
+
+# The mount set is one answer over one list, whatever files a view is
+# asked for, so it is compared once per cache.
+agree_mounts() {
+  local cache=$1
+  [ -f "$cache/mounts.key" ] || return 0
+  local -a src=()
+  mapfile -t src < <(find crates/*/src -type f -name '*.rs' 2>/dev/null | sort)
+  same_bytes < <(GATE_VIEW_CACHE=$cache gate_test_only_mounts "${src[@]}") \
+    4< <(unset GATE_VIEW_CACHE; gate_test_only_mounts "${src[@]}") \
+    || printf 'the cached mounts set differs from the resolver'"'"'s\n'
 }
 
 indexed() { cut -f3- "$1/index"; }
@@ -93,7 +109,8 @@ gate() {
   mapfile -t files < <(indexed "$cache")
   GATE_SCAN_FILES=$(wc -w < "$cache/complete")
   diffs=$(agree "$cache" ${files[@]+"${files[@]}"})
-  # THE LOOKUP, not only the cut: the whole index in index order is the
+  diffs+=$'\n'$(agree_mounts "$cache")
+  # THE LOOKUP, not only the entries: the whole index in index order is the
   # one list the lookup can answer by reading entries in order, so two
   # real files are also asked for reversed, with one named twice and
   # with one spelled as the index does not spell it.
@@ -110,7 +127,7 @@ gate() {
   [ -z "$own" ] || rm -rf "$own"
   if [ -n "$diffs" ]; then
     printf '%s\n' "$diffs"
-    gate_error "the view cache serves what the shared Rust reader would not build (above): every gate reading it read the wrong tree. Fix the cut or the lookup in lib.sh's VIEW CACHE, never the gates"
+    gate_error "the view cache serves what the shared Rust reader would not build (above): every gate reading it read the wrong tree. Fix the reader that built it (gate_rust_read) or the lookup in lib.sh's VIEW CACHE, never the gates"
     exit 1
   fi
   gate_ok "every cached view of ${#files[@]} files, and the cached mount set, is the reader's own"
@@ -133,6 +150,7 @@ plant_fixture() {
   printf '// only a comment\n/* and a block */\n' > "$d/crates/clean/src/comments.rs"
   printf '    + 2; }\nfn g() { 1 }\n' > "$d/crates/odd/src/lib.rs"
   printf 'fn colon() {}\n' > "$d/crates/odd/src/a:b.rs"
+  printf 'fn tab() {}\n' > "$d/crates/odd/src/a"$'\t'"b.rs"
 }
 
 # expect_refusal WHAT WANT CMD... — CMD, run in its own subshell with its
@@ -168,17 +186,21 @@ gate_selftest() {
   mkdir "$cache"
   gate_view_cache_build "$cache"
   mapfile -t files < <(indexed "$cache")
-  case " ${files[*]} " in *" crates/odd/src/a:b.rs "*)
-    printf 'SELFTEST FAILED: a path with a colon was indexed, so the cut at the first colon would misplace its records\n' >&2; exit 1 ;;
+  case " ${files[*]} " in *$'\t'*)
+    printf 'SELFTEST FAILED: a path with a tab was indexed, and the index is tab-separated\n' >&2; exit 1 ;;
   esac
   [ -s "$cache/mounts.key" ] || { printf 'SELFTEST FAILED: the fixture'"'"'s cfg(test) mount set was not cached\n' >&2; exit 1; }
+  diffs=$(agree_mounts "$cache")
+  if [ -n "$diffs" ]; then
+    printf 'SELFTEST FAILED (mounts): %s\n' "$diffs" >&2; exit 1
+  fi
   for ((i = ${#files[@]} - 1; i >= 0; i--)); do rev+=("${files[$i]}"); done
-  for list in "files" "rev" "dup" "colon"; do
+  for list in "files" "rev" "dup" "tab"; do
     case $list in
       files) set -- "${files[@]}" ;;
       rev) set -- "${rev[@]}" ;;
       dup) set -- crates/clean/src/lib.rs crates/clean/src/lib.rs "${files[@]}" ;;
-      colon) set -- "${files[@]}" crates/odd/src/a:b.rs ;;
+      tab) set -- "${files[@]}" "crates/odd/src/a"$'\t'"b.rs" ;;
     esac
     diffs=$(agree "$cache" "$@")
     if [ -n "$diffs" ]; then
@@ -200,6 +222,12 @@ gate_selftest() {
     *) printf 'SELFTEST FAILED: the rewritten file was not read at all\n%s\n' "$out" >&2; exit 1 ;;
   esac
   # Each claim that does not hold is a refusal.
+  expect_refusal "views that keep literals beside one that does not" "cannot build these views in one reading" \
+    gate_rust_read "c0l0-lines0 c0l1-lines0" "$cache" crates/clean/src/comments.rs
+  expect_refusal "two windows" "cannot build these views in one reading" \
+    gate_rust_read "c0l0-window4 c1l0-window6" "$cache" crates/clean/src/comments.rs
+  expect_refusal "two views to one output" "cannot build these views in one reading" \
+    gate_rust_read "c0l0-lines0 c1l0-lines0" "" crates/clean/src/comments.rs
   rm -f "$cache/c0l0-lines0/1"
   expect_refusal "an entry gone" "missing an entry" served_view "$cache" crates/clean/src/comments.rs
   rm -f "$cache/complete"
@@ -210,7 +238,7 @@ gate_selftest() {
   expect_refusal "a cache that is not there" "names no complete view cache" served_view "$cache" crates/clean/src/comments.rs
   cd /
   rm -rf "$tmp"
-  printf '%s selftest OK: a cache built over a fixture that breaks the cut — nested and multi-line comments, raw strings with quotes, a cfg(test) module with braces in its literals, a statement open at the end of a file, an empty and a comment-only file — serves every view and the mount set as the reader builds them, over its files in order, reversed, with one named twice in a row and beside an unindexed path with a colon; the mark in an entry reaches the caller, a file written after the build is read afresh, and an entry gone, a builder that did not finish and a missing cache are each a refusal through the marker\n' "$(gate_name)"
+  printf '%s selftest OK: a cache built over a fixture written to break the reader — nested and multi-line comments, raw strings with quotes, a cfg(test) module with braces in its literals, a statement open at the end of a file, an empty and a comment-only file, a path with a colon — serves every view and the mount set as the reader builds them, over its files in order, reversed, with one named twice in a row and beside an unindexed path with a tab; the mark in an entry reaches the caller, a file written after the build is read afresh, and an entry gone, a builder that did not finish, a missing cache and keys one reading cannot build together are each a refusal through the marker\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

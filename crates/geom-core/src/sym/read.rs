@@ -1,10 +1,23 @@
 //! **The read door** (ERROR-DESIGN E12): over a box a value is its
-//! expression, and a margin's sign is read on the intersection of the
-//! value's enclosure and the certified enclosures of the value's
-//! expression over the box's brackets; where the expression gives none,
-//! on the value's.
+//! expression, and every read of it is on the intersection of the
+//! value's enclosure and a certified enclosure of the value's expression
+//! over the box's brackets; where the expression gives none, on the
+//! value's.
 //!
-//! # Where it sits
+//! # The two reads
+//!
+//! - **The ends** ([`ends`]): the one view of a moving value that every
+//!   bracket read at [`Sym`](super::Sym) answers (`Sym::door_ends`), and
+//!   the validity read, which is whether there are any.
+//! - **A margin's sign** ([`read`]): read on the ends first and, where
+//!   they leave it unsettled, on more of the expression.
+//!
+//! Both start from one enclosure of the node, remembered for the leaf
+//! ([`first_view`]). A sign is read on a subset of the ends, so the two
+//! never contradict; a value can have a sign its ends do not show, and
+//! [`ends`] says why they stop where they do.
+//!
+//! # Where a sign's read sits
 //!
 //! [`Sym::sign_within`](crate::Decide::sign_within) at a lane whose value
 //! speaks for a box ([`LaneBox`]) reads, in order, the paths that cost
@@ -16,10 +29,12 @@
 //! door names no method: [`read`] asks each method behind it in turn and
 //! intersects what each returns.
 //!
-//! A bound over a stretch is asked of the first method alone before that
-//! ([`read_first_order`], for [`crate::Decide::hull_bound_within`]).
+//! A bound over a stretch is read on its interval and by the first method
+//! alone ([`read_first_order`], for [`crate::Decide::hull_bound_within`]).
 //!
-//! It is open only for a node whose expression reaches a parameter of
+//! # Where it is open
+//!
+//! Only for a node whose expression reaches a parameter of
 //! real width in the leaf (`opens`, the one place the condition is
 //! written): at a zero-width replay, and for fixed geometry inside a wide
 //! leaf, the value's interval is the read, as the plain lane reads it.
@@ -37,6 +52,24 @@
 //!    atoms (`signed`'s deep enclosure, the decision read's own
 //!    instrument). Not for an invalid value: the form is an exact rewrite
 //!    only where the expression is defined.
+//! 3. **The early form's enclosure**, where those two leave a valid
+//!    value's margin unsettled: the form that the identity test's second
+//!    rung reads for zero (`early_form`), under the session's rules,
+//!    enclosed the same way. Where the two spellings of one distance
+//!    cancel under a rule and not op by op, the margin is a constant
+//!    there, or narrow, and in the first two it is as wide as the box or
+//!    its square. The form is read from its memo where the identity test
+//!    built it, and else built. That test is asked neither of a margin that
+//!    the point reading refutes (`point::refutes`), as a constant past the
+//!    band is refuted, nor of a pick (`Asks::Pick`). A meet inside the zero
+//!    band is a measured zero, as after the other two methods, and never an
+//!    identity.
+//!
+//! What bounds a form's cost is the session's budget of terms and degrees
+//! and each rule's own cap on its steps. A node past them freezes and the
+//! form has no enclosure. Nothing bounds the time: among drawn graphs of a
+//! few dozen nodes the dearest form took more than a second, and among
+//! documents' margins a few milliseconds.
 //!
 //! # Soundness
 //!
@@ -47,7 +80,14 @@
 //!   of its argument's range and centre, and where that evaluation is
 //!   invalid the function's image over the range enters whole, or the
 //!   read declines. The normal form is an exact rewrite of the
-//!   expression wherever the expression is defined.
+//!   expression wherever the expression is defined. The early form is
+//!   one too: a rule rewrites an atom by an identity, and a `Select`, `min`
+//!   or `max` gives way to an arm only where its decision is certified over
+//!   the whole box (`signed::decision`), so every member takes that arm.
+//!   That is what the identity test's zero rests on, and an enclosure of the
+//!   form asks no more. A drawn row holds it, form by form at sampled members
+//!   (`early_form_rows`'
+//!   `an_early_form_is_its_nodes_number_at_every_member`).
 //! - **The intersection is taken only of two enclosures of one real.**
 //!   The value channel encloses its node's real at every member (the
 //!   interval contract). Over a box a value is its expression, but for
@@ -60,22 +100,24 @@
 //!   measured bound and its node another real, is never handed to the
 //!   door, as its caller reads off the value; a hull's number is the hull
 //!   of its operands' enclosures and the door reads that and nothing
-//!   more; a lifted number ([`Sym::lifted`](super::Sym),
-//!   `Sym::tangentless`) is its lift's reading of the same real, an
-//!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
+//!   more; a lifted number (`Sym::tangentless`) is its lift's reading of
+//!   the same real, an enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
 //!   declines on it. A place ([`Numbered::Place`](super::Numbered::Place)) is a number the build
-//!   chose and computed with at every member, so both methods read it
-//!   at that number, taken from its node; what the door then certifies
+//!   chose and computed with at every member, so each method reads it
+//!   at that number, taken from its node (the two forms keep it an atom, which
+//!   they enclose there); what the door then certifies
 //!   is the margin at that place. That stands for each member's own
 //!   build only where the margin's sign does not depend on which place
 //!   was chosen (a quantity of the set the place represents, as a turn
 //!   about an axis is the same from any point of it): the condition a
 //!   place step's callers answer for (DL5.2's place row). A margin's
 //!   bound ([`Numbered::Bound`](super::Numbered::Bound)) is one number for the box too, which the
-//!   interval beside it already takes at that number, so both methods
-//!   read it there; that it holds at every member is its caller's debt
+//!   interval beside it already takes at that number, so each method
+//!   reads it there, the two forms as an atom again; a form that is zero but
+//!   for its bound then reads within the bound, a measured zero and never an
+//!   identity. That it holds at every member is its caller's debt
 //!   ([`crate::Allowance`]).
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
@@ -86,32 +128,35 @@
 //! - **A zero read here is measured, not proven**: the margin returned
 //!   is the intersection's, never `as_proven`.
 
-use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
+use super::{
+    IdMap, SESSION, Session, SymId, SymNode, SymOp, early_form, indet_param, plain_form, signed,
+};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
-use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, OpenSign, SettledSign, Sign};
 use crate::real::{Bounds, Real};
 use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
 
-/// **What a margin of `Sym<Self>` speaks for at a decision**: the lane's
-/// half of the read door. Every [`Real`] declares it and none defaults
+/// **What a value of `Sym<Self>` speaks for where it is read**: the
+/// lane's half of the read door, for a margin's sign and for a value's
+/// ends, its validity and whether it is bounded ([`ends`]). Every [`Real`] declares it and none defaults
 /// it, so a new scalar does not compile until it says which side it is
 /// on.
 ///
-/// - **`f64`** (and the K recorder `Probe`): a point. The rounded
-///   reading is the comparison the construction makes, `Sym<f64>` asks
+/// - **`f64`** (and the K recorder `Probe`): a point. The number is the
+///   value's ends, and its rounded reading is the comparison the construction makes, `Sym<f64>` asks
 ///   the identity test where it does not settle, and there is no box to
 ///   read an expression over.
 /// - **`Interval`**: as a lane of `Sym`, the value of one quantity over
-///   the parameter box the session brackets; its decision passes the
-///   read door. Bare, outside `Sym`, it is one real at a point or a box
+///   the parameter box the session brackets; its decisions and its ends
+///   pass the read door. Bare, outside `Sym`, it is one real at a point or a box
 ///   in a chart's own coordinates and decides on its own enclosure.
 /// - **`Dual<T>`**: `None`: a dual's value part is not asked.
 /// - **`Sym<T>`**: what its lane speaks for.
 pub trait LaneBox: Copy {
     /// The value's reading over the box `Sym<Self>` speaks for (an
     /// invalid one included), or `None` where it speaks for no box and
-    /// a decision reads its value alone.
+    /// every read is of its value alone.
     fn over_a_box(self) -> Option<Interval>;
 }
 
@@ -162,7 +207,9 @@ impl Memo {
     /// What a recorded or moved bracket for `p` leaves: the counts,
     /// whether a bracket was ever moved (`moved`: recorded where one was,
     /// or where `p` was minted with none), the parameters minted bare,
-    /// and nothing read over the old brackets.
+    /// and nothing read over the old brackets. Reads made between
+    /// brackets recorded one at a time are therefore made again, at a cost
+    /// cubic in the brackets; the drive binds them all before it reads.
     pub(super) fn forget(&mut self, p: u128, moved: bool) {
         let moved = self.moved || moved || self.bare.contains_key(&p);
         *self = Self {
@@ -191,9 +238,11 @@ pub struct ReadCounts {
     pub decided: u64,
     /// Of those, settled by the normal form's enclosure.
     pub by_form: u64,
+    /// Of those, settled by the early form's enclosure.
+    pub by_early: u64,
     /// Asks it read and left unsettled.
     pub unsettled: u64,
-    /// Asks no method read, or whose two enclosures missed.
+    /// Asks no method read, or where what a method read missed the ends.
     pub declined: u64,
     /// Nodes its walks computed: the opening predicate's and each
     /// domain rule's first-order walk, each node at most once a leaf.
@@ -222,19 +271,37 @@ enum Domain {
     Checked,
 }
 
+/// **What a value brings to the door's reads**: its enclosure where it is
+/// valid, and the rule its expression is then read under; an invalid one
+/// encloses nothing, and its expression answers alone, where every
+/// operation is shown inside its domain ([`Domain`]).
+fn asked_of(value: Interval) -> (Option<Interval>, Domain) {
+    if value.is_certified() {
+        (Some(value), Domain::Held)
+    } else {
+        (None, Domain::Checked)
+    }
+}
+
+/// A method's enclosure `e` met with what is held already ([`meet`]): `e`
+/// itself where nothing is ([`asked_of`]), `None` where the two miss.
+fn met(at: Option<Interval>, e: Interval) -> Option<Interval> {
+    at.map_or(Some(e), |v| meet(v, e))
+}
+
 /// **The read door**: the sign of the margin `node`, whose value reads
 /// `value` over the box and no definite sign, read on the intersection
 /// of `value` (where it is valid) and each method's enclosure.
 ///
 /// `None` where the door is shut or declines: no method gave an
-/// enclosure, or the two enclosures miss each other (a value made before
-/// its bracket moved; [`meet`]). The value's answer stands there.
+/// enclosure, or one misses what the others read (a value made before
+/// its bracket moved, or over another leaf's box; [`meet`]). The value's answer stands there.
 /// Otherwise the intersection's own reading, settled or not.
 pub(super) fn read(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, Indeterminate>> {
+) -> Option<Result<SettledSign, OpenSign>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -242,54 +309,99 @@ pub(super) fn read(
     })
 }
 
-/// **The door's first method alone** ([`first_order`]): the sign of
-/// `node` where the meet of `value` and its first-order enclosure settles
-/// one ([`Asks::HullBound`](super::Asks::HullBound)). `None` where it does
-/// not, and [`read`] is then asked as for any margin; the leaf's memo
-/// keeps the enclosure, so nothing is walked twice.
-pub(super) fn read_first_order(node: SymId, value: Interval, against: Against) -> Option<Decided> {
+/// **The door's first method alone** ([`first_order`]), which is all a
+/// bound over a stretch is read by past its number
+/// ([`Asks::HullBound`](super::Asks::HullBound)): the sign of `node` on the
+/// meet of `value` and its first-order enclosure, settled or not. `None`
+/// where the door is shut or declines, and the value's answer stands.
+pub(super) fn read_first_order(
+    node: SymId,
+    value: Interval,
+    against: Against,
+) -> Option<Result<SettledSign, OpenSign>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
         if !opens(sess, node) {
             return None;
         }
-        let held = value.is_certified();
-        let domain = if held { Domain::Held } else { Domain::Checked };
-        let e = first_order(sess, node, domain)?;
-        let x = if held { meet(value, e)? } else { e };
-        let decided = settled(sess, x, e, against)?;
         sess.reads.counts.asks += 1;
-        sess.reads.counts.decided += 1;
-        Some(decided)
+        let View::Met { x, e } = first_view(sess, node, value) else {
+            sess.reads.counts.declined += 1;
+            return None;
+        };
+        if let Some(decided) = settled(sess, x, e, against) {
+            sess.reads.counts.decided += 1;
+            return Some(Ok(decided));
+        }
+        unsettled(sess, x, against)
     })
 }
 
-/// **A moving value's ends, read through the door** (E12: a value whose
+/// **A moving value's one view of its ends** (E12: a value whose
 /// expression holds a parameter bracketed with real width is read
-/// through its expression, its ends included): `value`, the value's
-/// valid enclosure over the box, met with its expression's first-order
-/// enclosure over the leaf's brackets. `None` where the door is shut
-/// for `node` (nothing in its expression moves, so `value` is its read),
-/// where `value` is not valid, where a bracket this session held was
-/// moved, or where the method declines or misses `value`: the value's
-/// own enclosure stands there.
-pub(super) fn bracket(node: SymId, value: Interval) -> Option<Interval> {
-    if !value.is_certified() {
-        return None;
-    }
+/// through its expression, its ends included): the certified enclosure
+/// [`first_view`] reads, the one a sign is read on first. `None` where
+/// the door is shut for `node` (nothing in its expression moves), where
+/// a bracket this session held was moved, and where the expression
+/// gives no enclosure: the value's own answer, a refusal included, is
+/// its read there.
+///
+/// An invalid value has ends here exactly where its expression is shown
+/// defined at every member ([`Domain::Checked`]), so validity and the
+/// ends are one answer.
+///
+/// **Neither form is asked.** A sign may read their enclosures
+/// besides ([`read`]), so a value can have a sign its ends do not show;
+/// they never contradict, since a form's enclosure is met with this
+/// one. They are left out because the ends of a value are asked of every
+/// value a lane touches and a form is built for a margin: building one
+/// spends the session's budget, which a decision's identity test would
+/// then find spent, and answering with a form only where one is already
+/// built would make the ends depend on what was asked before.
+pub(super) fn ends(node: SymId, value: Interval) -> Option<Interval> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
         // After a moved bracket the value encloses its real over the
         // old box and the expression is read over the new one: their
-        // meet holds neither family, so the value's enclosure stands
+        // meet holds neither family, so the value's own ends stand
         // (`settled`'s rule).
         if sess.reads.moved || !opens(sess, node) {
             return None;
         }
-        meet(value, first_order(sess, node, Domain::Held)?)
+        match first_view(sess, node, value) {
+            View::Met { x, .. } => Some(x),
+            View::Unread | View::Missed => None,
+        }
     })
+}
+
+/// What [`first_view`] reads of a moving value.
+enum View {
+    /// `x`, the value's enclosure met with `e`, its expression's; `x` is
+    /// `e` where the value is invalid and has no enclosure to meet.
+    Met { x: Interval, e: Interval },
+    /// The expression gives no enclosure.
+    Unread,
+    /// The two miss each other ([`meet`]).
+    Missed,
+}
+
+/// **The door's one view of a moving value**: `value` (where it is
+/// valid) met with the first-order enclosure of its expression over the
+/// leaf's brackets. The ends ([`ends`]) and the first read of a sign
+/// ([`read_in`], [`read_first_order`]) are both this, over one enclosure of the node: that is
+/// remembered per node for the leaf and is a function of the node and
+/// the brackets alone, so the answer does not depend on what was read
+/// before. The meet is taken per ask, since one node can stand under
+/// more than one number ([`Sym::meeting`](super::Sym)).
+fn first_view(sess: &mut Session, node: SymId, value: Interval) -> View {
+    let (at, domain) = asked_of(value);
+    let Some(e) = first_order(sess, node, domain) else {
+        return View::Unread;
+    };
+    met(at, e).map_or(View::Missed, |x| View::Met { x, e })
 }
 
 /// **Whether the door is open for `node`**: the one place its condition
@@ -344,57 +456,73 @@ fn read_in(
     node: SymId,
     value: Interval,
     against: Against,
-) -> Option<Result<Decided, Indeterminate>> {
+) -> Option<Result<SettledSign, OpenSign>> {
     if !opens(sess, node) {
         return None;
     }
     sess.reads.counts.asks += 1;
-    let held = value.is_certified();
-    let domain = if held { Domain::Held } else { Domain::Checked };
-    let mut at = held.then_some(value);
-    // 1. The first-order enclosure.
-    if let Some(e) = first_order(sess, node, domain) {
-        let Some(x) = at.map_or(Some(e), |v| meet(v, e)) else {
+    let (mut at, domain) = asked_of(value);
+    let held = domain == Domain::Held;
+    // 1. The first-order enclosure: the value's ends ([`ends`]).
+    match first_view(sess, node, value) {
+        View::Met { x, e } => {
+            if let Some(decided) = settled(sess, x, e, against) {
+                sess.reads.counts.decided += 1;
+                return Some(Ok(decided));
+            }
+            at = Some(x);
+        }
+        View::Unread => {}
+        View::Missed => {
             sess.reads.counts.declined += 1;
             return None;
-        };
-        if let Some(decided) = settled(sess, x, e, against) {
-            sess.reads.counts.decided += 1;
-            return Some(Ok(decided));
         }
-        at = Some(x);
     }
-    // 2. The normal form's enclosure, where the value is valid (the form
-    // is an exact rewrite where the expression is defined, so it says
+    // 2 and 3. Each form's enclosure, where the value is valid (a form is
+    // an exact rewrite where the expression is defined, so it says
     // nothing about an invalid value's domain).
-    if held && let Some(e) = form_enclosure(sess, node) {
-        let Some(x) = at.map_or(Some(e), |v| meet(v, e)) else {
+    let forms = [Rewrite::Normal, Rewrite::Early];
+    for form in forms.into_iter().filter(|_| held) {
+        let Some(e) = form.enclosure(sess, node) else {
+            continue;
+        };
+        let Some(x) = met(at, e) else {
             sess.reads.counts.declined += 1;
             return None;
         };
         if let Some(decided) = settled(sess, x, e, against) {
             sess.reads.counts.decided += 1;
-            sess.reads.counts.by_form += 1;
+            *form.settled(&mut sess.reads.counts) += 1;
             return Some(Ok(decided));
         }
         at = Some(x);
     }
-    // Neither method narrowed an invalid value: no read.
-    if !held && at.is_none() {
+    // No method narrowed an invalid value: no read.
+    let Some(x) = at else {
         sess.reads.counts.declined += 1;
         return None;
-    }
+    };
+    unsettled(sess, x, against)
+}
+
+/// **The door's answer where no method settled `x`**, the intersection it
+/// read: `x`'s own escalation.
+fn unsettled(
+    sess: &mut Session,
+    x: Interval,
+    against: Against,
+) -> Option<Result<SettledSign, OpenSign>> {
     // read-door: door — the intersection's own reading, unsettled
-    match at.map(|x| x.sign_within(against)) {
+    match x.sign_within(against) {
         // Only a zero `settled` refused reads as settled here: the door
         // declines it, and the value's answer stands.
-        Some(Ok(_)) => {
+        Ok(_) => {
             sess.reads.counts.declined += 1;
             None
         }
-        unsettled => {
+        escalation => {
             sess.reads.counts.unsettled += 1;
-            unsettled
+            Some(escalation)
         }
     }
 }
@@ -407,10 +535,10 @@ fn read_in(
 /// where both enclose one real over one box; after a bracket the
 /// session held was moved (a value made over the old bracket, its
 /// expression read over the new one) a `Zero` stands only where `e`
-/// alone reads it. That covers a claim's `Zero` ([`Against`]), which
-/// takes the lower end alone: the value held no claim, so the end that
-/// does is a method's.
-fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
+/// alone reads it. That covers the `Zero` of a reading that asks for no
+/// sign ([`Against`]): the value did not answer it, so an end that does is
+/// a method's.
+fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<SettledSign> {
     // read-door: door — the intersection with a method's enclosure
     let decided = x.sign_within(against).ok()?;
     // read-door: door — a zero across a moved bracket, on the method alone
@@ -441,12 +569,36 @@ fn meet(a: Interval, b: Interval) -> Option<Interval> {
     (lo <= hi).then(|| Interval::from_bounds(lo, hi))
 }
 
-/// The normal form's enclosure over the brackets: the margin's plain
-/// form, built within the session's budget (or read from its memo where
-/// the identity test built it), enclosed through its atoms.
-fn form_enclosure(sess: &mut Session, node: SymId) -> Option<Interval> {
-    let form = plain_form(sess, node);
-    signed::enclose_form(&form, sess)
+/// A form of a margin that the door encloses (the module doc's second and
+/// third methods).
+#[derive(Clone, Copy)]
+enum Rewrite {
+    /// The plain form.
+    Normal,
+    /// The form the identity test's second rung reads for zero.
+    Early,
+}
+
+impl Rewrite {
+    /// The form's enclosure over the brackets, through its atoms, built within
+    /// the session's budget or read from its memo; `None` where the session's
+    /// rules build none, or an atom of it has no enclosure.
+    fn enclosure(self, sess: &mut Session, node: SymId) -> Option<Interval> {
+        let form = match self {
+            Self::Normal => plain_form(sess, node),
+            Self::Early if sess.rules.early => early_form(sess, node),
+            Self::Early => return None,
+        };
+        signed::enclose_form(&form, sess)
+    }
+
+    /// The count of the asks that the form settled.
+    fn settled(self, counts: &mut ReadCounts) -> &mut u64 {
+        match self {
+            Self::Normal => &mut counts.by_form,
+            Self::Early => &mut counts.by_early,
+        }
+    }
 }
 
 // ------------------------------------------------------------------
@@ -705,9 +857,14 @@ fn between(a: &Affine, b: &Affine, nat: Interval, axes: usize) -> Option<Affine>
 }
 
 /// **The first-order walk** of `root`'s graph into `memo`, children
-/// first, without recursion. A `select` reads its decision first and
-/// then only the arm the decision takes over the box (both where it
-/// straddles).
+/// first, without recursion. **This is where a selection's arm is read**
+/// (ERROR-DESIGN E12), off the operands' forms and not off the number the
+/// selection was made with, which may be the hull of its arms: a `select`
+/// by the sign of its decision, read first so that only the arm it takes is
+/// walked ([`select_arms`]), and in [`node`] a `min` or a `max` by the order
+/// of its operands, an `abs` by its operand's sign and a `copysign` by its
+/// second's. Where the sign or the order is open over the box, both arms
+/// are read.
 fn walk(
     sess: &Session,
     memo: &mut IdMap<Option<Arc<Affine>>>,
@@ -933,10 +1090,28 @@ fn node(
         SymOp::Min | SymOp::Max => {
             let (a, b) = (kid(0)?, kid(1)?);
             let min = n.op == SymOp::Min;
+            // What is read where `a` is the smaller, and where `b` is.
+            let (a_first, b_first) = if min { (&a, &b) } else { (&b, &a) };
             if a.v.hi() <= b.v.lo() {
-                Some(Affine::clone_of(if min { &a } else { &b }))
-            } else if b.v.hi() <= a.v.lo() {
-                Some(Affine::clone_of(if min { &b } else { &a }))
+                return Some(Affine::clone_of(a_first));
+            }
+            if b.v.hi() <= a.v.lo() {
+                return Some(Affine::clone_of(b_first));
+            }
+            // Two ranges that overlap may still be in one order at every
+            // member: what the two share cancels in `a − b`. The identity
+            // test reads the same order off normal forms
+            // (`signed::order`).
+            let d = lin(
+                &[(one, &a), (-one, &b)],
+                Interval::zero(),
+                a.range() - b.range(),
+                np,
+            )?;
+            if d.v.hi() <= 0.0 {
+                Some(Affine::clone_of(a_first))
+            } else if d.v.lo() >= 0.0 {
+                Some(Affine::clone_of(b_first))
             } else {
                 // (a + b)/2 ∓ |a − b|/2
                 let nat = if min {
@@ -944,12 +1119,6 @@ fn node(
                 } else {
                     Real::max(a.range(), b.range())
                 };
-                let d = lin(
-                    &[(one, &a), (-one, &b)],
-                    Interval::zero(),
-                    a.range() - b.range(),
-                    np,
-                )?;
                 let s = Interval::from_bounds(0.0, d.v.mag()) * iv(0.5);
                 let half = iv(0.5);
                 lin(&[(half, &a), (half, &b)], if min { -s } else { s }, nat, np)
@@ -964,14 +1133,11 @@ fn node(
         }
         SymOp::Select => {
             let c = kid(0)?;
-            if c.v.hi() <= 0.0 {
-                kid(1).map(|a| Affine::clone_of(&a))
-            } else if c.v.lo() > 0.0 {
-                kid(2).map(|a| Affine::clone_of(&a))
-            } else {
-                let (a, b) = (kid(1)?, kid(2)?);
-                between(&a, &b, hull(a.v, b.range()), np)
+            if let &[arm] = select_arms(Some(&c)) {
+                return kid(arm).map(|a| Affine::clone_of(&a));
             }
+            let (a, b) = (kid(1)?, kid(2)?);
+            between(&a, &b, hull(a.v, b.range()), np)
         }
     }
 }
@@ -1001,13 +1167,22 @@ mod review_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
+    use super::super::{
+        ParamSymbol, Sym, SymBudget, SymCounts, SymRules, session_counts, with_session_rules,
+    };
     use super::*;
     use crate::predicate::{Band, Sign};
     use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
 
     type S = Sym<Interval>;
+
+    crate::decisions! {
+        /// What this module's rows pick.
+        enum PickAsked {
+            PickRow,
+        }
+    }
 
     fn budget() -> SymBudget {
         SymBudget {
@@ -1039,7 +1214,7 @@ mod tests {
     }
 
     /// The margin decided at its own scalar, as a decision site asks it.
-    fn decided(m: S) -> Result<Decided, Indeterminate> {
+    fn decided(m: S) -> Result<SettledSign, OpenSign> {
         m.sign_within(band())
     }
 
@@ -1058,7 +1233,7 @@ mod tests {
         assert!(out.0, "the value alone leaves it undecided");
         let d = out.1.expect("the door decides it");
         assert_eq!(d.sign, Sign::Positive);
-        assert!(!d.margin.proven(), "a read is no theorem");
+        assert!(!d.margin.marked_proven(), "a read is no theorem");
         assert_eq!((counts.symbolic, counts.numeric), (0, 1), "{counts:?}");
     }
 
@@ -1122,8 +1297,112 @@ mod tests {
         });
         let d = out.expect("the door reads it inside the zero band");
         assert_eq!(d.sign, Sign::Zero);
-        assert!(!d.margin.proven(), "a zero read so is measured, not proven");
+        assert!(
+            !d.margin.marked_proven(),
+            "a zero read so is measured, not proven"
+        );
         assert_eq!(counts.symbolic, 0, "{counts:?}");
+    }
+
+    /// `√(x²) − |x| − pad`: one distance in two spellings, `pad` apart.
+    fn two_spellings(x: S, pad: f64) -> S {
+        (x * x).sqrt() - x.abs() - lit(pad)
+    }
+
+    /// The box the two spellings are read over, and a pad past the band.
+    fn quarter() -> (S, f64) {
+        (param("x", 0.2, 0.3), 20.0 * Tol::witness().eps())
+    }
+
+    /// **Two spellings of one distance leave their pad, whatever the
+    /// box**: `√(x²) − |x| − pad` over `0.25 ± 0.05` is `−pad` at every member,
+    /// and is decided so. Its value is as wide as the box and its first-order
+    /// enclosure as the box's square, about 0.01, and its normal form keeps
+    /// the root and the magnitude as two unknowns. Undecided without the
+    /// door's third method.
+    #[test]
+    fn two_spellings_of_one_distance_leave_their_pad() {
+        let ((out, counts), sym) = shipped(|| {
+            let (x, pad) = quarter();
+            let m = two_spellings(x, pad);
+            (decided(m), read_counts().expect("a session"))
+        });
+        let read = out.expect("the early form is the constant");
+        assert_eq!(read.sign, Sign::Negative);
+        assert!(!read.margin.marked_proven(), "a read is no theorem");
+        assert_eq!(
+            (counts.decided, counts.by_form, counts.by_early),
+            (1, 0, 1),
+            "{counts:?}"
+        );
+        assert_eq!((sym.symbolic, sym.numeric), (0, 1), "{sym:?}");
+    }
+
+    /// **An invalid value is not read on its early form**: the same margin,
+    /// with `√(x² − x²)²` added, which the rules drop, over a value whose
+    /// root leaves its domain. The form says nothing of whether the expression
+    /// has a value, so the value's answer stands. Red where the third method
+    /// is asked of an invalid value.
+    #[test]
+    fn an_invalid_value_is_not_read_on_its_early_form() {
+        let ((out, counts), _) = shipped(|| {
+            let (x, pad) = quarter();
+            let nothing = (x * x - x * x).sqrt();
+            let m = two_spellings(x, pad) + nothing * nothing;
+            assert!(!m.value().is_certified(), "the value is invalid");
+            (decided(m), read_counts().expect("a session"))
+        });
+        assert!(out.is_err(), "the value's answer stands: {out:?}");
+        assert_eq!(counts.by_early, 0, "{counts:?}");
+    }
+
+    /// **An early form wider than the value leaves the value's ends**:
+    /// `(x − 1)² + 0.005` over `1 ± 0.1`, whose value is `[-0.005, 0.015]`,
+    /// expands to `x² − 2x + 1.005`, enclosed on `[-0.4, 0.4]`. The margin
+    /// stays undecided, on no more than its value.
+    #[test]
+    fn a_wider_early_form_leaves_the_values_ends() {
+        let ((value, out, counts), _) = shipped(|| {
+            let x = param("x", 0.9, 1.1);
+            let m = (x - lit(1.0)) * (x - lit(1.0)) + lit(0.005);
+            let early = SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                Rewrite::Early.enclosure(slot.as_mut().expect("a session"), m.node())
+            });
+            let early = early.expect("a polynomial is enclosed");
+            assert!(early.lo() < -0.1 && early.hi() > 0.1, "{early:?}");
+            (m.value(), decided(m), read_counts().expect("a session"))
+        });
+        let open = out.expect_err("the value holds zero, and so do the enclosures");
+        let (lo, hi) = open.margin.bounds().expect("the ends read");
+        assert!(value.lo() <= lo && hi <= value.hi(), "[{lo:e}, {hi:e}]");
+        assert_eq!((counts.unsettled, counts.by_early), (1, 0), "{counts:?}");
+    }
+
+    /// **An early form with no enclosure leaves what the other methods
+    /// read**: two spellings of one distance beside a tenth of a sine. The
+    /// spellings cancel in the early form and the sine stays, which no
+    /// form's enclosure enters. The margin stays undecided, on the first-order
+    /// read's ends, which are narrower than its value. Red where the door
+    /// declines there: the value's own ends are the answer then.
+    #[test]
+    fn an_early_form_with_no_enclosure_leaves_the_ends_read_before_it() {
+        let ((value, early, out, counts), _) = shipped(|| {
+            let (x, pad) = quarter();
+            let m = two_spellings(x, pad) + lit(0.1) * param("y", -0.1, 0.1).sin();
+            let early = SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                Rewrite::Early.enclosure(slot.as_mut().expect("a session"), m.node())
+            });
+            let counts = || read_counts().expect("a session");
+            (m.value(), early.is_some(), decided(m), counts())
+        });
+        assert!(!early, "a sine is not entered");
+        let open = out.expect_err("the first-order read holds zero");
+        let (lo, hi) = open.margin.bounds().expect("the ends read");
+        let width = value.hi() - value.lo();
+        assert!(hi - lo < 0.5 * width, "[{lo:e}, {hi:e}] of {width:e}");
+        assert_eq!((counts.unsettled, counts.by_early), (1, 0), "{counts:?}");
     }
 
     /// **An invalid value whose expression is defined at every member is
@@ -1408,6 +1687,78 @@ mod tests {
         assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
     }
 
+    /// **A pick of a margin that is zero at every member asks the identity
+    /// test nothing, and is a tie.** `x·y − y·x` over a box is undecided on
+    /// its number, and at a point it reads `Zero`; a decision proves both,
+    /// and a pick neither. Red where a pick is asked as a decision is.
+    #[test]
+    fn a_pick_of_an_identically_zero_margin_asks_for_no_proof() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        fn row<T: crate::Decide>(x: Sym<T>, y: Sym<T>) -> (Result<Sign, OpenSign>, Pick, [u64; 2]) {
+            let m = x * y - y * x;
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            let picked = session_counts().expect("a session").symbolic;
+            let decided = m.sign_within(band()).map(|d| d.sign);
+            let asked = session_counts().expect("a session").symbolic;
+            (decided, pick, [picked, asked])
+        }
+        let (over_a_box, _) = shipped(|| row(param("x", 1.0, 2.0), param("y", 3.0, 5.0)));
+        let at = |name, v| Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id(name)), v);
+        let (at_a_point, _) = shipped(|| row(at("x", 1.5), at("y", 4.0)));
+        for (lane, read) in [("box", over_a_box), ("point", at_a_point)] {
+            assert_eq!(read, (Ok(Sign::Zero), Pick::Tie, [0, 1]), "{lane}");
+        }
+    }
+
+    /// **A pick's zero is no entry of a deferring session's list**, where a
+    /// decision's is one. Red where a pick's margin is listed.
+    #[test]
+    fn a_pick_leaves_a_deferring_session_nothing_to_discharge() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let listed = || {
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let list = s.as_ref().and_then(|s| s.deferred.as_ref());
+                list.expect("a deferring session").len()
+            })
+        };
+        let (out, _) = super::super::deferred::with_deferred_session(
+            budget(),
+            SymRules::shipped(),
+            super::super::SymRetry::none(),
+            || {
+                let x = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("x")), 1.5);
+                let m = x - x;
+                let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+                let after_the_pick = listed();
+                let decided = m.sign_within(band()).map(|d| d.sign);
+                (pick, after_the_pick, decided, listed())
+            },
+        );
+        assert_eq!(out, (Pick::Tie, 0, Ok(Sign::Zero), 1));
+    }
+
+    /// **A pick is read by its normal form where nothing cheaper decides
+    /// it**, as a decision is: the margin of
+    /// [`a_margin_the_first_order_read_leaves_unsettled_is_read_on_its_normal_form`]
+    /// picks the positive side. Red where a pick is read as a bound over a
+    /// stretch is.
+    #[test]
+    fn a_pick_reads_its_normal_form() {
+        use crate::k_stats::{Pick, steer};
+        use crate::predicate::Margin;
+        let ((pick, counts), _) = shipped(|| {
+            let (x, y) = (param("x", 1.0, 2.0), param("y", 3.0, 5.0));
+            let m = x * y - x * y + x - lit(0.5);
+            let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
+            (pick, read_counts().expect("a session"))
+        });
+        assert_eq!(pick, Pick::Positive);
+        assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    }
+
     /// **A zero across a moved bracket is the new enclosure's alone**:
     /// with `t` a thousandth of `ε`, `x` made over `[-t, 1]` holds the
     /// value `[-t, 1]`; moved to `[-1, t]`, its expression reads `[-1, t]`,
@@ -1437,15 +1788,15 @@ mod tests {
     /// member's. Moved from `[0, 1]` to `[−1, ½]`, or back, `x`'s value
     /// holds the first family and its expression the second, and their
     /// meet (`[0, ½]` either way) holds neither: the door reads no
-    /// bracket and the value's own stands. Red without the moved guard.
+    /// ends and the value's own stand. Red without the moved guard.
     #[test]
     fn a_moving_values_bracket_is_read_through_the_door_and_not_across_a_moved_bracket() {
-        use crate::real::CertifiedEnclosure as _;
+        use crate::real::Bounds as _;
         let (one, _) = shipped(|| {
             let x = param("x", 0.0, 1.0);
-            (x - x * lit(0.5)).door_bracket()
+            (x - x * lit(0.5)).ends()
         });
-        let (lo, hi) = one.expect("over one bracket the door reads the expression");
+        let (lo, hi) = one.expect("a certified value has ends").pair();
         assert!(
             lo >= -1e-12 && hi <= 0.5 + 1e-12,
             "the expression's enclosure, [0, 1/2]: ({lo}, {hi})"
@@ -1454,9 +1805,81 @@ mod tests {
             let (got, _) = shipped(|| {
                 let x = param("x", first.0, first.1);
                 let _moved = param("x", then.0, then.1);
-                x.door_bracket()
+                x.ends()
             });
-            assert_eq!(got, None, "{first:?} moved to {then:?}");
+            assert_eq!(
+                got.map(crate::Ends::pair),
+                Some(first),
+                "{first:?} moved to {then:?}"
+            );
+        }
+    }
+
+    /// **An invalid value has its expression's bracket where every member
+    /// is inside every operation's domain, and none elsewhere**: over `x`
+    /// in `[1, 3]`, `x − x/2` holds the value `[−½, 5/2]`, so
+    /// `1/(x − x/2)` and `√(x − x/2)` read no valid value, while every
+    /// member has its number, `2/x` and `√(x/2)`. Over `[−1, 1]`, `√x` is
+    /// undefined at half its members and `x/x` at zero. Red where an
+    /// invalid value declines; where its expression is read as a valid
+    /// value's ([`Domain::Held`], `√x`); where its normal form answers for
+    /// it (`x/x`); and, across a moved bracket, without the moved guard.
+    #[test]
+    fn an_invalid_values_bracket_is_its_expressions_where_that_is_defined() {
+        use crate::real::Bounds as _;
+        type Expr = fn(S) -> S;
+        type Row = (&'static str, Expr, fn(f64) -> f64);
+        let rows: [Row; 2] = [
+            (
+                "1/(x − x/2)",
+                |x| lit(1.0) / (x - x * lit(0.5)),
+                |x| 2.0 / x,
+            ),
+            (
+                "√(x − x/2)",
+                |x| (x - x * lit(0.5)).sqrt(),
+                |x| (x / 2.0).sqrt(),
+            ),
+        ];
+        for (what, f, exact) in rows {
+            let ((valid, got), _) = shipped(|| {
+                let y = f(param("x", 1.0, 3.0));
+                (
+                    y.own_number().is_certified(),
+                    y.ends().map(crate::Ends::pair),
+                )
+            });
+            assert!(!valid, "{what}: the value is invalid");
+            let (lo, hi) = got.unwrap_or_else(|| panic!("{what}: defined at every member"));
+            for i in 0..=16 {
+                let at = exact(1.0 + f64::from(i) / 8.0);
+                assert!(
+                    lo - 1e-12 <= at && at <= hi + 1e-12,
+                    "{what}: ({lo}, {hi}) misses {at}"
+                );
+            }
+            let (moved, _) = shipped(|| {
+                let y = f(param("x", 1.0, 3.0));
+                let _moved = param("x", 2.0, 3.0);
+                y.ends().map(crate::Ends::pair)
+            });
+            assert_eq!(moved, None, "{what}: across a moved bracket");
+        }
+        // Undefined at some member: `√x`'s range inside its domain is
+        // `[0, 1]`, and `x/x`'s normal form is 1, a bracket each that some
+        // member does not have.
+        let undefined: [(&str, Expr); 2] = [("√x", |x| x.sqrt()), ("x/x", |x| x / x)];
+        for (what, f) in undefined {
+            let ((form, got), _) = shipped(|| {
+                let y = f(param("x", -1.0, 1.0));
+                let form = SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    Rewrite::Normal.enclosure(slot.as_mut().expect("a session"), y.node())
+                });
+                (form, y.ends().map(crate::Ends::pair))
+            });
+            assert!(what != "x/x" || form.is_some(), "{what}: the form encloses");
+            assert_eq!(got, None, "{what}: some member has none");
         }
     }
 
