@@ -50,7 +50,8 @@ for p in sorted(glob.glob("crates/*/src/**/*.rs", recursive=True)):
             if m and name:
                 marked.append((p, name, m.group(2)))
 pins = list(dict.fromkeys(pin for _, _, pin in marked))
-packages, declared = set(), re.compile(r"\bfn\s+([A-Za-z_0-9]+)\b")
+declared = re.compile(r"\bfn\s+([A-Za-z_0-9]+)\b")
+packages = set()
 for p in glob.glob("crates/*/**/*.rs", recursive=True):
     with open(p, errors="replace") as fh:
         if not set(pins).isdisjoint(declared.findall(fh.read())):
@@ -96,8 +97,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # The binaries know the plan's path (`geom_core::ladder` compiles
 # `AFM_PLAN_FILE` in), so it is the same from one call to the next.
-target=$(realpath -m "${CARGO_TARGET_DIR:-target}/any-first-mutant")
-mkdir -p "$target"
+mkdir -p "${CARGO_TARGET_DIR:-target}/any-first-mutant"
+target=$(cd "${CARGO_TARGET_DIR:-target}/any-first-mutant" && pwd)
 export CARGO_TARGET_DIR="$target" AFM_PLAN_FILE="$target/plan"
 export RUSTFLAGS="${RUSTFLAGS:-} --cfg any_first_mutant"
 : > "$AFM_PLAN_FILE"

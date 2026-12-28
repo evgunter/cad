@@ -302,8 +302,8 @@ jobs:
         with:
           version: ${{ env.NEXTEST_VERSION }}
       - name: every registered pin is red under the mutant
-        # Capped, because bare it lost the runner at six minutes on the nights
-        # of 2026-12-26 and 12-27, compiling (scripts/capped-build.sh).
+        # Capped (scripts/capped-build.sh): bare, it lost the runner at six
+        # minutes on the nights of 2026-12-26 and 12-27.
         run: scripts/capped-build.sh 20G 12G scripts/any-first-mutant.sh
   rebuild-latency:
     name: rebuild latency (reporting)
@@ -722,9 +722,9 @@ jobs:
       # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
       # kept at least 2.8 GB available throughout, and the build took 103 min,
       # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
-      # The swap is 32 GB since 2026-12-27: with the examples gone more of the
-      # large binaries compile side by side, and that night 19.9 GB of 23 was in
-      # use. A full swap costs a rustc its life, and every eps leg its night.
+      # The swap file is 32 GB, over the runner's own 3: at 20 GB the build of
+      # 2026-12-27 used 19.9 of the 23 there were, and a full swap costs a rustc
+      # its life and every eps leg its night.
       - name: build and archive every test binary
         id: build
         run: |
