@@ -427,6 +427,7 @@ failure-output = "immediate-final"
 # opt 0, alone but for the last line):
 #    0.27 to 17 s  geom-brep::all growth, each listed row; the gentle crest 40 s
 #    2.0 to 6.0 s  sweep::all a_general_edge_is_judged_by_its_growth, each row; most of it the Boolean that builds the body
+#    24 s  sweep::all conic_sizes_are_decided::a_chamfer_past_half_the_float_range_is_judged_by_its_growth
 #    7 and 42 s  sweep::all m5_pr12_battery, the two rows whose edge has no arm and is judged by its growth (a shared box, beside other builds)
 # Two dozen drawn documents, each run seven times: serially, and under a drawn
 # schedule on one thread and on four, from nothing and over a prior (this box,

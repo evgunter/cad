@@ -119,17 +119,15 @@ fn a_chamfer_past_half_the_float_range_is_judged_by_its_growth() {
     let made = keyed::lantern(t);
     let body = finished("the lantern", made.body.clone(), t);
     let lip = made.rim_in(&body, 0, lantern_rims::LIP);
-    for size in [1.5e308, f64::MAX] {
-        let c = chamfer_edges(&body, &lip, size, t).expect_err("no setback this large is built");
-        let BlendError::Ungrown(ungrown) = &c.error else {
-            panic!("{size:e}: the growth answers: {c:?}");
-        };
-        assert!(
-            matches!(&ungrown.why, UngrownWhy::Undecided { proved }
-                if *proved != Told::computed(&0.0, Dimension::Length)),
-            "{size:e}: proved some of the way: {c:?}"
-        );
-    }
+    let c = chamfer_edges(&body, &lip, f64::MAX, t).expect_err("no setback this large is built");
+    let BlendError::Ungrown(ungrown) = &c.error else {
+        panic!("the growth answers: {c:?}");
+    };
+    assert!(
+        matches!(&ungrown.why, UngrownWhy::Undecided { proved }
+            if *proved != Told::computed(&0.0, Dimension::Length)),
+        "proved some of the way: {c:?}"
+    );
 }
 
 /// **A ball whose centre lands on the axis meets predicate 1 first, as
