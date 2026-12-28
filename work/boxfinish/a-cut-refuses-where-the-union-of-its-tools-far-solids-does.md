@@ -25,6 +25,9 @@ whose ridge edge lies along two flush bricks that overlap, and both refuse with
 By construction: two bricks twelve ε into each other, whose union refuses
 (`a_pair_that_meets_outside_the_target_is_read_as_one_inside_is`, `crates/topo/tests/a_boolean_of_overlapping_solids.rs`).
 
+Not `a-union-on-a-rim-that-two-sheets-hold-refuses-at-the-role-read`, by the words: that union refuses `SectionLoopUndecided`
+at the join, and these refuse the touch of two edges. Neither was traced to one cause or two.
+
 **Ways.** The union that refuses is the thing to cure, one refusal at a time. Or the reach becomes a decision on the record
 (the target apart from the two solids), asked only where the union refused, so that a box across it splits.
 
