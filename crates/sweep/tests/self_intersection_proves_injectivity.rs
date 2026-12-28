@@ -1107,10 +1107,7 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 /// moved and turned, whose seam leans and whose walls' common normal turns
 /// along it.
 /// Refused at the root without the quadric.
-///
-/// At `Interval` no such loft is built to ask: an arc's weight is wider
-/// than a point there, which the wall's door refuses. Red the day it
-/// builds, to be asked here as well.
+/// At `Interval` the straight one is asked as built.
 #[test]
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let loft = |top: SketchPlane<f64>| {
@@ -1147,10 +1144,9 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
         1,
         tol(),
     );
-    assert!(
-        format!("{:?}", interval.err()).contains("CarrierWeightNotAPoint"),
-        "an arc loft builds at Interval: ask it as the f64 one is asked"
-    );
+    let interval = interval.expect("the lune lofts at Interval").body;
+    let report = injective(&interval, None, BUDGET);
+    assert_holds("the lofted kiss at Interval", &report, &interval);
 }
 
 /// **`clearance ≥ c` between scopes that share an edge is violated at
@@ -7489,16 +7485,18 @@ fn adjacent<T: Real>(body: &Body<T>, caps: bool) -> Vec<(FaceKey, FaceKey)> {
 
 /// A body with rational lens walls: two unit lens sections, two arcs on
 /// one chord, stacked one apart three times (`lily_leaf_a`'s section),
-/// lofted straight at `f64` and its carriers held at `T` as points
-/// ([`sweep::test_support::f64_body_held_as_points_construction`]).
+/// lofted straight at `T`, where the arcs' weights are enclosures at
+/// `Interval`.
 fn lens_walled<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
     let lens = vec![profile::test_support::bulge_loop(vec![
         (Point2::new(0.5, 0.0), -0.3),
         (Point2::new(-0.5, 0.0), -0.3),
     ])];
-    sweep::test_support::f64_body_held_as_points_construction::<T>(
-        &[lens.clone(), lens.clone(), lens],
-        &sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]),
+    let places = sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]);
+    sweep::test_support::loft_body_construction::<T>(
+        &sweep::test_support::lift_sections::<T>(&[lens.clone(), lens.clone(), lens]),
+        &sweep::test_support::lift_places::<T>(&places, tol()),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -7507,16 +7505,13 @@ fn lens_walled<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
 }
 
 /// **Rational lens walls hold against themselves, at both scalars and
-/// moved off the origin** ([`lens_walled`]: at `Interval` the `f64`
-/// body's carriers held as points, not the loft built there, which
-/// refuses at the carrier's door until it holds an enclosure weight): each wall alone at the default
+/// moved off the origin** ([`lens_walled`]): each wall alone at the default
 /// budget, at the origin and moved by `(10, 10, 10)`, certifying a
 /// cell-pair count within 1% of its unmoved twin's. The lens arcs are
 /// rational, so the monotone arm reads each wall through a rational
 /// net's derivative over a cell; read in the absolute frame, the moved
 /// walls' derivative carries the distance times the weight's slope.
-/// The `Interval` twin of the tour's `lily_leaf_a` wall rows, which
-/// build at `f64` only.
+/// The section is the tour's `lily_leaf_a`'s.
 #[test]
 fn lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars() {
     fn row<T: Scalar + geom_core::PlaneUnitTarget>(what: &str) {
@@ -9063,26 +9058,17 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze, and a hundred-thousandth past
-/// one, is embedded in every pose**: [`cut_past_a_graze`]'s sliver side
-/// on the unit 45° cone and the one off the grid, at f64, in every
+/// **A cone cut a millionth past a graze, and one a hundred-thousandth
+/// past, are embedded in every pose**: [`cut_past_a_graze`]'s sliver side on
+/// the unit 45° cone and the one off the grid, at f64, in every
 /// [`SLIVER_POSES`] pose. The sliver is about `0.003` wide in azimuth at
 /// `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's cells hold both of the
 /// plane's rulings as opposite sides, which no presentation reads
-/// (`topo::injective`'s `zero_of`); the reading names the axis between
-/// them, and the walk halves that axis (`topo::clearance`'s `split_by`).
-/// The body is valid: it is a solid cone met with a half-space, two
-/// convex sets, so it is convex and meets itself nowhere; at `10⁻⁶` its
-/// thinnest, at the middle of the plane's chord, is `10⁻⁶` deep, a
-/// hundred bands at the default ε. What certifies it is the walk's cell
-/// certificate (at `10⁻⁶`, 272 to 387 splits, 70 to 120 cells certified
-/// and 3 pairs by kind, by pose), once no run gates a cell's certificate;
-/// where a run gated it, the pair beside the apex that no halving signs
-/// spent the whole pair budget (65,530 splits) and refused
-/// `Budget(Pairs)` between the cone and the plane
-/// (`work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`).
-/// Measured at the default ε. At `Interval` the split refuses
-/// ([`the_apex_window`]). Red if an exit moves: re-pin it.
+/// (`topo::injective`'s `zero_of`). The cone is signed across the sliver's
+/// whole width instead, from ruling to ruling and down to the apex they meet
+/// at (`topo::injective`'s `bows_off`). Without that the pair is halved until
+/// the pair budget stops it at `10⁻⁶`. At `Interval` the split refuses
+/// ([`the_apex_window`]).
 #[test]
 fn a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded() {
     use topo::clearance::Embedding;

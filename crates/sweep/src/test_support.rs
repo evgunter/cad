@@ -1982,6 +1982,9 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// The upright twin of a leaned extrusion and of the planes that cut it:
+/// the oracle of a cut's volume, for the suites that cut a leaned body.
+pub mod shear;
 /// A rod drilled at a slant and its insets' volume, for the shell's rows
 /// here and on a body read back from STEP.
 pub mod slanted_hole;
@@ -3352,8 +3355,8 @@ fn completed_loft<T: topo::AtRestPolicy>(
 /// whose member has `f64` values.
 ///
 /// It is NOT the loft of these sections at `T`: that one is built in
-/// `T`, and at an enclosure scalar its arc weights and chord-length
-/// parameters are enclosures, which a carrier does not hold yet
+/// `T`, and at an enclosure scalar its chord-length parameters are
+/// enclosures, and the knots averaged from them a carrier does not hold yet
 /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 /// This door is for rows that hand SOME spline-walled body at an
 /// enclosure scalar to a certifier. No row about the loft may use it,

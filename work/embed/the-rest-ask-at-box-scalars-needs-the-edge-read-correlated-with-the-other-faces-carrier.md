@@ -72,3 +72,26 @@ and comes back to 0.01, 0.5 or 0.95 of the band. The pair asked alone:
   refuses it on `Departure`.
 - So the row stays P2. A whole body that reads `Embedded` at `Interval`
   with such an edge in it would raise it.
+
+## 2026-12-28: a shared edge has the same width, and where it starts (EMBEDGATE)
+
+Seven families of `editor-core` and `sweep` that main answers refuse under the
+at-rest gate for the same cause, on the edge two faces *share*: read off the
+other face's carrier it comes out as wide as the box. The question was asked of
+every solid finished at `Sym<Interval>`, ε 1e-9, at most 2,048 pairs, on main
+`5ab24b01fe` with PR 10333. Half-widths of the boxed length:
+
+| body | 0 to 1e-10 | 1e-9 | 1e-8 to 1e-6 |
+|---|---|---|---|
+| upright pin, boxed radius | embedded | embedded | embedded |
+| upright pin, boxed height | embedded | budget | budget |
+| pin turned a generic way, boxed radius or height | embedded | budget | budget |
+| pin turned 0.3, boxed radius | embedded | embedded | budget |
+| bend, boxed minor radius | embedded | embedded | budget |
+| bend, boxed major radius | embedded | `Departure` | budget |
+
+The four pins read the same at 1e-4. In the turned pin at 1e-9 and 1e-4 and the
+minor bend at 1e-8, `ψ` over the shared rim is ±1.0e-9, ±6e-5 and ±9e-9 in the
+last cells asked, and the other faces' rates are signed at the root. No cell
+narrows it, so the walk halves to its budget. The upright pin's radius is in
+neither its rim's height nor its cap's plane, so nothing there has a width.

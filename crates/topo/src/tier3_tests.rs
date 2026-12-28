@@ -3754,7 +3754,7 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
         matches!(&got, Err(found) if !found.is_empty() && found.iter().all(|e| matches!(
             e,
             ValidationError::PastRoundingReach { past, .. }
-                if past.what == geom::StoredPoint::PlaneOrigin
+                if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::PlaneOrigin)
         ))),
         "{what}, anchored {far} m away: past the scaled box {bound:e}, refused at its planes' \
          origins alone: {got:?}"
@@ -3779,7 +3779,7 @@ fn a_face_alone_past_the_scaled_box_is_refused_by_the_gate() {
             && found.iter().all(|e| matches!(
                 e,
                 ValidationError::PastRoundingReach { edge: None, past, .. }
-                    if past.what == geom::StoredPoint::PlaneOrigin
+                    if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::PlaneOrigin)
             )),
         "six faces, by their planes' origins: {found:?}"
     );
