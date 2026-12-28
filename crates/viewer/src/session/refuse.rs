@@ -624,9 +624,8 @@ pub enum Refusal {
         /// The family, as the document held it at the refusal.
         node: SpokenNode,
     },
-    /// A family that is no pattern's copies, one body for each member of
-    /// one (each copy cut, split or mirrored), where one body or a
-    /// pattern's copies are placed.
+    /// A family, one body for each of its members, where one body is
+    /// placed.
     SeveralBodies {
         /// The node named, as the document held it at the refusal.
         node: SpokenNode,
@@ -830,7 +829,7 @@ pub enum Refusal {
         operand: SpokenNode,
         /// The space it stands in.
         space: Box<Stands>,
-        /// The first operand's space.
+        /// The space the combine would stand in.
         into: Box<Stands>,
     },
     /// A combine was asked of a body that a list shows, and the list
@@ -1771,8 +1770,8 @@ impl Refusal {
             Self::SeveralBodies { node: held } => say!(
                 out,
                 node(held),
-                " is several bodies, one for each copy, and this takes one body or a \
-                 pattern's own copies: unite them into one body first"
+                " is several bodies, one for each copy, and this takes one body: unite \
+                 them into one body first"
             ),
             Self::NotABodyRead { read } => match &**read {
                 Operand::Name(name) => say!(

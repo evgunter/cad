@@ -477,6 +477,11 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// the conic's own evaluators.
     fn plane_basis(&self) -> (Vec3<T>, Vec3<T>);
 
+    /// [`Self::plane_basis`]'s first direction as the unit direction it is
+    /// stored as ([`Frame::u_ref_unit`]), for a reader that hands the
+    /// direction on as a witness.
+    fn principal_unit(&self) -> UnitVec3<T>;
+
     /// `(semi_u, semi_v)` in stored order: a circle's are its radius
     /// twice. Both are [`Size`]s; an enclosure may reach below zero, and
     /// the speed readers below read it soundly.
@@ -881,6 +886,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn plane_basis(&self) -> (Vec3<T>, Vec3<T>) {
         (**self).plane_basis()
+    }
+    fn principal_unit(&self) -> UnitVec3<T> {
+        (**self).principal_unit()
     }
     fn semi_axes(&self) -> (T, T) {
         (**self).semi_axes()
@@ -1527,6 +1535,10 @@ impl<T: Real> Conic<T> for Circle<T> {
 
     fn plane_basis(&self) -> (Vec3<T>, Vec3<T>) {
         (self.at.u_ref(), self.at.v_ref())
+    }
+
+    fn principal_unit(&self) -> UnitVec3<T> {
+        self.at.u_ref_unit()
     }
 
     fn semi_axes(&self) -> (T, T) {
@@ -2212,8 +2224,26 @@ impl<T: Real> Ellipse<T> {
     where
         T: Decide,
     {
+        let (axis, far) = self.seam_across(theta);
+        if far {
+            axis.half_turned_where(T::one())
+        } else {
+            axis
+        }
+    }
+
+    /// **[`Self::seamed_across`] in its two choices**: this ellipse seamed
+    /// on the axis its own numbers pick, one statement for every `theta`,
+    /// and whether the end `theta` picks is that seam's far one
+    /// ([`Self::half_turned`]). One held on its arc comes back as it is,
+    /// at its near end.
+    #[must_use]
+    pub fn seam_across(&self, theta: T) -> (Self, bool)
+    where
+        T: Decide,
+    {
         if let Held::Arc { .. } = self.held {
-            return *self;
+            return (*self, false);
         }
         let (sin, cos) = theta.sin_cos();
         let minor = matches!(
@@ -2232,9 +2262,20 @@ impl<T: Real> Ellipse<T> {
             (*self, cos)
         };
         match respell(ConicRead::SeamEnd, Margin::of(along), "F52") {
-            Pick::Negative => axis.half_turned_where(T::one()),
-            Pick::Positive | Pick::Tie => axis,
+            Pick::Negative => (axis, true),
+            Pick::Positive | Pick::Tie => (axis, false),
         }
+    }
+
+    /// **This ellipse with its seam a half turn on**, one held at its
+    /// centre: the point at `t` is this one's at `t + π`. Exact: the
+    /// seam's axes change sign and no number is rounded. `None` for one
+    /// held on its arc, whose parameter's zero is its anchor: turning its
+    /// frame moves no parameter ([`Self::restatements`]), so there is no
+    /// seam to turn.
+    #[must_use]
+    pub fn half_turned(&self) -> Option<Self> {
+        matches!(self.held, Held::Centre).then(|| self.half_turned_where(T::one()))
     }
 
     /// `(sin, cos)` of the eccentric anomaly at the parameter `theta`, and
@@ -2292,6 +2333,10 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn plane_basis(&self) -> (Vec3<T>, Vec3<T>) {
         Ellipse::plane_basis(self)
+    }
+
+    fn principal_unit(&self) -> UnitVec3<T> {
+        self.at.u_ref_unit()
     }
 
     fn semi_diameters(&self) -> (Vec3<T>, Vec3<T>) {

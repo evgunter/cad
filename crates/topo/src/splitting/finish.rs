@@ -271,6 +271,11 @@ pub struct SplitResult<T: crate::props::AtRestPolicy> {
     /// the operand edges ON the plane its slits lie over), in the
     /// operand's keys ([`crate::coincidence`]).
     pub coincidences: Vec<crate::Coincidence>,
+    /// What each side's gate decided of the cells the cut made on it,
+    /// against the side's other pieces ([`crate::MadeRead`]), above then
+    /// below, in the side's keys. A side's record cites a row of these by
+    /// its place after [`Self::coincidences`], the above side's first.
+    pub made: [crate::MadeRead; 2],
 }
 
 /// The operand's contact records carried onto the split's two sides

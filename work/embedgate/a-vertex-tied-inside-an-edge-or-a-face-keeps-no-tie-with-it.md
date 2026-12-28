@@ -1,7 +1,7 @@
 ---
 id: a-vertex-tied-inside-an-edge-or-a-face-keeps-no-tie-with-it
 kind: issue
-title: A vertex a record ties inside an edge or a face keeps no tie with that edge or face
+title: A vertex a record ties inside a face keeps no tie with that face
 status: open
 opened: 2026-12-24
 priority: P2
@@ -17,3 +17,9 @@ It is fail-closed: no body is certified wrongly.
 ## Fix
 
 Read the two ways along the edge from the vertex's foot as sides of their own, against each side at the vertex. For a face, read the side as `edge_in_corner` reads an edge along a face at one vertex.
+
+## The edge half is read (2026-12-24)
+
+`tied_vertex::ties_at_feet` reads the edge's two ways from the vertex's foot against every side at the vertex's class, and against the ways along any other edge the class rests inside. Each way runs to the next cut on its edge. The foot is a point of the edge, the distance to it is measured by value and counted once against the parting, and an undecided reading keeps no tie. The question names the ways by the pieces it cuts the edge into (`clearance::boundary_of`), and a tie brought at a vertex stands beside the ones tier 3 keeps there (`injective::Facts::recording`).
+
+**What is left is the face half**: a side that leaves the vertex along a face it rests inside. No body is known to need it.

@@ -2,10 +2,11 @@
 id: a-description-keeps-a-described-edges-stale-rows-on-a-spline-face
 kind: issue
 title: set_edge_curve and kev_describing keep a certified edge's rows on a spline-chart face across a description that moves its carrier or interval
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P0
 cost: E
+branch: topo/described-rows-stay-current
 ---
 
 Found by the WALKS lane that made the finish complete a body's pcurve

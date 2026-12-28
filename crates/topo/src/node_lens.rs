@@ -68,7 +68,7 @@ pub(crate) fn arc(
             pair,
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     }
@@ -222,7 +222,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
                 pair: SurfacePair::new(ka, kc),
                 selector: geom_brep::CurveSelector::Witness(rim.mid_point(0.0, 2.0 * PI)),
             },
-            carrier: rim,
+            carrier: geom_brep::StatedCurve::new(rim),
             param_start: 0.0,
             param_end: 2.0 * PI,
         },

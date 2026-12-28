@@ -128,8 +128,8 @@ fn the_stretch_arm_carries_a_uniform_scale() {
 }
 
 /// **A box says no gap for good where a member closes.** The column
-/// `u = 1` runs `w` metres along `v`, and the predecessor's exit is half the
-/// band's zero short in `v`.
+/// `u = 1` runs `w` metres along `v`, and the predecessor's exit on it is
+/// half the band's zero over in `v`.
 #[test]
 fn a_joint_whose_members_part_is_undecided_over_their_box() {
     use super::{ChartPeriods, PinMiss, decide_plain_joint};
@@ -145,19 +145,19 @@ fn a_joint_whose_members_part_is_undecided_over_their_box() {
         let surface = Surface::Nurbs(Arc::new(
             NurbsSurface::new(k(), k(), control.to_vec(), vec![o; 4]).unwrap(),
         ));
-        let image = geom_brep::Pcurve::iso_line_for_tests([0.0, 0.0], [1.0, 0.0]).unwrap();
+        let image = geom_brep::Pcurve::iso_line_for_tests([1.0, 0.0], [-1.0, 0.0]).unwrap();
         match decide_plain_joint(
             DescribedChart::of(&surface),
             &image,
             z,
-            Point2::new(z, T::from_f64(0.5e-9)),
-            Point3::new(z, z, z),
+            Point2::new(o, T::from_f64(0.5e-9)),
+            Point3::new(o, z, z),
             ChartPeriods::of(&surface, band()),
             band(),
         ) {
             Ok(_) => "closes",
             Err(PinMiss::Discontinuity) => "a gap",
-            Err(PinMiss::Escalated(cause)) if !cause.terminal_sliver => "undecided",
+            Err(PinMiss::Escalated(cause, _)) if !cause.terminal_sliver => "undecided",
             Err(_) => "another refusal",
         }
     }
@@ -348,7 +348,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
     let read = |out: Result<JointElement, super::PinMiss>| match out {
         Ok(element) => format!("{element:?}"),
         Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-        Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+        Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
         Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
         Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
         Err(super::PinMiss::FitGap) => "FitGap".into(),
@@ -519,7 +519,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             }
             Ok(other) => format!("{other:?}"),
             Err(super::PinMiss::Discontinuity) => "Discontinuity".into(),
-            Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
+            Err(super::PinMiss::Escalated(..)) => "Escalated".into(),
             Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
             Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
             Err(super::PinMiss::FitGap) => "FitGap".into(),

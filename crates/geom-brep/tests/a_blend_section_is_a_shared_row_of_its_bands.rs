@@ -200,7 +200,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (surfaces, pair, _) = arena(row);
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection { pair, selector },
-        carrier: row.carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(row.carrier.clone()),
         param_start: row.span.0,
         param_end: row.span.1,
     };

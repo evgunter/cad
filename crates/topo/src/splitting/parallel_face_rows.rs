@@ -298,12 +298,18 @@ fn stepped_cone_sector(tol: Tol) -> (Body<f64>, VertexKey) {
     for (to, curve) in [
         (
             a1,
-            EdgeCurveSpec::arc_of_circle(rim(1.0), 0.0, FRAC_PI_6).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim(1.0)), 0.0, FRAC_PI_6)
+                .unwrap(),
         ),
         (b1, EdgeCurveSpec::line_between(a1, b1)),
         (
             b,
-            EdgeCurveSpec::arc_of_circle(rim(100.0), FRAC_PI_6, FRAC_PI_3).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim(100.0)),
+                FRAC_PI_6,
+                FRAC_PI_3,
+            )
+            .unwrap(),
         ),
     ] {
         let site = MevSite::Fan {

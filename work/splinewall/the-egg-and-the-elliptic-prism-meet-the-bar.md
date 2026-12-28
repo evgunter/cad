@@ -5,10 +5,9 @@ title: An egg and an elliptic prism meet part 3's bar: at rest, measured, meshed
 status: parked
 opened: 2026-11-22
 priority: P1
-cost: X
-points: 24
+cost: M
 parent: an-ovoid-cannot-be-authored
-blocked_on: [the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits, extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment]
+blocked_on: [the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits, a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it, an-extrusion-along-a-tilted-direction-refuses, a-plane-through-a-spline-walls-pole-refuses-to-split, a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest, a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread, a-spline-walls-collapsed-side-is-not-read-at-a-dual]
 ---
 
 
@@ -21,20 +20,24 @@ within their theorem, write exact STEP, replay at every lane scalar,
 and are cut by a plane; every other door refuses typed naming what it
 lacks.
 
-## Why X, and 24 points
+## What it waits on
 
-This row stands for the spline-lane work the two bodies will need past
-the doors that mint them, which nobody has measured: the at-rest check,
-the mesher, export and the boolean on a NURBS wall closed in the angle,
-with poles as collapsed rows and (with the standard circle) interior
-double knots. Three SPLICE rows and one CHARTTAIL row already name
-those weak points (the measurement unit lists them). At about one hard
-row each (8 points) for the three the designers expect a revolve to
-hit, the row is priced 24. It is **re-cut into units once
-`measure-what-an-exact-nurbs-wall-of-revolution-does-today` has
-reported**, and its points move to those units.
+Re-cut on 2026-12-26 from the measurement
+(`measure-what-an-exact-nurbs-wall-of-revolution-does-today`, "Result"). This
+row is now the check of the two bodies, and what stands in the way is on its
+own rows:
+
+- the doors: the revolve's wall, the spline segment for the egg's meridian,
+  and LATHE's elliptic cylinder for the prism;
+- the egg cut by a plane: through its poles
+  (`a-plane-through-a-spline-walls-pole-refuses-to-split`), and clear of them
+  (RESTFRONT's two rows on a collapsed side);
+- the egg replayed at a dual (`a-spline-walls-collapsed-side-is-not-read-at-a-dual`).
+
+A cut that certifies at `Interval` or `Dual64` is not part of the bar, nor is
+any other Boolean.
 
 ## Rows and ground
 
 - The parent row closes with this one.
-- Review: per unit, at the re-cut.
+- Review: **single (style)**: it adds tests and builds nothing.

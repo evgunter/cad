@@ -8,7 +8,9 @@
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 
-use super::carrier_distance::{Between, EndRunRead, Run, RunReading, between, run_on, run_reading};
+use super::carrier_distance::{
+    Between, EndRunRead, Root, Run, RunReading, between, run_on, run_reading,
+};
 use super::pose::{PoseRefusal, PoseRung};
 use super::{CrossRefusal, CrossWhy, Crossings, OnSpan, Pose, cross, ends_agree};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
@@ -190,7 +192,7 @@ fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
                     end: at(1.0, 0.9),
                 };
                 let read = run_reading(&surface, &c, across, band());
-                let stays = between(&surface, &c, (across.root, across.end), band());
+                let stays = between(&surface, &c, (across.root, across.end), Root::Held, band());
                 if depth < 1.0 {
                     assert_eq!(read, RunReading::On, "{label}");
                     assert!(matches!(stays, Between::Stays), "{label}: {stays:?}");
@@ -439,7 +441,7 @@ fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
                             end: 100.0,
                         };
                         let read = run_reading(&surface, &c, run, band());
-                        let stays = between(&surface, &c, (0.0, 100.0), band());
+                        let stays = between(&surface, &c, (0.0, 100.0), Root::Held, band());
                         let all = run_on(&surface, &c, run, band());
                         let back = Run {
                             root: 100.0,
@@ -594,7 +596,7 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
             _ => {
                 assert_eq!(read, RunReading::Off, "{label}");
                 assert_eq!(
-                    between(surface, c, (root, end), band()),
+                    between(surface, c, (root, end), Root::Held, band()),
                     Between::Leaves,
                     "{label}"
                 );
@@ -840,7 +842,7 @@ fn a_line_not_told_from_a_ruling_is_read_by_its_falls() {
                 origin: Point3::origin() + (ruling * from).map(point),
                 dir: dir.fixture_at(boxed),
             });
-            let got = between(&surface, &c, (point(0.0), point(run)), band());
+            let got = between(&surface, &c, (point(0.0), point(run)), Root::Held, band());
             assert!(
                 matches!(got, Between::Undecided(Some(_))),
                 "{half_angle} rad, {run}: {got:?}"

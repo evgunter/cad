@@ -27,7 +27,7 @@ or the pair's transversality at sample 12).
 
 The rim is not a fit. It is an exact `IsoArc` boundary row of each wall,
 so the whole margin is the certificate's own approximation (the class of
-`ssiedge/plane-nurbs-certificate-bound-does-not-refine-with-eps`).
+`ssi/plane-nurbs-certificate-bound-does-not-refine-with-eps`).
 
 ## The precedent
 

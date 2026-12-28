@@ -415,6 +415,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         })
         .collect();
     out.ties.across = crate::tied_vertex::ties_across(body, &out.ties.vertices, band);
+    out.ties.feet = crate::tied_vertex::ties_at_feet(body, &out.ties, band);
     // The sides at every tied point are read, held or not: where a
     // record is held, it refuses `Held` above and the reading takes none
     // of the records, so the point keys are still read.
@@ -1902,14 +1903,14 @@ mod kind_rows {
             .clone();
         let (t0, t1) = curve.params();
         let mut spec = curve.restated_spec();
-        spec.carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(
-                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"),
-                vec![curve.carrier().eval(t0), curve.carrier().eval(t1)],
-                vec![1.0; 2],
-            )
-            .expect("a straight spline"),
-        ));
+        let straight = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"),
+            vec![curve.carrier().eval(t0), curve.carrier().eval(t1)],
+            vec![1.0; 2],
+        )
+        .expect("a straight spline");
+        spec.carrier =
+            geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(straight)));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         body.set_edge_curve(b, spec, tol)
             .expect("the spline is on both walls");

@@ -698,7 +698,7 @@ mod tests {
             let (param_start, param_end) = curve.params();
             let spec = geom_brep::EdgeCurveSpec {
                 description,
-                carrier: curve.carrier().clone(),
+                carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
                 param_start,
                 param_end,
             };
@@ -751,7 +751,7 @@ mod tests {
             let mut spec = (body.proven_edge(e).certified())
                 .expect("certified")
                 .restated_spec();
-            let geom::Curve3::Line(line) = &mut spec.carrier else {
+            let geom::Curve3::Line(mut line) = *spec.carrier else {
                 panic!("a line edge");
             };
             let geom_brep::EdgeDescriptionSpec::Intersection {
@@ -770,6 +770,7 @@ mod tests {
             }
             // The carrier's mid-parameter point.
             *witness = line.origin + line.dir.get() * (0.5 * (spec.param_start + spec.param_end));
+            spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::Line(line));
             body.set_edge_curve(e, spec, tol())
                 .expect("the moved edge certifies");
         }

@@ -264,23 +264,46 @@ pub fn rod_sliver(tol: Tol) -> Body<f64> {
 }
 
 /// **Every boolean output is a legal boolean operand** (DESIGN,
-/// "Maximal faces"): asserts that `body` is a finished body and passes
-/// the next boolean's operand gates, by uniting it with a unit brick at
-/// `[50, 51]³` that it does not touch, so nothing but those gates runs
-/// on it. Panics naming `what` and the refusal. The suites' bodies lie
-/// well inside `|x| < 50`; a body that reached the brick would be read
-/// as an overlap, not as a gate.
-pub fn assert_legal_operand(what: &str, body: &Body<f64>, tol: Tol) {
-    let body = topo::finish(topo::Built::of(body.clone()), tol)
-        .unwrap_or_else(|e| panic!("{what}: the result is no finished body: {e:?}"));
+/// "Maximal faces"): asserts that `body` is a finished body once more, with
+/// the contact records it holds, and passes the next boolean's operand gates,
+/// by uniting it with a unit brick at `[50, 51]³` that it does not touch, so
+/// nothing but those gates runs on it. Panics naming `what` and the refusal.
+/// The suites' bodies lie well inside `|x| < 50`; a body that reached the brick
+/// would be read as an overlap, not as a gate.
+///
+/// **The records go with the body**, those its own finish handed it
+/// ([`topo::AtRestBody::records`]), as the next boolean reads an operand's
+/// ([`legal_operand`]).
+pub fn assert_legal_operand(what: &str, body: &topo::AtRestBody<f64>, tol: Tol) {
+    if let Err(why) = legal_operand(body, body.records(), tol) {
+        panic!("{what}: {why}");
+    }
+}
+
+/// **`body` finished again with `records` handed on, and united with a brick
+/// far off** ([`assert_legal_operand`]). A body handed with fewer records than
+/// it touches itself at says that it touches itself nowhere else, and is
+/// refused for the rest.
+///
+/// # Errors
+///
+/// Which of the two refused, and why.
+pub fn legal_operand(
+    body: &Body<f64>,
+    records: &topo::ContactRecords,
+    tol: Tol,
+) -> Result<(), String> {
+    let again = topo::Built::of(body.clone()).recording(records.clone());
+    let body =
+        topo::finish(again, tol).map_err(|e| format!("the result is no finished body: {e:?}"))?;
     let far = finished(
         "the far brick",
         brick::<f64>((50.0, 51.0), (50.0, 51.0), (50.0, 51.0), tol),
         tol,
     );
-    if let Err(e) = topo::union(&body, &far, tol) {
-        panic!("{what}: the result is no legal operand: {e:?}");
-    }
+    topo::union(&body, &far, tol)
+        .map(drop)
+        .map_err(|e| format!("the result is no legal operand: {e:?}"))
 }
 
 pub use topo::test_support::finished;
@@ -692,9 +715,13 @@ pub fn two_lunes(body: &mut Body<f64>, tol: Tol) {
     );
     body.mef(
         MefSite::Chords { he1, he2 },
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(surface, false),
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(surface, false),
         FaceSurface::Inherit,
         tol,
     )
@@ -3142,6 +3169,47 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// [`loft_body_construction`] matched in order, with no edge read for a
+/// turn: the door to a loft whose walls fold through each other, which
+/// the loft refuses.
+///
+/// # Errors
+///
+/// The door's own, short of reading the turns.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_unparted<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_unparted(sections, places, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **A 40 × 30 rectangle at `z = 0` under a centred circle of radius 8
+/// at `z = 10`**, the circle drawn as four arcs, its first joint `phase`
+/// degrees round from `+x`, and matched in order from the rectangle's
+/// lower left corner. How far that corner's joint is turned past it
+/// decides the walls' seams: at -135 no seam turns, at -30 each turns from
+/// convex to concave where its walls lie flat, at 0 a wall pinches there
+/// and at 45 the walls fold.
+#[must_use]
+pub fn rectangle_to_split_circle(phase: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
+    let rectangle = [(-20.0, -15.0), (20.0, -15.0), (20.0, 15.0), (-20.0, 15.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let circle = [0.0, 1.0, 2.0, 3.0].map(|k| {
+        let (sin, cos) = Real::sin_cos(phase.to_radians() + quarter * k);
+        (Point2::new(8.0 * cos, 8.0 * sin), Real::tan(quarter / 4.0))
+    });
+    let sections = [rectangle, circle].map(|chain| vec![bulge_loop(chain.to_vec())]);
+    (sections.to_vec(), stacked_at(&[0.0, 10.0]))
 }
 
 /// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius

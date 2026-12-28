@@ -391,7 +391,7 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// `held` is the band the station's premise (it lies on the face's own
 /// carrier) is checked at, the verdict's; `band` the one the door places
 /// it at ([`placement_band`]).
-fn place<T: geom_brep::ScalarLanes>(
+fn place<T: geom_brep::ScalarLanes + geom_core::Real<Value = T>>(
     body: &Body<T>,
     surface: &Surface<T>,
     station: Station<T>,
@@ -2731,16 +2731,20 @@ pub(crate) mod margin_rows {
         let along_x = |d| line(o, [1.0, 0.0, 0.0], d);
         // An arc of the circle about `z` of radius `r` at height `h`.
         let arc = |r: f64, h: f64, key| {
-            EdgeCurveSpec::arc_of_circle(Curve3::circle(at([0.0, 0.0, h]), z, size(r), x), 0.2, 1.7)
-                .unwrap()
-                .at_rest_in_chart(key, false)
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(Curve3::circle(at([0.0, 0.0, h]), z, size(r), x)),
+                0.2,
+                1.7,
+            )
+            .unwrap()
+            .at_rest_in_chart(key, false)
         };
         let section = |a, b, carrier: Curve3<f64>, (t0, t1): (f64, f64)| EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(a, b),
                 selector: CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -2894,7 +2898,9 @@ pub(crate) mod margin_rows {
             );
             let circle =
                 geom::Curve3::circle(Point3::origin(), z, geom_core::Size::fixture(1.0), x);
-            let tilted = EdgeCurveSpec::arc_of_circle(circle, -0.5, 0.5).unwrap();
+            let tilted =
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), -0.5, 0.5)
+                    .unwrap();
             let rise = 1.0 - 0.5_f64.cos();
             let sine = sag / rise;
             let cosine = (1.0 - sine * sine).sqrt();
@@ -3025,7 +3031,7 @@ pub(crate) mod margin_rows {
         let (t0, t1) = curve.params();
         let spec = geom_brep::EdgeCurveSpec {
             description,
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         };
@@ -3396,12 +3402,12 @@ pub(crate) mod margin_rows {
                 pair,
                 selector: geom_brep::CurveSelector::Witness(Point3::new(off - r, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::new(off / 2.0, 0.0, 0.0),
                 circle.axis(),
                 geom_core::Size::fixture(r - off / 2.0),
                 circle.frame().u_ref(),
-            ),
+            )),
             param_start: t0,
             param_end: t1,
         };
@@ -3458,7 +3464,7 @@ pub(crate) mod margin_rows {
                     pair: geom_brep::SurfacePair::new(plane, cylinder),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
                 },
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },

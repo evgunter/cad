@@ -220,6 +220,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         body: &Body<T>,
         chain: &'a Chain<T>,
         end_faces: &CutOffs<T>,
+        turns: &[super::band_end::Turn<T>],
     ) -> Result<Self, BlendError> {
         // Three open links are built: the plane–plane link, terminating
         // in trivalent corners, cut-offs or turns; the RULED link — a
@@ -244,7 +245,11 @@ impl<'a, T: Decide> OpenBand<'a, T> {
             junctions.into_iter().map(HostJunction::admitted).collect();
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
         for link in chain.links() {
-            let built = |v| at_junction(v) || end_faces.at(link.edge(), v).is_some();
+            let built = |v| {
+                at_junction(v)
+                    || end_faces.at(link.edge(), v).is_some()
+                    || turns.iter().any(|t| t.vertex == v)
+            };
             open_link(link, built(link.start()) && built(link.end()))?;
         }
         let first = AdmittedOpen::admitted(chain.first());
@@ -919,7 +924,7 @@ mod tests {
         let admitted: Vec<AdmittedOpen<'_, f64>> = chains
             .iter()
             .map(|c| {
-                OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none())
+                OpenBand::admit(&body, c, &crate::blend::band_end::CutOffs::none(), &[])
                     .expect("a cube's links are plane–plane")
                     .first()
             })

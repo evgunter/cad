@@ -424,7 +424,7 @@ fn spiric_residual<T: Decide>(
 /// [`PcurveCheck::ImageIdentity`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "the family states the slant about the centre, so a section's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+    reason = "the family states the slant about the centre, so a section's is read through its derived centre-form constant: owed a reading from the point it stores (work/curve/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
 )]
 fn focal_residual<T: Decide>(
     pcurve: &super::Pcurve<T>,
@@ -558,7 +558,7 @@ enum Read<T> {
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/curve/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
 )]
 fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyError> {
     Ok(match channel {
@@ -660,9 +660,9 @@ pub(super) fn verdict<T: Decide>(
     band: Band,
     miss: impl Fn(T) -> T,
 ) -> Result<super::PassedEnvelope<T>, PcurveCertifyError> {
-    // A sum of the residual's coefficients, each at `T`: no `f64` bound is
-    // in it.
-    let bound = geom_core::Held::read(bound);
+    // Formed at `T`, and a bound all the same: the sum of the coefficients'
+    // sizes, which the residual need not reach.
+    let bound = geom_core::Held::bound_read(bound);
     let measured = || largest_on_a_grid(frequency, span, miss);
     match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, measured, band) {
         Ok(Ok(passed)) => Ok(passed),

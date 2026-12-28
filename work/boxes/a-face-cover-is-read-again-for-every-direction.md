@@ -45,3 +45,11 @@ a face within an operation takes nearly all of that back.
   cover some five times dearer to read, and whole boolean operations on
   such balls about 16% slower. Reading each cover once per operation is
   what both of its reviewers name as the recovery.
+- 2026-12-25 (SECT): it is much of the cost of three `sweep` rows at ε
+  1.37e-12, `a_rod_crossing_a_cones_side_at_a_tangency`'s rod along z and
+  its two narrow cones, which take three to four hours each. In 4 of 9
+  stack samples of them, a point query's `selection_ball` was reading a
+  cone face's cover again: `cone_hull_may_miss_apex` lifts each loop
+  (`Lift::decided`), which projects a section edge of some 4,400 spans to
+  the chart. The runs are in
+  `work/green/main-red-seventeen-slow-rows-no-row-holds-at-d35fffba5b.md`.

@@ -29,3 +29,8 @@ subtraction refuses.
 These are not the crossing of a spline **edge** at its own knot, which
 builds since PR 10365: the edge here is a line and the wall the spline. None
 of the three is traced, and they may be three causes.
+
+**Perhaps the third row's cause again (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: a
+spheroid stored as a net, less a square post up its axis, refuses the same
+`LeverArm(Seam)` at `WedgeRead::Arm`, as a quarter turn and in four walls. Not
+traced.

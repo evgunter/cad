@@ -395,7 +395,8 @@ pub struct SceneMesh {
     /// part, [`SceneMesh::FLAG_OUTSIDE`] for one of a body outside the
     /// product, [`SceneMesh::FLAG_STAND_IN`] for one of a stand-in,
     /// [`SceneMesh::FLAG_FOCUS`] for one of a focused patch,
-    /// [`SceneMesh::FLAG_SITE`] for one a failure's site names.
+    /// [`SceneMesh::FLAG_SITE`] for one a failure's site names,
+    /// [`SceneMesh::FLAG_FADED`] for one of a body from before.
     ///
     /// **This is the G3 visual-distinctness requirement as a value.**
     /// A probed placement must be distinguishable from a mated or
@@ -451,6 +452,10 @@ pub struct ScenePart<'a> {
     /// its every corner carries [`SceneMesh::FLAG_STAND_IN`], and not
     /// [`SceneMesh::FLAG_OUTSIDE`] whatever [`ScenePart::outside`] says.
     pub stand_in: bool,
+    /// Whether the part is a body from before the document as it stands
+    /// ([`crate::pickindex::PickIndex::held`]) and is drawn so: its every
+    /// corner carries [`SceneMesh::FLAG_FADED`].
+    pub faded: bool,
 }
 
 impl<'a> ScenePart<'a> {
@@ -463,6 +468,7 @@ impl<'a> ScenePart<'a> {
             placed: None,
             outside: false,
             stand_in: false,
+            faded: false,
         }
     }
 }
@@ -515,6 +521,10 @@ impl SceneMesh {
     /// (`crate::marks::site`): a face of a drawn body a failed node
     /// reads, where that failure stands, drawn in the site's own lane.
     pub const FLAG_SITE: u32 = 16;
+
+    /// The per-corner flag marking a body drawn for a node that is being
+    /// worked out ([`crate::pickindex::PickIndex::waiting`]): drawn faded.
+    pub const FLAG_FADED: u32 = 32;
 
     /// **The picture with no parts in it**: what a document that
     /// denotes no geometry draws (which documents those are is
@@ -668,7 +678,7 @@ impl SceneMesh {
                 Self::FLAG_OUTSIDE
             } else {
                 0
-            };
+            } | if part.faded { Self::FLAG_FADED } else { 0 };
             for (index, patch) in mesh.patches.iter().enumerate() {
                 // `IdMap::NOTHING` for a part that carries no ids —
                 // the constant, not the literal it happens to be.
@@ -1431,6 +1441,34 @@ pub fn fit_delta(
             triangles: pncad::mesh::validate::triangle_count(&mesh),
             extent: extent(&mesh),
         })
+    })
+}
+
+/// [`fit_delta`], of the bodies a run has got to so far, drawn together. A
+/// body that does not tessellate is not drawn, and counts for nothing.
+///
+/// # Errors
+///
+/// [`SceneError::InvalidDisplayTolerance`] if the solved δ is not a usable
+/// one.
+pub fn fit_bodies(
+    bodies: &[std::sync::Arc<AtRestBody<f64>>],
+    requested: DisplayTolerance,
+    tol: Tol,
+) -> Result<FittedDelta, SceneError> {
+    fit_from_probes(requested, |delta| {
+        let mut probe = Probe {
+            triangles: 0,
+            extent: Some(0.0),
+        };
+        for mesh in bodies
+            .iter()
+            .filter_map(|body| tessellate(body, delta, tol).ok())
+        {
+            probe.triangles += pncad::mesh::validate::triangle_count(&mesh);
+            probe.extent = (probe.extent.zip(extent(&mesh))).map(|(a, b)| a.max(b));
+        }
+        Ok(probe)
     })
 }
 

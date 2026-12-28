@@ -195,10 +195,6 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
             .find(|name| {
                 face_carrier_kind(ev, chamfer, name).is_ok_and(|kind| kind == SurfaceKind::Plane)
                     && attribute(name).minted_by() == Some(cube)
-                    && name
-                        .path
-                        .iter()
-                        .any(|seg| matches!(seg, RoleSeg::From { .. }))
             })
             .expect("a flat of the box, shrunk by the chamfer")
     };

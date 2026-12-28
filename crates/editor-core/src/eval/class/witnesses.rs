@@ -491,6 +491,7 @@ fn witness(class: C, tol: Tol) -> K {
         C::MateOverconstrained => mate(crate::MateFault::Overconstrained {
             placement: n(6),
             constraints: vec![c(1), c(2)],
+            finer: None,
             free: 1,
         }),
         C::MateUnpinned => mate(crate::MateFault::Unpinned {
@@ -533,10 +534,17 @@ fn witness(class: C, tol: Tol) -> K {
         }),
         C::MateReversed => mate(crate::MateFault::Reversed {
             mate: m(9),
-            side: crate::MateSide::To,
             var: crate::VarId::new(0, 6),
-            both: false,
-            write: crate::mate::MateSense::Opposed,
+            how: crate::mate::Reversal {
+                side: crate::MateSide::To,
+                flips: crate::mate::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: crate::mate::MateSense::Opposed,
+                negate: false,
+            },
         }),
         C::SpaceMismatch => K::SpaceMismatch {
             a: crate::VarId::WORLD,

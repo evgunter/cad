@@ -105,3 +105,9 @@ PR 8706 reads coplanar sectors' overlap off their bounds' walls, whatever the fa
 
 Tier 3′'s side of the gap is filed as CENSUSREAD's `tier-3-prime-reads-two-coincident-pi-seams-on-a-material-crescent-ruling-as-disjoint`.
 
+## 2026-12-24 — the at-rest gate refuses the first of them (EMBEDGATE)
+
+The aligned `A ∩ B` of `a_boss_over_a_hole_by_pose` is refused by the embedding question at 1e-9, 1e-6 and 1e-12, so the test's pin turns with whatever refuses this body, and the question need not be reached:
+
+- **each rim one segment**: `Budget { Pairs { 65536 } }` between the two walls. All 132 splits sampled at 1e-9 were of this pair, about the one edge the record makes of the two seams, each wall presented with no zero there;
+- **each rim two arcs**: `Uncertified { shared: Edge(_), arm: SecondOrder }` between two wall halves. Not traced.

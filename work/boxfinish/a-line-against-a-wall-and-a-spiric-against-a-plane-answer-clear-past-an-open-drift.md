@@ -2,12 +2,13 @@
 id: a-line-against-a-wall-and-a-spiric-against-a-plane-answer-clear-past-an-open-drift
 kind: issue
 title: A line clear of a cylinder wall, and a spiric section clear of a plane, answer clear and leave the open drift on the log
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
 refs: [a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it]
-branch: boxfinish/an-edge-that-stands-clear-of-a-plane-asks-no-parallel
+closed: 2026-12-25
+pr: 11138
 ---
 
 

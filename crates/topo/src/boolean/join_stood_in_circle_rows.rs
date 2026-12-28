@@ -159,10 +159,14 @@ fn read((a, b): (Face<'_>, Face<'_>), refusal: SiteRefusal) -> Option<FaceKey> {
             } => Some(face),
             ref other => panic!("an end square to the axis or the section's own, got {other:?}"),
         },
-        BooleanError::Escalated {
-            decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-            ..
-        } => None,
+        BooleanError::Escalated(asked)
+            if matches!(
+                asked.decision(),
+                BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot)
+            ) =>
+        {
+            None
+        }
         other => panic!("an end square to the axis or the section's own, got {other:?}"),
     }
 }

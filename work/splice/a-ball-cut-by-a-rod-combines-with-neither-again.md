@@ -55,3 +55,19 @@ own that says what stops them. `(A ∩ B) ∪ (A ∖ B)` has the ball's volume
 and `(B ∖ A) ∪ (A ∩ B)` the rod's.
 
 - 2026-12-24 — dispatched: SECTARMS builds it, PR 10706 (an edge of a glued face lies on its partner by the glue's record). What that PR leaves refusing stays on this row. (SPLICE orchestrator)
+
+## Where it stands (SECTARMS, 2026-12-24)
+
+An edge that bounds a glued face is now read on its partner's surface by
+the glue's record, at the crossing search, at a corner that the two solids
+share and at one that pierces a face (`crates/topo/README.md`, C4). So
+`(A ∖ B) ∖ B` answers `A ∖ B` at 1e-6 and 1e-9, for the ball, a cone's
+frustum and a torus (`crates/sweep/tests/a_cut_body_answers_its_own_tool_again.rs`).
+
+What is left:
+
+- the ball at the least ε and a cylinder at every ε stop at a corner's dividing
+  ray
+  (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`);
+- the table's other pairs, which stop where a join runs along the fitted
+  edge, or is read against it.

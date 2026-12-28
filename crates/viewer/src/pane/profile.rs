@@ -643,8 +643,8 @@ pub(crate) fn edit_door_ui(
     };
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
-    // document does not, or the run that answers the document is owed.
-    let ahead = edit.differs_from_base() || session.busy();
+    // document does not, or the run has no result of the profile's yet.
+    let ahead = edit.differs_from_base() || session.is_behind(node);
     // Told as the node's own failure is (`Failure::notation`): in
     // the units its values were written in, the working notation
     // for the rest, so the preview and the run say one refusal alike.

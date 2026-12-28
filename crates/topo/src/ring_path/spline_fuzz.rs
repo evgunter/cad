@@ -395,7 +395,7 @@ fn random_torus_sections() {
         if components.is_empty()
             || components
                 .iter()
-                .any(|c| !matches!(c.carrier(), geom::Curve3::Periodic(_)) || !c.closed())
+                .any(|c| !matches!(**c.carrier(), geom::Curve3::Periodic(_)) || !c.closed())
         {
             continue;
         }

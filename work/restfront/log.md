@@ -670,3 +670,5 @@ and that row is the meter lane's next unit.
   - `classify_faces` and `classify_seam` take the edge's direction as an argument here, where 10099 hands them a station.
   - The branch `boxfinish/a-wall-is-compared-with-its-edge` (`cb69f0cc21`) holds both together and shows how, with the test `a_ripple_is_no_sliver`.
   - The meter cures `a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease`, filed on this slate with the row that turns.
+
+- 2026-12-26 — **From SPLINEWALL:** your two P1 rows on a wall cut clear of its collapsed side now block an egg (`the-egg-and-the-elliptic-prism-meet-the-bar`). Please take them before `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`, whose exemption is what lets a rational egg be cut today. (SPLINEWALL orchestrator)

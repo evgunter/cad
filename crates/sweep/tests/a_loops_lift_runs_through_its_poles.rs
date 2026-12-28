@@ -68,7 +68,7 @@ fn meridian(from: Vec3<f64>, phi: f64) -> Curve3<f64> {
 }
 
 fn arc(curve: Curve3<f64>, to: f64) -> EdgeCurveSpec<f64> {
-    EdgeCurveSpec::arc_of_circle(curve, 0.0, to).unwrap()
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(curve), 0.0, to).unwrap()
 }
 
 /// The unit sphere about `z` cut by the meridians at azimuth 0 and

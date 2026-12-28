@@ -574,7 +574,7 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
             // With no image the cap's loop has no lift, so check 6
             // cannot read its side.
             e,
-            topo::ValidationError::SplineSideUnread { face: unread, .. } if *unread == face
+            topo::ValidationError::CurvedSideUnread { face: unread, .. } if *unread == face
         )),
         "every finding is the stranded cap's: {errors:?}"
     );

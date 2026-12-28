@@ -204,7 +204,7 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
         store = Workspace(str(directory))
         part = Doc(f"{label}-part")
         build(part)
-        store.create(part)
+        store.create(part, missing="refuse")
         outer = Doc(label)
         instance = outer.insert(
             Node.instantiate_part(DocRef(part.id, pncad.content_pin(part)), outer.world)

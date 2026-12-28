@@ -174,10 +174,10 @@ witnesses! {
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
     cup: corpus::cup::document() => Some((
-        "topo::AtRestRead::RingVertexGap:Positive:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+        "topo::AtRestRead::LoopsMeet:Negative:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
     vessel: corpus::vessel::document() => Some((
-        "topo::AtRestRead::RingVertexGap:Positive:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+        "topo::AtRestRead::LoopsMeet:Negative:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
     drafted_box: corpus::drafted_box::document() => None;
 }

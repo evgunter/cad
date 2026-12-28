@@ -2,10 +2,11 @@
 id: an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces
 kind: issue
 title: An exact-length selector over a loft wall or rim (seg(tag(LoftWall)), seg(tag(RimEdge).side(Start))) misses the wall's sub-arc pieces, whose names carry a trailing SubArc(q)
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: E
+branch: reads/loft-piece-selector
 ---
 
 Found by LATHE's review of `lathe/skin-sub-arc-walls`

@@ -2,10 +2,11 @@
 id: an-assemblys-placements-are-read-in-its-parts-length-unit
 kind: issue
 title: step-import: a placement stated in an assembly representation's own length unit is read in its parts' unit, so an assembly in inches of parts in millimetres imports misplaced and unreported
-status: open
+status: dispatched
 opened: 2026-12-25
-priority: P1
+priority: P0
 cost: M
+branch: importgate/assembly-units
 ---
 
 

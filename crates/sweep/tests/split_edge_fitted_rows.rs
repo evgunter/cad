@@ -130,7 +130,7 @@ fn describe<T: AtRestPolicy>(body: &mut Body<T>, edge: EdgeKey, s1: SurfaceKey, 
                     carrier.eval((t0 + t1) * T::from_f64(0.5)),
                 ),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -402,6 +402,23 @@ fn rows(body: &Body<f64>) -> Vec<String> {
 /// integrated twice).
 #[test]
 fn the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range() {
+    // Pinned red at 1e-6, as it has been since PR 10212 landed it: the row
+    // asks the measure for a resolution of 1e-9, which ε = 1e-6 refuses as
+    // finer than itself
+    // (`work/sectarms/the-split-edges-measure-asks-a-resolution-finer-than-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the mint rederives the carried rows and the trimmed lane measures their sub range",
+        &[
+            "the trimmed lane measures the body: ResolutionFinerThanEps { resolution: 1e-9, eps: 1e-6 }",
+        ],
+        the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range_row,
+    );
+}
+
+/// The row [`the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range`] runs, under its pin.
+fn the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range_row() {
     let (mut body, he, edge, _) = general_seam_at_rest::<f64>();
     let measured = |body: &Body<f64>| {
         // The body is two millimetres across: a nanometre of width.

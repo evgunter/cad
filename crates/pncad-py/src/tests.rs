@@ -240,6 +240,8 @@ fn pose_admits_tags_are_stable() {
         (A::Sensed, "sensed"),
         (A::Slid, "slid"),
         (A::Heading, "heading"),
+        (A::Cut, "cut"),
+        (A::Cutter, "cutter"),
         (A::Any, "any"),
     ] {
         assert_eq!(crate::errors::pose_admits_tag(admits), word);
@@ -342,6 +344,7 @@ fn error_classes_name_the_python_hierarchy() {
             ErrorClass::Identity => "IdentityError",
             ErrorClass::Workspace => "WorkspaceError",
             ErrorClass::Mate => "MateError",
+            ErrorClass::FinerMate => "NoFinerMate",
             ErrorClass::Product => "ProductError",
             ErrorClass::Split => "SplitError",
             ErrorClass::Inline => "InlineError",
@@ -383,6 +386,7 @@ fn error_classes_name_the_python_hierarchy() {
         ErrorClass::Identity,
         ErrorClass::Workspace,
         ErrorClass::Mate,
+        ErrorClass::FinerMate,
         ErrorClass::Product,
         ErrorClass::Split,
         ErrorClass::Inline,
@@ -888,6 +892,7 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
         &F::Overconstrained {
             placement: id(1),
             constraints: vec![ConstraintId(MintId::new(2, 2))],
+            finer: None,
             free: 1,
         },
         &["placement", "constraints", "free"],
@@ -904,10 +909,17 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     carries(
         &F::Reversed {
             mate: m(1),
-            side: MateSide::To,
             var: pncad::document::VarId::new(0, 6),
-            both: false,
-            write: pncad::document::MateSense::Opposed,
+            how: pncad::document::Reversal {
+                side: MateSide::To,
+                flips: pncad::document::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: pncad::document::MateSense::Opposed,
+                negate: false,
+            },
         },
         &["mate", "side", "sense", "var"],
     );
@@ -952,9 +964,21 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
             ConstraintId(MintId::new(9, 9)),
             ConstraintId(MintId::new(16, 16)),
         ],
+        finer: Some(pncad::document::FinerOrder {
+            kind: VarKind::Flag,
+            order: vec![
+                (ConstraintId(MintId::new(16, 16)), VarKind::Plane),
+                (ConstraintId(MintId::new(9, 9)), VarKind::Plane),
+            ],
+        }),
         free: 0,
     };
     let payload = mate_payload(&over);
+    assert_eq!(
+        payload.present(),
+        ["placement", "constraints", "free", "finer"]
+    );
+    assert_eq!(payload.finer.map(|one| one.kind), Some(VarKind::Flag));
     assert_eq!(payload.placement, Some(id(4)));
     assert_eq!(
         payload.constraints,
@@ -2162,19 +2186,21 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' three arms, by construction: none is reachable
-/// from Python.
+/// The STL writers' arms, by construction: all but
+/// `degenerate_triangle` are unreachable from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` needs a mesh that broke its own contract, and
-/// `too_many_triangles` needs more than `u32::MAX` facets. The two OPTION refusals are the reachable half
-/// and are driven through the real doors in `tests/test_mesh.py`.
+/// `no_triangles` needs a body with no faces (the typed empty body hands
+/// out no `Body` to tessellate), and `too_many_triangles` needs more than
+/// `u32::MAX` facets. `degenerate_triangle` and the two OPTION refusals
+/// are driven through the real doors in `tests/test_mesh.py`.
 #[test]
-fn the_stl_writers_arms_are_construction_only() {
+fn the_stl_writers_arms_have_their_tags() {
     use crate::tags::stl_error_tag;
     use pncad::stl::StlError;
 
+    assert_eq!(stl_error_tag(&StlError::NoTriangles), "no_triangles");
     assert_eq!(
         stl_error_tag(&StlError::DegenerateTriangle {
             triangle: [0, 1, 2]
@@ -4270,13 +4296,6 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
         }),
         Some("edge_edge_point")
     );
-    assert_eq!(
-        word(RingContact::Circles {
-            ring_loop: Default::default(),
-            outer_loop: Default::default(),
-        }),
-        Some("circle_circle")
-    );
 
     // Two rings meeting carry the pair's contact, read by the same words.
     assert_eq!(
@@ -4719,7 +4738,7 @@ fn an_empty_profile_is_one_word_at_every_sweep() {
 fn ring_pair_words_are_the_outer_contact_words() {
     use crate::tags::{ring_contact_tag, ring_pair_contact_tag};
     use pncad::topo::{RingContact as O, RingPairContact as P};
-    let (v, e, l) = (VertexKey::default(), Default::default(), Default::default());
+    let (v, e) = (VertexKey::default(), Default::default());
     let pairs = [
         (
             O::Vertex {
@@ -4759,16 +4778,6 @@ fn ring_pair_words_are_the_outer_contact_words() {
             P::OtherVertexOnEdge {
                 other_vertex: v,
                 ring_edge: e,
-            },
-        ),
-        (
-            O::Circles {
-                ring_loop: l,
-                outer_loop: l,
-            },
-            P::Circles {
-                ring_loop: l,
-                other_loop: l,
             },
         ),
         (
@@ -5871,10 +5880,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "ErrorClass::class_name",
-        literals: 35,
+        literals: 36,
         held_by: &[Holder::Test {
             name: "error_classes_name_the_python_hierarchy",
-            holds: "the 36 class names, against a SECOND exhaustive match, so a new \
+            holds: "the 37 class names, against a SECOND exhaustive match, so a new \
                     class stops the build",
         }],
     },
@@ -5996,10 +6005,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "pose_admits_tag",
-        literals: 6,
+        literals: 8,
         held_by: &[Holder::Test {
             name: "pose_admits_tags_are_stable",
-            holds: "the six words",
+            holds: "the eight words",
         }],
     },
     MintingItem {

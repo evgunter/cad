@@ -121,7 +121,7 @@ fn the_corner_ball_cylinder_circle_certifies_as_a_tangent_intersection() {
             pair: SurfacePair::new(k_sphere, k_cyl),
             witness,
         },
-        carrier: circle,
+        carrier: geom_brep::StatedCurve::new(circle),
         param_start: t0,
         param_end: t1,
     };
@@ -241,7 +241,7 @@ fn certify_cap_quarter<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let witness = circle.eval(lift(core::f64::consts::FRAC_PI_4));
     let spec = EdgeCurveSpec {
         description: describe(k_plane, k_cyl, witness),
-        carrier: circle.clone(),
+        carrier: geom_brep::StatedCurve::new(circle.clone()),
         param_start: t0,
         param_end: t1,
     };

@@ -20,7 +20,7 @@ clock, and at this one it reads, at every ε (the row's band is its own):
 as `(far, (wrong, placed, clears))`. So of 12 segments cleared wrongly
 beside an ellipse a million metres across, 11 are the touch that the
 carrier walk drops, which the row allows
-(`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`
+(`work/curve/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`
 owns those), and one is not. Three other draws passed.
 
 It is main's: at `97d439353e` the seed is red with the same counts, and

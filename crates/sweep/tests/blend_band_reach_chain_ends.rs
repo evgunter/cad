@@ -469,13 +469,17 @@ fn a_curved_end_face_fails_loud_at_the_meter() {
 /// The top-front edge turning down the front-right edge into the
 /// bottom-right one, on a box of height `h`, `r = 0.5`: three chains
 /// meeting at two turns, the first and the last sharing no support. Below
-/// `h = 1` their bands overlap along the middle edge, and the meter and
-/// the door refuse the other chain's band; past it the body builds.
+/// `h = 1` the first's and the last's cylinders overlap along the middle edge,
+/// and the meter, asked without the turns, refuses the other chain's band.
+/// The door reads the turns, whose mitres part the bands: they run across the
+/// middle edge's band alike, `h − ½` apart, so it builds down to `h = ½`, and
+/// what goes is a cross-section more for each unit of `h`.
 #[test]
 fn the_bands_of_chains_that_meet_at_turns_are_metered_against_each_other() {
     let p = Point3::new;
     let near = |a: f64, b: f64| (a - b).abs() < 1e-12;
-    for h in [0.9, 0.98, 1.005, 1.02] {
+    let mut taken: Vec<(f64, f64)> = Vec::new();
+    for h in [0.45, 0.55, 0.9, 0.98, 1.005, 1.02] {
         let body = brick(p(0.0, 0.0, 0.0), p(4.0, 3.0, h));
         let edges: Vec<_> = [
             edges_with_corners(&body, |q| near(q.y, 0.0) && near(q.z, h)),
@@ -497,19 +501,37 @@ fn the_bands_of_chains_that_meet_at_turns_are_metered_against_each_other() {
             0.5,
             tol(),
         )
-        .map(|_| ())
         .map_err(|e| e.error);
-        for (what, out) in [("meter", meter), ("door", door)] {
-            match out {
-                Err(BlendError::FaceClearance {
-                    at: EntityId::Edge(_),
-                    bounded: true,
-                    ..
-                }) if h < 1.0 => {}
-                Ok(()) if h > 1.0 => {}
-                out => panic!("h = {h}: {what}: {out:?}"),
-            }
+        match meter {
+            Err(BlendError::FaceClearance {
+                at: EntityId::Edge(_),
+                bounded: true,
+                ..
+            }) if h < 1.0 => {}
+            Err(_) if h < 0.5 => {}
+            Ok(()) if h > 1.0 => {}
+            out => panic!("h = {h}: the meter: {out:?}"),
         }
+        match door {
+            Err(_) if h < 0.5 => {}
+            Ok(out) if h > 0.5 => {
+                topo::validate_geometric(&out.body, tol())
+                    .unwrap_or_else(|e| panic!("h = {h}: {e:?}"));
+                topo::validate_pseudomanifold(&out.body, &topo::ContactRecords::default(), tol())
+                    .unwrap_or_else(|e| panic!("h = {h}: {e:?}"));
+                let left = topo::test_support::pinned_volume("filleted", &out.body, tol()).volume;
+                taken.push((h, 12.0 * h - left));
+            }
+            out => panic!("h = {h}: the door: {out:?}", out = out.map(|_| "built")),
+        }
+    }
+    let corner = 0.25 * (1.0 - core::f64::consts::FRAC_PI_4);
+    let (h0, v0) = taken[taken.len() - 1];
+    for &(h, v) in &taken {
+        assert!(
+            (v0 - v - corner * (h0 - h)).abs() < 1e-7,
+            "h = {h}: {v} goes, and at {h0} {v0}"
+        );
     }
 }
 

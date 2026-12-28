@@ -281,44 +281,6 @@ where
     (tally, said)
 }
 
-/// A cone's cap, its one circle three arcs at `z = 1`.
-fn cap<T: Decide + AtRestPolicy>(alpha: f64) -> (Body<T>, crate::FaceKey) {
-    let tol = Tol::witness();
-    let (mut body, wall) = fixtures::cone_cap_in::<T>(alpha, 1.0, tol);
-    let (half, _) = body.edges().next().unwrap();
-    let mid = T::from_f64(core::f64::consts::FRAC_PI_2);
-    body.split_edge(half, mid, tol).unwrap();
-    let cap = body.faces().map(|(k, _)| k).find(|&k| k != wall).unwrap();
-    (body, cap)
-}
-
-#[test]
-fn a_loops_one_circle_records_what_every_member_records() {
-    let alpha = core::f64::consts::FRAC_PI_4;
-    fn read<T: Decide + AtRestPolicy>(
-        p: T,
-        (body, cap): &(Body<T>, crate::FaceKey),
-        arcs: [Off; 3],
-    ) -> Option<bool> {
-        let radius = core::f64::consts::FRAC_PI_4.tan();
-        let to = arcs.map(|a| off(p, a));
-        let body = restated(body.clone(), (Stored::Curve, radius), &to);
-        let outer = body.get_face(*cap).unwrap().outer;
-        crate::contain::loop_circle(body.cycle_loop(outer).unwrap(), band())
-            .ok()
-            .map(|one| one.is_some())
-    }
-    let (tally, said) = restated_trials(
-        (0x1050_2005, 1_500),
-        (cap::<f64>(alpha), cap::<geom_core::Interval>(alpha)),
-        |draw| [(); 3].map(|()| moved(draw, alpha.tan())),
-        read,
-        read,
-    );
-    eprintln!("one circle: {said:?} {tally:?}");
-    tally.holds("loop_circle", 300);
-}
-
 /// A drum's wall and its two rims, of radius 1.5.
 fn drum<T: Decide + AtRestPolicy>() -> (Body<T>, crate::FaceKey) {
     let body = fixtures::seamed_drum::<T>(1.5, 1.0, Tol::witness());
@@ -356,4 +318,54 @@ fn two_faces_common_rim_records_what_every_member_records() {
     tally.holds("rim_exists", 300);
     // Some pose reads each way and some neither, so the band is reached.
     assert_eq!(said.len(), 3, "{said:?}");
+}
+
+/// **A complex read against a surface at every witness**
+/// ([`crate::stands::ladder_agreeing`]): four corners of a brick about the
+/// plane `x = 0`, the other four past it, and that no corner lies on the
+/// other side is what is read.
+#[test]
+fn a_complexs_witnesses_answer_where_every_members_do() {
+    use crate::stands::{LadderRefusal, Witness, ladder_agreeing};
+    fn read<T: Decide + AtRestPolicy + geom_brep::ScalarLanes>(
+        p: T,
+        body: &Body<T>,
+        at: [Off; 4],
+    ) -> Option<String> {
+        let to = at.map(|x| off(p, x));
+        let body = restated(body.clone(), (Stored::Point, 7.0), &to);
+        let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+        let probe = |q: Point3<T>| -> Result<Witness<Strict, _>, LadderRefusal> {
+            let read = crate::validate::decide(
+                crate::rows::TestRead::RayWalkOn,
+                geom_core::Margin::of(q.x),
+                band(),
+            );
+            Ok(match read {
+                Ok(Sign::Positive) => Witness::Side(Strict::Out),
+                Ok(Sign::Negative) => Witness::Side(Strict::In),
+                Ok(Sign::Zero) => Witness::On,
+                Err(e) => Witness::InBand(crate::PointInSolidError::Escalated {
+                    face: faces[0],
+                    diag: e.erased(),
+                }),
+            })
+        };
+        let said = ladder_agreeing(&body, &faces, band(), probe, |a, b| a == b).ok()?;
+        (!matches!(said, crate::stands::Agreed::Undecided)).then(|| format!("{said:?}"))
+    }
+    let (span, wide) = ((7.0, 9.0), (0.0, 1.0));
+    let brick = (
+        fixtures::brick::<f64>(span, wide, wide, Tol::witness()),
+        fixtures::brick::<geom_core::Interval>(span, wide, wide, Tol::witness()),
+    );
+    let (tally, said) = restated_trials(
+        (0x1050_2009, 500),
+        brick,
+        |draw| [(); 4].map(|()| moved(draw, 0.0)),
+        read,
+        read,
+    );
+    eprintln!("witnesses: {said:?} {tally:?}");
+    tally.answers_alike("ladder_agreeing", 100);
 }

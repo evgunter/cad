@@ -276,16 +276,16 @@ fn a_union_over_a_filleted_body_whose_rims_are_sets_publishes_flat_sets() {
     let (d1, c) = block_on(d1, ab[0], cx, cy, cz.0, cz.1);
     let ev1 = run(&d1);
     assert!(failure(&ev1, fillet).is_none(), "the fillet refused");
-    let (u1_read, fillet_read) = (out(&d1, u1), out(&d1, fillet));
+    let fillet_read = out(&d1, fillet);
     let carried_rims = table(&ev1, fillet)
         .iter()
         .filter(|(n, _)| {
             n.kind == EntityKind::Edge
-                && matches!(n.path.as_slice(), [RoleSeg::From { read, of: inner }]
-                    if *read == u1_read && matches!(inner.path.as_slice(), [RoleSeg::Merged(_)]))
+                && n.node == u1
+                && matches!(n.path.as_slice(), [RoleSeg::Merged(_)])
         })
         .count();
-    assert_eq!(carried_rims, 2, "the y = 1 rims are carried as sets");
+    assert_eq!(carried_rims, 2, "the y = 1 rims are passed on as sets");
     for members in [[fillet, c], [c, fillet]] {
         let (docx, top) = crate::fixture::union_over(d1.clone(), &members);
         let ev = run(&docx);
@@ -308,9 +308,7 @@ fn a_union_over_a_filleted_body_whose_rims_are_sets_publishes_flat_sets() {
                     .iter()
                     .filter(|k| {
                         matches!(k.path.as_slice(),
-                        [RoleSeg::From { read, of }]
-                            if *read == fillet_read
-                                && matches!(of.path.as_slice(), [RoleSeg::From { read: target, .. }] if *target == u1_read))
+                        [RoleSeg::From { read, of }] if *read == fillet_read && of.node == u1)
                     })
                     .count();
                 if name.kind == EntityKind::Edge && set.len() == 3 && through_fillet == 2 {

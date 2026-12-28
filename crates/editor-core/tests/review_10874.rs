@@ -289,6 +289,12 @@ fn a_refused_counting_run_again_leaves_one_record() {
 /// The plate whose bands split the box, and beside it `of` with two
 /// readers, of the union or of its mirror. No leaf's box moves them.
 fn driven_doc(of: Of, mirror: bool) -> ProfileDoc {
+    let (doc, read) = driven_union(of, mirror);
+    two_readers(doc, read).0
+}
+
+/// [`driven_doc`] with no reader of the union or of its mirror, which it names.
+fn driven_union(of: Of, mirror: bool) -> (ProfileDoc, RecipeNodeId) {
     let (doc, _, _) = crate::m10_4_stackup_interval::plate(
         Some(crate::m10_4_stackup_interval::band(0.12)),
         Some(crate::m10_4_stackup_interval::band(0.12)),
@@ -308,12 +314,11 @@ fn driven_doc(of: Of, mirror: bool) -> ProfileDoc {
             members: Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
-    let (doc, read) = if mirror {
+    if mirror {
         mirrored(doc, door)
     } else {
         (doc, door)
-    };
-    two_readers(doc, read).0
+    }
 }
 
 fn drive_of(
@@ -339,45 +344,97 @@ fn drive_of(
     .expect("the document drives")
 }
 
+/// How a scope's decisions were answered, symbolic and numeric.
+fn answered(counts: geom_core::sym::SymCounts) -> [u64; 2] {
+    [counts.symbolic, counts.numeric]
+}
+
 /// **A leaf counts the union's gate once per taker, and its counting once
 /// per reader** (`docs/predicate-dimension-audit.md` F34): the leaves of a
 /// drive over a union with two readers, each of which counts it and takes
-/// it, and over a mirror of the union. Each reader leaves the same where all
-/// are wrong alike, so the counts are held near numbers written here: with
-/// the gate counted in the counting as well, the first leaf of the union's
-/// drive counts some 2,700 symbolic and 4,300 numeric decisions more, and
-/// with a gate that no taker enters, 890 and 1,477 fewer. A kernel change
-/// that adds or drops a decision moves them by a few, which a twentieth
-/// leaves room for.
+/// it, whichever comes first, and over a mirror of the union.
+///
+/// The gate is counted by hand, as one take of the union on its own
+/// decides, and the counting as its verdict on its own does. Each reader's log
+/// holds the gate's run of decisions once, and the counting's holds none. The
+/// union's record holds the gate and the counting, and the intersect's less
+/// than a second gate beside them. And each leaf, no box of which
+/// moves the union, decides what the same leaf does with no reader, and what
+/// the two readers' records hold. Red where the gate is counted in the
+/// counting as well, where no taker enters it, and where a taker enters it
+/// twice, which every reader does alike.
 #[test]
 fn a_drives_leaves_count_a_gate_once_per_taker() {
     use editor_core::drive::MemoDial;
-    let counted = |mirror| {
-        let v = drive_of(&driven_doc(Of::Blocks, mirror), false, MemoDial::Nodes);
-        let leaves: Vec<(u64, u64)> = v
-            .certified()
-            .iter()
-            .map(|c| c.decisions)
-            .chain(v.refused().iter().map(|r| r.decisions))
-            .map(|c| (c.symbolic, c.numeric))
-            .collect();
-        let total = v.decisions();
-        (leaves, (total.symbolic, total.numeric))
+    use geom_core::k_stats::{Bracket, Verdict};
+    let leaves = |doc: &ProfileDoc| -> Vec<[u64; 2]> {
+        let v = drive_of(doc, false, MemoDial::Nodes);
+        let certified = v.certified().iter().map(|c| c.decisions);
+        let refused = v.refused().iter().map(|r| r.decisions);
+        certified.chain(refused).map(answered).collect()
     };
-    let near = |got: (u64, u64), about: (u64, u64)| {
-        got.0.abs_diff(about.0) <= about.0 / 20 && got.1.abs_diff(about.1) <= about.1 / 20
+    let times = |run: &[Verdict], log: &[Verdict]| {
+        assert!(!run.is_empty(), "it decides something");
+        log.windows(run.len()).filter(|at| *at == run).count()
     };
-    for (mirror, whole, other, total) in [
-        (false, (4471, 7095), (4015, 6518), (6033, 9616)),
-        (true, (3725, 5818), (3269, 5241), (5287, 8339)),
-    ] {
-        let (leaves, sum) = counted(mirror);
-        let said = format!("mirrored {mirror}: {leaves:?}, {sum:?}");
-        assert_eq!(leaves.len(), 4, "{said}");
-        assert!(near(leaves[0], whole), "{said}");
-        assert!(near(leaves[1], other), "{said}");
-        assert_eq!([leaves[2], leaves[3]], [leaves[0]; 2], "{said}");
-        assert!(near(sum, total), "{said}");
+    for (mirror, intersect_first) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (bare, read) = driven_union(Of::Blocks, mirror);
+        let members = || Bodies::spelled(vec![read.into()]);
+        let (doc, readers) = if intersect_first {
+            let (doc, i) = insert(bare.clone(), Node::Intersect { members: members() });
+            let (doc, u) = insert(doc, Node::Union { members: members() });
+            (doc, [u, i])
+        } else {
+            two_readers(bare.clone(), read)
+        };
+        let table = drive_table();
+        let tol = Tol::witness();
+        let (readers, gate, counting) = on_table(&table, || {
+            let opts = EvalOptions::default();
+            let ev = evaluate::<S>(&doc, None, &CancelToken::new(), &opts, tol);
+            let stand = ev.stand(read).expect("the union stands");
+            let editor_core::ValuePayload::Body(body) = &ev.value(read).unwrap().payload else {
+                panic!("a union is a body");
+            };
+            let alone = |work: &dyn Fn()| {
+                let log = Bracket::open();
+                let ((), left) = apart(work);
+                (answered(left.counts()), log.finish().verdicts)
+            };
+            let gate = alone(&|| assert!(body.holding().finished(tol).is_ok()));
+            let census = stand.carry().census.clone().expect("a union has a census");
+            let counting = alone(&|| assert!(census.verdict(&doc, tol).is_ok()));
+            let readers = readers.map(|n| {
+                let stand = ev.stand(n).expect("a reader stands");
+                (answered(stand.sym().counts()), stand.verdicts().to_vec())
+            });
+            (readers, gate, counting)
+        });
+        assert!(counting.1.is_empty(), "a counting logs no gate");
+        // The union finishes nothing but the gate it takes. The intersect takes
+        // the union's pieces as well, each finished alone, which decides less
+        // than the two together do.
+        let held = [0, 1].map(|k| gate.0[k] + counting.0[k]);
+        let said = format!(
+            "{gate:?} and {counting:?}",
+            gate = gate.0,
+            counting = counting.0
+        );
+        let [union, intersect] = &readers;
+        assert_eq!(union.0, held, "mirrored {mirror}: {said}");
+        for ((least, again), got) in held.into_iter().zip(gate.0).zip(intersect.0) {
+            let once = least..least + again;
+            assert!(once.contains(&got), "{:?}: {said}", intersect.0);
+        }
+        for (_, log) in &readers {
+            assert_eq!(times(&gate.1, log), 1, "mirrored {mirror}: the gate, once");
+        }
+        let (with, without) = (leaves(&doc), leaves(&bare));
+        assert_eq!((with.len(), without.len()), (4, 4));
+        for (with, without) in with.into_iter().zip(without) {
+            let held = [0, 1].map(|k| without[k] + union.0[k] + intersect.0[k]);
+            assert_eq!(with, held, "mirrored {mirror}");
+        }
     }
 }
 

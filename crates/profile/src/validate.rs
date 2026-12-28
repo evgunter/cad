@@ -208,7 +208,7 @@ use core::fmt;
 
 use crate::gate::{Escalation, Gate};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Says, Wanting, ask, decide, prove, read_in_turn_with,
+    Answer, Answered, AttemptEnd, Ended, Says, ask_of_several, decide, prove, read_in_turn_with,
 };
 use geom_core::ladder::{Answering, Refusal, Rung, climb};
 use geom_core::{
@@ -1857,7 +1857,7 @@ impl ValidatedProfile<f64> {
         self,
         plane: crate::SketchPlane<U>,
     ) -> Result<ValidatedProfile<U>, ProfileError> {
-        if !plane_is_finite(&plane) {
+        if !plane.is_finite() {
             return Err(ProfileError::PlaneNotFinite);
         }
         Ok(ValidatedProfile {
@@ -2054,17 +2054,6 @@ fn recording_loops<T: Decide, L: LoopInput<T>>(
     Ok((vp, CanonicalStructure { loops }))
 }
 
-/// Whether every component of `plane`'s placement is finite for every
-/// value it stands for ([`Real::is_bounded`]): validation is 2-D and
-/// decides nothing on the plane, but a validated profile carries it.
-fn plane_is_finite<T: Real>(plane: &SketchPlane<T>) -> bool {
-    plane
-        .placement()
-        .components()
-        .iter()
-        .all(|c| c.is_bounded())
-}
-
 /// The validation of `loops` on `plane` ([`Profile::validate`]'s body),
 /// over either kind of loop (`LoopInput`): a table, or a
 /// [`ConstructedLoop`] whose provenance its caller carries.
@@ -2077,7 +2066,7 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
 ) -> Result<ValidatedProfile<T>, ProfileError> {
     {
         let band = Band::linear(tol).map_err(ProfileError::Band)?;
-        if !plane_is_finite(&plane) {
+        if !plane.is_finite() {
             return Err(ProfileError::PlaneNotFinite);
         }
 
@@ -2675,35 +2664,19 @@ pub(crate) fn judge_pair<T: Decide>(
         &[]
     };
     let pair = (&loop_segs[li][si], &loop_segs[lj][sj]);
-    // A refusal's reading is final only where all that the pair left
-    // undecided is, in what the caller is told as on the record.
-    let read = ask(
+    let read = ask_of_several(
         Gate::SegmentsMeet,
-        || {
-            let (read, left) = Wanting::reading(
-                "the pair's readings are its question's, and what they leave open is kept below",
-                || meeting(pair, ends, band),
-            );
-            let open = left.rests().is_some_and(|left| !left.terminal_sliver);
-            read.map(Answered::<Meeting, ()>::bare)
-                .map_err(|refusal| match refusal {
-                    PairRefusal::Escalated(e) => {
-                        let source = *e.source();
-                        let source = if source.terminal_sliver && open {
-                            source.a_split_may_decide()
-                        } else {
-                            source
-                        };
-                        Some((e.decision(), source))
-                    }
-                    PairRefusal::EllipseUnbuilt => None,
-                })
+        || match meeting(pair, ends, band) {
+            Ok(meeting) => Ok(Answered::<Meeting, ()>::bare(meeting)),
+            Err(PairRefusal::Escalated(e)) => Err(Some((e.decision(), *e.source()))),
+            Err(PairRefusal::EllipseUnbuilt) => Err(None),
         },
         |refusal| {
             refusal.map_or(AttemptEnd::Unread, |(_, source)| {
                 AttemptEnd::Undecided(source)
             })
         },
+        |refusal| refusal.map(|(gate, source)| (gate, source.a_split_may_decide())),
     );
     let non_simple = |kind| {
         Err(ProfileError::NonSimple {

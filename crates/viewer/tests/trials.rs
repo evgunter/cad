@@ -11,7 +11,7 @@ use crate::common;
 use pncad::document::{Doc, Node, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{InlineTrier, ThreadTrier, TrialDone, TrialRequest, TrialService};
-use viewer::generation::Waits;
+use viewer::nodes::Waits;
 use viewer::recourse::{Failure, Question, offers};
 use viewer::session::{DocSession, SessionOp};
 use viewer::test_support::{CLEARANCE_SIDE as SIDE, inserted, len, rectangle};
@@ -108,7 +108,7 @@ fn drag(session: &mut DocSession, node: RecipeNodeId, to: f64) {
 
 /// What every finding's offers draw, as the Checks window asks them.
 fn draw_checks(session: &DocSession) {
-    let current = session.current().expect("landed");
+    let current = session.whole_run().expect("landed");
     for ran in current.findings() {
         offers(Failure::Run(ran));
     }

@@ -151,6 +151,7 @@ use crate::body::Body;
 use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, LegFamily, Legs, Line, Paths, QueryFoot, Region, RegionEdge, RegionRefusal,
     Round, circle_edge_hit, in_band, spline_edge_hit, targets,
@@ -483,18 +484,37 @@ pub(crate) fn ruled_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<RuledFaceRegion<T>>, PointInSolidError> {
+    ruled_face_region_as::<AsStored, T>(body, face)
+}
+
+/// [`ruled_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`ruled_face_region`].
+///
+/// # Panics
+///
+/// As [`ruled_face_region`].
+pub(crate) fn ruled_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<RuledFaceRegion<A::At>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.proven_face(face);
     let stored = f
         .surface()
         .map_err(|_| PointInSolidError::PendingFace { face })?;
+    let stored = &*A::surface(stored);
     let surface = Ruled::of(stored).ok_or_else(corrupt)?;
-    let Some(edges) = region::boundary(body, face, &ADMITS)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, &ADMITS)? else {
         return Ok(None);
     };
     // Read for a cone alone: a wall's reach is its radius.
     // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
-    let covers = edges.iter().map(|e| crate::cover::edge_cover(body, e.edge));
+    let covers = edges
+        .iter()
+        .map(|e| crate::cover::edge_cover_as::<A, T>(body, e.edge));
     let reach = reach_bound(&surface, covers);
     Ok(Some(RuledFaceRegion {
         charted: Charted::record(f.record().surface, stored),

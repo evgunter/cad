@@ -2,10 +2,12 @@
 id: a-triangles-whole-rim-filleted-past-its-incircle-builds-a-body-that-no-mesh-accepts
 kind: issue
 title: The whole top rim of a triangular prism filleted past the triangle's incircle builds a body that validate accepts and the mesh refuses
-status: open
+status: closed
 priority: P0
 cost: M
 opened: 2026-12-25
+closed: 2026-12-25
+branch: band/round-rim-corner-carve
 ---
 
 ## What a user meets
@@ -50,3 +52,27 @@ Found by the review of PR 11084. Not checked on main after `da1eed6f35`.
 Each triangle refuses, typed and naming the largest radius, from its
 incircle's radius up, for the fillet as for the chamfer, and builds a body
 that meshes below it.
+
+## Closed
+
+**The blend.** `junction::feet_clear` read whether an edge's two trim ends
+stand in order and left out the corners of two bands, which its doc gave to
+the strip screen and the foot's door; on a triangle neither meets anything.
+`blend/closing.rs` now reads the trims of the whole request on each plane
+face: each runs the way its edge does, and no two cross but at a corner they
+share. It refuses `UnbuiltEnd::FaceCloses`, naming the size, read off the
+same trims moved in by a share of their setbacks. It covers lines and arcs,
+corners that point in, both verbs, and every edge asked for. `BandsApart`
+names that size where it is less than its corner's own (a quarter disc: 0.414
+and not 0.5). Rows: `crates/sweep/tests/band_face_closes.rs`, the limits by
+hand, every body under them meshed.
+
+Beside the triangles, one more outline built a body with no mesh, an arrow
+with one corner that points in. Pie slices and a sharp notch were stopped
+before this only at the finish, in the kernel's own words.
+
+**The validator** is silent because its arm for a loop that crosses itself
+reads plane faces alone, and what crosses here is a fillet band's boundary, on
+a cylinder: its trim runs backwards, so its two seams cross. That is
+`a-curved-faces-loop-that-crosses-itself-passes-tier-3`, which now names this
+body. The chamfer's bands are planes, and so were refused.

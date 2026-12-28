@@ -220,7 +220,7 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
     );
     // Measured: at 1e-9 19 build, and the 17th and 21st poses (`ψ 1e-7`)
     // refuse the split at their section end's pin
-    // (work/conic/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md);
+    // (work/curve/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md);
     // at 1e-12 none build, 3 refusing on the ellipse's rounding and 18
     // refusing the split, where five read inside out with the reach at
     // the ellipse's whole carrier; at 1e-6 8 build and 13 refuse the

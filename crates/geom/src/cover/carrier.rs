@@ -62,6 +62,15 @@ pub fn least_magnitude<T: CertifiedEnclosure>(x: T) -> f64 {
     }
 }
 
+/// **The signed distance of the point `(ρ, h)` from the line through the
+/// origin that climbs at the angle of sine `sin` and cosine `cos` off the
+/// axis `ρ = 0`**, positive on the side away from the axis: the one home of
+/// the form, for a cone's lines ([`Meridian::Lines`]) and for whatever a
+/// region is measured off ([`MeridianLine`](super::MeridianLine)).
+pub(super) fn off_meridian_line<T: Real>((sin, cos): (T, T), (rho, h): (T, T)) -> T {
+    rho * cos - h * sin
+}
+
 /// **The curve in the half-plane of `ρ` and `h` that a surface of
 /// revolution's meridian is part of**: `ρ` the distance from the
 /// surface's axis, `h` the height along it from its frame's origin. A
@@ -135,7 +144,10 @@ impl<T: Real> Meridian<T> {
                 (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
             }
             Self::Wall { radius } => (rho - radius, None),
-            Self::Lines { sin, cos } => (rho * cos - h * sin, Some(rho * cos + h * sin)),
+            Self::Lines { sin, cos } => (
+                off_meridian_line((sin, cos), (rho, h)),
+                Some(off_meridian_line((-sin, cos), (rho, h))),
+            ),
         }
     }
 }

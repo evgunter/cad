@@ -49,7 +49,7 @@
 //! rounds ([`stopped_falling`]) asks limb 3, and names the wall the step
 //! budget met ([`ResidualTrend`]). Each round's time is
 //! linear in the samples, and only the wall bounds the rounds
-//! (`work/ssiarith/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
+//! (`work/ssi/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
 
 use crate::ssi::march::MarchRead;
 use geom::NurbsCurve3;

@@ -116,8 +116,8 @@ fn reversing_a_chart_under_its_face_strands_the_parameters_on_it() {
             ValidationError::Pcurve {
                 finding: topo::PcurveMintError::Unminted { .. },
             } => stale_pcurves += 1,
-            ValidationError::SplineSideUnread {
-                why: topo::SplineSideWhy::Unlifted,
+            ValidationError::CurvedSideUnread {
+                why: topo::CurvedSideWhy::Unlifted,
                 ..
             } => unread_sides += 1,
             other => panic!("an unexpected finding after a chart reversal: {other:?}"),

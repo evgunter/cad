@@ -242,7 +242,7 @@ fn the_coincidence_door_starts_when_the_checks_are_in() {
     let second = checks.kept().requests.pop().expect("the next landing's");
     let outcome = session.perform(SessionOp::Reevaluate);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    session.settle(viewer::session::Owed::Checks(checked(second)));
+    session.settle(viewer::session::LateAnswer::Checks(checked(second)));
     assert_eq!(pending(&session), [CheckId::UnprovenCoincidence]);
     assert_eq!(door.kept().requests.len(), 1, "no door for a document left");
 }

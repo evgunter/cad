@@ -4,7 +4,7 @@ kind: issue
 title: The face-clearance screen refuses mitres over a reflex sector at negative gaps the part does not have
 status: open
 opened: 2026-11-04
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -56,3 +56,28 @@ on that branch (not committed); the fixture above rebuilds it in a few
 lines from `band_mixed_vertex`'s.
 
 Moved from BANDREACH to BAND on 2026-11-20, by `git mv`, when BANDREACH merged into BAND: BANDREACH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BAND carries.
+
+**An ordinary boss meets it** (2026-12-26, a ladder of 45 sizes from 0.02 to
+1.4 on drawn outlines about 2 across). The whole foot of a square boss with one
+corner clipped at 45°, or with all four, refuses at every size, for either
+verb, and so does the whole mouth of a pocket of that outline: *the clearance
+screen cannot certify that this face survives: the 0.3 m the blend sets back is
+more than the -1.273 m to another edge*. With an arched side across from the
+clip it is the same. An arrow's foot stops at 0.2 and a slotted plate's at
+0.29. An octagon's and a hexagon's build. The floor of the pocket and the top
+of the boss build up to where their face closes. P1 for that.
+
+## 2026-12-26: a plain boss with one clipped corner, so P0
+
+The foot of a boss with a corner clipped at 45°, and the mouth of such a
+pocket, refuse at every size, fillet and chamfer alike.
+
+**The cause, by reading and by one number, not yet traced in a run.**
+`surgery::strip_clearance` compares an edge of the face with the strip of a
+requested edge along the strip's own two directions alone. What parts two
+straight things can be the other edge's direction, which is never read: the
+block's right-hand edge covers the clip's strip on both, though it stands
+about 2.8 away. The gap that the message names, -1.273 = -1.8/√2, is how far
+those shadows overlap, and no distance.
+
+**The cure**: read the other edge's own direction as well.
