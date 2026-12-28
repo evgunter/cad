@@ -30,7 +30,7 @@ A face has a corner at a vertex: the directions between two of its edges. The sp
 - **A slab hinged on the plane along one of its sides** (2 along the side, 100 deep, tilted by half the band per unit) refused `ConsecutiveOnSectors`, and answers: whole below the plane, or a wedge cut off, by the sign of the tilt. Of 112 drawn poses of that depth 90 answer, with the right volumes, where main answers 64.
 - **Slabs with a short side beside long ones, and thin or low bodies cut beside an edge**: the two reviews' generators, below. Most of what is gained is a corner that main refused on consecutive edges.
 - **A long cylinder grazed about its seam, a cone grazed along a ruling, and the strip 1 deep** still refuse, now at the vertex as a sliver (`SliverSector`), where they had ended in the join's invariant or on consecutive edges. Three rows pinned those outcomes and are re-pinned.
-- **Two rows at ε 1e-6**, a plane through the apex of a cone of 30° or 45°, holding the seam and turned a milliradian: `ConsecutiveOnSectors` on main, and `SliverSector` at the seam's foot here. The apex was never the cause. The base circle rises off the plane at the foot and bends back within the band; the vertex takes the rise for its side, and the crossings take none. The row in `splitdoor` has the trace and is P1, and its cure is a PR stacked on this one.
+- **Two rows at ε 1e-6**, a plane through the apex of a cone of 30° or 45°, holding the seam and turned a milliradian: `ConsecutiveOnSectors` on main, and `SliverSector` at the seam's foot here. The apex was never the cause. The base circle rises off the plane at the foot and bends back within the band; the vertex takes the rise for its side, and the crossings take none. The row in `splitdoor` has the trace and is P1, and the cure has a row of its own in `pointlink`.
 
 ## Measured
 
@@ -47,13 +47,13 @@ Report B's volumes are checked by their sum and against main's, report A's again
 
 **The two that are lost** are seeds 434.5 and 1600.1. Each has both edges of a corner in the plane over their own length, and one of them 1.4 and 1.3 of the band's zeros off it at the face's reach, which is neither on it nor off. The vertex refuses by name. Main answers them because it does not read that far out.
 
-**A third generator, of mine** (7,486 slab splits, on this head): 4,763 right on main, 5,514 here, none lost, none wrong. The head that was reviewed had 5,565 right with 105 lost. The 51 are the price of the rule: an edge that is in the plane by its shortness alone does not say which way the corner goes.
+**A third generator, of mine** (7,486 slab splits): 4,763 right on main, 5,514 here, none lost, none wrong. The head that was reviewed had 5,565 right with 105 lost. The 51 are the price of the rule: an edge that is in the plane by its shortness alone does not say which way the corner goes.
 
 **Both reports' splits of drawn bodies**, some of them again through the cut's own vertices, at ε 1e-9 against main at ee765e78084: 6,888 of prisms, turned bodies, lofts, Booleans and touching boxes, and 9,130 of prisms and turned bodies. Every line is alike, the outcome, both volumes, and in the first the names. None is wrong against a count by membership, which the lofts do not have.
 
 **1,047 splits of prisms and turned bodies through their own vertices**, against main at ee765e78084: no answer and no volume differs. Each was also read over boxes that move the plane by 0, 1e-13 and 1e-10, against three members. No box that certified on main is lost. Of the 211 that are open on main at all three widths 33 close at all three and 10 at the first two, and one parts, as follows.
 
-**One box goes from open to parting**: a turned body cut by a plane through a vertex. It stands open on main at every width, zero among them, at a direction that the kernel draws. Here it closes with a record that differs from its members' in the order of two crossings on a conic, one of which stands on the conic's branch cut. Eight others part on main, and part alike here. The row is `boxfinish/a-conics-crossings-are-ordered-from-its-branch-cut-so-one-on-the-cut-parts-a-box`, P1.
+**One box goes from open to parting**: a turned body cut by a plane through a vertex. It stands open on main at every width, zero among them, at a direction that the kernel draws. Here it closes with a record that differs from its members' in the order of two crossings on a conic, one of which stands on the conic's branch cut. Eight others part on main, and part alike here. The row is `leafrecord/a-conics-crossings-are-ordered-from-its-branch-cut-so-one-on-the-cut-parts-a-box`, P1.
 
 **What rule (b) did with a direction of the kernel's.** It sent a cut that lay in the plane between two like sides to that side. That came up in 3 of the 1,047 splits, and all 3 have the same answer without the cut.
 
@@ -96,20 +96,20 @@ Mutants, 13, each alone, each red by a row's name:
 
 ## Runs
 
-**Hosted, on this head** (8beb8a83c59, main 28 December in it): queued, not one result yet. The fast sets at the default ε: `geom-core` + `geom-brep` + `topo` (52241049970), `sweep`, `editor-core`, `mesh`, `pncad`, `step-export`, `step-import`, `stl`, `verbs` (52241058226), `viewer` + `pncad-py` (52241066665). The slow sets of `topo` and `sweep` (52241075862).
+**Hosted, on this head** (56843371311, main f477e17e86f in it): queued, not one result yet. The fast sets at the default ε: `geom-core` + `geom-brep` + `topo` (52243424054), `sweep`, `editor-core`, `mesh`, `pncad`, `step-export`, `step-import`, `stl`, `verbs` (52243433501), `viewer` + `pncad-py` (52243441915). The slow sets of `topo` and `sweep` (52243450461).
 
 **Here, on this head**: clippy on `geom-brep`, `topo` and `sweep` with all targets, and the gates. The gates' one red is of files that are not in the tree.
 
-**On dc4fc80a769**, this head before main was merged again for a conflict in one tracker row: the short side's rows, `corner_pass`'s and `insert`'s at ε 1e-9, 1e-6 and 1.37e-12; and hosted at 1e-6, 423 rows of `topo` and `sweep` about the split, the star, the sections and the link, no red.
+**On dc4fc80a769**, this head before main was merged twice more, for conflicts in the tracker and in one line of DESIGN: the short side's rows, `corner_pass`'s and `insert`'s at ε 1e-9, 1e-6 and 1.37e-12; and hosted at 1e-6, 423 rows of `topo` and `sweep` about the split, the star, the sections and the link, no red.
 
-**The generators and the splits above ran on 154db0a3499**, and the third generator and the hinged slabs on this head. Between the two the split's reading of a corner is the same; what a failed join asks was written again, by the same readings.
+**The generators and the splits above ran on 154db0a3499**, and the third generator and the hinged slabs on 8beb8a83c59. Between the two the split's reading of a corner is the same; what a failed join asks was written again, by the same readings.
 
 At ε 1e-6 and at the least the whole fast sets ran green on earlier heads (89f5c83be4e, 065c7aef3f0, and `geom-core`, `geom-brep`, `topo` at the least on 28a61885dc5), and not on this one.
 
 ## Tracker and design pages
 
 - Closes `splitdoor/a-face-hinged-on-the-plane-along-a-side-refuses-on-consecutive-on-sectors`.
-- Opens `boxfinish/a-conics-crossings-are-ordered-from-its-branch-cut-so-one-on-the-cut-parts-a-box` (P1), and `boxfinish/a-ball-notched-to-three-quarters-loses-a-face-that-is-in-band-of-its-notchs-floor` (P2).
+- Opens `leafrecord/a-conics-crossings-are-ordered-from-its-branch-cut-so-one-on-the-cut-parts-a-box` (P1), and `nearcopy/a-ball-notched-to-three-quarters-loses-a-face-that-is-in-band-of-its-notchs-floor` (P2), `leafrecord/a-chart-placement-reads-one-sign-over-a-box-and-the-other-at-its-members` (P2), and `pointlink/an-edge-whose-crossing-is-joined-to-its-end-is-on-one-side-for-its-vertex-and-another-for-the-join` (P1).
 - `splitdoor/a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6` has its trace and is P1.
 - `boxfinish/three-wedges-touching-on-a-line-in-a-slabs-top-leave-the-germs-side-open-over-a-box` gets a least pose and one cause, and is P1 now: a plane that passes an inner edge into the solid on both sides leaves `GermOrderRead::Side` open, at `f64` too, on main as here. So no split there certifies over a box yet.
 - Step 3's row says what is done: the split and `vertex_section` no longer need a corner under half a turn. Of its table of readers of a corner's span at a face that touches itself, none goes with this PR, as all of them are the Boolean's.
