@@ -5235,7 +5235,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // CONTRADICTS the straddle and fails loud ([`straddle_event`]).
         (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {
             let (t0, t1) = curve.params();
-            let verdict = wall_crossing(
+            let verdict = straddled_crossing(
                 y,
                 face,
                 x_is.other(),
@@ -7944,18 +7944,13 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
 /// not return a set.
 ///
 /// **No crossing on the face is one answer on the record**
-/// (`FaceReadingRead::WindowHeld`, negative). A member places a crossing and
-/// reads the point against the trim, where a box whose members' crossings lie
-/// apart holds them in a window and reads that off the face. The record says
-/// what both say, and not which way it was read. Where anything was left
-/// undecided the whole reading stays ([`geom_core::k_stats::step_answered`]).
-///
-/// So the record no longer tells a span with a window read off the face from a
-/// span with none, as [`super::face_reading::face_crossings`] leaves it. One caller goes on from
-/// which it was: between ends on opposite sides of the wall, no crossing at all
-/// ([`SpanVerdict::NoInterior`]) contradicts the ends and refuses as a kernel
-/// fault. A box can leave the record of a member that ends so; that member
-/// builds no other body, it builds none.
+/// (`FaceReadingRead::WindowHeld`, negative), for a caller that goes on alike
+/// from every way there is to have none. A member places a crossing and reads
+/// the point against the trim, where a box whose members' crossings lie apart
+/// holds them in a window and reads that off the face. The record says what both
+/// say, and not which way it was read. Where anything was left undecided the
+/// whole reading stays. A caller that tells no crossing at all from one off the
+/// face asks [`straddled_crossing`].
 ///
 /// It is another question than [`super::carrier_touch::off_face`]'s, which is
 /// asked of one window and says that no meeting in it is on the face.
@@ -7973,6 +7968,94 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
     named: EdgeEnds,
     band: Band,
     escalate: &impl Fn(AskedReading) -> Result<SpanVerdict<T>, BooleanError>,
+) -> Result<SpanVerdict<T>, BooleanError> {
+    let (verdict, none) = geom_core::k_stats::step(
+        "the face holds no crossing strictly inside the span, however each was found and read off it",
+        || {
+            let (verdict, undecided) = geom_core::k_stats::rests_undecided(|| {
+                wall_reading(
+                    y,
+                    face,
+                    operand,
+                    surface,
+                    carrier,
+                    t0,
+                    t1,
+                    named,
+                    band,
+                    escalate,
+                    no_crossing_here,
+                )
+            });
+            let none = no_crossing_here(&verdict) && !undecided;
+            (verdict, none)
+        },
+        |(_, none)| *none,
+    );
+    if none {
+        geom_core::k_stats::answered(
+            super::face_reading::FaceReadingRead::WindowHeld,
+            Sign::Negative,
+        );
+    }
+    verdict
+}
+
+/// **[`wall_crossing`]'s verdict of a span whose ends straddle the wall**, whose
+/// readings all stay. No crossing at all contradicts such ends, and refuses
+/// ([`straddle_event`]), where a crossing off the face is no event. So here the
+/// two are two answers, and the record says how the crossing was read.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
+#[allow(clippy::too_many_arguments)]
+fn straddled_crossing<
+    T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds,
+>(
+    y: &Body<T>,
+    face: FaceKey,
+    operand: Operand,
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t0: T,
+    t1: T,
+    named: EdgeEnds,
+    band: Band,
+    escalate: &impl Fn(AskedReading) -> Result<SpanVerdict<T>, BooleanError>,
+) -> Result<SpanVerdict<T>, BooleanError> {
+    wall_reading(
+        y,
+        face,
+        operand,
+        surface,
+        carrier,
+        t0,
+        t1,
+        named,
+        band,
+        escalate,
+        |_| false,
+    )
+}
+
+/// The reading of [`wall_crossing`] and [`straddled_crossing`]. Where
+/// `of_whole_windows` says so of the verdict, it rests on nothing that a
+/// bracketed crossing left undecided
+/// ([`geom_brep::curve_face::cross_read_of_windows`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
+#[allow(clippy::too_many_arguments)]
+fn wall_reading<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>(
+    y: &Body<T>,
+    face: FaceKey,
+    operand: Operand,
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t0: T,
+    t1: T,
+    named: EdgeEnds,
+    band: Band,
+    escalate: &impl Fn(AskedReading) -> Result<SpanVerdict<T>, BooleanError>,
+    of_whole_windows: impl FnOnce(&Result<SpanVerdict<T>, BooleanError>) -> bool,
 ) -> Result<SpanVerdict<T>, BooleanError> {
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
     let of_answer = |answer| {
@@ -7993,28 +8076,14 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
             ),
         )
     };
-    // The face holds no crossing only where every window is off it whole. A
-    // pierce rests on the windows' readings: a member says how it placed the
-    // crossing that a window holds, so the box's record is another than its,
-    // and what was left undecided says that a smaller box may leave the same.
-    geom_core::k_stats::step_answered(
-        "the face holds no crossing strictly inside the span, however each was found and read off it",
-        super::face_reading::FaceReadingRead::WindowHeld,
-        || {
-            geom_brep::curve_face::cross_read_of_windows(
-                &span,
-                surface,
-                band,
-                of_answer,
-                no_crossing_here,
-            )
-        },
-        |verdict| no_crossing_here(verdict).then_some(Sign::Negative),
-    )
+    geom_brep::curve_face::cross_read_of_windows(&span, surface, band, of_answer, of_whole_windows)
 }
 
 /// Whether the span's crossings were all read, and the face holds none of them
-/// strictly inside it.
+/// strictly inside it. Every window is off the face whole then. A pierce is not
+/// among them, whatever its windows: a member says of the far crossing how it was
+/// placed, so the records part, and what the box left undecided is what says that
+/// a smaller one may leave the same.
 fn no_crossing_here<T: geom_core::Real>(verdict: &Result<SpanVerdict<T>, BooleanError>) -> bool {
     matches!(
         verdict,
@@ -8577,14 +8646,14 @@ fn straddle_event<T: geom_core::Real>(
         // cannot all hold: both endpoint residuals decided definitely past
         // the band on OPPOSITE sides (the caller's match), so the residual,
         // continuous along the span, has a zero strictly inside it; and
-        // `cross` answered with no window at all (`wall_crossing` turns a
+        // `cross` answered with no window at all (`span_verdict` turns a
         // windowed `NoInterior` into `OffFace`), so its meetings are the
         // whole of its claim, and they place no crossing strictly inside
         // the span (`NoInterior`: none, or only one at an end the endpoint
         // signs put past the band), or none at all (`Miss`, `Apart`), or the
         // span on the carrier (`LiesOn`, `Lies`, which the definite
         // endpoint residuals rule out). An uncertain reading never reaches
-        // here: it is a window (`OffFace` above, or a refusal `wall_crossing`
+        // here: it is a window (`OffFace` above, or a refusal the reading
         // returned as `Err`) or `Unsettled`, which keeps the door below. So
         // this is a contradiction between certified predicates, which must
         // not be resolved by picking one.

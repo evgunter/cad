@@ -1739,17 +1739,25 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     if reach(surface).is_none() {
         return Err(DepartureRefusal::Unread);
     }
-    k_stats::step_answered(
+    let (read, side) = k_stats::step(
         "the side is one of the stretch up to the next meeting, and nothing past it is asked",
-        name,
-        || side_left(name, span, from, surface, band),
-        |read| match read {
-            Ok(Leaves::Above) => Some(Sign::Positive),
-            Ok(Leaves::Below) => Some(Sign::Negative),
-            Ok(Leaves::On) => Some(Sign::Zero),
-            Err(_) => None,
+        || {
+            let (read, undecided) =
+                k_stats::rests_undecided(|| side_left(name, span, from, surface, band));
+            let side = match &read {
+                Ok(Leaves::Above) => Some(Sign::Positive),
+                Ok(Leaves::Below) => Some(Sign::Negative),
+                Ok(Leaves::On) => Some(Sign::Zero),
+                Err(_) => None,
+            };
+            (read, side.filter(|_| !undecided))
         },
-    )
+        |(_, side)| side.is_some(),
+    );
+    if let Some(side) = side {
+        k_stats::answered(name, side);
+    }
+    read
 }
 
 /// [`departure`]'s reading.

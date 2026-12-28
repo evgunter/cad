@@ -32,25 +32,38 @@ where
         + geom_core::Bounds
         + crate::props::AtRestPolicy,
 {
+    against(&circle(centre, pose), pose.span, pose.heights, Ends::Any)
+}
+
+/// The edge's carrier.
+fn circle<T: geom_core::Decide>(centre: T, pose: &Pose) -> geom::Curve3<T> {
     let k = T::from_f64;
     let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
-    let circle = geom::Curve3::circle(
+    geom::Curve3::circle(
         Point3::new(centre, k(0.0), k(0.0)),
         v(0.0, 1.0, 0.0),
         Size::fixture(k(pose.radius)),
         v(-1.0, 0.0, 0.0),
-    );
-    against(&circle, pose.span, pose.heights)
+    )
+}
+
+/// What the asker knows of the edge's ends.
+enum Ends {
+    /// Nothing, so every way to have no crossing on the face is one.
+    Any,
+    /// That they straddle the wall.
+    Straddle,
 }
 
 /// What the `edge` over `span` reads against the unit wall's face that keeps
 /// `heights`, and what it leaves on the record.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls wall_crossing, which
-// carries the bound to face_crossings; reads no bracket of its own
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls wall_crossing and
+// straddled_crossing, which carry the bound to face_crossings; reads no bracket of its own
 fn against<T>(
     edge: &geom::Curve3<T>,
     span: (f64, f64),
     heights: (f64, f64),
+    ends: Ends,
 ) -> (Result<SpanVerdict<T>, BooleanError>, Recorded)
 where
     T: geom_brep::ScalarLanes
@@ -64,18 +77,32 @@ where
     set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol);
     let wall = y.face(face).unwrap().surface().unwrap().clone();
     let log = Bracket::open();
-    let got = wall_crossing(
-        &y,
-        face,
-        Operand::B,
-        &wall,
-        edge,
-        T::from_f64(span.0),
-        T::from_f64(span.1),
-        EdgeEnds::unnamed(),
-        Band::linear(tol).unwrap(),
-        &door_escalates,
-    );
+    let got = match ends {
+        Ends::Any => wall_crossing(
+            &y,
+            face,
+            Operand::B,
+            &wall,
+            edge,
+            T::from_f64(span.0),
+            T::from_f64(span.1),
+            EdgeEnds::unnamed(),
+            Band::linear(tol).unwrap(),
+            &door_escalates,
+        ),
+        Ends::Straddle => super::straddled_crossing(
+            &y,
+            face,
+            Operand::B,
+            &wall,
+            edge,
+            T::from_f64(span.0),
+            T::from_f64(span.1),
+            EdgeEnds::unnamed(),
+            Band::linear(tol).unwrap(),
+            &door_escalates,
+        ),
+    };
     (got, log.finish())
 }
 
@@ -186,26 +213,27 @@ fn a_pierce_beside_a_crossing_off_the_face_is_left_open_over_a_box() {
             Size::fixture(k(radius)),
             v([0, 1, 2].map(|i| to[i] * cos - along[i] * sin)),
         );
-        against(&edge, (-0.6, 5.4), (0.2, 0.8))
+        against(&edge, (-0.6, 5.4), (0.2, 0.8), Ends::Any)
     }
-    let half = 30.0 * Tol::witness().eps();
-    let (got, log) = pierce(Interval::from_bounds(-half, half));
-    assert!(matches!(got, Ok(SpanVerdict::Pierce { .. })), "{got:?}");
-    let open: Vec<_> = (log.escalations.iter())
-        .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
-        .collect();
-    assert!(
-        open.iter()
-            .any(|(name, sliver)| name.ends_with("BisectedSide") && !sliver),
-        "{open:?}"
-    );
-    for at in [-half, 0.0, half] {
-        let (got, log) = pierce(at);
+    for half in [3.0, 1e3].map(|by| by * Tol::witness().eps()) {
+        let (got, log) = pierce(Interval::from_bounds(-half, half));
+        assert!(matches!(got, Ok(SpanVerdict::Pierce { .. })), "{got:?}");
+        let open: Vec<_> = (log.escalations.iter())
+            .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+            .collect();
         assert!(
-            matches!(got, Ok(SpanVerdict::Pierce { .. })),
-            "{at}: {got:?}"
+            open.iter()
+                .any(|(name, sliver)| name.ends_with("BisectedSide") && !sliver),
+            "{open:?}"
         );
-        assert!(log.escalations.is_empty(), "{at}: {:?}", log.escalations);
+        for at in [-half, 0.0, half] {
+            let (got, log) = pierce(at);
+            assert!(
+                matches!(got, Ok(SpanVerdict::Pierce { .. })),
+                "{at}: {got:?}"
+            );
+            assert!(log.escalations.is_empty(), "{at}: {:?}", log.escalations);
+        }
     }
 }
 
@@ -229,4 +257,28 @@ fn no_crossing_beside_an_end_in_the_gap_keeps_its_reading() {
         "{got:?}"
     );
     assert!(!log.escalations.is_empty(), "{log:?}");
+}
+
+/// **Between ends that straddle the wall, a crossing off the face keeps how it was
+/// read.** No crossing at all is a refusal there and one off the face is no event,
+/// so one answer for both would let a box stand over a member that refuses. The
+/// box leaves its bracket open, and a member says where it placed the crossing.
+/// Red where the straddle asks what the other callers ask.
+#[test]
+fn a_straddled_crossing_off_the_face_keeps_how_it_was_read() {
+    let pose = Pose {
+        radius: 4.0,
+        span: (0.5, 1.5),
+        heights: (0.0, 1.0),
+    };
+    let read = (pose.span, pose.heights);
+    let edge = circle(boxed(half()), &pose);
+    let (got, log) = against(&edge, read.0, read.1, Ends::Straddle);
+    assert!(matches!(got, Ok(SpanVerdict::OffFace)), "{got:?}");
+    assert!(!log.escalations.is_empty(), "the box's bracket is open");
+    assert!(log.escalations.iter().all(|e| !e.source.terminal_sliver));
+    let (got, placed) = against(&circle(3.0, &pose), read.0, read.1, Ends::Straddle);
+    assert!(matches!(got, Ok(SpanVerdict::Elsewhere)), "{got:?}");
+    assert!(placed.escalations.is_empty(), "{:?}", placed.escalations);
+    assert_ne!(placed.verdicts, log.verdicts, "the two are two readings");
 }

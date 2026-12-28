@@ -177,7 +177,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
     // The first window the face may hold refuses. Asked only where there is
     // one, so that this reading's record of a span with a window is never
     // that of a span with none (`windowed`, below). `wall_crossing` leaves one
-    // record for both, and says what comes of it.
+    // record for both, to callers that go on alike from both.
     if !windows.is_empty() {
         let read = |w: &Undecided<T, CrossWhy>| {
             window_off_face(y, face, surface, span, w.window, band).map(|off| !off)
