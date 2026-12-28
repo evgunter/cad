@@ -14,7 +14,8 @@ Sweep 7:c19b93c4596080a3
 Sweep 5:e3b6fa92799d7db2
 Fillet 3:0e2ded6ce073357a
 Chamfer 3:5acb8221e82f6652
-Shell 3:f5f9ee44d7ae3357
+Shell 2:b90aa7510abed7cc
+Shell 3:f674c195d218f309
 Draft 3:1b3ee3c51cf0fac0
 Split 1:363b3cf61ca9b8b1
 Mirror 1:29b5f2bf9b537f33

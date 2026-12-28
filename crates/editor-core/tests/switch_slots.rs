@@ -751,6 +751,14 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             selection: editor_core::Operand::select(nid(1), Vec::new()),
         },
         Node::shell(nid(1), len(0.1), None),
+        Node::shell(
+            nid(1),
+            len(0.1),
+            fixture::flat(vec![fixture::fname(
+                nid(1),
+                editor_core::RoleSeg::Cap(editor_core::CapEnd::End),
+            )]),
+        ),
         Node::Draft {
             walls: editor_core::Operand::select(nid(1), Vec::new()),
             neutral: nid(2).into(),
