@@ -18515,10 +18515,10 @@ mod first_finding_rows {
     }
 
     /// **What the last candidate took in a level is charged before the
-    /// candidates are compared.** The first takes three splits and the second,
-    /// which stalled, five; the level ends, and the next does not fit. Red if
-    /// the refusal is kept with the second's splits not yet charged to it: the
-    /// first has then taken most, and the budget is named.
+    /// candidates are compared.** The first takes three splits in one level,
+    /// and the second, which stalled, five in the next; the level after does
+    /// not fit. Red if the refusal is kept with the second's splits not yet
+    /// charged to it: the first has then taken most, and the budget is named.
     #[test]
     fn a_level_that_does_not_fit_charges_the_last_candidate_before_it_names() {
         let body = brick();
