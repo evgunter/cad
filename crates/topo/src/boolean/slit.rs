@@ -6914,12 +6914,11 @@ mod piece_rung_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod lone_rim_rows {
     use super::*;
-    use crate::test_support_fixtures::{plant_disc_face, prism_z};
-    use geom_core::Vec3;
+    use crate::test_support_fixtures::{plant_disc_face, plant_ring_face, prism_z};
 
     /// **A circle alone in its loop on both its faces is parted whole**: a disc
     /// planted in a block's top, its rim a ring of the top and the disc's whole
-    /// outline, parted off another face that lies on the same plane. Each of the two
+    /// outline, parted into another face that lies on the same plane. Each of the two
     /// circles bounds one side with one half-edge: the face divided holds one as a
     /// ring, the disc parted off it holds the other, and the rim's own two faces
     /// keep their keys, each with one of the two where the rim was. Whichever
@@ -6936,23 +6935,19 @@ mod lone_rim_rows {
         let first = |body: &Body<f64>, l| body.loop_halves(l).unwrap()[0];
         let at = first(&body, body.get_face(top).unwrap().outer);
         let centre = Point3::new(0.0, 0.0, 1.0);
+        // A face beside the disc, on a chart of its own of the top's plane, which
+        // the rim lies in.
+        let beside = [(0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.9)];
+        let beside = beside.map(|(x, y)| Point3::new(x, y, 1.0));
+        let floor = plant_ring_face(&mut body, at, &beside, tol).membrane.face;
+        let old = body.get_face(top).unwrap().clone();
+        let surface = body.get_surface(old.surface).unwrap().clone();
+        let own = FaceSurface::New {
+            surface,
+            sense: old.sense,
+        };
+        body.set_face_surface(floor, own).unwrap();
         let disc = plant_disc_face(&mut body, at, centre, 0.3, tol);
-        // A side of the block laid on the top's plane, which the rim lies in.
-        let floor = body
-            .faces()
-            .map(|(f, _)| f)
-            .find(|&f| f != top && f != disc.face)
-            .unwrap();
-        body.set_face_surface(
-            floor,
-            FaceSurface::New {
-                surface: geom::Surface::Plane {
-                    frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
-                },
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .unwrap();
         let vertices = body.vertices().count();
         let band = Band::linear(tol).unwrap();
         let made = part(&mut body, disc.edge, floor, &[], band, tol)
@@ -6977,9 +6972,9 @@ mod lone_rim_rows {
             want,
             "the two sides of the divided face"
         );
-        assert_eq!(rings(top).len(), 1, "the rim is still the top's ring");
+        assert_eq!(rings(top).len(), 2, "the rim is still a ring of the top");
         assert_eq!(
-            both([circle(rings(top)[0]), circle(outline(disc.face))]),
+            both([circle(rings(top)[1]), circle(outline(disc.face))]),
             want,
             "the rim's own two faces"
         );
