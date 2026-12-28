@@ -5832,7 +5832,7 @@ fn seam_germ_side<T: crate::props::AtRestPolicy>(
     let faces: Vec<FaceKey> = other.faces().map(|(f, _)| f).collect();
     let chord =
         |(mate, region): (HalfEdgeKey, FaceKey)| -> Rung<Result<SideCode, BooleanError>, ()> {
-            if cuts.contains(&region) {
+            if false && cuts.contains(&region) {
                 return Rung::Passes;
             }
             let resolved = (|| {
