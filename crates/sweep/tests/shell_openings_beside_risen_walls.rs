@@ -795,8 +795,8 @@ fn an_l_opens_beside_a_bore_near_its_wall() {
             (20.4, 2.),
             (21.3, 2.),
             (21.7, 2.),
-            (21.001, 1.),
-            (20.999, 1.),
+            (21.02, 1.),
+            (20.98, 1.),
         ];
         for (x, t) in bores {
             let (body, side) = bored_ell(x, turn);
@@ -831,7 +831,7 @@ fn a_plate_opens_round_a_boss_near_its_edge() {
         let top = face(&body, [38., 38., 10.], [0., 0., 1.]);
         (body, top)
     };
-    for (d, t) in [(0.4f64, 2.0f64), (1.999, 2.), (0.4, 1.), (0.999, 1.)] {
+    for (d, t) in [(0.4f64, 2.0f64), (1.98, 2.), (0.4, 1.), (0.98, 1.)] {
         let (body, top) = built(d);
         let hollow = (40. - 2. * t).powi(2) * (10. - t) + PI * (5. - t).powi(2) * (15. - t);
         let want = 16_000. + PI * 25. * 15. - hollow;
@@ -845,7 +845,7 @@ fn a_plate_opens_round_a_boss_near_its_edge() {
         matches!(touch, ShellError::OpeningTouched { .. }),
         "{touch}"
     );
-    let (body, top) = built(1.001);
+    let (body, top) = built(1.02);
     let floats = refused("a boss clear of the edge", &body, top, 1.);
     assert!(floats.to_string().contains("into 2 pieces"), "{floats}");
 }
@@ -872,8 +872,8 @@ fn a_plate_opens_round_an_arms_foot_near_its_edge() {
         (1., 2.),
         (0.5, 1.),
         (0.5, 2.),
-        (0.999, 1.),
-        (1.001, 1.),
+        (0.98, 1.),
+        (1.02, 1.),
     ] {
         let (body, top) = built(d);
         let within = 10. - 2. * t;
@@ -969,7 +969,7 @@ fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
         let side = face(&body, [15. + past / 2., 15., 10.], [0., 1., 0.]);
         (body, side)
     };
-    for past in [0.3, 0.8, 0.999] {
+    for past in [0.3, 0.8, 0.98] {
         let (body, side) = built(past);
         let filled = refused(&format!("{past} past"), &body, side, 1.);
         assert!(

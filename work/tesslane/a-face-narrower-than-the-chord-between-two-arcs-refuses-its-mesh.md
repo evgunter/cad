@@ -5,7 +5,7 @@ title: A curved strip narrower than the chord refuses its mesh ChordLensUncut, t
 status: open
 opened: 2026-12-28
 priority: P3
-cost: S
+cost: M
 ---
 
 
