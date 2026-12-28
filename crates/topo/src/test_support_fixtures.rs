@@ -207,9 +207,6 @@ pub fn cone_cap_mirrored(alpha: f64, z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
 }
 
 /// [`cone_cap_into`] on the cone of axis `along`, `±z`.
-// pcurve-posture: Maintains — a fixture builder: grows the cap, then runs the pass over the body
-// tier1: survives — a test-support fixture builder: grows a cone's cap through `mvfs`, `mev` and
-// `mef` (asserting), as `cyl_wall_sheet_tilted` grows its sheet
 fn cone_cap_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (alpha, z): (f64, f64),
