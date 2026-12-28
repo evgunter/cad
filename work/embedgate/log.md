@@ -2974,3 +2974,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 17:01Z **The point-key tie unit is done by PR 10500**; what's left is rows only (four unions tangent to a steep hole's rim, freed), one small PR into the gate, own read. **Tier 3′ and an edge lying in a face:** a half-radius drum inside the rim refuses `Degenerate` all 16 ways, but its floor lies on the face too; the blade decides. **PR 10175** builds since 16:38Z, no results yet.
 
 2026-12-28 17:03Z **A loft's seam that turns: cause and cure.** A straight strut is stored as a spline, so no plane through lines and no graph over two arcs is offered at the turn. The graph is offered over two shared edges that are pieces of one stored spline, as over two arcs of one circle: ruled local, H, into main (self-touch lane). In scratch it frees the dart, the slanted strut, the kinked loft and six rectangle-to-circle lofts. A second cause stays: a loft wall that comes to a point.
+
+2026-12-28 17:03Z **PR 12037** (a side's sign without the division, thin fillets; M, head 774b8432a3d, main d050351e01e) to the host: its three places are full (12043, 12044, 12037).
