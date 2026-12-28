@@ -7,6 +7,7 @@ priority: P1
 cost: M
 opened: 2026-12-24
 closed: 2026-12-28
+pr: 12072
 branch: canal/cone-torus-fit
 ---
 
