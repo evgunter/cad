@@ -261,7 +261,10 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// `B`'s cut and of its own rim, and is read from the section, an ellipse
 /// (`topo::injective`'s `tied_rims`), whether the other rim is straight in the
 /// wall's chart, cut flat, or a second ellipse. At tilts (0.45, 0.5) and
-/// (0.5, 0.45) the refusal is of a flat cap against a wall.
+/// (0.5, 0.45), and beside the row's own at (0, 0.004) and (0, 0.05), `A ∪ B` is
+/// refused at a flat cap against a wall, and at (0, 1.3) at two pieces of `B`'s
+/// cut cap
+/// (`work/embedgate/the-crossing-rims-flat-cap-against-the-outer-wall-is-refused-at-tilts-a-corners-quadrant-leans-past.md`).
 ///
 /// Red where distance reads a pair of cells beside the vertex: the
 /// verifier finds two stations within the band about `3e-5` from it and

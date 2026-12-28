@@ -3,6 +3,9 @@
 //! [`tied_rim`]). The wall of [`cylinder`] and one of a second upright
 //! cylinder, tangent to it along the ruling through `(1, 0)`; both rims lie in
 //! the plane `z = m·y`, so they are ellipses tangent at `(1, 0, 0)`.
+//!
+//! The rims' carriers in space are stand-ins, but in the rows that say they
+//! are true ([`Pair::with_true_curves`]).
 
 use super::*;
 
@@ -125,9 +128,8 @@ struct Pair {
     walls: [Boundary; 2],
     /// The side of its ruling each wall's chart runs to.
     to: [f64; 2],
-    /// Whether the first's corner is of two arcs, its wall on both sides of
-    /// the vertex.
-    arcs: bool,
+    /// Whether the first wall is on both sides of the vertex.
+    both_sides: bool,
     along: f64,
 }
 
@@ -146,14 +148,110 @@ fn pair(second: Second, along: f64, stands: [Stands; 2], ruling: Ruling) -> Pair
             ),
         ],
         to,
-        arcs: false,
+        both_sides: false,
         along,
+    }
+}
+
+/// An edge of the unit cylinder's wall along the level `v = height`, over
+/// `u ∈ [0, 1]`, the wall above it.
+fn level(n: u64, height: f64, ends: [u64; 2]) -> Rim {
+    let centre = Point3::new(iv0(0.0), iv0(0.0), iv0(height));
+    Rim {
+        key: edge(n),
+        arc: Some(RunEdge::new(
+            Curve3::circle(centre, ez(), geom_core::Size::fixture(iv0(1.0)), ex()),
+            (iv0(0.0), iv0(1.0)),
+        )),
+        ends: ends.map(vertex),
+        uses: vec![Use {
+            plus: true,
+            image: Some([p2((0.0, height)), p2((1.0, height))]),
+            iso: Some(Iso {
+                held: Axis::V,
+                at: iv0(height),
+                full: false,
+            }),
+            curve: None,
+        }],
+        ..Rim::bare()
+    }
+}
+
+/// `p` with `local` for what its cell reaches.
+fn reaching<'a>(p: &Piece<'a>, local: &'a Local) -> Piece<'a> {
+    Piece {
+        toward: None,
+        local,
+        ..*p
     }
 }
 
 const APART: [Stands; 2] = [Stands::Above, Stands::Below];
 
 impl Pair {
+    /// This pair with the first wall's ruling a rim cut flat, `v = 0` on the
+    /// other side of the vertex from its slanted one, and that one
+    /// `v = slope·sin u + bend·(1 − cos u)`.
+    fn with_flat(mut self, slope: f64, bend: f64) -> Self {
+        let forward = self.to[0] > 0.0;
+        let span = |onto: bool| if onto { (0.0, 1.0) } else { (-1.0, 0.0) };
+        let ends = |onto: bool, key: u64| if onto { [V, key] } else { [key, V] };
+        let plus = self.walls[0].edges[0].uses[0].plus;
+        let image = harmonic([0.0, bend], 1.0, (-bend, slope, 0.0));
+        let mut rim = harmonic_rim(10, ends(forward, 10), image, span(forward));
+        rim.uses[0].plus = plus;
+        let (lo, hi) = span(!forward);
+        let flat = Rim {
+            key: edge(11),
+            arc: Some(RunEdge::new(
+                Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(1.0)), ex()),
+                (iv0(lo), iv0(hi)),
+            )),
+            ends: ends(!forward, 11).map(vertex),
+            uses: vec![Use {
+                plus,
+                image: Some([p2((lo, 0.0)), p2((hi, 0.0))]),
+                iso: Some(Iso {
+                    held: Axis::V,
+                    at: iv0(0.0),
+                    full: false,
+                }),
+                curve: None,
+            }],
+            ..Rim::bare()
+        };
+        self.walls[0].edges = vec![rim, flat];
+        self.both_sides = true;
+        self
+    }
+
+    /// This pair with the walls' carriers in space the true ones, the rims'
+    /// ellipses and the rulings, the parameters as they are.
+    fn with_true_curves(mut self) -> Self {
+        for (surface, wall) in self.surfaces.iter().zip(&mut self.walls) {
+            let Surface::Cylinder { frame, radius } = surface else {
+                panic!("a wall is a cylinder's");
+            };
+            let along = (1.0 + M * M).sqrt();
+            let rim = Curve3::ellipse(
+                frame.origin(),
+                Vec3::new(iv0(0.0), iv0(-M / along), iv0(1.0 / along)),
+                geom_core::Size::fixture(radius.get()),
+                geom_core::Size::fixture(radius.get() * iv0(along)),
+                frame.u_ref(),
+            )
+            .expect("the rim's ellipse");
+            let at_v = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+            let line = Curve3::line(at_v, geom_core::UnitVec3::exact_z());
+            for (edge, carrier) in wall.edges.iter_mut().zip([rim, line]) {
+                let (_, &span) = edge.over().expect("a carrier");
+                edge.arc = Some(RunEdge::new(carrier, span));
+            }
+        }
+        self
+    }
+
     /// This pair with the tie of the edges `edges` kept on both walls, the
     /// second's side parting from the first's by `parting` along `x`.
     fn tied(mut self, edges: [u64; 2], parting: f64) -> Self {
@@ -162,7 +260,7 @@ impl Pair {
         let parting = Vec3::new(iv0(parting), iv0(0.0), iv0(0.0));
         self.walls = self.walls.map(|w| {
             Boundary {
-                facts: Some(Facts::default()),
+                facts: Some(w.facts.clone().unwrap_or_default()),
                 ..w
             }
             .with_tie_between(vertex(V), edges.map(edge), ray, parting)
@@ -191,7 +289,7 @@ impl Pair {
         for (key, p) in [(10, on_cyl(u, M * u.sin())), (11, on_cyl(w, at_w))] {
             self.walls[0].vertices.insert(vertex(key), p);
         }
-        self.arcs = true;
+        self.both_sides = true;
         self
     }
 
@@ -202,7 +300,7 @@ impl Pair {
             vertices: vec![vertex(V)],
         };
         let [x, y] = [0, 1].map(|i| {
-            let u = if i == 0 && self.arcs {
+            let u = if i == 0 && self.both_sides {
                 (-s, s)
             } else if self.to[i] > 0.0 {
                 (0.0, s)
@@ -296,6 +394,9 @@ fn a_rim_corner_is_parted_by_no_tie_but_its_own() {
         assert_eq!(made().certified(s), [false; 2], "{second:?}, {s}: untied");
         let turned = made().tied(RIMS, -second.parting());
         assert_eq!(turned.certified(s), [false; 2], "{second:?}, {s}: turned");
+        // Two ties between the walls: the one stored first is read.
+        let both = turned.tied(RIMS, second.parting());
+        assert_eq!(both.certified(s), [false; 2], "{second:?}, {s}: two ties");
     }
     // The first's own radius but for `by`: past it the second's rim stands
     // along `+x` of the first's, and short of it along `−x`.
@@ -350,7 +451,7 @@ fn a_corner_is_read_from_its_rim_only_where_the_other_edge_leaves_onto_its_side(
 /// **The region read from the rim holds the wall's part of the cell**: points
 /// of the wall drawn over its cell lie in the rectangle, on the face's side
 /// of the zero curve. Red if the region is cut at the ruling's far side or
-/// the curve's side is taken wrongly.
+/// the curve's side is taken wrongly, or another curve is read.
 #[test]
 fn the_region_read_from_a_rim_holds_the_walls_part_of_the_cell() {
     for along in [1.0, -1.0] {
@@ -358,10 +459,10 @@ fn the_region_read_from_a_rim_holds_the_walls_part_of_the_cell() {
         for s in SIZES {
             p.cells(s, |x, _| {
                 let tie = &x.boundary.facts.as_ref().expect("a tie").ties[&vertex(V)][0];
-                let Some(Presentation::Of(q)) = tied_rim(x, vertex(V), tie, band()) else {
+                let Some(TiedRim(Presentation::Of(q))) = tied_rim(x, vertex(V), tie, band()) else {
                     panic!("{along}, {s}: read from the rim");
                 };
-                let Zero::Curve(side, _) = &q.zero else {
+                let Zero::Curve(side, read) = &q.zero else {
                     panic!("{along}, {s}: the rim is the zero, not {:?}", q.zero);
                 };
                 for i in 0..=8 {
@@ -376,16 +477,96 @@ fn the_region_read_from_a_rim_holds_the_walls_part_of_the_cell() {
                             within(iv0(u), q.x) && within(iv0(v), q.y),
                             "{along}, {s}: ({u}, {v})"
                         );
-                        // The rim rises with `u`: the wall is over it in `v`,
-                        // and short of it in `u`.
-                        assert_eq!(
-                            side.low(),
-                            side.axis() == Axis::V,
-                            "{along}, {s}: the face's side"
+                        // The curve read, at the point's own column: the rim
+                        // rises with `u`, and `u` is its parameter.
+                        let t = match side.axis() {
+                            Axis::V => u,
+                            Axis::U => (v / M).asin(),
+                        };
+                        let [cu, cv] = read.form.chart().at(iv0(t));
+                        let past = match side.axis() {
+                            Axis::V => v - mid(cv),
+                            Axis::U => u - mid(cu),
+                        };
+                        let past = if side.low() { past } else { -past };
+                        assert!(
+                            past >= -1e-15,
+                            "{along}, {s}: ({u}, {v}) stands {past} off the curve read"
                         );
                     }
                 }
             });
+        }
+    }
+}
+
+/// **A rim cut flat on the vertex's other side is an other edge as a ruling
+/// is**: the crossing rims' corner, a slanted section and the wall's own flat
+/// rim. It is parted at the section's tie, and not from a wall on its side of
+/// the rims' plane. Red if the other edge must be a ruling.
+#[test]
+fn a_corner_of_a_slanted_and_a_flat_rim_is_parted_at_the_slanted_ones_tie() {
+    for (second, along) in [(OUTSIDE, 1.0), (ROUND, 1.0)] {
+        for (stands, parted) in [(APART, true), ([Stands::Above; 2], false)] {
+            let p = pair(second, along, stands, Ruling::Onto)
+                .with_flat(M, 0.0)
+                .tied(RIMS, second.parting());
+            for s in SIZES {
+                let got = p.certified(s);
+                assert_eq!(got, [parted; 2], "{second:?}, {stands:?}, {s}");
+            }
+        }
+    }
+}
+
+/// **The other edge is placed on the wall's side strictly, at first order**:
+/// a flat rim that leaves on along the slanted one's own tangent, which bends
+/// off it, is not. Red if it is read at order two ([`Through::strict`]).
+#[test]
+fn an_edge_that_leaves_along_the_rims_tangent_is_not_read_off_it() {
+    let read = |slope: f64, bend: f64| {
+        let p = pair(OUTSIDE, 1.0, APART, Ruling::Onto)
+            .with_flat(slope, bend)
+            .tied(RIMS, OUTSIDE.parting());
+        SIZES.map(|s| {
+            p.cells(s, |x, _| {
+                let tie = &x.boundary.facts.as_ref().expect("a tie").ties[&vertex(V)][0];
+                tied_rim(x, vertex(V), tie, band()).is_some()
+            })
+        })
+    };
+    assert_eq!(read(M, 0.0), [true; 2], "at an angle");
+    assert_eq!(read(0.0, -0.5), [false; 2], "along the tangent");
+}
+
+/// **With the walls' true curves in space, over what is in reach of the
+/// cells**: parted as with the stand-ins, and not where a third edge of the
+/// wall ends at the vertex or another edge crosses the cell. Red if such an
+/// edge is not cleared by what presents the corner.
+#[test]
+fn a_rims_corner_is_read_over_what_the_cell_reaches() {
+    let near = Near {
+        edges: Vec::new(),
+        vertices: vec![vertex(V)],
+    };
+    let made = || pair(OUTSIDE, 1.0, APART, Ruling::Onto).with_true_curves();
+    let read = |p: &Pair, s: f64| {
+        p.cells(s, |x, y| {
+            let [lx, ly] = [x, y].map(|p| Local::of(p.boundary, p.ball, band()));
+            let (x, y) = (reaching(x, &lx), reaching(y, &ly));
+            matches!(
+                certify_pair(&x, &y, &near, band()),
+                Outcome::Certified { .. }
+            )
+        })
+    };
+    for s in SIZES {
+        assert!(read(&made().tied(RIMS, OUTSIDE.parting()), s), "{s}: alone");
+        for (height, ends) in [(0.0, [V, 12]), (0.5 * s, [13, 12])] {
+            let mut p = made();
+            p.walls[0].edges.push(level(12, height, ends));
+            let p = p.tied(RIMS, OUTSIDE.parting());
+            assert!(!read(&p, s), "{s}: beside an edge at {height}");
         }
     }
 }
