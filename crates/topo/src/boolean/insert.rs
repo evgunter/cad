@@ -3234,6 +3234,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -3477,6 +3478,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3654,6 +3656,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -4100,6 +4103,7 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
         };
         let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -5027,6 +5031,7 @@ mod tests {
                 intersect: true,
                 coincident: None,
                 ray: None,
+                unplaced: None,
             };
             let r = PairRecord {
                 sa: clean(sa),

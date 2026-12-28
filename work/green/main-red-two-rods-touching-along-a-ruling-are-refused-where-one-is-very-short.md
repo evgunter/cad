@@ -2,9 +2,10 @@
 id: main-red-two-rods-touching-along-a-ruling-are-refused-where-one-is-very-short
 kind: issue
 title: Main red: two rods touching along a ruling, one very short, are refused as a kernel fault since 2026-12-26
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
+closed: 2026-12-28
 ---
 
 
@@ -48,3 +49,7 @@ short rod's height, and cured then
 (`work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`).
 
 `cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'test(=union_fold_face_face_touch::two_rods_touching_along_a_ruling_build_at_every_seam_phase)'`
+
+## Closed (GREEN, lane B, round 12)
+
+Still red on main `8d9204a1f14` (run locally) at the default ε and at 1e-6, with the same `ClassificationInvariant` at h = 3e-5 and seam phases (0, 0); green at the least ε. The bisect above stands (SECTARMS's PR 10478). The PR does not mention the row, and a body that built and is now refused as a kernel fault is no deliberate move, so it is not re-blessed. Pinned at the default ε and 1e-6 at main's reading on SECTARMS's `two-rods-touching-along-a-ruling-one-very-short-refuse-as-a-kernel-fault-since-pr-10478` (P2), which carries this row's findings. None of it traces to nearpoint.
