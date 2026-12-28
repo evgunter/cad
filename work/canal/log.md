@@ -434,3 +434,12 @@ kinds at once.
 09:05Z. PR 10641 (measure) is read at 3716464f49c, with nothing against it. Its
 suites ran in the cloud session; the three reds are main's of 24 December and
 main has cured them. It takes main once more when PR 10442 is in, then lands.
+
+09:45Z. PR 10424 (carve) stands at 6a622d532e2 and waits for its bases. A
+document's fillet of the tee refused, since the pipe's seam crosses one band
+twice; `BandCross` carries the line's sense now. **Ruling:** the clause added to
+N2 in the names README applies N2 as it stands ("where one face meets one line,
+it is a `Crossing` with its sense"), so it lands with the PR, which quotes it.
+Names of that kind change, and no file in the tree holds one. A grown band is
+read against the exact bands of its request, on a copy with its images. Next:
+its bases land, it merges them and main, then the draw and the dual review.
