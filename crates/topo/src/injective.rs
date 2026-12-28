@@ -22111,12 +22111,10 @@ type Node = (i64, usize);
 type Run = Vec<(Node, i64)>;
 
 /// The share of a curve's piece below which [`Pieces::rate_near`] reads
-/// the rate over a longer stretch too. A stretch of a share `s` of one of
-/// the [`PIECES`] rounds its difference quotient by a few times
-/// `2⁻⁵³ · PIECES / s` of the curve's size, and widens it by the curve's
-/// turn over that much of a piece. At `2⁻¹⁰` the first is about `2⁻³⁷` and
-/// the second a thousandth of a piece's turn, both far below any rate a
-/// corner is told by. Any share is sound: both stretches are read.
+/// the rate over a longer stretch too, which the curve's turn over that
+/// much of a piece widens: at `2⁻¹⁰` a thousandth of a piece's turn, far
+/// below any rate a corner is told by. Any share is sound: both stretches
+/// are read.
 const RATE_SPAN: f64 = 1.0 / 1024.0;
 
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
@@ -22156,10 +22154,10 @@ impl<'c> Pieces<'c> {
     /// **The curve's rate on `axis` over the parameters `(a, b)`**: the
     /// chart's enclosure over them, and, where they are a sliver of one of
     /// the pieces, shorter than [`RATE_SPAN`] of it, over that much of the
-    /// piece on either side too, the two met. A net's rate over a stretch
-    /// is a difference quotient, whose rounding grows as the stretch
-    /// shrinks (`geom_brep::Pcurve::rate_box`), so over a sliver it holds
-    /// zero whatever the rate is.
+    /// piece on either side too, the two met. A net's rate over a sliver
+    /// is told alone (`geom_brep::Pcurve::rate_box`), so for a net the
+    /// longer stretch adds nothing
+    /// (`work/sect/what-the-fitted-spans-left.md`).
     ///
     /// Each encloses the rate over `(a, b)`, so what they share does, and
     /// it is never wider than the first: a crease or a turn of the curve in
@@ -63259,32 +63257,37 @@ mod presentation_rows {
         }
     }
 
-    /// **A curve's rate over a sliver of it is read off a longer stretch
-    /// too** ([`Pieces::rate_near`]): the row of [`leaning`]'s ellipse, a
-    /// few ulps from its start. Its own enclosure there holds zero on the
-    /// axis, the quotient's rounding; met with the longer stretch's it is
-    /// the rate's, and holds it. Over a stretch of the asked width or more
-    /// the enclosure is the chart's own. Red if the sliver is read alone.
+    /// **A curve's rate over a sliver of it is told, alone as well as off a
+    /// longer stretch** ([`Pieces::rate_near`]): the row of [`leaning`]'s
+    /// ellipse, a few ulps from 0.3. Its own enclosure there holds the rate at
+    /// both ends and is within `1e-12` of it, as the one met with the longer
+    /// stretch's is. Over a stretch of the asked width or more the enclosure is
+    /// the chart's own. Red if the sliver's own controls are differenced over
+    /// its length, whose rounding there holds zero.
     #[test]
-    fn a_rate_over_a_sliver_is_told_off_a_longer_stretch() {
+    fn a_rate_over_a_sliver_is_told_alone_and_off_a_longer_stretch() {
         let s = rod_about(ez());
         let rim = net_rim(1, [1, 2], leaning_arc((LEAN_V, LEAN_V + 0.8)), &s, true);
         let chart = rim.uses[0].curve.clone().expect("a row");
         let p = Pieces::of(&chart, Axis::V, (0.0, 1.0), false);
-        let mut spoiled = 0;
         for k in 1..=40_u32 {
             let t = (0.3, 0.3 + f64::from(k) * f64::EPSILON);
             let alone = chart.rate(Axis::V, Interval::from_bounds(t.0, t.1));
-            spoiled += usize::from(alone.lo() <= 0.0);
-            let read = p.rate_near(Axis::V, t);
-            let point = chart.rate(Axis::V, iv0(t.0));
-            assert!(read.lo() > 0.5, "{k} ulps: told, {read:?} for {alone:?}");
-            assert!(
-                read.lo() <= point.hi() && point.lo() <= read.hi(),
-                "{k}: holds it"
-            );
+            for (name, read) in [("alone", alone), ("met", p.rate_near(Axis::V, t))] {
+                assert!(read.lo() > 0.5, "{k} ulps, {name}: told, {read:?}");
+                for end in [t.0, t.1] {
+                    let point = chart.rate(Axis::V, iv0(end));
+                    assert!(
+                        read.lo() <= point.hi() && point.lo() <= read.hi(),
+                        "{k}, {name}: holds it"
+                    );
+                }
+                assert!(
+                    read.hi() <= read.lo() * (1.0 + 1e-12),
+                    "{k}, {name}: within 1e-12 of it, {read:?}"
+                );
+            }
         }
-        assert!(spoiled > 0, "a sliver read alone holds zero");
         let wide = (0.3, 0.31);
         let (a, b) = (
             p.rate_near(Axis::V, wide),
@@ -63299,9 +63302,9 @@ mod presentation_rows {
     /// **A rate that turns in the longer stretch and not in the sliver is
     /// read as the sliver's enclosure has it** ([`Pieces::rate_near`]):
     /// the plane's parabola `y = (t − t₀)²`, `t₀` a few ulps past the
-    /// sliver. The longer stretch holds both signs, so it tells nothing, and
-    /// a sliver whose own enclosure holds zero stays untold; the reading
-    /// is never wider than the sliver's own, and holds the rate there. Red
+    /// sliver. The longer stretch holds both signs, so it tells nothing. The
+    /// reading is never wider than the sliver's own, holds the rate at both
+    /// its ends, and is within a tenth of it, so its sign is the sliver's. Red
     /// if the longer stretch's midpoint is taken for it, or its enclosure
     /// alone.
     #[test]
@@ -63332,14 +63335,20 @@ mod presentation_rows {
                 alone.lo() <= read.lo() && read.hi() <= alone.hi(),
                 "{k}: no wider"
             );
+            let [first, last] = [t.0, t.1].map(|t| 2.0 * (t - t0));
             assert!(
-                read.lo() <= 0.0 && 0.0 <= read.hi(),
-                "{k}: untold, {read:?}"
+                read.lo() <= first && last <= read.hi(),
+                "{k}: holds the rate, {read:?}"
             );
-            let rate = 2.0 * (t.0 - t0);
             assert!(
-                read.lo() <= rate && rate <= read.hi(),
-                "{k}: holds the rate"
+                1.1 * first <= read.lo() && read.hi() <= 0.9 * last,
+                "{k}: within a tenth of it, {read:?} for {first:e} to {last:e}"
+            );
+            let least = RATE_SPAN / 64.0;
+            let longer = chart.rate(Axis::V, Interval::from_bounds(t.0 - least, t.1 + least));
+            assert!(
+                longer.lo() < 0.0 && 0.0 < longer.hi(),
+                "{k}: the longer stretch turns"
             );
         }
         // Just under the asked width, where the stretch's own enclosure is

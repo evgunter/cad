@@ -46,3 +46,9 @@ None is a wrong answer.
    (`certify::chart_ladder`, over `ChartRows::part`) and one in the carrier's
    image (`carrier_image::follow`), all under `refine_from`. Which of the
    row's walls takes it was not read, and no operation is known to meet it.
+8. **`Pieces::rate_near` may have no work left** (`crates/topo/src/injective.rs`).
+   It meets a sliver's rate with a longer stretch's, since a net's rate over a
+   sliver used to hold zero whatever it was. `stretch_rates`
+   (`pcurve_cache/rate.rs`) reads it within its rounding now, so for a net the
+   longer stretch adds nothing. Whether another kind of chart curve needs it
+   was not read. Its two rows hold the sliver's own reading as well.

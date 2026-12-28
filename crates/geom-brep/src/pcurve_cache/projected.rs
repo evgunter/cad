@@ -1258,7 +1258,7 @@ fn net_controls_over<T: SpanLocate, const N: usize>(
     homogeneous: impl Fn(usize) -> [T; N],
 ) -> Option<Vec<[T; N]>> {
     Some(
-        net_stretches_over(knots, range, homogeneous)?
+        stretches_over(knots, range, homogeneous, false)?
             .into_iter()
             .flat_map(|stretch| stretch.controls)
             .collect(),
@@ -1288,6 +1288,17 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
     range: ParamRange,
     homogeneous: impl Fn(usize) -> [T; N],
 ) -> Option<Vec<Stretch<T, N>>> {
+    stretches_over(knots, range, homogeneous, true)
+}
+
+/// [`net_stretches_over`], each stretch's whole span read only where `rates`
+/// asks: a reader of the controls alone pays for one restriction.
+fn stretches_over<T: SpanLocate, const N: usize>(
+    knots: &geom_core::spline::Knots<T>,
+    range: ParamRange,
+    homogeneous: impl Fn(usize) -> [T; N],
+    rates: bool,
+) -> Option<Vec<Stretch<T, N>>> {
     let kv = knots.structure_f64_interim();
     let held = knots.values();
     let mut out = Vec::new();
@@ -1314,7 +1325,7 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
         out.push(Stretch {
             controls: controls_over(ends, held_ends),
             ends: held_ends,
-            whole: (ends != of).then(|| controls_over(of, held_of)),
+            whole: (rates && ends != of).then(|| controls_over(of, held_of)),
             span: held_of,
         });
     }
