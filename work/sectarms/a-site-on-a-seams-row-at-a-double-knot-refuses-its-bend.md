@@ -7,7 +7,10 @@ opened: 2026-12-26
 priority: P1
 ---
 
-Found by the review of PR 11613.
+A brick's corner refuses where it stands on the seam at the end of one of
+the arcs the wall's profile is made of. On a circle of eight arcs that is
+every 45 degrees, where a designer is likely to put a corner. Found by the
+review of PR 11613.
 
 A section along a side of the wall is carried by the side's own row of the
 net. Where that row has an interior knot of multiplicity equal to its degree,

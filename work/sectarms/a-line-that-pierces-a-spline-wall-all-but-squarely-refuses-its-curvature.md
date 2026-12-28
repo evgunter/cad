@@ -29,12 +29,19 @@ at most `slope² · lever / 4`, here 1.16e-9. The wall's lever is a bound, so
 a charge in the band is undecided and is not read one order down, as it is
 on a cylinder.
 
-Where the slope comes from is read from the code and not run: a face that the
-edge crosses takes up half a turn about it, its sector is halved by the
-direction square to the edge in that face, and that direction lies in the
-wall's tangent plane exactly where the edge meets the wall squarely. So the
-refused poses are those off square by more than the band over the reach and
-less than `2 √(10 ε / lever)`: 0.3 mrad at ε 1e-9 and 9 mrad at 1e-6.
+The same brick turned an eighth of pi about the barrel's axis, on an ordinary
+generator, refuses at the same margin with `d = 1e-4` and builds at 0 and at
+1e-3 (ε 1e-9).
+
+The slope is that of a direction no edge runs in. A face that the edge
+crosses takes up half a turn about it, and its sector is halved by the
+direction square to the edge in that face. In the turned pose, printed, the
+brick's edge runs along `(1, 1, 0)`, and the direction of slope 9.62e-5 is
+`(-1, 1, 0)`. It lies in the wall's tangent plane exactly where the edge
+meets the wall squarely. So the refused poses are those off square by more
+than the band over the reach and less than `2 √(10 ε / lever)`: up to 0.3 mrad
+at ε 1e-9, and up to 9 mrad, half a degree, at 1e-6, which a part turned by
+hand meets easily.
 
 At exactly square the direction ties and the edge's own side decides.
 
