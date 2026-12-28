@@ -3176,3 +3176,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 22:24Z PR 12038 verified after its merge: 198 of 199 slow topo rows that ask the question, the one red main's own; the tongue rows pass in 48 min each. **Crossing washers** (6 bodies): neither 12038 nor the arc corner frees them; both intersections stop at a corner of a fitted crossing curve and a circle, which nothing presents; the unions not traced. **Arc corner:** 60,000 random pairs, 0 wrong; draft after topo's three runs.
 
 2026-12-28 22:27Z **PR 12067: both reviews in, APPROVE-WITH-FIXES** (0/4/3 and 2/3/3); no crossing passes. The tie reaches less than it says: a circle's edge that ends a touch line on a planar face. A rod leaned on a plate at one point and any touch on a cylinder's face still refuse; rows and corrected text asked for. Coded (byte in the draws), joint list of ten sent; one push, my own read, then the gate.
+
+2026-12-28 22:38Z **PR 10438 answered** at dad0413f21a: 36 bodies freed at 1e-9 (28 at 1e-6), none lost of 33, 15,799 fast tests at each ε. To its second reviewer on the host, with 12059's near-side hole named as a thing to aim at.
