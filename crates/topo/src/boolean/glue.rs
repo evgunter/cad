@@ -782,7 +782,10 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
                     Some(o) => hull.meet(o),
                     None => hull,
                 };
-                met.within(tolerance.at::<T>())
+                {
+                    let _ = tolerance;
+                    met
+                }
             });
             (k, region)
         })
