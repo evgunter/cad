@@ -1086,7 +1086,7 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
         ("a pocket broken out", -1.0, [1, 0, 1, 2]),
     ] {
         let mut r = corpus::Recorder::new();
-        let mut prism = |r: &mut corpus::Recorder, node, high| {
+        let prism = |r: &mut corpus::Recorder, node, high| {
             let profile = r.insert(node);
             r.insert(Node::Extrude {
                 profile: profile.into(),
