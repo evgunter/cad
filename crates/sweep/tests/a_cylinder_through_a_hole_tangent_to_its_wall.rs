@@ -212,7 +212,7 @@ fn two_seams(row: &str, b: &BooleanBody<f64>, turn: &Affine3<f64>) {
             continue;
         }
         let (f, g) = topo::readback::edge_sides(&b.body, e).unwrap().faces();
-        let radius = |f| match b.body.get_surface(b.body.get_face(f).unwrap().surface) {
+        let radius = |f| match b.body.face_surface(f) {
             Ok(Surface::Cylinder { radius, .. }) => format!("{radius:?}"),
             other => panic!("{row}: a wall on the ruling is a cylinder: {other:?}"),
         };
