@@ -18746,6 +18746,9 @@ fn reading_in(
     }
     if curved(e) {
         let straight = straight(s, o, c.vertex).is_some();
+        if straight && opens(s, o, e, c.vertex, band) == Some(Opens::Never) {
+            return None;
+        }
         if let Some((w, we)) = wall_image(s, e) {
             if let Some((wo, ww)) = wall_image(s, o) {
                 if along_v((e, &we), (o, &ww), c.vertex).is_none()
@@ -18757,9 +18760,8 @@ fn reading_in(
                 }
                 return Some(Reading::Walls(w, wo));
             }
-            // Along a parallel the wall's `v` never turns, and it is read by
-            // its own closed form; along a meridian its azimuth may, and
-            // it is read as any curve beside a coordinate line is.
+            // Beside a parallel it is a graph over the tube, read by its own
+            // closed form; beside a meridian, as any curve beside a line.
             return if !straight {
                 None
             } else if parallel(o) {
@@ -18827,13 +18829,9 @@ fn reading_in(
         // rate ([`ChartCurve::second_rate`]), and a projected row has none
         // (`geom_brep::Pcurve::second_rate_box`), so its bend is undecided.
         //
-        // **Beside a wall image** the same holds. Along a parallel the
-        // height is `v`, whose rate is `±1` throughout. Along a meridian it
-        // is the azimuth, which turns at the two equators and is read as a
-        // row's is, by its rate's sign over each piece: a piece that holds
-        // a turn is not read, and a wall that starts at one is tangent to
-        // the meridian there. A wall's second rate is read, so one that
-        // leaves along the meridian's continuation is read at order two.
+        // **Beside a wall image** the same holds, off a meridian as off a
+        // parallel. A meridian reads one that leaves it at an angle
+        // ([`opens`]).
         //
         // The other edge may be a coordinate line too: its path is the
         // segment between its ends' chart points ([`wall_paths`]), whose
@@ -18860,17 +18858,72 @@ fn reading_in(
             Surface::Cone(_) if straight || curve.is_focal() || projected => Reflex::Unread,
             Surface::Sphere { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if straight || projected => Reflex::Unread,
-            Surface::Torus { .. } if curve.wall().is_some() => {
-                if parallel(e) {
-                    Reflex::OneRun
-                } else {
-                    Reflex::Unread
-                }
+            Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
+            Surface::Torus { .. }
+                if curve.wall().is_some()
+                    && opens(s, e, o, c.vertex, band) == Some(Opens::AtAnAngle) =>
+            {
+                Reflex::Unread
             }
             Surface::Nurbs(_) if straight || curve.is_enclosed_only() => Reflex::Unread,
             _ => return None,
         };
         Some(Reading::Line(path, reflex))
+    }
+}
+
+/// **How a corner of a straight edge and a curve opens**, read off the two edges
+/// and no cell ([`opens`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opens {
+    /// The curve leaves the line at a decided angle, and gets clear of it.
+    AtAnAngle,
+    /// The curve leaves tangent to the line, along its continuation.
+    Straight,
+    /// No cell tells which side of the line the curve is on.
+    Never,
+}
+
+/// **How the corner at `v` of the straight edge `line` and the curve `curve`
+/// opens**: `None` where neither is read there, or where the curve is tangent to
+/// the line and is no torus's wall image, which is left to the readings of a tied
+/// corner.
+///
+/// **A torus's wall image** (`geom_brep::SpiricImage::Wall`) runs one way in `v`
+/// throughout, so off a parallel it always opens. **Its azimuth turns, at the
+/// two equators**, so off a meridian:
+/// - away from the equators it leaves at an angle, and a cell that holds the
+///   turn is left to be split;
+/// - at an equator it is tangent. Back along the meridian no cell reads the horn.
+///   Along the meridian's continuation the corner is straight: the wall, a graph
+///   over `v`, is read with the meridian as one run; the meridian reads nothing,
+///   as a second rate would tell the side and a spiric states none
+///   (`geom_brep::Pcurve::second_rate_box`);
+/// - a hair before an equator it is back over the meridian within the band
+///   ([`stands_clear`]);
+/// - on a plane that does not pass inside the inner equator, `|d| ≥ R − r`, the
+///   azimuth's rate has no bound at any point, and the corner is not read.
+fn opens(
+    s: &Surface<Interval>,
+    line: &Rim,
+    curve: &Rim,
+    v: VertexKey,
+    band: Band,
+) -> Option<Opens> {
+    let (away, _) = straight(s, line, v)?;
+    let (end, t_v, span) = end_param(curve, v)?;
+    let form = form_of(s, curve, band)?;
+    let h = form.chart();
+    let on_chart = Presented::corner_rect(s, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
+    let clear = stands_clear(&on_chart, away, h, span, end, band);
+    let [du, dv] = tangent_away(h, end, t_v);
+    let off = away[0] * dv - away[1] * du;
+    match enclosure_sign_as(off, InjectiveRead::CornerDeparts) {
+        Some(_) if clear => Some(Opens::AtAnAngle),
+        Some(_) => Some(Opens::Never),
+        None if h.wall().is_none() => None,
+        None if clear => Some(Opens::Straight),
+        None => Some(Opens::Never),
     }
 }
 

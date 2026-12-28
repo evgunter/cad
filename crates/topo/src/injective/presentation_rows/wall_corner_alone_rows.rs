@@ -631,7 +631,7 @@ fn two_wall_corners_at_a_vertex_alone_certify_only_where_apart() {
 
 /// The horn `short` rad before the inner equator: the wall leaves up beside its
 /// meridian, turns on the equator and is back over the meridian as far past it.
-fn horn(short: f64) -> Corner {
+pub(super) fn horn(short: f64) -> Corner {
     Corner {
         cut: Cut {
             turn: 0.4,
@@ -646,7 +646,7 @@ fn horn(short: f64) -> Corner {
 }
 
 /// How far [`horn`]'s wall gets off its meridian before it comes back, in metres.
-fn off_the_meridian(short: f64) -> f64 {
+pub(super) fn off_the_meridian(short: f64) -> f64 {
     let cut = horn(short).cut;
     (cut.azimuth(PI) - cut.azimuth(PI - short)).abs() * 1.5
 }

@@ -10,7 +10,7 @@
 
 use core::f64::consts::PI;
 
-use super::wall_corner_alone_rows::{Corner, Cut, comes_back};
+use super::wall_corner_alone_rows::{Corner, Cut, comes_back, horn, off_the_meridian};
 use super::*;
 
 /// A chart rectangle, `u` then `v`.
@@ -119,16 +119,16 @@ fn a_meridian_beside_a_wall_is_read_from_either_edge_where_convex() {
     assert!(least < 0.05 && most > PI - 0.05, "{least} to {most}");
 }
 
-/// **A wall tangent to its meridian is not read as leaving it**
-/// ([`leaves_line`]): at the outer equator, where the wall's azimuth turns, the
-/// meridian reads neither the horn, the wall on the meridian's own ray, nor the
-/// horn's outside, in cells of any size; and the wall reads neither. A
-/// thousandth of a radian past the equator, and a billionth, the wall that runs
+/// **A wall tangent to its meridian has no corner with it that any cell reads**
+/// ([`opens`]): at the outer equator, where the wall's azimuth turns, neither the
+/// horn, the wall on the meridian's own ray, nor the horn's outside, from either
+/// edge, in cells of any size: `Structural`, so the pair is not split to its floor.
+/// A thousandth of a radian past the equator, and a billionth, the wall that runs
 /// away from it stands off the meridian on one side throughout, and is read; the
 /// one that runs back over it is not. The inner equator's `π` is no float: from
 /// the last one short of it the wall that runs on over the turn is not read
 /// either, the turn a rounding past its vertex. Red if a rate holding zero is
-/// read as rising.
+/// read as rising, or if the horn is left to a smaller cell.
 #[test]
 fn a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it() {
     let horn = |t: f64, way: f64| Corner {
@@ -151,7 +151,7 @@ fn a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it() {
                 for shared in [MERIDIAN, WALL] {
                     assert_eq!(
                         read(&b, shared, about(c.at(), size)).err(),
-                        Some(Unpresented::Local(None)),
+                        Some(structural()),
                         "way {way}, along {along}, shared {shared}, a cell {size}"
                     );
                 }
@@ -167,6 +167,103 @@ fn a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it() {
             assert_eq!(cornered(&got), reads, "t {t}, way {way}: {:?}", got.err());
         }
     }
+}
+
+/// **A wall straight on from its meridian is read by the wall and not by the
+/// meridian** ([`opens`]): at either equator the two leave the vertex in opposite
+/// ways, tangent. The wall reads them as one graph over the tube, on either side.
+/// Off the meridian only a second rate would tell the side, and a spiric states
+/// none, so the meridian is `Structural` in a cell of any size. Red if the meridian
+/// is asked it.
+#[test]
+fn a_wall_straight_on_from_its_meridian_is_read_by_the_wall_alone() {
+    for t in [0.0, PI] {
+        for way in [1.0, -1.0] {
+            let c = Corner {
+                cut: Cut {
+                    turn: 0.4,
+                    off: 1.2,
+                },
+                t,
+                kept: Kept::Meridian,
+                line: way,
+                wall: -way,
+                runs: (0.4, 0.4),
+            };
+            let mut b = c.face();
+            for along in [true, false] {
+                b.sense = geom_brep::FaceSense::of_same_sense(along);
+                for size in [1e-2, 1e-4, 1e-6] {
+                    let cell = about(c.at(), size);
+                    let what = format!("{t}, way {way}, along {along}, a cell {size}");
+                    let off = read(&b, MERIDIAN, cell).err();
+                    assert_eq!(off, Some(structural()), "off the meridian, {what}");
+                    let wall = read(&b, WALL, cell);
+                    assert!(cornered(&wall), "by the wall, {what}: {:?}", wall.err());
+                }
+            }
+        }
+    }
+}
+
+/// **A wall whose plane does not pass inside the inner equator has no corner with
+/// a meridian that any cell reads** ([`opens`]): on it, and past it, at places off
+/// both equators, from either edge, `Structural` in a cell of any size. Red if the
+/// corner is left to a smaller cell.
+#[test]
+fn a_plane_past_the_inner_equator_has_no_meridian_corner_read() {
+    for off in [1.5, 1.6, -2.2] {
+        for t in [0.3, -0.6] {
+            for c in corners(Cut { turn: 0.4, off }, t) {
+                let mut b = c.face();
+                for along in [true, false] {
+                    b.sense = geom_brep::FaceSense::of_same_sense(along);
+                    for (shared, size) in [(MERIDIAN, 1e-3), (WALL, 1e-3), (WALL, 1e-6)] {
+                        let got = read(&b, shared, about(c.at(), size)).err();
+                        assert_eq!(got, Some(structural()), "{c:?}, shared {shared}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A wall back over its meridian within the band is read from neither edge**
+/// ([`stands_clear`]): [`horn`], in either sense of the face, `Structural` in a cell of any
+/// size where the wall is under the band off the meridian before it turns, `1e-7`
+/// to `1e-5` rad short of the inner equator at ε `1e-9`; and read from both in a cell
+/// short of the turn where it is past it, `1e-3` rad short. Red if the sign at the
+/// vertex is enough, from either edge.
+#[test]
+fn a_wall_back_over_its_meridian_within_the_band_is_read_from_neither_edge() {
+    let (mut under, mut past) = (0, 0);
+    for k in 2..=7 {
+        let short = 10_f64.powi(-k);
+        let (c, gap) = (horn(short), off_the_meridian(short));
+        let mut b = c.face();
+        for shared in [MERIDIAN, WALL] {
+            for size in [1e-2 * short, 1e-4 * short] {
+                let what = format!("{gap:e} m off, shared {shared}, a cell {size:e}");
+                if gap < band().zero() {
+                    under += 1;
+                    for along in [true, false] {
+                        b.sense = geom_brep::FaceSense::of_same_sense(along);
+                        let got = read(&b, shared, about(c.at(), size)).err();
+                        assert_eq!(got, Some(structural()), "along {along}, {what}");
+                    }
+                } else if gap > 1.1 * band().escalate() {
+                    past += 1;
+                    b.sense = geom_brep::FaceSense::of_same_sense(c.turns() < PI);
+                    let got = read(&b, shared, about(c.at(), size));
+                    assert!(cornered(&got), "{what}: {:?}", got.err());
+                }
+            }
+        }
+    }
+    assert!(
+        under >= 8 && past >= 4,
+        "{under} under the band, {past} past it"
+    );
 }
 
 /// **A wall that turns back within a cell is read by neither edge there**
@@ -283,6 +380,47 @@ fn past_the_region(c: Corner, q: &Presented<'_>, cell: Rect, (u, v): (f64, f64))
     };
     let side = (onto[0] - slope * onto[1]).signum();
     out.max((zero - u) * side)
+}
+
+/// **A shared wall's unread end waits where its other end is a meridian's corner**
+/// ([`far_read`]): the wall leaves the outer equator tangent to its meridian, a
+/// corner no cell reads ([`opens`]), and ends at `0.4` rad beside a second edge. Where
+/// that is a meridian, a cell that holds both ends may be read from the far one, so
+/// the near one is `Local`; where it is a parallel none may, and it is `Structural`.
+#[test]
+fn a_shared_walls_unread_end_waits_for_a_meridian_at_its_other() {
+    let c = Corner {
+        cut: Cut {
+            turn: 0.4,
+            off: 1.2,
+        },
+        t: 0.0,
+        kept: Kept::Meridian,
+        line: 1.0,
+        wall: 1.0,
+        runs: (0.3, 0.4),
+    };
+    let far = (c.cut.azimuth(0.4), 0.4);
+    let mut waits = [0, 0];
+    for (k, next) in [
+        meridian(3, [3, 4], far.0, (far.1, far.1 + 0.3)),
+        parallel(3, [3, 4], far.1, (far.0 - 0.3, far.0), true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut b = c.face();
+        b.edges.push(next);
+        let tip = [(far.0, far.1 + 0.3), (far.0 - 0.3, far.1)][k];
+        b.vertices.insert(vertex(4), on_ring(tip.0, tip.1));
+        for along in [true, false] {
+            b.sense = geom_brep::FaceSense::of_same_sense(along);
+            let got = read(&b, WALL, about(c.at(), 1e-3)).err();
+            println!("{k} {along}: {got:?}");
+            waits[k] += u32::from(got == Some(Unpresented::Local(None)));
+        }
+    }
+    assert_eq!(waits, [2, 0], "waiting, beside a meridian and a parallel");
 }
 
 /// **What is presented holds the face's part of the cell, on the side it names**

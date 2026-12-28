@@ -26,10 +26,25 @@ The flare's pair is the cone and the cut's plane, across the conic they share
 (planes at 1.2 and 0.7 from the axis, leaning either way, each subtracted and
 intersected).
 
-**Not traced to a cell.** What sets the flare apart is that its joint is concave,
-so the cut's flat face has a reflex corner there, of a spiric and a conic, and the
-taper's has a convex one.
+## Traced (2026-12-28, on PR 10438 with main)
+
+In cells that hold the vertex where the ellipse meets the joint's circle, both faces
+are presented and no carrier signs either:
+
+- the cone's carrier cannot sign the cut's face. The joint is concave, so that face's
+  corner is reflex and its side runs on along the spiric, which is not on the cone. At
+  the taper the corner is convex, and this carrier certifies;
+- the cut's plane could sign the cone. The cone's ellipse is read by its enclosures,
+  so it needs tier 3's fact that it lies on the plane (`edges_on_its_surface`). None is
+  kept: a conic certified by a closed form's residual hands on no distance. On this
+  body the spiric alone keeps the fact, on the torus.
+
+So this is one body of
+`an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact`,
+which has the cure. A cone face's window that ends where the face does (PR 12015)
+does not change it.
 
 ## What a fix needs
 
-First the stuck cell, and which of the two faces is unread in it.
+That row's bound for a conic on its plane. The eight flared cuts here are then its
+bodies, and the eight tapered ones the control.
