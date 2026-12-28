@@ -18144,6 +18144,57 @@ mod first_finding_rows {
         }
     }
 
+    /// **The gap named at the depth floor is the candidate's the floor
+    /// refused**, which need not be the one the walk was stopped on: the first
+    /// candidate stalled and was cut on past the floor, and a later one is
+    /// refused. Red if the later one's bracket is looked for, and the floor is
+    /// then named over the gap.
+    #[test]
+    fn a_stall_cut_past_the_floor_is_named_when_a_later_candidate_is_refused() {
+        let body = brick();
+        let w = windows(&body);
+        let (a, b) = (w.of[0].face, w.of[1].face);
+        let sweep = strict();
+        let mut q = Bound {
+            sweep: &sweep,
+            at_stall: crate::clearance::AtStall::WalksAndNames,
+            injective: true,
+            shared: &[],
+            at_refusal: AtRefusal::End,
+            faces: WindowFaces::of(&w.of, &w.of),
+            region: RegionMemo::at(band()),
+            one_list: false,
+            locals: LocalMemo::default(),
+            across: BTreeMap::new(),
+            cornered: 0,
+            widths: DischargeWidths::empty(),
+            lower_refusal: None,
+            at_floor: super::AtFloor::default(),
+            stalls: super::Stalls::default(),
+            upper_refusal: None,
+            violation: None::<()>,
+            side_change: None,
+            within: None,
+            box_dependent: core::cell::Cell::new(None),
+            verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
+        };
+        let budget = |stop| EngineRefusal::Budget { stop, a, b };
+        let gap = EngineRefusal::BandGap {
+            predicate: ClearanceBound::StrictlyPositive.predicate().erased(),
+            a,
+            b,
+            separation: (5e-9, 0.3),
+            near: None,
+        };
+        q.stalls.brackets.insert(1, gap.clone());
+        q.at_floor.cut_on(1, || {
+            budget(super::CellBudget::Depth { max_cell_depth: 40 })
+        });
+        let pairs = super::CellBudget::Pairs { max_cell_pairs: 8 };
+        q.keep_below(budget(pairs), Some(2), |_| true);
+        assert_eq!(q.lower_refusal, Some(gap));
+    }
+
     /// **A pair the walk ends on for a declined witness is counted
     /// refused, once.** Two faces of a brick that share nothing, their
     /// cells' enclosures set to one point, so the interval pass classes
