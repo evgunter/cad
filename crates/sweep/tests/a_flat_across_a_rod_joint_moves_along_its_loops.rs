@@ -64,6 +64,20 @@ fn arcs(body: &AtRestBody<f64>, what: &str) -> Vec<(f64, f64)> {
     spans
 }
 
+/// How many loops `body`'s arcs are pieces of, by the statement that they
+/// share.
+fn loops(body: &AtRestBody<f64>) -> usize {
+    let mut stated: Vec<&geom_brep::StatedCurve<f64>> = Vec::new();
+    for curve in body.edge_views().filter_map(|view| view.certified()) {
+        let c = curve.stored_carrier();
+        if matches!(c.curve(), geom::Curve3::Periodic(_)) && !stated.iter().any(|s| s.states_as(c))
+        {
+            stated.push(c);
+        }
+    }
+    stated.len()
+}
+
 /// Whether `body` has the volume of `joint` under `top`, and a closed mesh
 /// that holds it.
 fn holds_its_volume(body: &AtRestBody<f64>, joint: RodJoint, top: f64, what: &str, tol: Tol) {
@@ -88,9 +102,15 @@ fn moves_and_comes_back(joint: RodJoint, top: f64, moves: &[f64], tol: Tol) {
     let Some(body) = cut(joint, top, tol) else {
         return;
     };
+    let of = loops(&body);
+    assert!(
+        (1..arcs(&body, "the joint").len()).contains(&of),
+        "a loop has two arcs"
+    );
     let push = |body: &AtRestBody<f64>, from: f64, d: f64, what: &str| {
         let moved = push_flat(body, from, d, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
         holds_its_volume(&moved, joint, from + d, what, tol);
+        assert_eq!(loops(&moved), of, "{what}: arcs of one loop share it");
         moved
     };
     for &d in moves {
