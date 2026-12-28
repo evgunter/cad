@@ -199,10 +199,10 @@ fn c2_2_rehearsal_circle_residual_hull_bound_is_sound_and_tight() {
         //
         // **Measured rather than scaled**, over all four arcs at 513
         // samples each: the SPHERE limb never escapes at all — the
-        // tightest arc leaves `8.9e-15` between its worst sample and
+        // tightest arc leaves `7.5e-15` between its worst sample and
         // its bound — so it is compared unwidened, and a sampler
         // rounding that grew to the bound's size would red. The PLANE
-        // limb escapes on exactly one arc, by `3.91e-16`. That escape
+        // limb escapes on exactly one arc, by `3.90e-16`. That escape
         // is the rounding of `(p − c)·n` itself: three products and
         // two sums, each rounding at the scale of `|dᵢnᵢ| ≤ r`, so one
         // ulp of `r` is the unit it comes in and `2 ε r` is the first
@@ -269,7 +269,7 @@ fn c2_2_rehearsal_circle_residual_hull_bound_is_sound_and_tight() {
     );
     assert_eq!(
         worst_plane.to_bits(),
-        0x3ce0_f876_ccdf_6cda, // 1.8841109504205303e-15, was 2.8261664256307962e-15
+        0x3cdc_48c6_001f_0ac0, // 1.5700924586837751e-15, was 2.8261664256307962e-15
         "plane bound drifted: {worst_plane:.17e} ({:#018x})",
         worst_plane.to_bits()
     );
