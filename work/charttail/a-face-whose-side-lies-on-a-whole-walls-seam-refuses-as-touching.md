@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-27
 closed: 2026-12-28
 branch: charttail/a-wall-is-a-slab
+pr: 11977
 priority: P1
 cost: M
 ---
