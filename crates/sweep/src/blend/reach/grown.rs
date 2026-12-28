@@ -122,17 +122,17 @@ impl<'a> GrownBand<'a> {
         growth: &'a Growth,
         band: Band,
     ) -> Result<Self, BlendError> {
-        let refused = |why| unbuilt_geometry(EntityId::Edge(named), why);
-        let region = growth
-            .region()
-            .ok_or_else(|| refused("the reach of a chamfer's band with no closed form"))?;
+        let at = EntityId::Edge(named);
+        let region = growth.region().ok_or_else(|| {
+            unbuilt_geometry(at, "the reach of a chamfer's band with no closed form")
+        })?;
         let meets: Vec<Meet> = edges.iter().copied().map(Meet::Edge).collect();
         let (footing, parts) = run(body, &meets, named, band)
             .filter(|(_, parts)| {
                 let held = |e: &EdgeKey| parts.iter().any(|p| p.edge == *e);
                 parts.len() == edges.len() && edges.iter().all(held)
             })
-            .ok_or_else(|| refused("a band over edges that are not one run"))?;
+            .ok_or_else(|| unbuilt_geometry(at, "a band over edges that are not one run"))?;
         // The places the growth may have started from, and gone to: either
         // end of an open run, and any vertex of a closed one, as the carrier
         // of either edge there says it.
@@ -174,7 +174,9 @@ impl<'a> GrownBand<'a> {
                 told.iter()
                     .any(|&edge| T::went_over(region, supports, [sides[i], sides[j]], edge))
             })
-            .ok_or_else(|| refused("a band whose growth went over other edges than its run"))?;
+            .ok_or_else(|| {
+                unbuilt_geometry(at, "a band whose growth went over other edges than its run")
+            })?;
         let supports = order.map(|i| {
             let mut faces: Vec<FaceKey> = Vec::new();
             for part in &parts {
