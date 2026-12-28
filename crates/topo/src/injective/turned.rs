@@ -16,7 +16,8 @@
 //!
 //! **Which axis is only where to look.** It is the way in along one edge and
 //! out along the other, read off the middles of their directions at the
-//! vertex. No threshold is asked of it, and nothing is taken from where it
+//! vertex; two edges that leave it one way, within ε over their length, have
+//! none. Nothing else is asked of it, and nothing is taken from where it
 //! came from. In the turned chart the corner is read as in any chart, and
 //! each thing the reading rests on is decided there:
 //! - the vertex: both edges' ends at it, placed in the turned chart and held
@@ -47,7 +48,7 @@ use geom_core::{Band, Interval, Real as _, Vec3};
 
 use super::{
     Boundary, Cache, End, Local, Map, Piece, Presentation, Presented, Rim, Sheet, Stuck, Surface,
-    Unpresented, Use, at, chart_ball, curved_walls, in_reach, unit, vmid,
+    Unpresented, Use, at, chart_ball, curved_walls, in_reach, mid, unit, vmid,
 };
 use crate::entity::VertexKey;
 
@@ -82,17 +83,26 @@ impl Turn {
 
 /// **The turn that reads the corner at `v`** (the module docs): in along one
 /// of the two edges of `b` there and out along the other. `None` where there
-/// are not two, or they leave `v` one way.
+/// are not two, or they leave `v` one way: their directions there part them by
+/// no more than ε over the shorter of the two, at its speed at `v`. Such a pair
+/// is a horn, whose sides no axis across them tells apart, and the difference of
+/// its directions is their rounding. Taken for an axis, that rounding would keep
+/// a corner stuck in every chart from being refused as one
+/// (`a_horn_whose_depth_beside_the_vertex_is_past_eps_is_refused_as_untied`).
+/// Nothing is certified by it.
 fn turn(
     frame: &geom::Frame<Interval>,
     b: &Boundary,
     walls: &[usize],
     v: VertexKey,
+    band: Band,
 ) -> Option<Turn> {
+    // An edge's direction away from `v`, and its length at its speed there.
     let away = |r: &Rim| {
         let (carrier, span) = r.over()?;
         let end = End::of(r, v)?;
-        unit(vmid(carrier.deriv(end.pick(*span))) * end.away())
+        let rate = vmid(carrier.deriv(end.pick(*span))) * end.away();
+        Some((unit(rate)?, rate.norm() * (mid(span.1) - mid(span.0)).abs()))
     };
     let mut at_v = walls
         .iter()
@@ -101,7 +111,12 @@ fn turn(
     let (Some(e), Some(f), None) = (at_v.next(), at_v.next(), at_v.next()) else {
         return None;
     };
-    let through: Vec3<f64> = unit(away(f)? - away(e)?)?;
+    let ((e, e_long), (f, f_long)) = (away(e)?, away(f)?);
+    let parted: Vec3<f64> = f - e;
+    if parted.norm() * e_long.min(f_long) <= band.zero() {
+        return None;
+    }
+    let through = unit(parted)?;
     Some(Turn::along(
         vmid(frame.u_ref()).dot(through),
         vmid(frame.v_ref()).dot(through),
@@ -178,7 +193,7 @@ pub(super) fn present<'a>(
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let turned = |v: VertexKey| {
-        let turn = turn(plane_frame(piece.surface)?, piece.boundary, walls, v)?;
+        let turn = turn(plane_frame(piece.surface)?, piece.boundary, walls, v, band)?;
         Some(over(piece, (v, turn), near_edges, near_vertices, band))
     };
     let alone = match piece.local.vertices.as_slice() {
