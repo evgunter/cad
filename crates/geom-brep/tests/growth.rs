@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::f64::consts::{FRAC_PI_4, SQRT_2, TAU};
+use std::f64::consts::{SQRT_2, TAU};
 
 use geom::Surface;
 use geom_brep::SurfaceSide::{self, Inner, Outer};
@@ -493,10 +493,10 @@ fn a_cap_and_a_cone_stop_the_ball_at_their_closed_forms() {
     };
     cap(3.0).unwrap();
     stops_at(cap(4.5), StopKind::Pinched, 4.0 * MM);
-    let cone = Surface::Cone {
-        frame: frame([0.0, 0.0, 10.0 * MM], [0.0, 0.0, -1.0], X),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame([0.0, 0.0, 10.0 * MM], [0.0, 0.0, -1.0], X),
+        geom::ConeSlope::fixture(1.0),
+    ));
     let in_cone = |r: f64| {
         about_z(
             [cone.clone(), plane(0.0)],

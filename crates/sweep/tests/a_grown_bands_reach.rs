@@ -47,6 +47,7 @@ fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> AtRestB
     let extrusion = Extrusion::Distance {
         depth: h,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     extrude(&profile, extrusion, tol()).unwrap().body
 }
@@ -327,7 +328,7 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
                     size: Size::given(r * MM).unwrap(),
                 };
                 let t0 = std::time::Instant::now();
-                let coaxial = band_reach(&req, band());
+                let coaxial = band_reach(&req, (band(), tol()));
                 let t1 = std::time::Instant::now();
                 let general = asked(&body, vec![e], Convexity::Convex, r * MM);
                 let t2 = std::time::Instant::now();

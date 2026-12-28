@@ -10926,7 +10926,10 @@ mod run_back_rows {
                 pair,
                 selector: CurveSelector::Structural(Structural::BandRow(row)),
             },
-            carrier: geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), UnitVec3::exact_x()),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                Point3::new(0.0, 0.0, 0.0),
+                UnitVec3::exact_x(),
+            )),
             param_start: 0.25,
             param_end: 1.0,
         };

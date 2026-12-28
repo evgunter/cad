@@ -413,7 +413,7 @@ fn blended<T: Decide + Bounds + topo::AtRestPolicy>(
     .map_err(|r| r.error)
 }
 
-fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
+fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> Interval {
     let p = topo::mass_properties(
         &topo::test_support::finished("the measured body", Body::clone(body), tol()),
         tol(),
@@ -421,7 +421,11 @@ fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
     )
     .expect("mass properties");
     assert_eq!(p.enclosure.volume_pad, 0.0, "closed-form faces only");
-    p.enclosure.volume
+    p.enclosure.volume_bracket()
+}
+
+fn middle(v: Interval) -> f64 {
+    0.5 * (v.lo() + v.hi())
 }
 
 /// `part`'s `corners` blended in one call: tier-3 valid, its birth
@@ -769,7 +773,7 @@ fn a_ridge_whose_rim_is_two_arcs_chamfers_to_a_flat() {
     assert_eq!(kind, SurfaceKind::Plane);
     assert_eq!(out.body.get_face(band).unwrap().rings.len(), 1);
     let want = oracle::blend(&meridian, 1, Verb::Chamfer, d).moves;
-    let moved = volume(&out.body) - volume(&part);
+    let moved = middle(volume(&out.body)) - middle(volume(&part));
     assert!((moved - want).abs() < 1e-10, "moved {moved}, oracle {want}");
 }
 
@@ -860,7 +864,7 @@ fn a_pip_chamfers_to_a_cone() {
     let zone = |y: f64| r * r * y - y.powi(3) / 3.0;
     let ball_part = zone(y(0.0)) - zone(y(fy));
     let want = core::f64::consts::PI * (cone - ball_part);
-    let moved = volume(&out.body) - volume(&pipped);
+    let moved = middle(volume(&out.body)) - middle(volume(&pipped));
     assert!(
         (moved + want).abs() < 1e-10,
         "moved {moved}, closed form -{want}"

@@ -34,6 +34,7 @@ fn rod(plane: SketchPlane<f64>, r: f64, h: f64) -> AtRestBody<f64> {
     let depth = Extrusion::Distance {
         depth: h,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let made = extrude(&profile, depth, tol()).unwrap().body;
     topo::test_support::finished("rod", made, tol())

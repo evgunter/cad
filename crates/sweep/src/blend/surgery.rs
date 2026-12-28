@@ -4566,9 +4566,11 @@ pub(super) enum ContactCarrier<T: Real> {
     Generator,
     /// A fitted band's trim on one of its supports: the fit's boundary row
     /// there over a window, run back where `back` says, and described as
-    /// that row of the band ([`geom_brep::BandRow`]).
+    /// that row of the band ([`geom_brep::BandRow`]). Every trim on one row
+    /// holds the one statement of it, which is what makes two of them the
+    /// pieces of one edge where nothing else meets them.
     Row {
-        row: Curve3<T>,
+        row: geom_brep::StatedCurve<T>,
         window: (T, T),
         foot: geom_brep::BlendFoot,
         back: bool,
@@ -6362,6 +6364,8 @@ pub(super) fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
     // A fitted band's edges are stated by its description, which needs the
     // band's own key and nothing measured.
     let mut stated = None;
+    // The statement a carrier is one of the pieces of.
+    let mut statement = None;
     let (curve, t0, t1) = match carrier {
         ContactCarrier::Row {
             row,
@@ -6388,7 +6392,9 @@ pub(super) fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
                     read,
                 )),
             });
-            (row, t0, t1)
+            let curve = row.curve().clone();
+            statement = Some(row);
+            (curve, t0, t1)
         }
         ContactCarrier::Column(fit) => {
             let (zero, one) = (T::zero(), T::one());
@@ -6598,7 +6604,7 @@ pub(super) fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         edge,
         EdgeCurveSpec {
             description,
-            carrier: geom_brep::StatedCurve::new(curve),
+            carrier: statement.unwrap_or_else(|| geom_brep::StatedCurve::new(curve)),
             param_start: t0,
             param_end: t1,
         },

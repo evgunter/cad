@@ -262,7 +262,15 @@ fn a_cavity_between_two_cylinders_is_met() {
     let prism = |loops: Vec<Vec<V>>, foot: f64, depth: f64| {
         let (outline, _) = profile(loops);
         let side = sweep::ExtrudeSide::Along;
-        let made = sweep::extrude(&outline, sweep::Extrusion::Distance { depth, side }, tol());
+        let made = sweep::extrude(
+            &outline,
+            sweep::Extrusion::Distance {
+                depth,
+                side,
+                slide: None,
+            },
+            tol(),
+        );
         let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
         topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
     };

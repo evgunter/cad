@@ -108,6 +108,7 @@ pub fn assert_a_cut_out_of_square_is_filleted(arcs: usize, departure: f64) {
         let depth = Extrusion::Distance {
             depth: 1.0,
             side: ExtrudeSide::Along,
+            slide: None,
         };
         extrude(&profile, depth, tol).unwrap().body
     };

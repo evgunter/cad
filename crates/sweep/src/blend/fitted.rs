@@ -50,7 +50,8 @@ use geom_brep::curve_face::{MeetingKind, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{Span, SpanEnd};
 use geom_brep::nurbs_iso::boundary_iso_v;
 use geom_brep::{
-    BlendFitError, BlendFoot, FaceSense, OffsetFitLaneOf, SpineStretch, StretchEnd, SurfaceSide,
+    BlendFitError, BlendFoot, FaceSense, OffsetFitLaneOf, SpineStretch, StatedCurve, StretchEnd,
+    SurfaceSide,
 };
 use geom_core::interval::{certified_hi, certified_lo, middle_of};
 use geom_core::{Band, Bounds, Decide, Point3, Tol, Vec3};
@@ -394,9 +395,9 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
                 "a band's fit does not certify, though the fit ends only where it does",
             )
         })?;
-    let row = |i: usize| -> Result<Curve3<T>, BlendError> {
+    let row = |i: usize| -> Result<StatedCurve<T>, BlendError> {
         boundary_iso_v(&fit, i == 1)
-            .map(|c| Curve3::Nurbs(Arc::new(c)))
+            .map(|c| StatedCurve::new(Curve3::Nurbs(Arc::new(c))))
             .map_err(|_| disagrees(EntityId::Edge(named), "a fitted band's boundary row"))
     };
     let rows = [row(0)?, row(1)?];
@@ -625,7 +626,7 @@ fn sense<T: Decide + Bounds>(
     body: &Body<T>,
     fit: &NurbsSurface<T>,
     faces: [FaceKey; 2],
-    rows: &[Curve3<T>; 2],
+    rows: &[StatedCurve<T>; 2],
     named: EdgeKey,
 ) -> Result<FaceSense, BlendError> {
     let out = |i: usize| {
