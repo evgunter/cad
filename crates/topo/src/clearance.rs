@@ -6954,7 +6954,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             superset(along(origin, u_ref), along(origin, normal.cross(u_ref)))
         }
-        Surface::Cylinder { frame, .. } => {
+        Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             let u = chart()
                 .and_then(|w| w.u)
@@ -7017,9 +7017,6 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 }
             });
             superset(u, v)
-        }
-        Surface::EllipticCylinder { .. } => {
-            return unsupported("an elliptic cylinder face, which no clearance reading takes yet");
         }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));

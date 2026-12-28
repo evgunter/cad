@@ -2273,16 +2273,12 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
     match surface {
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
-        Surface::EllipticCylinder { .. } => Err(EngineRefusal::Unsupported {
-            carrier: "an elliptic cylinder face, which no reading takes yet",
-            face,
-            side: Which::First,
-        }),
         // An approximated face is one policy with its fit: `window_of`
         // ([`crate::clearance`]) lifts the fit, as `Nurbs`, so no window
         // it makes carries `Approx`.
@@ -3341,7 +3337,9 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
             s.axis()
         }
         Zero::Curve(s, c) => {
-            if c.past.is_some() || c.run.is_some() || !c.psi(psi).is_some_and(|v| is_zero(v, band))
+            if c.past.is_some()
+                || c.run.is_some()
+                || !c.psi(psi).is_some_and(|v| is_zero(psi.off(v), band))
             {
                 return None;
             }
@@ -3417,7 +3415,10 @@ fn curving_on(
 /// own enclosure, so a wide rectangle may leave a corner undecided that
 /// a narrower one decides.
 fn cornered(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band: Band) -> Option<Interval> {
-    if !psi.value(p.corner(s, t)).is_some_and(|v| is_zero(v, band)) {
+    if !psi
+        .value(p.corner(s, t))
+        .is_some_and(|v| is_zero(psi.off(v), band))
+    {
         return None;
     }
     let (fx, fy, fxy) = p.jet();
@@ -4149,7 +4150,10 @@ fn into_corner_apart(
         };
         if !matches!(
             sep.surface,
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
+            Surface::Cylinder { .. }
+                | Surface::EllipticCylinder { .. }
+                | Surface::Sphere { .. }
+                | Surface::Torus { .. }
         ) || !matches!(other.surface, Surface::Plane { .. })
         {
             return None;
@@ -5695,7 +5699,10 @@ impl<'c> TiedArc<'c> {
         let Form::Harmonic { chart, image } = form else {
             return None;
         };
-        let level = form.psi(psi, iv(t)).filter(|&x| is_zero(x, band))?;
+        let level = form
+            .psi(psi, iv(t))
+            .map(|x| psi.off(x))
+            .filter(|&x| is_zero(x, band))?;
         let place = image.place(t, q, tie.ray, band)?;
         Some(Self {
             chart,
@@ -5703,7 +5710,7 @@ impl<'c> TiedArc<'c> {
             t,
             place,
             level,
-            level_at: form.psi(psi, at(place))?,
+            level_at: psi.off(form.psi(psi, at(place))?),
         })
     }
 
@@ -5905,7 +5912,11 @@ fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) ->
 fn side_at(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> Option<Interval> {
     let (x, y) = p.side_box(s, p.span(s));
     let v = on_side(psi, p, x, y)?;
-    let v = if distance { v / psi.gradient_norm() } else { v };
+    let v = if distance {
+        v / psi.gradient_norm()
+    } else {
+        psi.off(v)
+    };
     is_zero(v, band).then_some(v)
 }
 
@@ -6361,7 +6372,8 @@ impl Along {
 
     /// The edges `edges` of `b`, along a coordinate line of `surface`'s
     /// chart (a plane's affine one included). On an analytic carrier that
-    /// line's image is a line or a circle, or a spheroid's meridian ellipse, so an edge on it whose carrier
+    /// line's image is a line or a circle, or an ellipse (a spheroid's meridian, an
+    /// elliptic cylinder's section), so an edge on it whose carrier
     /// is a line or a circle has that line or circle as its own.
     ///
     /// **This reads the carrier's kind, not which line or circle it is.**
@@ -6379,6 +6391,7 @@ impl Along {
             surface,
             Surface::Plane { .. }
                 | Surface::Cylinder { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Cone(_)
                 | Surface::Sphere { .. }
                 | Surface::Spheroid { .. }
@@ -7994,8 +8007,6 @@ fn present<'a: 'h, 'h>(
         | Surface::Cone(_)
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. }
-        // [`crate::clearance`]'s `window_of` refuses an elliptic cylinder,
-        // so none is presented.
         | Surface::EllipticCylinder { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
@@ -12084,7 +12095,7 @@ fn closed_line_at(
     walls: &[usize],
     shared: &[usize],
 ) -> Option<(usize, VertexKey)> {
-    let Surface::Cylinder { .. } = s else {
+    let (Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }) = s else {
         return None;
     };
     let round = |r: &Rim| {
@@ -12743,6 +12754,8 @@ fn zero_of(
         match holding(v).as_slice() {
             [c] if near_edges.is_empty() && c.collapsed.is_none() => {
                 let circle = iso_is_circle(surface, c.side.axis());
+                let section =
+                    matches!(surface, Surface::EllipticCylinder { .. }) && c.side.axis() == Axis::V;
                 c.edges
                     .iter()
                     .copied()
@@ -12752,6 +12765,7 @@ fn zero_of(
                                 && match e.over() {
                                     Some((Curve3::Line(_), _)) => !circle,
                                     Some((Curve3::Circle(_), _)) => circle,
+                                    Some((Curve3::Ellipse(_), _)) => section,
                                     _ => false,
                                 }
                         })
@@ -14097,7 +14111,7 @@ fn over(q: Interval, d: Interval) -> Option<Interval> {
 impl Trig {
     /// **The image of a harmonic chart curve on `surface`**, where it is
     /// a curve of this form: on a plane, any image with no linear term;
-    /// on a cylinder, an image winding the azimuth once (`u = φ ± t`)
+    /// on a cylinder, round or elliptic, an image winding the azimuth once (`u = φ ± t`)
     /// whose height has no linear term. `None` elsewhere.
     fn of(surface: &Surface<Interval>, h: &Harmonic) -> Option<Self> {
         match *surface {
@@ -14132,6 +14146,25 @@ impl Trig {
                     c: origin + axis * h.p0[1],
                     a: axis * h.pa[1] + at_cos,
                     b: axis * h.pb[1] + at_sin,
+                })
+            }
+            // The round cylinder's, each of the section's directions at its
+            // own semi-axis.
+            Surface::EllipticCylinder { frame, section } => {
+                let w = [1.0, -1.0].into_iter().find(|&w| exactly(h.pl[0], w))?;
+                if !(exactly(h.pa[0], 0.0) && exactly(h.pb[0], 0.0) && exactly(h.pl[1], 0.0)) {
+                    return None;
+                }
+                let axis = frame.axis();
+                let (x, y) = (
+                    frame.u_ref() * section.semi_u(),
+                    frame.v_ref() * section.semi_v(),
+                );
+                let (sin, cos) = h.p0[0].sin_cos();
+                Some(Self {
+                    c: frame.origin() + axis * h.p0[1],
+                    a: axis * h.pa[1] + x * cos + y * sin,
+                    b: axis * h.pb[1] + (y * cos - x * sin) * at(w),
                 })
             }
             _ => None,
@@ -14174,6 +14207,13 @@ impl Trig {
             Psi::Carrier(Implicit::Sphere { c, r }) => {
                 let q = round(r.powi(2), &square3(self.c - c, self.a, self.b), &Unweighted);
                 over(q.over(t), r)
+            }
+            Psi::Carrier(Implicit::Oval(oval)) => {
+                // The round cylinder's, shrunk: `Q = ψ·(ψ + 2m)`, and
+                // `ψ + 2m ≥ m`.
+                let [w0, w1, w2] = [self.c - oval.o, self.a, self.b].map(|w| oval.shrunk(w));
+                let q = round(oval.m.powi(2), &square3(w0, w1, w2), &Unweighted);
+                over(q.over(t), oval.m)
             }
             Psi::Carrier(Implicit::Cone {
                 apex,
@@ -14382,11 +14422,13 @@ impl Curved {
     /// curve the separator need not vanish on.
     fn run_zero(&self, psi: &Psi, band: Band) -> bool {
         let zero = |n: &NextImage| {
-            pieces_of(n.t, STRIPS)
-                .into_iter()
-                .all(|t| n.form.psi(psi, t).is_some_and(|v| is_zero(v, band)))
+            pieces_of(n.t, STRIPS).into_iter().all(|t| {
+                n.form
+                    .psi(psi, t)
+                    .is_some_and(|v| is_zero(psi.off(v), band))
+            })
         };
-        self.psi(psi).is_some_and(|v| is_zero(v, band))
+        self.psi(psi).is_some_and(|v| is_zero(psi.off(v), band))
             && (self.run.is_none() || self.next.as_deref().is_some_and(zero))
     }
 
@@ -16622,7 +16664,10 @@ impl CapImage {
                 over(spine, small)
             }
             Psi::Carrier(
-                Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Cone { .. },
+                Implicit::Cylinder { .. }
+                | Implicit::Sphere { .. }
+                | Implicit::Cone { .. }
+                | Implicit::Oval(_),
             )
             | Psi::Graph { .. } => None,
         }
@@ -16671,7 +16716,8 @@ impl WallImage {
                 Implicit::Cylinder { .. }
                 | Implicit::Sphere { .. }
                 | Implicit::Cone { .. }
-                | Implicit::Torus { .. },
+                | Implicit::Torus { .. }
+                | Implicit::Oval(_),
             )
             | Psi::Graph { .. } => return None,
         };
@@ -18367,7 +18413,9 @@ fn reading_in(
         let (straight, curve) = (line(o), &path.0);
         let projected = matches!(curve.row(), geom_brep::Pcurve::Projected(_));
         let reflex = match s {
-            Surface::Cylinder { .. } if straight || curve.harmonic().is_some() || projected => {
+            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }
+                if straight || curve.harmonic().is_some() || projected =>
+            {
                 Reflex::Unread
             }
             Surface::Cone(_) if straight || curve.is_focal() || projected => Reflex::Unread,
@@ -18491,7 +18539,7 @@ fn lens_reading(
     whole: bool,
     band: Band,
 ) -> Option<Reading> {
-    let Surface::Cylinder { .. } = s else {
+    let (Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }) = s else {
         return None;
     };
     if whole {
@@ -18543,7 +18591,10 @@ fn alone_run(
     band: Band,
 ) -> bool {
     let conic = |r: &Rim| is_curved(s, r) && reads_curve(s, r, band) && conic_arc(r);
-    let charted = matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
+    let charted = matches!(
+        s,
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }
+    );
     let chart = |r: &Rim| match r.uses.as_slice() {
         [u] => chart_curve(s, r, u, band),
         _ => None,
@@ -20676,7 +20727,11 @@ fn chord_on(
 /// not a face read whole. A line's and a curve's is read on more
 /// ([`line_quadrant_chart`]).
 fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
-    !whole && matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. })
+    !whole
+        && matches!(
+            surface,
+            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }
+        )
 }
 
 /// **Whether a line's and a curve's corner at a vertex the pair shares
@@ -21916,7 +21971,10 @@ fn is_notch(piece: &Piece<'_>, c: Corner, band: Band) -> bool {
         Some(Reading::Wedge) => true,
         Some(Reading::Curve) => {
             let shared = piece.boundary.edges.get(c.read);
-            matches!(piece.surface, Surface::Cylinder { .. }) && shared.is_some_and(conic_arc)
+            matches!(
+                piece.surface,
+                Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }
+            ) && shared.is_some_and(conic_arc)
         }
         _ => false,
     }
@@ -25179,7 +25237,8 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 /// and a distance from a cylinder's axis, a sphere's centre or a torus's
 /// spine circle less a radius. So a difference in it is a length;
 /// `geom_core::canonical_form`'s forms are residuals in metres² or metres⁴,
-/// whose differences are not.
+/// whose differences are not. An elliptic cylinder's alone has a gradient of
+/// less than one ([`Oval`]).
 #[derive(Clone, Copy, Debug)]
 enum Implicit {
     Plane {
@@ -25210,6 +25269,53 @@ enum Implicit {
         major: Interval,
         minor: Interval,
     },
+    /// An elliptic cylinder.
+    Oval(Oval),
+}
+
+/// **An elliptic cylinder's carrier**, `ψ = m·√(x²/a² + y²/b²) − m`: `x` and
+/// `y` the offset from the axis along the section's two directions, `a` and
+/// `b` its semi-axes there and `m` the lesser of them.
+///
+/// **It is a round cylinder's form, of radius `m`, asked of a point shrunk
+/// onto its section** by `m/a` along the one direction and `m/b` along the
+/// other ([`Self::shrunk`], linear). So each of a cylinder's readings is this
+/// one's with the offset, and any direction, shrunk first.
+///
+/// **It is no distance.** Its gradient is the shrink of a unit, so its norm is
+/// `≤ 1` and `≥ m/M`, `M` the greater semi-axis, at every point off the axis.
+/// Hence `ψ` never reads more than the distance to the wall, so a value past
+/// the band stands past it; and the wall is no more than `|ψ|·M/m` away, along
+/// the ray from the axis, where the section's radius is at most `M`. **So a
+/// value within the band is not yet a point within it**: a reader that decides
+/// a point on the carrier reads [`Psi::off`].
+#[derive(Clone, Copy, Debug)]
+struct Oval {
+    o: Point3<Interval>,
+    /// The section's directions, each times `m` over its semi-axis.
+    u: Vec3<Interval>,
+    v: Vec3<Interval>,
+    m: Interval,
+    /// `m/M`.
+    least: Interval,
+}
+
+impl Oval {
+    fn of(frame: &geom::Frame<Interval>, section: geom::SectionAxes<Interval>) -> Self {
+        let m = section.least();
+        Self {
+            o: frame.origin(),
+            u: frame.u_ref() * (m / section.semi_u()),
+            v: frame.v_ref() * (m / section.semi_v()),
+            m,
+            least: m / section.greatest(),
+        }
+    }
+
+    /// `w`'s part across the section, shrunk, in the section's own plane.
+    fn shrunk(&self, w: Vec3<Interval>) -> Vec3<Interval> {
+        Vec3::new(w.dot(self.u), w.dot(self.v), at(0.0))
+    }
 }
 
 /// **The separator** `ψ`, metres.
@@ -25307,8 +25413,22 @@ impl Psi {
                 .height_and_distance(p);
                 ((rho - major).powi(2) + h.powi(2)).sqrt() - minor
             }
+            Self::Carrier(Implicit::Oval(oval)) => oval.shrunk(p - oval.o).norm() - oval.m,
             Self::Graph { .. } => return None,
         })
+    }
+
+    /// **How far a point whose `ψ` is `v` may stand from `ψ`'s zeros**, in
+    /// metres and in `v`'s sign: what a reader of "on the separator" asks the
+    /// band. `v` itself, but under an elliptic cylinder's carrier, whose `ψ`
+    /// reads short of the distance ([`Oval`]): `v` over the least its gradient
+    /// may be. A reader of a side asks `v`, which is never more than the
+    /// distance.
+    fn off(&self, v: Interval) -> Interval {
+        match self {
+            Self::Carrier(Implicit::Oval(oval)) => v / oval.least,
+            Self::Anchored(_) | Self::Linear { .. } | Self::Carrier(_) | Self::Graph { .. } => v,
+        }
     }
 
     /// **`ψ` at a corner box `p`**, where it is read: [`Self::value`]
@@ -25408,6 +25528,9 @@ impl Psi {
     ///   the cylinder's radial term across and the axis's along. On the
     ///   axis the radial unit, and on the spine `1/d`, is unbounded, so
     ///   a box reaching either reads no sign;
+    /// - elliptic cylinder: the sphere's, of the offset and `v` shrunk onto
+    ///   the section ([`Oval`]), where both have two components and none
+    ///   along the axis;
     /// - graph: `m·v − (t·v)·γ′`, the slope named once: one real slope
     ///   makes the two equal, and `(m − t·γ′)·v` names it per component.
     fn rate(&self, p: Point3<Interval>, v: Vec3<Interval>) -> Interval {
@@ -25450,12 +25573,17 @@ impl Psi {
                 let up = axis.get().dot(v) / axis.get().norm();
                 ((rho - major) * across + h * up) / ((rho - major).powi(2) + h.powi(2)).sqrt()
             }
+            Self::Carrier(Implicit::Oval(oval)) => {
+                let w = oval.shrunk(p - oval.o);
+                w.dot(oval.shrunk(v)) / w.norm()
+            }
             Self::Graph { m, t, slope, .. } => m.dot(v) - t.dot(v) * slope,
         }
     }
 
     /// **`|∇ψ|` over a box**: 1 for a cylinder's, a sphere's and a
-    /// torus's carrier (a distance less a radius), `√(cos² + sin²)` for a cone's (its
+    /// torus's carrier (a distance less a radius), between the ratio of the
+    /// semi-axes and 1 for an elliptic cylinder's ([`Oval`]), `√(cos² + sin²)` for a cone's (its
     /// gradient is `cos` times a unit square to the unit axis, less
     /// `nappe·sin` times that axis), `|n|` for a plane and a linear
     /// separator, and the graph's `|m − t·γ′|` over its slope, as
@@ -25478,6 +25606,9 @@ impl Psi {
                 Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Torus { .. },
             ) => at(1.0),
             Self::Carrier(Implicit::Cone { cos, sin, .. }) => (cos.powi(2) + sin.powi(2)).sqrt(),
+            Self::Carrier(Implicit::Oval(oval)) => {
+                Interval::from_bounds(certified_lo(oval.least).min(1.0), 1.0)
+            }
             Self::Graph { m, t, slope, .. } => {
                 let per_component = (m - t * slope).norm();
                 let (a, c) = (m.dot(t), t.dot(t));
@@ -25504,7 +25635,9 @@ impl Psi {
     /// is the distance from the spine's point in the meridian half-plane
     /// of coordinates `(ρ, h)`, so its term is the cylinder's about the
     /// axis weighted by `∂d/∂ρ = (ρ − R)/d`, plus the half-plane's own,
-    /// `w = (ρ − R, h)` against `v`'s parts there. `None` for the
+    /// `w = (ρ − R, h)` against `v`'s parts there. An elliptic cylinder's is
+    /// a distance from a centre too, of `w` and `v` shrunk onto the section
+    /// ([`Oval`]), the shrink being linear. `None` for the
     /// graph separator, whose second derivative is not read.
     fn second(
         &self,
@@ -25552,6 +25685,9 @@ impl Psi {
                 );
                 self.rate(p, a) + bend(offset, across) * (foot.x / foot.norm()) + bend(foot, moved)
             }
+            Self::Carrier(Implicit::Oval(oval)) => {
+                self.rate(p, a) + bend(oval.shrunk(p - oval.o), oval.shrunk(v))
+            }
             Self::Graph { .. } => return None,
         })
     }
@@ -25565,7 +25701,8 @@ impl Psi {
                 Implicit::Cylinder { .. }
                 | Implicit::Sphere { .. }
                 | Implicit::Cone { .. }
-                | Implicit::Torus { .. },
+                | Implicit::Torus { .. }
+                | Implicit::Oval(_),
             )
             | Self::Graph { .. } => None,
         }
@@ -26116,8 +26253,9 @@ pub(crate) mod rates_on_rows {
 }
 
 /// `ψ∘Φ` over a side `x × y` of the presentation. On an analytic chart
-/// whose coordinate line there is a circle ([`iso_circle`]), `ψ` along
-/// that circle's closed form ([`Trig::psi`]): a side lying in `ψ`'s zero
+/// whose coordinate line there is a circle or an elliptic cylinder's section
+/// ([`iso_harmonic`]), `ψ` along
+/// its closed form ([`Trig::psi`]): a side lying in `ψ`'s zero
 /// set reads rounding at any width. The centred form reads a linear
 /// `ψ`'s rate in the carrier's frame and may read such a side zero too
 /// (a meridian in a plane through the axis); under a curved `ψ` its
@@ -26133,8 +26271,8 @@ pub(crate) mod rates_on_rows {
 fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<Interval> {
     if let Map::Chart = p.map {
         let circle = match (x.0 == x.1, y.0 == y.1) {
-            (true, false) => iso_circle(p.surface, Axis::U, x.0).map(|c| (c, y)),
-            (false, true) => iso_circle(p.surface, Axis::V, y.0).map(|c| (c, x)),
+            (true, false) => iso_harmonic(p.surface, Axis::U, x.0).map(|c| (c, y)),
+            (false, true) => iso_harmonic(p.surface, Axis::V, y.0).map(|c| (c, x)),
             _ => None,
         };
         if let Some(value) = circle.and_then(|(c, t)| c.psi(psi, iv(t))) {
@@ -26196,6 +26334,20 @@ fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
         | Surface::Nurbs(_)
         | Surface::Approx(_) => false,
     }
+}
+
+/// **The image of an analytic chart's coordinate line `held = b`, where it is
+/// one harmonic of the moving coordinate**: a circle ([`iso_circle`]), or an
+/// elliptic cylinder's section.
+fn iso_harmonic(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
+    if let (Surface::EllipticCylinder { frame, section }, Axis::V) = (surface, held) {
+        return Some(Trig {
+            c: frame.origin() + frame.axis() * at(b),
+            a: frame.u_ref() * section.semi_u(),
+            b: frame.v_ref() * section.semi_v(),
+        });
+    }
+    iso_circle(surface, held, b)
 }
 
 /// **The image of an analytic chart's coordinate line `held = b`, where
@@ -26986,7 +27138,10 @@ fn passes(
     band: Band,
     inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
 ) -> Option<crate::clearance::SideChange> {
-    if !matches!(y.surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
+    if !matches!(
+        y.surface,
+        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }
+    ) {
         return None;
     }
     debug_assert!(
@@ -27223,8 +27378,8 @@ fn met_from(
 
 /// **Where the points of a box lie in a carrier's chart**, as a rectangle
 /// holding the place of every point of the box that is on the carrier: a
-/// plane's affine chart, or a cylinder's height and its angle within half
-/// a turn of `about_u`. `None` for a carrier with no such placement here,
+/// plane's affine chart, or a cylinder's height, round or elliptic, and its
+/// angle within half a turn of `about_u`. `None` for a carrier with no such placement here,
 /// or where the enclosure does not certify.
 fn chart_placement(
     surface: &Surface<Interval>,
@@ -27240,6 +27395,13 @@ fn chart_placement(
             let d = p - frame.origin();
             let angle = turned_about(d.dot(frame.v_ref()), d.dot(frame.u_ref()), about_u);
             (angle, d.dot(frame.axis()))
+        }
+        // `u` is the angle of the point shrunk onto the section.
+        Surface::EllipticCylinder { frame, section } => {
+            let oval = Oval::of(frame, *section);
+            let at = oval.shrunk(p - oval.o);
+            let up = (p - oval.o).dot(frame.axis());
+            (turned_about(at.y, at.x, about_u), up)
         }
         _ => return None,
     };
@@ -27293,6 +27455,7 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
                 nappe: at(if positive { 1.0 } else { -1.0 }),
             }
         }
+        Surface::EllipticCylinder { frame, section } => Implicit::Oval(Oval::of(&frame, section)),
         // A ring: `R − r` was decided past the band where the torus was
         // minted ([`geom::RingTorus::of`]), and every lift keeps it so.
         Surface::Torus { frame, ring } => {
@@ -27308,8 +27471,7 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // apple sheet alone and is negative on both sides of the lemon
         // sheet, so a face on the lemon would be read inside it.
         // A spheroid's form is not enclosed yet.
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
+        Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => return None,
