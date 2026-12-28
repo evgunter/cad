@@ -6187,9 +6187,11 @@ fn a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_th
 /// the question over the ties it kept does not embed the body.
 ///
 /// The question decides nothing at that end: both faces' boundaries hold the
-/// resting vertex's own point there (`injective::near_one_edge`). Red where
-/// the census keeps a span whose end lies off the other edge: the body is
-/// then embedded at each offset.
+/// resting vertex's own point there (`injective::near_one_edge`), and the two
+/// faces in the plane are parted whatever the offset. Red where the census
+/// keeps a span whose end lies off the other edge. The longer filler over by
+/// 1.1ε is then embedded by the question, and at the other offsets another
+/// pair of the body's faces refuses.
 #[test]
 fn a_filler_tied_along_part_of_a_notchs_edge_is_held_there_by_the_span() {
     let block = notched(0.0);
