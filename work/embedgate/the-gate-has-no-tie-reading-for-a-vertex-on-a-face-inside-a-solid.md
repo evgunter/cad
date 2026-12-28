@@ -52,7 +52,7 @@ shape, not by a record (runs 48538232207 and 48542494378):
 
 `census::self_ties` ties a vertex resting inside a cylinder face as it does one
 inside a plane, and the question punctures the face there
-(`census::ties::puncturable`). The two `reach_wall_chord_rows` tests that refused
+(`census::ties::reads_inside`). The two `reach_wall_chord_rows` tests that refused
 `VertexCurvedFace` build: `a_cube_touching_a_drum_at_a_corner_answers_its_closed_form`
 and `a_vertex_on_a_curved_face_is_confirmed_by_its_trim`.
 
