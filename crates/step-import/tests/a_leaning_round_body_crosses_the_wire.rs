@@ -131,32 +131,45 @@ fn a_leaned_bored_obround_round_trips_and_meshes() {
     }
 }
 
-/// **A leaned leaf exports, meshes, and refuses to re-import as not built
-/// yet**: its two elliptic walls meet along a ruling, and an edge is built
-/// from its faces' section. *Not yet*:
-/// `work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`.
-/// This row then holds the round trip.
+/// **A leaf of two arcs extruded along a leaning vector crosses the wire**:
+/// its two elliptic walls meet each other along rulings, and an edge is built
+/// from its faces' section. The volume is the arcs' two circular segments
+/// over the height.
 #[test]
-fn a_leaned_leaf_refuses_to_re_import_as_not_built() {
-    let leaf = loop_of(&[(0.0, 0.0, 0.3), (1.0, 0.0, 0.2)]);
+fn a_leaned_leaf_round_trips_and_meshes() {
+    let bulges = [0.3, 0.2];
+    let leaf = loop_of(&[(0.0, 0.0, bulges[0]), (1.0, 0.0, bulges[1])]);
     let built = along(vec![leaf], Vec3::new(0.3, 0.4, 1.0));
-    let walls = built
-        .faces()
-        .filter(|(f, _)| {
-            matches!(
-                built.face_surface(*f).unwrap(),
-                Surface::EllipticCylinder { .. }
-            )
-        })
-        .count();
-    assert_eq!(walls, 2, "a leaf's two walls");
-    let mesh = mesh::tessellate(&built, 1e-3, Tol::witness()).expect("the leaf meshes");
-    mesh::validate::check_mesh(&mesh).expect("the leaf's mesh is closed");
-    let err = through_the_wire(&built).expect_err("the pair has no section yet");
-    assert!(
-        matches!(err, StepImportError::NotYetSupported { .. }),
-        "{err:?}"
-    );
+    let back = through_the_wire(&built).unwrap_or_else(|e| panic!("the leaf: {e}"));
+    let segment = |b: f64| {
+        let (half, r) = (2.0 * b.atan(), (1.0 + b * b) / (4.0 * b));
+        r * r * (half - half.sin() * half.cos())
+    };
+    let volume: f64 = bulges.into_iter().map(segment).sum();
+    let ([built_v, built_a], [back_v, back_a]) = (measures(&built), measures(&back));
+    for (what, got, want) in [
+        ("the built volume", built_v, (volume, 0.0)),
+        ("the imported volume", back_v, (volume, 0.0)),
+        ("the imported area", back_a, built_a),
+    ] {
+        let slack = got.1 + want.1 + 1e-11 * want.0;
+        assert!((got.0 - want.0).abs() <= slack, "{what}: {got:?}, {want:?}");
+    }
+    for (what, body) in [("built", &built), ("imported", &back)] {
+        let walls = body
+            .faces()
+            .filter(|(f, _)| {
+                matches!(
+                    body.face_surface(*f).unwrap(),
+                    Surface::EllipticCylinder { .. }
+                )
+            })
+            .count();
+        assert_eq!(walls, 2, "{what}: a leaf's two walls");
+        let mesh = mesh::tessellate(body, 1e-3, Tol::witness())
+            .unwrap_or_else(|e| panic!("{what}: the mesh: {e:?}"));
+        mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: closed: {e:?}"));
+    }
 }
 
 /// **The halves of a leaned obround cross the wire and mesh**, cut level,

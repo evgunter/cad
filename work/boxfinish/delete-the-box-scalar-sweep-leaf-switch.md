@@ -2,7 +2,7 @@
 id: delete-the-box-scalar-sweep-leaf-switch
 kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P0
 cost: M

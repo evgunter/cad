@@ -2,11 +2,11 @@
 id: a-reached-cap-has-no-typed-refusal-of-its-own
 kind: issue
 title: A cap reached has no typed refusal of its own: each cap types its own, some stand as Limit (the not-yet class), and the caps are fixed constants
-status: open
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: H
-design: true
+blocked_on: [work-is-counted-in-one-unit-where-it-is-done, which-searches-does-no-question-hold]
 ---
 
 
@@ -980,3 +980,25 @@ factor that answers it by itself. The need is then the pool's to state.
 - 2026-12-25 — `projected::MAX_REFINE` can be reached by a carrier that
   clears the pole by 100 ε, and its words say that it meets the pole
   ([row](a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md)).
+
+## Decided: one cap for each question, in one unit (Ev, PR 11000, 2026-12-28)
+
+"This sounds good! 100s seems sensible-if-achievable, though since solidworks can take like 40
+min sometimes we may be forced to raise it (though hopefully we can do a lot better than 40
+minutes)." The rule is `docs/DESIGN.md` `[failure]`. It settles item 8, and changes what this
+page says above it: a cap is no constant of its own question.
+
+What is built, in this order:
+
+1. `work-is-counted-in-one-unit-where-it-is-done`: the count, which only reports. Beside it,
+   `which-searches-does-no-question-hold`.
+2. The cap: 4 billion times the factor, on each question that the kernel asks itself. The
+   offset fit first, whose own two caps go. Then run the shelled loft, which the PR says will
+   build at a factor of 1: that is read off the counts, and has not been run.
+3. The other caps, by the list above: each one goes, or is marked as construction. A stop
+   that a floor or a stall says stays. `KERNEL_QUESTION_WORK` goes, since a volume that the
+   kernel asks for itself draws on the one amount, and `Allowed::fixed` goes with the last cap.
+4. A spent cap ends the operation: no layer reads it and goes on another way.
+5. The gate: no search outside a question.
+
+The size is today's means, and Ev expects that it may have to be raised.

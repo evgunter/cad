@@ -5442,7 +5442,7 @@ pub enum BooleanError {
     /// three nested cones of one operand at an apex, a shell beside a
     /// separate piece, or a corner of one operand at a point where a face of
     /// the other touches itself
-    /// (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`). Or more crossing pairs
+    /// (`work/pointlink/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`). Or more crossing pairs
     /// share the vertex than the choice reads (`insert::CHOICE_PAIRS`):
     /// [`SharedStarts::TooMany`], which no known pose reaches. A dangling null edge whose segment holds
     /// another's whole builds: the inner hangs at its tip, and of two
@@ -5706,7 +5706,7 @@ pub enum BooleanError {
     /// edge at the other, or along an edge at each. A null edge is minted at
     /// one vertex, so the two would have to be joined across the face first,
     /// which is not built
-    /// (`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`).
+    /// (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
     ///
     /// A limit.
     RunBetweenVertices {

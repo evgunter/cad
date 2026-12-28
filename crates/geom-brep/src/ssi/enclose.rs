@@ -239,6 +239,17 @@ impl Box3 {
         sep(self.x, o.x) || sep(self.y, o.y) || sep(self.z, o.z)
     }
 
+    /// Whether `self` and `o` may share a point: not where a side of the one
+    /// ends before the other's begins. A refusal may share one with anything.
+    pub(crate) fn touches(self, o: Self) -> bool {
+        let apart = |a: Interval, b: Interval| {
+            a.ends()
+                .zip(b.ends())
+                .is_some_and(|(a, b)| a.hi() < b.lo() || b.hi() < a.lo())
+        };
+        !(apart(self.x, o.x) || apart(self.y, o.y) || apart(self.z, o.z))
+    }
+
     /// Whether `self` is contained in `o` — the "accounted" test.
     /// A refusal contains nothing and is contained in nothing.
     pub(crate) fn contained_in(self, o: Self) -> bool {
@@ -361,6 +372,14 @@ pub(super) fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
 /// ([`Elevation`]), limb 1's own residual, enclosed the torus's way and
 /// refused off [`Elevation`]'s gate (a box reaching the axis or the
 /// apex's plane). [`Surface::Nurbs`] has no implicit form at all.
+///
+/// On an elliptic cylinder it is the quadratic form `(m/2)(x²/a² + y²/b² − 1)`,
+/// `m` the lesser semi-axis ([`Oval`]), enclosed as the cylinder's is. Its
+/// slope on the wall runs from `m/M` to one, `M` the greater, so it reads a
+/// point's distance from the wall short by up to that factor, and a margin
+/// levered on its gradient short likewise: **a floor in metres, and never a
+/// ceiling**. A reader that decides a point *on* the wall takes
+/// [`implicit_reach`] instead.
 pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Box3) -> Interval {
     let two = Interval::point(2.0);
     match *surface {
@@ -381,6 +400,10 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Radial::over(b, frame.origin(), frame.axis(), radius.get());
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let at = |b: Box3| Oval::over(b, frame, section);
+            mean_value_met(b, &at(b), |mid| Some(at(mid)))
+        }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -394,12 +417,27 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
         // `Approx` with the no-enclosure group: the implicit forms this
         // module encloses do not exist for a spline stand-in. A
         // spheroid's form has no enclosure yet.
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
+        Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Interval::refused(),
     }
+}
+
+/// **A bound from above, in metres, on how far `b` reaches from
+/// `surface`** beside it: [`implicit_enclosure`]'s magnitude, and an
+/// elliptic cylinder's times the ratio of its semi-axes, by which that form
+/// reads a distance short at the most. `None` where the enclosure refuses.
+pub(crate) fn implicit_reach<T: CertifiedBounds>(surface: &Surface<T>, b: Box3) -> Option<f64> {
+    let value = implicit_enclosure(surface, b);
+    let value = match *surface {
+        Surface::EllipticCylinder { section, .. } => {
+            value * Interval::from_certified(section.greatest())
+                / Interval::from_certified(section.least())
+        }
+        _ => value,
+    };
+    value.ends().map(Ends::mag)
 }
 
 /// An enclosure over `b` of a function with the sign of `surface`'s
@@ -507,6 +545,41 @@ impl MeanValue for Radial {
     }
 }
 
+/// The elliptic cylinder's form `(m/2)(x²/a² + y²/b² − 1)` over a box,
+/// `x` and `y` the offset `q = p − origin` read along the frame's `u_ref`
+/// and `v_ref` and `m` the lesser semi-axis, and its gradient `J·q`
+/// ([`Hessian::oval`]). The form is stated in the two stored directions
+/// themselves, so it is exact whatever their rounding.
+struct Oval {
+    q: [Interval; 3],
+    hessian: Hessian,
+    m: Interval,
+}
+
+impl Oval {
+    fn over<T: CertifiedBounds>(
+        b: Box3,
+        frame: geom::Frame<T>,
+        section: geom::SectionAxes<T>,
+    ) -> Self {
+        Self {
+            q: subp(b, frame.origin()),
+            hessian: Hessian::oval(frame, section),
+            m: Interval::from_certified(section.least()),
+        }
+    }
+}
+
+impl MeanValue for Oval {
+    fn residual(&self) -> Interval {
+        (self.hessian.form(&self.q) - self.m) / Interval::point(2.0)
+    }
+
+    fn gradient(&self) -> [Interval; 3] {
+        self.hessian.apply(&self.q)
+    }
+}
+
 /// **A box about its centre**: the centre's point box, and the box's
 /// offsets from it, which a centred form multiplies its slopes by.
 struct Centred {
@@ -529,7 +602,8 @@ impl Centred {
 /// own function, which Krawczyk's test (`super::one_arc`) reads as its
 /// Jacobian: [`crate::implicit::implicit_gradient`] on the plane, sphere
 /// and cylinder, `∇g` on the torus ([`Quartic::gradient`]) and the cone
-/// ([`Elevation::gradient`]), unit on the surface in every case. Same
+/// ([`Elevation::gradient`]), unit on the surface in every case but an
+/// elliptic cylinder's ([`Oval`]), at most unit there. Same
 /// kind coverage, and the same refusals, as [`implicit_enclosure`].
 pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
     surface: &Surface<T>,
@@ -549,6 +623,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
         Surface::Cylinder { frame, radius, .. } => {
             Radial::over(b, frame.origin(), frame.axis(), radius.get()).gradient()
         }
+        Surface::EllipticCylinder { frame, section } => Oval::over(b, frame, section).gradient(),
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -560,8 +635,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let parts = ConeParts::over(b, cone.apex(), cone.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
+        Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => refused,
@@ -869,7 +943,7 @@ pub(crate) const fn has_implicit_enclosure(kind: geom::SurfaceKind) -> bool {
     use geom::SurfaceKind as K;
     matches!(
         kind,
-        K::Plane | K::Sphere | K::Cylinder | K::Torus | K::Cone
+        K::Plane | K::Sphere | K::Cylinder | K::EllipticCylinder | K::Torus | K::Cone
     )
 }
 
@@ -899,7 +973,7 @@ pub(crate) fn graph_margin<T: CertifiedBounds>(
 /// points of the box ([`graph_margin`]).
 ///
 /// Where both forms are quadratic ([`Hessian::of`]: a plane, a sphere,
-/// a cylinder) the identity `f(x) − f(y) = ∇f((x + y)/2)·(x − y)` is
+/// a cylinder, round or elliptic) the identity `f(x) − f(y) = ∇f((x + y)/2)·(x − y)` is
 /// exact, so both mean-value points are the chord's midpoint, which
 /// lies in the convex box, and the quantity is `(∇f₁(x) × ∇f₂(x))·e` at
 /// one point `x` ([`OnePoint::margin`]).
@@ -920,7 +994,7 @@ pub(crate) fn graph_quantity<T: CertifiedBounds>(
 }
 
 /// A quadratic form's Hessian `J`, constant and symmetric, by the form.
-/// It is the one source of the sphere's and the cylinder's gradients:
+/// It is the one source of the sphere's and either cylinder's gradients:
 /// [`implicit_gradient_enclosure`] reads `J·q` off it, and the one-point
 /// reading its `J`.
 enum Hessian {
@@ -939,6 +1013,9 @@ enum Hessian {
         k: Interval,
         r: Interval,
     },
+    /// The elliptic cylinder's: `m(ûûᵀ/a² + v̂v̂ᵀ/b²)`, the exact Hessian
+    /// of [`Oval`]'s form: each direction with its `m/a²`.
+    Oval([([Interval; 3], Interval); 2]),
 }
 
 impl Hessian {
@@ -957,6 +1034,26 @@ impl Hessian {
         }
     }
 
+    fn oval<T: CertifiedBounds>(frame: geom::Frame<T>, section: geom::SectionAxes<T>) -> Self {
+        let m = Interval::from_certified(section.least());
+        let along = |e: Vec3<T>, semi: T| (constv(e), m / Interval::from_certified(semi).sqr());
+        Self::Oval([
+            along(frame.u_ref(), section.semi_u()),
+            along(frame.v_ref(), section.semi_v()),
+        ])
+    }
+
+    /// `v·J·v`, each square read of one operand.
+    fn form(&self, v: &[Interval; 3]) -> Interval {
+        match self {
+            Self::Oval(sides) => {
+                let [x, y] = sides.each_ref().map(|(e, k)| dot(v, e).sqr() * *k);
+                x + y
+            }
+            Self::Zero | Self::Scaled { .. } | Self::Axial { .. } => dot(v, &self.apply(v)),
+        }
+    }
+
     /// The Hessian of `surface`'s form where that form is a polynomial
     /// of degree at most two (the plane's is linear), whatever the box;
     /// `None` for every other kind.
@@ -967,9 +1064,9 @@ impl Hessian {
             Surface::Cylinder { frame, radius, .. } => {
                 Some(Self::axial(frame.axis(), radius.get()))
             }
+            Surface::EllipticCylinder { frame, section } => Some(Self::oval(frame, section)),
             Surface::Torus { .. }
             | Surface::Cone(_)
-            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -989,6 +1086,10 @@ impl Hessian {
                     (v[1] - a[1] * h) / *r,
                     (v[2] - a[2] * h) / *r,
                 ]
+            }
+            Self::Oval([(u, ku), (w, kw)]) => {
+                let (x, y) = (dot(v, u) * *ku, dot(v, w) * *kw);
+                [0, 1, 2].map(|i| u[i] * x + w[i] * y)
             }
         }
     }
@@ -3473,6 +3574,84 @@ pub(super) mod tests {
         }
     }
 
+    /// A leaning wall of semi-axes 0.7 and 0.4.
+    fn oval() -> Surface<f64> {
+        let radius = |r| geom::Radius::fixture(r, geom_core::Tol::witness());
+        Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(-0.2, 0.1, 0.3),
+                Vec3::new(0.4, 0.1, 0.9),
+                Vec3::new(0.9, 0.3, -0.4),
+            ),
+            section: geom::SectionAxes::new(radius(0.7), radius(0.4)),
+        }
+    }
+
+    /// [`oval`]'s form `(m/2)(x²/a² + y²/b² − 1)` and its gradient, each
+    /// written out in the section's coordinates.
+    fn oval_form(s: &Surface<f64>, p: Point3<f64>) -> (f64, Vec3<f64>) {
+        let Surface::EllipticCylinder { frame, section } = *s else {
+            panic!("an elliptic cylinder")
+        };
+        let (a, b) = (section.semi_u(), section.semi_v());
+        let m = a.min(b);
+        let q = p - frame.origin();
+        let (x, y) = (q.dot(frame.u_ref()), q.dot(frame.v_ref()));
+        (
+            0.5 * m * (x * x / (a * a) + y * y / (b * b) - 1.0),
+            frame.u_ref() * (m * x / (a * a)) + frame.v_ref() * (m * y / (b * b)),
+        )
+    }
+
+    /// **An elliptic wall's enclosures hold its form and its gradient, and
+    /// read a distance in metres from below.** At a grid of a box's points
+    /// both hold the form written out; at a point a hundredth of a
+    /// millimetre off the wall along its normal, all round, the form is at
+    /// most that distance and at least the semi-axes' ratio of it, to
+    /// first order. [`implicit_reach`] is at least the distance there.
+    ///
+    /// Mutants, each red: the greater semi-axis for the lesser in the scale,
+    /// which reads past the distance at the ends of the shorter axis; the
+    /// reach without the ratio.
+    #[test]
+    fn an_elliptic_walls_enclosures_hold_its_form_and_floor_its_distance() {
+        let wall = oval();
+        for size in [0.5, 0.01] {
+            let corner = Point3::new(0.3, -0.2, 0.1);
+            let b = Box3::between(corner, corner + Vec3::new(0.4, 0.4, 0.3) * size);
+            let (f, g) = (
+                implicit_enclosure(&wall, b),
+                implicit_gradient_enclosure(&wall, b),
+            );
+            assert!(f.is_certified() && g.iter().all(|g| g.is_certified()));
+            for n in 0..125 {
+                let at = |s: Interval, n: i32| s.lo() + (s.hi() - s.lo()) * f64::from(n) / 4.0;
+                let x = Point3::new(at(b.x, n % 5), at(b.y, n / 5 % 5), at(b.z, n / 25));
+                let (v, d) = oval_form(&wall, x);
+                assert!(f.lo() - 1e-14 <= v && v <= f.hi() + 1e-14, "{v} in {f:?}");
+                for (g, d) in g.iter().zip([d.x, d.y, d.z]) {
+                    assert!(g.lo() - 1e-14 <= d && d <= g.hi() + 1e-14, "{d} in {g:?}");
+                }
+            }
+        }
+        let off = 1e-5;
+        for k in 0..32 {
+            let u = core::f64::consts::TAU * f64::from(k) / 32.0;
+            let on = wall.eval(u, 0.3);
+            let p = on + implicit_gradient(&wall, on).normalize() * off;
+            let f = implicit_enclosure(&wall, Box3::between(p, p));
+            assert!(
+                f.hi() <= off * (1.0 + 1e-4) && f.lo() >= off * (0.4 / 0.7) * (1.0 - 1e-4),
+                "at {u}: {f:?} for {off}"
+            );
+            let reach = implicit_reach(&wall, Box3::between(p, p)).unwrap();
+            assert!(
+                reach >= off * (1.0 - 1e-4),
+                "at {u}: a reach of {reach} for {off}"
+            );
+        }
+    }
+
     /// A rational surface whose u direction carries an interior knot of
     /// **multiplicity 2**, so `[0.5, 0.5]` is an empty span sitting
     /// between two nonempty ones — the cell the box loops now skip.
@@ -5795,7 +5974,7 @@ pub(super) mod tests {
     }
 
     /// **The one-point enclosure holds the quantity on every quadratic
-    /// pairing**: plane, sphere and cylinder, each against each, at a
+    /// pairing**: plane, sphere and either cylinder, each against each, at a
     /// grid of a box's points, its corners among them. Over a box wide
     /// against their radii the second-order term carries the width, and
     /// over one a fiftieth of that the first-order term does.
@@ -5816,7 +5995,11 @@ pub(super) mod tests {
             ),
             radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
         };
-        let kinds = [plane, sphere(), cylinder(), tilted];
+        let kinds = [plane, sphere(), cylinder(), tilted, oval()];
+        let gradient = |s: &Surface<f64>, x| match s {
+            Surface::EllipticCylinder { .. } => oval_form(s, x).1,
+            _ => implicit_gradient(s, x),
+        };
         let corner = Point3::new(0.9, -0.3, 0.2);
         let e = Vec3::new(0.2, 0.9, -0.4).normalize();
         for size in [1.0, 0.02] {
@@ -5831,9 +6014,7 @@ pub(super) mod tests {
                         let at =
                             |s: Interval, n: i32| s.lo() + (s.hi() - s.lo()) * f64::from(n) / 4.0;
                         let x = Point3::new(at(b.x, n % 5), at(b.y, n / 5 % 5), at(b.z, n / 25));
-                        let value = implicit_gradient(s1, x)
-                            .cross(implicit_gradient(s2, x))
-                            .dot(e);
+                        let value = gradient(s1, x).cross(gradient(s2, x)).dot(e);
                         assert!(
                             one.lo() <= value && value <= one.hi(),
                             "{:?} × {:?}, size {size}: {value:e} at {x:?} outside {one:?}",
@@ -6661,7 +6842,7 @@ pub(super) mod tests {
         };
         let b = Box3::around(Point3::new(0.8, 0.2, 0.1), 0.05);
         let mut seen = Vec::new();
-        for s in [plane, cylinder(), cone, sphere(), torus] {
+        for s in [plane, cylinder(), oval(), cone, sphere(), torus] {
             let kind = s.kind();
             seen.push(kind);
             let encloses = implicit_enclosure(&s, b).is_certified()

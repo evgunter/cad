@@ -2,7 +2,7 @@
 id: a-round-shell-whose-end-moves-spends-its-cavity-gates-pair-budget-over-a-box
 kind: issue
 title: Over a box a plane and a round wall that share a moving rim are never parted at the shell's gate, which runs to its pair budget and past 7 GB
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: H

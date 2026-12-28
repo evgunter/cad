@@ -344,7 +344,7 @@ pub(crate) fn beside<T: geom::StoresFoot>(
 /// Of two splines on one curve, a meeting beside the run that no reading placed
 /// does not stop the corners from being asked: their carriers are met over the
 /// edges' spans again, and answer [`About::Along`] whatever is beside the run
-/// (`work/boxfinish/a-meeting-left-undecided-beside-a-spline-run-does-not-stop-the-corners.md`).
+/// (`work/leafrecord/a-meeting-left-undecided-beside-a-spline-run-does-not-stop-the-corners.md`).
 ///
 /// # Errors
 ///
