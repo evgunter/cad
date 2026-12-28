@@ -2620,3 +2620,8 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 
 2026-12-28 08:09Z **GRAZE-PLANE's refusal comes from a test helper**, by the ties lane's trace: `sweep::test_support::assert_legal_operand` finishes a copy of the body with none of its contact records, so a recorded touch is refused as an unrecorded one. The helper has 20 callers in 18 files. A test-only PR into the gate is agreed, on condition that it shows the production path hands the records on.
 **Main's P0 fix** is merged with main 405b44efc9d on its branch, and the wrong acceptance is confirmed on that main. **PRs 10210, 10452 and 10463 against PR 9588**, provisional: not needed, needed in part, probably not needed; bodies are being run before anything closes.
+
+2026-12-28 08:12Z **The two viewer bodies are traced** (`die_fillet` with a radius of 0.001, `axis_projection` reversed): both valid, both refused at `Interval` alone, on main as on the gate once the finished body is asked. Two units on main for the torus-meridian lane, after PR 10803's list:
+- a wall's chart speed read in closed form where a box over a quarter turn encloses zero (M; the die goes from refused to 1,778 splits);
+- a shared conic held within ε to another shared conic's plane (H; the bushings go from refused to 0 splits). **Ruled local, not a question for Ev**: lines and splines are held so already (`banded_on`), and it is the one distance the README concedes; it goes into the one sum charged at that edge.
+**The thorn fix is still needed** on main 405b44efc9d: two posts with a thorn between them are called a crossing. It freezes when its full check is through.
