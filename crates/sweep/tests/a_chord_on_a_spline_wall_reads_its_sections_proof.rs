@@ -54,3 +54,51 @@ fn two_chords_of_one_section_on_a_spline_wall_join_into_one_edge() {
     let body = &made.body().expect("one body").body;
     assert_eq!((body.faces().count(), body.edges().count()), (4, 6));
 }
+
+/// Three circles of radii 1, 1.3 and 0.9 lofted through at degree 2, each
+/// two arcs.
+fn vase(tol: Tol) -> <f64 as topo::AtRestPolicy>::Finished {
+    let sections: Vec<_> = [1.0, 1.3, 0.9]
+        .iter()
+        .map(|&r| {
+            let ends = [(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+            vec![profile::test_support::bulge_loop(ends.to_vec())]
+        })
+        .collect();
+    let places = sweep::test_support::stacked_at(&[0.0, 1.0, 2.0]);
+    let loft = sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol);
+    finished("the vase", loft.expect("it lofts").body.into_body(), tol)
+}
+
+/// **A lofted wall less a box proves no edge on its spline walls again**: a
+/// box across the rim, level and tilted, whose flat faces cut the walls. A
+/// search reads each plane from the foot nearest the wall, a rounding off it,
+/// and its proof names the plane as the box states it; the difference turns
+/// the box's faces, and the proof covers a plane run back. What is proved at
+/// a door is between two flat faces, the box's own and the rim's, and is held
+/// at the count measured. Red where a proof keeps the plane from the origin
+/// it was read at (24 and 32), where it names the stated one only from an
+/// origin exactly on it (12 and 24), and where a plane run back is another
+/// plane.
+#[test]
+fn a_lofted_wall_less_a_box_proves_no_edge_on_its_walls_again() {
+    let tol = Tol::witness();
+    let wall = vase(tol);
+    for (turn, reads, flat) in [(0.0, 56, 8), (0.13, 48, 16)] {
+        let tool = sweep::test_support::brick::<f64>((0.5, 3.0), (-0.21, 0.17), (1.6, 2.5), tol);
+        let tool = finished("the box", tool, tol);
+        let laid = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), turn);
+        let laid = geom_core::test_support::rigid(&laid, tol);
+        let tool = topo::transform_rigid(&tool, &laid).unwrap();
+        let tool = finished("the box, laid", tool, tol);
+        let (r0, d0) = counts::of(Certified::Locus);
+        let made = topo::boolean::subtract(&wall, &tool, tol).expect("the difference");
+        let (r1, d1) = counts::of(Certified::Locus);
+        assert!(made.body().is_some(), "the difference is one body");
+        let (read, derived) = (r1 - r0, d1 - d0);
+        assert!(
+            read >= reads && derived <= flat,
+            "turned {turn}: locus (reads, derivations): {read}, {derived}"
+        );
+    }
+}

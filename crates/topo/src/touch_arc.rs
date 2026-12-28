@@ -190,7 +190,9 @@ pub(crate) enum About<T: Real> {
 /// ([`holding`]).
 ///
 /// Off the verdict log as the census's meetings are (ledger row F54), its escalations on it where
-/// nothing was decided.
+/// nothing was decided. A question that ended there on no margin goes with the
+/// run: the caller that is handed [`About::Undecided`] and rests on the pair
+/// refuses, or leaves an open question of its own.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; its escalations are the node's cue only where no reading decided the point"
@@ -344,7 +346,7 @@ pub(crate) fn beside<T: geom::StoresFoot>(
 /// Of two splines on one curve, a meeting beside the run that no reading placed
 /// does not stop the corners from being asked: their carriers are met over the
 /// edges' spans again, and answer [`About::Along`] whatever is beside the run
-/// (`work/boxfinish/a-meeting-left-undecided-beside-a-spline-run-does-not-stop-the-corners.md`).
+/// (`work/leafrecord/a-meeting-left-undecided-beside-a-spline-run-does-not-stop-the-corners.md`).
 ///
 /// # Errors
 ///
