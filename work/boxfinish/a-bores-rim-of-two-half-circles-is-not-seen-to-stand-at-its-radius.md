@@ -73,8 +73,9 @@ taken arm carries up into its parents, and a tenth is the enclosing.
 constant, and by reading it moves forms: `sin` and `cos` of a multiple of `atan 1` reach a `√2` form by rule D today, and
 would become functions of `π/4`. Its cost was not timed. It takes the same arms, so I expect the same rise.
 
-**What would bring it back**: a document that stays open at this question. The first to try, once PR 11851 is on main, is
-its press fit in an extruded bore at ± 1e-3 of the bore's radius, with and without the branch.
+**What would bring it back**: a document that stays open at this question. The first named was PR 11851's press fit in an
+extruded bore at ± 1e-3 of the bore's radius. Driven 2026-12-27 with the branch merged on main `fff221fe307`, it certifies in
+one leaf with the branch and without, in 21.1 s and 19.5 s (two runs each). So it does not turn on this either.
 
 **The second way above, by reading only.** I believe its argument can be made: a decision with no value poisons the
 `select`'s number, which is asked before any form and refuses, and a poisoned form still poisons the node ahead of the
