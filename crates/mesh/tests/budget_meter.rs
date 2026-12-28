@@ -7,7 +7,7 @@
 //! arming is opt-in, that the measurements are attributed to the right
 //! faces, and that taking them perturbs nothing.
 //!
-//! The body is the `loft_prism` corpus fixture (#212), constant for
+//! The body is the `loft_prism_on_nets` corpus fixture (#212), constant for
 //! constant with the trimmed-NURBS suite's — degree 1×2 walls, which
 //! is exactly the anisotropic class the split-slack column is about.
 
@@ -19,7 +19,7 @@
 
 use geom::Surface;
 use mesh::budget::{self, Mode};
-use sweep::test_support::loft_prism;
+use sweep::test_support::loft_prism_on_nets;
 use topo::Body;
 
 use crate::common;
@@ -46,8 +46,11 @@ fn nurbs_faces(body: &Body<f64>) -> Vec<topo::FaceKey> {
 /// must not be a thing a caller can accidentally pay for.
 #[test]
 fn a_disarmed_meter_records_nothing() {
-    let body =
-        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
+    let body = sweep::test_support::finished(
+        "the loft prism",
+        loft_prism_on_nets(Tol::witness()),
+        Tol::witness(),
+    );
     assert!(!budget::armed());
     assert!(budget::deviation_samples().is_none());
     mesh::tessellate(&body, 6e-3, Tol::witness()).expect("tessellates");
@@ -60,8 +63,11 @@ fn a_disarmed_meter_records_nothing() {
 /// nothing about them.
 #[test]
 fn every_nurbs_face_is_measured_once_and_by_key() {
-    let body =
-        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
+    let body = sweep::test_support::finished(
+        "the loft prism",
+        loft_prism_on_nets(Tol::witness()),
+        Tol::witness(),
+    );
     let walls = nurbs_faces(&body);
     assert!(!walls.is_empty(), "the loft's walls are NURBS faces");
     budget::arm(Mode::Sizing);
@@ -205,8 +211,11 @@ fn every_nurbs_face_is_measured_once_and_by_key() {
 /// do not read this row's silence about cylinders as coverage.
 #[test]
 fn the_deviation_pass_samples_and_stays_under_its_certificates() {
-    let body =
-        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
+    let body = sweep::test_support::finished(
+        "the loft prism",
+        loft_prism_on_nets(Tol::witness()),
+        Tol::witness(),
+    );
     budget::arm(Mode::Deviation {
         samples_per_edge: 6,
     });
@@ -261,8 +270,11 @@ fn the_deviation_pass_samples_and_stays_under_its_certificates() {
 /// must not be an exception to).
 #[test]
 fn arming_the_meter_does_not_change_the_mesh() {
-    let body =
-        sweep::test_support::finished("the loft prism", loft_prism(Tol::witness()), Tol::witness());
+    let body = sweep::test_support::finished(
+        "the loft prism",
+        loft_prism_on_nets(Tol::witness()),
+        Tol::witness(),
+    );
     let plain = mesh::tessellate(&body, 6e-3, Tol::witness()).expect("tessellates");
     budget::arm(Mode::Deviation {
         samples_per_edge: 6,
