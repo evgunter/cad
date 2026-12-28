@@ -2657,3 +2657,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 08:59Z **PRs 10210, 10452 and 10463: main covers them.** The pole lane asked their bodies and cells on main at 405b44efc9d with nothing added. 10210 is closed by its lane and overrun-strip dropped; 10452 closes with 10803's push; 10463 closes once the cones lane has run five cells that main reads empty (argued on paper only so far) and its two bodies on PR 10264. **A correction to the 24th:** the spline-wall fixture never showed a certificate through the strip, on any branch; it was a design. **Pole lane's next:** the cover's want taken `few_ulps` in (P1, main), first what the slack certifies.
 
 2026-12-28 09:02Z **PR 10399 merged into main** (edd92995d3d): two flat faces on a line that ends at an arc are parted there. Hosted kernel tests green on its head, compiled with main 7433b5c4e8b.
+
+2026-12-28 09:03Z **Main's P0 fix is frozen: PR 12006** (56ae49ba8bd, merge base 405b44efc9d). **Letter H, dual**: it changes what tier 3 certifies about an edge on its two faces. Drawn after this line; both reviews go to the host at once.
