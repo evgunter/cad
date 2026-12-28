@@ -2647,3 +2647,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 08:48Z **PR 12004 (a line edge along a cylinder face's ruling is a slit of it), into the gate: letter H, dual** (it certifies bodies the gate refused, by a new reading of a record). Drawn after this line.
 
 2026-12-28 08:48Z **PR 12004: both reviews started** on 00070fe275 (draw on the draws branch). **A possible wrong acceptance in the gate, being traced by the ties lane:** the finish of the reflex union passes with its vertex–vertex record (7v1 with 25v3) left out, where leaving out either other record refuses. No door is known to drop such a record.
+
+2026-12-28 08:49Z **PR 12005 merged into the gate** (tests and tracker; read whole): the 21 bodies of a rod through a hole that kisses its wall are pinned at the gate's refusal by type, and each is shown to have the wrong form. PR 10376 made that refusal cheap: 0.3 s where each spent 65,536 pairs. **Two-vertex ties, first half of the count** (topo's fast set, 1e-9): 115 tests build a body with two vertices on one point key, and 5 would gain a tie.
