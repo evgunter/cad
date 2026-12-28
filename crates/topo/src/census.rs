@@ -14619,7 +14619,9 @@ fn read_touch<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     ties: &Ties,
-    read: &core::cell::RefCell<std::collections::BTreeMap<TouchUnit, geom_core::work::Held<Option<Unrest<T>>>>>,
+    read: &core::cell::RefCell<
+        std::collections::BTreeMap<TouchUnit, geom_core::work::Held<Option<Unrest<T>>>>,
+    >,
     site: TouchSite,
     band: Band,
 ) -> Option<Unrest<T>> {
@@ -19204,7 +19206,9 @@ struct RestReader<'a, T: Real> {
     body: &'a Body<T>,
     geo: Geo<T>,
     ties: Ties,
-    read: core::cell::RefCell<std::collections::BTreeMap<TouchUnit, geom_core::work::Held<Option<Unrest<T>>>>>,
+    read: core::cell::RefCell<
+        std::collections::BTreeMap<TouchUnit, geom_core::work::Held<Option<Unrest<T>>>>,
+    >,
     band: Band,
 }
 

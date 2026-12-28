@@ -11898,7 +11898,10 @@ mod tests {
         desc.cells.push((Cell::Vertex(merged), side)).unwrap();
         let (discarded, none) = (BTreeSet::from([gone]), BTreeSet::new());
         let grafted = |vertex: Cell| {
-            let (joint, mints) = (geom_core::work::OnceHere::new(), crate::boolean::Mints::default());
+            let (joint, mints) = (
+                geom_core::work::OnceHere::new(),
+                crate::boolean::Mints::default(),
+            );
             let clones = Clones {
                 bodies: [&body, &body],
                 mints: &mints,

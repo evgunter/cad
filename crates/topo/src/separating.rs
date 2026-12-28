@@ -364,7 +364,10 @@ pub(crate) fn parted<T: geom_brep::ScalarLanes>(
     pad: f64,
     band: Band,
 ) -> Option<bool> {
-    let held = (geom_core::work::OnceHere::new(), geom_core::work::OnceHere::new());
+    let held = (
+        geom_core::work::OnceHere::new(),
+        geom_core::work::OnceHere::new(),
+    );
     let of_x = |_| held.0.get_or_init(|| cover(x.0, x.1, band)).clone();
     let of_y = |_| held.1.get_or_init(|| cover(y.0, y.1, band)).clone();
     parted_by(x, y, axes, pad, band, (&of_x, &of_y))

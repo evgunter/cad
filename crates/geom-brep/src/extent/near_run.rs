@@ -5,8 +5,8 @@
 //! circle and off an ellipse ([`piece_below`]). Unlike the lever extent
 //! around it, the bracket orders its pairs by their enclosures' ends.
 
-use std::sync::Arc;
 use geom_core::work::OnceShared;
+use std::sync::Arc;
 
 use super::*;
 

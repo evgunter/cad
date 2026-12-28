@@ -758,6 +758,59 @@ mod tests {
         }
     }
 
+    /// **A derivation kept with its decisions is charged where they are
+    /// replayed**, and one taken again, because its record does not stand in
+    /// the reader's scope, is the entry that was held: a question that reads
+    /// both is charged for one. A test build's own check of the held value is
+    /// no part of the count.
+    #[test]
+    fn a_replayed_derivation_is_charged_as_a_derived_one() {
+        use crate::k_stats::{Got, checking, replay_or_derive, run_replayable};
+        let derive = || {
+            sums(10);
+            test_once();
+            7
+        };
+        let (value, record) = run_replayable(derive);
+        let held = || Some((value, &record));
+        let ((), work) = work_of(|| {
+            let got = replay_or_derive(held(), derive);
+            assert!(matches!(got, Got::Held(7)));
+        });
+        assert_eq!(work, 12);
+        let (_, taken_as_check) = checking(|| run_replayable(derive));
+        let ((), work) = work_of(|| {
+            let again = || replay_or_derive(Some((value, &taken_as_check)), derive);
+            assert!(matches!(again(), Got::Derived(7, _)));
+            assert!(matches!(again(), Got::Derived(7, _)));
+            checking(|| assert!(matches!(again(), Got::Held(7))));
+        });
+        assert_eq!(work, 12);
+    }
+
+    /// A cell's refusal is handed back, not kept, and its work is counted
+    /// at each ask that it refuses; what it answers is charged once.
+    #[test]
+    fn a_cell_that_refuses_is_asked_again() {
+        let cell = super::OnceHere::<u8>::new();
+        let refuse = || {
+            sums(3);
+            Err::<u8, &str>("no")
+        };
+        let ((), work) = work_of(|| {
+            assert_eq!(cell.get_or_try_init(refuse), Err("no"));
+            assert_eq!(cell.get_or_try_init(refuse), Err("no"));
+            for _ in 0..2 {
+                let answer = cell.get_or_try_init(|| {
+                    sums(5);
+                    Ok::<u8, &str>(1)
+                });
+                assert_eq!(answer, Ok(&1));
+            }
+        });
+        assert_eq!(work, 3 + 3 + 5);
+    }
+
     /// **Parallel parts count to one number in any schedule**: a map whose
     /// jobs share kept results, inside a question and outside one, on one
     /// thread and on four. Red where a job's work stays on the thread that

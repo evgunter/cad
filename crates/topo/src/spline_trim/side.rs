@@ -94,8 +94,8 @@
 //! that reaches far past its own face, nothing does
 //! (`work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`).
 
-use geom_core::work::OnceHere;
 use core::ops::Range;
+use geom_core::work::OnceHere;
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::interval::{certified_hi, certified_lo};

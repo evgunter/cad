@@ -301,7 +301,10 @@ impl<T: Decide> EdgeContact<'_, T> {
         // What is read at `cut`, and the cut to read next where it does not
         // stand.
         let read_at = |cut: crate::CellResolution| {
-            let (cell, finer) = (geom_core::work::OnceHere::new(), core::cell::Cell::new(None));
+            let (cell, finer) = (
+                geom_core::work::OnceHere::new(),
+                core::cell::Cell::new(None),
+            );
             let read_arm = || {
                 let read = self.crossing_arm(reach, cut);
                 finer.set(read.finer);

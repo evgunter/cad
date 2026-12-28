@@ -38,10 +38,10 @@ mod content;
 mod count;
 
 pub use content::Content;
-pub use count::{Asked, Held, OnceHere, OnceShared, Search, questions_in, work_of};
-pub(crate) use count::{Asker, Cost, Job, fresh_id, tested};
 #[cfg(any(test, feature = "read-pins-testing"))]
 pub(crate) use count::uncounted;
+pub use count::{Asked, Held, OnceHere, OnceShared, Search, questions_in, work_of};
+pub(crate) use count::{Asker, Cost, Job, fresh_id, tested};
 
 /// **What a call allows its questions to spend**: a whole factor, at
 /// least 1, times each question's own constant. 1 is every cap as its

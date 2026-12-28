@@ -56,8 +56,8 @@
 //! empty table (`Default`) is a reduction that read no section: a
 //! sweep-only door's.
 
-use std::cell::RefCell;
 use geom_core::work::OnceHere;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use geom_brep::{

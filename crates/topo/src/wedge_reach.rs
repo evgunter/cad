@@ -41,8 +41,8 @@
 //! the normals are read at
 //! (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 
-use std::cell::RefCell;
 use geom_core::work::OnceHere;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 

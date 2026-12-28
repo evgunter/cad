@@ -268,8 +268,8 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<bool> {
     use crate::separating::{Item, any_parts, apart, parted_by, planar_axis};
-    use geom_core::work::OnceHere;
     use geom_core::k_stats::{Undecided, step, undecided_in};
+    use geom_core::work::OnceHere;
     /// One proof that the pair is apart.
     enum Test {
         Plain,

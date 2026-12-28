@@ -2,9 +2,7 @@
 
 use std::cell::{Cell, OnceCell};
 
-use geom_core::k_stats::{
-    Got, HeldReading, Replayable, leave_once, relog, replay_or_derive,
-};
+use geom_core::k_stats::{Got, HeldReading, Replayable, leave_once, relog, replay_or_derive};
 
 /// **A reading held from its first ask, with the decisions it stands
 /// on**: the decision frame an asker reads in holds them once, wherever

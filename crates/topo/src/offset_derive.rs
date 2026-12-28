@@ -20,8 +20,8 @@
 //! cylinder's radius change beside a cap across its axis. There the
 //! door transports, at every scalar; everywhere else it derives.
 
-use geom_core::work::OnceHere;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
+use geom_core::work::OnceHere;
 use std::collections::BTreeMap;
 
 use geom_brep::ChartedNurbs;
@@ -550,9 +550,7 @@ fn chart_of<'w, 's>(
 ) -> impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError> + 'w {
     move |net| match slot {
         None => ChartedNurbs::mint(net),
-        Some(cell) => {
-            Ok(cell.get_or_try_init(|| ChartedNurbs::mint(net))?.clone())
-        }
+        Some(cell) => Ok(cell.get_or_try_init(|| ChartedNurbs::mint(net))?.clone()),
     }
 }
 

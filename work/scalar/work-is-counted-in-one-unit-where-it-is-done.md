@@ -51,10 +51,10 @@ reads it: a *tally* reads it when it opens and when it closes, and the differenc
   can change what a function returns. The count cannot.
 
 **A tally** holds its own work and the kept results that it read, each once. There are three:
-- **A question.** `work::Search::open(name)` stands at the head of every loop that is a search.
+- **A question.** `work::Search::open()` stands at the head of every loop that is a search.
   With no question open on the thread it opens one, and otherwise it belongs to the one that
   is open. `round()` adds one at each round, whatever the round did: "one if it did nothing"
-  would turn on what was charged before. The name is the outermost search's.
+  would turn on what was charged before. The place that opens the outermost one names it.
 - **A kept result being worked out.** It starts a tally of its own, as if nothing were open
   around it, so what it records is the same whoever asked first. Its work is taken out of the
   tally around it, which then reads it as it would read a held one.
@@ -80,13 +80,14 @@ surfaces built apart are one entry. For a cell that lives and dies inside one op
 box list, a face's cover) the entry is the cell: writing out a body as its key would cost more
 than many of the readings, and no history can decide whether such a cell is one or two.
 
-**The one door** is `work::Held<V>`: a kept value with its entry. `Held::make` works a value
+**The one door** is `work::Held<V>`: a kept value with its entry. Making one works the value
 out under a tally, `read()` is the only way to the value, and it charges. A store holds `Held`s
 and is otherwise as it was: `geom-brep`'s `Memo`, `geom`'s `session_memo` and `Table`, the
-degree tables. A cell that needs none says why at its definition, `// kept: CLASS — REASON`
-(it counts nothing; it never outlives one question; tests alone), and a gate reads every
-`OnceLock`, `OnceCell`, lazy cell, `thread_local!` and static lock of the five covered crates.
-Its blind spot is a plain map passed by `&mut`, which I sweep by hand.
+degree tables. `OnceHere` and `OnceShared` are cells of them, for one operation. A derivation
+that is kept with its decisions (`k_stats::Replayable`) carries its cost in that record, and
+is charged where the decisions are replayed. A cell that needs none of these says why at its
+definition, `// kept-result: CLASS — REASON`, and a gate reads every once-cell, lazy cell and
+shared static of the five covered crates. Its blind spot is a plain map; I swept those by hand.
 
 **What is handed down.** `WorkAllowance` gets a lifetime, `WorkAllowance<'a>`, and stays
 `Copy`: the stop enters it later as a borrowed reference, and no signature moves. An `Arc`
@@ -107,8 +108,5 @@ entry and 8 for each that it read.
 **The ratified text settles all that this builds.** One reading of it is mine: "known by its
 content" is met for an operation's own cell by the cell, as above.
 
-**The cut**, if one PR is too large: first the count, questions, jobs, the door, and the stores
-that outlive an operation (the degree tables, the memos, the readings on curves and surfaces),
-with the full-and-empty test and the gate, whose list of cells still to read only falls. Then
-the cells inside operations. The first is right by itself: a count is then the same whatever
-an earlier *operation* asked.
+**No cut**: some 35 cells inside operations were left once the first stores were moved, so they
+are in the same PR.
