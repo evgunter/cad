@@ -1163,11 +1163,17 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     .map_err(|_: EdgesUnread| unread_pair())?;
                                 match read.meeting {
                                     EdgesMeeting::Nowhere => continue,
-                                    EdgesMeeting::Along { alone: true, .. } => {}
+                                    // A landing names the pair of edges, so
+                                    // it stands for every run they share.
+                                    EdgesMeeting::Along {
+                                        only_runs: true, ..
+                                    } => {}
                                     // A run is structure to land on; what
                                     // is beside it is a minted meeting no
                                     // landing here names.
-                                    EdgesMeeting::Along { alone: false, .. } => {
+                                    EdgesMeeting::Along {
+                                        only_runs: false, ..
+                                    } => {
                                         return Err(unread_pair());
                                     }
                                     EdgesMeeting::Point(met) => meeting = Some(met),
@@ -1355,9 +1361,6 @@ mod tests {
         )
     }
 
-    /// One pair has one spelling whichever order it is given in, and
-    /// its kind reads off the canonical order. Red if the constructor
-    /// keeps the given order.
     /// A cell with no cover is not read as apart: the gate's separation
     /// reading ([`crate::census::decided_apart`]) grants only what a
     /// cover proves, so a record on such a cell goes on to the lanes. A
@@ -1420,6 +1423,9 @@ mod tests {
         );
     }
 
+    /// One pair has one spelling whichever order it is given in, and
+    /// its kind reads off the canonical order. Red if the constructor
+    /// keeps the given order.
     #[test]
     fn a_pair_is_canonical_in_either_order() {
         let p = prism();
@@ -1631,7 +1637,7 @@ mod tests {
             assert!(
                 matches!(
                     read.unwrap().meeting,
-                    EdgesMeeting::Along { alone: said, .. } if said == alone
+                    EdgesMeeting::Along { only_runs: said, .. } if said == alone
                 ),
                 "{spans:?}: a run, all of the meeting: {alone}"
             );

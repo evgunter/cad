@@ -212,6 +212,9 @@ impl ClearanceMemo {
 /// evaluation, and says so. `memo` is the run before this one, and holds
 /// this one after ([`ClearanceMemo`]).
 ///
+/// A blend that the run refused as too big is said without a size that builds
+/// in its place ([`crate::document::Stop::options`]).
+///
 /// # Errors
 ///
 /// [`crate::document::Stopped`] when `stop` stopped the evaluation: its token

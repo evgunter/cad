@@ -236,41 +236,34 @@ fn locus_of<T: Decide>(
     // The witness reads the ball its callers hand it
     // (`crate::extent`'s module docs).
     let reach = &Reach::Ball(reach);
-    let ((pending, read), log) =
-        geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
-    match (read, pending) {
-        (Err(TangentLocusError::Escalated(diag)), Some(pending)) if extents.is_some() => {
+    let read = geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band));
+    match read.look() {
+        (Some(pending), Err(TangentLocusError::Escalated(_))) if extents.is_some() => {
             // The section is read only behind an escalation. Its own
             // readings decide the answer only through a face decided
             // clear, which is a verdict, so their escalations are never
             // what the outcome rests on.
-            let (clear, clear_log) = geom_core::k_stats::detached(|| {
+            let clear = geom_core::k_stats::sealed(|| {
                 extents
                     .zip(pending.section(reach, band))
                     .and_then(|(extents, section)| section.faces_clear(extents, band))
-            });
+            })
             // This verdict is the answer's only record: a splice that dropped
             // it would let two runs answer differently unseen.
-            geom_core::k_stats::splice_superseded(clear_log);
+            .superseded();
             match clear {
                 Some(decided) => {
-                    geom_core::k_stats::splice_superseded(log);
+                    let _in_band = read.superseded();
                     Err(TangentLocusError::NotTangent {
                         apart: true,
                         predicate: LocusRead::FaceClear.erased(),
                         decided,
                     })
                 }
-                None => {
-                    geom_core::k_stats::splice(log);
-                    Err(TangentLocusError::Escalated(diag))
-                }
+                None => read.splice().1,
             }
         }
-        (read, _) => {
-            geom_core::k_stats::splice(log);
-            read
-        }
+        _ => read.splice().1,
     }
 }
 
@@ -407,7 +400,8 @@ pub fn carriers_crossed<T: Decide>(
     let reach = &Reach::Ball(reach);
     // The lane's own readings, re-read here for what they decided: their
     // log stands with the reading that consumed it.
-    let ((pending, _), _) = geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
+    let (pending, _) =
+        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped_under("F82");
     let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
     match pending? {
         Pending::PlaneCylinder { frame, .. } => {
@@ -783,22 +777,21 @@ fn definite_over_in_band(
     axis_log: geom_core::k_stats::Detached,
     refute: impl FnOnce() -> Option<(bool, geom_core::Predicate, Decided)>,
 ) -> TangentLocusError {
-    let (refuted, gap_log) = geom_core::k_stats::detached(refute);
+    let refuted = geom_core::k_stats::sealed(refute);
+    let refuted = if refuted.look().is_some() {
+        geom_core::k_stats::splice_superseded(axis_log);
+        refuted.splice()
+    } else {
+        geom_core::k_stats::splice(axis_log);
+        refuted.dropped_under("F84")
+    };
     match refuted {
-        Some((apart, predicate, decided)) => {
-            geom_core::k_stats::splice_superseded(axis_log);
-            geom_core::k_stats::splice(gap_log);
-            TangentLocusError::NotTangent {
-                apart,
-                predicate,
-                decided,
-            }
-        }
-        None => {
-            geom_core::k_stats::splice(axis_log);
-            drop(gap_log);
-            TangentLocusError::undecided(diag)
-        }
+        Some((apart, predicate, decided)) => TangentLocusError::NotTangent {
+            apart,
+            predicate,
+            decided,
+        },
+        None => TangentLocusError::undecided(diag),
     }
 }
 

@@ -45,3 +45,23 @@ refused, for the dual's record.
 A row pins what a host says of the document in the table, or
 `crates/editor-core/ASSEMBLY.md` A5 says that a part's refusals outside its
 product are the part's alone.
+
+## Note from SCALAR (2026-12-25)
+
+A host says a node of a part whose refusal *is* a reached cap
+(`NodeErrorKind::capped`): `checks::at_rest::cap_readings` hands each to the
+part's rows as `AtRestEvidence::CapReached`, which crosses the seam as the
+part's other could-not-look findings do. That is the present means of
+`docs/DESIGN.md` `[failure]` for caps. It does not decide this row's question,
+neither which nodes a host reports for the model's refusals nor as what.
+
+**Some of what is still silent moves with the work factor too.** An offset fit
+whose last admitted round was idle refuses as `OffsetFitError::IdleAtWall`,
+which names no cap, and a larger factor can answer it:
+`crates/geom-brep/tests/a_cap_reached.rs`
+`a_fit_idle_at_its_cap_can_answer_at_a_larger_factor` refuses at 1 and fits at
+2. Beside a part's product, such a node is silent in the host at 1, and what is
+read off it can be reported at 2. It is rare (the known fit stands 1e6 m from
+the origin). A host that says a part's other refusals says this one with them.
+
+A host is told nothing of an assertion that a part refuses, either.

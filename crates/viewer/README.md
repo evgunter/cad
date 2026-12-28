@@ -236,11 +236,14 @@ open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. Pressed again, it
-goes on along the heading by a length. **Add bend**, beside it, goes on
-smoothly into a quarter turn of radius 20 mm, which clears a default
-profile: two steps, `continue smoothly` and an arc, in one edit. It is
-live wherever the path ends at the end of a leg, a bend's own included.
-None of these ends at a point of its own, so an edit of an earlier leg
+goes straight on along the heading by a length: two steps, `continue
+smoothly` and a line of that length, in one edit, so one undo takes both
+back. **Add bend**, beside it, goes on smoothly into a quarter turn of
+radius 20 mm, which clears a default profile: `continue smoothly` and an
+arc, in one edit too. It is live wherever the path ends at the end of a
+leg, a bend's own included. After a `continue smoothly` that its author
+wrote, **Add step** writes the arc alone. Of the legs these write, only
+the first ends at a point of its own, so an edit of an earlier leg
 carries the later ones along. An `arc` given by its end alone does
 end at one, and its form says so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
@@ -256,9 +259,13 @@ outside every corner: where one is refused, the reason names the steps
 that would clear it, as the editor's menu does, and the path is edited
 where it stands, as a profile is. Where an arc written straight after a
 leg makes the corner, the refusal offers **bend smoothly there**: the arc
-goes on smoothly instead, with its own radius, side and turn, written to six figures. Where that
-radius is too tight for the section, the bend's is 20 mm, and the button
-says so. Where a later leg is refused next, it says that too.
+goes on smoothly instead, with its own radius, side and turn, written to
+six figures. One press bends every later corner that an arc makes too,
+each as it was drawn. A bend that turns out too tight for the section is
+made 20 mm, and where that is no help, it and the arcs after it keep the
+steps they are written in. Such an arc still ends at its point, so its
+shape changes with its start. The button says how many corners it bends, how many at 20 mm,
+and what is still refused after it.
 
 **Extrude** inserts its node at a default depth and selects it, so its
 values are edited in its rows. It starts straight, its `slide x` and
@@ -575,6 +582,7 @@ changes the rule above.
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
 | `pane::hold` | what arrives or leaves in the property pane moves no row under the pointer |
+| `pane::loft` | the loft tool's panel, its sections and struts in the picture, and a loft's match row |
 | `pane::profile` | the profile editor |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |
@@ -760,7 +768,9 @@ cannot do without, gathers for itself.
 **A worker takes the newest request the moment it is free**
 (`evalseam`'s `Coalescing`). The window puts requests and never starts
 one, so a move that comes while a run is busy costs that run and none
-after it.
+after it. The evaluator is the exception: it starts the newest request
+at once, beside a run that it gave up, and the two share what they work
+out (`crates/editor-core/README.md`, "Results that outlive a run").
 
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks
@@ -871,7 +881,9 @@ wanted.
 
 - *Evaluation*: the worker's. The session's own record says something
   else, whether the picture is older. After a cancel, or a run that went
-  over its budget, the picture is old and nothing is running.
+  over its budget, the picture is old and nothing is wanted of the
+  worker, though a step that a cancelled run had begun may still be
+  ending.
 - *The pick index*: the cache's record, since the worker may still be
   finishing a build that nobody wants. The display fit's is read with
   it, because the index waits for the fit (`PickCache::index_seam`).
@@ -1109,7 +1121,7 @@ whether or not the node built (`Drafts::creation_landed`).
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
 the widest number fits, and never inside a number. `app.rs`,
-`app/leave.rs`, `pane/create.rs`, `pane/profile.rs`,
+`app/leave.rs`, `pane/create.rs`, `pane/loft.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` call it, and a
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
@@ -1148,6 +1160,23 @@ press stages the act again before it is recorded.
 - **No frame waits for a trial**, since it has a worker of its own. A
   browser has no threads, so there it runs in the frame. A control that
   has no answer yet is greyed, and says that it is being checked.
+- **The press takes what its trial made, for as long as the act is offered.**
+  Both run over the document's kept results (`crates/editor-core/README.md`,
+  "Results that outlive a run"), so an act that was run is worked out once. The
+  session holds on to what the trials used beside their answers: that of the
+  acts offered on the landed state, however many, until another state lands
+  (`DocSession::trying`), and that of a placement draft until the next draft
+  is judged (`Stood`, `DocSession::relating`).
+- **What is run is less than what is offered.** A trial runs what a finding or
+  a fault offers to bring into the product or the world, a variable's value, a
+  copy's own space and a path's bend. "Add" in Properties is only checked, so its
+  press is served where a finding offered the same act on that landing. An act
+  that no control tries, such as a combine or taking a body out of the
+  product, is worked out at the press.
+- **A press that is judged on the window's thread waits for no other act's
+  trial.** A placement and a takeover are run on a scratch copy there, before
+  they are recorded. Where a trial is making the very result that the press
+  needs, the press waits for it, for no longer than making it would take.
 - **The faults compared** are a node's own failure, the product's, and a
   body that nothing uses. An at-rest finding between bodies that the
   product did not hold together before is not among them.
@@ -1284,6 +1313,27 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A loft says how its sections match before it is committed**
+  (`loftmatch.rs`), since which points join is the author's to say and no
+  property of the profiles
+  (`crates/sweep/README.md`, "A loft's correspondence is written on the
+  loft"). The tool tries the loft on a scratch document while it is open.
+  It is *In order* where that builds, else *Wrap* where that does, so a
+  rectangle to a circle is a pick and a commit. Otherwise nothing is chosen,
+  with the kernel's refusal of *In order* under the row. *Match points* takes a point on each
+  section for each strut: a corner, or a round part of the way along a
+  side. The sections are drawn where the loft will stand them, with the
+  struts between them and a mark on each corner that no strut reaches. The
+  struts of *Wrap* are read off the body that the trial built
+  (`editor_core::eval::loft_struts`), since which points face the same way
+  is the kernel's to say. So a wrapped loft that matches, and is refused for
+  its heights, shows none. A refused loft may be committed only where its own values answer the
+  refusal, the match having been read: where its sections stand, the
+  degree, a seam that turns between them. The match's refusals withhold
+  the commit, and so does every other one (a section that no loft takes, a
+  profile that failed), told by its own account and not as a match that
+  fails. The *match* row of a loft opens the same tool on
+  that loft.
 - **Each choice in a tool says on hover what a person would use it for**,
   in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
@@ -1689,6 +1739,15 @@ when it goes, nothing is said, unless a person has moved the part since.
     alone, the tool's entry included. A mirror's images are bodies beside
     the family's, and take no place. *Not yet* for a split, whose halves
     are not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+  - **A pattern of a family** brings into a list the copies of what that
+    list held, and no others: of the whole family, all of them; of a member
+    alone, that member's. A member that the list leaves out stays out with
+    its copies, but where another body stands for it, a fillet of it say:
+    then only the copy that would stand on that body does. *Not yet*, for a
+    count typed later at the pattern: where a list has single members, a
+    larger one adds none of their copies, and where it leaves some out, a
+    larger one brings copies of those in. The tool says which before the
+    press (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

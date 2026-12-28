@@ -40,59 +40,46 @@ fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> geom_
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-enum Before {
-    Nothing,
-    Tangent,
-}
-
-/// `line(len)` east from the origin, then `before`, then `fillet(r)`,
+/// `line(len)` east from the origin, then `.tangent().fillet(r)`,
 /// arriving up the line x = `x_arr` to (`x_arr`, 2), closed.
-fn straight(
-    before: Before,
-    len: f64,
-    r: f64,
-    x_arr: f64,
-) -> Result<ClosedLoop<f64>, PathError<f64>> {
+fn straight(len: f64, r: f64, x_arr: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let leg = Open.at(Point2::new(0.0, 0.0)).angle(0.0, t)?.line(len, t)?;
-    match before {
-        Before::Nothing => leg.fillet(r, t)?,
-        Before::Tangent => leg.tangent().fillet(r, t)?,
-    }
-    .toward(0.0, 1.0, t)?
-    .to(Point2::new(x_arr, 2.0), t)?
-    .line_to(Start, t)
+    Open.at(Point2::new(0.0, 0.0))
+        .angle(0.0, t)?
+        .line(len, t)?
+        .tangent()
+        .fillet(r, t)?
+        .toward(0.0, 1.0, t)?
+        .to(Point2::new(x_arr, 2.0), t)?
+        .line_to(Start, t)
 }
 
-/// **A run below the band is no run.** `line(2).fillet(0.5)` arriving at
-/// x = 2.5 + d leaves a run of d: for |d| up to 0.99ε, either side (the
-/// margin carries the setback's rounding, so d = ε itself reads just
-/// past ε), it is a Zero fit, the arc springs off the leg's end (2, 0), and the loop holds
-/// four vertices and validates — bare and after `.tangent()` alike.
+/// **A run below the band is no run.** `line(2).tangent().fillet(0.5)`
+/// arriving at x = 2.5 + d leaves a run of d: for |d| up to 0.99ε, either
+/// side (the margin carries the setback's rounding, so d = ε itself reads
+/// just past ε), it is a Zero fit, the arc springs off the leg's end
+/// (2, 0), and the loop holds four vertices and validates.
 #[test]
 fn a_run_below_the_band_is_a_zero_fit() {
-    for before in [Before::Nothing, Before::Tangent] {
-        for d in [0.0, -1e-6, 1e-6, 1e-3, 0.1, 0.5, 0.9, 0.99, -0.5, -0.99].map(|k| k * eps()) {
-            let what = format!("{before:?} d = {d:e}");
-            let c = straight(before, 2.0, 0.5, 2.5 + d).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let end = c.loop_.clone().into_loop().vertices()[1];
-            assert!(
-                end.x == 2.0 && end.y == 0.0,
-                "{what}: the leg keeps its end, got {end:?}"
-            );
-            assert_eq!(
-                c.loop_.clone().into_loop().vertices().len(),
-                4,
-                "{what}: no run"
-            );
-            assert_eq!(
-                c.structure.fillets[0].fit_in,
-                geom_core::Sign::Zero,
-                "{what}"
-            );
-            validated(&c, &what);
-        }
+    for d in [0.0, -1e-6, 1e-6, 1e-3, 0.1, 0.5, 0.9, 0.99, -0.5, -0.99].map(|k| k * eps()) {
+        let what = format!("d = {d:e}");
+        let c = straight(2.0, 0.5, 2.5 + d).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let end = c.loop_.clone().into_loop().vertices()[1];
+        assert!(
+            end.x == 2.0 && end.y == 0.0,
+            "{what}: the leg keeps its end, got {end:?}"
+        );
+        assert_eq!(
+            c.loop_.clone().into_loop().vertices().len(),
+            4,
+            "{what}: no run"
+        );
+        assert_eq!(
+            c.structure.fillets[0].fit_in,
+            geom_core::Sign::Zero,
+            "{what}"
+        );
+        validated(&c, &what);
     }
 }
 
@@ -105,43 +92,36 @@ fn a_run_below_the_band_is_a_zero_fit() {
 /// it validates.
 #[test]
 fn a_run_in_the_band_escalates_at_the_fit_and_one_past_it_is_built() {
-    for before in [Before::Nothing, Before::Tangent] {
-        for d in [2.0, 5.0].map(|k| k * eps()) {
-            assert_eq!(
-                escalated_on(
-                    straight(before, 2.0, 0.5, 2.5 + d),
-                    &format!("{before:?} d = {d:e}")
-                ),
-                profile::Gate::FilletLegFit.erased()
-            );
-        }
-        for kd in [k() + 1.0, 2.0 * k(), 100.0] {
-            let what = format!("{before:?} d = {kd}ε");
-            let c = straight(before, 2.0, 0.5, 2.5 + kd * eps()).expect("builds");
-            assert_eq!(
-                c.loop_.clone().into_loop().vertices().len(),
-                5,
-                "{what}: the run"
-            );
-            validated(&c, &what);
-        }
+    for d in [2.0, 5.0].map(|k| k * eps()) {
+        assert_eq!(
+            escalated_on(straight(2.0, 0.5, 2.5 + d), &format!("d = {d:e}")),
+            profile::Gate::FilletLegFit.erased()
+        );
     }
-}
-
-/// **A decimal-authored corner**: `line(1.0).fillet(0.1)` arriving at
-/// x = 1.1, where the run is the few ulps 1.1 − 0.1 − 1.0 rounds to.
-#[test]
-fn a_decimal_corner_rounds_to_no_run() {
-    for before in [Before::Nothing, Before::Tangent] {
-        let what = format!("{before:?}");
-        let c = straight(before, 1.0, 0.1, 1.1).unwrap_or_else(|e| panic!("{what}: {e}"));
+    for kd in [k() + 1.0, 2.0 * k(), 100.0] {
+        let what = format!("d = {kd}ε");
+        let c = straight(2.0, 0.5, 2.5 + kd * eps()).expect("builds");
         assert_eq!(
             c.loop_.clone().into_loop().vertices().len(),
-            4,
-            "{what}: no run"
+            5,
+            "{what}: the run"
         );
         validated(&c, &what);
     }
+}
+
+/// **A decimal-authored corner**: `line(1.0).tangent().fillet(0.1)`
+/// arriving at x = 1.1, where the run is the few ulps 1.1 − 0.1 − 1.0 rounds to.
+#[test]
+fn a_decimal_corner_rounds_to_no_run() {
+    let what = "the decimal corner";
+    let c = straight(1.0, 0.1, 1.1).unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert_eq!(
+        c.loop_.clone().into_loop().vertices().len(),
+        4,
+        "{what}: no run"
+    );
+    validated(&c, what);
 }
 
 /// **The rounded-corner grid**: a leg from (r, 0) of length w − 2r ends
@@ -165,7 +145,7 @@ fn every_rounded_corner_of_the_grid_builds_without_a_run_and_validates() {
                 .at(Point2::new(r, 0.0))
                 .angle(0.0, t)
                 .and_then(|x| x.line(w - 2.0 * r, t))
-                .and_then(|x| x.fillet(r, t))
+                .and_then(|x| x.tangent().fillet(r, t))
                 .and_then(|x| x.toward(0.0, 1.0, t))
                 .and_then(|x| x.to(Point2::new(w, 1.0), t))
                 .and_then(|x| x.line_to(Point2::new(0.0, 1.0), t))
@@ -207,18 +187,19 @@ fn arc_extension_at_the_tip(a: f64, rf: f64) -> Result<ClosedLoop<f64>, PathErro
             t,
         )?
     };
-    tip.arc_fillet(
-        profile::Radius {
-            r: 2.0,
-            side: ArcSide::Left,
-        },
-        rf,
-        t,
-    )?
-    .toward(d.x, d.y, t)?
-    .at(anchor, t)?
-    .line(1.0, t)?
-    .line_to(Start, t)
+    tip.tangent()
+        .arc_fillet(
+            profile::Radius {
+                r: 2.0,
+                side: ArcSide::Left,
+            },
+            rf,
+            t,
+        )?
+        .toward(d.x, d.y, t)?
+        .at(anchor, t)?
+        .line(1.0, t)?
+        .line_to(Start, t)
 }
 
 /// **An arc extension's run is decided the same way.** Where the
@@ -266,7 +247,7 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
         Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|x| x.line(2.0, t))
-            .and_then(|x| x.fillet(0.5, t))
+            .and_then(|x| x.tangent().fillet(0.5, t))
             .and_then(|x| x.toward(0.0, 1.0, t))
             .and_then(|x| x.to(Point2::new(2.5, 0.5 + d), t))
             .and_then(|x| x.line_to(Point2::new(0.0, 2.0), t))
@@ -296,31 +277,29 @@ fn k() -> f64 {
 /// Pinned red on
 /// `work/profile/a-fillet-run-just-past-the-band-builds-and-then-escalates-a-span.md`:
 /// at d = 1.05·Kε the fit decides the run Positive and builds it, and
-/// validation's `profile::Gate::ArcSpan` on the leg and the fillet arc, which meet
-/// across that short run, escalates — bare and after `.tangent()`, at
-/// every ε row. The arc-tip extension's window moves with the row: at
-/// `rf = 1 − 14ε` it stops on `profile::Gate::LineSpan` at 1e-6 and on
-/// `profile::Gate::CarrierLineCircle` at 1e-12 (on main), and validates at 1e-9 and
-/// at the least ε (1.37e-12), where the
-/// fillet's straight leg runs along its authored direction.
+/// validation's `profile::Gate::ArcSpan` on the leg and the fillet arc,
+/// which meet across that short run, escalates, at every ε row. The arc-tip
+/// extension's window moves with the row: at `rf = 1 − 14ε` it stops on
+/// `profile::Gate::LineSpan` at 1e-6 and on
+/// `profile::Gate::CarrierLineCircle` at 1e-12 (on main), and validates at
+/// 1e-9 and at the least ε (1.37e-12), where the fillet's straight leg runs
+/// along its authored direction.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
-    for before in [Before::Nothing, Before::Tangent] {
-        let what = format!("{before:?} d = 1.05Kε");
-        test_utils::pinned_red::row(
-            eps(),
-            &test_utils::pinned_red::every_row(),
-            &what,
-            &[
-                &format!("{what}: the loop validates, got Escalated"),
-                "gate: ArcSpan",
-            ],
-            || {
-                let c = straight(before, 2.0, 0.5, 2.5 + 1.05 * k() * eps()).expect("builds");
-                validated(&c, &what);
-            },
-        );
-    }
+    let what = "d = 1.05Kε";
+    test_utils::pinned_red::row(
+        eps(),
+        &test_utils::pinned_red::every_row(),
+        what,
+        &[
+            &format!("{what}: the loop validates, got Escalated"),
+            "gate: ArcSpan",
+        ],
+        || {
+            let c = straight(2.0, 0.5, 2.5 + 1.05 * k() * eps()).expect("builds");
+            validated(&c, what);
+        },
+    );
     let what = "the arc-tip extension at rf = 1 − 14ε";
     test_utils::pinned_red::row(
         eps(),

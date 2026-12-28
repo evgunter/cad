@@ -129,7 +129,7 @@ fn poses(g: &mut test_utils::fuzz::Rng) -> Vec<Pose> {
     let alpha = g.log_uniform(1e-3, 1.4);
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let ruling = radial * alpha.sin() + Vec3::unit_z() * alpha.cos();
     let out_of = radial * alpha.cos() - Vec3::unit_z() * alpha.sin();
@@ -163,7 +163,7 @@ fn limb_twos_bound_is_over_the_true_distance() {
         for p in poses(&mut g) {
             for locus in [Limb2Locus::Face, Limb2Locus::Carrier] {
                 let half_angle = match p.surface {
-                    Surface::Cone { half_angle, .. } => Some(half_angle.get()),
+                    Surface::Cone { slope, .. } => Some(slope.half_angle()),
                     _ => None,
                 };
                 let middle = p.carrier.eval(0.5 * (p.window.0 + p.window.1)).z;
@@ -316,7 +316,7 @@ fn a_part_with_no_certified_bound_reads_no_bound() {
 fn ruling_off(alpha: f64, by: f64, window: (f64, f64)) -> f64 {
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let (sin, cos) = alpha.sin_cos();
     let carrier = line(
@@ -346,7 +346,7 @@ fn a_ruling_into_its_apex_certifies_a_last_place_short() {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(1.373_400_766_945_016),
+        slope: geom::ConeSlope::fixture_half_angle(1.373_400_766_945_016),
     };
     let zero = Band::linear(geom_core::Tol::witness()).unwrap().zero();
     for (x, y, z) in [
@@ -557,7 +557,7 @@ fn an_edge_within_eps_of_a_wide_cone_certifies_beside_its_apex() {
         let (sin, cos) = alpha.sin_cos();
         let cone = Surface::Cone {
             frame: frame(),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let by = 0.8 * zero;
         for up in [1.0, -1.0] {

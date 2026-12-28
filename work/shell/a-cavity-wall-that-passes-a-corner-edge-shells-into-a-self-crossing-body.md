@@ -2,11 +2,12 @@
 id: a-cavity-wall-that-passes-a-corner-edge-shells-into-a-self-crossing-body
 kind: issue
 title: A cavity wall that passes a corner edge over part of its height shells into a body that crosses itself
-status: dispatched
+status: review
 opened: 2026-12-24
 priority: P0
 cost: M
 branch: shell/cavity-face-simple
+pr: 10916
 ---
 
 `topo::shell` returns `Ok` with a cavity whose own face crosses itself.

@@ -410,7 +410,8 @@ pub fn nodes_listed(
 /// its first operand's root, a mirror's image, a `⊔` over a family),
 /// takes over what read its input (a source, a `⊔` operand, the product
 /// slot) or withdraws a copy, writes a bundle, or declares the index a
-/// pattern's placement reads and names what its binder yields.
+/// pattern's placement reads and names what its binder yields, or names the
+/// count of the pattern that it repeats.
 ///
 /// This is the op vocabulary's door, and it holds the session's
 /// contract. [`inserted`] and [`insert_into`] are the document's door
@@ -440,6 +441,10 @@ pub fn session_insert(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
                     | DocEdit::DeleteNode { .. }
                     | DocEdit::DeclareVar { .. }
                     | DocEdit::SetYields { .. }
+                    | DocEdit::DefineVar {
+                        def: pncad::document::VarDecl::Index { .. },
+                        ..
+                    }
                     | DocEdit::SetConstraints { .. }
                     | DocEdit::AddConstraint { .. }
                     | DocEdit::RemoveConstraint { .. }
@@ -1226,6 +1231,17 @@ impl viewer::evalseam::DoorService for NoDoor {
     fn busy(&self) -> bool {
         false
     }
+}
+
+/// **The act pressed last had been tried, and its run worked out nothing
+/// again**: the trial and the press stage one document, node for node.
+///
+/// # Panics
+///
+/// Where the landed run worked something out.
+pub fn assert_tried_before(session: &DocSession, act: &str) {
+    let ran = session.evaluation().expect("landed").recomputed;
+    assert_eq!(ran, 0, "{act}: its trial made what it needs");
 }
 
 /// [`DocSession::inline`] with [`NoDoor`].

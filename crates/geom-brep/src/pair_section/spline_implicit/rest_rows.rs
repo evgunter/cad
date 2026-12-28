@@ -52,7 +52,7 @@ fn horn(s: f64) -> Surface<f64> {
             Vec3::unit_x(),
             Vec3::unit_z(),
         ),
-        half_angle: geom::HalfAngle::fixture((0.5f64 / 3.0).atan()),
+        slope: geom::ConeSlope::fixture(0.5f64 / 3.0),
     }
 }
 
@@ -323,13 +323,13 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
                 ),
             }
         }
-        Surface::Cone { frame, half_angle } => Surface::Cone {
+        Surface::Cone { frame, slope } => Surface::Cone {
             frame: geom::Frame::new(
-                frame.origin() - frame.axis() * (dr / half_angle.get().sin()),
+                frame.origin() - frame.axis() * (dr / slope.sin()),
                 frame.axis(),
                 frame.u_ref(),
             ),
-            half_angle,
+            slope,
         },
         other => panic!("the rows' partners are curved: {:?}", other.kind()),
     }

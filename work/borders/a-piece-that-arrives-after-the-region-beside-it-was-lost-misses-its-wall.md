@@ -110,7 +110,7 @@ the second piece should cite `p`'s wall `x = 6` as well.
 - `b` = `[1,9]×[4,5]×[2,4]` and `c` = `[2,5]×[1,4]×[1,3]`.
 
 The piece of the top at `z = 2` that holds the origin should cite `c`'s walls
-`x = 2` and `y = 1` and `p`'s `x = 1` and `y = 4`. It misses `x = 1`, along which
-`b`'s bottom is lost over the notch.
+`x = 2` and `y = 1` and `p`'s `x = 1` and `y = 4`. It misses both of `p`'s, along
+which `b`'s bottom is lost over the notch.
 
 The three shapes are to be pinned with the two above.

@@ -118,7 +118,6 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::Turn(_) => F::Turn,
         ProgramStep::Line(_) => F::Line,
         ProgramStep::LineTo(t) => F::LineTo(target_of_program(t)),
-        ProgramStep::ContinueTo(t) => F::ContinueTo(target_of_program(t)),
         ProgramStep::ArcTo(spec) => F::ArcTo(arc_of_program(spec)),
         ProgramStep::EllipseTo {
             winding, target, ..
@@ -145,13 +144,9 @@ pub enum PenRun {
     /// `along_trace`: a `toward` along the trace the step before ran
     /// onto.
     Heading,
-    /// `line_to` (`wants_director`) or `continue_to` to a trace or a
-    /// coordinate: a `line` along the pen's heading, ending on the
-    /// trace (`onto_trace`) or at the coordinate.
+    /// `line_to` a trace or a coordinate: a `line` along the pen's
+    /// heading, ending on the trace (`onto_trace`) or at the coordinate.
     Leg {
-        /// Whether a director binds the heading (`line_to`), not the
-        /// incoming tangent (`continue_to`).
-        wants_director: bool,
         /// Whether it ends on a trace's crossing.
         onto_trace: bool,
     },
@@ -188,11 +183,6 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
     Some(match shape {
         F::Lowered(PenStep::AlongTrace) => PenRun::Heading,
         F::LineTo(t) if pen(t) => PenRun::Leg {
-            wants_director: true,
-            onto_trace: t == TargetShape::OnTrace,
-        },
-        F::ContinueTo(t) if pen(t) => PenRun::Leg {
-            wants_director: false,
             onto_trace: t == TargetShape::OnTrace,
         },
         F::ArcTo(profile::ArcForm::Center(_, TargetShape::OnTrace)) => PenRun::Arc,

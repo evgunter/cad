@@ -16,9 +16,11 @@ every loop that winds round a point ε or farther from each of its edges.
 `topo::spline_trim::side` reads a spline face's side at such a point, and
 `topo::clear_point` searches for it. **The search is not proved to find one
 wherever there is one.** A face that it misses reads
-`ChartSideUnread::NotFound`, as a face that is too thin does, and today
-passes check 6 unread. With a ring it is refused a volume
-(`loops_bound_a_region`).
+`ChartSideUnread::NotFound`, as a face that is too thin does, and check 6
+refuses it (`SplineSideUnread`, `SplineSideWhy::NotFound`), sound as it may
+be. The refusal says that no point was found, and not that the face is thin,
+and that there is no way through yet. `side_rows`'
+`a_spot_that_the_search_misses_is_refused_as_not_found` pins one such face.
 
 ## The miss that is known
 
@@ -72,3 +74,13 @@ form. A cover of the loops' chart box, each cell dropped once it is shown
 within ε of an edge or not wound round, would be a proof either way, at a
 cost that grows with the length of the edges over ε, which a thin face of a
 metre's length cannot pay.
+
+## A face that is too thin is not told so
+
+Found by PR 10970's review. A face 1.5ε high, which holds no clear point, is
+refused in the same words as one whose point the search misses: "no point
+inside it is found clear of its edges … There is no way through yet". The
+planar twin (`LoopTurnWhy::Thin`) says "make the loop wider where it is thin,
+or tighten the tolerance", and for this face that is the way through. The
+kinder sentence is true only once the search can tell "too thin" from
+"missed", which is what this row asks of it. Its words are then Ev's to agree.

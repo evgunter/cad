@@ -155,8 +155,6 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     Line,
     /// `line_to`.
     LineTo(K),
-    /// `continue_to`.
-    ContinueTo(K),
     /// `arc_to`.
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
@@ -204,7 +202,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::Turn => Verb::Turn,
             Self::Line => Verb::Line,
             Self::LineTo(_) => Verb::LineTo,
-            Self::ContinueTo(_) => Verb::ContinueTo,
             Self::ArcTo(_) => Verb::ArcTo,
             Self::EllipseTo(..) => Verb::EllipseTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
@@ -272,7 +269,6 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::Turn => StepForm::Turn,
             Self::Line => StepForm::Line,
             Self::LineTo(t) => StepForm::LineTo(target(t)),
-            Self::ContinueTo(t) => StepForm::ContinueTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
@@ -304,7 +300,6 @@ impl<T: Real> Step<T> {
             Self::Turn(_) => StepForm::Turn,
             Self::Line(_) => StepForm::Line,
             Self::LineTo(t) => StepForm::LineTo(t.kind()),
-            Self::ContinueTo(t) => StepForm::ContinueTo(t.kind()),
             Self::ArcTo(spec) => StepForm::ArcTo(spec.into()),
             Self::EllipseTo {
                 winding, target, ..
@@ -383,10 +378,10 @@ impl ShapeFault {
 /// continuation, a station kept on a side, a fillet's run in after its
 /// leg), a straight close declared to arrive tangent onto a straight
 /// first piece, every station of a `circle` or a `circle_split`, and
-/// both joints of a loop of two arcs whose closing
-/// `arc_to(End { .. })` leaves the first along its own tangent. Every other joint is a
+/// both joints of a loop of two arcs whose closing arc leaves the first
+/// along its own tangent, by `.tangent()`. Every other joint is a
 /// corner at generic values: no verb reads an incoming arc's circle
-/// but that closer, and an undeclared `line_to` computes its
+/// but that closer, and a `line_to` from a point computes its
 /// direction, so two pieces on one carrier there is a coincidence of
 /// values.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -578,23 +573,21 @@ impl Walk {
     }
 
     /// Whether a step departing from a tip in `state` along its bound
-    /// heading departs along the incoming segment's own ray: a leg end
-    /// with no director, or one `.tangent()` bound.
+    /// heading departs along the incoming segment's own ray: one
+    /// `.tangent()` bound.
     fn along(&self, state: TipState) -> bool {
-        match state {
-            TipState::DirectedPoint => true,
-            TipState::DirectedIncoming => self.tangent,
-            _ => false,
-        }
+        state == TipState::DirectedIncoming && self.tangent
     }
 
     /// **A closing arc that lies on the first piece's circle**, where
     /// that piece is an arc and the only one drawn before it: an arc
-    /// back to the entry tangent to that arc at the tip (`rounds`, a
-    /// `arc_to(End { .. })` off its own ray) is the one circle through those
-    /// two points with that tangent, so both of the loop's joints
-    /// continue it. (`arc_onto(StartArriving)` would be too, and departs
-    /// tangent to that arc, which its junction check refuses.)
+    /// back to the entry that `.tangent()` has leave along that arc
+    /// (`rounds`). The one circle through those two points with that
+    /// tangent is the first piece's, and both of the loop's joints
+    /// continue it. An arc whose own data fix its departure lies on that
+    /// circle to within the check of it, and its joints are declared
+    /// smooth as a constructed one's are. (`arc_onto(StartArriving)`
+    /// departs so too, which its junction check refuses.)
     fn close_on_the_first_circle(&mut self, rounds: bool) {
         if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
             self.schedule.continue_the_one_joint();
@@ -740,6 +733,22 @@ impl Walk {
         if retrims {
             self.settle(Settles::Retrim(first), window);
         }
+    }
+
+    /// An arc leg of step `i` to `target`, from a tip in `state` that
+    /// holds a bound heading: the state it lands the tip in.
+    fn directed_arc(
+        &mut self,
+        i: usize,
+        state: TipState,
+        target: TargetKind,
+    ) -> Result<TipState, OrderFault> {
+        order::arc_leg_leaves_no_bound_arrival(self.bound_arrival)?;
+        self.classified_close(target, Seg::Arc)?;
+        let rounds = target != TargetKind::Point && self.along(state);
+        self.leg(i, Seg::Arc, false);
+        self.close_on_the_first_circle(rounds);
+        Ok(reaches(target, TipState::DirectedPoint))
     }
 
     /// A leg closing at `target` needs a leg drawn before it: an arc
@@ -1014,28 +1023,18 @@ fn walk_step(
             walk.leg(i, Seg::Straight, along);
             S::DirectedPoint
         }
-        (_, StepForm::LineTo(target) | StepForm::ContinueTo(target)) => {
+        (_, StepForm::LineTo(target)) => {
+            let along = walk.along(state);
             walk.resolve();
             walk.classified_close(target, Seg::Straight)
                 .map_err(order)?;
-            let along = matches!(step, StepForm::ContinueTo(_));
             walk.leg(i, Seg::Straight, along);
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
         }
-        (_, StepForm::ArcTo(ArcForm::End(target))) => {
-            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-            walk.classified_close(target, Seg::Arc).map_err(order)?;
-            let rounds = target != TargetKind::Point && walk.along(state);
-            walk.leg(i, Seg::Arc, false);
-            walk.close_on_the_first_circle(rounds);
-            reaches(target, S::DirectedPoint)
-        }
-        (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(_)) => {
-            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
-            walk.leg(i, Seg::Arc, false);
-            S::DirectedPoint
-        }
+        (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(spec)) => walk
+            .directed_arc(i, state, spec.target().unwrap_or(TargetKind::Point))
+            .map_err(order)?,
         (_, StepForm::ArcTo(spec)) => {
             let target = spec.target().unwrap_or(TargetKind::Point);
             let site = match target {

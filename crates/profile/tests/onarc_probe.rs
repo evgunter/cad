@@ -45,6 +45,7 @@ fn mismatched_radius_continuation() {
         .unwrap()
         // A different r than the arrival carrier's: a legal NEW tangent
         // carrier, constructed at the anchor.
+        .tangent()
         .arc_fillet(
             Radius {
                 r: 1.2,

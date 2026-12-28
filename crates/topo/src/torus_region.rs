@@ -182,6 +182,8 @@ use crate::spiric_oval::SpiricOval;
 geom_core::decisions! {
     /// Where a point lies against a torus face's boundary.
     pub enum TorusRegionRead {
+        /// A point is on the face's boundary, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the boundary is in the face, whichever ray
         /// read it.
         Read,
@@ -453,7 +455,7 @@ impl<T: Decide> TorusFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        if self.on_boundary(foot.at(), band)? {
+        if self.on_boundary(TorusRegionRead::OnBoundary, foot.at(), band)? {
             return Ok(None);
         }
         if region::slits_only(&self.edges) {

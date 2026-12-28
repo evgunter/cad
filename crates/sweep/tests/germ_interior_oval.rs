@@ -571,7 +571,7 @@ fn oval_lens_volume() -> f64 {
 
 /// **The lens is far above the row's tolerance**, so the row above
 /// tells the true union from the lens counted twice. The bracket: the
-/// segment at `y = 0` (`≈ 0.0147 m²`) over a width of at most the chord
+/// segment at `y = 0` (`≈ 0.0332 m²`) over a width of at most the chord
 /// `2·√(0.25 − 0.45²) ≈ 0.436 m` bounds it above, and it is not a
 /// sliver below.
 #[test]

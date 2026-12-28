@@ -215,7 +215,7 @@ fn a_zero_fit_fillet_leaves_the_leg_end_tangent() {
         Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|tip| tip.line(2.0, t))
-            .and_then(|tip| tip.fillet(1.0, t))
+            .and_then(|tip| tip.tangent().fillet(1.0, t))
             .and_then(|tip| tip.toward(0.0, 1.0, t))
             .and_then(|tip| tip.to(Point2::new(3.0, 2.0), t))
             .and_then(|tip| tip.end(t)),
@@ -275,7 +275,7 @@ fn a_filleted_corner_lowers_to_its_runs_and_arc() {
         Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|tip| tip.line(2.0, t))
-            .and_then(|tip| tip.fillet(0.5, t))
+            .and_then(|tip| tip.tangent().fillet(0.5, t))
             .and_then(|tip| tip.toward(0.0, 1.0, t))
             .and_then(|tip| tip.to(Point2::new(3.0, 2.0), t))
             .and_then(|tip| tip.end(t)),
@@ -297,7 +297,7 @@ fn fillet_prefix() -> Vec<Step<f64>> {
         .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|tip| tip.line(2.0, t))
-        .and_then(|tip| tip.fillet(0.5, t))
+        .and_then(|tip| tip.tangent().fillet(0.5, t))
         .and_then(|tip| tip.toward(0.0, 1.0, t))
         .and_then(|tip| tip.to(Point2::new(3.0, 2.0), t))
         .expect("the filleted chain authors");
@@ -307,13 +307,15 @@ fn fillet_prefix() -> Vec<Step<f64>> {
 #[test]
 fn a_path_ends_only_at_a_leg_end() {
     let program = fillet_prefix();
-    // [at, angle, line, fillet, toward, to]: stopping after `fillet`
-    // leaves its line arrival side open, after `toward` its anchor
-    // unbound; stopping after `angle` leaves a director with no leg.
+    // [at, angle, line, tangent, fillet, toward, to]: stopping after
+    // `fillet` leaves its line arrival side open, after `toward` its
+    // anchor unbound; stopping after `angle` or `tangent` leaves a
+    // direction with no leg.
     for (stop, state) in [
         (2, TipState::DirectedPlain),
-        (4, TipState::Open),
-        (5, TipState::Angle),
+        (4, TipState::DirectedIncoming),
+        (5, TipState::Open),
+        (6, TipState::Angle),
     ] {
         let err = replay_open(&program[..stop], tol())
             .expect_err("a path does not end where a step is half taken");
@@ -462,7 +464,7 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
         .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|tip| tip.line(2.0, t))
-        .and_then(|tip| tip.fillet(0.5, t))
+        .and_then(|tip| tip.tangent().fillet(0.5, t))
         .and_then(|tip| tip.toward(0.0, 1.0, t))
         .and_then(|tip| tip.to(Point2::new(3.0, 2.0), t))
         .map(|tip| tip.tangent())

@@ -45,7 +45,7 @@ fn a_cone_and_a_coaxial_sphere_derive_their_circle() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), axis, u_ref),
@@ -71,7 +71,7 @@ fn a_cone_and_a_coaxial_torus_derive_their_circle() {
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.0, -0.65625, 0.0), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture((1.0_f64 / 6.0).atan()),
+        slope: geom::ConeSlope::fixture(1.0_f64 / 6.0),
     };
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::new(0.0, 0.109375, 0.0), axis, u_ref),

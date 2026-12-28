@@ -2,11 +2,12 @@
 id: surface-pair-sections-are-classified-by-tables-beside-route
 kind: issue
 title: Surface-pair sections are classified by five tables beside intersect::route, which only replace_face consults
-status: open
+status: parked
 opened: 2026-10-14
 priority: P1
 cost: H
 design: true
+blocked_on: [10986, 10418, 10890]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.

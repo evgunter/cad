@@ -357,12 +357,9 @@ impl Quadric {
                     radius: Interval::from_certified(radius.get()),
                 }
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
-                let (sin_a, cos_a) =
-                    crate::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+                let (sin_a, cos_a) = crate::implicit::cone_sin_cos(slope, Interval::from_certified);
                 Self::Cone {
                     apex: point(apex),
                     axis: unit(axis),

@@ -2,8 +2,10 @@
 id: the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts
 kind: unit
 title: The Boolean's pair walk leaves its route on the record, so a leaf that decides everything is refused as parted
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10503
 priority: P1
 cost: H
 parent: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
@@ -78,3 +80,26 @@ certificate.
   other decision has the witness's sign, so nothing turned. A row that
   compares a certified leaf's members with the witness on the whole record
   is red there until this row closes. (ladders lane)
+
+## Built (PR 10503)
+
+**The list, checked.** The rows' nine sites, and seven that they did not
+name: the section certificate's pair walk (`ops::walk_pairs`), the operand
+gate (`reduce::first_unsupported_pair`), the sphere scan's two box tests, the
+box test ahead of a held pierce (`vtxfac::held_reads`), the piece sort's
+screen (`stands::insides_at`), the n-ary fold's judged pairs
+(`nary::judged_pairs`), and the blend's other bands. In each, the build does
+with a clear candidate what it does with one that the boxes pass by: nothing.
+
+**The caller's duty was broken at five of them**, where a reading was logged
+to whoever asked first: the section table, an operand pair's separating
+axes, a face's sheet, a copy moved into another's frame, and an edge lying
+in a face's plane, whose later readings are searches of their own now.
+A shared reading is on the record once, with the first asker that it keeps
+(`crates/topo/src/kept_reading.rs`).
+
+**Behind it**, each with its own row:
+`two-bodies-on-one-plane-that-never-touch-refuse-a-leaf-as-a-turn-where-only-its-boxes-meet`,
+`an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing` (`die_pips` 15 at ±1e-3),
+`a-lofts-leaf-takes-another-certificate-for-an-edge-than-its-witness-and-is-refused-as-parted` (`loft_prism`, no Boolean),
+`a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing` (the pocket).

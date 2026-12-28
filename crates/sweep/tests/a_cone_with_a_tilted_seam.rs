@@ -65,7 +65,7 @@ fn tilted_cone(tilt: f64) -> (Result<AtRestBody<f64>, String>, String) {
     assert_eq!(cones.len(), 1, "one cone carrier: {cones:?}");
     let Ok(&Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
     }) = body.get_surface(cones[0])
     else {
         unreachable!()
@@ -80,7 +80,7 @@ fn tilted_cone(tilt: f64) -> (Result<AtRestBody<f64>, String>, String) {
     assert!(topo::test_support::restate_surface(
         &mut body,
         cones[0],
-        Surface::Cone { frame, half_angle },
+        Surface::Cone { frame, slope },
     ));
     (
         topo::finish(topo::Built::of(body), Tol::witness()).map_err(|e| format!("{e:?}")),

@@ -3573,11 +3573,14 @@ struct Asked<'a> {
 impl Asked<'_> {
     /// Whether the cursor, `distance` pixels off a vertex drawn at `at`,
     /// takes it: within the edge radius always, else within the reach, an
-    /// end of the edge under the cursor measured along that edge.
+    /// end of the edge under the cursor measured along that edge, the
+    /// shorter way round where a closed edge has it at both ends.
     fn reaches(&self, at: Point3<f64>, distance: f64) -> bool {
         let along = self.along.as_ref().and_then(|run| {
-            let is = |end: &Option<Point3<f64>>| end.is_some_and(|end| end.equals_exactly(at));
-            run.ends.iter().position(is).map(|end| run.to[end])
+            (run.ends.iter().zip(run.to))
+                .filter(|(end, _)| end.is_some_and(|end| end.equals_exactly(at)))
+                .map(|(_, to)| to)
+                .reduce(f64::min)
         });
         distance <= VERTEX_PICK_RADIUS_PX || along.unwrap_or(distance).max(distance) <= self.reach
     }
@@ -4020,7 +4023,7 @@ pub(crate) fn segment_distance_px(cursor: [f64; 2], a: [f64; 2], b: [f64; 2]) ->
 /// and one nothing could observe going wrong. The floor below is that
 /// same magnitude, so the guard fires where the arithmetic actually
 /// stops meaning anything.
-fn ray_segment_closest(ray: &Ray, a: Point3<f64>, b: Point3<f64>) -> (f64, Point3<f64>) {
+pub(crate) fn ray_segment_closest(ray: &Ray, a: Point3<f64>, b: Point3<f64>) -> (f64, Point3<f64>) {
     let (segment, length) = pncad::geom::Line::chord(a, b);
     let pair = segment.closest_params(&pncad::geom::Line {
         origin: ray.origin,
@@ -4419,6 +4422,25 @@ mod tests {
 
     use super::*;
     use pncad::select::EntityKind;
+
+    /// **A vertex a closed edge starts and ends at is reached from both
+    /// sides of it**: the cursor is as near one way round as the other.
+    #[test]
+    fn a_closed_edges_vertex_is_reached_from_either_side() {
+        let at = Point3::new(1.0, 2.0, 3.0);
+        let asked = |to| Asked {
+            vertices: &[],
+            reach: SEAT_VERTEX_PICK_RADIUS_PX,
+            along: Some(Run {
+                ends: [Some(at), Some(at)],
+                to,
+            }),
+        };
+        let off = VERTEX_PICK_RADIUS_PX + 4.0;
+        assert!(asked([off, 300.0]).reaches(at, off), "just past the start");
+        assert!(asked([300.0, off]).reaches(at, off), "just before the end");
+        assert!(!asked([150.0, 160.0]).reaches(at, off), "half way round");
+    }
 
     /// A name, distinct per `tag`, with no derivation to read.
     fn name(tag: u64) -> StableName {

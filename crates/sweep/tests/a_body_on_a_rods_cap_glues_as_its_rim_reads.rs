@@ -218,7 +218,7 @@ fn a_half_ball_on_the_rods_cap_glues_a_junction() {
         &rod(),
         &half_ball(),
         (Cylinder, Sphere),
-        RimDoor::Junction,
+        RimDoor::PartingRim,
     );
 }
 
@@ -485,6 +485,69 @@ fn the_balls_seam_is_read_against_the_wall_once() {
     }
 }
 
+/// **A rod and a half ball on its cap leave nothing open at their junction**, at
+/// `f64` and over a box of the rod's length, in both orders: the glue holds the rim
+/// that parts the two walls, so no edge beside it is asked how near the other
+/// wall it runs, and an edge that leaves the rim leaves to its own wall's side.
+/// Red where the ball's seam is read against the rod's carrier, where a wall's
+/// edge at the rim is measured off it, or where a cull that shows nothing, or
+/// two circles across each other's plane, are recorded as undecided.
+///
+/// Over a box the rays that check the result still leave readings of their own
+/// (`RAYS`), where a ray's crossing is placed in a wall's region. None is asked
+/// at the junction, and `f64` leaves none.
+#[test]
+fn a_rod_and_a_half_ball_leave_nothing_open_at_their_junction() {
+    const RAYS: [&str; 5] = [
+        "geom_brep::EndRunRead::At",
+        "geom_brep::EndRunRead::Off",
+        "geom_brep::SpanRead::EndChord",
+        "geom_brep::WindowRead::Gap",
+        "topo::SphereRegionRead::Order",
+    ];
+    fn hold<T: topo::AtRestPolicy + geom_core::Bounds>(lane: &str, deep: T) {
+        let tol = Tol::witness();
+        let k = T::from_f64;
+        let turned = |what: &str, verts: Vec<(T, T, f64)>| {
+            let verts = verts.into_iter().map(|(x, y, b)| (Point2::new(x, y), k(b)));
+            let raw = revolved_about_y_at::<T>(verts.collect(), Revolution::Full, tol);
+            topo::test_support::finished(what, raw, tol)
+        };
+        let ball = turned(
+            "the half ball",
+            vec![
+                (k(0.0), k(0.0), 0.0),
+                (k(1.0), k(0.0), q()),
+                (k(0.0), k(1.0), 0.0),
+            ],
+        );
+        let rod = turned(
+            "the rod",
+            vec![
+                (k(0.0), deep, 0.0),
+                (k(1.0), deep, 0.0),
+                (k(1.0), k(0.0), 0.0),
+                (k(0.0), k(0.0), 0.0),
+            ],
+        );
+        for (order, a, b) in [("rod first", &rod, &ball), ("ball first", &ball, &rod)] {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let built = topo::union(a, b, tol);
+            let open = bracket.finish().escalations;
+            let mut open: Vec<_> = open.iter().map(|e| e.predicate().to_string()).collect();
+            if lane != "f64" {
+                open.retain(|name| !RAYS.contains(&name.as_str()));
+            }
+            assert!(built.is_ok(), "{order}, {lane}: {:?}", built.map(|_| ()));
+            assert!(open.is_empty(), "{order}, {lane}: {open:?}");
+        }
+    }
+    hold("f64", -2.0);
+    // Wider, the rod's own drawing is undecided at this scalar.
+    let wide = 0.1 * Tol::witness().eps();
+    hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
+}
+
 /// **Every junction on the rim parts under ∖ and ∩**, in both member
 /// orders: the two bodies share only the rim (and the cap's disc), so each
 /// difference is its minuend whole, at tier 3 and 3′, and each ∩ is empty.
@@ -635,15 +698,21 @@ fn a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap() {
     for (d, s) in [(1.0, 0.3), (0.1, 0.05), (near, 0.3)] {
         let rod = slanted_rod(d, s);
         let mut tops = vec![
-            ("half ball", half_ball(), Sphere, ball),
-            ("quarter ball", quarter_ball(), Sphere, ball / 4.0),
+            ("half ball", half_ball(), Sphere, ball, RimDoor::PartingRim),
+            (
+                "quarter ball",
+                quarter_ball(),
+                Sphere,
+                ball / 4.0,
+                RimDoor::Junction,
+            ),
         ];
         if d > near {
-            tops.push(("bell", bell(), Torus, bell_volume()));
+            tops.push(("bell", bell(), Torus, bell_volume(), RimDoor::Junction));
         }
-        for (what, top, wall, volume) in &tops {
+        for (what, top, wall, volume, glued) in &tops {
             let what = format!("{what}, {d:e} under the rim");
-            door(&what, &rod, top, (Cylinder, *wall), RimDoor::Junction);
+            door(&what, &rod, top, (Cylinder, *wall), *glued);
             let want = PI * (d + s) + volume;
             for r in outcome(&rod, top) {
                 let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
@@ -665,8 +734,11 @@ fn a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap() {
         "the cross cut",
         &[p(-1.5, -2.5, 1.0), p(1.5, -2.5, 1.0)],
     ));
-    for (what, top, wall) in [("half ball", half_ball(), Sphere), ("bell", bell(), Torus)] {
-        door(what, &rod, &top, (Cylinder, wall), RimDoor::Junction);
+    for (what, top, wall, glued) in [
+        ("half ball", half_ball(), Sphere, RimDoor::PartingRim),
+        ("bell", bell(), Torus, RimDoor::Junction),
+    ] {
+        door(what, &rod, &top, (Cylinder, wall), glued);
     }
 }
 
@@ -774,10 +846,13 @@ fn a_rims_reading_decides_over_a_box() {
                 (i(0.0), i(0.0), 0.0),
             ],
         );
-        for (what, top, wall) in [("half ball", &half_ball, Sphere), ("bell", &bell, Torus)] {
+        for (what, top, wall, glued) in [
+            ("half ball", &half_ball, Sphere, RimDoor::PartingRim),
+            ("bell", &bell, Torus, RimDoor::Junction),
+        ] {
             let what = format!("{what}, a box {width:e} wide");
-            door(&what, &rod, top, (Cylinder, wall), RimDoor::Junction);
-            door(&what, top, &rod, (wall, Cylinder), RimDoor::Junction);
+            door(&what, &rod, top, (Cylinder, wall), glued);
+            door(&what, top, &rod, (wall, Cylinder), glued);
         }
     }
 }
@@ -812,14 +887,14 @@ fn a_half_ball_wider_and_turned_within_the_zero_glues_a_junction() {
         &rod(),
         &ball,
         (Cylinder, Sphere),
-        RimDoor::Junction,
+        RimDoor::PartingRim,
     );
     door(
         "ball first",
         &ball,
         &rod(),
         (Sphere, Cylinder),
-        RimDoor::Junction,
+        RimDoor::PartingRim,
     );
 }
 

@@ -202,6 +202,28 @@ fn loft_between<T: geom_core::Decide + topo::AtRestPolicy>(below: T, above: T) -
     .expect("the two arc-sided prisms loft")
 }
 
+/// **A wall's certificates write its stretch out nowhere.** Two wide arcs of
+/// unlike bulges, the lower one's a symbol at the budget an analysis ships
+/// with: each wall's rows meter slacks of zero by the wall's sup stretch, and
+/// a bound is one number there. The work is counted in operations on
+/// rationals, which no machine moves: 2.9 million, and 62 million where the
+/// stretch is an expression.
+#[test]
+fn a_wide_arcs_walls_certify_without_writing_out_their_stretch() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    geom_core::sym::profile::start_profile();
+    let (walls, _) = with_session(budget, || {
+        let below = S::param(ParamSymbol::new(0xb22), 3.0);
+        loft_between::<S>(below, S::from_f64(2.9)).side_faces[0][1].len()
+    });
+    let work = geom_core::sym::profile::take_profile().rat_ops;
+    assert_eq!(walls, 3, "the arc's walls");
+    assert!(work < 10_000_000, "{work} operations on rationals");
+}
+
 /// **A loft cuts an arc of three sub-arcs at its joints and inside its
 /// sub-arcs, in the sections' scalar.** The lower section's arc sweeps
 /// `4·atan 2`, a convex bulge of three sub-arcs, and the upper's a half turn,

@@ -107,7 +107,7 @@ fn poses() -> Vec<Pose> {
     for &alpha in &[0.3, 0.5, 1.1] {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), z, frame(z)),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let v = 1.7;
         let (s, c) = (alpha.sin(), alpha.cos());

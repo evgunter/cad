@@ -110,3 +110,28 @@ What is left of the stacked halves' union is
 Without the rule no leaf
 is lost there: main `cc38bd4eac3`, 77 runs over ten poses or parts of them, 30 of
 which refuse on this row's gap.
+
+**Which readings the intersection leaves open** (measured 2026-12-25, the two
+stacked halves' intersections, the rule on, the spin boxed; the scratch tree
+stands on a main of 2026-12-24, and the rule is in no build). At `f64` none is
+open, of 10,689 and 10,694 decisions. Over a box both poses leave 666 open at
+±1e-4 and 680 at ±1e-3 and ±1e-2, of about 11,600:
+
+| reading | open |
+|---|---|
+| `WindowRead::Gap` | 400 |
+| `EndRunRead::Off` | 96 |
+| `SpanRead::EndChord` | 96 |
+| `RuledRegionRead::At` | 32 |
+| `WallRead::WindowAtEnd` | 24 |
+| `EdgeFacePose::Noise` | 16 |
+| `SeparatingRead::Gap` | 2 at ±1e-4, 16 at the wider two |
+
+The first on the log is `SeparatingRead::Gap` at 0.7 rad, `[-1.5e-7, 1.1e-8]` at
+±1e-4, and `SpanRead::EndChord` at 1.9 rad, `[0, 6.2e-7]`; then `EndRunRead::Off`
+and `EndChord` by turns in both. Those first few grow with the square of the
+width, a hundredfold for ten. None was traced to its cause.
+
+## The distance is read too (2026-12-25, `honeone/circle-distance`)
+
+`Curve3::on_carrier` now decides On off `Curve3::clearance` where the foot's gap is an undecided enclosure that reaches the zero and the foot is the nearest point. The table's last two cases read on through it (a point rolling by its angle, and by its root, about a circle of radius 0.5, ±1e-4 and ±1e-2). The first does not: with the radius boxed and the point at angle 0.7, both are undecided. The composition above, and `EndpointEnd`'s reading, are as they were.

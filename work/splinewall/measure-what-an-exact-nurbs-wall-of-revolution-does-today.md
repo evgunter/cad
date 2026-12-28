@@ -69,7 +69,8 @@ What part 3 costs on the spline lanes. Each stage where `a = 1.6`
 refuses or goes wrong, and `a = 1` does not, is a cost a
 `Spheroid` kind does not pay and the NURBS walls of part 3 do. The
 three SPLICE rows that name the weak points:
-`a-closed-charts-seam-continuity-has-no-home` (P3),
+`a-closed-charts-seam-continuity-has-no-home` (closed 2026-12-25: a
+smooth seam reads its normal),
 `a-spline-faces-trim-reads-nothing-at-a-closed-seam-or-a-pole` (P2),
 `a-meeting-on-a-g1-arc-joint-of-a-spline-face-refuses-as-a-crease`
 (P2, parked). And CHARTTAIL's `a-nurbs-wall-with-a-collapsed-boundary-column-has-no-loop-joint`

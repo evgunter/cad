@@ -97,4 +97,6 @@ the "undecided" of the three outcomes there.
 
 **Seen, and not only read** (review of PR 10942, `rv_pairs` on `review/ball-cull`,
 2026-12-25): among drawn pairs of conics over a box, `SpanClear` is undecided over boxes
-where a member answers `Apart` by it. Their records part with nothing open.
+where a member answers `Apart` by it. Their records part with nothing open. The other way round
+too (review of PR 10984, `boxes2 1e-9 1 50 ival ell` on `review/arcs-run`): a clean box of
+two ellipses' arcs records `SpanClear` where its member reads `OneCurve`.

@@ -216,6 +216,65 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
     assert_eq!((loop_, error.raised_at(), unfinished), (0, 1, false));
 }
 
+/// **An arc that takes a direction, written where none is bound, is
+/// told what gives it one**, by the preview and by the evaluation of the
+/// document alike, and each step that they name lets the chain through.
+#[test]
+fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
+    let tol = Tol::witness();
+    let chain = |before: Option<Step<f64>>| {
+        let mut steps = vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::LineTo(Target::Point(Point2::new(0.02, 0.0))),
+        ];
+        steps.extend(before);
+        steps.extend([
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(Point2::new(0.02, 0.02)),
+            }),
+            Step::LineTo(Target::Start),
+        ]);
+        steps
+    };
+    let shown = |steps: &[Step<f64>]| preview(SketchPlane::xy(), &[steps.to_vec()], tol, CHORD);
+    let evaluated = |steps: &[Step<f64>]| {
+        let mut session = session(tol);
+        let out = session.perform(SessionOp::AddProfile {
+            loops: vec![shape(steps)],
+        });
+        let profile = out.made.expect("the op makes the profile");
+        session.pump();
+        let (_, ev) = session.landed_pair().expect("landed");
+        ev.node_error(profile).map(|e| e.kind.to_string())
+    };
+    let ended = |steps: &[Step<f64>]| shown(steps).expect("the leg draws").loops[0].end.clone();
+    let LoopEnd::Refused(cut) = ended(&chain(None)) else {
+        panic!("no direction is bound")
+    };
+    for said in [
+        cut.refusal.to_string(),
+        evaluated(&chain(None)).expect("evaluation refuses it too"),
+    ] {
+        assert!(
+            said.contains(
+                "Recourse: for an arc by \"sweep\", \"arc length\" or \"end\", first continue \
+                 smoothly (`tangent`) or give a direction (`angle`, `toward` or `turn`)"
+            ),
+            "{said}"
+        );
+    }
+    for before in [
+        Step::Tangent,
+        Step::Angle(0.3),
+        Step::Toward { dx: 1.0, dy: 0.2 },
+        Step::Turn(0.3),
+    ] {
+        let steps = chain(Some(before));
+        assert!(ended(&steps).closes(), "{before:?}");
+        assert_eq!(evaluated(&steps), None, "{before:?}");
+    }
+}
+
 /// **A chain that has not closed yet draws, and the document holds
 /// it as unfinished.**
 ///
@@ -499,12 +558,12 @@ fn every_verbs_starting_step_names_that_verb() {
 /// it held a copy of the kernel's step rather than the step itself.
 ///
 /// A square whose left side is cut at its midpoint and continued with
-/// `continue_to`, and whose entry sits mid-way along the bottom side,
+/// `.tangent().line_to`, and whose entry sits mid-way along the bottom side,
 /// so the closing leg arrives continuing the side the entry leaves
 /// along: a TANGENT seam, which is refused unless the target declares
 /// it.
 #[test]
-fn continue_to_and_the_declared_arrival_author_through_the_door() {
+fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     let tol = Tol::witness();
     let steps = vec![
         Step::At(Point2::new(0.005, 0.0)),
@@ -512,7 +571,8 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         Step::LineTo(Target::Point(Point2::new(0.01, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.005))),
-        Step::ContinueTo(Target::Point(Point2::new(0.0, 0.0))),
+        Step::Tangent,
+        Step::LineTo(Target::Point(Point2::new(0.0, 0.0))),
         Step::LineTo(Target::StartArriving),
     ];
     let drawn = preview(SketchPlane::xy(), std::slice::from_ref(&steps), tol, CHORD)
@@ -525,7 +585,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     // carried by the loop it cut short, which draws every step before
     // the refused close.
     let mut undeclared = steps.clone();
-    undeclared[6] = Step::LineTo(Target::Start);
+    undeclared[7] = Step::LineTo(Target::Start);
     let cut = preview(SketchPlane::xy(), &[undeclared], tol, CHORD)
         .expect("the steps before an undeclared seam still draw");
     let refusal = cut.loops[0]
@@ -535,7 +595,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     assert!(
         matches!(
             refusal,
-            PreviewError::Geometry { step: 6, rendered, .. } if rendered.to_string().contains("arrives_tangent")
+            PreviewError::Geometry { step: 7, rendered, .. } if rendered.to_string().contains("arrives_tangent")
         ),
         "{refusal}",
     );
@@ -544,7 +604,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         .iter()
         .map(|&at| cut.loops[0].points[at])
         .collect();
-    // Through the `continue_to`: the drawn tip is where the refused
+    // Through the continuation: the drawn tip is where the refused
     // close leaves from.
     assert_eq!(
         before,
@@ -672,19 +732,21 @@ fn an_arc_spec_verb_starts_in_a_form_its_row_takes() {
         }),
     ];
     let directed = vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
-    for (prefix, want) in [
-        (&leg_end, TipState::DirectedPoint),
-        (&directed, TipState::DirectedPlain),
+    let at_a_leg_end = [Verb::ArcTo, Verb::ArcFillet, Verb::ArcFilletArc];
+    let along_a_direction = [
+        Verb::ArcTo,
+        Verb::FilletArc,
+        Verb::ArcFillet,
+        Verb::ArcFilletArc,
+    ];
+    for (prefix, want, verbs) in [
+        (&leg_end, TipState::DirectedPoint, &at_a_leg_end[..]),
+        (&directed, TipState::DirectedPlain, &along_a_direction[..]),
     ] {
         let at = prefix.len();
         let state = sketch::tip_state_at(prefix, at, tol);
         assert_eq!(state, Some(want));
-        for verb in [
-            Verb::ArcTo,
-            Verb::FilletArc,
-            Verb::ArcFillet,
-            Verb::ArcFilletArc,
-        ] {
+        for &verb in verbs {
             assert!(admits_at(state, verb).is_ok(), "{verb} at {want:?}");
             let mut chain = prefix.clone();
             chain.push(sketch::fresh_step_at(verb, state));

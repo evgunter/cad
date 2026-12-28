@@ -2,10 +2,12 @@
 id: a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge
 kind: issue
 title: a ray within the band of an edge logs an escalation where it has read the edge
-status: dispatched
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P1
 cost: H
+pr: 10504
 branch: attempts/band-reading
 ---
 
@@ -71,12 +73,15 @@ on it before changing anything.
   `// reader_door:` markers at the edge's gap and at `fold` are gone, and
   the gate is green with `GATE_BASE` set. The passages row rides along.
 
-- 2026-12-24 — **measured on the point-in-solid rays: it refuses leaves of splits that answer** (BOXFINISH, `boxfinish/a-second-cuts-ties-are-ties`). Plates with star-shaped holes, 1,600 draws split over a box by the drive's rule at ε 1e-9 (4096 terms, degree 128, `SymRules::shipped`, `SymRetry::kept_atom`):
-  - 44 are open at `SolidPointRead::Edge` on main 32621a4ac and 49 on that branch, 40 of them the same. Five certify on main and are open on the branch, four the other way. The branch builds the same bodies and stores their faces in another order.
-  - **Traced on one**, open on both trees: the split answers, and two gaps are on the log, each to an edge whose line the ray passes in band 0.46 and 0.69 past the edge's end. `edge_meets` logs the gap and then drops the edge by its span, as "The unit" says above.
-  - **Half the box does not decide it.** That one, a corner sliding ±2e-5, is open at half the width and clean at a sixteenth.
-  - **The pose** (coordinates rounded to four places from the one measured, and not measured again as rounded): a plate of thickness 1, outline (-6, -4), (6, -4), (6, 2.2026), (1.202, 2.4), (-1.631, 7), (-6, 7), with the holes
-    (-3.7557, 0.5681), (-2.5137, 0.8258), (-3.6933, -0.0484), (-3.0584, -1.4162), (-4.0587, -0.6154), (-4.9473, -0.6159), (-4.3808, 0.1276), (-4.8461, 1.6016)
-    and
-    (-0.2291, -0.8413), (-0.4229, 0.3459), (0.1527, -0.4066), (1.13, 0.1458), (0.545, -0.8923), (1.3365, -1.3706), (0.2655, -1.3062), (0.5385, -2.8427), (-0.1699, -1.7798), (-0.9739, -2.093), (-0.5382, -1.2189), (-1.4712, -0.711);
-    the corner (-0.5382, -1.2189) slides along x; cut at (-0.8984, -0.1615, 0.5) by the normal (2, 1, 0.7914).
+## Closed (2026-12-24, PR 10504)
+
+The band reading is `k_stats::decide_past`, and the needle prediction
+held: on main the fixture is refused `SliverTerminal` naming
+`SideAtInfinityRead::Edge`, and it now certifies in one leaf. It is
+`editor-core`'s `a_side_read_past_an_edge_in_band_certifies_interval`.
+
+Two parts of the unit are not in it, with the measurements in their rows:
+the gap asked after the two filters, and `shown` settled as a one-sided
+test (`a-ray-asks-the-gap-of-an-edge-its-start-or-its-span-then-drops`);
+and the gap of a curved edge
+(`a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`).

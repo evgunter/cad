@@ -126,12 +126,13 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
-/// A spline chart's arm over an edge, as one cut of its cells bounds it
-/// ([`chart_arm_over`]).
+/// An arm over an edge, as one cut of a spline chart's cells bounds it
+/// ([`chart_arm_over`]). `A` is what the arm is: the chart's own is an
+/// `f64` bound, and one folded with readings a [`geom_core::Held`].
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct EdgeArm<T: Real> {
+pub(crate) struct EdgeArm<A> {
     /// The bound from below, `None` where the read refuses.
-    pub(crate) arm: Option<Lever<T>>,
+    pub(crate) arm: Option<Lever<A>>,
     /// The cut that bounds the chart more tightly, where there is one
     /// ([`crate::ChartArmCells::beside_edge`]).
     pub(crate) finer: Option<crate::CellResolution>,
@@ -145,6 +146,7 @@ pub(crate) struct EdgeArm<T: Real> {
 /// cell is nearer any point of the edge than that, so the arm bounds the
 /// chart's at every point of the edge from below. A middle or a reach known
 /// to a bracket is read outward ([`crate::ChartArmCells::arm_outward`]).
+/// The arm is an `f64` bound, and enters no `T`.
 #[must_use]
 pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     (read, cut): (crate::ArmReader<T>, crate::CellResolution),
@@ -152,7 +154,7 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     carrier: &Curve3<T>,
     (a, b): (T, T),
     reach: Lever<T>,
-) -> EdgeArm<T> {
+) -> EdgeArm<f64> {
     let Ok((cells, ends)) = read(chart, cut) else {
         return EdgeArm {
             arm: None,
@@ -169,9 +171,7 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
             .ok()
     };
     EdgeArm {
-        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
-        //   the lane's f64 arm entering T
-        arm: within().map(|arm| Lever::curvature_radius(T::from_computed(arm))),
+        arm: within().map(Lever::curvature_radius),
         finer: cells.finer(),
     }
 }
@@ -239,21 +239,30 @@ pub(crate) fn parallel_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 
 /// **A spline chart's curvature arm at `p` over `reach`, from below**:
 /// the certified lower bound `lane` reads on the chart's length scale
-/// there ([`crate::NurbsLaneOf::chart_arm`]). Poison where the scalar has
-/// no lane (`None`) or the lane reads no bound, which a reading levered
-/// at it escalates.
+/// there ([`crate::NurbsLaneOf::chart_arm`]), an `f64` that enters no `T`.
+/// `None` where the scalar has no lane (`None`) or the lane reads no bound.
 #[must_use]
 pub fn chart_curvature_arm<T: Real>(
     lane: Option<impl crate::NurbsLaneOf<T>>,
     chart: &NurbsSurface<T>,
     p: Point3<T>,
     reach: Lever<T>,
-) -> Lever<T> {
-    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_curvature_arm:
-    //   the lane's f64 arm entering Lever<T>
-    Lever::curvature_radius(
-        lane.and_then(|lane| lane.chart_arm(chart, p, reach.length()).ok())
-            .map_or_else(poison, T::from_computed),
+) -> Option<Lever<f64>> {
+    let arm = lane?.chart_arm(chart, p, reach.length()).ok()?;
+    Some(Lever::curvature_radius(arm))
+}
+
+/// [`chart_curvature_arm`] to fold with arms that are read: poison where
+/// no bound is, so a decision levered at the fold escalates.
+pub(crate) fn chart_arm_or_poison<T: Real>(
+    lane: Option<impl crate::NurbsLaneOf<T>>,
+    chart: &NurbsSurface<T>,
+    p: Point3<T>,
+    reach: Lever<T>,
+) -> Lever<geom_core::Held<T>> {
+    chart_curvature_arm(lane, chart, p, reach).map_or_else(
+        || Lever::curvature_radius(poison()).held_read(),
+        Lever::held_bound,
     )
 }
 
@@ -355,7 +364,7 @@ mod tests {
         chart: &geom::NurbsSurface<T>,
         a: [f64; 3],
         b: [f64; 3],
-    ) -> Option<Lever<T>> {
+    ) -> Option<Lever<f64>> {
         let whole = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         let along = whole.normalize();
         let edge = Curve3::line(
@@ -656,7 +665,7 @@ mod tests {
     /// reach, or the point, is read only as one number: no arm at all.
     #[test]
     fn a_reach_one_rounding_wide_reads_the_arm_f64_reads() {
-        fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T>) -> [T; 2] {
+        fn over<T: geom_core::Decide>(lane: impl crate::NurbsLaneOf<T>) -> [f64; 2] {
             let c = T::from_f64;
             let chart = dented().fixture_at(c);
             let edge = Curve3::line(
@@ -677,7 +686,9 @@ mod tests {
                 .arm
                 .expect("an edge's arm")
                 .length(),
-                super::chart_curvature_arm(Some(lane), &chart, edge.eval(third), reach).length(),
+                super::chart_curvature_arm(Some(lane), &chart, edge.eval(third), reach)
+                    .expect("a point's arm")
+                    .length(),
             ]
         }
         let wide = Interval::from_f64(2.0).sqrt();
@@ -689,7 +700,7 @@ mod tests {
             ("the point", at_f64[1], boxed[1]),
         ] {
             assert!(
-                boxed.hi() <= at_f64 && boxed.lo() >= at_f64 * (1.0 - 1e-12),
+                boxed <= at_f64 && boxed >= at_f64 * (1.0 - 1e-12),
                 "{what}: {boxed:?} against f64's {at_f64}"
             );
         }

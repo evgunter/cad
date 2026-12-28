@@ -5,9 +5,9 @@
 //! midpoint as `settle_in_face` does.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::boolean::overlap::ladder_question_rows::{Draw, Tally, trial};
 use crate::test_support_fixtures::prism_z;
 use crate::{Body, FaceKey, VertexKey};
+use geom_core::test_support::members::{Draw, Tally, trial};
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 const L: [(f64, f64); 6] = [
@@ -84,18 +84,12 @@ fn piece_held_records_what_every_member_records() {
         let pose = (at, dx, dy);
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| read(p, (&i, top, corner), pose),
             |p| read(p, (&f, top, corner), pose),
             || format!("{pose:?} ±{half:e}"),
         );
     }
     eprintln!("piece_held: {tally:?}");
-    assert!(tally.answered > 300, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    tally.holds("piece_held", 300);
 }

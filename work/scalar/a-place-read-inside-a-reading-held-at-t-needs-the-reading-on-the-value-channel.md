@@ -48,3 +48,5 @@ sign must not depend on which place was chosen.
 
 `sweep`'s `blend/reach.rs` (3) followed in PR 10894. What is left is
 `pair_section/ruling.rs` `Cell::new` (2), in the two rows named above.
+
+**2026-12-25 (`scalar/the-ruling-sweep-runs-on-the-value-channel`).** `Cell::new` enters its ends by `from_place` at one step (`cell_end`), on the value channel. The one entry left in `ruling.rs` is a chosen witness's angle (`Cell::chosen`), owed to `a-sections-witness-is-placed-on-a-face-at-t-so-it-is-read-again-at-its-angle`.

@@ -16,7 +16,7 @@
 
 use geom_core::{Point3, Real, RigidMotion, UnitVec3};
 
-use crate::Curve3;
+use crate::{ConeSlope, Curve3};
 
 /// The sphere's meridian at azimuth `d`: the circle through both poles
 /// with normal `axis × d` and reference direction `axis`, so `θ = 0` is
@@ -56,8 +56,8 @@ pub fn sphere_meridian<T: Real>(
 /// **The line is held at the apex**, for a piece that starts there. A
 /// slender cone's apex stands far off the rest of its wall, so an edge on
 /// a wall that does not reach it holds its line near itself.
-pub fn cone_generator<T: Real>(frame: RigidMotion<T>, half_angle: T) -> Curve3<T> {
-    let (s, c) = half_angle.sin_cos();
+pub fn cone_generator<T: Real>(frame: RigidMotion<T>, slope: ConeSlope<T>) -> Curve3<T> {
+    let (s, c) = slope.sin_cos();
     Curve3::line(frame.origin(), frame.swing(c, s))
 }
 
@@ -100,17 +100,14 @@ mod tests {
             assert!((sphere.eval(u, 0.0) - at).norm() < 1e-14, "{u}: azimuth");
         }
 
-        let (apex, alpha) = (Point3::new(0.0, 0.0, 2.0), 0.4);
+        let (apex, slope) = (Point3::new(0.0, 0.0, 2.0), ConeSlope::fixture(0.4));
         let axis = Vec3::new(0.0, 0.0, -1.0);
         let frame = crate::Frame::new(apex, axis, u_ref);
-        let cone = Surface::Cone {
-            frame,
-            half_angle: crate::HalfAngle::fixture(alpha),
-        };
+        let cone = Surface::Cone { frame, slope };
         for (u, d) in [(0.0, u_ref), (core::f64::consts::PI, -u_ref)] {
             let g = cone_generator(
                 geom_core::RigidMotion::squared_about(apex, frame.axis_unit(), d),
-                alpha,
+                slope,
             );
             for v in [-1.5, 0.0, 0.7] {
                 assert!((g.eval(v) - cone.eval(u, v)).norm() < 1e-14, "{u}: v = {v}");
@@ -119,7 +116,7 @@ mod tests {
     }
 
     /// **A generator at an azimuth read near the axis, far along it,
-    /// opens at its half-angle**: the azimuth of a point `50 m` along a
+    /// opens at its slope**: the azimuth of a point `50 m` along a
     /// tilted axis and `1e-5 m` off it, read as the importer reads one
     /// (the point's offset from the axis, normalized), stands off square
     /// to the axis by the axial distance's rounding over the radius,
@@ -130,11 +127,11 @@ mod tests {
     /// the raw azimuth, `w·cos α + d·sin α`, whose angle to the axis is
     /// off by the azimuth's tilt.
     #[test]
-    fn a_generator_read_near_the_axis_far_along_it_opens_at_its_half_angle() {
+    fn a_generator_read_near_the_axis_far_along_it_opens_at_its_slope() {
         let apex = Point3::new(0.3, -1.2, 0.7);
         let axis = crate::stated_direction(Vec3::new(2.0, -1.0, 2.0) / 3.0);
         let across = Vec3::new(1.0, 2.0, 0.0) / 5.0_f64.sqrt();
-        let alpha = 0.35_f64;
+        let slope = ConeSlope::fixture(0.35_f64);
         let mut tilted = 0;
         for k in 0..64 {
             let t = f64::from(k) * 0.098;
@@ -147,7 +144,7 @@ mod tests {
             .offset(p)
             .normalize();
             tilted += usize::from(d.dot(axis.get()).abs() > 1e3 * f64::EPSILON);
-            let Curve3::Line(g) = cone_generator(RigidMotion::squared_about(apex, axis, d), alpha)
+            let Curve3::Line(g) = cone_generator(RigidMotion::squared_about(apex, axis, d), slope)
             else {
                 unreachable!("a generator is a line")
             };
@@ -155,7 +152,7 @@ mod tests {
                 geom_core::UnitVec3::stated(g.dir.get()).is_some(),
                 "{k}: unit"
             );
-            let off = (g.dir.get().dot(axis.get()) - alpha.cos()).abs();
+            let off = (g.dir.get().dot(axis.get()) - slope.cos()).abs();
             assert!(off <= 4.0 * f64::EPSILON, "{k}: {off:e} off cos α");
         }
         assert!(tilted > 0, "some azimuth stands off square to the axis");

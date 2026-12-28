@@ -597,7 +597,7 @@ mod pairing_rows {
             point: Point3::new(x, 0.5, 1.0),
             normal: Vec3::unit_z(),
             lines: [Vec3::unit_x(), Vec3::unit_y()],
-            above: geom_brep::PairSide::First,
+            above: Some(geom_brep::PairSide::First),
         };
         assert!(matches!(
             nodes_clear(&body, wall, &[at(0.0), at(0.5)], band),

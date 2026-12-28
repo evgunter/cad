@@ -34,6 +34,7 @@
 //! (`profile::ReplayStructure::pieces`), and the written address map
 //! ([`crate::WrittenAt`]) names the written step that drew it.
 
+use crate::mate::reach::Reached;
 use profile::ValidatedProfile;
 
 use crate::names::{PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, SectionCircle, to_u32};
@@ -446,7 +447,7 @@ pub(crate) use super::wire::trace::DrawnFrame;
 pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
     validated: &profile::ValidatedProfile<T>,
     profile: crate::RecipeNodeId,
-) -> Result<f64, crate::mate::LeverRefusal> {
+) -> Result<Reached, crate::mate::LeverRefusal> {
     crate::mate::reach::lever_reach(
         crate::mate::reach::loops_reach_from(validated, geom_core::Point3::origin())
             .map(|r| r.unwrap_or_else(T::zero)),
@@ -551,7 +552,7 @@ fn swept_reach<T: crate::mate::SolveScalar + geom_brep::ScalarLanes>(
     about: geom_core::Point3<T>,
     sweep: crate::RecipeNodeId,
     tol: geom_core::Tol,
-) -> Result<Result<f64, crate::mate::LeverRefusal>, super::NodeErrorKind> {
+) -> Result<Result<Reached, crate::mate::LeverRefusal>, super::NodeErrorKind> {
     let band = super::wire::band(tol)?;
     Ok(
         crate::mate::reach::lever_reach(crate::mate::part_reach_from(body, about, band)).map_err(

@@ -254,8 +254,9 @@ pub(crate) fn residual(families: impl IntoIterator<Item = SubgroupFamily>) -> Su
 
 /// **The freedoms of `left` that `written` leaves unnamed**, in
 /// canonical order: a slide along each of `x`, `y` and `z` no value
-/// writes until the slides are as many as the residual frees, and the
-/// spin about the target's own direction where no value writes it; or,
+/// writes until the slides are as many as the residual frees (or, where
+/// it slides along no carried axis, the slide along its own line), and
+/// the spin about the target's own direction where no value writes it; or,
 /// where no direction is fixed, the chain's missing turns about `x`,
 /// `y` and `z`, appended until it turns three times. With `along`, the
 /// slides a gesture read off the copy's geometry
@@ -272,13 +273,19 @@ pub(crate) fn unnamed<R: Clone + PartialEq>(
     let mut slides = slid(left, written, None).len();
     for axis in TargetAxis::ALL {
         let coord = Coord::slide(axis);
-        let open = along.map_or(slides < super::solve::slides_left(left), |set| {
-            set.contains(axis)
-        });
+        let open = super::solve::leaves(left, &coord)
+            && along.map_or(slides < super::solve::slides_left(left), |set| {
+                set.contains(axis)
+            });
         if open && !written.contains(&coord) {
             out.push(coord);
             slides += 1;
         }
+    }
+    let mated = Coord::Slide(None);
+    let carried = super::solve::leaves(left, &Coord::<R>::slide(TargetAxis::X));
+    if slides == 0 && !carried && super::solve::leaves(left, &mated) {
+        out.push(mated);
     }
     if super::solve::chained(left) {
         let chain: Vec<&Coord<R>> = written.iter().filter(|c| !c.is_slide()).collect();
@@ -403,8 +410,8 @@ pub fn side_kind<P>(
 }
 
 /// **The chart's mate among `mates`**, by position: the first whose
-/// copy side reads a kind fixing one direction (a plane, an axis or a
-/// direction, [`SubgroupFamily::fixes_one_direction`]), the mate a
+/// copy side reads a kind fixing one direction (a plane, an axis, a
+/// pivot or a direction, [`SubgroupFamily::fixes_one_direction`]), the mate a
 /// bundle's values are charted through and the one whose orientation a
 /// gesture reads off the seat ([`super::seat`]). `None` where no mate
 /// fixes one direction. Every reader naming the chart's mate asks here:

@@ -1391,7 +1391,13 @@ impl NurbsCellGrid {
     ///
     /// For a box inside ONE cell this is exactly that cell's own
     /// certificate.
+    ///
+    /// NaN, which certifies at no δ, where a corner is not finite: the
+    /// box's `min` and `max` would drop a NaN corner.
     pub(crate) fn cert(&self, uv: [[f64; 2]; 3]) -> f64 {
+        if !uv.iter().flatten().all(|x| x.is_finite()) {
+            return f64::NAN;
+        }
         let u_lo = min3(uv[0][0], uv[1][0], uv[2][0]);
         let u_hi = max3(uv[0][0], uv[1][0], uv[2][0]);
         let v_lo = min3(uv[0][1], uv[1][1], uv[2][1]);
@@ -1775,6 +1781,34 @@ pub(crate) mod tests {
         let across = [[0.9, 0.0], [1.1, 0.0], [1.0, 0.5]];
         assert!(laid.cert(across).is_infinite(), "the seam is a crease");
     }
+
+    /// A triangle with a corner that is not finite has no bound: the
+    /// certificate is NaN, whichever corner and coordinate it is.
+    #[test]
+    fn a_corner_that_is_not_finite_has_no_certificate() {
+        let knots = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let net = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let chart = NurbsSurface::new(
+            knots(),
+            knots(),
+            net.map(|(x, y)| Point3::new(x, y, x * y)).to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let grid = nurbs_cell_grid(&chart, None, FaceKey::default()).unwrap();
+        let finite = [[0.0, 0.0], [0.5, 0.0], [0.0, 0.5]];
+        assert!(grid.cert(finite).is_finite());
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for corner in 0..3 {
+                for axis in 0..2 {
+                    let mut uv = finite;
+                    uv[corner][axis] = bad;
+                    assert!(grid.cert(uv).is_nan(), "{uv:?}");
+                }
+            }
+        }
+    }
+
     /// The message is the deliverable, so it is pinned on the case that
     /// needs it most: the SMALLEST escape this row can report, one just
     /// outside the sampler's allowance, in one component of three. At

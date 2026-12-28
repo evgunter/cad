@@ -27,7 +27,7 @@ pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
     (b, fb): (&Body<T>, &FaceRow<T>),
     band: Band,
 ) -> bool {
-    let (cleared, log) = geom_core::k_stats::detached(|| {
+    geom_core::k_stats::sealed(|| {
         let Some(pose) = SplineImplicitPose::of(fa.surface(), fb.surface()) else {
             return implicit((a, fa), (b, fb), band);
         };
@@ -39,13 +39,8 @@ pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
         partner
             .ends(body, band)
             .is_some_and(|ends| loop_free(&pose, &ends, band))
-    });
-    if cleared {
-        geom_core::k_stats::splice(log);
-    } else {
-        geom_core::k_stats::splice_superseded(log);
-    }
-    cleared
+    })
+    .splice_where(|&cleared| cleared)
 }
 
 /// [`clears`] of two implicit faces, neither a plane's.

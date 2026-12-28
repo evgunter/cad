@@ -274,9 +274,9 @@ mod driven {
             &[(near, "Near 1"), (far, "Far 1"), (row, "Pattern 1")],
         );
         let apart = "only a placement relates two spaces";
-        let of_one = "is not a body in this document; pick a body";
+        let none = "no patterned body picked yet";
         type Case<'a> = (&'a str, &'a str, &'a [&'a str], &'a str, &'a [&'a str]);
-        let cases: [Case<'_>; 4] = [
+        let cases: [Case<'_>; 5] = [
             (
                 "Split tool…",
                 "Commit split",
@@ -291,13 +291,9 @@ mod driven {
                 apart,
                 &["Extrude 1", "Near 1"],
             ),
-            (
-                "Pattern tool…",
-                "Commit pattern",
-                &["Pattern 1"],
-                of_one,
-                &["Extrude 1"],
-            ),
+            ("Pattern tool…", "Commit pattern", &[], none, &["Extrude 1"]),
+            // A pattern is a body to repeat, all of it.
+            ("Pattern tool…", "Commit pattern", &[], none, &["Pattern 1"]),
             (
                 "Projection tool…",
                 "Commit projection",

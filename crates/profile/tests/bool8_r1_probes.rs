@@ -41,7 +41,7 @@ fn probe_inheritance_is_bitwise_across_many_legs_of_unequal_length() {
         .line(lens[0], Tol::witness())
         .unwrap();
     for l in &lens[1..] {
-        chain = chain.line(*l, Tol::witness()).unwrap();
+        chain = chain.tangent().line(*l, Tol::witness()).unwrap();
     }
     let lp = chain
         .line_to(Point2::new(-40.0, 3.0), Tol::witness())
@@ -86,7 +86,7 @@ fn probe_realized_displacements_do_round_even_though_the_direction_does_not() {
         .line(lens[0], Tol::witness())
         .unwrap();
     for l in &lens[1..] {
-        chain = chain.line(*l, Tol::witness()).unwrap();
+        chain = chain.tangent().line(*l, Tol::witness()).unwrap();
     }
     let lp = chain
         .line_to(Point2::new(-40.0, 3.0), Tol::witness())
@@ -138,6 +138,7 @@ fn probe_unequal_legs_need_not_have_a_vanishing_cross_product() {
             .unwrap()
             .line(l1, Tol::witness())
             .unwrap()
+            .tangent()
             .line(l2, Tol::witness())
             .unwrap()
             .line_to(Point2::new(-40.0, 3.0), Tol::witness())
@@ -170,10 +171,13 @@ fn probe_no_junction_is_minted_and_nothing_is_declared() {
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(1.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(1.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(1.0, Tol::witness())
         .unwrap()
         .line_to(Point2::new(4.0, 3.0), Tol::witness())
@@ -240,7 +244,7 @@ fn probe_the_data_gate_accepts_awkward_subdivided_runs() {
                 .line(legs[0], Tol::witness())
                 .unwrap();
             for l in &legs[1..] {
-                chain = chain.line(*l, Tol::witness()).unwrap();
+                chain = chain.tangent().line(*l, Tol::witness()).unwrap();
             }
             // Close through a point well off the run so the closing
             // junctions turn definitely. Computed from the authored
@@ -355,6 +359,7 @@ fn probe_no_spelling_sneaks_an_authored_tangency_through() {
     assert!(
         matches!(
             base()
+                .tangent()
                 .line(2.0, t)
                 .unwrap()
                 .line_to(Point2::new(6.0, 0.0), t),
@@ -366,7 +371,13 @@ fn probe_no_spelling_sneaks_an_authored_tangency_through() {
     // the same ruling, and the laundering worry it was written against
     // is answered by (h) above, which is about an AUTHORED direction.
     assert!(
-        base().line(2.0, t).unwrap().tangent().line(1.0, t).is_ok(),
+        base()
+            .tangent()
+            .line(2.0, t)
+            .unwrap()
+            .tangent()
+            .line(1.0, t)
+            .is_ok(),
         "a declared identity after a continuation is a tangent joint"
     );
 }
@@ -383,6 +394,7 @@ fn probe_curved_zero_turn_and_cusp_still_refuse_off_a_continuation() {
             .unwrap()
             .line(2.0, t)
             .unwrap()
+            .tangent()
             .line(2.0, t)
             .unwrap()
     };
@@ -423,8 +435,10 @@ fn probe_a_declared_departure_then_continuations_declares_exactly_once() {
         .tangent()
         .line(1.0, t)
         .unwrap()
+        .tangent()
         .line(1.0, t)
         .unwrap()
+        .tangent()
         .line(1.0, t)
         .unwrap()
         .line_to(Start, t)
@@ -475,7 +489,7 @@ fn probe_hunt_an_off_arc_continuation_the_gate_decides_from_values() {
                 t,
             );
             let Ok(arc) = arc else { continue };
-            let lp = match arc.line(len, t) {
+            let lp = match arc.tangent().line(len, t) {
                 Ok(c) => match c.line_to(Start, t).map(pinned_constructed) {
                     Ok(l) => l,
                     Err(_) => {
@@ -683,7 +697,7 @@ fn probe_exhaustive_third_spelling_hunt_across_the_seam() {
                             "w={w} shoulder={shoulder} start={start} rev={rev} closer={tag}"
                         ));
                     }
-                    if try_author(&ring, Closer::ContinueTo, t).is_ok() {
+                    if try_author(&ring, Closer::AlongTheRay, t).is_ok() {
                         declared.push((w, shoulder, start, rev));
                     }
                     if try_author(&ring, Closer::DeclaredArrival, t).is_ok() {
@@ -840,7 +854,7 @@ enum Closer {
     /// straight continuation and names `Start` as where it lands, so
     /// the departure is checked against the ray rather than inferred
     /// from it.
-    ContinueTo,
+    AlongTheRay,
     /// The DECLARED ARRIVAL (BOOL-12): the closing leg's departure is
     /// spelled by whichever verb its own junction wants, and the SEAM's
     /// joint is declared on the target — `Start.arrives_tangent()`,
@@ -879,7 +893,7 @@ fn try_author(ring: &[Point2<f64>], closer: Closer, t: Tol) -> Result<&'static s
         let len = dist(ring[i], ring[i + 1]);
         chain = if straight_at(i) {
             // The structural continuation: no authored direction.
-            chain.line(len, t).map_err(|_| ())?
+            chain.tangent().line(len, t).map_err(|_| ())?
         } else {
             let d = ring[i + 1] - ring[i];
             chain
@@ -892,19 +906,20 @@ fn try_author(ring: &[Point2<f64>], closer: Closer, t: Tol) -> Result<&'static s
     // The closer, departing ring[n-1] and landing on ring[0] == Start.
     let lp = match closer {
         Closer::LineTo => chain.line_to(Start, t).map_err(|_| ())?,
-        Closer::ContinueTo => chain.continue_to(Start, t).map_err(|_| ())?,
+        Closer::AlongTheRay => chain.tangent().line_to(Start, t).map_err(|_| ())?,
         // The two junctions the closing leg touches are independent, and
-        // this arm says each with the verb it wants: the DEPARTURE with
-        // `continue_to` where the run continues through `ring[n-1]` and
-        // `line_to` where it turns there, the ARRIVAL with the target
+        // this arm says each with what it wants: the DEPARTURE with
+        // `.tangent()` where the run continues through `ring[n-1]` and
+        // nothing where it turns there, the ARRIVAL with the target
         // where the run continues through `ring[0]` and plain `Start`
         // where it turns.
         Closer::DeclaredArrival => match (straight_at(n - 1), straight_at(0)) {
             (false, false) => chain.line_to(Start, t).map_err(|_| ())?,
             (false, true) => chain.line_to(Start.arrives_tangent(), t).map_err(|_| ())?,
-            (true, false) => chain.continue_to(Start, t).map_err(|_| ())?,
+            (true, false) => chain.tangent().line_to(Start, t).map_err(|_| ())?,
             (true, true) => chain
-                .continue_to(Start.arrives_tangent(), t)
+                .tangent()
+                .line_to(Start.arrives_tangent(), t)
                 .map_err(|_| ())?,
         },
     };
@@ -914,7 +929,7 @@ fn try_author(ring: &[Point2<f64>], closer: Closer, t: Tol) -> Result<&'static s
         .map_err(|_| ())?;
     Ok(match closer {
         Closer::LineTo => "line_to(Start)",
-        Closer::ContinueTo => "continue_to(Start)",
+        Closer::AlongTheRay => ".tangent().line_to(Start)",
         Closer::DeclaredArrival => "the junction each seam side wants",
     })
 }
@@ -1011,7 +1026,7 @@ fn author_to_the_closer(ring: &[Point2<f64>], t: Tol) -> Option<PathError<f64>> 
     for i in 1..n - 1 {
         let len = dist(ring[i], ring[i + 1]);
         chain = if straight_at(i) {
-            chain.line(len, t).ok()?
+            chain.tangent().line(len, t).ok()?
         } else {
             let d = ring[i + 1] - ring[i];
             chain.toward(d.x, d.y, t).ok()?.line(len, t).ok()?

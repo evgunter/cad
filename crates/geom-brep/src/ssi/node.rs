@@ -41,7 +41,7 @@ use super::residual::{ImplicitForm, Turns};
 /// - a point asked for by itself ([`decide`]) is placed at the centre of the
 ///   box the last round leaves, where that box decides it, and the carriers
 ///   that end there with it;
-/// - a node at a side ([`located`]) and a tangency of two quadrics
+/// - a node at a side ([`located`]) and a tangency of two analytic surfaces
 ///   ([`super::crossing`]) are read over that box as it stands.
 // work-bound: construction — the point is placed from the box reached, or from a smaller cell's
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;

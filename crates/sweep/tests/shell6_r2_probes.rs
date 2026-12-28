@@ -177,14 +177,11 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
     let tol = Tol::witness();
     let body = coned_tube();
     let face = cone_faces(&body)[0];
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = cone_of(&body, face)
-    else {
+    let Surface::Cone { frame, slope, .. } = cone_of(&body, face) else {
         panic!("the tube's outer wall is a cone");
     };
     let (apex, axis) = (frame.origin(), frame.axis());
-    let cos_a = half_angle.cos();
+    let cos_a = slope.cos();
     let stations: Vec<f64> = corners(&body, face)
         .iter()
         .map(|p| (*p - apex).dot(axis))
@@ -192,7 +189,7 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
     let vs: Vec<f64> = stations.iter().map(|h| h / cos_a).collect();
     println!(
         "[r2p5] apex={apex:?} axis={axis:?} cot α={} cos α={cos_a} v at corners {vs:?}",
-        1.0 / half_angle.tan()
+        1.0 / slope.get()
     );
     let nappe = topo::face_nappe(&body, face, band()).expect("the wall has a nappe");
     assert_eq!(
@@ -201,7 +198,7 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
         "[r2p5] the outer wall is below its apex"
     );
 
-    let cot = 1.0 / half_angle.tan();
+    let cot = 1.0 / slope.get();
     for d in [-1.5, 1.5] {
         let shift = nappe.turn(d) * cot;
         let v_near = vs.iter().cloned().fold(f64::NEG_INFINITY, f64::max);

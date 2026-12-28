@@ -597,7 +597,7 @@ fn a_smooth_joint_into_the_leg_is_declared() {
     let bare = wall().ellipse_to(head(), tol()).expect_err("undeclared");
     assert_eq!(bare.kind(), PathErrorKind::JunctionTurnWithinTolerance);
     assert!(
-        bare.to_string().contains("declare it: .tangent()"),
+        bare.to_string().contains("continue smoothly (`tangent`)"),
         "{bare}"
     );
     let lp = wall()
@@ -751,22 +751,22 @@ fn the_way_out_of_each_departure_draws() {
 
     says(
         wall().tangent().ellipse_to(askew, tol()),
-        "leave out `.tangent()`",
+        "leave out \"continue smoothly\" (`tangent`)",
     );
     draws(wall().ellipse_to(askew, tol()), "`.tangent()` left out");
     says(
         wall().cusp().ellipse_to(askew_back, tol()),
-        "leave out `.cusp()`",
+        "leave out the cusp (`cusp`)",
     );
     draws(wall().ellipse_to(askew_back, tol()), "`.cusp()` left out");
     says(
         wall().tangent().ellipse_to(back, tol()),
-        "declare `.cusp()` in place of `.tangent()`",
+        "declare a cusp (`cusp`) in place of \"continue smoothly\" (`tangent`)",
     );
     draws(wall().cusp().ellipse_to(back, tol()), "a cusp declared");
     says(
         wall().cusp().ellipse_to(ahead, tol()),
-        "declare `.tangent()` in place of `.cusp()`",
+        "continue smoothly (`tangent`) in place of the cusp (`cusp`)",
     );
     draws(
         wall().tangent().ellipse_to(ahead, tol()),
@@ -1239,6 +1239,7 @@ fn an_open_fillet_takes_no_ellipse() {
     let steps = [
         Step::At(O),
         Step::LineTo(Target::Point(p(4.0, 0.0))),
+        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::At(p(5.0, 3.0)),
         Step::EllipseTo {
@@ -1250,7 +1251,7 @@ fn an_open_fillet_takes_no_ellipse() {
         },
     ];
     let got = replay(&steps, tol()).expect_err("refuses");
-    assert_eq!(got.raised_at(), 4);
+    assert_eq!(got.raised_at(), 5);
     assert!(
         got.to_string().contains("no fillet takes an ellipse"),
         "{got}"
@@ -1336,7 +1337,7 @@ fn a_slot_with_elliptic_ends() {
         .ellipse_to(ends(low, p(2.0, 0.0)), tol())
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
-        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("at a corner: {e}"));
     assert_eq!(at_a_corner.loop_.constructed_joints(), [0, 1, 2, 3]);
     unbuilt_pair(&at_a_corner.loop_, "the slot");
@@ -1346,7 +1347,7 @@ fn a_slot_with_elliptic_ends() {
         .and_then(|t| t.tangent().ellipse_to(ends(high, p(-2.0, 5.0)), tol()))
         .and_then(|t| t.tangent().line(5.0, tol()))
         .and_then(|t| t.tangent().ellipse_to(ends(low, p(2.0, 0.0)), tol()))
-        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("on a wall: {e}"));
     assert_eq!(on_a_wall.loop_.constructed_joints(), [0, 1, 2, 3, 4]);
     unbuilt_pair(&on_a_wall.loop_, "the slot seamed on a wall");
@@ -1390,7 +1391,7 @@ fn a_vessel_with_two_heads() {
         .ellipse_to(oval(p(0.0, 5.0), axes, ArcSweep::Ccw, p(0.0, 6.0)), tol())
         .and_then(|t| t.line_to(p(0.0, -1.0), tol()))
         .and_then(|t| t.ellipse_to(oval(O, axes, ArcSweep::Ccw, p(2.0, 0.0)), tol()))
-        .and_then(|t| t.continue_to(Start.arrives_tangent(), tol()))
+        .and_then(|t| t.tangent().line_to(Start.arrives_tangent(), tol()))
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(lp.loop_.constructed_joints(), [0, 3]);
     unbuilt_pair(&lp.loop_, "two heads");

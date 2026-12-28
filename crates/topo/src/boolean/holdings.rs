@@ -348,7 +348,6 @@ impl Holdings {
             .faces()
             .map(|(f, _)| {
                 let mut set = BTreeSet::new();
-                let mut maybe = BTreeSet::new();
                 // The member faces a substitution or uncut row says `f`
                 // holds: `true` where the row is the whole reading, so
                 // the face must meet `f`'s region.
@@ -361,13 +360,12 @@ impl Holdings {
                         *through.entry(m).or_default() |= pieces[&kept] == 1;
                     }
                 }
-                maybe.extend(through.keys().copied());
                 let mut held = Held::Faces(BTreeSet::new());
-                for m in maybe.difference(&set.clone()) {
-                    let must = through.get(m).copied();
-                    if must.is_some()
-                        && let Err(refusal) = on_carrier((body, f), (operands[m.0], *m), band)
-                    {
+                for (m, &must) in &through {
+                    if set.contains(m) {
+                        continue;
+                    }
+                    if let Err(refusal) = on_carrier((body, f), (operands[m.0], *m), band) {
                         held = Held::Refused(refusal);
                         break;
                     }
@@ -379,7 +377,7 @@ impl Holdings {
                         Ok(true) => {
                             set.insert(*m);
                         }
-                        Ok(false) if must == Some(true) => {
+                        Ok(false) if must => {
                             held = Held::Refused(HeldRefusal::NotUnder { member_face: *m });
                             break;
                         }

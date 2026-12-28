@@ -130,24 +130,28 @@ fn pad_built(
             vec![ProgramStep::At([len(-HALF_W), len(0.0)])],
             first_leg,
             vec![
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(0.0),
                 },
                 ProgramStep::FarEndTo([len(HALF_W - 2.0 * CORNER), len(HALF_H)]),
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(0.0),
                     dy: scl(-1.0),
                 },
                 ProgramStep::FarEndTo([len(HALF_W), len(-HALF_H + 2.0 * CORNER)]),
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(-1.0),
                     dy: scl(0.0),
                 },
                 ProgramStep::FarEndTo([len(-HALF_W + 2.0 * CORNER), len(-HALF_H)]),
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::CloseTo,
             ],

@@ -31,11 +31,10 @@ P2, E). The parent row is parked on U2 and the click.
   H, held there), PROFILE's build of the PR 7251 ruling, and the
   designers' weighing of PROFILE's
   `part-of-an-outline-or-a-section-where-no-edge-exists-has-no-profile-form`.
-- **Coupled with U2:** PR 7251's build deletes `Step::ContinueTo` and
-  `Step::TangentArcTo`, the kernel steps U2's lowering writes at a
-  tangent joint today. Neither waits on the other; whichever lands
-  second re-spells the other's sites (U2 adds about four), and each
-  lane is told of the other while both are live. SELFREF adds document
+- **What U2's lowering writes at a tangent joint:** `Step::Tangent`, then
+  `Step::LineTo` or `Step::ArcTo(End)`. PR 7251's build has deleted
+  `Step::ContinueTo` and `Step::TangentArcTo`, so nothing is left to
+  wait for there. SELFREF adds document
   reads to the same resolve hop and is told likewise.
 - **Re-baselines U2 will meet:** `circle-lowers-to-one-segment`
   (PROFILE, parked) turns a pipe's two-arc rim into one closed edge.
@@ -55,15 +54,14 @@ P2, E). The parent row is parked on U2 and the click.
 2. **Where the hole's edge read sits** (blocks U2): in the loop
    (`LoopProgram` holding a read, a seat per loop), or in `DrawnOn`
    beside the traced faces (a seat per hole). Both persist.
-3. **The arc at a tangent joint** (blocks U2). After `.tangent()` the
-   lattice admits no centre-given arc (`arc_to(Center)` is in the
-   endpoint-full row only, `crates/profile/src/path/program.rs`), so
-   the lowering writes `tangent_arc_to(p)`, `arc_to(End { p })` after
-   PR 7251's build, and the centre is derived from the inherited
+3. **The arc at a tangent joint** (blocks U2). The lowering writes
+   `arc_to(End { p })` after `.tangent()`, and the centre is derived from the inherited
    tangent and the end, not read off the edge's carrier. Is that the
    "ordinary arc piece" the ruling means, and is the derived centre
    checked against the carrier, or does it hold by construction (D1:
-   one or the other, never both)?
+   one or the other, never both)? The other spelling is `arc_to(Center)`
+   after `.tangent()`, which holds the carrier's centre and is checked
+   against the inherited direction.
 4. **A drawn smooth joint, swept** (blocks U1 only if its first check
    fails): whether a sweep records a declared tangent joint on the
    lateral edge it mints, where the two walls lie on two surface

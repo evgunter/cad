@@ -1085,13 +1085,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
             marched,
         );
     };
-    let (
-        &geom::Surface::Cone {
-            frame, half_angle, ..
-        },
-        ring,
-    ) = (pose.cone(), pose.ring())
-    else {
+    let (&geom::Surface::Cone { frame, slope, .. }, ring) = (pose.cone(), pose.ring()) else {
         unreachable!("a cone × torus pose holds its cone as a cone")
     };
     let [big_r, r] = ring.radii();
@@ -1099,7 +1093,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     // is a line through it at `α` from the axis; the tube circle, centred
     // `(R, z)`, lies in `ρ > 0`, which only the nappe's own half of the
     // line reaches.
-    let (s, co) = half_angle.sin_cos();
+    let (s, co) = slope.sin_cos();
     let z = (ring.center() - frame.origin()).dot(frame.axis().normalize());
     match signs_across(
         [
@@ -1215,11 +1209,11 @@ fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
     let (
         &geom::Surface::Cone {
             frame: one,
-            half_angle: alpha_one,
+            slope: slope_one,
         },
         &geom::Surface::Cone {
             frame: two,
-            half_angle: alpha_two,
+            slope: slope_two,
         },
     ) = (f, g)
     else {
@@ -1227,10 +1221,10 @@ fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
     };
     // A selection, not a decision: any order the pair fixes serves, so
     // each value is read as the point it states.
-    let key = |a: T, apex: Point3<T>| {
-        [a, apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
+    let key = |k: T, apex: Point3<T>| {
+        [k, apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
     };
-    key(alpha_two.get(), two.origin()) < key(alpha_one.get(), one.origin())
+    key(slope_two.get(), two.origin()) < key(slope_one.get(), one.origin())
 }
 
 /// **The cone arms the section value does not build**: `k` is a cone,
@@ -1247,13 +1241,13 @@ fn cone_pair<T: Decide>(
 ) -> Section<T> {
     let &geom::Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
     } = k
     else {
         return Section::Intractable;
     };
     let apex = carrier_frame.origin();
-    let cone = Cone::new(&carrier_frame, half_angle.get());
+    let cone = Cone::new(&carrier_frame, slope);
     match *p {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1265,7 +1259,7 @@ fn cone_pair<T: Decide>(
         }
         geom::Surface::Cone {
             frame,
-            half_angle: half_angle2,
+            slope: slope2,
         } => {
             let (apex2, d) = (frame.origin(), frame.axis());
             match axis_pose(
@@ -1310,13 +1304,13 @@ fn cone_pair<T: Decide>(
                     Err(tan) => tan.into(),
                 },
                 AxisPose::Parallel { .. } => {
-                    let other = Cone::new(&frame, half_angle2.get());
+                    let other = Cone::new(&frame, slope2);
                     cone_cone(&cone, &other, true, reach, band)
                 }
                 // The value read the pose elsewhere: only the common apex
                 // or one aperture is claimed here (`cone_cone`).
                 AxisPose::Undecided(_) | AxisPose::Other => {
-                    let other = Cone::new(&frame, half_angle2.get());
+                    let other = Cone::new(&frame, slope2);
                     cone_cone(&cone, &other, false, reach, band)
                 }
             }
@@ -1325,25 +1319,25 @@ fn cone_pair<T: Decide>(
     }
 }
 
-/// A cone's carrier, read once: apex, unit axis, half-angle `α` and
+/// A cone's carrier, read once: apex, unit axis, slope `tan α` and
 /// `(sin α, cos α)`, and the unit seam direction square to the axis.
 struct Cone<T: Real> {
     apex: Point3<T>,
     a: UnitVec3<T>,
-    alpha: T,
+    slope: geom::ConeSlope<T>,
     sc: (T, T),
     u_ref: Vec3<T>,
 }
 
 impl<T: geom_core::spline::SpanLocate> Cone<T> {
-    /// The cone on `frame` at half-angle `alpha`, read off the cone's own
+    /// The cone on `frame` of slope `slope`, read off the cone's own
     /// frame.
-    fn new(frame: &geom::Frame<T>, alpha: T) -> Self {
+    fn new(frame: &geom::Frame<T>, slope: geom::ConeSlope<T>) -> Self {
         Self {
             apex: frame.origin(),
             a: frame.axis_unit(),
-            alpha,
-            sc: alpha.sin_cos(),
+            slope,
+            sc: slope.sin_cos(),
             u_ref: frame.u_ref(),
         }
     }
@@ -1362,7 +1356,7 @@ impl<T: geom_core::spline::SpanLocate> Cone<T> {
                 origin: self.apex,
                 dir: self.a,
             },
-            self.alpha,
+            self.slope,
             None,
             p,
         )
@@ -1412,7 +1406,7 @@ fn cone_cone<T: Decide>(
         };
         let mut lines = 0;
         for axes in [axes, axes.second_turned()] {
-            let m = geom_brep::cone_cone_apex_meeting(axes, (one.alpha, two.alpha));
+            let m = geom_brep::cone_cone_apex_meeting(axes, (one.slope, two.slope));
             match sign_as(
                 SectionCertRead::ConePairCommonRulings,
                 Margin::levered(m.disc, lever),
@@ -1448,7 +1442,7 @@ fn cone_cone<T: Decide>(
         let lever = ball
             .twice_lever_from(one.apex)
             .max(ball.twice_lever_from(two.apex));
-        let gap = one.sc.1.powi(2) - two.sc.1.powi(2);
+        let gap = one.slope.cosine_squares_less(two.slope);
         match sign_as(
             SectionCertRead::ConePairAperture,
             Margin::levered(gap, lever),
@@ -1480,7 +1474,7 @@ fn cone_plane_pair<T: Decide>(
     band: Band,
 ) -> Section<T> {
     let delta = one.apex - two.apex;
-    let w = one.a.get() * one.a.get().dot(delta) - delta * one.sc.1.powi(2);
+    let w = one.a.get() * one.a.get().dot(delta) - delta * one.slope.squares().1;
     let mid = two.apex + delta * T::from_f64(0.5);
     match cone_plane(one, mid, w.normalize(), reach, band) {
         Section::Components { parts, single } => Section::Components {

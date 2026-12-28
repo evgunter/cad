@@ -1941,11 +1941,11 @@ class TestRocker(unittest.TestCase):
             Open.at((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(self.BLEND, Center(self.BOSS_C, ArcSweep.Ccw, (8.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.BOSS_R * m, ArcSide.Left), self.BLEND)
             .at((4.05 * m, 1.35 * m))
             .toward(-4.1, 0.3)
             .fillet_arc(self.BLEND, Center(self.HUB_C, ArcSweep.Ccw, (-2.5 * m, 0 * m)))
-            .arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
+            .tangent().arc_fillet(Radius(self.HUB_R * m, ArcSide.Left), self.BLEND)
             .at((3.0 * m, -1.75 * m))
             .toward(2.0, -0.5)
             .fillet(self.KNEE)
@@ -2077,7 +2077,7 @@ class TestRocker(unittest.TestCase):
         the seam sits on the keel, where `.to(Start)` retrims the entry
         anchor away."""
         self.assertEqual(self.outline().vertex_count, 12)
-        self.assertEqual(self.outline().step_count, 12)
+        self.assertEqual(self.outline().step_count, 14)
 
 
 class TestTable(unittest.TestCase):

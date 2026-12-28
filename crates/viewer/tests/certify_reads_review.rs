@@ -70,14 +70,17 @@ fn asserted(doc: &ProfileDoc) -> Vec<RecipeNodeId> {
         .collect()
 }
 
-/// The clearances as the whole document's own run from nothing has them.
-fn whole(
+/// The clearances as the whole document's own run from nothing has them. It
+/// asks what the door asks: no size that builds in a refused blend's place
+/// ([`Stop::options`]).
+pub(crate) fn whole(
     doc: &ProfileDoc,
     resolver: Option<Arc<dyn PartResolver>>,
     tol: Tol,
 ) -> Vec<ClearanceAnswer> {
     let opts = EvalOptions {
         resolver,
+        remedies: false,
         ..EvalOptions::default()
     };
     let ev: Evaluation<Interval> =

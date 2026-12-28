@@ -53,6 +53,64 @@ pub fn every_state() -> Vec<TipState> {
     states
 }
 
+/// **Where `text` names a step as one door's code spells it**, one line
+/// each: a call, an `_` name outside backticks, and a name in backticks
+/// whose phrase does not stand before it (`path::words`, "A step in a
+/// sentence"). It cannot see a step that the text names by neither.
+#[must_use]
+pub fn step_misspellings(text: &str) -> Vec<String> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    // Each name, with the words that say it.
+    let mut names: Vec<(String, Vec<&str>)> = vec![
+        ("arrives_tangent".to_owned(), vec!["arriving tangent"]),
+        ("End".to_owned(), vec!["by its end"]),
+    ];
+    for &verb in Verb::ALL {
+        let spelled = verb.to_string();
+        let name = spelled.split('(').next().unwrap_or(&spelled).to_owned();
+        let mut phrases = vec![verb.phrase()];
+        phrases.extend(verb.states().iter().map(|&at| verb.phrase_at(Some(at))));
+        if verb == Verb::Cusp {
+            phrases.push("cusp");
+        }
+        match names.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, known)) => known.extend(phrases),
+            None => names.push((name, phrases)),
+        }
+    }
+    let mut out = Vec::new();
+    for (name, phrases) in &names {
+        for (at, _) in text.match_indices(name.as_str()) {
+            let (before, after) = (&text[..at], &text[at + name.len()..]);
+            if before.ends_with(word) || after.starts_with(word) {
+                continue;
+            }
+            let wrong = if after.starts_with('(') {
+                "spelled as a call"
+            } else if !(before.ends_with('`') && after.starts_with('`')) {
+                if !name.contains('_') {
+                    continue;
+                }
+                "outside backticks"
+            } else {
+                let lead = &before[..before.len() - 1];
+                let said = lead.strip_suffix(" (").unwrap_or_default();
+                let said = said.trim_end_matches('"');
+                // One act by a choice of steps, the names listed.
+                let listed = (lead.rfind('(')).is_some_and(|open| {
+                    lead[..open].ends_with("give a direction ") && !lead[open..].contains(')')
+                });
+                if listed || phrases.iter().any(|phrase| said.ends_with(phrase)) {
+                    continue;
+                }
+                "without its phrase"
+            };
+            out.push(format!("`{name}` {wrong}: {text}"));
+        }
+    }
+    out
+}
+
 /// **The steps that take a leg end into `state`** — exhaustive, so a
 /// state the lattice gains has to be given a way in before this
 /// compiles. `None` for the entry, which no step reaches.
@@ -77,17 +135,29 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
     let beyond = Step::At(Point2::new(-5.0, 25.0));
     Some(match state {
         TipState::Entry => return None,
-        TipState::Open => vec![fillet],
-        TipState::Angle => vec![fillet, Step::Angle(1.5)],
-        TipState::PlainPoint => vec![fillet, beyond],
+        TipState::Open => vec![Step::Tangent, fillet],
+        TipState::Angle => vec![Step::Tangent, fillet, Step::Angle(1.5)],
+        TipState::PlainPoint => vec![Step::Tangent, fillet, beyond],
         TipState::DirectedPoint => vec![],
-        TipState::DirectedPlain => vec![fillet, beyond, Step::Angle(0.75 * core::f64::consts::PI)],
+        TipState::DirectedPlain => vec![
+            Step::Tangent,
+            fillet,
+            beyond,
+            Step::Angle(0.75 * core::f64::consts::PI),
+        ],
         TipState::DirectedIncoming => vec![Step::Turn(0.5)],
-        TipState::RadiusArrival => vec![arrival(radius)],
-        TipState::RadiusArrivalAt => vec![arrival(radius), Step::At(Point2::new(10.0, 10.0))],
-        TipState::RadiusArrivalDir => vec![arrival(radius), Step::Angle(1.5)],
-        TipState::ViaArrival => vec![arrival(via(Target::Point(Point2::new(10.0, 10.0))))],
-        TipState::ViaArrivalStart => vec![arrival(via(Target::Start))],
+        TipState::RadiusArrival => vec![Step::Tangent, arrival(radius)],
+        TipState::RadiusArrivalAt => vec![
+            Step::Tangent,
+            arrival(radius),
+            Step::At(Point2::new(10.0, 10.0)),
+        ],
+        TipState::RadiusArrivalDir => vec![Step::Tangent, arrival(radius), Step::Angle(1.5)],
+        TipState::ViaArrival => vec![
+            Step::Tangent,
+            arrival(via(Target::Point(Point2::new(10.0, 10.0)))),
+        ],
+        TipState::ViaArrivalStart => vec![Step::Tangent, arrival(via(Target::Start))],
         TipState::ArcOnto => vec![Step::ArcOnto(Target::Point(Point2::new(20.0, 10.0)))],
         TipState::ArcOntoStart => vec![Step::ArcOnto(Target::Start)],
         TipState::Closed => vec![
@@ -97,28 +167,29 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
     })
 }
 
-/// **A program that leaves the tip in `state`**: the shortest lead
-/// that takes each state, then [`way_in`]. The fused and fillet ways
-/// in follow `at, angle 0`, which puts the tip at the origin heading
-/// `+x`; `turn`, `arc_onto` and the closing legs need a leg end, `at`
-/// then a leg to `(10, 0)`.
+/// **A program that leaves the tip in `state`**: the shortest lead that
+/// takes each state, then [`way_in`]. The fused and fillet ways in take
+/// their bearing from `at, angle 0`, which puts the tip at the origin
+/// heading `+x`, in place of the `tangent` that they take at a leg's end;
+/// `turn`, `arc_onto` and the closing legs need a leg end, `at` then a leg
+/// to `(10, 0)`.
 #[must_use]
 pub fn prefix(state: TipState) -> Vec<Step<f64>> {
     let at = Step::At(Point2::new(0.0, 0.0));
-    let lead = match state {
+    match state {
         TipState::Entry => return Vec::new(),
         TipState::PlainPoint => return vec![at],
         TipState::DirectedPlain => return vec![at, Step::Angle(0.0)],
-        TipState::DirectedPoint
-        | TipState::DirectedIncoming
-        | TipState::ArcOnto
-        | TipState::ArcOntoStart
-        | TipState::Closed => {
-            vec![at, Step::LineTo(Target::Point(Point2::new(10.0, 0.0)))]
+        _ => {}
+    }
+    let way = way_in(state).unwrap_or_default();
+    match way.split_first() {
+        Some((Step::Tangent, rest)) => [&prefix(TipState::DirectedPlain), rest].concat(),
+        _ => {
+            let leg = Step::LineTo(Target::Point(Point2::new(10.0, 0.0)));
+            [vec![at, leg], way].concat()
         }
-        _ => prefix(TipState::DirectedPlain),
-    };
-    [lead, way_in(state).unwrap_or_default()].concat()
+    }
 }
 
 /// The ellipse arm of a match whose fixtures hold none.
@@ -390,6 +461,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .line(l(1.0), t)
                 .unwrap()
+                .tangent()
                 .arc_fillet(
                     crate::Radius {
                         r: q,

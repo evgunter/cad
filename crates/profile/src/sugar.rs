@@ -771,9 +771,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                 (leg_in.toward_joint(center, sgn) + leg_out.toward_joint(center, sgn)).norm();
             let reach = tol.rounding_reach();
             let arm = geom_core::Lever::<T>::session_box().length();
-            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — arc_fillet_trims:
-            //   an f64 reach in the room's T arithmetic
-            let reach_t = T::from_computed(reach);
+            let reach_t = reach.at::<T>();
             let room = reach_t * chord - (arm + arm);
             if decide(
                 Gate::FilletHalfTurn,
@@ -785,7 +783,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             {
                 half_turn.get_or_insert(ArcTrimRefusal::NearHalfTurn {
                     chord,
-                    reach,
+                    reach: reach.get(),
                     recourse: HalfTurnRecourse::of(
                         &leg_in,
                         &leg_out,

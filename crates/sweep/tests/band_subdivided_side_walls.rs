@@ -1,7 +1,7 @@
 //! **A profile side subdivided by a declared straight continuation,
 //! swept, then used as an operand.**
 //!
-//! `line(len)` off a directed point, then `continue_to`, authors two
+//! `line(len)`, then `.tangent().line_to` off its end, authors two
 //! segments the author has declared to lie on one carrier. What each
 //! sweep verb makes of that declaration, and what the boolean, the
 //! merge ladder and the fillet then do with the body:
@@ -44,7 +44,8 @@ fn subdivided_square(t: Tol) -> ClosedLoop<f64> {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, 0.0), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
@@ -229,9 +230,11 @@ fn twice_stationed_prism(t: Tol) -> Body<f64> {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, 0.0), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 0.0), t)
         .unwrap()
-        .continue_to(Point2::new(3.0, 0.0), t)
+        .tangent()
+        .line_to(Point2::new(3.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
@@ -312,13 +315,15 @@ fn revolved_continuation_builds_one_wall_per_run_and_unions_as_built() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(3.0, 0.0), t)
+        .tangent()
+        .line_to(Point2::new(3.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(3.0, 2.0), t)
+        .tangent()
+        .line_to(Point2::new(3.0, 2.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()

@@ -124,7 +124,7 @@ pub struct FittedLane<T: geom_core::Certifies> {
         crate::pcurve_cache::FittedChart<'_, T>,
         (T, T),
         Band,
-    ) -> Result<T, PcurveCertifyError>,
+    ) -> Result<f64, PcurveCertifyError>,
     /// [`FittedLane::general_image`]'s body.
     general_image_lane: fn(
         &Curve3<T>,
@@ -184,7 +184,7 @@ impl<T: geom_core::Certifies> FittedLane<T> {
         chart: crate::pcurve_cache::FittedChart<'_, T>,
         params: (T, T),
         band: Band,
-    ) -> Result<T, PcurveCertifyError> {
+    ) -> Result<f64, PcurveCertifyError> {
         (self.fitted_lane)(carrier, image, chart, params, band)
     }
 
@@ -307,7 +307,7 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<crate::PcurveCertificate<T>, PcurveCertifyError>;
+    ) -> Result<crate::pcurve_cache::PcurveVerdict<T>, PcurveCertifyError>;
 
     /// [`FittedLane::general_image`].
     ///
@@ -375,7 +375,7 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<crate::PcurveCertificate<T>, PcurveCertifyError> {
+    ) -> Result<crate::pcurve_cache::PcurveVerdict<T>, PcurveCertifyError> {
         crate::pcurve_cache::run_fitted_checks(image, span, carrier, surface, band, self)
     }
 
@@ -431,7 +431,7 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         _carrier: &Curve3<T>,
         _surface: &Surface<T>,
         _band: Band,
-    ) -> Result<crate::PcurveCertificate<T>, PcurveCertifyError> {
+    ) -> Result<crate::pcurve_cache::PcurveVerdict<T>, PcurveCertifyError> {
         match self {}
     }
 

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-24
 priority: P1
 cost: H
-blocked_on: [flag-and-pivot-pose-kinds, a-pivot-and-a-frame-are-built-by-a-cut]
+blocked_on: [a-pivot-and-a-frame-are-built-by-a-cut]
 ---
 
 

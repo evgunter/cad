@@ -214,6 +214,18 @@ walked = (
     .line_to(Start)
 )
 
+# A bound direction takes a straight leg to a point, and to the start.
+(
+    Open.at((0 * mm, 0 * mm))
+    .angle(0 * deg)
+    .line_to((20 * mm, 0 * mm))
+    .turn(90 * deg)
+    .line(10 * mm)
+    .line_to((0 * mm, 10 * mm))
+    .toward(0.0, -1.0)
+    .line_to(Start)
+)
+
 disc = circle((0 * mm, 0 * mm), 10 * mm)
 oval = ellipse((0 * mm, 0 * mm), (3, 4), 10 * mm, 5 * mm)
 
@@ -522,11 +534,27 @@ declared_stadium: ClosedLoop = (
 ended: PathDirectedPoint = (
     Open.at((0 * m, 0 * m)).angle(0 * deg).arc_to(End((1 * m, 1 * m)))
 )
+aimed: PathDirectedPoint = (
+    Open.at((0 * m, 0 * m))
+    .angle(0 * deg)
+    .arc_to(Center((0 * m, 1 * m), ArcSweep.Ccw, (1 * m, 1 * m)))
+    .tangent()
+    .arc_to(Via((0 * m, 2 * m), (-1 * m, 1 * m)))
+)
+aimed_shut: ClosedLoop = aimed.tangent().arc_to(Bulge(Start, 0.41421356237309503))
+aimed_declared: ClosedLoop = aimed.tangent().arc_to(
+    Center((0 * m, 1 * m), ArcSweep.Ccw, Start.arrives_tangent())
+)
 ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
 ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
 _directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
 rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
 rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+_leg_end = Open.at((0 * m, 0 * m)).line_to((1 * m, 0 * m))
+continued: PathDirectedPoint = _leg_end.tangent().line(1 * m)
+continued_to: PathDirectedPoint = _leg_end.tangent().line_to((2 * m, 0 * m))
+rounded_ray: PathOpen = _leg_end.tangent().fillet(0.1 * m)
+rounded_carrier: PathOpen = _leg_end.tangent().arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
 rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
     End((1 * m, 1 * m)),
     0.1 * m,
@@ -1039,7 +1067,7 @@ except EditError as edit_refusal:
 
 # The one refusal on this surface whose discriminant is a SEQUENCE.
 # `findings` is a list, its length is `failure_count`, and each entry's
-# `variant` is a plain `str` while its five payload words are optional
+# `variant` is a plain `str` while its payload words are optional
 # — the shape a caller reads without narrowing on `variant` first.
 try:
     gathered.validate_pseudomanifold()
@@ -1051,6 +1079,7 @@ except ValidationError as validation_refusal:
     which_arm_failed: str = first_finding.variant
     about: str | None = first_finding.subject_kind
     carrier: str | None = first_finding.entity_kind
+    undecided_pair: tuple[str, str] | None = first_finding.pair_kinds
     coincidence: str | None = first_finding.contact_kind
     unwitnessed: str | None = first_finding.stale_kind
     where_the_ring_meets: str | None = first_finding.ring_contact_kind
