@@ -3591,48 +3591,6 @@ fn over_rects<R>(
     ask(&x.grown(rx, &lx, bx), &y.grown(ry, &ly, by))
 }
 
-/// **The strip to a vertex two faces touch at alone**: a pair the walk routes
-/// to the certificate, on two plane faces that share vertices alone, whose
-/// cells hold none of them in common, certified on the two pieces grown to
-/// hold one. [`strip`]'s claim and its argument, the vertex's chart place
-/// ([`plane_point`]) in the edge's stead.
-///
-/// It is asked at a vertex tier 3 kept a tie at on either face. There the two
-/// leave along one ray, and stand within the band of one another out to cells
-/// that do not hold the vertex, which nothing read off those cells tells from a
-/// coincidence. `None` where no strip certifies.
-pub(crate) fn vertex_strip(
-    x: &Piece<'_>,
-    y: &Piece<'_>,
-    shared: &Shared,
-    band: Band,
-    faces: (&FacePoses, &FacePoses),
-) -> Option<Outcome> {
-    if !shared.edges.is_empty() {
-        return None;
-    }
-    tied_at(x, y, shared).find_map(|v| {
-        let grown = |p: &Piece<'_>| {
-            let Surface::Plane { frame } = p.surface else {
-                return None;
-            };
-            let place = plane_point(frame, *p.boundary.vertices.get(&v)?, [None; 2]);
-            holding(p.rect(), place)
-        };
-        let (rx, ry) = (grown(x)?, grown(y)?);
-        over_rects((x, rx), (y, ry), band, |hx, hy| {
-            let near = Near::of(shared, hx.local, hy.local);
-            if near.vertices != [v] {
-                return None;
-            }
-            match certify_pair_in(hx, hy, &near, band, faces) {
-                certified @ Outcome::Certified { .. } => Some(certified),
-                _ => None,
-            }
-        })
-    })
-}
-
 /// The vertices the two faces share that tier 3 kept a tie at on either.
 fn tied_at<'a>(
     x: &'a Piece<'_>,
@@ -3647,24 +3605,6 @@ fn tied_at<'a>(
     shared.vertices.iter().copied().filter(at)
 }
 
-/// A rectangle grown to hold the chart point `c`; `None` where `c` does not
-/// certify or read finite.
-fn holding(
-    (u, v): ((f64, f64), (f64, f64)),
-    c: Point2<Interval>,
-) -> Option<((f64, f64), (f64, f64))> {
-    let finite = |x: Interval| {
-        x.is_certified() && certified_lo(x).is_finite() && certified_hi(x).is_finite()
-    };
-    let to = |(lo, hi): (f64, f64), x: Interval| {
-        (
-            min_bound(lo, certified_lo(x)),
-            max_bound(hi, certified_hi(x)),
-        )
-    };
-    (finite(c.x) && finite(c.y)).then(|| (to(u, c.x), to(v, c.y)))
-}
-
 /// **A piece's rectangle grown to hold the shared edge `i`**: the hull
 /// of the rectangle and the edge's two ends in the chart, on a plane
 /// whose edge is a line. `None` on any other face or edge, or where an
@@ -3674,7 +3614,31 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
         return None;
     };
     let ends = p.boundary.edges.get(i)?.plane_chart(frame)?;
-    ends.into_iter().try_fold(p.rect(), holding)
+    let (mut u, mut v) = (p.u, p.v);
+    for end in ends {
+        let (cu, cv) = (end.x, end.y);
+        if !(cu.is_certified() && cv.is_certified())
+            || ![
+                certified_lo(cu),
+                certified_hi(cu),
+                certified_lo(cv),
+                certified_hi(cv),
+            ]
+            .iter()
+            .all(|c| c.is_finite())
+        {
+            return None;
+        }
+        u = (
+            min_bound(u.0, certified_lo(cu)),
+            max_bound(u.1, certified_hi(cu)),
+        );
+        v = (
+            min_bound(v.0, certified_lo(cv)),
+            max_bound(v.1, certified_hi(cv)),
+        );
+    }
+    Some((u, v))
 }
 
 // ------------------------------------------------------------ helpers
@@ -27694,9 +27658,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 8. at a vertex the pair shares alone, the cylinder a plane face's
 ///    circular rim through it sweeps, the other face read against it at
 ///    order two and held to tier 3's ties ([`rim_cylinder_read`]). It is
-///    asked straight after separator 1. Beside the vertex, off both cells, the
-///    pair is asked again on cells grown to hold it ([`vertex_strip`]), and
-///    then against that cylinder by value ([`beyond_a_rim`]).
+///    asked straight after separator 1. A pair off the vertex is asked
+///    against that cylinder by value ([`beyond_a_rim`]).
 ///
 /// Three more readings bring no separator of their own. They ask those of 2
 /// to 5 of a face presented another way:

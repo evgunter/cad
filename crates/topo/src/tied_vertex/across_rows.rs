@@ -805,9 +805,9 @@ fn a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else() {
 /// at the touch, each embedded in under 300 splits. Between two rims of nearly
 /// one bend the gap is that much smaller than the arc beside it, so cells that
 /// have to be clear of each other by distance number tens of thousands. Red if
-/// the bend is read off the cell's box alone (`Trig::about_axis`), a pair beside
-/// the vertex is not grown to hold it (`injective::vertex_strip`), or one away
-/// from it is not read against the cylinder (`injective::beyond_a_rim`).
+/// the bend is read off the cell's box alone (`Trig::about_axis`), or a
+/// pair off the vertex is not read against the cylinder
+/// (`injective::beyond_a_rim`).
 #[test]
 fn a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more() {
     for (boss, arcs) in [(0.9, false), (0.99, false), (0.999, false), (0.99, true)] {

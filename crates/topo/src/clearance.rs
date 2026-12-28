@@ -4325,10 +4325,10 @@ where
                         // the edge their faces part along; where that does
                         // not certify, on its own cells. Its `near` is the
                         // faces' shared edges, or where they share none
-                        // their shared vertices, to a tied one of which two
-                        // plane faces are grown ([`injective::vertex_strip`]).
+                        // their shared vertices, which no strip is grown to:
+                        // two rims that touch at one are asked against the
+                        // cylinder one sweeps ([`injective::beyond_a_rim`]).
                         injective::strip(&px, &py, sh, band, faces)
-                            .or_else(|| injective::vertex_strip(&px, &py, sh, band, faces))
                             .or_else(|| injective::beyond_a_rim(&px, &py, sh, band, faces))
                             .unwrap_or_else(|| {
                                 injective::certify_cells(&px, &py, near, band, faces, kept)
