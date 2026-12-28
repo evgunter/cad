@@ -615,3 +615,8 @@ a band that passes a cone's apex along part of its spine; the row that shows the
 wall's normal along the edge is needed. The notes are taken where they cost a
 line. The fix pass goes to the author, who then merges it into
 `canal/band-edge-kinds`.
+
+23:45Z. `a-grown-bands-far-parts-are-not-read-against-each-other` is
+dispatched on `canal/far-parts`, from main: once PR 10424 lands, a body could come
+of it. Letter H: whether a proof or a reading closes it is not known. Review tier
+**dual**: it is the last thing that a fillet's existence rests on and does not hold.
