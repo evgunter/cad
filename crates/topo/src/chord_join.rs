@@ -6117,12 +6117,12 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     };
     let asked = |()| match read().map(Option::transpose) {
         Ok(Ok(side)) => Ok(Answered::<_, ()>::bare(side.unwrap_or(RingSide::Unsaid))),
-        Ok(Err(fault)) => Err((fault, Err(Aborts))),
-        Err(refusal) => Err((refusal.at(newf), Ok(refusal.ending()))),
+        Ok(Err(fault)) => Err((Box::new(fault), Err(Aborts))),
+        Err(refusal) => Err((Box::new(refusal.at(newf)), Ok(refusal.ending()))),
     };
     ask_in_turn(RingPathRead::RingSide, [()], asked, |&(_, ending)| ending)
         .map(|said| said.answer)
-        .map_err(|(refusal, _)| refusal)
+        .map_err(|(refusal, _)| *refusal)
 }
 
 /// **A ring's side by the paths from its `points` to `newf`'s edges**
