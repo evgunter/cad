@@ -334,12 +334,25 @@ enum GermLane<T: geom_core::Real> {
     /// they span ([`cone_apex_plane`]), and each side's chord is its own
     /// wall's ruling in it.
     Rulings((Point3<T>, UnitVec3<T>)),
+    /// A segment along a conic edge of the solid `on` only, lying inside
+    /// the other's curved face, on a pair whose section has no closed form
+    /// ([`rides_its_edge`]): `on`'s chord copies its edge, and the
+    /// other's is its face cut by the edge's plane, which meets that
+    /// face's carrier in the edge's conic. `root` is the edge's split
+    /// root, which every piece of it shares.
+    EdgePlane {
+        on: Operand,
+        root: EdgeKey,
+        plane: (Point3<T>, UnitVec3<T>),
+    },
 }
 
 impl<T: geom_core::Real> GermLane<T> {
     /// How each side's ring-lane island closes, A's then B's: a planar
     /// germ face on its own plane, a wall along the section its chords
-    /// lie in, a carried chord's face by the chord.
+    /// lie in, a carried chord's face by the chord, and the edge's own side
+    /// of an [`Self::EdgePlane`] as along its edge, since its chord copies
+    /// the edge and reads no section.
     fn ring_closures(self) -> (RingClosure<T>, RingClosure<T>) {
         match self {
             Self::Planar => (RingClosure::Planar, RingClosure::Planar),
@@ -347,6 +360,16 @@ impl<T: geom_core::Real> GermLane<T> {
             Self::PlaneWall(plane) => (RingClosure::Planar, RingClosure::Wall(plane)),
             Self::WallPlane(plane) => (RingClosure::Wall(plane), RingClosure::Planar),
             Self::Rulings(plane) => (RingClosure::Wall(plane), RingClosure::Wall(plane)),
+            Self::EdgePlane {
+                on: Operand::A,
+                plane,
+                ..
+            } => (RingClosure::AlongEdge(Operand::A), RingClosure::Wall(plane)),
+            Self::EdgePlane {
+                on: Operand::B,
+                plane,
+                ..
+            } => (RingClosure::Wall(plane), RingClosure::AlongEdge(Operand::B)),
         }
     }
 }
@@ -364,8 +387,9 @@ enum KindArm {
     /// [`GermLane::Rulings`]: a cone pair through one apex, which meet in
     /// rulings through it ([`segment_arm`], [`cone_apex_plane`]).
     Apex,
-    /// No face-pair arm: a pair of curved faces rides its carried section
-    /// or refuses.
+    /// No face-pair arm: a pair of curved faces rides its carried section,
+    /// or the edge-plane lane where its germ runs along a conic edge of one
+    /// solid and that section has no closed form, or it refuses.
     None,
 }
 
@@ -574,7 +598,8 @@ type Twins = SecondaryMap<EdgeKey, EdgeKey>;
 ///
 /// The shapes are kept apart because they depend on different things:
 /// a partner copy depends on the partner face's surface alone, the
-/// apex plane of two cones on BOTH cones. Keying the apex plane by the partner face alone hands a
+/// apex plane of two cones on BOTH cones, an edge's plane on that
+/// edge's curve. Keying the apex plane by the partner face alone hands a
 /// second cone of THIS body the first one's plane — a chord described
 /// against a plane it does not lie in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -588,6 +613,10 @@ enum AuxDatum {
         own: crate::geometry::SurfaceKey,
         partner: crate::geometry::SurfaceKey,
     },
+    /// The plane of a conic edge of the solid `on`, by the edge's split
+    /// root: every piece of one split edge lies on the root's conic, so
+    /// they share it.
+    EdgePlane { on: Operand, root: EdgeKey },
 }
 
 impl SolidJoin {
@@ -1583,8 +1612,10 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // conic on both sides (the wall side with the germ plane as
         // context, the planar side against the partner wall), each taking
         // the arc the matched germs' directions name, so both solids take
-        // the SAME geometric arc. Any other pair refuses typed citing its
-        // C5 routing (per-arm, C12.1).
+        // the SAME geometric arc. Any other pair
+        // takes the edge-plane lane where its germ runs along a conic
+        // edge of one solid in a curved face of the other, and the rest
+        // refuse typed citing their C5 routing (per-arm, C12.1).
         let germ = seg.germ;
         let SegmentPair {
             a: (ka, ga),
@@ -1677,6 +1708,42 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 kind: keyed_surface(body, face).1.kind(),
             }
         };
+        // A segment along a conic edge of one solid, inside the other's
+        // curved face, has a section whatever the pair's kinds: the
+        // edge's plane. It is the lane of a pair no other arm takes. A
+        // planar face holding the edge lies in that plane, which cuts
+        // it in no curve.
+        // A one-sided germ only: a germ along an edge of both solids
+        // takes no kind lane (`SegmentLane::AlongEdge`, below). A pair
+        // with a kind arm keeps it ([`kind_arm`]).
+        let edge_lane = |arm: KindArm| -> Result<GermLane<T>, BooleanError> {
+            if arm != KindArm::None {
+                return Err(desync(
+                    "the edge-plane lane asked of a pair with a kind arm",
+                ));
+            }
+            let Some(along) = along_edge_conic((&red.a, &red.b), &germ)? else {
+                return Err(no_arm());
+            };
+            let holder = match along.on {
+                Operand::A => &gb,
+                Operand::B => &ga,
+            };
+            let Some(conic) = along.carrier.conic() else {
+                return Err(no_arm());
+            };
+            if matches!(holder, Sf::Plane { .. }) {
+                return Err(no_arm());
+            }
+            // The edge's plane at the point its conic stores, which lies
+            // in it exactly.
+            let (origin, normal) = crate::ring_path::conic_plane(conic);
+            Ok(GermLane::EdgePlane {
+                on: along.on,
+                root: along.root,
+                plane: (origin, germ_normal(germ_reach(&red.a)?, origin, normal)?),
+            })
+        };
         let lane = if let Some(k) = carried {
             Some(GermLane::Carried(k))
         } else if let Some(arm) = arm {
@@ -1698,7 +1765,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     germ_reach(&red.a)?,
                     band,
                 )?),
-                KindArm::None => return Err(no_arm()),
+                arm @ KindArm::None => edge_lane(arm)?,
             })
         } else {
             None
@@ -1897,6 +1964,19 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     (&curves.1, Operand::B, germ.b_face, gb.kind()),
                 ])?;
                 curves
+            }
+            Some(GermLane::EdgePlane { on, root, plane }) => {
+                let datum = AuxDatum::EdgePlane { on, root };
+                match on {
+                    Operand::A => (
+                        sa.curve(&mut red.a, &plan_a, JoinLane::AlongEdge, leave_a)?,
+                        sb.split_curve(&mut red.b, &plan_b, plane, datum, leave_b)?,
+                    ),
+                    Operand::B => (
+                        sa.split_curve(&mut red.a, &plan_a, plane, datum, leave_a)?,
+                        sb.curve(&mut red.b, &plan_b, JoinLane::AlongEdge, leave_b)?,
+                    ),
+                }
             }
         };
         // The ring lane's order, wound with the curve.
@@ -3296,7 +3376,8 @@ impl<T: Real> From<SectionPick> for Ridden<T> {
 /// on ([`geom_brep::CarriedSection::site`], [`SectionPick::Component`]),
 /// the pair carried here if no germ carried it before, and hands that foot
 /// on. One pair's germs so ride one section, and a germ along an edge
-/// chooses no second curve for it. Every other pair
+/// chooses no second curve for it, but where the pair's section has no
+/// closed form and the edge is a conic ([`rides_its_edge`]). Every other pair
 /// rides its section's one loop or one straight line, read at the join.
 /// A germ leaving a node names no arc here: the node's own reader
 /// takes the arc its direction leaves along.
@@ -3320,11 +3401,18 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         // A germ along an edge of one solid inside the other's face lies
         // on both faces' surfaces, so on their section, and where the join
         // carries the pair it rides the component that its site's foot lies
-        // on, whatever the edge's curve: the pair's one section is what
-        // every germ of the pair rides. Any other rides its edge's own
-        // curve, or refuses where the join reads it.
-        (Some(_), None) | (None, Some(_)) => {
-            if !rides_carried(sections, (body_a, face_a), (body_b, face_b), band)?
+        // on: the pair's one section is what every germ of the pair rides.
+        // Any other rides its edge's own curve, or refuses where the join
+        // reads it.
+        (on_a @ Some(edge), None) | (on_a @ None, Some(edge)) => {
+            let (body, on) = if on_a.is_some() {
+                (body_a, Operand::A)
+            } else {
+                (body_b, Operand::B)
+            };
+            let (a, b) = ((body_a, face_a), (body_b, face_b));
+            if rides_its_edge(sections, a, b, (body, edge), on)?
+                || !rides_carried(sections, (body_a, face_a), (body_b, face_b), band)?
                 || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
             {
                 return Ok(SectionPick::Only.into());
@@ -3366,6 +3454,57 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     Ok(SectionPick::Only.into())
 }
 
+/// **Whether a germ along `edge` of one solid rides that edge's own curve
+/// on a pair the table holds**: a circle or an ellipse, on a pair whose
+/// section has no closed form ([`geom_brep::PairSection::in_closed_form`]).
+/// Such a section is marched, which a scalar of a box has no lane for, and
+/// carried as a fitted spline, where the edge states it exactly.
+///
+/// The pair's pose chooses, and nothing that depends on the scalar or on
+/// what a march finds, so a box and its members choose alike; a pose that
+/// does not decide leaves the pair to its section, which escalates. A
+/// spline wall holding the edge has no plane lane to be cut by, nor has a
+/// plane that holds it against a spline wall, so there the germ rides the
+/// section.
+///
+/// # Errors
+///
+/// `JoinDesync` where the edge carries no certified curve.
+fn rides_its_edge<T: crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+    (body, edge): (&Body<T>, EdgeKey),
+    on: Operand,
+) -> Result<bool, BooleanError> {
+    use geom::SurfaceKind::{Approx, Nurbs, Plane};
+    let conic = body
+        .edge(edge)
+        .and_then(crate::live::EdgeView::certified)
+        .ok_or(BooleanError::JoinDesync {
+            what: "an OnEdge germ's edge carries no certified curve",
+        })?
+        .carrier()
+        .conic()
+        .is_some();
+    if !conic {
+        return Ok(false);
+    }
+    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
+    let (own, holder) = match on {
+        Operand::A => (kind(a), kind(b)),
+        Operand::B => (kind(b), kind(a)),
+    };
+    if matches!((own, holder), (_, Nurbs | Approx) | (Nurbs | Approx, Plane)) {
+        return Ok(false);
+    }
+    Ok(match sections.held(a, b) {
+        None | Some(Err(geom_brep::SectionError::Escalated(_))) => false,
+        Some(Err(_)) => true,
+        Some(Ok(section)) => !section.in_closed_form(),
+    })
+}
+
 /// **Whether a pair the table carries is tangent along a ruling a plane
 /// lane cuts**: a plane and a wall whose classified section is only
 /// tangent rulings, which carry nothing. A germ along a straight edge
@@ -3396,7 +3535,7 @@ fn tangent_along_a_ruling<T: crate::props::AtRestPolicy>(
 /// ([`germ_rides_carried`]); `None` otherwise, the germ read on its
 /// locus ([`germ_locus`]). A germ along an edge of both solids rides the
 /// edges' own curve, and one along an edge of one solid the component its
-/// site's foot names ([`germ_branch`]).
+/// site's foot names, or that edge's own curve ([`germ_branch`]).
 ///
 /// # Errors
 ///
@@ -10022,8 +10161,8 @@ mod kind_arm_rows {
     use geom::SurfaceKind::{self, Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Torus};
 
     /// **A plane and a wall it joins have an arm, and no other pair of
-    /// kinds does**: a pair of curved faces rides its carried section or
-    /// refuses.
+    /// kinds does**: only a pair of curved faces reaches the edge-plane
+    /// lane.
     #[test]
     fn only_a_plane_and_what_it_joins_have_an_arm() {
         let kinds: [SurfaceKind; 7] = [Plane, Cylinder, Cone, Sphere, Torus, Nurbs, Approx];

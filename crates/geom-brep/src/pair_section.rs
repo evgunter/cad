@@ -2574,6 +2574,25 @@ impl<T: Decide> PairSection<T> {
         }
     }
 
+    /// **Whether every curve of the section is a closed form**: it has
+    /// components, a closed form counts them, and each is carried exactly
+    /// ([`ClassCarrier::Closed`], [`ClassCarrier::Span`]). The pose decides
+    /// it, so it reads alike at every scalar, one with no march among them.
+    #[must_use]
+    pub fn in_closed_form(&self) -> bool {
+        self.counted().is_some_and(|listed| {
+            !listed.is_empty()
+                && listed.iter().all(|c| match c.carrier {
+                    ClassCarrier::Closed(_) | ClassCarrier::Span { .. } => true,
+                    ClassCarrier::General
+                    | ClassCarrier::Fitted(_)
+                    | ClassCarrier::Unminted(_)
+                    | ClassCarrier::ArcRefused { .. }
+                    | ClassCarrier::Tangent(_) => false,
+                })
+        })
+    }
+
     /// **The march's seeds a counted section states**: its general
     /// components' witnesses, each a point of its component.
     pub fn seeds(&self) -> Vec<Point3<T::Value>> {
