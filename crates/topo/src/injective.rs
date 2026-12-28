@@ -401,6 +401,9 @@
 //! `zero` of it goes unread; here the edge may lie up to `zero` off the
 //! plane on either face's side, so the two faces may meet unread within
 //! up to `2·zero` over the sum of the sines they leave the plane at.
+//! Lines and conics are held by this one rule, and concede the same: a
+//! tighter one for either ([`line_alike`]'s lines, [`on_one_plane`]'s
+//! conics) is owed by the other.
 //!
 //! The second-order arm reads the zero on the separator, or the two tied
 //! curves meeting, to the band ([`curving`], [`tied_parted`] with
@@ -59569,26 +59572,32 @@ mod presentation_rows {
     /// The wall of radius 1 about `z`, or about `z` tilted by `tilt` toward
     /// `x`, and its circle at height `h` along that axis, as an arc that is an
     /// enclosure a rounding wide and so no one value.
-    fn tilted_wall(tilt: f64) -> Surface<Interval> {
+    fn tilted_wall(tilt: f64, wide: f64) -> Surface<Interval> {
         Surface::Cylinder {
-            frame: tilted_frame(0.0, tilt),
+            frame: tilted_frame(0.0, tilt, wide),
             radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
         }
     }
 
-    /// The frame of [`tilted_wall`], at `h` along its axis.
-    fn tilted_frame(h: f64, tilt: f64) -> geom::Frame<Interval> {
+    /// The frame of [`tilted_wall`], at `h` along its axis, over a box that
+    /// moves it by `wide` either way along `z`.
+    fn tilted_frame(h: f64, tilt: f64, wide: f64) -> geom::Frame<Interval> {
         let w = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
         let (sin, cos) = tilt.sin_cos();
         geom::Frame::new(
-            Point3::new(w(h * sin), iv0(0.0), w(h * cos)),
+            Point3::new(
+                w(h * sin),
+                iv0(0.0),
+                w(h * cos) + Interval::from_bounds(-wide, wide),
+            ),
             Vec3::new(w(sin), iv0(0.0), w(cos)),
             Vec3::new(w(cos), iv0(0.0), w(-sin)),
         )
     }
 
     /// Whether a face above a circle and a face below one are parted by any of
-    /// [`planes_through`]'s planes, about the azimuth `u`. `arcs` are the
+    /// [`planes_through`]'s planes, about the azimuth `u`, with every arc and wall moved together over a box
+    /// `wide` either way along `z`. `arcs` are the
     /// circles, `(height, tilt)`, keyed from 1, of [`tilted_wall`]s; each face
     /// is `(key, off)`, a hundredth of a radian of its arc's own wall, its side
     /// `off` along the axis from that arc. `up` turns the lower face over the
@@ -59597,14 +59606,16 @@ mod presentation_rows {
         arcs: &[(f64, f64)],
         (above, below): ((usize, f64), (usize, f64)),
         up: bool,
-        u: f64,
+        (u, wide): (f64, f64),
     ) -> bool {
         let rims: Vec<Rim> = arcs
             .iter()
             .zip(1u64..)
             .map(|(&(h, tilt), key)| {
-                let circle =
-                    geom::Circle::new(tilted_frame(h, tilt), geom_core::Size::fixture(iv0(1.0)));
+                let circle = geom::Circle::new(
+                    tilted_frame(h, tilt, wide),
+                    geom_core::Size::fixture(iv0(1.0)),
+                );
                 Rim {
                     key: edge(key),
                     arc: Some(run_edge((Curve3::Circle(circle), (iv0(0.0), iv0(6.0))))),
@@ -59622,7 +59633,10 @@ mod presentation_rows {
             vertices: Vec::new(),
         };
         let boundary = at_vertex_1(rims);
-        let walls: Vec<_> = arcs.iter().map(|&(_, tilt)| tilted_wall(tilt)).collect();
+        let walls: Vec<_> = arcs
+            .iter()
+            .map(|&(_, tilt)| tilted_wall(tilt, wide))
+            .collect();
         let face = |(key, off): (usize, f64), up: bool| {
             let h = arcs[key - 1].0 + off;
             let (y, side) = if up {
@@ -59651,7 +59665,7 @@ mod presentation_rows {
             edges: near.edges.iter().map(|&(i, _)| i).collect(),
             vertices: Vec::new(),
         };
-        let held = (tilted_wall(0.0), boundary);
+        let held = (tilted_wall(0.0, wide), boundary);
         let cell = |n| cell_keyed(n, &held, &local, px.x, px.y);
         let (x, y) = (cell(1), cell(2));
         let planes = planes_through(&x, &y, &near, &px, &py);
@@ -59668,16 +59682,23 @@ mod presentation_rows {
     /// **Two arcs of one circle whose axis is an enclosure part the faces on
     /// either side of it**, one face along each arc, and a face's side is held
     /// to the plane by its own value, the arc's distance and the side's off the
-    /// arc in one sum: read apart where each is 0.6 ε alone, and refused
-    /// where the two come together, under either arc's plane. Refused as well:
-    /// a face over the other; and the arcs 1.2 ε or 100 ε apart. Red if a plane
-    /// lists its own arc alone, if the other arc is listed by membership, or if
-    /// the arc's distance and the side's are each held to the band.
+    /// arc in one sum. Read apart: where each is 0.6 ε alone; and where both
+    /// are but one arc's plane has its own face's side by membership and reads
+    /// 0.6 ε of the other alone. Refused: where the two come together under
+    /// each arc's plane; a face over the other; and the arcs 1.2 ε or 100 ε
+    /// apart. Red if a plane lists its own arc alone, if the other arc is
+    /// listed by membership, or if the arc's distance and the side's are each
+    /// held to the band.
     #[test]
     fn an_arc_is_held_to_another_arcs_plane_by_its_sides_own_distance() {
         let e = band().zero();
         let read = |d: f64, above: f64, below: f64, up: bool| {
-            walls_parted(&[(0.0, 0.0), (d, 0.0)], ((1, above), (2, below)), up, 0.3)
+            walls_parted(
+                &[(0.0, 0.0), (d, 0.0)],
+                ((1, above), (2, below)),
+                up,
+                (0.3, 0.0),
+            )
         };
         assert!(read(0.0, 0.0, 0.0, false), "either side of one circle");
         assert!(!read(0.0, 0.0, 0.0, true), "one over the other");
@@ -59685,12 +59706,34 @@ mod presentation_rows {
             let t = 0.6 * sign * e;
             assert!(read(t, 0.0, 0.0, false), "the arcs {t:e} apart");
             assert!(read(0.0, -t, t, false), "each side {t:e} off its arc");
+            // The second arc's plane holds its own face's side by
+            // membership, and reads the other at `t`.
+            assert!(read(t, 0.0, t, false), "both {t:e}, on one arc");
             assert!(!read(t, -t, t, false), "both {t:e}, each its own way");
             for far in [1.2, 100.0] {
                 let d = far * sign * e;
                 assert!(!read(d, 0.0, 0.0, false), "the arcs {d:e} apart");
             }
         }
+    }
+
+    /// **Over a box that moves two arcs of one circle and their walls
+    /// together, the faces on either side are parted while the box is narrow
+    /// against ε**: the value read holds the motion twice, so 0.2 ε either way
+    /// parts them and 0.6 ε does not, though every member of either is one
+    /// circle. Over the box too, two arcs 1.2 ε apart and two faces one over
+    /// the other are refused. Red if the other arc is listed by membership.
+    #[test]
+    fn two_arcs_moved_together_over_a_box_part_their_faces_while_it_is_narrow() {
+        let e = band().zero();
+        let read = |d: f64, up: bool, wide: f64| {
+            let arcs = [(0.0, 0.0), (d * e, 0.0)];
+            walls_parted(&arcs, ((1, 0.0), (2, 0.0)), up, (0.3, wide * e))
+        };
+        assert!(read(0.0, false, 0.2), "a narrow box");
+        assert!(!read(0.0, false, 0.6), "a wide one");
+        assert!(!read(0.0, true, 0.2), "one over the other");
+        assert!(!read(1.2, false, 0.2), "the arcs apart");
     }
 
     /// **Arcs in a chain, each 0.9 ε from the next, are held to the plane that
@@ -59703,7 +59746,7 @@ mod presentation_rows {
     fn a_chain_of_arcs_is_held_to_one_arcs_plane_and_not_link_by_link() {
         let read = |heights: &[f64]| {
             let arcs: Vec<_> = heights.iter().map(|h| (h * band().zero(), 0.0)).collect();
-            walls_parted(&arcs, ((1, 0.0), (arcs.len(), 0.0)), false, 0.3)
+            walls_parted(&arcs, ((1, 0.0), (arcs.len(), 0.0)), false, (0.3, 0.0))
         };
         assert!(!read(&[0.0, 1.8]), "the ends alone");
         assert!(read(&[0.0, 0.9, 1.8]), "with one between them");
@@ -59725,7 +59768,7 @@ mod presentation_rows {
                 for u in [0.0, core::f64::consts::PI] {
                     let arcs = [(0.0, 0.0), (0.0, tilt)];
                     assert_eq!(
-                        walls_parted(&arcs, ((1, 0.0), (2, 0.0)), false, u),
+                        walls_parted(&arcs, ((1, 0.0), (2, 0.0)), false, (u, 0.0)),
                         parted,
                         "tilted {tilt:e}, about {u}"
                     );
