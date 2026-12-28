@@ -47,8 +47,8 @@ measured there, since the three are one point:
 So the corner's root is to carry D, read once at the corner. The measure stays where a place is searched, a carrier is a fit, or the wall can be met more
 than once in a sense (a cone, a torus).
 
-**What stands before it.** The first step alone brings no document to its certificate (2026-12-28, the wall's thickness ±1e-7): two notches stop at `a-cut-edges-carrier-is-not-known-to-lie-on-the-wall-it-was-cut-from` and then run on in the
-cavity gate past 25 minutes, and a groove beside a cross hole does so past 40. With the first step and that
+**What stands before it.** The first step alone brings no document to its certificate (2026-12-28, the wall's thickness ±1e-7): two notches stop at `a-cut-edges-carrier-is-not-known-to-lie-on-the-wall-it-was-cut-from` and, with that waved
+through, spend the machine's memory in the cavity gate (killed at 7 to 10 GB). A groove beside a cross hole does the same. With the first step and that
 certificate waved through, a prism with a shallow round pocket and one with slanted sides do build at ±1e-7, driven through `offset_surfaces_together`.
 But no verb of the editor reaches `kept_root` except the shell, and a shell's gate comes after its corners. So this waits for the gate and for that
 certificate, and comes back when either a shell passes the gate there or a verb moves such a face with no gate behind it.
