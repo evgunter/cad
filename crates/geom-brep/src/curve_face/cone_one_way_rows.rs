@@ -483,7 +483,6 @@ fn a_box_over_a_turn_leaves_its_members_record() {
     let least = 10.0 * tol.eps();
     let mut r = test_utils::fuzz::start("boxes over a turn of the line and cone tests");
     let mut tallies = [Tally::default(), Tally::default()];
-    let mut laid = 0;
     for n in 0..test_utils::fuzz::scaled(4000) {
         let turn = [Turn::Way, Turn::Clear][n % 2];
         let mut at = || [r.range(-2.0, 2.0), r.range(-2.0, 2.0), r.range(-2.0, 2.0)];
@@ -519,7 +518,6 @@ fn a_box_over_a_turn_leaves_its_members_record() {
             }
         }
         let asked = segment(from, along, (0.0, lo), slope);
-        laid += 1;
         for half in [1e-3, 1e-6] {
             for moves in 0..2 {
                 trial(
@@ -532,14 +530,9 @@ fn a_box_over_a_turn_leaves_its_members_record() {
             }
         }
     }
-    for (turn, tally) in ["one way", "clear"].into_iter().zip(&tallies) {
-        println!(
-            "{turn}: {laid} runs laid, {} answered, {} open, {} parted, {} otherwise",
-            tally.answered,
-            tally.open,
-            tally.parted,
-            tally.wrong + tally.refused
-        );
+    for tally in &tallies {
+        // The rungs answer nearly every one, so the test left open would show here.
+        assert!(tally.open * 50 < tally.answered, "{tally:?}");
     }
     // A run that stops being shown clear has an end in the band's gap, which most
     // boxes about it refuse.
@@ -594,5 +587,45 @@ fn a_lead_in_the_band_is_left_open_behind_the_test_a_split_shows() {
     assert!(at(across) < at(lead) && at(lead).is_some(), "{open:?}");
     for part in [(-0.01, 0.0), (-0.75, -0.7)] {
         assert_eq!(read(part), (true, Vec::new()), "{part:?}");
+    }
+}
+
+/// **A box that holds a miss beside its crossings reads the root of every member
+/// that has one**: a line square to the axis at height 1, off the axis by 0.9 to
+/// 1.02, over a run from 0.3 to 0.5 past its nearest. It goes one way there at
+/// every member. The nearer ones cross the cone on the run, and the ones past 1
+/// never meet it, their discriminant negative.
+///
+/// Red where the root is read off a discriminant with no floor, whose slack is
+/// then no length the meter can place.
+#[test]
+fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
+    fn read<T: crate::ScalarLanes>(off: T) -> Option<Result<ConeRoots<T>, Unsettled>> {
+        let f = T::from_f64;
+        let line = geom::Line {
+            origin: Point3::new(T::zero(), off, T::one()),
+            dir: UnitVec3::along(Vec3::unit_x()),
+        };
+        let cone = geom::Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::exact_z(),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let slope = geom::ConeSlope::fixture(f(RIGHT));
+        line_cone_roots(line, (cone, slope), (f(0.3), f(0.5)), band).ok()
+    }
+    let got = read(Interval::from_bounds(0.9, 1.02));
+    let Some(Ok(ConeRoots::One((t, _)))) = got else {
+        panic!("{got:?}");
+    };
+    for k in 0..=12 {
+        let off = 0.9 + 0.01 * f64::from(k);
+        match read(off) {
+            Some(Ok(ConeRoots::One((at, _)))) => {
+                assert!(t.lo() <= at && at <= t.hi(), "at {off}: {at} off {t:?}");
+            }
+            Some(Ok(ConeRoots::Miss)) => {}
+            one => panic!("at {off}: {one:?}"),
+        }
     }
 }
