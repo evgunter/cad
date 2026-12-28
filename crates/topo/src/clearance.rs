@@ -208,6 +208,7 @@ use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
+use crate::rest_facts::TiePoint;
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
@@ -1320,6 +1321,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                     &w.named.slits,
                     &w.named.sides,
                     &w.named.tied,
+                    &w.named.ends,
                 ),
             );
             w.boundary.facts = Some(facts.recording(&w.named.ties));
@@ -7269,8 +7271,14 @@ pub(crate) struct Named {
     /// The names of the face's vertices some tie reads as one with another
     /// point ([`PointTies::is_shared`]).
     tied: BTreeSet<VertexKey>,
+    /// The name of each edge's end at a vertex of the face that the question
+    /// reads under another key than the body's: an edge tied along its whole
+    /// length under its class, and one a tie cuts under its end piece. Tier 3
+    /// keeps its facts of the ends by the body's edges.
+    ends: injective::EndNames,
     /// The ties the face's tangent meetings bring
-    /// ([`PointTies::tangencies`]).
+    /// ([`PointTies::tangencies`]), and its vertices tied inside an edge
+    /// ([`PointTies::feet`]).
     ties: injective::RecordedTies,
 }
 
@@ -7313,7 +7321,7 @@ impl Named {
 /// decision cited, are one shared vertex there though no vertex is: each
 /// face of either edge reads its rim cut at the edge's own parameter of
 /// the point, both cuts under the meeting's name
-/// ([`crate::rest_facts::TiePoint::key`]). Where the two are tangent there,
+/// ([`TiePoint::key`]). Where the two are tangent there,
 /// each face also takes how they part each way along the tangent, a tie
 /// between the two pieces that leave the point that way
 /// ([`Self::tangencies`]).
@@ -7470,24 +7478,55 @@ impl<T: Real> PointTies<T> {
         self.edges.get(&e).copied().unwrap_or((e, false))
     }
 
-    /// Whether a tie has the question read `e` as pieces.
+    /// **Every edge a tie has the question read as pieces**, some twice: one a
+    /// vertex rests inside, a meeting is inside, or a span or a slit holds. The
+    /// one list of them.
+    fn pieced(&self) -> impl Iterator<Item = EdgeKey> {
+        (self.resting.keys())
+            .chain(self.meetings.keys())
+            .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
+            .chain(self.slits.iter().map(|s| &s.edge))
+            .copied()
+    }
+
+    /// Whether `e` is one of [`Self::pieced`].
     fn is_pieced(&self, e: EdgeKey) -> bool {
-        self.resting.contains_key(&e)
-            || self.meetings.contains_key(&e)
-            || self.spans.iter().any(|s| s.edges.contains(&e))
-            || self.slits.iter().any(|s| s.edge == e)
+        self.pieced().any(|p| p == e)
+    }
+
+    /// Whether the question reads `a` and `b` as one point: two vertices of one
+    /// class, or one meeting.
+    pub(crate) fn one_point(&self, a: TiePoint, b: TiePoint) -> bool {
+        match (a, b) {
+            (TiePoint::Vertex(v), TiePoint::Vertex(w)) => self.class(v) == self.class(w),
+            _ => a == b,
+        }
+    }
+
+    /// **Which ties cut `e`**: a vertex for each class a record ties inside it,
+    /// the first of the class in the records' order, and each meeting inside
+    /// it, with the edge's parameter there. The one home of the choice, for the
+    /// question's cuts ([`Self::cuts`]) and for the sides tier 3′ reads between
+    /// them ([`crate::tied_vertex::ties_at_feet`]).
+    pub(crate) fn cut_points(&self, e: EdgeKey) -> Vec<(TiePoint, Option<T>)> {
+        let mut cuts: Vec<(TiePoint, Option<T>)> = Vec::new();
+        for &v in self.resting.get(&e).into_iter().flatten() {
+            let v = TiePoint::Vertex(v);
+            if !cuts.iter().any(|&(c, _)| self.one_point(c, v)) {
+                cuts.push((v, None));
+            }
+        }
+        let meetings = self.meetings.get(&e).into_iter().flatten();
+        cuts.extend(meetings.map(|&(i, t)| (TiePoint::Meeting(i), Some(t))));
+        cuts
     }
 
     /// Whether a vertex tie rests inside an edge of `face`, a meeting is
     /// inside one, or a span tie holds one: a rim the question reads as
     /// pieces.
     fn cuts_face(&self, body: &Body<T>, face: FaceKey) -> bool {
-        self.resting
-            .keys()
-            .chain(self.meetings.keys())
-            .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
-            .chain(self.slits.iter().map(|s| &s.edge))
-            .any(|&e| crate::census::bounds_face(body, e, face))
+        self.pieced()
+            .any(|e| crate::census::bounds_face(body, e, face))
     }
 
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
@@ -7512,8 +7551,8 @@ impl<T: Real> PointTies<T> {
             impl Fn(T) -> Interval,
         ),
     ) -> Option<Vec<Cut>> {
-        let (vs, ms) = (self.resting.get(&e), self.meetings.get(&e));
-        if vs.is_none() && ms.is_none() {
+        let cuts = self.cut_points(e);
+        if cuts.is_empty() {
             return Some(Vec::new());
         }
         if !crate::census::cut_carrier(carrier) {
@@ -7524,32 +7563,29 @@ impl<T: Real> PointTies<T> {
             certified_hi(span.0) < certified_lo(t) && certified_hi(t) < certified_lo(span.1)
         };
         let middle = geom::mid_param(span.0, span.1);
-        let resting = vs.into_iter().flatten().map(|&own| {
-            let at = point(body.points.get(body.vertices.get(own)?.point)?);
-            let t = carrier.param_near(at, middle)?;
+        let read = |(tie, t): (TiePoint, Option<T>)| {
+            let (t, name, at) = match (tie, t) {
+                (TiePoint::Vertex(own), _) => {
+                    let at = point(body.points.get(body.vertices.get(own)?.point)?);
+                    (carrier.param_near(at, middle)?, self.class(own), at)
+                }
+                // A meeting's cut is where the edge's own carrier is at its
+                // parameter: the parameter is the reading's, and an isometry of
+                // the body leaves it alone.
+                (TiePoint::Meeting(_), t) => {
+                    let t = scalar(t?);
+                    (t, tie.key(body)?, carrier.eval(t))
+                }
+            };
             inside(t).then_some(Cut {
                 t,
-                name: self.class(own),
-                point: crate::rest_facts::TiePoint::Vertex(own),
+                name,
+                point: tie,
                 at,
             })
-        });
-        // A meeting's cut is where the edge's own carrier is at its
-        // parameter: the parameter is the reading's, and an isometry of
-        // the body leaves it alone.
-        let meeting = ms.into_iter().flatten().map(|&(i, t)| {
-            let tie = crate::rest_facts::TiePoint::Meeting(i);
-            let t = scalar(t);
-            inside(t).then_some(Cut {
-                t,
-                name: tie.key(body)?,
-                point: tie,
-                at: carrier.eval(t),
-            })
-        });
-        let mut cuts = resting.chain(meeting).collect::<Option<Vec<_>>>()?;
+        };
+        let mut cuts = cuts.into_iter().map(read).collect::<Option<Vec<_>>>()?;
         cuts.sort_by(|a, b| certified_lo(a.t).total_cmp(&certified_lo(b.t)));
-        cuts.dedup_by(|b, a| a.name == b.name);
         cuts.windows(2)
             .all(|w| certified_hi(w[0].t) < certified_lo(w[1].t))
             .then_some(cuts)
@@ -7567,7 +7603,7 @@ impl<T: Real> PointTies<T> {
 struct Cut {
     t: Interval,
     name: VertexKey,
-    point: crate::rest_facts::TiePoint,
+    point: TiePoint,
     at: Point3<Interval>,
 }
 
@@ -7576,8 +7612,8 @@ impl Cut {
     /// none, and tier 3 keeps its facts under the meeting's name.
     fn own(&self) -> Option<VertexKey> {
         match self.point {
-            crate::rest_facts::TiePoint::Vertex(v) => Some(v),
-            crate::rest_facts::TiePoint::Meeting(_) => None,
+            TiePoint::Vertex(v) => Some(v),
+            TiePoint::Meeting(_) => None,
         }
     }
 }
@@ -7875,15 +7911,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         // off its carrier and span alone, as a plane reads a whole rim; on
         // a cylinder, by the rim's row over the piece's span (below).
         let on_face = |ek: EdgeKey| crate::census::bounds_face(body, ek, face);
-        let pieced: BTreeSet<EdgeKey> = ties
-            .resting
-            .keys()
-            .chain(ties.meetings.keys())
-            .chain(ties.spans.iter().flat_map(|s| s.edges.iter()))
-            .chain(ties.slits.iter().map(|s| &s.edge))
-            .copied()
-            .filter(|&ek| on_face(ek))
-            .collect();
+        let pieced: BTreeSet<EdgeKey> = ties.pieced().filter(|&ek| on_face(ek)).collect();
         let spanned_or_slit = |ek: EdgeKey| {
             ties.spans.iter().any(|s| s.edges.contains(&ek))
                 || ties.slits.iter().any(|s| s.edge == ek)
@@ -7939,7 +7967,11 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         start.extend(tangencies.iter().flat_map(|(_, [tie, _])| tie.edges()));
         // So does a tie at a vertex's foot inside an edge. One between two
         // edges of this face is left out, as one across two vertices is
-        // ([`crate::rest_facts::FaceFacts::ties`]).
+        // ([`crate::rest_facts::FaceFacts::ties`]): it parts the face from
+        // nothing. The body's edges are compared and not their classes, so a
+        // tie with another face's edge on this one's line stays. A slit's edge
+        // bounds this face on no loop, so its ties with other faces' edges at
+        // its ends are dropped: a tie missed only refuses.
         let feet: Vec<_> = ties
             .feet
             .iter()
@@ -7953,9 +7985,39 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 .flat_map(|foot| foot.tie.edges())
                 .filter(|&e| ties.is_pieced(e)),
         );
+        // And a tie tier 3 keeps at a vertex of the face names the end of an
+        // edge read under another name, its class's or an end piece's.
+        let at_face: BTreeSet<VertexKey> = f
+            .boundary_by_loop()
+            .flat_map(|(_, members, _)| members.into_iter().map(|m| m.vertex()))
+            .chain(
+                (pieced.iter())
+                    .filter_map(|e| ties.resting.get(e))
+                    .chain(ties.punctures.get(&face))
+                    .flatten()
+                    .copied(),
+            )
+            .map(|v| ties.class(v))
+            .collect();
+        let renamed: BTreeSet<(EdgeKey, bool)> = ties
+            .pieced()
+            .chain(ties.edges.keys().copied())
+            .flat_map(|e| {
+                let [first, last] = <[_; 2]>::from(crate::query::edge_ends(body, e));
+                [(e, true, first), (e, false, last)]
+            })
+            .filter(|&(_, _, v)| at_face.contains(&ties.class(v)))
+            .map(|(e, start, _)| (e, start))
+            .collect();
+        start.extend(
+            renamed
+                .iter()
+                .map(|&(e, _)| e)
+                .filter(|&e| ties.is_pieced(e)),
+        );
         let pieces = Pieces::of(ties, &start, line_of)?;
         for &&(i, ref each) in &tangencies {
-            let name = crate::rest_facts::TiePoint::Meeting(i).key(body)?;
+            let name = TiePoint::Meeting(i).key(body)?;
             let read = each
                 .iter()
                 .map(|tie| {
@@ -7972,17 +8034,27 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 .collect::<Option<Vec<_>>>()?;
             named.ties.insert(name, read);
         }
+        // The end of `e` that leaves its start or not, by the name the question
+        // reads it under.
+        let end_name = |e: EdgeKey, along: bool| {
+            if ties.is_pieced(e) {
+                pieces.leaving_end(body, e, along)
+            } else {
+                let (class, turned) = ties.edge_class(e);
+                Some((class, along != turned))
+            }
+        };
+        for (e, along) in renamed {
+            named.ends.insert((e, along), end_name(e, along)?);
+        }
         for foot in feet {
             let name = ties.class(foot.at);
             let ([a, b], [x, y]) = (foot.tie.edges(), foot.tie.from_start());
             let side = |e: EdgeKey, along: bool, inside: bool| {
                 if inside {
                     pieces.leaving(body, e, name, along)
-                } else if ties.is_pieced(e) {
-                    pieces.leaving_end(body, e, along)
                 } else {
-                    let (class, turned) = ties.edge_class(e);
-                    Some((class, along != turned))
+                    end_name(e, along)
                 }
             };
             let sides = [side(a, x, foot.inside[0])?, side(b, y, foot.inside[1])?];
@@ -8323,8 +8395,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             let line = pieces.lined.get(&slit.edge)?;
             let at = |end: crate::rest_facts::TiePoint| {
                 let name = match end {
-                    crate::rest_facts::TiePoint::Vertex(v) => ties.class(v),
-                    crate::rest_facts::TiePoint::Meeting(_) => end.key(body)?,
+                    TiePoint::Vertex(v) => ties.class(v),
+                    TiePoint::Meeting(_) => end.key(body)?,
                 };
                 line.names.iter().position(|&n| n == name)
             };

@@ -75,7 +75,8 @@ use slotmap::SecondaryMap;
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
-use crate::rest_facts::{TiedVertex, Tier3Facts};
+use crate::rest_facts::{TiePoint, TiedVertex, Tier3Facts};
+use std::collections::BTreeSet;
 
 geom_core::decisions! {
     /// Whether two edges leave a vertex along one direction, and part one
@@ -907,11 +908,9 @@ pub(crate) fn ties_across<T: Decide>(
                 };
                 for x in &sides[v] {
                     for y in &sides[w] {
-                        // A closed edge's far end is its own near one, and it
-                        // closes no lune.
                         let lune = far(x)
                             .zip(far(y))
-                            .is_none_or(|(a, b)| a != v && b != w && one(a, b));
+                            .is_none_or(|(a, b)| close_a_lune(v, [a, b], one));
                         let tie = if lune {
                             None
                         } else {
@@ -945,21 +944,19 @@ pub(crate) struct FootTie<T: geom_core::Real> {
     pub(crate) inside: [bool; 2],
 }
 
-/// Where a side read at a tied point runs to: its edge's end, or a point
-/// inside the edge the question cuts it at, a tied vertex's foot or a meeting
-/// by its place among the record ties'.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Far {
-    Vertex(VertexKey),
-    Meeting(usize),
-}
-
 /// One point of a class, with the sides that leave it: a vertex, or a
 /// vertex's foot inside an edge.
 struct Stand<T: geom_core::Real> {
     at: Point3<T>,
     foot: bool,
-    sides: Vec<(Leaving<T>, Far)>,
+    sides: Vec<(Leaving<T>, TiePoint)>,
+}
+
+/// **Whether two sides that leave `here` close a lune**: they run to one point,
+/// `one`'s reading, that is not this one. Two that both come back here, as a
+/// closed edge does, close none.
+fn close_a_lune<P: Copy>(here: P, far: [P; 2], one: impl Fn(P, P) -> bool) -> bool {
+    one(far[0], far[1]) && !one(far[0], here)
 }
 
 /// **Every tie between a side at a vertex and a way along an edge a record
@@ -1012,20 +1009,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
     if records.on_edges.is_empty() {
         return kept;
     }
-    let mut classes = crate::clearance::vertex_classes(body, &records.vertices);
-    for &(v, _) in &records.on_edges {
-        if !classes.iter().any(|c| c.contains(&v)) {
-            classes.push([v].into());
-        }
-    }
-    let class_of = |v: VertexKey| classes.iter().position(|c| c.contains(&v));
-    let one = |a: Far, b: Far| match (a, b) {
-        (Far::Vertex(v), Far::Vertex(w)) => {
-            v == w || class_of(v).is_some_and(|c| classes[c].contains(&w))
-        }
-        (Far::Meeting(i), Far::Meeting(j)) => i == j,
-        _ => false,
-    };
+    let ties = crate::clearance::PointTies::of_tied(body, records);
     let point = |v: VertexKey| body.points.get(body.vertices.get(v)?.point).copied();
     let foot = |v: VertexKey, e: EdgeKey| {
         let curve = body.edge(e)?.certified()?;
@@ -1034,34 +1018,33 @@ pub(crate) fn ties_at_feet<T: Decide>(
             .carrier()
             .param_near(point(v)?, geom_core::mid_param(t0, t1))
     };
-    // Each edge's cuts, one a class and one a meeting; `None` for an edge one
-    // of whose feet does not read.
-    let cuts = |e: EdgeKey| -> Option<Vec<(Far, T)>> {
-        let mut cuts: Vec<(Far, T)> = Vec::new();
-        for &(v, on) in &records.on_edges {
-            if on == e && !cuts.iter().any(|&(c, _)| one(c, Far::Vertex(v))) {
-                cuts.push((Far::Vertex(v), foot(v, e)?));
-            }
-        }
-        for (i, meeting) in records.meetings.iter().enumerate() {
-            for (&on, &t) in meeting.edges.iter().zip(&meeting.params) {
-                if on == e {
-                    cuts.push((Far::Meeting(i), t));
-                }
-            }
-        }
-        Some(cuts)
+    // Each edge's cuts as the question takes them, each with its parameter;
+    // `None` for an edge one of whose feet does not read.
+    let cuts = |e: EdgeKey| -> Option<Vec<(TiePoint, T)>> {
+        let read = |(at, t): (TiePoint, Option<T>)| {
+            let t = match at {
+                TiePoint::Vertex(v) => foot(v, e)?,
+                TiePoint::Meeting(_) => t?,
+            };
+            Some((at, t))
+        };
+        ties.cut_points(e).into_iter().map(read).collect()
     };
     // The side along `he` from its start, or from the cut `from` inside its
     // edge, to the next cut or the end.
-    let side = |he: HalfEdgeKey, from: Option<Far>| -> Option<(Leaving<T>, Far)> {
+    let side = |he: HalfEdgeKey, from: Option<TiePoint>| -> Option<(Leaving<T>, TiePoint)> {
         let e = body.half_edges.get(he)?.edge;
         let view = body.edge(e)?;
         let (plus, curve) = (view.record().he_plus == he, view.certified()?);
         let (t0, t1) = curve.params();
+        let mate = crate::validate::mate(body, he)?;
+        let end = TiePoint::Vertex(body.half_edges.get(mate)?.start);
         let cuts = cuts(e)?;
+        if cuts.is_empty() {
+            return Some((leaving(body, he)?, end));
+        }
         let at = match from {
-            Some(from) => cuts.iter().find(|&&(c, _)| one(c, from))?.1,
+            Some(from) => cuts.iter().find(|&&(c, _)| ties.one_point(c, from))?.1,
             None if plus => t0,
             None => t1,
         };
@@ -1072,14 +1055,12 @@ pub(crate) fn ties_at_feet<T: Decide>(
             crate::validate::decide(TiedVertexRead::Order, Margin::of(on * speed), band)
                 .map_err(|e| Undecided::of(e.erased()))
         };
-        let mate = crate::validate::mate(body, he)?;
-        let end = Far::Vertex(body.half_edges.get(mate)?.start);
         // The points past this one that way, and the nearest of them. A side
         // whose cuts are not decided in order is not read: no tie of it is kept,
         // and the question refuses for want of one.
         let mut ahead = Vec::new();
         for (to, t) in core::iter::once((end, if plus { t1 } else { t0 })).chain(cuts) {
-            if from.is_some_and(|from| to != end && one(to, from)) {
+            if from.is_some_and(|from| to != end && ties.one_point(to, from)) {
                 continue;
             }
             match order(t, at).ok()? {
@@ -1093,19 +1074,14 @@ pub(crate) fn ties_at_feet<T: Decide>(
         let inside = from.is_some().then_some(at);
         Some((leaving_from(body, he, inside, Some(to.1))?, to.0))
     };
-    for class in &classes {
-        let mut feet: Vec<(VertexKey, EdgeKey)> = Vec::new();
-        for &(v, e) in &records.on_edges {
-            if class.contains(&v) && !feet.iter().any(|&(_, on)| on == e) {
-                feet.push((v, e));
-            }
-        }
-        let Some(&at) = class.first().filter(|_| !feet.is_empty()) else {
-            continue;
-        };
-        let here = Far::Vertex(at);
+    let tied_inside: BTreeSet<VertexKey> = (records.on_edges.iter())
+        .map(|&(v, _)| ties.class(v))
+        .collect();
+    for at in tied_inside {
+        let here = TiePoint::Vertex(at);
+        let of_class = |v: &VertexKey| ties.class(*v) == at;
         let mut stands: Vec<Stand<T>> = Vec::new();
-        for &v in class {
+        for v in body.vertices.keys().filter(of_class) {
             let sides = body.half_edges.iter().filter(|(_, h)| h.start == v);
             stands.extend(point(v).map(|at| Stand {
                 at,
@@ -1113,10 +1089,22 @@ pub(crate) fn ties_at_feet<T: Decide>(
                 sides: sides.filter_map(|(he, _)| side(he, None)).collect(),
             }));
         }
+        // Each edge the class rests inside, once: at the point it is cut.
+        let edges: BTreeSet<EdgeKey> = (records.on_edges.iter())
+            .filter(|(v, _)| of_class(v))
+            .map(|&(_, e)| e)
+            .collect();
+        let feet = edges.into_iter().filter_map(|e| {
+            let mut cuts = ties.cut_points(e).into_iter().map(|(at, _)| at);
+            match cuts.find(|&cut| ties.one_point(cut, here))? {
+                TiePoint::Vertex(v) => Some((v, e)),
+                TiePoint::Meeting(_) => None,
+            }
+        });
         for (v, e) in feet {
             let read = || {
                 let edge = body.edges.get(e)?;
-                let from = Far::Vertex(v);
+                let from = TiePoint::Vertex(v);
                 Some(Stand {
                     at: body.edge(e)?.certified()?.carrier().eval(foot(v, e)?),
                     foot: true,
@@ -1136,7 +1124,8 @@ pub(crate) fn ties_at_feet<T: Decide>(
                 };
                 for (x, x_far) in &a.sides {
                     for (y, y_far) in &b.sides {
-                        let lune = one(*x_far, *y_far) && !one(*x_far, here);
+                        let far = [*x_far, *y_far];
+                        let lune = close_a_lune(here, far, |a, b| ties.one_point(a, b));
                         if lune {
                             continue;
                         }

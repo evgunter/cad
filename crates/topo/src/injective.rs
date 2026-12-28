@@ -1671,6 +1671,12 @@ pub(crate) type Owns<K> = BTreeMap<K, BTreeSet<K>>;
 /// edge's wedge. A slit, on no loop, has no entry.
 pub(crate) type Sides = BTreeMap<(EdgeKey, bool), EdgeKey>;
 
+/// **The name an edge's end is read under, where it is not the body's own**:
+/// by the body's edge and whether the end is its start, the name and whether
+/// the end is that name's start (`clearance::Named`). Tier 3 keeps what it reads
+/// at a vertex by the body's edges, and a rim is held under the name.
+pub(crate) type EndNames = BTreeMap<(EdgeKey, bool), (EdgeKey, bool)>;
+
 /// **The face's own edges the name `e` stands for**: those `owns` lists
 /// under it, or `e` itself where it lists none (the name is the edge's
 /// own). The one reading of a face's owned edges, for its facts
@@ -1793,6 +1799,54 @@ fn crossed<T: geom_core::CertifiedBounds>(
     <T as geom_core::CertifiedEnclosure>::held(held).map(|r| r.crossed(Interval::from_certified))
 }
 
+#[cfg(test)]
+/// **Every tie the boundaries `all` hold leaves its vertex by the pieces it
+/// names**, for a row, `all` being every face of a body: each side's rim is held
+/// by some face, its end there is at the tie's vertex and leaves along the
+/// tie's ray, and the two part as the tie says. How many ties, or what fails.
+#[cfg(test)]
+pub(crate) fn ties_on_their_pieces(all: &[(crate::FaceKey, Boundary)]) -> Result<usize, String> {
+    let mut leaves: BTreeMap<(EdgeKey, bool), _> = BTreeMap::new();
+    for rim in all.iter().flat_map(|(_, b)| &b.edges) {
+        let Some((carrier, span)) = rim.arc.as_ref().map(|a| a.parts()) else {
+            continue;
+        };
+        for (start, t, v) in [(true, span.0, rim.ends[0]), (false, span.1, rim.ends[1])] {
+            let (d, d2) = (vmid(carrier.deriv(t)), vmid(carrier.deriv2(t)));
+            let away = d.normalize() * if start { 1.0 } else { -1.0 };
+            leaves.insert(
+                (rim.key, start),
+                (v, away, geom_brep::curvature_vector(d, d2)),
+            );
+        }
+    }
+    let mut n = 0;
+    for (face, b) in all {
+        for (&v, ties) in b.facts.iter().flat_map(|f| &f.ties) {
+            for t in ties {
+                let ray = vmid(t.ray);
+                let side = |i: usize| {
+                    let name = (t.edges[i], matches!(t.ends[i], End::Start));
+                    let held = leaves.get(&name).copied();
+                    let &(at, away, bend) = held.as_ref()?;
+                    (at == v && away.dot(ray) > 1.0 - 1e-6).then_some(bend)
+                };
+                let (Some(x), Some(y)) = (side(0), side(1)) else {
+                    return Err(format!(
+                        "{face:?}: a side is no piece that leaves {v:?}: {t:?}"
+                    ));
+                };
+                let parting = (y - x) - ray * (y - x).dot(ray);
+                if (parting - vmid(t.parting)).norm() > 1e-6 {
+                    return Err(format!("{face:?}: parted by {parting:?}: {t:?}"));
+                }
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
 #[cfg(any(test, feature = "test-support"))]
 impl Facts {
     /// Tier 3's class of the edge named `edge`, `None` where it kept none.
@@ -1819,14 +1873,16 @@ impl Facts {
         kept: &crate::rest_facts::FaceFacts<'_, T>,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
-        (named, owns, slits, sides, tied): (
+        (named, owns, slits, sides, tied, ends): (
             &Owns<VertexKey>,
             &Owns<EdgeKey>,
             &BTreeSet<EdgeKey>,
             &Sides,
             &BTreeSet<VertexKey>,
+            &EndNames,
         ),
     ) -> Self {
+        let end = |own: (EdgeKey, bool)| ends.get(&own).copied().unwrap_or(own);
         let rim = Boundary::rim(edges);
         let own_edges = |e: EdgeKey| own_edges(owns, e);
         // The face's own vertices a class name stands for: tier 3 keeps
@@ -1896,7 +1952,7 @@ impl Facts {
                         .flat_map(ties)
                         .filter_map(|t| {
                             let ([a, b], [x, y]) = (t.edges(), t.from_start());
-                            Tie::crossed(t, [(a, x), (b, y)])
+                            Tie::crossed(t, [end((a, x)), end((b, y))])
                         })
                         .collect();
                     (v, ties)
@@ -1908,11 +1964,14 @@ impl Facts {
                     let along = own(v)
                         .into_iter()
                         .flat_map(|o| kept.edges_along(o))
-                        .map(|a| KeptAlong {
-                            edge: a.edge(),
-                            end: End::leaving(a.from_start()),
-                            face: a.face(),
-                            outward: a.outward(),
+                        .map(|a| {
+                            let (edge, from_start) = end((a.edge(), a.from_start()));
+                            KeptAlong {
+                                edge,
+                                end: End::leaving(from_start),
+                                face: a.face(),
+                                outward: a.outward(),
+                            }
                         })
                         .collect::<Vec<_>>();
                     (v, along)
@@ -43569,7 +43628,13 @@ mod presentation_rows {
             b.facts = b.facts.map(|f| f.recording(&brought));
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let kept = b.facts.as_ref().map_or(0, |f| f.ties_at(vertex(1)));
-            let held = held_to_facts(&of, &on, at, Sign::Positive, (extent, band()));
+            let held = held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, None),
+                (extent, band()),
+            );
             (kept, held)
         };
         let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
@@ -86741,6 +86806,7 @@ mod lens_reading_rows {
             &edges,
             &points,
             (
+                &Default::default(),
                 &Default::default(),
                 &Default::default(),
                 &Default::default(),

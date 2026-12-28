@@ -561,6 +561,7 @@ fn a_tie_across_a_record_between_a_faces_own_edges_is_not_read() {
             &Default::default(),
             &Default::default(),
             &Default::default(),
+            &Default::default(),
         );
         crate::injective::Facts::of(&of, &edges, &[(pair[0], at)].into(), names).ties_at(pair[0])
     };
@@ -1089,7 +1090,10 @@ fn a_tie_at_a_foot_moves_with_the_body() {
     let mirror =
         crate::Reflection::across(Point3::new(0.1, 0.2, 0.3), Vec3::new(2.0, -1.0, 0.5), tol())
             .unwrap();
-    let mirrored = crate::mirror_body(&body, &mirror, geom_core::Tol::witness()).unwrap();
+    // A mirror keeps no chart row: they are read again, as every caller of it
+    // does, or no face of the image lifts.
+    let mut mirrored = crate::mirror_body(&body, &mirror, tol()).unwrap();
+    crate::finish::complete_in_place(&mut mirrored, tol()).unwrap();
     for (what, image, moved) in [
         ("turned", placed(&body, &turn), held.turned(&turn)),
         (
@@ -1116,5 +1120,269 @@ fn a_tie_at_a_foot_moves_with_the_body() {
             });
             assert!(same, "{what}: {foot:?} is read of the image: {read:?}");
         }
+        let start = image.edge(rim).unwrap().record().he_plus;
+        let start = image.half_edges[start].start;
+        let pair = (beside(&image, start)[1], beside(&image, v)[0]);
+        let ties = crate::rest_facts::RecordTies {
+            feet: moved.clone(),
+            ..at_rest_on(&image, &on, false)
+        };
+        assert_eq!(tied_pieces(&image, &ties), Ok(8), "{what}: its pieces");
+        let got = asked_on(&image, ties, true, pair);
+        let embedded = matches!(got, crate::clearance::Embedding::Embedded);
+        assert!(embedded, "{what}, asked: {got:?}");
+    }
+}
+
+/// Whether each tie the lifted faces of `body` hold with the record ties `ties`
+/// names the pieces that leave its vertex as it says, and how many there are,
+/// one a face ([`crate::injective::ties_on_their_pieces`]).
+fn tied_pieces(
+    body: &Body<f64>,
+    ties: &crate::rest_facts::RecordTies<f64>,
+) -> Result<usize, String> {
+    let mut facts = crate::Geometric::fixture(body).facts().clone();
+    facts.keep_record_ties(body, ties.clone(), band());
+    let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
+    let faces = crate::clearance::gate_boundaries(&of).map_err(|e| format!("{e:?}"))?;
+    crate::injective::ties_on_their_pieces(&faces)
+}
+
+/// `ties` with what tier 3′ reads of them on `body`.
+fn read_ties(
+    body: &Body<f64>,
+    ties: crate::rest_facts::RecordTies<f64>,
+) -> crate::rest_facts::RecordTies<f64> {
+    let mut ties = ties;
+    ties.across = ties_across(body, &ties.vertices, band());
+    ties.feet = ties_at_feet(body, &ties, band());
+    ties
+}
+
+/// **A stack of drums**, each `(radius, [x, y, z], turn)`: the rim it stands on
+/// centred there, its vertex `turn` round from `+x`. The body, and the vertex on
+/// the rim at height `1` of each.
+fn stacked(parts: &[(f64, [f64; 3], f64)]) -> (Body<f64>, Vec<VertexKey>) {
+    let drum = |&(r, [x, y, z], turn): &(f64, [f64; 3], f64)| {
+        let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), turn);
+        let to = Affine3::translation(Vec3::new(x, y, z));
+        placed(&placed(&seamless_drum::<f64>(r, 1.0, tol()), &spin), &to)
+    };
+    let mut body = drum(&parts[0]);
+    let mut own = vec![body.vertices.keys().collect::<Vec<_>>()];
+    for part in &parts[1..] {
+        let before: Vec<VertexKey> = body.vertices.keys().collect();
+        body = joined(body, &drum(part));
+        let new = body.vertices.keys().filter(|v| !before.contains(v));
+        own.push(new.collect());
+    }
+    let at_one = |own: Vec<VertexKey>| {
+        let mut at = own.into_iter();
+        at.find(|&v| about(body.vertex_points().find(|p| p.0 == v).unwrap().1.z, 1.0))
+            .unwrap()
+    };
+    let at = own.into_iter().map(at_one).collect();
+    (body, at)
+}
+
+/// **Each tie at a foot names the pieces that leave the vertex as it says**
+/// ([`crate::clearance::boundary_of`], [`tied_pieces`]), whichever of its sides
+/// are pieces, and the pairs of faces it parts are embedded by it:
+///
+/// - the vertex's own rim cut elsewhere as well, by a third drum resting on it,
+///   so that its side at the vertex is an end piece;
+/// - one vertex resting inside two rims, tied to each other foot to foot;
+/// - one rim cut twice, so that each way from one foot runs to the other.
+///
+/// Red if a side at a vertex names the wrong end's piece or the edge uncut, or
+/// a side at a foot the piece on the other side of the cut.
+#[test]
+fn a_tie_at_a_foot_names_the_pieces_that_leave() {
+    let on = |body: &Body<f64>, on: &[(VertexKey, VertexKey)]| {
+        let on_edges = on.iter().map(|&(v, w)| (v, side(body, w).edge)).collect();
+        let ties = crate::rest_facts::RecordTies {
+            on_edges,
+            ..Default::default()
+        };
+        read_ties(body, ties)
+    };
+    let (flat, round) = (0, 1);
+    let ask = |what: &str,
+               body: &Body<f64>,
+               ties: &crate::rest_facts::RecordTies<f64>,
+               pairs: &[((VertexKey, usize), (VertexKey, usize))]| {
+        let n = tied_pieces(body, ties).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(n > 0, "{what}: ties");
+        for &((v, i), (w, j)) in pairs {
+            let pair = (beside(body, v)[i], beside(body, w)[j]);
+            let got = asked_on(body, ties.clone(), true, pair);
+            let embedded = matches!(got, crate::clearance::Embedding::Embedded);
+            assert!(embedded, "{what}: {got:?}");
+        }
+    };
+
+    for (round_by, turn) in [(2.0_f64, 2.0), (-0.7, -2.5)] {
+        let (sin, cos) = round_by.sin_cos();
+        let (body, v) = stacked(&[
+            (1.0, [0.0; 3], turn),
+            (0.5, [0.5, 0.0, 1.0], 0.0),
+            (0.2, [0.5 + 0.3 * cos, 0.3 * sin, 1.0], round_by),
+        ]);
+        let ties = on(&body, &[(v[1], v[0]), (v[2], v[1])]);
+        ask(
+            "both rims cut",
+            &body,
+            &ties,
+            &[((v[0], round), (v[1], flat))],
+        );
+    }
+
+    let (body, v) = stacked(&[
+        (1.0, [0.0; 3], 2.0),
+        (0.5, [0.5, 0.0, 1.0], 0.0),
+        (2.0, [3.0, 0.0, 1.0], 1.0),
+    ]);
+    let ties = on(&body, &[(v[1], v[0]), (v[1], v[2])]);
+    ask(
+        "foot to foot",
+        &body,
+        &ties,
+        &[
+            ((v[0], round), (v[2], flat)),
+            ((v[0], round), (v[2], round)),
+        ],
+    );
+
+    let a = 0.4_f64;
+    let (body, v) = stacked(&[
+        (1.0, [0.0; 3], 2.0),
+        (0.5, [0.5, 0.0, 1.0], 0.0),
+        (0.25, [0.75 * a.cos(), 0.75 * a.sin(), 1.0], a),
+    ]);
+    let ties = on(&body, &[(v[1], v[0]), (v[2], v[0])]);
+    ask(
+        "one rim cut twice",
+        &body,
+        &ties,
+        &[((v[0], round), (v[1], flat)), ((v[0], round), (v[2], flat))],
+    );
+}
+
+/// **A tie at the vertex of a rim a tie cuts elsewhere is found**
+/// ([`crate::injective::EndNames`]): the unit drum, one drum touching it at the
+/// unit rim's own vertex, the two recorded a pair, and a second whose vertex
+/// rests across the rim. Tier 3′ keeps the pair's ties by the body's edges, and
+/// the question reads the unit rim as pieces. The first drum's floor and the unit
+/// wall are embedded with the rim cut as with it whole, and so are the second's.
+/// Red if a tie kept at a vertex is read by the body's edge where that edge is
+/// cut.
+#[test]
+fn a_tie_at_a_cut_rims_own_vertex_is_found() {
+    let pi = core::f64::consts::PI;
+    let (body, v) = stacked(&[
+        (1.0, [0.0; 3], 0.0),
+        (0.4, [0.6, 0.0, 1.0], 0.0),
+        (0.4, [-0.6, 0.0, 1.0], pi),
+    ]);
+    let rim = side(&body, v[0]).edge;
+    for on_edges in [vec![], vec![(v[2], rim)]] {
+        let cut = !on_edges.is_empty();
+        let ties = crate::rest_facts::RecordTies {
+            vertices: vec![[v[0], v[1]]],
+            on_edges,
+            ..Default::default()
+        };
+        let ties = read_ties(&body, ties);
+        let n = tied_pieces(&body, &ties);
+        assert_eq!(n, Ok(if cut { 16 } else { 8 }), "cut {cut}: its pieces");
+        for (w, asked) in [(v[1], true), (v[2], cut)] {
+            let pair = (beside(&body, v[0])[1], beside(&body, w)[0]);
+            let got = asked.then(|| asked_on(&body, ties.clone(), true, pair));
+            let embedded = got
+                .as_ref()
+                .is_none_or(|got| matches!(got, crate::clearance::Embedding::Embedded));
+            assert!(embedded, "cut {cut}: {got:?}");
+        }
+    }
+}
+
+/// **Two edges tied along part of one line name one piece between them, and a
+/// tie at the end of their span names it from either edge**
+/// ([`crate::clearance::boundary_of`]): two bricks sharing part of an edge's
+/// line, and at each end of the shared span a drum whose rim touches the line
+/// there, its vertex tied to the brick's. The bricks' two edges run one way
+/// along the line or against each other, and either brick's edge is the lesser
+/// key. Red if a piece whose class runs the other way is named by its own
+/// edge's way.
+#[test]
+fn a_tie_at_a_spans_end_names_the_shared_piece() {
+    let pi = core::f64::consts::PI;
+    let brick =
+        || crate::test_support_fixtures::brick::<f64>((0.0, 3.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let to = |x: f64, y: f64, z: f64| Affine3::translation(Vec3::new(x, y, z));
+    for (back, first) in [(false, false), (true, false), (false, true), (true, true)] {
+        let half = Affine3::rotation_about_axis(Point3::new(1.5, 0.5, 0.0), Vec3::unit_z(), pi);
+        let upper = if back {
+            placed(&brick(), &half)
+        } else {
+            brick()
+        };
+        let upper = placed(&upper, &to(1.0, 1.0, 1.0));
+        let parts = if first {
+            [upper, brick()]
+        } else {
+            [brick(), upper]
+        };
+        let quarter = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), pi / 2.0);
+        let drum = |x: f64| {
+            let part = placed(&seamless_drum::<f64>(0.25, 1.0, tol()), &quarter);
+            placed(&part, &to(x, 0.75, 1.0))
+        };
+        let [a, b] = parts;
+        let mut body = a;
+        let mut own: Vec<Vec<VertexKey>> = vec![body.vertices.keys().collect()];
+        for part in [b, drum(1.0), drum(3.0)] {
+            let before: Vec<VertexKey> = body.vertices.keys().collect();
+            body = joined(body, &part);
+            let new = body.vertices.keys().filter(|v| !before.contains(v));
+            own.push(new.collect());
+        }
+        let at = |own: &[VertexKey], x: f64| {
+            let mut at = body.vertex_points();
+            at.find(|(v, p)| own.contains(v) && (*p - Point3::new(x, 1.0, 1.0)).norm() < 1e-4)
+                .unwrap()
+                .0
+        };
+        let (lower, upper) = (&own[usize::from(first)], &own[usize::from(!first)]);
+        let ends = [
+            [at(lower, 0.0), at(lower, 3.0)],
+            [at(upper, 1.0), at(upper, 4.0)],
+        ];
+        let edge = |[v, w]: [VertexKey; 2]| {
+            let mut edges = body.edges.keys();
+            edges
+                .find(|&e| {
+                    let (a, b) = body.edge_vertices(e).unwrap();
+                    (a, b) == (v, w) || (a, b) == (w, v)
+                })
+                .unwrap()
+        };
+        let edges = ends.map(edge);
+        let shared = [ends[1][0], ends[0][1]];
+        let ties = read_ties(
+            &body,
+            crate::rest_facts::RecordTies {
+                vertices: vec![[at(&own[2], 1.0), shared[0]], [at(&own[3], 3.0), shared[1]]],
+                on_edges: vec![(shared[0], edges[0]), (shared[1], edges[1])],
+                spans: vec![crate::rest_facts::SpanTie {
+                    edges,
+                    ends: shared,
+                }],
+                ..Default::default()
+            },
+        );
+        assert!(!ties.feet.is_empty());
+        let n = tied_pieces(&body, &ties).unwrap_or_else(|e| panic!("{back} {first}: {e}"));
+        assert!(n > 0, "{back} {first}: ties");
     }
 }
