@@ -100,11 +100,19 @@ fn carriers() -> Vec<Carried> {
             [p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.4)],
         ),
         (
-            "cone",
-            Surface::Cone {
+            "elliptic cylinder",
+            Surface::EllipticCylinder {
                 frame: frame(),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
             },
+            [p(1.0, 0.0, 0.0), p(0.0, 0.5, 0.4)],
+        ),
+        (
+            "cone",
+            Surface::Cone(geom::Cone::at_apex(
+                frame(),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             [p(slope, 0.0, 1.0), p(0.0, 2.0 * slope, 2.0)],
         ),
         (
@@ -170,7 +178,7 @@ fn refused_by_every_area_reader(
     assert_eq!(view.area_loops().err(), Some(no), "{what}: the facet");
     let refusal = crate::solid_contain::no_outline(no);
     assert_eq!(
-        crate::region::boundary(body, face, &[]).err(),
+        crate::region::boundary::<crate::read_as::AsStored, _>(body, face, &[]).err(),
         Some(refusal.clone()),
         "{what}: the region gather"
     );
@@ -224,10 +232,10 @@ fn refused_by_every_area_reader(
             }
             let unwound = match undescribed {
                 Some(_) => LoopWinding::Unsupported(Unwound::Undescribed),
-                None => LoopWinding::Empty,
+                None => LoopWinding::EnclosesNothing,
             };
             assert_eq!(
-                body.planar_loop_winding_decided(lp, frame.axis(), band()),
+                body.planar_loop_winding(lp, frame.axis(), band()),
                 unwound,
                 "{what}: the winding"
             );
@@ -251,7 +259,10 @@ fn refused_by_every_area_reader(
     // elsewhere, which holds the far point.
     let cover = crate::cover::face_cover(body, face, band());
     match view.surface().unwrap() {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => assert!(
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_) => assert!(
             matches!(&cover, Err(why) if why
                 .carrier()
                 .unwrap()
@@ -480,8 +491,8 @@ fn a_point_ring_is_a_boundary_point_that_bounds_no_area_on_every_surface() {
                     "{what}: a point off the face"
                 );
                 assert_eq!(
-                    body.planar_loop_winding_decided(ring, up, band()),
-                    LoopWinding::Empty,
+                    body.planar_loop_winding(ring, up, band()),
+                    LoopWinding::EnclosesNothing,
                     "{what}: the ring winds nothing"
                 );
             }
@@ -492,7 +503,8 @@ fn a_point_ring_is_a_boundary_point_that_bounds_no_area_on_every_surface() {
             }
             let covered = |body: &Body<f64>| {
                 let cover = crate::cover::face_cover(body, face, band()).unwrap();
-                [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|d| cover.range_along(d))
+                [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+                    .map(|d| cover.range_along(Point3::origin(), d))
             };
             if kind == "torus" {
                 let [(lo, _), ..] = covered(&bare);
@@ -546,7 +558,7 @@ fn an_undescribed_ring_is_refused_by_every_area_reader() {
             );
         }
         assert!(
-            crate::region::boundary(&body, face, &[]).is_err(),
+            crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]).is_err(),
             "{kind}: the region gather"
         );
     }
@@ -580,7 +592,10 @@ fn a_ring_of_a_parted_null_edge_is_a_gap_and_no_point_ring() {
                 "{what}: the lift refuses the gap"
             );
             assert!(
-                !matches!(crate::region::boundary(&body, face, &[]), Ok(Some(_))),
+                !matches!(
+                    crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]),
+                    Ok(Some(_))
+                ),
                 "{what}: the region gather reads no boundary past the gap"
             );
         }
@@ -599,7 +614,10 @@ fn an_outline_is_wound_past_a_null_strut_and_not_past_an_undescribed_self_loop()
     let outer = bare.faces[face].outer;
     let wound = |body: &Body<f64>| body.planar_loop_winding(outer, up, band());
     let sign = wound(&bare);
-    assert!(matches!(sign, Some(Ok(_))), "the premise: {sign:?}");
+    assert!(
+        matches!(sign, LoopWinding::Wound(Ok(_))),
+        "the premise: {sign:?}"
+    );
     let he = bare.proven_face(face).half_edges()[0];
 
     let mut strut = bare.clone();
@@ -628,7 +646,7 @@ fn an_outline_is_wound_past_a_null_strut_and_not_past_an_undescribed_self_loop()
         panic!("one loop holds the square and the self-loop, got {held:?}")
     };
     assert_eq!(
-        looped.planar_loop_winding_decided(with, up, band()),
+        looped.planar_loop_winding(with, up, band()),
         LoopWinding::Unsupported(Unwound::Undescribed),
         "an undescribed self-loop"
     );

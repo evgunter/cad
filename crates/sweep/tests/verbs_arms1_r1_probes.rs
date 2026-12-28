@@ -16,9 +16,7 @@
 //!   gates or the `h = depth + r` arm only hold at the equator, or if
 //!   a filleted body stops being fillet-able.
 //! - **The one-call pair on a shared wall BUILDS and IS the sequential
-//!   composition** to the bit (#935's seam refresh; AMENDED twice —
-//!   the reviewer's stale-seam finding, then the upfront gate, now the
-//!   served door) — red if it refuses again, dies mid-carve, or drifts
+//!   composition** to the bit — red if it refuses again, dies mid-carve, or drifts
 //!   from the sequential result.
 //! - **The unbored hemisphere refuses typed**: a profile touching the
 //!   axis mints half-walls (two seam azimuths), so its equator is a
@@ -257,16 +255,8 @@ fn both_zone_rims_fillet_sequentially_and_match_the_closed_form() {
 /// sequential composition** — to the bit, in both sequential orders —
 /// and therefore the closed form the sequential row verifies.
 ///
-/// AMENDED TWICE, each time deliberately. The reviewer wrote this row
-/// against the mid-carve stale-seam death (`UnsupportedChain`, "a
-/// trimline does not cross its support's seam meridian inside its
-/// span" — a statement about geometry raised by staleness the geometry
-/// did not have); the #932 fix pass re-pointed it at the upfront
-/// `shared_support_gate` refusal. #935 (BLEND-2) now serves the
-/// request: the carve re-reads each later rim's crossing seam KEYS
-/// against the partially-carved body immediately before that rim's own
-/// phase — identity only; every decision stays in the plan, resolved
-/// against the source — so the one-call pair carves both bands.
+/// The second band splits the piece that the first left of their shared
+/// seam.
 /// `blend_tworims.rs` carries the widened door's own rows (seam-split
 /// pairs, chained sharing, naming totality, the colliding-band
 /// boundary).
@@ -283,7 +273,7 @@ fn both_zone_rims_in_one_call_match_the_sequential_composition() {
         zone_rim(&zone, &body, SPHERE_HI),
     ];
     let one = fillet_edges(&body, &rims, r, tol())
-        .unwrap_or_else(|e| panic!("the one-call shared-wall pair builds (#935), got {e:?}"));
+        .unwrap_or_else(|e| panic!("the one-call shared-wall pair builds, got {e:?}"));
     validate_geometric(&one.body, tol()).unwrap_or_else(|e| panic!("tier 3, got {e:?}"));
     assert_eq!(one.band_faces.len(), 2, "one band per rim");
     let props = topo::mass_properties(
@@ -424,34 +414,48 @@ fn near_limit_radii_refuse_typed() {
 }
 
 /// **The differential pair on the reviewer's own profile.** The zone
-/// revolved partially leaves open plane–sphere arcs; they refuse
-/// through the open-chain gates, not through the annulus door.
+/// revolved partially leaves open plane–sphere arcs. Its latitude arcs
+/// end at the cut faces, which hold their axis, and build; its meridian
+/// arcs, about an axis through the sphere's centre square to a cut face,
+/// end at the zone's planes, which do not.
 #[test]
-fn the_partial_zone_refuses_through_its_own_gates() {
+fn the_partial_zone_rolls_its_latitudes_and_refuses_its_meridians() {
     let body = zone(0.6, Revolution::Partial(2.0));
-    let open_arc = query::all_edges(&body)
+    let arcs: Vec<_> = query::all_edges(&body)
         .into_iter()
-        .find(|&k| {
-            let (start, end) = body.edge_vertices(k).unwrap();
-            let closed = start == end;
-            !closed
-                && query::edge_adjacent_matches(
-                    &body,
-                    k,
-                    SurfaceKindSet::just(SurfaceKind::Plane),
-                    SurfaceKindSet::just(SurfaceKind::Sphere),
-                )
+        .filter(|&k| {
+            query::edge_adjacent_matches(
+                &body,
+                k,
+                SurfaceKindSet::just(SurfaceKind::Plane),
+                SurfaceKindSet::just(SurfaceKind::Sphere),
+            )
         })
-        .expect("an open plane–sphere arc");
-    match fillet_edges(
-        &sweep::test_support::at_rest(&body.body, tol()),
-        &[open_arc],
-        0.08,
-        tol(),
-    )
-    .map_err(|r| r.error)
-    {
-        Err(BlendError::UnsupportedChain { .. } | BlendError::UnbuiltEnd(_)) => {}
-        other => panic!("the open arc refuses through its own gates, got {other:?}"),
+        .collect();
+    assert_eq!(arcs.len(), 4, "two latitudes and two meridians");
+    let height = |v| {
+        let p = body.get_vertex(v).unwrap().point;
+        body.get_point(p).unwrap().y
+    };
+    for arc in arcs {
+        let (start, end) = body.edge_vertices(arc).unwrap();
+        let latitude = (height(start) - height(end)).abs() < 1e-9;
+        let got = fillet_edges(
+            &sweep::test_support::at_rest(&body.body, tol()),
+            &[arc],
+            0.08,
+            tol(),
+        )
+        .map_err(|r| r.error);
+        assert!(
+            match &got {
+                Ok(_) => latitude,
+                Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::ObliqueEndFace {
+                    ..
+                })) => !latitude,
+                Err(_) => false,
+            },
+            "latitude = {latitude}: got {got:?}"
+        );
     }
 }

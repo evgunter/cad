@@ -10,10 +10,11 @@ use crate::fixture;
 use test_utils::refusal::tagged;
 
 use editor_core::NodeStanding;
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, CapEnd, DocumentId, EntityKind, EvalOptions, Evaluation,
     HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx, SplitSide,
-    StableName, UnnamedEntity, ValuePayload, evaluate, names::EntityKey, names::EntityRef,
+    StableName, UnnamedEntity, ValuePayload, names::EntityKey, names::EntityRef,
     resolve::body_name, resolve::entity_name,
 };
 use fixture::{ang, die, insert, len, on_frame};
@@ -162,6 +163,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -178,6 +180,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -245,6 +248,7 @@ fn unusable_nodes_refuse_typed_and_unnamed_is_loud() {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.0), // degenerate: the extrude fails,
+            slide: editor_core::straight(),
         },
     );
     let (doc, ext2) = insert(
@@ -252,6 +256,7 @@ fn unusable_nodes_refuse_typed_and_unnamed_is_loud() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The second joins the first's space, as an operator's operands
@@ -357,8 +362,8 @@ fn hit_test_error_display_names_its_content_not_its_struct() {
     };
     let cases = [
         (
-            HitTestError::Standing(NodeStanding::NotEvaluated { node }),
-            vec!["node 000000000007", "no result"],
+            HitTestError::Standing(NodeStanding::NotInDocument { node }),
+            vec!["node 000000000007", "not a node of the document"],
         ),
         (
             HitTestError::Standing(NodeStanding::Failed { node }),

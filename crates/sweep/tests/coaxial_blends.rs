@@ -19,7 +19,9 @@
 
 use geom::SurfaceKind;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
+use geom_core::{
+    Bounds, CertifiedBounds, Decide, Indeterminate, Interval, Point2, Point3, Tol, Vec3,
+};
 use sweep::blend::{BlendDecision, BlendError, Blended, PairMiss};
 use sweep::test_support::{RevolvedBody, assert_naming_totality, at_rest, keyed};
 use topo::{Body, EdgeKey, validate_geometric};
@@ -413,7 +415,7 @@ fn blended<T: Decide + Bounds + topo::AtRestPolicy>(
     .map_err(|r| r.error)
 }
 
-fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
+fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> Interval {
     let p = topo::mass_properties(
         &topo::test_support::finished("the measured body", Body::clone(body), tol()),
         tol(),
@@ -421,7 +423,11 @@ fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
     )
     .expect("mass properties");
     assert_eq!(p.enclosure.volume_pad, 0.0, "closed-form faces only");
-    p.enclosure.volume
+    p.enclosure.volume_bracket()
+}
+
+fn middle(v: Interval) -> f64 {
+    0.5 * (v.lo() + v.hi())
 }
 
 /// `part`'s `corners` blended in one call: tier-3 valid, its birth
@@ -527,38 +533,68 @@ fn a_parts_rims_chamfer_in_one_call() {
     each_part_whole(Verb::Chamfer);
 }
 
-/// Whether a refusal is only that a curve's certificate escalated, in the
-/// surgery or in the finished body's check.
-fn uncertified(e: &BlendError) -> bool {
+/// What each finding of a refusal could not decide, where the readings'
+/// enclosures are all that stops it: every one starts within the band's
+/// zero threshold and is a few ε wide. `None` for any other refusal.
+fn too_wide(e: &BlendError) -> Option<Vec<Indeterminate>> {
+    use geom_brep::chart_singularity::{SideUnread, Undecided};
+    use geom_brep::props::PropsError;
     use geom_brep::{CertifyError, PcurveCertifyError};
-    match e {
-        BlendError::Op { source, .. } => matches!(
-            **source,
-            topo::EulerOpError::DescriptionUncertified {
-                error: CertifyError::Escalated { .. },
+    use topo::{EulerOpError, MassPropsError, PcurveMintError, ValidationError};
+    let causes: Option<Vec<Indeterminate>> = match e {
+        BlendError::Op { source, .. } => match **source {
+            EulerOpError::DescriptionUncertified {
+                error: CertifyError::Escalated { cause, .. },
                 ..
-            }
-        ),
-        BlendError::NotFinished { findings } => findings.as_slice().iter().all(|f| {
-            matches!(
-                f,
-                topo::ValidationError::Pcurve {
-                    finding: topo::PcurveMintError::Certify {
-                        error: PcurveCertifyError::Escalated { .. },
-                        ..
-                    }
+            } => Some(vec![cause]),
+            _ => None,
+        },
+        BlendError::NotFinished { findings } => findings
+            .as_slice()
+            .iter()
+            .map(|f| match f {
+                ValidationError::Pcurve {
+                    finding:
+                        PcurveMintError::Certify {
+                            error: PcurveCertifyError::Escalated { cause, .. },
+                            ..
+                        },
                 }
-            )
-        }),
-        _ => false,
-    }
+                | ValidationError::EdgeCertification {
+                    error: CertifyError::Escalated { cause, .. },
+                    ..
+                }
+                | ValidationError::ChartSingularityUndecided {
+                    reading: Undecided::Side(SideUnread::Banded(cause)),
+                    ..
+                }
+                | ValidationError::VolumeUncomputable {
+                    source:
+                        MassPropsError::Face {
+                            source: PropsError::Escalated { cause, .. },
+                            ..
+                        },
+                    ..
+                } => Some(*cause),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    };
+    let narrow = |c: &Indeterminate| {
+        c.margin
+            .bounds()
+            .is_some_and(|(lo, hi)| lo.abs() <= c.band.zero() && hi - lo <= 4.0 * c.band.zero())
+    };
+    causes.filter(|causes| causes.iter().all(narrow))
 }
 
-/// Every part at `Interval`. Below `ε = 1e-11` an edge's enclosure can be
-/// wider than the band's zero: the blend then refuses, typed, on the
-/// curve it cannot certify, and any part it does build is held to the same
-/// closed form.
+/// Every part at `Interval`. Below `ε = 1e-11` an enclosure can be wider
+/// than the band's zero threshold. The blend then refuses, typed, on what
+/// it cannot decide, and that part stands down, named with the enclosures
+/// read. Any part it builds is held to the same closed form, and one does.
 fn each_part_at_interval(verb: Verb) {
+    let mut built = 0;
     for part in parts() {
         let source = body::<Interval>(&part.profile);
         let rims: Vec<EdgeKey> = part
@@ -566,12 +602,21 @@ fn each_part_at_interval(verb: Verb) {
             .iter()
             .map(|&(i, _)| source.one_edge_rim(0, i))
             .collect();
-        let too_wide = tol().eps() < 1e-11
-            && blended(&source.body, &rims, verb, 0.04).is_err_and(|e| uncertified(&e));
-        if !too_wide {
-            builds::<Interval>(&part, &part.corners, verb, 0.04);
+        if tol().eps() < 1e-11
+            && let Err(e) = blended(&source.body, &rims, verb, 0.04)
+            && let Some(causes) = too_wide(&e)
+        {
+            let read: Vec<_> = causes.iter().map(|c| c.margin).collect();
+            test_utils::vacuity::stood_down(
+                &format!("{}, {verb:?} at Interval, eps {}", part.name, tol().eps()),
+                &format!("that its rims blend in one call: enclosures too wide, {read:?}"),
+            );
+            continue;
         }
+        builds::<Interval>(&part, &part.corners, verb, 0.04);
+        built += 1;
     }
+    assert!(built > 0, "{verb:?}: some part's rims build");
 }
 
 #[test]
@@ -722,6 +767,128 @@ fn a_flattened_chamfer_builds_at_interval() {
     flattened_builds::<Interval>(|_| ());
 }
 
+/// The rims of `part` in one call, on the full revolve and on the partial
+/// one through each of `sweeps`, where each is cut off at two flat faces
+/// through its axis: the partial holds its share of the full.
+fn cut_off<T: crate::blend_partial_revolve_rims::Scalar>(part: &Part, verb: Verb, sweeps: &[f64]) {
+    use crate::blend_partial_revolve_rims::{Verb as Open, row};
+    let (open, size) = match verb {
+        Verb::Fillet => (Open::Fillet, 0.08),
+        Verb::Chamfer => (Open::Chamfer, 0.07),
+    };
+    let corners: Vec<usize> = part.corners.iter().map(|&(i, _)| i).collect();
+    row::<T>(part.name, open, &part.profile, &corners, size, sweeps);
+}
+
+/// **Every part's rims as open arcs**, in one call. A part one of whose
+/// faces lies on a support's surface past a groove or a bead is turned
+/// through less: the reach reads such a face by its box, which over a wider
+/// arc comes over the rim, and refuses
+/// (`work/band/an-open-rim-beside-a-face-on-its-supports-surface-refuses.md`).
+fn each_part_cut_off(verb: Verb) {
+    for part in parts() {
+        let split = part.name.contains("groove") || part.name.contains("washer with a bead");
+        let sweeps = if split { &[0.5][..] } else { &[0.5, -4.0] };
+        cut_off::<f64>(&part, verb, sweeps);
+    }
+}
+
+#[test]
+fn a_parts_open_rims_fillet_to_their_share() {
+    each_part_cut_off(Verb::Fillet);
+}
+
+#[test]
+fn a_parts_open_rims_chamfer_to_their_share() {
+    each_part_cut_off(Verb::Chamfer);
+}
+
+/// The chamfer's plane and cylinder as open bands: under and over a half
+/// turn, so that a seam left in the band's own run shows.
+#[test]
+fn a_flattened_chamfers_open_rim_holds_its_share() {
+    for (part, _) in flattened() {
+        cut_off::<f64>(&part, Verb::Chamfer, &[1.0, -4.0, 6.0]);
+    }
+}
+
+/// One torus part each verb, and one plane and one cylinder band.
+#[test]
+fn an_open_rim_holds_its_share_at_interval() {
+    let groove = &parts()[3];
+    for verb in VERBS {
+        cut_off::<Interval>(groove, verb, &[0.5]);
+    }
+    for k in [0, 3] {
+        cut_off::<Interval>(&flattened()[k].0, Verb::Chamfer, &[4.0]);
+    }
+}
+
+/// A quarter turn of a solid whose flat top meets, at the radius 1.5, the
+/// wall that `wall` ends, with the top's rim and one of its straight edges.
+fn quarter(wall: &[(f64, f64, f64)]) -> (Body<f64>, Vec<EdgeKey>) {
+    let mut m = vec![(0.0, 0.0, 0.0), (2.0, 0.0, 0.0)];
+    m.extend(wall);
+    let rim = m.len();
+    m.extend([(1.5, 1.0, 0.0), (0.0, 1.0, 0.0)]);
+    let part = keyed::revolved_about_y_at(
+        m.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect(),
+        sweep::Revolution::Partial(core::f64::consts::FRAC_PI_2),
+        tol(),
+    );
+    let arc = part.rim_seed(0, rim);
+    let (v, _) = part.body.edge_vertices(arc).unwrap();
+    let top = |v| {
+        let p = part
+            .body
+            .get_point(part.body.get_vertex(v).unwrap().point)
+            .unwrap();
+        (p.y - 1.0).abs() < 1e-9
+    };
+    let straight = part
+        .body
+        .edges_of_vertex(v)
+        .unwrap()
+        .into_iter()
+        .find(|&e| {
+            let (a, b) = part.body.edge_vertices(e).unwrap();
+            e != arc && top(a) && top(b)
+        })
+        .expect("the top's straight edge");
+    (part.body, vec![arc, straight])
+}
+
+/// **A corner between the top's rim and a straight edge of it, whose walls
+/// do not lean alike, refuses by name**: the wall of the straight edge
+/// stands square to the top, and the rim's leans, as a cone or as a bead
+/// that leaves the top steeply and comes back.
+#[test]
+fn a_rims_corner_onto_a_leaning_or_a_round_wall_refuses_the_walls() {
+    let turned = 60.0_f64.to_radians() + 0.125_f64.atan();
+    let r = 0.05_f64.hypot(0.4);
+    let bead = [(
+        1.1 + 0.5 * r,
+        0.95 - 0.75_f64.sqrt() * r,
+        (turned / 4.0).tan(),
+    )];
+    for (what, wall) in [("a cone", &[][..]), ("a bead", &bead[..])] {
+        let (body, edges) = quarter(wall);
+        for verb in VERBS {
+            let got = blended(&body, &edges, verb, 0.08);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::UnbuiltEnd(
+                        sweep::blend::UnbuiltEnd::WallsLeanApart { .. }
+                    ))
+                ),
+                "{what}, {verb:?}: {:?}",
+                got.map(|b| volume(&b.body))
+            );
+        }
+    }
+}
+
 /// **A flat chamfer round a rim of two arcs**: a ball with a smaller one
 /// bitten out of it, joined from two half turns, so the rim has a vertex
 /// on each joint. The bite's radius is the one that puts the two feet at
@@ -769,7 +936,7 @@ fn a_ridge_whose_rim_is_two_arcs_chamfers_to_a_flat() {
     assert_eq!(kind, SurfaceKind::Plane);
     assert_eq!(out.body.get_face(band).unwrap().rings.len(), 1);
     let want = oracle::blend(&meridian, 1, Verb::Chamfer, d).moves;
-    let moved = volume(&out.body) - volume(&part);
+    let moved = middle(volume(&out.body)) - middle(volume(&part));
     assert!((moved - want).abs() < 1e-10, "moved {moved}, oracle {want}");
 }
 
@@ -860,7 +1027,7 @@ fn a_pip_chamfers_to_a_cone() {
     let zone = |y: f64| r * r * y - y.powi(3) / 3.0;
     let ball_part = zone(y(0.0)) - zone(y(fy));
     let want = core::f64::consts::PI * (cone - ball_part);
-    let moved = volume(&out.body) - volume(&pipped);
+    let moved = middle(volume(&out.body)) - middle(volume(&pipped));
     assert!(
         (moved + want).abs() < 1e-10,
         "moved {moved}, closed form -{want}"

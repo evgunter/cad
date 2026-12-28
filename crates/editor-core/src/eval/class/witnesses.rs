@@ -49,8 +49,10 @@ all_classes! {
     Skin,
     Loft,
     PathSweep,
+    ScrewSweep,
     MissingInput,
     UnresolvedRead,
+    LoftStrut,
     AxisPiece,
     SelectResolve,
     ToleranceConflict,
@@ -68,6 +70,7 @@ all_classes! {
     PastSessionBoxComputingFrame,
     UnfinishedLeaf,
     MemberOutOfRange,
+    MemberLeftOut,
     MemberRefused,
     TwoBinders,
     YieldsNothing,
@@ -90,6 +93,8 @@ all_classes! {
     FoldStep,
     Shell,
     ShellLaneUnsupported,
+    Draft,
+    DraftLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -139,7 +144,7 @@ fn diag(tol: Tol) -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band: band(tol),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     }
 }
@@ -240,7 +245,7 @@ fn witness(class: C, tol: Tol) -> K {
             face: Some(0),
             fault: crate::trace::TraceStepFault::NoTrace,
         }),
-        C::Extrude => K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
+        C::Extrude => K::Extrude(sweep::ExtrudeError::DegenerateExtrusion),
         C::Revolve => K::Revolve(sweep::RevolveError::DegenerateAxis),
         C::Tube => K::Tube(Box::new(sweep::TubeError::DegenerateWindow)),
         C::Split => K::Split(topo::SplitError::Finish(
@@ -275,10 +280,21 @@ fn witness(class: C, tol: Tol) -> K {
         },
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),
         C::PathSweep => K::PathSweep(crate::PathSweepRefusal::Cusp { leg: 1 }),
+        C::ScrewSweep => K::ScrewSweep(Box::new(crate::ScrewSweepRefusal {
+            source: sweep::ScrewSweepError::NoClimb,
+            section: n(3),
+            segments: Vec::new(),
+        })),
         C::MissingInput => K::MissingInput { input: n(3) },
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,
             var: crate::VarId::new(3, 3),
+        },
+        C::LoftStrut => K::LoftStrut {
+            strut: 0,
+            fault: crate::StrutFault::LoopsApart {
+                profiles: [n(1), n(2)],
+            },
         },
         C::AxisPiece => K::AxisPiece {
             piece: crate::DrawnPiece {
@@ -342,6 +358,11 @@ fn witness(class: C, tol: Tol) -> K {
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),
             at: vec![7],
+        },
+        C::MemberLeftOut => K::MemberLeftOut {
+            input: n(3),
+            at: vec![1],
+            fault: crate::eval::LeftOutFault::Twice,
         },
         C::MemberRefused => K::MemberRefused {
             at: vec![(crate::VarId::new(2, 0), 3)],
@@ -416,6 +437,11 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
+        C::Draft => K::Draft {
+            error: Box::new(topo::DraftError::NoWalls),
+            site: super::super::Site::of(Vec::new()),
+        },
+        C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {
@@ -471,6 +497,7 @@ fn witness(class: C, tol: Tol) -> K {
         C::MateOverconstrained => mate(crate::MateFault::Overconstrained {
             placement: n(6),
             constraints: vec![c(1), c(2)],
+            finer: None,
             free: 1,
         }),
         C::MateUnpinned => mate(crate::MateFault::Unpinned {
@@ -513,10 +540,17 @@ fn witness(class: C, tol: Tol) -> K {
         }),
         C::MateReversed => mate(crate::MateFault::Reversed {
             mate: m(9),
-            side: crate::MateSide::To,
             var: crate::VarId::new(0, 6),
-            both: false,
-            write: crate::mate::MateSense::Opposed,
+            how: crate::mate::Reversal {
+                side: crate::MateSide::To,
+                flips: crate::mate::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: crate::mate::MateSense::Opposed,
+                negate: false,
+            },
         }),
         C::SpaceMismatch => K::SpaceMismatch {
             a: crate::VarId::WORLD,
@@ -541,11 +575,13 @@ fn witness(class: C, tol: Tol) -> K {
             b: "plane",
             predicate: geom_core::test_support::StandIn::Reading.erased(),
         },
-        C::MeasureUnsupported => K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported {
-            verb: "distance",
-            a: "cylinder",
-            b: "torus",
-        }),
+        C::MeasureUnsupported => {
+            K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported::Pair {
+                verb: "distance",
+                a: "cylinder",
+                b: "torus",
+            })
+        }
         C::PayloadExpr => K::PayloadExpr {
             what: "the assertion's value",
             source: EvalError::NonFiniteResult,

@@ -76,10 +76,6 @@ pub struct TorusDisplacement<T: Real> {
     pub data: [(TorusDatum, Margin<T>); 4],
     /// The bound on the distance from either torus to the other.
     pub upper: T,
-    /// The minor-radius difference less the core's move: a lower bound
-    /// on that distance at every point (negative where it bounds
-    /// nothing).
-    pub across: T,
 }
 
 impl<T: geom_core::spline::SpanLocate> TorusDisplacement<T> {
@@ -117,7 +113,6 @@ impl<T: geom_core::spline::SpanLocate> TorusDisplacement<T> {
                 ),
             ],
             upper: tube + core,
-            across: tube - core,
         }
     }
 }
@@ -155,6 +150,7 @@ pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) ->
     if let Ok(Decided {
         sign: Sign::Zero,
         margin,
+        ..
     }) = upper
     {
         return TorusCoincidence::One(margin);
@@ -170,9 +166,8 @@ pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) ->
         },
         // A bound never short of the datum decided apart fails to decide
         // only where another datum reads no number.
-        (IdentityLadder::Undecided(diag), _) | (IdentityLadder::Apart { .. }, Err(diag)) => {
-            TorusCoincidence::Undecided(diag)
-        }
+        (IdentityLadder::Undecided(why), _) => TorusCoincidence::Undecided(why.erased()),
+        (IdentityLadder::Apart { .. }, Err(diag)) => TorusCoincidence::Undecided(diag),
         (IdentityLadder::Zero(data), upper) => {
             let data = data.unwrap_or_else(|| unreachable!("two tori are read on four data"));
             TorusCoincidence::Undecided(data_beneath_sum(

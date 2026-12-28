@@ -8,8 +8,9 @@ use crate::fixture;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc, ValuePayload, evaluate,
+    CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc, ValuePayload,
 };
 use fixture::{ang, insert, len, on_frame};
 use geom_core::Tol;
@@ -45,6 +46,7 @@ fn unit_cube(doc: ProfileDoc, x0: f64, y0: f64) -> (ProfileDoc, editor_core::Rec
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -151,7 +153,7 @@ fn a_row_evaluates_its_members_as_data() {
         doc,
         Node::Union {
             members: editor_core::Bodies::Spelled(vec![
-                editor_core::Spell::All(row.into()),
+                editor_core::Spell::all(row),
                 editor_core::Spell::One(other.into()),
             ]),
         },
@@ -218,6 +220,14 @@ fn typed_refusal_doors() {
     );
 }
 
+/// The axis's refusal, of a refusal that is the axis's.
+fn axis_of(refusal: editor_core::PlacementRefusal) -> editor_core::AxisRefusal {
+    match refusal {
+        editor_core::PlacementRefusal::Axis(axis) => axis,
+        editor_core::PlacementRefusal::Motion(e) => panic!("the axis is what refuses: {e}"),
+    }
+}
+
 /// **A placement frame's rotation axis, same fact, its own door** —
 /// and its own test, because two asserts in one function only ever
 /// surface the first failure.
@@ -228,13 +238,10 @@ fn typed_refusal_doors() {
 /// property derived from it.
 #[test]
 fn non_finite_placement_axis_refuses_at_the_direction_door() {
-    let refusal = editor_core::Frame::rotate_then_translate(
-        [0.0, 1e200, 0.0],
-        FRAC_PI_2,
-        [0.0; 3],
-        fixture::band(),
-    )
-    .expect_err("an axis of no finite length refuses");
+    let refusal =
+        editor_core::rotate_then_translate([0.0, 1e200, 0.0], FRAC_PI_2, [0.0; 3], fixture::band())
+            .map_err(axis_of)
+            .expect_err("an axis of no finite length refuses");
     assert!(
         matches!(
             refusal.kind(),
@@ -280,12 +287,13 @@ fn the_kernel_refusal_maps_onto_every_arm_of_this_layers_door() {
         (0.0, "degenerate"),
         (in_band, "escalated"),
     ] {
-        let refusal = editor_core::Frame::rotate_then_translate(
+        let refusal = editor_core::rotate_then_translate(
             [component, 0.0, 0.0],
             FRAC_PI_2,
             [0.0; 3],
             fixture::band(),
         )
+        .map_err(axis_of)
         .expect_err("a refused axis");
         match (refusal.kind(), expected) {
             (NodeErrorKind::NonFiniteDirection { role }, "non-finite")
@@ -299,7 +307,7 @@ fn the_kernel_refusal_maps_onto_every_arm_of_this_layers_door() {
                 // funnel site, and the refusal names no other.
                 assert_eq!(
                     source.predicate,
-                    Some(editor_core::eval::EvalRead::DirectionNorm.erased()),
+                    editor_core::eval::EvalRead::DirectionNorm.erased(),
                     "the kernel decided this length under the site it was PASSED"
                 );
             }

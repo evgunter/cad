@@ -56,30 +56,78 @@ mod shared;
 mod a_blend_section_is_a_shared_row_of_its_bands;
 #[path = "a_cap_reached.rs"]
 mod a_cap_reached;
+#[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
+mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
 mod a_duals_edge_door_reads_no_stated_image;
 #[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
 mod a_far_sections_chart_image_is_read_from_its_stored_point;
+#[path = "a_line_crosses_a_spheroid.rs"]
+mod a_line_crosses_a_spheroid;
+#[path = "a_line_meets_a_screws_wall_in_its_section.rs"]
+mod a_line_meets_a_screws_wall_in_its_section;
+#[path = "a_line_meets_a_spline_chart_where_newtons_method_does.rs"]
+mod a_line_meets_a_spline_chart_where_newtons_method_does;
 #[path = "a_plane_against_a_cone_is_built_on_the_section_value.rs"]
 mod a_plane_against_a_cone_is_built_on_the_section_value;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
+#[path = "a_plane_cuts_a_spheroid.rs"]
+mod a_plane_cuts_a_spheroid;
+#[path = "a_plane_face_reads_its_strip.rs"]
+mod a_plane_face_reads_its_strip;
 #[path = "a_plane_is_read_wherever_it_is_stated.rs"]
 mod a_plane_is_read_wherever_it_is_stated;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]
 mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
 #[path = "a_plane_torus_closed_pose_is_built_on_the_section_value.rs"]
 mod a_plane_torus_closed_pose_is_built_on_the_section_value;
+#[path = "a_ray_and_a_torus_turned_together.rs"]
+mod a_ray_and_a_torus_turned_together;
+#[path = "a_refused_window_survives_a_signed_speed_floor.rs"]
+mod a_refused_window_survives_a_signed_speed_floor;
+#[path = "a_seam_of_two_bands_ends_at_its_node.rs"]
+mod a_seam_of_two_bands_ends_at_its_node;
 #[path = "a_sections_curve_rests_on_its_class.rs"]
 mod a_sections_curve_rests_on_its_class;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
+#[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]
+mod a_sphere_face_reads_no_datum_at_a_lever;
+#[path = "a_spheroid_face_measures_its_closed_form.rs"]
+mod a_spheroid_face_measures_its_closed_form;
+#[path = "a_spheroid_face_with_an_edge_aslant.rs"]
+mod a_spheroid_face_with_an_edge_aslant;
+#[path = "a_spheroid_is_read_or_refused_as_unbuilt.rs"]
+mod a_spheroid_is_read_or_refused_as_unbuilt;
+#[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
+mod a_tangency_the_region_does_not_reach_is_no_verdict;
+#[path = "a_tangent_circle_the_region_is_clear_of_is_not_listed.rs"]
+mod a_tangent_circle_the_region_is_clear_of_is_not_listed;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
+#[path = "a_touch_is_shown_by_its_two_distances.rs"]
+mod a_touch_is_shown_by_its_two_distances;
+#[path = "a_touch_over_a_box_is_its_members_touches.rs"]
+mod a_touch_over_a_box_is_its_members_touches;
+#[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]
+mod an_edge_off_its_spline_wall_ends_as_its_incidence_read;
+#[path = "an_elliptic_cylinder_beside_a_parallel_one.rs"]
+mod an_elliptic_cylinder_beside_a_parallel_one;
+#[path = "an_elliptic_cylinder_crosses_a_cylinder.rs"]
+mod an_elliptic_cylinder_crosses_a_cylinder;
+#[path = "an_elliptic_cylinder_face.rs"]
+mod an_elliptic_cylinder_face;
+#[path = "an_elliptic_cylinder_meets_a_ball_and_a_ring.rs"]
+mod an_elliptic_cylinder_meets_a_ball_and_a_ring;
+#[path = "an_elliptic_cylinder_meets_a_cone.rs"]
+mod an_elliptic_cylinder_meets_a_cone;
+#[path = "an_elliptic_cylinder_wall.rs"]
+mod an_elliptic_cylinder_wall;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
@@ -121,12 +169,22 @@ mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
 
+#[path = "a_closed_box_reads_as_its_members.rs"]
+mod a_closed_box_reads_as_its_members;
+#[path = "a_column_in_band_of_a_side.rs"]
+mod a_column_in_band_of_a_side;
 #[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
 mod a_cone_face_reads_no_datum_at_a_lever;
+#[path = "a_conics_form_on_a_cone_is_a_number_at_every_slope_held.rs"]
+mod a_conics_form_on_a_cone_is_a_number_at_every_slope_held;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
+#[path = "a_torus_face_is_measured_by_its_bit.rs"]
+mod a_torus_face_is_measured_by_its_bit;
 #[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
 mod a_torus_face_reads_no_datum_at_a_lever;
+#[path = "an_iso_image_over_a_box_answers_as_its_members.rs"]
+mod an_iso_image_over_a_box_answers_as_its_members;
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
 #[path = "certify_turn_rule.rs"]
@@ -147,6 +205,8 @@ mod cylinder_pair_section;
 mod d290_r2_e2e;
 #[path = "decoration_plane_mint.rs"]
 mod decoration_plane_mint;
+#[path = "each_pair_of_kinds_lists_the_curves_it_shares.rs"]
+mod each_pair_of_kinds_lists_the_curves_it_shares;
 #[path = "edge_extent_bounds.rs"]
 mod edge_extent_bounds;
 #[path = "ellipse_semi_axis_order_gate.rs"]
@@ -189,6 +249,8 @@ mod m7_8_plane_nurbs_edge;
 mod m8_f67_r1_probes;
 #[path = "marched_windings.rs"]
 mod marched_windings;
+#[path = "no_tangent_curve_is_an_answer_only_where_a_pose_is_decided.rs"]
+mod no_tangent_curve_is_an_answer_only_where_a_pose_is_decided;
 #[path = "off_coaxial_drift_oracle.rs"]
 mod off_coaxial_drift_oracle;
 #[path = "offa_r1_probes.rs"]
@@ -427,6 +489,8 @@ mod tangent_gap_hull_reads_the_signed_separation;
 mod tangent_witness_reads_limb_2;
 #[path = "the_cone_poses_read_elsewhere_are_listed_through_their_door.rs"]
 mod the_cone_poses_read_elsewhere_are_listed_through_their_door;
+#[path = "the_reading_of_an_edge_on_a_loop_ends_at_its_vertices.rs"]
+mod the_reading_of_an_edge_on_a_loop_ends_at_its_vertices;
 #[path = "tori_coincide.rs"]
 mod tori_coincide;
 #[path = "torus_chart_guards.rs"]

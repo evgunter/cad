@@ -34,7 +34,8 @@
 //!    [`Components::Reaching`] on the sides the
 //!    pass found ends on, and the touches as point components where they
 //!    are all the section has; the interior-loop guard's loop-free stage
-//!    is it. Where a node, or a touch beside components with ends, meets
+//!    is this one where the two faces, asked first, clear nothing
+//!    ([`faces`]). Where a node, or a touch beside components with ends, meets
 //!    arcs, the pose is read whole with the decided points handed in and
 //!    listed with its arcs ([`listed`]): each node with its lines and side,
 //!    each arc end at it naming its ray. A critical point whose value
@@ -116,7 +117,9 @@
 //!
 //! A refusal maps by name: a tangency the reading reports (the march's
 //! transversality, a graze of a side, a side held tangent) is a pinch
-//! named by its decision, an escalation is the value's escalation, and
+//! named by its decision, an escalation is the value's escalation, a cap
+//! that ran out (the search's cells, an arc's image) is that cap
+//! ([`SectionError::Spent`]), and
 //! any other refusal, an accounting that did not close among them, is
 //! [`SectionError::Unaccounted`], carrying its cause; but a reading with
 //! decided points handed in that does not account for the components
@@ -133,18 +136,21 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
+use super::cells;
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
     PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf, node_joined,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
-use crate::ssi::boundary::BoundaryPass;
+use crate::screw_stand::{ScrewStand, screw_stand};
+use crate::ssi::boundary::{BoundaryPass, ChartEnd, ChartSide};
 use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
+use crate::ssi::pose::Anchor;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
-    BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
+    BranchEnd, BranchTip, ChartAxis, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
 };
 
 geom_core::decisions! {
@@ -159,6 +165,8 @@ geom_core::decisions! {
         PlanePole,
         /// The partner's residual at a critical point.
         CriticalValue,
+        /// A chain's end at a side of the wall stands apart from any node.
+        NodeApart,
         /// The components beside a decided node or touch were all read.
         ///
         /// **The pinch a crossing section refuses as where its whole
@@ -183,21 +191,29 @@ geom_core::decisions! {
 }
 
 #[cfg(test)]
-mod carry_rows;
-mod cells;
+pub(super) mod carry_rows;
 mod curved;
+mod faces;
+mod known_lines;
 #[cfg(test)]
 mod node_rows;
 #[cfg(test)]
 mod rest_rows;
 #[cfg(test)]
+mod rim_off_rows;
+#[cfg(test)]
 mod rim_rows;
+#[cfg(test)]
+mod seam_rows;
 #[cfg(test)]
 mod side_rows;
 mod sides;
 mod sweep;
 pub use curved::CurvedPartnerRead;
 pub use sweep::CellRead;
+
+pub use faces::{FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles};
+pub(super) use faces::{read as faces_read, read_implicit as implicit_faces_read};
 
 /// **A spline wall and an implicit partner**, in the order the section
 /// was asked of.
@@ -211,7 +227,27 @@ pub struct SplineImplicitPose<T: Real> {
     partner_first: bool,
     /// The boundary pass the classification ran (stage 2), carried to
     /// the whole reading so it runs once.
-    pass: Option<std::sync::Arc<(crate::ssi::PassKey, BoundaryPass<[f64; 2]>)>>,
+    pub(super) pass: Option<std::sync::Arc<(crate::ssi::PassKey, BoundaryPass<[f64; 2]>)>>,
+    /// The anchor the pose is read about (`ssi::pose`): the world's own
+    /// for a pose as the section was asked of, and the pair's own point
+    /// for the pose a reading runs on ([`SplineImplicitPose::posed`]).
+    grid: Anchor,
+    /// The lines of a screw's wall's chart that the classification decided
+    /// are the whole section ([`ScrewStand::Row`], [`ScrewStand::Columns`]).
+    known: Vec<KnownAt<T>>,
+}
+
+/// A line of a chart that a pair is known to meet in.
+#[derive(Clone, Copy, Debug)]
+struct KnownAt<T> {
+    /// The parameter that it holds, and where.
+    at: (crate::ssi::ChartAxis, T),
+    /// The end of the chart that it is, where it is one.
+    end: Option<crate::ssi::ChartEnd>,
+    /// A column's sine across the partner
+    /// ([`crate::screw_stand::ScrewColumn::across`]); none for a row, whose
+    /// certificate reads it off the net.
+    across: Option<f64>,
 }
 
 impl<T: Real> SplineImplicitPose<T> {
@@ -234,6 +270,8 @@ impl<T: Real> SplineImplicitPose<T> {
             net: wall.spline_chart()?.clone(),
             partner_first,
             pass: None,
+            known: Vec::new(),
+            grid: Anchor::WORLD,
         })
     }
 
@@ -244,6 +282,11 @@ impl<T: Real> SplineImplicitPose<T> {
         } else {
             (&self.wall, &self.partner)
         }
+    }
+
+    /// The spline wall.
+    pub fn wall(&self) -> &Surface<T> {
+        &self.wall
     }
 
     /// The implicit partner.
@@ -369,7 +412,7 @@ fn hull_verdict(
     match coincidence() {
         Ok(Magnitude::Zero) => Err(SectionError::CoincidentSurfaces),
         Ok(Magnitude::Positive) => Ok(Hull::Cuts),
-        Err(diag) => Err(SectionError::Escalated(diag)),
+        Err(diag) => Err(SectionError::undecided_on(diag)),
     }
 }
 
@@ -468,19 +511,70 @@ impl<T: Decide> SplineImplicitPose<T> {
     /// alone (its rounding uncharged far out:
     /// `work/sectarms/a-wall-row-in-an-oblique-plane-reads-empty-by-where-the-planes-origin-is-stored.md`).
     fn height(&self, p: Point3<T>) -> T {
-        let Surface::Plane {
-            frame: carrier_frame,
-            ..
-        } = self.partner
-        else {
+        let frame = self.plane();
+        (p - frame.origin()).dot(frame.axis().normalize())
+    }
+
+    /// The partner's frame, on a pose whose partner is a plane.
+    fn plane(&self) -> &geom::Frame<T> {
+        let Surface::Plane { frame } = &self.partner else {
             unreachable!("the pose holds a plane")
         };
-        let (origin, normal) = (carrier_frame.origin(), carrier_frame.axis());
-        (p - origin).dot(normal.normalize())
+        frame
     }
 }
 
 impl SplineImplicitPose<f64> {
+    /// **The pose read about a point of its own** (`ssi::pose`): the
+    /// wall's net and the partner re-posed exactly about the anchor of
+    /// the net and the partner's frame origin, the pass carried; `None`
+    /// where that anchor is the world's own, and the pose is read as it
+    /// stands. Every reading of a classification runs on it, and its
+    /// section is written back (`PairSection::written_back`).
+    fn posed(&self) -> Option<Self> {
+        let anchor = Anchor::of_net(&[&self.net], self.partner.frame().map(|f| f.origin()));
+        if anchor.is_world() {
+            return None;
+        }
+        let net = anchor.wall(&self.net);
+        Some(Self {
+            partner: anchor.partner(&self.partner),
+            wall: Surface::Nurbs(std::sync::Arc::new(net.clone())),
+            net,
+            partner_first: self.partner_first,
+            pass: self.pass.clone(),
+            known: self.known.clone(),
+            grid: anchor,
+        })
+    }
+
+    /// The pairs a certificate of a search on `posed`, this pose read about
+    /// its anchor, may name, as they stand in the world: the partner as this
+    /// pose states it, or a plane at the pivot it is read at
+    /// ([`Self::pivot`]) where its proof could not name the stated one
+    /// ([`crate::locus_certificate::LocusCertificate::naming`]); and the wall's net.
+    fn searched_pairs(&self, posed: &Self) -> Vec<[Surface<f64>; 2]> {
+        let net = Surface::Nurbs(std::sync::Arc::new(self.net.clone()));
+        let at_the_pivot = match &self.partner {
+            Surface::Plane { frame } => {
+                let foot = posed.pivot().foot();
+                Some(Surface::Plane {
+                    frame: frame.with_origin(foot + posed.grid.offset()),
+                })
+            }
+            _ => None,
+        };
+        core::iter::once(self.partner.clone())
+            .chain(at_the_pivot)
+            .map(|partner| [partner, net.clone()])
+            .collect()
+    }
+
+    /// The anchor the pose is read about.
+    pub(super) fn grid(&self) -> Anchor {
+        self.grid
+    }
+
     /// **The plane read at its pivot** (module docs): the same
     /// carrier, its origin moved to the foot on it of the wall's ball's
     /// centre (as an angular datum is read at its pivot, `section_cert`'s
@@ -488,21 +582,19 @@ impl SplineImplicitPose<f64> {
     /// plane. A plane pose's alone: the classification reads it only
     /// where the partner is a plane.
     fn pivot(&self) -> Pivot {
-        let Surface::Plane {
-            frame: carrier_frame,
-        } = self.partner
-        else {
-            unreachable!("the pose holds a plane")
-        };
+        let carrier_frame = *self.plane();
         let Some(foot) = self.partner.foot(self.ball().center()) else {
             unreachable!("a plane's foot is in closed form")
         };
+        // The lift is read at whatever point the plane is read at, so the
+        // foot is put on the world's grid before it is.
+        let foot = self.grid.snapped(foot).unwrap_or(foot);
         Pivot {
             // The plane's own frame placed at the foot, its axes kept.
             plane: Surface::Plane {
                 frame: carrier_frame.with_origin(foot),
             },
-            lift: stored_height(&carrier_frame, foot),
+            lift: crate::ssi::residual::stored_height(&carrier_frame, foot),
         }
     }
 
@@ -519,16 +611,6 @@ impl SplineImplicitPose<f64> {
     }
 }
 
-/// **`foot`'s certified height over a stored plane**, the plane read as
-/// every certified partner read takes a stored frame: its polar
-/// enclosure ([`crate::ssi::residual::certified_frame`]), whose normal is
-/// a unit, so the height is the dot along it.
-fn stored_height(plane: &geom::Frame<f64>, foot: Point3<f64>) -> Interval {
-    let (o, [_, _, m]) = crate::ssi::residual::certified_frame(plane);
-    let a = foot.map(Interval::from_certified);
-    (a.x - o.x) * m.x + (a.y - o.y) * m.y + (a.z - o.z) * m.z
-}
-
 /// **The plane read at its pivot** (`SplineImplicitPose::pivot`).
 struct Pivot {
     /// The plane, its origin at the foot.
@@ -541,6 +623,14 @@ struct Pivot {
 }
 
 impl Pivot {
+    /// The point the plane is read at.
+    fn foot(&self) -> Point3<f64> {
+        let Some(frame) = self.plane.frame() else {
+            unreachable!("a pivot reads a plane")
+        };
+        frame.origin()
+    }
+
     /// **The section read at the pivot**, at the padded band
     /// ([`Pivot::band`]), its form lifted onto the stored plane
     /// ([`crate::ImplicitSection::lifted`]).
@@ -555,7 +645,8 @@ impl Pivot {
     ) -> Result<(crate::ImplicitSection<'a>, Band), SectionError> {
         let read_band = self.band(band)?;
         let reading = crate::ImplicitSection::of(&self.plane, pose.net(), pose.domain(), read_band)
-            .map_err(super::whole_reading_refused)?;
+            .map_err(super::whole_reading_refused)?
+            .on_grid(pose.grid);
         Ok((reading.lifted(self.lift), read_band))
     }
 
@@ -588,9 +679,9 @@ impl Pivot {
 /// step, and its form, the stored surface's certified sign deciding it
 /// ([`ImplicitForm::plus_lift`]).
 #[derive(Clone, Copy)]
-struct Bracketed<'a> {
-    surface: &'a Surface<f64>,
-    form: &'a ImplicitForm,
+pub(super) struct Bracketed<'a> {
+    pub(super) surface: &'a Surface<f64>,
+    pub(super) form: &'a ImplicitForm,
 }
 
 impl Bracketed<'_> {
@@ -620,17 +711,17 @@ impl Bracketed<'_> {
 /// pcurve, or no bracket fits its window: a component with no witness.
 fn witness(
     b: &SsiBranch,
-    net: &NurbsSurface<f64>,
+    (net, grid): (&NurbsSurface<f64>, Anchor),
     partner: Bracketed<'_>,
 ) -> Option<(Point3<f64>, f64)> {
     let (at, window) = witness_window(b)?;
-    bracket(net, partner, at, window)
+    bracket((net, grid), partner, at, window)
 }
 
 /// The point [`witness`] brackets from, `P(mid)`, and the window of the
 /// branch's certified chart tube, laid as the certificate records, that
 /// holds it.
-fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
+pub(super) fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
     let (
         SsiTube::Chart {
             pad_u,
@@ -657,23 +748,27 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
 /// The most doublings [`bracket`] takes. It is not what ends a search:
 /// each doubling's ends are checked inside the window and the wall's
 /// rectangle first, and a segment that leaves either is no bracket, so
-/// the doublings stop once the segment outgrows the window. The cap
+/// the doublings stop once the segment outgrows the window. This
 /// only bounds the loop should a step stay finite and inside forever.
+// work-bound: unspendable — the segment leaves the window first
 const BRACKET_DOUBLINGS: u32 = 64;
 
 /// The most halvings [`bracket`] takes to close in on the zero: an
 /// `f64` parameter has no more bits to halve.
+// work-bound: cap — the witness's pad is wider than more would leave it, and the section's certificate refuses a witness that it cannot place
 const BRACKET_HALVINGS: u32 = 64;
 
 /// The least first step of [`bracket`]'s doubling, as a power of two of
 /// the window's narrower side: where `φ` reads zero (the wall's point on
 /// the partner) its own step is none, and from this one the doublings
 /// reach the window's width inside [`BRACKET_DOUBLINGS`].
+// work-bound: unspendable — no loop: the exponent of a first step
 const BRACKET_SEED: i32 = -32;
 const _: () = assert!(BRACKET_SEED.unsigned_abs() < BRACKET_DOUBLINGS);
 
 /// **The wall's point at `at`, bracketed on the section inside `window`**:
-/// `q`, an enclosure's centre of `S(at)`, and a metre bound on its
+/// `q`, an enclosure's centre of `S(at)` put on the world's grid about
+/// `grid` ([`Box3::centre_and_reach_on`]), and a metre bound on its
 /// distance from a point of the section on the wall, or `None`.
 ///
 /// The segment through `at` along the plane height's chart gradient
@@ -693,7 +788,7 @@ const _: () = assert!(BRACKET_SEED.unsigned_abs() < BRACKET_DOUBLINGS);
 /// that leaves the window or the wall's rectangle, or a gradient that
 /// is not a direction, is no bracket.
 fn bracket(
-    net: &NurbsSurface<f64>,
+    (net, grid): (&NurbsSurface<f64>, Anchor),
     partner: Bracketed<'_>,
     at: (f64, f64),
     window: UvRect,
@@ -754,7 +849,7 @@ fn bracket(
     )?;
     let reach = (-low).max(high).max(0.0)
         * (du.abs() * boxes.speed_sup(span, true) + dv.abs() * boxes.speed_sup(span, false));
-    let (q, half) = at_box(at)?.centre_and_reach()?;
+    let (q, half) = at_box(at)?.centre_and_reach_on(grid)?;
     let pad = (reach + half).next_up();
     pad.is_finite().then_some((q, pad))
 }
@@ -776,7 +871,38 @@ pub(super) fn classified<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let pose = SplineImplicitPose::served(a, b)?;
+    let mut pose = SplineImplicitPose::served(a, b)?;
+    // A screw's wall is read off its flat section, where that decides it.
+    match screw_stand(&pose.wall, &pose.partner, band) {
+        None => {}
+        Some(Err(diag)) => return Err(SectionError::undecided_on(diag)),
+        Some(Ok(ScrewStand::Clear)) => {
+            return Ok(pose.section(Components::Counted(Vec::new())));
+        }
+        Some(Ok(ScrewStand::Row { v, end })) => {
+            pose.known = vec![KnownAt {
+                at: (crate::ssi::ChartAxis::V, v),
+                end,
+                across: None,
+            }];
+            let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
+            return lane.spline(pose, band);
+        }
+        Some(Ok(ScrewStand::Columns(columns))) => {
+            pose.known = (columns.iter())
+                .map(|column| KnownAt {
+                    at: (crate::ssi::ChartAxis::U, column.u),
+                    end: column.end,
+                    across: Some(column.across),
+                })
+                .collect();
+            let lane = lane.ok_or(SectionError::NoMarch { scalar: T::NAME })?;
+            return lane.spline(pose, band);
+        }
+        Some(Ok(ScrewStand::Along | ScrewStand::Crosses | ScrewStand::Untold)) => {
+            geom::surfaces::screw::screw_took_general_route(&pose.wall, "the section of a pair");
+        }
+    }
     if pose.is_plane() {
         if pose.hull(band)? == Hull::Apart {
             return Ok(pose.section(Components::Counted(Vec::new())));
@@ -809,6 +935,29 @@ pub(super) fn classified<T: Decide>(
 /// ([`crate::ssi::SsiError::CellBudget`]) or a stretch that does not
 /// certify, mapped; and [`curved::section`]'s.
 pub(super) fn section(
+    pose: SplineImplicitPose<f64>,
+    band: Band,
+) -> Result<PairSection<f64>, SectionError> {
+    // Nothing is searched, so there is nothing to read about an anchor.
+    if !pose.known.is_empty() {
+        return known_lines::section(pose, band);
+    }
+    match pose.posed() {
+        Some(posed) => {
+            let (grid, pairs) = (posed.grid, pose.searched_pairs(&posed));
+            section_read(posed, band)?.written_back(
+                PairPose::SplineImplicit(Box::new(pose)),
+                &pairs,
+                grid,
+            )
+        }
+        None => section_read(pose, band),
+    }
+}
+
+/// [`section`] on the pose as it is read: about its anchor, or the
+/// world's own.
+fn section_read(
     mut pose: SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
@@ -839,10 +988,11 @@ pub(super) fn section(
         pose.ball().certified_diameter(),
     ) {
         sweep::Sweep::Declined(sweep::Declined::InBand(_, why)) => {
-            return Err(SectionError::Escalated(why));
+            return Err(SectionError::undecided_on(why));
         }
         sweep::Sweep::Declined(declined) => {
-            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
+            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))
+                .inspect_err(|_| declined.rests())?;
             never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
             let partner = Bracketed {
                 surface: &pivot.plane,
@@ -851,7 +1001,7 @@ pub(super) fn section(
             return listed(pose, partner, out, None, band);
         }
         sweep::Sweep::Enclosing { decided } => {
-            let (out, listing) = read_listing(reading, &decided)?;
+            let (out, listing) = read_listing(reading, pose.grid, &decided)?;
             let partner = Bracketed {
                 surface: &pivot.plane,
                 form: &form,
@@ -861,7 +1011,7 @@ pub(super) fn section(
         sweep::Sweep::LoopFree(decided) => decided,
     };
     if crosses(&decided, reach) {
-        let (out, listing) = read_listing(reading, &decided)?;
+        let (out, listing) = read_listing(reading, pose.grid, &decided)?;
         let partner = Bracketed {
             surface: &pivot.plane,
             form: &form,
@@ -871,7 +1021,7 @@ pub(super) fn section(
     if decided.is_empty() && !reach.any() {
         sides::past_the_band(reading.boxes(), &form, read_band)?;
     }
-    let witnesses = witnesses(reading.boxes(), &decided);
+    let witnesses = witnesses(reading.boxes(), pose.grid, &decided);
     drop(reading);
     pose.pass = Some(pass);
     Ok(loop_free(pose, reach, &decided, &witnesses))
@@ -887,9 +1037,10 @@ pub(super) fn section(
 /// [`read_crossing`]'s.
 pub(super) fn read_listing(
     reading: crate::ImplicitSection<'_>,
+    grid: Anchor,
     decided: &[sweep::Critical],
 ) -> Result<(Whole, Witnesses), SectionError> {
-    let witnesses = Witnesses(witnesses(reading.boxes(), decided));
+    let witnesses = Witnesses(witnesses(reading.boxes(), grid, decided));
     let whole = Whole::read(reading, |r| read_crossing(r, decided))?;
     Ok((whole, witnesses))
 }
@@ -967,8 +1118,9 @@ fn never_empty_in_band(
     if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
         return Ok(());
     }
-    if let sweep::Declined::Floor(_, Some(why)) = declined {
-        return Err(SectionError::Escalated(why));
+    if let sweep::Declined::Floor(_, Some((why, _))) = declined {
+        declined.rests();
+        return Err(SectionError::undecided_on(why));
     }
     sides::past_the_band(&NurbsBoxes::new(net), form, band)
 }
@@ -1015,9 +1167,11 @@ pub(super) struct Listing<'d> {
 }
 
 /// Each decided critical point's witness, the wall's point at its box's
-/// enclosure's centre, and that enclosure's reach, its pad.
+/// enclosure's centre put on the world's grid about `grid`, and that
+/// enclosure's reach from it, its pad ([`Box3::centre_and_reach_on`]).
 pub(super) fn witnesses(
     boxes: &crate::ssi::enclose::NurbsBoxes<'_, f64>,
+    grid: Anchor,
     decided: &[sweep::Critical],
 ) -> Vec<Option<(Point3<f64>, f64)>> {
     decided
@@ -1025,7 +1179,7 @@ pub(super) fn witnesses(
         .map(|c| {
             c.cell
                 .window()
-                .and_then(|w| boxes.rect_box(w).centre_and_reach())
+                .and_then(|w| boxes.rect_box(w).centre_and_reach_on(grid))
         })
         .collect()
 }
@@ -1089,6 +1243,22 @@ pub(super) fn loop_free(
 /// rectangle, which the chart lanes' readings never march; a curved
 /// partner's is [`curved::whole`]'s.
 pub(super) fn whole(
+    pose: &SplineImplicitPose<f64>,
+    band: Band,
+) -> Result<PairSection<f64>, SectionError> {
+    match pose.posed() {
+        Some(posed) => whole_read(&posed, band)?.written_back(
+            PairPose::SplineImplicit(Box::new(pose.clone())),
+            &pose.searched_pairs(&posed),
+            posed.grid,
+        ),
+        None => whole_read(pose, band),
+    }
+}
+
+/// [`whole`] on the pose as it is read: about its anchor, or the
+/// world's own.
+fn whole_read(
     pose: &SplineImplicitPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
@@ -1183,6 +1353,8 @@ impl Whole {
 ///
 /// - each branch carried as the reading fitted it, on its cells
 ///   ([`cells`]), an arc to a node carried on to it;
+/// - each carried proof names the plane as `pose` states it, where it can
+///   ([`crate::locus_certificate::LocusCertificate::naming`]);
 /// - each `Side` region's certified row an open arc along its side,
 ///   carried as a branch is ([`Whole`]); a region whose row
 ///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
@@ -1211,7 +1383,16 @@ fn listed(
             ..ComponentEnds::default()
         },
     };
-    let frames: Vec<&sweep::NodeFrame> = decided.iter().filter_map(|c| c.node.as_ref()).collect();
+    // Each node placed on the world's grid about the pose's anchor before
+    // its width is read (`ssi::pose`, the write-back rule).
+    let frames: Vec<sweep::NodeFrame> = decided
+        .iter()
+        .filter_map(|c| c.node)
+        .map(|f| f.on_grid(pose.grid))
+        .collect::<Option<_>>()
+        .ok_or(SectionError::Pinched {
+            predicate: NurbsSectionRead::NodeBox.erased(),
+        })?;
     if frames
         .iter()
         .any(|f| f.width.is_nan() || f.width > band.zero())
@@ -1226,11 +1407,11 @@ fn listed(
             point: f.point,
             normal: f.normal,
             lines: f.lines,
-            above: if f.wall_above {
+            above: Some(if f.wall_above {
                 pose.wall_side()
             } else {
                 pose.wall_side().other()
-            },
+            }),
         })
         .collect();
     // Each node's arc ends: the component, whether it is the start, and
@@ -1278,9 +1459,9 @@ fn listed(
         read.push((b, shape, minted));
     }
     let mut unread = Vec::new();
-    for RegionRow { region, row } in regions {
+    for (RegionRow { region, row }, reach) in on_the_wall(regions, pose.net(), band) {
         match row {
-            Some(Ok(b)) => read.push((b, open(contact_reach(&region)), Ok([None, None]))),
+            Some(Ok(b)) => read.push((b, open(reach), Ok([None, None]))),
             Some(Err(e)) => unread.push((
                 region,
                 ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(
@@ -1321,28 +1502,24 @@ fn listed(
     }
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
-    let mut arcs: Vec<cells::Listed<'_>> = read
+    let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read
         .iter()
         .map(|(b, _, minted)| match minted {
-            Ok(ends) => {
-                cells::Listed::arc(cells::Enclosure::first(b, pose.net(), partner, *ends, band))
-            }
+            Ok(ends) => cells::Listed::arc(cells::Enclosure::first_on(
+                b,
+                (pose.net(), pose.grid),
+                partner,
+                *ends,
+                band,
+            )),
             Err(why) => cells::Listed::Bare(*why),
         })
         .collect();
     let meets = cells::apart(&mut arcs, band);
     let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
-        let witness = witness(b, pose.net(), partner);
-        let carrier = match (arc, meet) {
-            (cells::Listed::Bare(why), _) => ClassCarrier::Unminted(why),
-            (cells::Listed::Arc(Ok(_)), Some(refusal)) => {
-                ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(refusal))))
-            }
-            (cells::Listed::Arc(arc), _) => ClassCarrier::Fitted(Box::new(
-                arc.and_then(|cells| cells.carried(b, *shape, pose.partner_first)),
-            )),
-        };
+        let witness = witness(b, (pose.net(), pose.grid), partner);
+        let carrier = arc.carrier(meet, |cells| cells.carried(b, *shape, pose.partner_first));
         let winds = match &carrier {
             ClassCarrier::Fitted(carried) => carried
                 .as_ref()
@@ -1391,7 +1568,62 @@ fn listed(
         })
         .collect();
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
-    Ok(pose.section_listing(Components::Counted(components), verdicts, nodes, node_sets))
+    let stated = pose.partner.clone();
+    Ok(pose
+        .section_listing(Components::Counted(components), verdicts, nodes, node_sets)
+        .naming(&stated, band))
+}
+
+/// **The boundary regions as lines of the wall**, each with the sides it
+/// lies along. A closed wall has one seam and its chart two sides there,
+/// so a section along the seam is a region along each: one line, listed
+/// once, off the channel's low side, and reaching both. An open wall's two
+/// sides are two lines.
+fn on_the_wall(
+    regions: Vec<RegionRow>,
+    net: &NurbsSurface<f64>,
+    band: Band,
+) -> Vec<(RegionRow, ChartReach)> {
+    let along = |axis, end| ChartSide { fixed: axis, end };
+    let has = |side| {
+        regions
+            .iter()
+            .any(|r| matches!(r.region, SsiBoundaryContact::Side { side: s, .. } if s == side))
+    };
+    let seams: Vec<ChartAxis> = [ChartAxis::U, ChartAxis::V]
+        .into_iter()
+        .filter(|&axis| has(along(axis, ChartEnd::Low)) && has(along(axis, ChartEnd::High)))
+        .collect();
+    // Whether the wall closes is asked only where a region lies on both.
+    let closed =
+        (!seams.is_empty()).then(|| crate::curve_face::spline_face::ClosedIn::of(net, band));
+    let one = |axis| closed.is_some_and(|c| c.holds(axis)) && seams.contains(&axis);
+    regions
+        .into_iter()
+        .filter_map(|r| {
+            let reach = contact_reach(&r.region);
+            let SsiBoundaryContact::Side { side, .. } = r.region else {
+                return Some((r, reach));
+            };
+            if !one(side.fixed) {
+                return Some((r, reach));
+            }
+            // The seam runs the whole of the other channel, so its line ends
+            // on that channel's two sides.
+            let across = match side.fixed {
+                ChartAxis::U => ChartAxis::V,
+                ChartAxis::V => ChartAxis::U,
+            };
+            let reach = [
+                along(side.fixed, ChartEnd::High),
+                along(across, ChartEnd::Low),
+                along(across, ChartEnd::High),
+            ]
+            .into_iter()
+            .fold(reach, |reach, s| reach.or(ChartReach::side(s)));
+            (side.end == ChartEnd::Low).then_some((r, reach))
+        })
+        .collect()
 }
 
 /// A listed branch's carrier to mint: the nodes its ends stand at, or
@@ -1456,7 +1688,7 @@ fn ray_at(
 ///
 /// [`SectionError::Unaccounted`] where the arc's tube does not end in
 /// the node's box, or holds no box of its own before it.
-fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
+pub(super) fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
     let unread = |cause: &str| SectionError::Unaccounted {
         cause: cause.to_owned(),
     };
@@ -1543,11 +1775,11 @@ pub(super) fn named_ray(
         Margin::levered(Interval::from_certified(dots[best] - dots[next]), extent),
         band,
     )
-    .map_err(|e| SectionError::Escalated(e.erased()))?;
+    .map_err(SectionError::undecided)?;
     match d.sign {
         Sign::Positive if best == sector => Ok(sector),
         Sign::Positive | Sign::Negative => Err(pinched()),
-        Sign::Zero => Err(SectionError::Escalated(
+        Sign::Zero => Err(SectionError::undecided_on(
             geom_core::k_stats::gate_rejection(
                 NurbsSectionRead::NodeRay,
                 d,
@@ -1582,6 +1814,7 @@ mod tests {
 
     use super::{Bracketed, bracket};
     use crate::ssi::exhaust::UvRect;
+    use crate::ssi::pose::Anchor;
     use crate::ssi::residual::ImplicitForm;
 
     /// **A crossing section pinches on the tube's failure to read an arc,
@@ -1604,7 +1837,7 @@ mod tests {
         let cause = |predicate| Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(predicate),
+            predicate,
             terminal_sliver: false,
         };
         let escalated = |predicate| SsiError::CertificateEscalated {
@@ -1619,6 +1852,7 @@ mod tests {
                 geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: MarginDiag::value(5e-10),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
             )
@@ -1640,7 +1874,7 @@ mod tests {
         let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.erased();
         assert_eq!(
             crossing_refused(escalated(in_band)),
-            SectionError::Escalated(cause(in_band))
+            SectionError::undecided_on(cause(in_band))
         );
     }
 
@@ -1657,7 +1891,7 @@ mod tests {
     fn a_pivots_lift_reads_its_stored_plane_on_the_polar_factor() {
         use crate::ssi::residual::polar_truth::{height, holds, poses};
         for (n, (frame, foot)) in poses(4096, 1e4).into_iter().enumerate() {
-            let lift = super::stored_height(&frame, foot);
+            let lift = crate::ssi::residual::stored_height(&frame, foot);
             assert!(
                 holds(lift, height(&frame, foot)),
                 "draw {n}: {lift:?} misses the polar truth"
@@ -1733,7 +1967,7 @@ mod tests {
     fn the_brackets_reach_is_the_segments_over_its_own_box() {
         let dz = 1e-6;
         let (q, pad) = bracket(
-            &stretched_ramp(),
+            (&stretched_ramp(), Anchor::WORLD),
             on(&plane(below(dz))),
             (0.25, 0.5),
             everywhere(),
@@ -1772,7 +2006,7 @@ mod tests {
     fn the_brackets_speed_is_the_segments_not_the_points() {
         let at = Point3::new(0.0, 0.0, 0.08);
         let (_, pad) = bracket(
-            &quickening_ramp(),
+            (&quickening_ramp(), Anchor::WORLD),
             on(&plane((at, Vec3::new(0.0, 0.0, 1.0)))),
             (0.3, 0.5),
             everywhere(),
@@ -1796,8 +2030,13 @@ mod tests {
             (Point3::new(0.0, 0.0, 0.07), Vec3::new(0.0, 0.0, 1.0)),
             -0.01,
         );
-        let (_, pad) = bracket(&quickening_ramp(), on(&foot), (0.3, 0.5), everywhere())
-            .expect("the plane crosses the wall beside the point");
+        let (_, pad) = bracket(
+            (&quickening_ramp(), Anchor::WORLD),
+            on(&foot),
+            (0.3, 0.5),
+            everywhere(),
+        )
+        .expect("the plane crosses the wall beside the point");
         let off = 0.07 * 1.25_f64.sqrt();
         assert!(
             off <= pad && pad <= 1.25 * off,
@@ -1817,7 +2056,7 @@ mod tests {
         };
         assert!(
             bracket(
-                &stretched_ramp(),
+                (&stretched_ramp(), Anchor::WORLD),
                 on(&plane(below(1e-6))),
                 (0.25, 0.5),
                 hair
@@ -1847,7 +2086,7 @@ mod tests {
     fn a_wall_point_on_the_partner_at_the_origin_is_bracketed() {
         let through = (Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
         let (q, pad) = bracket(
-            &centred_ramp(),
+            (&centred_ramp(), Anchor::WORLD),
             on(&plane(through)),
             (0.5, 0.5),
             everywhere(),
@@ -1883,6 +2122,14 @@ mod tests {
     #[test]
     fn a_height_of_one_sign_is_no_bracket() {
         let above = (Point3::new(0.5, 0.5, 1e-3), Vec3::new(0.0, 0.0, 1.0));
-        assert!(bracket(&dome(), on(&plane(above)), (0.45, 0.5), everywhere()).is_none());
+        assert!(
+            bracket(
+                (&dome(), Anchor::WORLD),
+                on(&plane(above)),
+                (0.45, 0.5),
+                everywhere()
+            )
+            .is_none()
+        );
     }
 }

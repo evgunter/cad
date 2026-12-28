@@ -95,19 +95,18 @@ enum Held {
 }
 
 impl<V: Decide<Value = V>> SplineWall<V> {
-    /// The wall of `surface`; `None` for any other kind, and for a net
+    /// The wall of `surface`, a spline or a surface held by one (a screw's
+    /// wall, whose face is its net); `None` for any other kind, and for a net
     /// whose weights are constant along neither parameter, which the iso
     /// collapse does not cut
     /// ([`geom_brep::IsoRowError::WeightsNotSeparable`]): a product net
     /// `wu ⊗ wv` with both factors varying is one.
     pub(crate) fn of(surface: &geom::Surface<V>) -> Option<Self> {
-        let geom::Surface::Nurbs(chart) = surface else {
-            return None;
-        };
+        let chart = surface.spline_chart()?;
         let wall = Self {
-            chart: chart.clone(),
+            chart: Arc::new(chart.clone()),
             swapped: Arc::new(chart.transposed()),
-            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(&**chart)),
+            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(chart)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,
@@ -127,16 +126,18 @@ impl<V: Decide<Value = V>> SplineWall<V> {
     }
 
     /// The chart parameters of the projection run's best iterate for `p`,
-    /// whatever stopped the run; `None` where it holds no iterate, as
+    /// whatever stopped the run, and whether it was read for the nearest
+    /// ([`geom::SurfaceProjectionRun::nearest`]); `None` where it holds no iterate, as
     /// from a point with no one value. [`Self::paths`] reads it against
     /// `p` at the band before anything is built on it.
-    fn foot(&self, p: Point3<V>) -> Option<(f64, f64)> {
+    fn foot(&self, p: Point3<V>) -> Option<((f64, f64), bool)> {
         let p = Point3::new(
             p.x.value_channel(),
             p.y.value_channel(),
             p.z.value_channel(),
         );
-        self.shadow.project(p).best.map(|foot| (foot.u, foot.v))
+        let run = self.shadow.project(p);
+        run.best.map(|foot| ((foot.u, foot.v), run.nearest))
     }
 
     /// Whether the projection run for `p` holds an iterate, which is not
@@ -175,16 +176,21 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         (from, to): (Point3<V>, Point3<V>),
         band: Band,
     ) -> Result<Vec<WallPath<V>>, Indeterminate> {
-        let (Some(a), Some(b)) = (self.foot(from), self.foot(to)) else {
+        let (Some((a, a_nearest)), Some((b, b_nearest))) = (self.foot(from), self.foot(to)) else {
             return Ok(Vec::new());
         };
-        let on_wall = |p: Point3<V>, (u, v): (f64, f64)| {
+        // A far foot not read for the nearest says nothing of the wall.
+        let on_wall = |p: Point3<V>, (u, v): (f64, f64), nearest: bool| {
             let off = self.chart.eval_at(u, v) - p;
-            decide(SplineWallPathRead::Foot, Margin::of(off.norm()), band)
-                .map(|sign| sign == Sign::Zero)
+            let read = |off: V| decide(SplineWallPathRead::Foot, Margin::of(off), band);
+            match read(off.norm())? {
+                Sign::Zero => Ok(true),
+                _ if nearest => Ok(false),
+                _ => read(V::from_f64(f64::NAN)).map(|_| false),
+            }
         };
-        if !(on_wall(from, a).map_err(Escalation::erased)?
-            && on_wall(to, b).map_err(Escalation::erased)?)
+        if !(on_wall(from, a, a_nearest).map_err(Escalation::erased)?
+            && on_wall(to, b, b_nearest).map_err(Escalation::erased)?)
         {
             return Ok(Vec::new());
         }
@@ -269,8 +275,7 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// **The parity of the path's crossings of the closed curve `arcs`**:
     /// every piece against every arc ([`pairs_parity`]) through the
     /// curve-pair table ([`spline_flips`], the reading a quadric's piece
-    /// takes against a spline arc), charged the [`resolution`] of the
-    /// pieces' and the arcs' ends. `None` where the path says nothing at
+    /// takes against a spline arc). `None` where the path says nothing at
     /// some pair.
     pub(super) fn parity(
         &self,
@@ -281,14 +286,8 @@ impl<V: Decide<Value = V>> WallPath<V> {
     where
         V: geom::StoresFoot,
     {
-        let ends = self.pieces.iter().flat_map(|piece| {
-            let (start, stop) = piece.ends();
-            [start, stop]
-        });
-        let points: Vec<Point3<V>> = ends.chain(arcs.iter().flat_map(SplineArc::ends)).collect();
-        let slack = resolution(&points);
         pairs_parity(&self.pieces, arcs, arrives_on, |piece, arc, arrival| {
-            spline_flips(piece.spanned(), arc, arrival, slack, band)
+            spline_flips(piece.spanned(), arc, arrival, band)
         })
     }
 }
@@ -329,12 +328,6 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
         }
     }
 
-    /// The piece's ends, in its order of travel.
-    pub(super) fn ends(&self) -> (Point3<V>, Point3<V>) {
-        let (lo, hi) = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
-        if self.forward { (lo, hi) } else { (hi, lo) }
-    }
-
     /// The piece's extent from below ([`geom_brep::edge_extent_inf`], no
     /// longer than the piece), which the wall's arrival reads as its
     /// length, and its direction of travel where it stops.
@@ -355,8 +348,8 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
     /// radius of curvature there.
     ///
     /// The lean is the cosine between the piece's direction where it
-    /// stops and the closing chord's left normal, and it says which side
-    /// of the chord the path arrives from. Moving the stop by a length
+    /// stops and the left normal of the curve it arrives on, and it says
+    /// which side of that curve the path arrives from. Moving the stop by a length
     /// `δ` along the piece turns that direction by `δ·κ`, so a cosine is
     /// decided against a displacement only at an arm of `1/κ` or less;
     /// and the piece runs on the side its stop's direction names only

@@ -69,3 +69,15 @@ face is presented. It is not a tighter reading of what is there:
 
 Not built (EMBEDGATE's orchestrator, 2026-12-24). It goes up as a fork if a
 body a user can make needs it.
+
+## The kernel makes such edges itself (2026-12-24)
+
+From the rest ask's hunt, on main `f268050575`. A plane that cuts a loft with
+straight sides leaves each cut edge as a cubic `Curve3::Nurbs`, straight, on the
+plane face too: a level or leaning cut, a box bite, a plate with a lofted boss or
+pocket. No body found has this row's vertex, a straight one between two halves of
+such an edge. What refuses first is the turn between two of them, square to the
+face's chart, which a user reaches with a draft:
+`embedcorner/a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run`.
+A second cut through one of these edges would make this row's vertex, and was not
+tried.

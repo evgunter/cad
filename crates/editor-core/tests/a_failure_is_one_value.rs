@@ -5,10 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, Speaker, apply, evaluate,
+    LoopEntry, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep,
+    ProgramTarget, RecipeNodeId, SlotId, Speaker, apply,
 };
 use geom_core::{Notation, Tol};
 
@@ -52,11 +53,14 @@ fn plate(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("failure-one-value"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Rectangle {
-                centre: [mm(40.0), mm(25.0)],
-                width: mm(80.0),
-                height: mm(50.0),
-            }],
+            loops: vec![
+                LoopProgram::Rectangle {
+                    centre: [mm(40.0), mm(25.0)],
+                    width: mm(80.0),
+                    height: mm(50.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -66,6 +70,7 @@ fn plate(radius: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(10.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -119,7 +124,7 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
     assert_eq!(*node, fillet, "the lever edits the fillet's own slot");
     // The margin decides positive only past the band's escalation
     // threshold, so the size the door built is a hair under the 50 mm of
-    // room, three figures of a metre rounded down.
+    // room, three figures of the unit rounded down.
     assert_eq!(
         geom_core::Tell::told_in(builds, notation).to_string(),
         "49.9 mm",
@@ -186,13 +191,16 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("failure-cusp"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([mm(0.0), mm(0.0)]),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(10.0), mm(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(5.0)])),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start([mm(0.0), mm(0.0)]),
+                    ProgramStep::LineTo(ProgramTarget::Point([mm(10.0), mm(0.0)])),
+                    ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(0.0)])),
+                    ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(5.0)])),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -216,7 +224,7 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
 }
 
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
-    let mut steps = vec![ProgramStep::At([mm(points[0][0]), mm(points[0][1])])];
+    let mut steps = vec![ProgramStep::Start([mm(points[0][0]), mm(points[0][1])])];
     for p in &points[1..] {
         steps.push(ProgramStep::LineTo(ProgramTarget::Point([
             mm(p[0]),
@@ -233,12 +241,15 @@ fn parallelogram() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("failure-parallelogram"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![chain(&[
-                [0.0, 0.0],
-                [80.0, 0.0],
-                [105.0, 43.301_270_189],
-                [25.0, 43.301_270_189],
-            ])],
+            loops: vec![
+                chain(&[
+                    [0.0, 0.0],
+                    [80.0, 0.0],
+                    [105.0, 43.301_270_189],
+                    [25.0, 43.301_270_189],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -248,6 +259,7 @@ fn parallelogram() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(10.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -323,7 +335,7 @@ fn a_size_just_under_the_stated_bound_passes_on_a_parallelogram() {
 
 fn review_solid(
     tag: &str,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
     let (doc, profile) = mint(
@@ -339,6 +351,7 @@ fn review_solid(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -478,18 +491,21 @@ fn review_rect(w: f64, h: f64) -> LoopProgram<Formula> {
 #[test]
 fn a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram() {
     let mut total = (0, 0);
-    let (doc, ex, edges) = review_solid("r2-plate", vec![review_rect(80.0, 50.0)], 10.0);
+    let (doc, ex, edges) = review_solid("r2-plate", vec![review_rect(80.0, 50.0).into()], 10.0);
     let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
     let r = review_sweep("plate", &doc, ex, &reqs, &[60.0, 90.0, 30.0]);
     total = (total.0 + r.0, total.1 + r.1);
     let (doc, ex, edges) = review_solid(
         "r2-para",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         10.0,
     );
     let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
@@ -497,14 +513,17 @@ fn a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram() {
     total = (total.0 + r.0, total.1 + r.1);
     let (doc, ex, edges) = review_solid(
         "r2-L",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [80.0, 20.0],
-            [30.0, 20.0],
-            [30.0, 60.0],
-            [0.0, 60.0],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [80.0, 20.0],
+                [30.0, 20.0],
+                [30.0, 60.0],
+                [0.0, 60.0],
+            ])
+            .into(),
+        ],
         40.0,
     );
     let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
@@ -531,11 +550,12 @@ fn a_bound_holds_on_a_holed_plate() {
         let (doc, ex, edges) = review_solid(
             &format!("r2-holed-{tag}"),
             vec![
-                review_rect(80.0, 50.0),
+                review_rect(80.0, 50.0).into(),
                 LoopProgram::Circle {
                     centre: [mm(hole[0]), mm(hole[1])],
                     radius: mm(hole[2]),
-                },
+                }
+                .into(),
             ],
             100.0,
         );
@@ -563,7 +583,8 @@ fn a_bound_holds_on_a_holed_plate() {
 fn a_bound_holds_on_two_edge_requests() {
     let mut total = (0, 0);
     for (tag, w, h, z) in [("plate", 80.0, 50.0, 10.0), ("long", 120.0, 50.0, 200.0)] {
-        let (doc, ex, edges) = review_solid(&format!("r2-two-{tag}"), vec![review_rect(w, h)], z);
+        let (doc, ex, edges) =
+            review_solid(&format!("r2-two-{tag}"), vec![review_rect(w, h).into()], z);
         let mut reqs = Vec::new();
         for i in 0..edges.len() {
             for j in (i + 1)..edges.len() {
@@ -613,11 +634,12 @@ fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
     let (doc, ex, edges) = review_solid(
         "r2-holed-centre",
         vec![
-            review_rect(80.0, 50.0),
+            review_rect(80.0, 50.0).into(),
             LoopProgram::Circle {
                 centre: [mm(40.0), mm(25.0)],
                 radius: mm(5.0),
-            },
+            }
+            .into(),
         ],
         100.0,
     );
@@ -656,15 +678,18 @@ fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
 fn review_spike() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
     review_solid(
         "r2-spike",
-        vec![chain(&[
-            [0.0, 0.0],
-            [300.0, 0.0],
-            [300.0, 100.0],
-            [295.0, 100.0],
-            [290.0, 5.0],
-            [285.0, 100.0],
-            [0.0, 100.0],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [300.0, 0.0],
+                [300.0, 100.0],
+                [295.0, 100.0],
+                [290.0, 5.0],
+                [285.0, 100.0],
+                [0.0, 100.0],
+            ])
+            .into(),
+        ],
         100.0,
     )
 }
@@ -756,58 +781,288 @@ fn a_size_under_the_pairwise_bound_clears_the_strip_meter_too() {
     );
 }
 
-/// The parallelogram in mm, its radius written in inches: the size the
-/// refusal states, told in inches, types back to the size the door
-/// built, and builds.
+/// The size a failure's first lever states, in the failure's notation
+/// for a reader working in `working`.
+fn size_told(doc: &ProfileDoc, e: &NodeError, working: Notation) -> String {
+    let failure = e.failure(doc, Speaker::of(doc));
+    let n = failure.notation(working);
+    let Some(FailureLever::Slot {
+        builds: Some(builds),
+        ..
+    }) = failure.levers.first()
+    else {
+        panic!("a size: {}", failure.headline(n))
+    };
+    geom_core::Tell::told_in(builds, n).to_string()
+}
+
+/// The number of `told`, held to be three figures at most of `unit`.
+fn short_number(told: &str, unit: quantity::LengthUnit) -> f64 {
+    let number = told
+        .strip_suffix(&format!(" {}", unit.symbol()))
+        .unwrap_or_else(|| panic!("in {}: {told}", unit.symbol()));
+    let digits = number.replace('.', "");
+    assert!(
+        digits.trim_matches('0').len() <= 3,
+        "a short number: {told}"
+    );
+    number.parse().unwrap_or_else(|_| panic!("{told}"))
+}
+
+/// The parallelogram in mm, each upright filleted too large at a size
+/// written in one unit after another: the size the refusal states is told
+/// in that unit in three figures at most, types back to the size that was
+/// built, and builds. Red in inches where the size is a round number of
+/// metres: it read "1.1338582677165354 in".
 #[test]
-fn the_size_told_in_inches_types_back_and_builds() {
+fn a_size_told_in_the_unit_written_is_short_types_back_and_builds() {
     let (doc, ex, edges) = review_solid(
         "r2-inches",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         200.0,
     );
-    let inch = |x: f64| Formula::length_in(x, quantity::IN).unwrap();
     let mut seen = 0;
     for edge in edges
         .iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
     {
-        let (d, node) = mint(&doc, Node::fillet(ex, inch(6.0), vec![edge.clone()]));
-        let ev = eval(&d);
-        let Some(e) = crate::fixture::own_failure(&ev, node) else {
-            panic!("6 in fails")
-        };
-        let failure = e.failure(&d, Speaker::of(&d));
-        let n = failure.notation(Notation::DEFAULT);
-        let head = failure.headline(n).to_string();
-        let Some(FailureLever::Slot {
-            builds: Some(builds),
-            ..
-        }) = failure.levers.first()
-        else {
-            panic!("a size: {head}")
-        };
-        let told = geom_core::Tell::told_in(builds, n).to_string();
-        println!("inches: {head} | builds {told}");
-        let size: f64 = told
-            .trim_end_matches(" in")
-            .parse()
-            .unwrap_or_else(|_| panic!("in: {told}"));
-        // Typed back in inches as told, it is the size the door built. The
-        // number is three figures of a metre, so in inches it reads at
-        // the float's length
-        // (`work/ux/a-blend-refusals-stated-size-reads-at-float-length-in-inches.md`).
-        let (d2, node2) = mint(&doc, Node::fillet(ex, inch(size), vec![edge.clone()]));
-        assert!(
-            eval(&d2).usable(node2).is_ok(),
-            "the stated {told} builds as told"
-        );
-        seen += 1;
+        for (unit, asked) in [
+            (quantity::M, 0.1524),
+            (quantity::MM, 152.4),
+            (quantity::CM, 15.24),
+            (quantity::IN, 6.0),
+        ] {
+            let written = |x: f64| Formula::length_in(x, unit).unwrap();
+            let (d, node) = mint(&doc, Node::fillet(ex, written(asked), vec![edge.clone()]));
+            let ev = eval(&d);
+            let e = failed(&ev, node);
+            let told = size_told(&d, e, Notation::DEFAULT);
+            let size = short_number(&told, unit);
+            let (d2, node2) = mint(&doc, Node::fillet(ex, written(size), vec![edge.clone()]));
+            assert!(
+                eval(&d2).usable(node2).is_ok(),
+                "the stated {told} builds as told"
+            );
+            // The text of the refusal states the same size, in metres.
+            let metres = unit.def().canonical_of_float(size);
+            let text = e.to_string();
+            assert!(
+                text.contains(&format!("{metres} m blend builds")),
+                "{told}, {metres} m: {text}"
+            );
+            seen += 1;
+        }
     }
     assert!(seen > 0);
+}
+
+/// **A size read from a variable is told in the unit that variable's
+/// value is written in**: `r = 6 in`, an upright filleted at `r`, for a
+/// reader working in metres. Red where a slot that reads a named variable
+/// is taken for one written in no unit: "0.0288 m", and
+/// "1.1338582677165354 in" for a reader working in inches.
+#[test]
+fn a_size_read_from_a_variable_is_told_in_the_variables_unit() {
+    let (doc, ex, edges) = review_solid(
+        "r2-variable",
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
+        200.0,
+    );
+    let edge = edges
+        .iter()
+        .find(|name| format!("{name:?}").contains("LateralEdge"))
+        .expect("an upright");
+    let doc = apply(
+        &doc,
+        &DocEdit::DeclareVar {
+            name: editor_core::VarName::from_static("r"),
+            def: editor_core::VarDecl::Free(editor_core::FreeVar::written_length(
+                quantity::WrittenLength::in_unit(6.0, quantity::IN),
+            )),
+        },
+        Tol::witness(),
+    )
+    .expect("r is declared")
+    .doc;
+    let r = doc.var_named("r").expect("r is declared");
+    let radius = Formula::var(r, editor_core::Dimension::Length);
+    let (d, node) = mint(&doc, Node::fillet(ex, radius, vec![edge.clone()]));
+    let ev = eval(&d);
+    let e = failed(&ev, node);
+    for working in [quantity::M, quantity::IN, quantity::MM] {
+        let working = Notation {
+            length: working,
+            ..Notation::DEFAULT
+        };
+        let told = size_told(&d, e, working);
+        short_number(&told, quantity::IN);
+    }
+}
+
+/// **A size rewritten in another unit is told in that one**, though the
+/// length is the same: 6 in, then 152.4 mm, evaluated over the run before it. Red where a memo serves
+/// the refusal it held, whose size is a round number of inches.
+#[test]
+fn a_size_rewritten_in_another_unit_is_told_afresh() {
+    let (doc, ex, edges) = review_solid(
+        "r2-rewritten",
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
+        200.0,
+    );
+    let edge = edges
+        .iter()
+        .find(|name| format!("{name:?}").contains("LateralEdge"))
+        .expect("an upright");
+    let inches = Formula::length_in(6.0, quantity::IN).unwrap();
+    let (d, node) = mint(&doc, Node::fillet(ex, inches, vec![edge.clone()]));
+    let before = eval(&d);
+    // The premise: the run before says another size.
+    let said = crate::fixture::own_failure(&before, node)
+        .expect("6 in fails")
+        .to_string();
+    assert!(said.contains("0.028702 m blend builds"), "{said}");
+    let mm = Formula::length_in(152.4, quantity::MM).unwrap();
+    let d = apply(
+        &d,
+        &DocEdit::SetParam {
+            node,
+            slot: SlotId::Radius,
+            value: mm.into(),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the size is rewritten")
+    .doc;
+    let after = evaluate::<f64>(
+        &d,
+        Some(&before),
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    assert!(after.reused > 0, "the premise: the run before it is read");
+    let e = crate::fixture::own_failure(&after, node).expect("152.4 mm fails");
+    let text = e.to_string();
+    assert!(text.contains("0.0288 m blend builds"), "{text}");
+}
+
+/// **A size that is an expression has no unit of its own**: the same
+/// upright at `3 in + 3 in` is told a round number of metres, so of
+/// millimetres, which is what a reader working in either types.
+#[test]
+fn a_size_for_an_expression_is_a_round_number_of_metres() {
+    let (doc, ex, edges) = review_solid(
+        "r2-sum",
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
+        200.0,
+    );
+    let edge = edges
+        .iter()
+        .find(|name| format!("{name:?}").contains("LateralEdge"))
+        .expect("an upright");
+    let three = || Formula::length_in(3.0, quantity::IN).unwrap();
+    let sum = Formula::add(three(), three()).unwrap();
+    let (d, node) = mint(&doc, Node::fillet(ex, sum, vec![edge.clone()]));
+    let ev = eval(&d);
+    let e = crate::fixture::own_failure(&ev, node).expect("6 in fails");
+    for unit in [quantity::M, quantity::MM] {
+        let working = Notation {
+            length: unit,
+            ..Notation::DEFAULT
+        };
+        short_number(&size_told(&d, e, working), unit);
+    }
+}
+
+/// **The unit rounded in is the unit told in**, for
+/// the chamfer as for the fillet, and back again: 6 in, rewritten as
+/// 152.4 mm, and the first document run again over the second's run (an
+/// undo), each told in three figures of the unit it is written in.
+#[test]
+fn a_size_is_short_in_its_own_unit_for_both_verbs_and_after_an_undo() {
+    let (doc, ex, edges) = review_solid(
+        "r3-both-verbs",
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
+        200.0,
+    );
+    let edge = edges
+        .iter()
+        .find(|name| format!("{name:?}").contains("LateralEdge"))
+        .expect("an upright");
+    let inches = || Formula::length_in(6.0, quantity::IN).unwrap();
+    let fillet = Node::fillet(ex, inches(), vec![edge.clone()]);
+    let chamfer = Node::chamfer(ex, inches(), vec![edge.clone()]);
+    for (node, slot) in [(fillet, SlotId::Radius), (chamfer, SlotId::ChamferDistance)] {
+        let (first, node) = mint(&doc, node);
+        let second = apply(
+            &first,
+            &DocEdit::SetParam {
+                node,
+                slot,
+                value: mm(152.4).into(),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the size is rewritten")
+        .doc;
+        let mut prior: Option<Evaluation<f64>> = None;
+        for (d, unit) in [
+            (&first, quantity::IN),
+            (&second, quantity::MM),
+            (&first, quantity::IN),
+        ] {
+            let ev = evaluate::<f64>(
+                d,
+                prior.as_ref(),
+                &CancelToken::new(),
+                &EvalOptions::default(),
+                Tol::witness(),
+            );
+            let told = size_told(d, failed(&ev, node), Notation::DEFAULT);
+            short_number(&told, unit);
+            prior = Some(ev);
+        }
+    }
 }

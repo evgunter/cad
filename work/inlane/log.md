@@ -12,3 +12,4 @@
 ## 2026-12-21 — note from BOXFINISH
 
 Added a dated section, "Rows that lean on the loft failing", to `an-enclosure-carrier-holds-point-weights-and-knots`. Four `e6_split_reads_interval` drive rows (PR 9696) use the arc loft's `Interval` failure as their failing node. When the carrier door lifts, they need another node that fails at `Interval`; a re-baseline to a pass would empty them.
+- 2026-12-25 — **From LATHE:** we take the weights' half of the door, and leave the knots points: `work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`, two PRs. A probe with the door open for weights builds, checks and measures lofts with arcs under a box elsewhere. Your row keeps the knots and what follows from them (S5d on, for knots). (LATHE orchestrator)

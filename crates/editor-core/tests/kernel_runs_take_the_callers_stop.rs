@@ -89,16 +89,15 @@ fn a_lowered_budget_exhausts_a_drives_witness() {
             Tol::witness(),
         )
     };
-    let nominal: editor_core::Evaluation<f64> = editor_core::evaluate(
+    let nominal = editor_core::evaluate::<f64>(
         &doc,
         None,
         &CancelToken::new(),
         &editor_core::EvalOptions::default(),
         Tol::witness(),
     );
-    assert_eq!(
-        nominal.outcome,
-        editor_core::EvalOutcome::Completed,
+    assert!(
+        nominal.is_ok(),
         "the family fits the default budget: only the lowered one stops it"
     );
     let refused = driven(&Stop {

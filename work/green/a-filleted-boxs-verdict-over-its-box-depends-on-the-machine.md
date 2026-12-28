@@ -2,8 +2,9 @@
 id: a-filleted-boxs-verdict-over-its-box-depends-on-the-machine
 kind: issue
 title: A filleted box's verdict over its box depends on the machine: Ok(Outer) in a cloud container, the pinned refusal on the hosted nightly, at one commit
-status: open
+status: closed
 opened: 2026-12-21
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-filleted-box-does-not-finish-over-a-box-of-width]
@@ -49,3 +50,29 @@ opt-level 1.** Probe run 51193949490 on main at `cbda3686b2` (default ε,
 51171477494), which builds at the same level. So the cloud container is not
 what separates the readings. It leaves the optimisation level the likelier
 candidate; no hosted run at opt-level 2 was read here.
+
+## Closed (2026-12-24)
+
+The box builds over its box at both optimisation levels, and on the hosted
+nightly too, so there is no longer a verdict that depends on the machine.
+
+- **The hosted nightly, opt-level 2**, reads the old row red at the default ε,
+  1e-6 and 1e-12 on both 2026-12-23 (`d35fffba5b`, run 51255719130) and
+  2026-12-24 (`b5f71c32d3`, run 51517239357). The panic of the 24th is
+  `Ok([(Outer, [(Tangent, Stored) × 8])])`, the reading the containers had.
+- **In a cloud container, on main `a57470f2951`** with the row changed to ask
+  for that reading, the file's ten rows pass in every cell:
+
+| | ε 1e-9 | 1e-6 | 1.37e-12 |
+|---|---|---|---|
+| opt-level 0 | builds | builds | builds |
+| opt-level 2 | builds | builds | builds |
+
+1.37e-12 is the least ε main admits now (`.config/least-eps`).
+
+The pin of the refusal is gone. The row is now
+`a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box`,
+beside the ones that read the same top at `f64`, `Interval` and the replay.
+
+**Not found:** which change made opt-level 2 build it, and what made the two
+levels differ before.

@@ -6,9 +6,10 @@
 //! has to come from the link, or the region metered misses the band and
 //! the carve builds through what stands in it.
 //!
-//! Three more shapes put part of the band where a bound on one support, or
+//! Four more shapes put part of the band where a bound on one support, or
 //! on one end, could leave it out: past a cone's apex, behind the edge
-//! beside a hollow, and at a short edge between ends that lean over it.
+//! beside a hollow, at a short edge between ends that lean over it, and at
+//! a leaning end beside a foot far round a curved wall.
 //!
 //! The obstacle is a hole through the band or a rib standing up into it,
 //! and each row runs it inside the band, where the blend refuses
@@ -187,6 +188,24 @@ fn meets_and_clears(
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}, {verb:?}: {e:?}"));
 }
 
+/// The blend fills a void in which another piece of the body stands: it
+/// builds, and says that it overlaps the piece, or not, with it just past.
+fn overlaps_and_clears(
+    what: &str,
+    make: impl Fn(f64) -> (Body<f64>, EdgeKey),
+    (within, past): (&[f64], f64),
+    verb: Verb,
+    size: f64,
+) {
+    for (at, met) in within.iter().map(|&at| (at, true)).chain([(past, false)]) {
+        let (body, edge) = make(at);
+        let what = format!("{what}, {verb:?} {size}, the piece at {at}");
+        let out = blended(&body, edge, verb, size).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let said = &out.made.overlaps;
+        assert_eq!(!said.is_empty(), met, "{what}: overlaps, said {said:?}");
+    }
+}
+
 /// Two tori, the wedge of material and the wedge of void, and a rib up its
 /// middle.
 #[test]
@@ -352,7 +371,15 @@ fn a_cavity_beside_a_short_leaning_edge_is_met() {
         let outline = outline.into_iter().map(|(x, y)| (x, y, 0.0)).collect();
         let (outline, _) = profile(vec![outline]);
         let side = sweep::ExtrudeSide::Along;
-        let made = sweep::extrude(&outline, sweep::Extrusion::Distance { depth, side }, tol());
+        let made = sweep::extrude(
+            &outline,
+            sweep::Extrusion::Distance {
+                depth,
+                side,
+                slide: None,
+            },
+            tol(),
+        );
         let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
         topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
     };
@@ -396,6 +423,82 @@ fn a_cavity_beside_a_short_leaning_edge_is_met() {
     );
 }
 
+/// **A far foot runs farther along a leaning end than the ball's centre
+/// stands from the edge.** A rod of radius 1 with a flat half its radius
+/// off, its end cut by a plane of slope 2 through the ruling between them.
+/// The fillet, close to the largest that fits, touches the round wall 1.29
+/// from the edge, its centre 0.75 off. A bar across the band's face there,
+/// just under the end: a cavity in the rod, and a loose bar in a pocket of
+/// the rod's shape.
+#[test]
+fn a_bar_at_a_leaning_ends_far_foot_is_met() {
+    let slab = |points: Vec<V>, foot: f64, depth: f64| {
+        let (outline, _) = profile(vec![points]);
+        let side = sweep::ExtrudeSide::Along;
+        let made = sweep::extrude(
+            &outline,
+            sweep::Extrusion::Distance {
+                depth,
+                side,
+                slide: None,
+            },
+            tol(),
+        );
+        let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
+        topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
+    };
+    let minus = |a: &Body<f64>, b: &Body<f64>| {
+        sweep::test_support::realized(BooleanOp::Subtract, a, b, tol())
+    };
+    let square = |k: f64| vec![(-k, -k, 0.0), (k, -k, 0.0), (k, k, 0.0), (-k, k, 0.0)];
+    let (flat, lean, end) = (-0.5f64, 2.0f64, 3.0f64);
+    let (half, round) = (0.75f64.sqrt(), 4.0 * core::f64::consts::PI / 3.0);
+    let rod = slab(
+        vec![(-half, flat, 0.0), (half, flat, (round / 4.0).tan())],
+        0.0,
+        9.0,
+    );
+    let at = geom_core::Point3::new(0.0, flat, end);
+    let up = geom_core::UnitVec3::along(Vec3::new(0.0, -lean, 1.0));
+    let past = geom_core::RigidMotion::aimed(at, up).unwrap();
+    let rod = minus(
+        &rod,
+        &topo::transform_rigid(&slab(square(40.0), 0.0, 80.0), &past).unwrap(),
+    );
+    for loose in [false, true] {
+        let make = |from: f64| {
+            let (y, b) = (0.68, 0.008);
+            let z = end + lean * (y - flat) - 0.09;
+            let bar = [(from, y - b), (-0.45, y - b), (-0.45, y + b), (from, y + b)];
+            let bar = slab(bar.map(|(x, y)| (x, y, 0.0)).to_vec(), z - b, 2.0 * b);
+            let mut body = minus(&rod, &bar);
+            if loose {
+                body = minus(&slab(square(3.0), -1.0, 12.0), &body);
+            }
+            let on = |v| {
+                let q = topo::readback::vertex_point(&body, v).unwrap();
+                (q.x + half).abs() < 1e-9 && (q.y - flat).abs() < 1e-9
+            };
+            let edge = topo::query::all_edges(&body)
+                .into_iter()
+                .find(|&e| {
+                    let (a, b) = body.edge_vertices(e).unwrap();
+                    on(a) && on(b)
+                })
+                .expect("the rod's edge");
+            (body, edge)
+        };
+        let what = format!("a rod's leaning end, loose {loose}");
+        // The band's face there is at x = -0.676.
+        let stands = (&[-0.71, -0.69][..], -0.62);
+        if loose {
+            overlaps_and_clears(&what, make, stands, Verb::Fillet, 0.745);
+        } else {
+            meets_and_clears(&what, make, stands, Verb::Fillet, 0.745);
+        }
+    }
+}
+
 /// Two cylinders along a ruling, and a cavity between them: the straight
 /// link's own region. A cavity across the ball refuses and so does one
 /// behind it, which no cap shows to be inside. A hole right through the
@@ -407,7 +510,15 @@ fn a_cavity_between_two_cylinders_is_met() {
     let prism = |loops: Vec<Vec<V>>, foot: f64, depth: f64| {
         let (outline, _) = profile(loops);
         let side = sweep::ExtrudeSide::Along;
-        let made = sweep::extrude(&outline, sweep::Extrusion::Distance { depth, side }, tol());
+        let made = sweep::extrude(
+            &outline,
+            sweep::Extrusion::Distance {
+                depth,
+                side,
+                slide: None,
+            },
+            tol(),
+        );
         let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
         topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
     };

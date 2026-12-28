@@ -162,10 +162,15 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
             // Not the head yet: no name-carrying edge
             // ([`crate::names::verbatim_edge`]) projects this body. A
             // split's intact pass-through or a mirror's image is a
-            // different body, not this one placed. (A union is the head
-            // of every name it carries, so the walk meets it below, at
-            // the head.)
-            match doc.node(at).and_then(crate::names::verbatim_edge) {
+            // different body, not this one placed. A drafted body, or
+            // one that an operation continued, is a construction, read
+            // below at its own identity. (A union is
+            // the head of every name it carries, so the walk meets it
+            // below, at the head.)
+            match doc
+                .node(at)
+                .and_then(|node| crate::names::verbatim_edge(doc, node))
+            {
                 Some(
                     VerbatimEdge::Intact { .. }
                     | VerbatimEdge::Reflected { .. }
@@ -174,6 +179,7 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                 | None => {
                     return Err(at);
                 }
+                Some(VerbatimEdge::Drafted { .. } | VerbatimEdge::Continued { .. }) => {}
             }
         }
         match doc.node(at) {
@@ -186,7 +192,22 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                 let [RoleSeg::From { read, of }] = name.path.as_slice() else {
                     return Err(at);
                 };
-                if !members.reads().any(|m| m.read == *read) {
+                // A member that no entry lists is none of the union's. A
+                // key is read as written; one that is not is taken to
+                // list, and evaluation answers.
+                let named: Option<Vec<u32>> = match of.path.first() {
+                    Some(RoleSeg::Member { at, .. }) => Some(at.iter().map(|&(_, v)| v).collect()),
+                    _ => None,
+                };
+                let lists = |entry: &crate::Spell<crate::VarId>| {
+                    let value = |key: &[crate::VarId]| crate::edit::written_key(doc, key);
+                    named
+                        .as_ref()
+                        .is_none_or(|at| entry.lists(at, value) != Some(false))
+                };
+                if !(members.entries().iter())
+                    .any(|entry| entry.read().read == *read && lists(entry))
+                {
                     return Err(at);
                 }
                 name = of;
@@ -348,10 +369,32 @@ pub(crate) fn spelled_whole<P: crate::program::ProfilePayload>(
     body: &crate::BodyRead<crate::VarId>,
     name: &crate::names::StableName,
 ) -> Option<crate::names::StableName> {
+    spelled_in_member(doc, body, name, &[])
+}
+
+/// **[`spelled_whole`] for a read a member of another family makes**:
+/// each index of `body` takes the count the document writes for it, or
+/// its value in `at`, the member the reader is.
+pub(crate) fn spelled_in_member<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    body: &crate::BodyRead<crate::VarId>,
+    name: &crate::names::StableName,
+    at: &[(crate::VarId, u32)],
+) -> Option<crate::names::StableName> {
     if !body.is_indexed() {
         return Some(name.clone());
     }
-    let values = crate::edit::written_member(doc, body)?;
+    let values: Vec<u32> = body
+        .at
+        .iter()
+        .map(|&index| match crate::edit::written_count(doc, index) {
+            Some(count) => u32::try_from(count).ok(),
+            None => at
+                .iter()
+                .find(|&&(held, _)| held == index)
+                .map(|&(_, value)| value),
+        })
+        .collect::<Option<_>>()?;
     member_spelling(doc, doc.operation_of(body.read)?, &values, name)
 }
 

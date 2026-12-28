@@ -60,10 +60,7 @@ fn tied<T: AtRestPolicy<Finished = AtRestBody<T>> + geom_core::Decide + Bounds>(
     .unwrap();
     let plate = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: T::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along),
         tol(),
     )
     .unwrap()
@@ -171,5 +168,67 @@ fn at_interval_a_moved_and_a_mirrored_gathers_ties_are_the_moved_arrivals() {
             got, want,
             "Interval, {what}: the taken `⊔`'s ties are the moved arrival's"
         );
+    }
+}
+
+/// The `⊔` of `parts`, taken: as its leaf moved by `iso` and then taken
+/// where one is given.
+fn gathered<T: AtRestPolicy<Finished = AtRestBody<T>> + geom_core::Decide>(
+    parts: &[AtRestBody<T>],
+    iso: Option<&Isometry<T>>,
+) -> Arc<AtRestBody<T>> {
+    let mut assembled = topo::Assembled::<T>::new();
+    for part in parts {
+        assembled
+            .graft_finished(part, None, tol())
+            .expect("the part grafts");
+    }
+    assert!(assembled.carries_its_arrivals());
+    let leaf = T::leaf_assembled(assembled, tol())
+        .expect("the `⊔`'s leaf")
+        .into_leaf();
+    let leaf = match iso {
+        Some(iso) => Arc::new(LeafBody::moved_by(&*leaf, iso, tol()).expect("the leaf moves")),
+        None => leaf,
+    };
+    topo::take::<T>(&leaf, tol()).expect("the leaf is taken")
+}
+
+/// **Moving a `⊔` of several tied arrivals is gathering the moved
+/// arrivals**, in every fact tier 3 kept: the tied body beside its mirror
+/// image, gathered and then moved, against each moved and then gathered.
+/// Every tie names its own arrival's cells, which the two sides of that
+/// comparison could get wrong alike: each side leaves the tie's vertex
+/// along the tie's edge.
+#[test]
+fn at_interval_a_moved_gather_of_two_tied_arrivals_keeps_what_the_moved_arrivals_gather() {
+    type I = geom_core::Interval;
+    let arrival = tied::<I>();
+    let moves = isometries::<I>();
+    let mirrored = FinishedBody::moved_by(&arrival, &moves[1].1, tol()).expect("the mirror image");
+    let parts = [arrival, mirrored];
+    for (what, iso) in &moves {
+        let moved = gathered(&parts, Some(iso));
+        let each: Vec<_> = parts
+            .iter()
+            .map(|part| FinishedBody::moved_by(part, iso, tol()).expect("the part moves"))
+            .collect();
+        let want = gathered(&each, None);
+        let (got, wanted) = (moved.geometric(), want.geometric());
+        assert!(
+            format!("{:?}", got.facts()) == format!("{:?}", wanted.facts()),
+            "{what}: the moved `⊔` keeps other facts than the moved parts' `⊔`"
+        );
+        let mut ties = 0;
+        for (vertex, _) in moved.vertices() {
+            for tie in got.facts().ties(vertex) {
+                ties += 1;
+                for (side, edge) in tie.sides().into_iter().zip(tie.edges()) {
+                    let half = moved.get_half_edge(side).expect("a tie's side is live");
+                    assert_eq!((half.start, half.edge), (vertex, edge), "{what}: {side:?}");
+                }
+            }
+        }
+        assert_eq!(ties, 8, "{what}: four ties an arrival");
     }
 }

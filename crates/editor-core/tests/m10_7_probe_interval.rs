@@ -57,7 +57,8 @@ fn probe_the_tier_on_the_slab() {
 #[ignore = "evidence-only probe: names the surviving indeterminacies"]
 fn probe_which_predicate_still_widens() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, evaluate};
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, EvalOptions};
     use std::sync::Arc;
 
     let doc = slab(1.0, 0.05);
@@ -91,7 +92,8 @@ fn probe_which_predicate_still_widens() {
 #[ignore = "evidence-only probe: sweeps the freezing budget"]
 fn probe_the_budget_the_slab_needs() {
     use editor_core::analysis::ParamBox;
-    use editor_core::{CancelToken, EvalOptions, evaluate};
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, EvalOptions};
     use std::sync::Arc;
 
     let doc = slab(1.0, 0.05);

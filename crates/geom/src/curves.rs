@@ -56,6 +56,7 @@ pub mod boxes;
 pub mod compose;
 pub mod conic;
 pub mod fit;
+pub mod nearest_on;
 pub mod nurbs;
 mod on_carrier;
 pub mod one_foot;
@@ -72,7 +73,6 @@ pub use conic::{
     crest_roots, jet_product, transcendental,
 };
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
-use geom_core::decision::Escalation;
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{
@@ -82,10 +82,11 @@ use geom_core::{
 
 use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
-pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
+pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, SpanDers, SpeedsBySpan};
 pub use on_carrier::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
-    PieceRead, PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
+    PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,
+    level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -255,9 +256,11 @@ impl<T: SpanLocate> Curve3<T> {
     /// **Whether `other` is this carrier by content**: one kind, and
     /// every value that states it one plain constant
     /// ([`SpanLocate::plain_constant`]) equal to its counterpart. Exact,
-    /// not margined: it answers whether two carriers are one stated
-    /// value, as a restatement verbatim makes them (a split's two
-    /// children), never whether two statements describe one locus. A
+    /// not margined: it answers whether two carriers store one
+    /// value, never whether two statements describe one locus. The rows
+    /// that compare two carriers read it, and no operation does: whether two
+    /// edges are pieces of one curve is asked of their statement
+    /// (`geom_brep::StatedCurve`). A
     /// value carrying anything beyond its constant (an interval wider
     /// than a point, a derivative, a symbol) answers no.
     #[must_use]
@@ -354,6 +357,26 @@ impl<T: Real> Curve3<T> {
     {
         self.as_ellipse()
             .map(|e| Self::Ellipse(e.seamed_across(theta)))
+    }
+
+    /// An [`Curve3::Ellipse`]'s [seam across](Ellipse::seam_across)
+    /// `theta`, in its two choices; `None` for every other kind.
+    #[must_use]
+    pub fn seam_across(&self, theta: T) -> Option<(Self, bool)>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse().map(|e| {
+            let (axis, far) = e.seam_across(theta);
+            (Self::Ellipse(axis), far)
+        })
+    }
+
+    /// An [`Curve3::Ellipse`] [half turned](Ellipse::half_turned); `None`
+    /// for one held on its arc and for every other kind.
+    #[must_use]
+    pub fn half_turned(&self) -> Option<Self> {
+        self.as_ellipse()?.half_turned().map(Self::Ellipse)
     }
 
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
@@ -529,17 +552,16 @@ pub enum SpiricRegime {
 ///
 /// # Errors
 ///
-/// [`Indeterminate`], naming the row left in band.
-pub fn spiric_regime<T: Decide>(
+/// The escalation of the row left in band, `sites`' own.
+pub fn spiric_regime<N: geom_core::Names, T: Decide>(
     ring: crate::RingTorus<T>,
     offset: T,
     swing: T,
-    sites: SpiricRegimeSites,
+    sites: SpiricRegimeSites<N>,
     band: Band,
-) -> Result<SpiricRegime, Indeterminate> {
+) -> Result<SpiricRegime, N::Escalation> {
     use geom_core::k_stats::{decide, decide_across};
-    if decide(sites.off_axis(), Margin::of(offset), band).map_err(Escalation::erased)? == Sign::Zero
-    {
+    if decide(sites.off_axis(), Margin::of(offset), band)? == Sign::Zero {
         return Ok(SpiricRegime::ThroughAxis);
     }
     Ok(
@@ -548,9 +570,7 @@ pub fn spiric_regime<T: Decide>(
             (ring.major_radius() - ring.minor_radius()) - offset.abs(),
             swing,
             band,
-        )
-        .map_err(Escalation::erased)?
-        {
+        )? {
             Sign::Positive => SpiricRegime::TwoOvals,
             Sign::Zero | Sign::Negative => SpiricRegime::PastInnerEquator,
         },
@@ -815,11 +835,10 @@ impl<T: Real> Line<T> {
     /// parallel pair means are the caller's, each named at its call.
     ///
     /// It is the plain closed form, for a caller that reads its answer as
-    /// a position. A caller that decides whether two edges cross reads the
-    /// certified reading instead: `topo`'s census `ee_lines_closest`, which
-    /// encloses the gap and each end's reach with their rounding charge
-    /// and is exact at a shared end. Two coplanar edges' meeting is read by
-    /// sides in `topo`'s `lines_meet`, which needs no closest point.
+    /// a position. A caller that decides whether two edges cross asks no
+    /// position: `topo`'s census reads their ends against each other's
+    /// lines (`crossing_run`), and `lines_meet` reads two coplanar edges by
+    /// sides.
     #[must_use]
     pub fn closest_params(&self, other: &Self) -> LinePair<T> {
         let w = self.origin - other.origin;
@@ -838,7 +857,7 @@ impl<T: Real> Line<T> {
     }
 
     /// **The chord from `a` to `b`**, as the line through `a` along
-    /// `b − a` squared ([`UnitVec3::squared`]) and the chord's length:
+    /// `b − a` ([`UnitVec3::chord`]) and the chord's length:
     /// the segment is the span `(0, length)`, in metres. A zero chord has
     /// no direction, and its line is poison.
     #[must_use]
@@ -1001,25 +1020,17 @@ impl<T: Real> Line<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-/// **A stated `f64` direction as the witness, failing loud**: `dir` kept
-/// bit for bit where it is unit within its own rounding
-/// ([`UnitVec3::stated`]), so every reading pinned to the stated bits
-/// reads them. A `dir` that is not unit to rounding is a caller's chord
-/// or a typo, never a direction a line can square in silence: a debug
-/// assertion, and in a release build the direction poisoned, which the
-/// predicate layer refuses. A construction holding a [`UnitVec3`] builds
-/// its line itself, and one holding a chord takes [`Line::chord`]. Test
+/// **The direction along a stated `f64` vector, failing loud** where it
+/// has none ([`UnitVec3::stated`]): a debug assertion, and in a release
+/// build the direction poisoned, which the predicate layer refuses. Test
 /// builds only: at the file boundary the import takes
 /// [`UnitVec3::stated`]'s `None` and refuses typed, and a kernel
 /// construction mints its direction.
 #[must_use]
 pub fn stated_direction(dir: Vec3<f64>) -> UnitVec3<f64> {
     UnitVec3::stated(dir).unwrap_or_else(|| {
-        debug_assert!(
-            false,
-            "a line's stated direction {dir:?} is not unit to rounding"
-        );
-        UnitVec3::squared(Vec3::new(f64::NAN, f64::NAN, f64::NAN))
+        debug_assert!(false, "a line's stated direction {dir:?} names none");
+        UnitVec3::along(Vec3::new(f64::NAN, f64::NAN, f64::NAN))
     })
 }
 
@@ -1190,6 +1201,21 @@ impl<T: Real> Curve3<T> {
             Curve3::Spiric { .. } => Some(spiric_period()),
             Curve3::Periodic(p) => Some(Period::new(p.period())),
             Curve3::Line(_) | Curve3::Nurbs(_) => None,
+        }
+    }
+
+    /// **A spline's knot spans' ends**, ascending in the carrier's
+    /// parameter: a clamped one's over its domain, a loop's over its base
+    /// turn ([`PeriodicNurbs3::turn_breaks_in`]). `None` for a closed form,
+    /// which is one piece.
+    #[must_use]
+    pub fn knot_breaks(&self) -> Option<Vec<T>> {
+        match self {
+            Curve3::Nurbs(net) => Some(net.knot_values().breakpoints().collect()),
+            Curve3::Periodic(turn) => Some(turn.turn_breaks_in()),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                None
+            }
         }
     }
 
@@ -1368,7 +1394,7 @@ impl<T: Decide> Curve3<T> {
     /// `reference`** on a closed carrier ([`Period::near`]), `t` itself
     /// on an open one.
     #[must_use]
-    pub fn branch_near(&self, t: T, reference: T) -> T {
+    pub fn turn_near(&self, t: T, reference: T) -> T {
         self.period().map_or(t, |p| p.near(t, reference))
     }
 
@@ -1411,6 +1437,18 @@ impl<T: Decide> Curve3<T> {
         match self {
             Curve3::Line(line) => Some(line.param(p)),
             _ => Some(self.azimuth(p)?.near(near)),
+        }
+    }
+
+    /// **The parameter that a run along the carrier from `from` to `p` ends
+    /// at**, the shorter way round: the copy an extent is formed on
+    /// ([`Period::beside`]). A point that is only placed on the carrier is
+    /// [`Self::param_near`]'s.
+    #[must_use]
+    pub fn param_beside(&self, p: Point3<T>, from: T) -> Option<T> {
+        match self {
+            Curve3::Line(line) => Some(line.param(p)),
+            _ => Some(self.azimuth(p)?.beside(from)),
         }
     }
 
@@ -1506,7 +1544,7 @@ impl<T: Decide> Curve3<T> {
     /// direction, a 1e-12-long axis among them, and only a zero (or one
     /// under the format) refuses, or escalates where an enclosure
     /// straddles it. It is [`Frame::new`]'s arithmetic step for step, so
-    /// a frame already unit and square keeps its bits; a degenerate one
+    /// the frame is that door's bit for bit; a degenerate one
     /// refuses typed ([`EllipseInvalid::Frame`]) where the undecided
     /// square poisoned it.
     ///
@@ -1532,7 +1570,7 @@ impl<T: Decide> Curve3<T> {
             Band::least(),
         )
         .map_err(EllipseInvalid::Frame)?;
-        let n = motion.w().get();
+        let n = motion.linear().c2;
         let sine = (u_ref - n * n.dot(u_ref)).norm() / u_ref.norm();
         let refused = |error| {
             EllipseInvalid::Frame(OrthonormalizeError {
@@ -1597,7 +1635,7 @@ impl<T: Decide> Curve3<T> {
             Ok(SpiricRegime::TwoOvals) => {}
             Ok(SpiricRegime::ThroughAxis) => return Err(SpiricInvalid::ThroughAxis),
             Ok(SpiricRegime::PastInnerEquator) => return Err(SpiricInvalid::NotTwoOvals),
-            Err(diag) => return Err(SpiricInvalid::Escalated(diag)),
+            Err(why) => return Err(SpiricInvalid::Escalated(why.erased())),
         }
         match decide(
             SpiricFrame::Orthogonal,
@@ -1927,7 +1965,7 @@ pub fn spiric_period_rate_bounds<T: Real>(major: T, minor: T, offset: T) -> (T, 
 
 /// A closed-form `sup‖C″‖` for the spiric `(R, r, d)`, in metres per
 /// radian squared — [`spiric_period_rate_bounds`]' second, read by the
-/// mesh chord sizing and by STEP export's node-count schedule. Plain
+/// mesh chord sizing. Plain
 /// `f64`: a sizing quantity, conservative by the bound's own slack
 /// rather than by rounding. Off-regime data (`f_min` poison or zero)
 /// yields a non-finite answer, which every caller reads as a refusal
@@ -1966,10 +2004,7 @@ impl<T: SpanLocate> Curve3<T> {
     ) -> Option<Result<Arc<NurbsCurve3<T>>, PeriodicViewError>> {
         match self {
             Curve3::Nurbs(net) => Some(Ok(Arc::clone(net))),
-            Curve3::Periodic(p) => Some(
-                p.clamped_view((t0.value_channel(), t1.value_channel()))
-                    .map(Arc::new),
-            ),
+            Curve3::Periodic(p) => Some(p.clamped_view((t0, t1)).map(Arc::new)),
             Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 None
             }
@@ -2304,7 +2339,7 @@ mod tests {
         );
         let tilted = Line {
             origin: Point3::new(0.3, -1.0, 2.0),
-            dir: UnitVec3::squared(Vec3::new(1.0, 2.0, -0.5)),
+            dir: UnitVec3::along(Vec3::new(1.0, 2.0, -0.5)),
         };
         let pair = x.closest_params(&tilted);
         let (p, q) = (x.at(pair.s), tilted.at(pair.t));
@@ -2325,7 +2360,7 @@ mod tests {
         assert_eq!(x.closest_params(&parallel).sin2, 0.0, "parallel lines");
         let point = Line {
             origin: Point3::new(0.0, 1.0, 0.0),
-            dir: UnitVec3::squared(Vec3::new(0.0, 0.0, 0.0)),
+            dir: UnitVec3::along(Vec3::new(0.0, 0.0, 0.0)),
         };
         assert!(
             x.closest_params(&point).sin2.is_nan(),
@@ -2351,32 +2386,28 @@ mod tests {
         );
     }
 
-    /// **A stated `f64` line keeps its direction's bits, and a chord
-    /// stated as a direction fails loud** ([`stated_direction`]): the door
-    /// for a direction unit to rounding, never one that squares a chord.
+    /// **A line stated along any vector runs along its unit vector, and one
+    /// stated along none fails loud** ([`stated_direction`]).
     #[test]
-    fn a_stated_line_keeps_its_bits() {
-        let d = Vec3::new(0.6, 0.8, 0.0);
+    fn a_line_stated_along_a_chord_has_metres_for_its_parameter() {
         let l = Line {
             origin: Point3::new(1.0, 2.0, 3.0),
-            dir: stated_direction(d),
+            dir: stated_direction(Vec3::new(3.0, 0.0, 4.0)),
         };
-        assert_eq!(
-            [l.dir.get().x.to_bits(), l.dir.get().y.to_bits()],
-            [d.x.to_bits(), d.y.to_bits()]
-        );
+        let miss = l.at(5.0) - Point3::new(4.0, 2.0, 7.0);
+        assert!(miss.norm() <= 4.0 * f64::EPSILON * 7.0);
     }
 
     #[test]
     #[cfg(debug_assertions)]
-    #[should_panic(expected = "is not unit to rounding")]
-    fn a_line_stated_along_a_chord_fails_loud() {
-        let _ = stated_direction(Vec3::new(3.0, 0.0, 4.0));
+    #[should_panic(expected = "names none")]
+    fn a_line_stated_along_no_direction_fails_loud() {
+        let _ = stated_direction(Vec3::new(0.0, 0.0, 0.0));
     }
 
     /// **A line carrier reaches `Interval` through its direction's lift**
-    /// (`Curve3`'s walk): its direction is the polar enclosure of
-    /// the stated unit vector, which holds the stated bits, and its point
+    /// (`Curve3`'s walk): its direction reads as an enclosure of
+    /// the `f64` line's, and its point
     /// at `t` encloses the `f64` line's.
     #[test]
     fn a_line_lifts_its_direction_as_a_unit_vector() {
@@ -2784,22 +2815,16 @@ mod tests {
         );
     }
 
-    /// **A quarter turn of an ellipse's seam keeps the merge base's
-    /// bits**: the turned seam is the merge base's own formula,
-    /// `axis × u_ref` normalized with no re-projection onto the plane
-    /// square to the axis (`f7f9c07ad`'s `quarter_turned_where`:
-    /// `u_ref = v_ref().normalize()`, `v_ref = axis × u_ref`), spelled
-    /// here off the stored axis and seam with the plain vector cross and
-    /// `Vec3::normalize`, neither of which this change touched. The axis
-    /// is kept bit for bit. Over 4096 random poses and 512 near-axis ones
-    /// (an axis a few ulps to `1e-3` off a world axis, a seam nearly along
-    /// it), and a pose where the re-squared spelling and the frame's own
-    /// `v` each part from it. Red under `Frame::quarter_turned()` (the
-    /// exact permutation) and under the seam re-squared to the axis
-    /// (`RigidMotion::squared_about` of `v_ref.normalize()`, the arm this
-    /// row replaced).
+    /// **A quarter turn of an ellipse's seam is the frame's own axes
+    /// permuted and signed**: the turned `u` is the stored `v`, the turned
+    /// `v` the stored `u` negated, and the axis is kept, each bit for bit,
+    /// with the semi-axes swapped. Over 4096 random poses and 512 near-axis
+    /// ones (an axis a few ulps to `1e-3` off a world axis, a seam nearly
+    /// along it), each moved by a general turn, so that some store a `v`
+    /// whose bits are not `axis × u_ref` normalized. Red under the seam
+    /// formed again as that product.
     #[test]
-    fn a_quarter_turned_seam_is_the_base_formula_bit_for_bit() {
+    fn a_quarter_turned_seam_is_the_stored_second_axis() {
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
         let mut unit = move || {
@@ -2820,52 +2845,39 @@ mod tests {
             let seam = Vec3::new(unit() - 0.5, unit() - 0.5, unit() - 0.5);
             poses.push((world + off, seam + world * (10.0 * unit())));
         }
-        let (mut parted_squared, mut parted_exact) = (0, 0);
+        let turn = geom_core::RigidMotion::rotation(
+            geom_core::UnitVec3::along(Vec3::new(0.3, -0.7, 0.2)),
+            1.234,
+        )
+        .unwrap();
+        let mut parted = 0;
         for (k, &(axis, u_ref)) in poses.iter().enumerate() {
             let e = crate::Ellipse::new(
-                crate::Frame::new(Point3::new(1.0, -2.0, 0.5), axis, u_ref),
+                crate::Frame::new(Point3::new(1.0, -2.0, 0.5), axis, u_ref).moved(&turn),
                 geom_core::Size::fixture(5.0),
                 geom_core::Size::fixture(2.0),
             );
-            let (a, u) = (e.frame().axis(), e.frame().u_ref());
-            let base = Vec3::new(
-                a.y * u.z - a.z * u.y,
-                a.z * u.x - a.x * u.z,
-                a.x * u.y - a.y * u.x,
-            )
-            .normalize();
             let turned = e.quarter_turned_where(1.0);
-            assert_eq!(bits(turned.frame().u_ref()), bits(base), "pose {k}");
-            assert_eq!(
-                bits(turned.frame().axis()),
-                bits(a),
-                "pose {k}: the axis is kept"
-            );
+            let (f, t) = (e.frame().motion(), turned.frame().motion());
+            assert_eq!(bits(t.linear().c0), bits(f.linear().c1), "pose {k}: u");
+            assert_eq!(bits(t.linear().c1), bits(-f.linear().c0), "pose {k}: v");
+            assert_eq!(bits(t.linear().c2), bits(f.linear().c2), "pose {k}: w");
             assert_eq!((turned.semi_u(), turned.semi_v()), (2.0, 5.0), "pose {k}");
-            if bits(
-                geom_core::RigidMotion::squared_about(e.frame().origin(), e.axis_unit(), base)
-                    .u()
-                    .get(),
-            ) != bits(base)
-            {
-                parted_squared += 1;
-            }
-            if bits(e.frame().v_ref()) != bits(base) {
-                parted_exact += 1;
+            if bits(f.linear().c2.cross(f.linear().c0).normalize()) != bits(f.linear().c1) {
+                parted += 1;
             }
         }
         assert!(
-            parted_squared > 0 && parted_exact > 0,
-            "no pose parts the base formula from the re-squared seam ({parted_squared}) or \
-             from the frame's own v ({parted_exact}): the row pins nothing"
+            parted > 0,
+            "every stored v is axis × u_ref normalized: the row tells no spelling apart"
         );
     }
 
     /// **A re-seam goes to the principal vertex its direction names**,
     /// with the documented tie-break: an exact tie keeps the seam's own
     /// axis, and a zero component points forward. The turned seam is
-    /// renormalized: a frame whose `axis × u_ref` reads 4 ulp long turns
-    /// to a seam unit to within one.
+    /// unit: axes stated 2 ulp long each turn to a seam unit to within
+    /// one.
     #[test]
     fn a_reseam_goes_to_the_vertex_its_direction_names() {
         let at = |axis: Vec3<f64>, u_ref: Vec3<f64>| {
@@ -3165,10 +3177,10 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(EllipseFrame::Basis.erased()));
+                assert_eq!(diag.predicate, EllipseFrame::Basis.erased());
                 assert_eq!(
                     refused.escalation().map(|d| d.predicate),
-                    Some(Some(EllipseFrame::Basis.erased()))
+                    Some(EllipseFrame::Basis.erased())
                 );
                 assert_ne!(
                     EllipseInvalid::escalated_subject(&diag),
@@ -3192,7 +3204,7 @@ mod tests {
                     ..
                 }),
             ) => {
-                assert_eq!(diag.predicate, Some(SpiricFrame::Basis.erased()));
+                assert_eq!(diag.predicate, SpiricFrame::Basis.erased());
                 assert!(refused.escalation().is_some());
             }
             other => panic!("an in-band axis escalates the spiric's frame: {other:?}"),
@@ -3400,18 +3412,14 @@ mod tests {
             "past the equator by more than the swing"
         );
         let in_band = at(0.5 + 0.5 * band().zero()).expect_err("floor in band");
-        assert_eq!(in_band.predicate, Some(floor.erased()), "{in_band:?}");
+        assert_eq!(in_band.decision(), floor, "{in_band:?}");
         assert_eq!(
             spiric_regime(ring, 1e-12, 0.5, sites, band()),
             Ok(SpiricRegime::ThroughAxis),
             "an offset in the zero band"
         );
         let poison = spiric_regime(ring, f64::NAN, 0.0, sites, band()).expect_err("poison");
-        assert_eq!(
-            poison.predicate,
-            Some(sites.off_axis().erased()),
-            "{poison:?}"
-        );
+        assert_eq!(poison.decision(), sites.off_axis(), "{poison:?}");
     }
 
     fn spiric_fields(c: &Curve3<f64>) -> (Point3<f64>, Vec3<f64>, Vec3<f64>, f64, f64, f64) {
@@ -3543,6 +3551,44 @@ mod tests {
                     .param_near(other.eval(v), anchor)
                     .expect("a spiric inverts");
                 assert!((t2 - want).abs() <= 1e-12, "other oval: {t2} vs {want}");
+            }
+        }
+    }
+
+    /// **At a point `param_beside` is `param_near` bit for bit**, about the
+    /// point's own antipode and a few ulps to either side of it, on every
+    /// kind whose parameter is an angle; and so is [`Azimuth::beside`] the
+    /// direction's [`Azimuth::near`]. Red where `near`'s own answer is named
+    /// again, which at half a turn takes it a whole turn back.
+    #[test]
+    fn param_beside_is_param_near_on_half_turns() {
+        use core::f64::consts::PI;
+        let at = Point3::new(0.3, -0.7, 1.1);
+        let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
+        let size = geom_core::Size::fixture;
+        let kinds = [
+            Curve3::circle(at, axis, size(0.8), u_ref),
+            Curve3::ellipse(at, axis, size(1.3), size(0.6), u_ref).unwrap(),
+            tilted_spiric(),
+        ];
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a20);
+        for c in &kinds {
+            for _ in 0..20_000 {
+                let v = rng.range(-7.0, 7.0);
+                let way = if rng.below(2) == 0 { PI } else { -PI };
+                let ulps = [-3, -2, -1, 0, 1, 2, 3][rng.below(7)];
+                let p = c.eval(v);
+                let from = f64::from_bits((v + way).to_bits().wrapping_add_signed(ulps));
+                let near = c.param_near(p, from).unwrap();
+                let azimuth = c.azimuth(p).unwrap();
+                assert_eq!(
+                    (
+                        c.param_beside(p, from).unwrap().to_bits(),
+                        azimuth.beside(from).to_bits(),
+                    ),
+                    (near.to_bits(), azimuth.near(from).to_bits()),
+                    "{v} about {from}"
+                );
             }
         }
     }
@@ -3925,8 +3971,8 @@ mod tests {
             "knots must be carried verbatim"
         );
         assert_eq!(
-            lifted.weights_f64_interim(),
-            source.weights_f64_interim(),
+            lifted.point_weights(),
+            source.point_weights(),
             "the weights\' value channel must be carried verbatim"
         );
         for t in knot_and_span_params(&c) {
@@ -4269,8 +4315,8 @@ mod tests {
                 "knots must be carried verbatim"
             );
             assert_eq!(
-                lifted.weights_f64_interim(),
-                source.weights_f64_interim(),
+                lifted.point_weights(),
+                source.point_weights(),
                 "the weights\' value channel must be carried verbatim"
             );
             for t in super::knot_and_span_params(&c) {

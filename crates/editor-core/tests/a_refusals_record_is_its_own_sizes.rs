@@ -11,10 +11,11 @@ use std::sync::Arc;
 
 use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
-    apply, evaluate,
+    apply,
 };
 use geom_core::sym::{Sym, SymBudget, SymRules, with_session_rules};
 use geom_core::{Interval, Tol};
@@ -67,16 +68,22 @@ fn plate(
     hole: Option<[f64; 3]>,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId, Vec<StableName>) {
-    let mut loops = vec![LoopProgram::Rectangle {
-        centre: [mm(40.0), mm(25.0)],
-        width: mm(80.0),
-        height: mm(50.0),
-    }];
+    let mut loops = vec![
+        LoopProgram::Rectangle {
+            centre: [mm(40.0), mm(25.0)],
+            width: mm(80.0),
+            height: mm(50.0),
+        }
+        .into(),
+    ];
     if let Some([x, y, r]) = hole {
-        loops.push(LoopProgram::Circle {
-            centre: [mm(x), mm(y)],
-            radius: mm(r),
-        });
+        loops.push(
+            LoopProgram::Circle {
+                centre: [mm(x), mm(y)],
+                radius: mm(r),
+            }
+            .into(),
+        );
     }
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
@@ -91,6 +98,7 @@ fn plate(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), extrude);

@@ -20,10 +20,13 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use editor_core::test_support::evaluate;
+#[cfg(test)]
+use pncad::document::Owed;
 use pncad::document::{
     AuthoredNode, CancelToken, ContentPin, Dimension, Doc, DocEdit, DocRef, DocumentId, EditError,
     EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, Node, NodeErrorKind, PartFault,
-    ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
+    ProfileProgram, RecipeNodeId, VarName, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -70,6 +73,15 @@ pub fn literal_field_text(row: &crate::props::SlotRow, notation: crate::props::N
 /// re-exports, so this crate reads the kernel's fixtures rather than a
 /// second spelling of them.
 pub use editor_core::test_support::{ang, every_body, len, len2, scl, straight_path};
+
+/// **A display frame as a row compares it**, bit for bit: a rigid motion
+/// carries no `PartialEq`, and a probe's frame is compared by its bits.
+#[must_use]
+pub fn held_frame(
+    frame: Option<impl core::borrow::Borrow<pncad::geom_core::RigidMotion<f64>>>,
+) -> Option<crate::session::ProbeFrame> {
+    frame.map(|frame| (*frame.borrow()).into())
+}
 
 /// A length literal that remembers it was WRITTEN in millimetres —
 /// `len` lowers canonically and carries no notation, which is what a
@@ -222,7 +234,7 @@ pub fn rectangle_loop(origin: [f64; 2], w: f64, h: f64) -> LoopProgram<Formula> 
 pub fn rectangle_chain(origin: [f64; 2], w: f64, h: f64) -> pncad::trace::Chain {
     let [x0, y0] = origin;
     let point = |x: f64, y: f64| pncad::document::ProgramTarget::Point([len(x), len(y)]);
-    pncad::trace::Chain::at(len(x0), len(y0))
+    pncad::trace::Chain::start(len(x0), len(y0))
         .line_to(point(x0 + w, y0))
         .line_to(point(x0 + w, y0 + h))
         .line_to(point(x0, y0 + h))
@@ -235,7 +247,7 @@ pub fn rectangle_chain(origin: [f64; 2], w: f64, h: f64) -> pncad::trace::Chain 
 /// elsewhere moves `origin`.
 pub fn rectangle(origin: [f64; 2], w: f64, h: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![rectangle_loop(origin, w, h)],
+        loops: vec![rectangle_loop(origin, w, h).into()],
         ids: Vec::new(),
         on: None,
     })
@@ -333,7 +345,7 @@ pub fn against_in(
     doc: &Doc<ProfileProgram>,
     target: pncad::document::Operand,
     body: pncad::document::Operand,
-    at: &pncad::document::Frame,
+    at: &pncad::geom_core::RigidMotion<f64>,
     opts: &EvalOptions,
     tol: Tol,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
@@ -421,7 +433,7 @@ fn retargeted(
         DocEdit::SetParam {
             node: placement,
             slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Space),
-            value: pncad::document::SlotValue::Read(pncad::document::Operand::Var(space)),
+            value: pncad::document::Operand::Var(space).into(),
             fresh: Vec::new(),
         },
     ];
@@ -469,7 +481,7 @@ fn written(
 pub fn pin(
     doc: &Doc<ProfileProgram>,
     placement: RecipeNodeId,
-    pose: &pncad::document::Frame,
+    pose: &pncad::geom_core::RigidMotion<f64>,
     _opts: &EvalOptions,
     tol: Tol,
 ) -> Doc<ProfileProgram> {
@@ -535,6 +547,7 @@ pub fn two_blocks_apart(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [R
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(CLEARANCE_HEIGHT),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -586,7 +599,11 @@ pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Re
         &doc,
         Node::Profile(ProfileProgram {
             loops: [OUTER, BORE]
-                .map(|r| LoopProgram::circle(0.0, 0.0, r).expect("a finite circle"))
+                .map(|r| {
+                    LoopProgram::circle(0.0, 0.0, r)
+                        .expect("a finite circle")
+                        .into()
+                })
                 .into(),
             ids: Vec::new(),
             on: None,
@@ -598,14 +615,15 @@ pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Re
         Node::Extrude {
             profile: ring.into(),
             distance: len(0.05),
+            slide: pncad::document::straight(),
         },
         tol,
     );
     let doc = labelled(&doc, tube, "HollowTube 2");
-    let on_the_end = pncad::document::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [BEND, 0.0, 0.0],
-    };
+    let on_the_end = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [BEND, 0.0, 0.0],
+    );
     let (doc, copy) = against_in(
         &doc,
         elbow.into(),
@@ -641,7 +659,10 @@ fn circle_loop(centre: [f64; 2], radius: f64) -> LoopProgram<Formula> {
 pub fn tube_section(centre: [f64; 2]) -> AuthoredNode {
     let [bore, outer] = TUBE_RADII;
     Node::Profile(ProfileProgram {
-        loops: vec![circle_loop(centre, outer), circle_loop(centre, bore)],
+        loops: vec![
+            circle_loop(centre, outer).into(),
+            circle_loop(centre, bore).into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -670,6 +691,7 @@ pub fn two_mating_bodies(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(MATING_HEIGHT[i]),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -712,13 +734,18 @@ pub fn boss_on_block(label: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeI
         Node::Extrude {
             profile: section.into(),
             distance: len(depth),
+            slide: pncad::document::straight(),
         },
         tol,
     );
     let (doc, disc) = inserted(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, BOSS_RADIUS).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle(0.0, 0.0, BOSS_RADIUS)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -729,15 +756,13 @@ pub fn boss_on_block(label: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeI
         Node::Extrude {
             profile: disc.into(),
             distance: len(BOSS_HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
     // Both bodies are the world (A10), block first.
     let (doc, _) = placed(&doc, block, tol);
-    let on_top = pncad::document::Frame {
-        translation: [0.0, 0.0, depth],
-        ..pncad::document::Frame::IDENTITY
-    };
+    let on_top = editor_core::test_support::shift([0.0, 0.0, depth]);
     let boss_read = pncad::document::Operand::from(boss);
     let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(&on_top));
     let (doc, _) = inserted(
@@ -881,9 +906,11 @@ pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
     let (eval, index, _) = plate_indexed(tol);
     crate::evalseam::IndexRequest {
         key: index.key(),
-        doc,
+        doc: std::sync::Arc::new(doc),
         evaluation: std::sync::Arc::new(eval),
         tol,
+        last: crate::pickindex::LastDrawn::default(),
+        since: None,
     }
 }
 
@@ -968,16 +995,43 @@ pub fn ring_delta() -> DisplayTolerance {
     DisplayTolerance::new(2.0e-3).expect("a positive delta")
 }
 
-/// **Two legs of a path from `(x, y)`**: `at`, a leg along `+x`, then
+/// **Two legs of a path from `(x, y)`**: `start`, a leg along `+x`, then
 /// one along `+y`, ending at `(x + 0.01, y + 0.01)` on a leg end that
 /// arrives heading `+y` — the chain the path-preview rows leave
 /// unfinished or cut short.
 pub fn two_legs(x: f64, y: f64) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(x, y)),
+        Step::Start(Point2::new(x, y)),
         Step::LineTo(Target::Point(Point2::new(x + 0.01, y))),
         Step::LineTo(Target::Point(Point2::new(x + 0.01, y + 0.01))),
     ]
+}
+
+/// **A chain of straight sides with a fillet after each**: every side
+/// `(x, y, theta)` runs through `(x, y)` along `theta`, and the first
+/// starts the chain at its point.
+///
+/// # Panics
+///
+/// If a step of it does not follow the one before.
+#[cfg(test)]
+pub fn filleted_sides(radius: f64, sides: &[(f64, f64, f64)]) -> Vec<Step<f64>> {
+    let mut steps = Vec::with_capacity(3 * sides.len());
+    for &(x, y, theta) in sides {
+        let point = Point2::new(x, y);
+        steps.push(if steps.is_empty() {
+            Step::Start(point)
+        } else {
+            Step::At(point)
+        });
+        steps.extend([Step::Angle(theta), Step::Fillet { radius }]);
+    }
+    let forms: Vec<_> = steps.iter().map(Step::form).collect();
+    let ends = pncad::profile::chain_so_far(&forms)
+        .1
+        .map(|fault| fault.step);
+    assert_eq!(ends, Some(steps.len()), "every step follows: {steps:?}");
+    steps
 }
 
 /// **A straight leg to a point**, `line_to (x, y)`.
@@ -1003,7 +1057,7 @@ pub fn square_onto_the_start() -> Vec<Step<f64>> {
 }
 
 /// **A 10 mm square chain from the origin, closed on its start**:
-/// `at`, three `line_to` legs and a `line_to` the start — a closed
+/// `start`, three `line_to` legs and a `line_to` the start — a closed
 /// path loop the editor's rows are exercised on.
 #[cfg(test)]
 pub fn square_path() -> Vec<Step<f64>> {
@@ -1034,10 +1088,10 @@ pub struct RefusedClose {
 }
 
 /// **Every shape of close refused on its geometry**, from `(0, 0)`: a
-/// last leg onto the start point, whose close would have no length,
-/// after an entry that opens with `at` (a triangle and a square) and
-/// after one that opens with a direction; and a last leg with the start
-/// behind it on its own line, whose close would run back along it.
+/// last leg onto the start point, whose close would have no length, of a
+/// chain that leaves its start by a leg (a triangle and a square) and of
+/// one that writes a heading first; and a last leg with the start behind
+/// it on its own line, whose close would run back along it.
 #[cfg(test)]
 pub fn geometry_refused_closes() -> Vec<RefusedClose> {
     let onto_the_start = |steps, vertices| RefusedClose {
@@ -1054,8 +1108,8 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
         onto_the_start(square_onto_the_start(), square_vertices()),
         onto_the_start(
             vec![
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::Angle(0.0),
-                Step::At(Point2::new(0.0, 0.0)),
                 Step::Line(0.01),
                 line_to(0.01, 0.01),
                 line_to(0.0, 0.01),
@@ -1065,7 +1119,7 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
         ),
         RefusedClose {
             steps: vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.005, 0.01),
                 line_to(0.005, 0.0),
                 line_to(0.01, 0.0),
@@ -1082,13 +1136,13 @@ pub fn geometry_refused_closes() -> Vec<RefusedClose> {
 /// the vertex a refused step after it is crossed at:
 ///
 /// - a close that would run straight on from the last leg
-///   (`continue_to Start`): back along a leg to `(0.01, 0)`, and
+///   (`.tangent()` and `line_to Start`): back along a leg to `(0.01, 0)`, and
 ///   half way back toward the start from [`two_legs`];
 /// - a close that would arrive continuing the entry's first side
 ///   (`line_to` the start declared tangent): [`two_legs`], then a leg
 ///   to `(-0.01, 0)`;
-/// - a close that would do both (`continue_to` the start declared
-///   tangent): round a rectangle back to `(-0.01, 0)` on the line of
+/// - a close that would do both (`.tangent()` and `line_to` the start
+///   declared tangent): round a rectangle back to `(-0.01, 0)` on the line of
 ///   the first side, heading along it.
 #[cfg(test)]
 pub fn tangent_closes() -> Vec<(Vec<Step<f64>>, [f64; 2])> {
@@ -1100,7 +1154,7 @@ pub fn tangent_closes() -> Vec<(Vec<Step<f64>>, [f64; 2])> {
     vec![
         (
             vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.01, 0.01),
                 line_to(0.02, 0.0),
                 line_to(0.01, 0.0),
@@ -1111,7 +1165,7 @@ pub fn tangent_closes() -> Vec<(Vec<Step<f64>>, [f64; 2])> {
         from_legs(-0.01, 0.0),
         (
             vec![
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 line_to(0.01, 0.0),
                 line_to(0.01, 0.01),
                 line_to(-0.02, 0.01),
@@ -1146,18 +1200,20 @@ pub fn fused_entry_then(last: Step<f64>) -> Vec<Step<f64>> {
     ]
 }
 
-/// **Every unclosable tip state** — one an unfinished chain can end on
-/// that no `line_to` leaves, so a close is ill-typed there — read off
-/// the lattice table over the kernel's census of states
-/// (`profile::test_support`). `Closed` refuses `line_to` too, and is
-/// finished.
+/// **Every tip state a straight close cannot be aimed from** — one an
+/// unfinished chain can end on that no leg back to the start leaves
+/// freely — read off the lattice table over the kernel's census of states
+/// (`profile::test_support`): no `line_to` leaves it, or the one that
+/// does runs only along a direction already bound. `Closed` refuses
+/// `line_to` too, and is finished.
 #[cfg(test)]
-pub fn unclosable_tips() -> Vec<TipState> {
+pub fn tips_no_close_is_aimed_from() -> Vec<TipState> {
     ::profile::test_support::every_state()
         .into_iter()
         .filter(|&state| {
             state != TipState::Closed
-                && crate::sketch::admits_at(Some(state), Verb::LineTo).is_err()
+                && (matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+                    || crate::sketch::admits_at(Some(state), Verb::LineTo).is_err())
         })
         .collect()
 }
@@ -1238,7 +1294,7 @@ fn valued(
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
 /// read off `current`, a session's run while it is the committed
-/// document's (`DocSession::current`); one still being tried is left out
+/// document's (`DocSession::whole_run`); one still being tried is left out
 /// (`DocSession::tried_out`). Empty with no fault, and with no current
 /// run.
 pub fn product_commits(
@@ -1261,7 +1317,7 @@ pub fn product_commits(
 
 /// **What each of `current`'s check findings offers**, drawn, in report
 /// order: a session's run while it is the committed document's
-/// (`DocSession::current`); `None` with no current run, or nothing
+/// (`DocSession::whole_run`); `None` with no current run, or nothing
 /// checked.
 pub fn finding_offers(
     current: Option<crate::session::Current<'_>>,
@@ -1358,4 +1414,212 @@ pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
     let circle = ends(&rest[rest.len().saturating_sub(2 * (joined + 1))..]);
     let normal = ends(normal);
     Some((circle, [normal[0], normal[1]]))
+}
+
+/// **An evaluation seam whose run is seen a state at a time, and can be
+/// held where a node begins**: what a slow operation looks like, on any
+/// machine at any speed.
+///
+/// A run is worked out when it is asked for, on one thread, so node after
+/// node in the document's order; its states are kept, and a poll hands out
+/// the newest, or the next one ([`Self::by_steps`]). While a node is held,
+/// none after the one in which it runs is; a cancel then stops the run
+/// before it.
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct PacedEvaluator(std::sync::Arc<std::sync::Mutex<Paced>>);
+
+#[cfg(test)]
+#[derive(Default)]
+struct Paced {
+    hold: Option<RecipeNodeId>,
+    asked: Option<crate::evalseam::EvalRequest>,
+    states: std::collections::VecDeque<crate::evalseam::EvalSeen>,
+    stopped: bool,
+    /// The held node, once the state in which it runs has been handed out.
+    stands_at: Option<RecipeNodeId>,
+    quiet: bool,
+    by_steps: bool,
+    /// Whether the held node, once it has begun, is finished by a run that
+    /// another replaces, as an operation that nothing can stop is.
+    finishes: bool,
+    /// The last word of each run replaced, not handed out yet.
+    replaced: std::collections::VecDeque<crate::evalseam::EvalSeen>,
+}
+
+#[cfg(test)]
+impl Paced {
+    /// The request's run from what is kept, stopped where the held node
+    /// begins if `stop`. What one that is not stopped works out is kept once
+    /// its last word is taken ([`Self::keeps`]).
+    fn run(&mut self, stop: bool) {
+        let Some(mut request) = self.asked.clone() else {
+            return;
+        };
+        if !stop {
+            request.kept.0 = request.kept.0.forked();
+        }
+        let state = |word| crate::evalseam::EvalSeen {
+            generation: request.generation,
+            doc: std::sync::Arc::clone(&request.doc),
+            word,
+            older: Vec::new(),
+        };
+        let (cancel, hold) = (pncad::document::CancelToken::new(), self.hold);
+        let finishes = self.finishes;
+        let states = std::sync::Mutex::new(Vec::new());
+        let tell = |run: &pncad::document::Underway<f64>| {
+            let word = crate::evalseam::Word::OnTheWay(run.clone());
+            states.lock().expect("unpoisoned").push(state(word));
+            let next = hold.and_then(|node| run.owed(node));
+            let stops = match next {
+                Some(Owed::Running) => true,
+                Some(Owed::Queued) => !finishes,
+                _ => false,
+            };
+            // From another thread: a cancel wakes who waits in the run, which
+            // goes no further until this returns.
+            if stop && stops && !cancel.is_canceled() {
+                let stops = cancel.clone();
+                std::thread::spawn(move || stops.cancel());
+                while !cancel.is_canceled() {
+                    std::thread::yield_now();
+                }
+            }
+        };
+        let watch = pncad::document::RunWatch::telling(&tell);
+        let one = rayon::ThreadPoolBuilder::new().num_threads(1).build();
+        let ran = one
+            .expect("a pool of one thread")
+            .install(|| crate::evalseam::run_once(&request, &cancel, &watch));
+        self.stands_at = None;
+        self.states = states.into_inner().expect("unpoisoned").into();
+        (self.states).push_back(state(crate::evalseam::Word::Last(ran)));
+    }
+
+    /// The newest state of the run in hand, or the next.
+    fn state(&mut self) -> Option<crate::evalseam::EvalSeen> {
+        let paced = self;
+        if paced.quiet || (paced.stands_at.is_some() && paced.stands_at == paced.hold) {
+            return None;
+        }
+        let mut next = paced.states.pop_front()?;
+        loop {
+            paced.stands_at = match &next.word {
+                crate::evalseam::Word::OnTheWay(run) if run.halted().is_none() => {
+                    paced.hold.filter(|&node| runs(run, node))
+                }
+                _ => None,
+            };
+            if paced.by_steps || paced.stands_at.is_some() {
+                break;
+            }
+            match paced.states.pop_front() {
+                Some(later) => next = later,
+                None => break,
+            }
+        }
+        if paced.states.is_empty() {
+            paced.keeps();
+        }
+        Some(next)
+    }
+
+    /// The run in hand is over: what it worked out is there for the next.
+    fn keeps(&mut self) {
+        if let Some(request) = self.asked.take()
+            && !self.stopped
+        {
+            let (cancel, watch) = (
+                pncad::document::CancelToken::new(),
+                pncad::document::RunWatch::new(),
+            );
+            drop(crate::evalseam::run_once(&request, &cancel, &watch));
+        }
+    }
+}
+
+/// Whether `node` is being worked out in `run`.
+#[cfg(test)]
+fn runs(run: &pncad::document::Underway<f64>, node: RecipeNodeId) -> bool {
+    run.owed(node) == Some(Owed::Running)
+}
+
+#[cfg(test)]
+impl PacedEvaluator {
+    /// One that hands out every state of a run, one a poll.
+    pub fn by_steps() -> Self {
+        let paced = Self::default();
+        paced.0.lock().expect("unpoisoned").by_steps = true;
+        paced
+    }
+
+    /// Hold every run where `node` begins; `None` lets them go on.
+    pub fn hold(&self, node: Option<RecipeNodeId>) {
+        self.0.lock().expect("unpoisoned").hold = node;
+    }
+
+    /// The held node, once it has begun, is finished by a run that another
+    /// replaces.
+    pub fn finishes(&self) {
+        self.0.lock().expect("unpoisoned").finishes = true;
+    }
+
+    /// Whether the run in hand has come to the held node.
+    pub fn stands(&self) -> bool {
+        let paced = self.0.lock().expect("unpoisoned");
+        paced.stands_at.is_some() && paced.stands_at == paced.hold
+    }
+
+    /// Hand nothing out while `quiet`: a run of which nothing has been seen.
+    pub fn keep_quiet(&self, quiet: bool) {
+        self.0.lock().expect("unpoisoned").quiet = quiet;
+    }
+}
+
+#[cfg(test)]
+impl crate::evalseam::EvalService for PacedEvaluator {
+    fn submit(&mut self, request: crate::evalseam::EvalRequest) {
+        let mut paced = self.0.lock().expect("unpoisoned");
+        // The run that this one replaces is stopped where it is held.
+        if paced.asked.is_some() && !paced.stopped {
+            paced.run(true);
+            if paced.finishes {
+                let last = paced.states.pop_back();
+                paced.replaced.extend(last);
+            }
+        }
+        paced.asked = Some(request);
+        paced.stopped = false;
+        paced.run(false);
+    }
+
+    fn cancel(&mut self) {
+        let mut paced = self.0.lock().expect("unpoisoned");
+        if paced.asked.is_some() {
+            paced.run(true);
+            paced.stopped = true;
+            let last = paced.states.pop_back();
+            paced.states = last.into_iter().collect();
+        }
+    }
+
+    fn poll(&mut self) -> Option<crate::evalseam::EvalSeen> {
+        let mut paced = self.0.lock().expect("unpoisoned");
+        if paced.asked.is_none() {
+            paced.replaced.clear();
+            return None;
+        }
+        let Some(mut seen) = paced.state() else {
+            return paced.replaced.pop_front();
+        };
+        if !seen.is_last() {
+            seen.older = std::mem::take(&mut paced.replaced).into();
+        }
+        Some(seen)
+    }
+
+    fn busy(&self) -> bool {
+        self.0.lock().expect("unpoisoned").asked.is_some()
+    }
 }

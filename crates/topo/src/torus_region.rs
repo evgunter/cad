@@ -90,7 +90,9 @@
 //! Past that, every reading is about one path ([`crate::ray_walk`]): a
 //! closest crossing at a vertex, a tie with the closest crossing, a
 //! crossing at the path's start or within the band of its corner, a
-//! tangency of a leg with an edge, a root or a component in band, or a
+//! tangency of a leg with an edge (not of an edge with another curve that
+//! what it is read across cuts from the torus, [`region::meetings`]), a
+//! root or a component in band, or a
 //! leg running along an edge grazes; a path that meets no edge gives nothing to read; and the next
 //! is tried.
 //!
@@ -109,7 +111,8 @@
 //! - `TorusRegionRead::Component`: which of the two curves that a plane,
 //!   or the sphere square to the torus along a parallel leg, cuts from the
 //!   torus a root lies on, an edge's offset from a leg's plane it is
-//!   parallel to, and a parallel's distance from a parallel leg, less the band.
+//!   parallel to, and a parallel's distance from a parallel leg, on the band
+//!   padded by its own top.
 //! - `geom_brep::OnSurfaceRead::LegClear`: how far a leg's nearer extreme
 //!   stands from an edge's plane past what the edge stands off the
 //!   torus. `geom_brep::OnSurfaceRead::EndClear`: a crossing's distance from
@@ -166,6 +169,7 @@ use crate::body::Body;
 use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::pieced_arc::ArcRows;
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, LegFamily, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
@@ -177,6 +181,8 @@ use crate::spiric_oval::SpiricOval;
 geom_core::decisions! {
     /// Where a point lies against a torus face's boundary.
     pub enum TorusRegionRead {
+        /// A point is on the face's boundary, asked of every edge together.
+        OnBoundary,
         /// Whether a point off the boundary is in the face, whichever ray
         /// read it.
         Read,
@@ -196,6 +202,8 @@ geom_core::decisions! {
         ArcSpan,
         /// A circle span's two readings disagree.
         ArcStraddle,
+        /// A circle edge winds past a whole turn.
+        ArcWound,
         /// The point is an end of a spiric edge.
         SpiricEnd,
         /// The point is clear of a piece of a spiric edge.
@@ -277,6 +285,22 @@ pub(crate) fn torus_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<TorusFaceRegion<T>>, PointInSolidError> {
+    torus_face_region_as::<AsStored, T>(body, face)
+}
+
+/// [`torus_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`torus_face_region`].
+///
+/// # Panics
+///
+/// As [`torus_face_region`].
+pub(crate) fn torus_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<TorusFaceRegion<A::At>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.proven_face(face);
     let surface = f
@@ -290,11 +314,11 @@ pub(crate) fn torus_face_region<T: Decide>(
         geom::CurveKind::Spiric,
         geom::CurveKind::Nurbs,
     ];
-    let Some(edges) = region::boundary(body, face, admits)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, admits)? else {
         return Ok(None);
     };
     Ok(Some(TorusFaceRegion::on(
-        Charted::record(f.record().surface, surface),
+        Charted::record(f.record().surface, &A::surface(surface)),
         f.sense(),
         edges,
     )))
@@ -307,7 +331,11 @@ impl<T: Decide> TorusFaceRegion<T> {
     ///
     /// Where `charted` is not a torus or a spindle sheet: the caller reads
     /// the record first.
-    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Edge<T>>) -> Self {
+    pub(crate) fn on(
+        charted: Charted<T>,
+        sense: geom_brep::FaceSense,
+        edges: Vec<Edge<T>>,
+    ) -> Self {
         let (frame, minor, apex) = match *charted.surface() {
             geom::Surface::Torus { frame, ring } => (frame, ring.minor_radius(), None),
             geom::Surface::Spindle { frame, sheet, .. } => {
@@ -344,6 +372,24 @@ impl<T: Decide> TorusFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.edges.is_empty() {
             return Ok(Some(true));
         }
@@ -366,13 +412,13 @@ impl<T: Decide> TorusFaceRegion<T> {
             return Ok(None);
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
-        if self.on_boundary(foot.at(), band)? {
+        if self.on_boundary(TorusRegionRead::OnBoundary, foot.at(), band)? {
             return Ok(None);
         }
         if region::slits_only(&self.edges) {
             return Ok(Some(true));
         }
-        region::walk(self, foot, band).map(Some)
+        region::walk(self, foot, placed, band).map(Some)
     }
 
     fn frame(&self) -> geom::Frame<T> {
@@ -488,17 +534,22 @@ impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
         band: Band,
     ) -> Result<(Round<T>, End<T>, impl FnOnce() -> Result<Leg<T>, Fault>), Fault> {
         let surface = self.charted.surface();
-        let target = QueryFoot::read(surface, target, band);
-        let ((up, vp), (ut, vt)) = ((p.uv().x, p.uv().y), (target.uv().x, target.uv().y));
+        let (up, vp) = (p.uv().x, p.uv().y);
         let (leg, corner) = match first {
-            LegFamily::Parallels => (
-                self.parallel(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
-            ),
-            LegFamily::Crossing => (
-                self.meridian(p, first_forward)?,
-                QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
-            ),
+            LegFamily::Parallels => {
+                let ut = QueryFoot::read(surface, target, band).uv().x;
+                (
+                    self.parallel(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(ut, vp)),
+                )
+            }
+            LegFamily::Crossing => {
+                let vt = region::level(surface, target, band);
+                (
+                    self.meridian(p, first_forward)?,
+                    QueryFoot::of_chart(surface, geom_core::Point2::new(up, vt)),
+                )
+            }
         };
         let end = End {
             place: leg.course.arc(corner.at()),
@@ -584,6 +635,11 @@ mod crest_leg_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "off_leg_rows.rs"]
+mod off_leg_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use crate::entity::{EdgeKey, LoopKey};
@@ -619,6 +675,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -739,6 +796,7 @@ mod tests {
                 turn: crate::region::fixture_turn(t0, t1),
                 forward,
                 slit: false,
+                covered: Default::default(),
             }
         }
 
@@ -754,7 +812,7 @@ mod tests {
         }
 
         fn meridian(&self, u: f64, vs: (f64, f64), forward: bool, key: u64) -> Edge<f64> {
-            let (f, radial) = (self.frame, self.frame.radial(u));
+            let (f, radial) = (self.frame, self.frame.radial(u).get());
             let carrier = geom::Curve3::circle(
                 f.origin() + radial * self.big,
                 radial.cross(f.axis()),
@@ -944,6 +1002,47 @@ mod tests {
         Point3::new(rho * cu, rho * su, MINOR * sv)
     }
 
+    /// **A point joined to one already placed reads its own side**
+    /// ([`region::Path::Joined`]): on a patch of the torus and off it. A
+    /// path's meridian is a whole circle of the tube, so a band's rims are
+    /// in the way of every one.
+    #[test]
+    fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let ((u0, u1), (v0, v1)) = ((0.3, 1.1), (0.4, 1.2));
+        let along = |v, forward, key| Edge {
+            t0: u0,
+            t1: u1,
+            turn: crate::region::fixture_turn(u0, u1),
+            ..parallel(v, forward, key)
+        };
+        let round = |u, forward| Edge {
+            forward,
+            ..meridian_arc(u, (v0, v1))
+        };
+        let region = region(
+            R,
+            MINOR,
+            vec![
+                along(v0, true, 1),
+                round(u1, true),
+                along(v1, false, 2),
+                round(u0, false),
+            ],
+        );
+        let points: Vec<_> = [-2.0, 0.3, 0.5, 1.1, 2.6]
+            .iter()
+            .flat_map(|&v| [-2.0, 0.32, 0.7, 1.4].map(|u| at(u, v)))
+            .collect();
+        let joined = region::joined_as_alone(
+            "patch",
+            (&region, &points),
+            |p, placed| region.contains_beside(p, placed, b),
+            b,
+        );
+        assert!(joined > points.len(), "{joined} joined");
+    }
+
     /// **A point off the torus reads as its foot**: ten times the band's
     /// escalation off along the tube's normal, every lattice point clear
     /// of the fillet band's rims reads the side its foot reads, and a
@@ -1029,6 +1128,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, TAU),
             forward,
             slit: false,
+            covered: Default::default(),
         };
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
@@ -1162,6 +1262,7 @@ mod tests {
                 turn: crate::region::fixture_turn(0.0, TAU),
                 forward,
                 slit: false,
+                covered: Default::default(),
             };
             let point = |phi: f64, t: f64| {
                 let (s, c) = t.sin_cos();
@@ -1214,7 +1315,7 @@ mod tests {
         };
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
-            Some(TorusRegionRead::FrameRadius.erased())
+            TorusRegionRead::FrameRadius.erased()
         );
         assert!(
             band(0.3, 1.0).contains(at(0.4, 0.6), b).is_ok(),
@@ -1249,6 +1350,7 @@ mod tests {
             turn: crate::region::fixture_turn(t0, t1),
             forward: true,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -1514,7 +1616,7 @@ mod tests {
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
-                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.erased())
+                    if diag.predicate == geom_brep::EdgeFacePose::PlaneOffset.erased()
             ),
             "by the equator: {got:?}"
         );
@@ -1551,6 +1653,7 @@ mod tests {
             turn: crate::region::fixture_turn(-2.5, 2.5),
             forward: true,
             slit: false,
+            covered: Default::default(),
         };
         let region = holding(oval.clone());
         for p in [at(0.2, 0.0), at(2.0, 0.4), at(3.5, -0.3)] {
@@ -1626,7 +1729,7 @@ mod tests {
                     matches!(
                         region.contains(at(u, FRAC_PI_2 + off), b),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
+                            if diag.predicate == geom::CarrierRead::Gap.erased()
                     ),
                     "u {u}: {off:e} off the rim"
                 );
@@ -1716,27 +1819,13 @@ mod tests {
     /// start.** The patch of
     /// [`a_torus_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`]
     /// on its six frames, read at the band's escalation, `±1e-8` off each
-    /// edge at 60 stations (480 queries). A query counts where any frame
-    /// answers otherwise than the first. With the legs started at
-    /// `surface.eval(uv)`, the chart's round trip of the foot, 142 did;
-    /// started at the foot, 35 on frames squared where they are stated,
-    /// each a frame that answers where another refuses: none answers
-    /// against another; with the plane door's roots read from the extreme
-    /// that has crossed the less, 25; with those roots posed from the
-    /// belly ([`geom::ConicPoly::roots_from`]), 19; and with each leg's plane
-    /// holding its curve's normal rather than squaring it again
-    /// ([`KEPT_TORUS`]) beside that, 20 on one machine: 55 of the 480
-    /// queries enter or leave the count on one ulp of one coordinate of
-    /// their point, and the count moves on an ulp of the belly's `hypot`
-    /// ([`geom_core::Real::harmonic_belly`]), so the count is one number
-    /// only where both are the same bits on every platform. With the
-    /// patch's points and frames built on the workspace's pure-Rust
-    /// `libm` ([`sin_cos`]) and the belly's `hypot` taken from it too,
-    /// 19, still none answering against another ([`KEPT_TORUS`] says
-    /// what the count is now).
-    /// What is left is the frame a curve
-    /// carries in its section and plane
-    /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
+    /// edge at 60 stations (480 queries). A frame may refuse where another
+    /// answers, on the last bits of the frame a curve carries in its section
+    /// and plane
+    /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`),
+    /// and none answers against another. That is about one query in seventeen.
+    /// Where the legs start at `surface.eval(uv)`, the chart's round trip of
+    /// the foot, it is three in ten, which the ceiling of one in five refuses.
     #[test]
     fn a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -1756,20 +1845,12 @@ mod tests {
                 "{what}: frames answer against each other: {classes:?}"
             );
         }
-        assert_eq!(
-            by_frame.len(),
-            KEPT_TORUS,
-            "queries a frame answers at the escalation:\n{}",
+        assert!(
+            by_frame.len() * 5 <= 480,
+            "queries a frame answers otherwise at the escalation:\n{}",
             by_frame.join("\n")
         );
     }
-
-    /// [`a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation`]'s
-    /// count: the queries at the band's escalation that some frame answers or
-    /// refuses otherwise than the first, by its last bits. It may rise or fall
-    /// with nothing wrong. What must hold is the row's other assertion, that
-    /// no frame answers against another.
-    const KEPT_TORUS: usize = 28;
 
     /// The frame pins' patch, `0.4 < u < 2.9`, `−0.5 < v < 0.8`, on each of
     /// [`geom::test_support::CHART_FRAMES`], its 3D edges fixed.
@@ -2017,6 +2098,7 @@ mod tests {
                 turn: None,
                 forward,
                 slit: false,
+                covered: Default::default(),
             })
         };
         let edges = vec![circle(0.0, 1.0, true, 1), circle(phi1, 2.0, false, 2)];

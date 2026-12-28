@@ -14,10 +14,11 @@ use crate::corpus;
 use crate::fixture;
 
 use crate::fixture::len;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, InterrogateError, Node, ProfileDoc, ProfileProgram,
     RecipeNodeId, StableName, ValuePayload, all_edges, all_faces, edge_carrier_kind, edge_frame,
-    evaluate, face_carrier_kind, face_frame, names::EntityKey, names::Entry,
+    face_carrier_kind, face_frame, names::EntityKey, names::Entry,
 };
 use geom::SurfaceKind;
 use geom_core::Tol;
@@ -48,6 +49,7 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -80,7 +82,7 @@ fn ball_doc() -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![corpus::die_pips::half_disc_program()],
+            loops: vec![corpus::die_pips::half_disc_program().into()],
             ids: Vec::new(),
             on: None,
         }),

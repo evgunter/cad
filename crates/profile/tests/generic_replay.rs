@@ -92,6 +92,24 @@ fn the_corpus_replays_at_dual_with_bit_identical_values() {
                         tangents.push((what, d.deriv));
                     }
                 }
+                (profile::Segment::Ellipse(f), profile::Segment::Ellipse(d)) => {
+                    for (what, f, d) in [
+                        ("centre x", f.centre.x, d.centre.x),
+                        ("centre y", f.centre.y, d.centre.y),
+                        ("principal x", f.principal.get().x, d.principal.get().x),
+                        ("principal y", f.principal.get().y, d.principal.get().y),
+                        ("semi_u", f.semi_u, d.semi_u),
+                        ("semi_v", f.semi_v, d.semi_v),
+                        ("sweep", f.sweep, d.sweep),
+                    ] {
+                        assert_eq!(
+                            f.to_bits(),
+                            d.value.to_bits(),
+                            "row {i} segment {k}: {what} value channel"
+                        );
+                        tangents.push((what, d.deriv));
+                    }
+                }
                 (f, d) => panic!("row {i} segment {k}: {f:?} at f64 vs {d:?} at Dual"),
             }
             for (what, d) in tangents {

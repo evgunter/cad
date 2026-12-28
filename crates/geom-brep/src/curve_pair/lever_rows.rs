@@ -14,20 +14,26 @@ use geom_core::{Point3, Sign};
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};
 use super::{MeetFault, Meetings, Span, meet};
 
-/// `meet(a, b, band)` and the signs its tilt reads decided.
+/// `meet(a, b, band)` and the signs its tilt read: over the nearer span as
+/// the level question answers it (`EdgePairPose::RunsLevel`, a yes the
+/// tilt's Zero), then the crossing's own.
 fn meet_and_tilts<'a>(
     a: &Span<'a, f64>,
     b: &Span<'a, f64>,
     band: geom_core::Band,
 ) -> (Result<Meetings<f64>, super::MeetRefusal<f64>>, Vec<Sign>) {
+    let [level, tilt] = [EdgePairPose::RunsLevel, EdgePairPose::Tilt].map(EdgePairPose::erased);
     let bracket = Bracket::open();
     let got = meet(a, b, band);
     let tilts = bracket
         .finish()
         .verdicts
         .iter()
-        .filter(|v| v.predicate == EdgePairPose::Tilt.erased())
-        .map(|v| v.sign)
+        .filter_map(|v| match v.sign {
+            Sign::Positive if v.predicate == level => Some(Sign::Zero),
+            _ if v.predicate == level => Some(Sign::Positive),
+            sign => (v.predicate == tilt).then_some(sign),
+        })
         .collect();
     (got, tilts)
 }
@@ -62,7 +68,7 @@ fn a_line_on_a_short_arc_levers_its_tilt_by_the_spans() {
     ] {
         match got {
             Err(r) => assert!(
-                matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased())),
+                matches!(r.fault, MeetFault::Escalated(d) if d.predicate == EdgePairPose::Tilt.erased()),
                 "{what}: the tilt escalates: {r:?}"
             ),
             Ok(m) => panic!("{what}: a tilt in band over both spans decided: {m:?}"),
@@ -152,7 +158,7 @@ fn a_crossing_reads_the_farther_span_from_below() {
         band(),
     );
     assert!(
-        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased()))),
+        matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == EdgePairPose::Tilt.erased())),
         "the tilt escalates over the arc: {got:?}"
     );
 }
@@ -170,31 +176,15 @@ fn the_reaches_are_read_from_the_overlaps_middle() {
     let t: f64 = 2.5e-9;
     let a = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
     let b = line([0.0, 0.0, 0.0], [t.cos(), t.sin(), 0.0]);
-    for (order, (got, tilts)) in [
-        (
-            "long first",
-            meet_and_tilts(
-                &Span::new(&a, (-5.0, 1.0)),
-                &Span::new(&b, (-0.5, 0.5)),
-                band(),
-            ),
-        ),
-        (
-            "short first",
-            meet_and_tilts(
-                &Span::new(&b, (-0.5, 0.5)),
-                &Span::new(&a, (-5.0, 1.0)),
-                band(),
-            ),
-        ),
+    let (long, short) = (Span::new(&a, (-5.0, 1.0)), Span::new(&b, (-0.5, 0.5)));
+    for (order, p, q) in [
+        ("long first", &long, &short),
+        ("short first", &short, &long),
     ] {
+        let got = super::pose::pose(p, q, band());
         assert!(
-            tilts.contains(&Sign::Positive),
-            "{order}: the tilt reads a crossing over the long span's reach from the origin: {tilts:?}, {got:?}"
-        );
-        assert!(
-            !matches!(&got, Err(r) if matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(EdgePairPose::Tilt.erased()))),
-            "{order}: the tilt does not escalate: {got:?}"
+            matches!(&got, Ok(super::Pose::Generic(at)) if at.len() == 1),
+            "{order}: the tilt crosses over the long span's reach from the origin: {got:?}"
         );
     }
 }

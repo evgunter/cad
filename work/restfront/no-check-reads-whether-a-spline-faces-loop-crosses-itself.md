@@ -2,7 +2,8 @@
 id: no-check-reads-whether-a-spline-faces-loop-crosses-itself
 kind: issue
 title: No check reads whether a spline face's loop crosses itself, and the measure answers
-status: open
+status: closed
+closed: 2026-12-24
 priority: P1
 opened: 2026-12-24
 ---
@@ -31,6 +32,17 @@ No verb is known to build such a loop. The planar half is
 `tier3-never-checks-a-planar-loop-is-simple` (PR 9602), whose residue names
 spline loops.
 
+**The doors, run (SECTARMS, 2026-12-24).** `topo::finish` takes a body
+whose pocket mouth crosses itself in a plane, and answers a volume for it;
+its caller has to reach the Euler operators, which the façade withholds.
+The STEP import refuses every such file that was tried, because its census
+reads each pair of edges in space: `UnrecordedContact`, an
+`EdgeEdgeCross` at the crossing. Tried at ε = 1e-6, 1e-9 and 1e-12: a prism
+whose outline crosses itself, its top a plane, and the same with its top
+the curved sheet `y = 0.5 + 0.1·x·z` as a `B_SPLINE_SURFACE_WITH_KNOTS`
+trimmed by its own straight lines, whose uncrossed twin imports with its
+volume. Not tried: a trim whose edges are splines.
+
 ## Owed
 
 A typed refusal, in tier 3, of a spline face's loop that meets itself off
@@ -39,3 +51,9 @@ other; a loop against itself is the same walk with each pair of neighbours
 read at the corner they share.
 
 - The block above is the row, for a ring and for the outer loop.
+
+## Closed (2026-12-24)
+
+One defect with `a-curved-faces-loop-that-crosses-itself-passes-tier-3`,
+which holds this row's evidence and what is owed.
+What check 6 reads of such a loop (SCALAR, PR 10817) is on that row too.

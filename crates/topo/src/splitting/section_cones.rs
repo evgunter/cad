@@ -36,8 +36,8 @@
 
 use geom_core::{Band, Decide, Tol};
 
-use super::PlaneSide;
 use super::finish::{FinishDesync, SplitFinishError, SplitNaming};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::fuse::{Joint, fuse};
@@ -190,8 +190,10 @@ fn fusion_at<T: Decide>(
                     WedgeSide::of(&dep),
                     band,
                 )
-                .map_err(|source| SplitFinishError::ConeCornerEscalated { vertex, source })?
-                {
+                .map_err(|why| SplitFinishError::ConeCornerEscalated {
+                    vertex,
+                    source: why.erased(),
+                })? {
                     return Ok(true);
                 }
             }

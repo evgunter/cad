@@ -28,12 +28,12 @@
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use geom_core::{Ellipse2, Point2, Tol, UnitVec2};
+use geom_core::{COINCIDENCE_RECOURSE, Ellipse2, Point2, Tol, UnitVec2, Vec2};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, StructureRefusal,
-    StructureRefusalKind, replay_guided, replay_recording,
+    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, PathError, ProfileError,
+    ProfileLoop, RawLoop, Segment, Start, Step, Stretched, StructureRefusal, StructureRefusalKind,
+    replay_guided, replay_recording, start,
 };
 
 use crate::fillet_recourse_followability::{
@@ -109,7 +109,7 @@ fn door(lp: ProfileLoop<f64>) -> Door {
 fn tilted_close(off: f64, arm: f64) -> Door {
     let t = tol();
     path(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(FRAC_PI_2, t)
             .and_then(|p| p.line(2.0 + arm, t))
             .and_then(|p| p.turn(FRAC_PI_2, t))
@@ -125,8 +125,7 @@ fn tilted_close(off: f64, arm: f64) -> Door {
 /// The line × arc corner of [`line_arc_internal`] at radius `0.75`,
 /// recorded, then replayed under guidance at `1.5 − 2.5ε₀`.
 fn guided_line_circle(eps0: f64) -> Door {
-    let closed = Open
-        .at(Point2::new(0.0, 3.0))
+    let closed = start(Point2::new(0.0, 3.0))
         .line_to(Point2::new(0.0, 0.0), tol())
         .and_then(|p| p.toward(1.0, 0.0, tol()))
         .and_then(|p| {
@@ -192,16 +191,15 @@ fn stored_bend(eps0: f64) -> Door {
 /// last head `0.9ε₀` off the first leg's line, at validation.
 fn straight_joint_at_start(eps0: f64) -> Door {
     let t = tol();
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|p| p.line(1.0, t))
         .and_then(|p| p.line_to(Point2::new(0.0, 2.0), t))
         .and_then(|p| p.line_to(Point2::new(-2.0, 0.9 * eps0), t))
         .and_then(|p| p.angle(0.0, t))
         .and_then(|p| p.line(1.0, t))
-        .and_then(|p| p.continue_to(Point2::new(-0.5, 0.9 * eps0), t))
-        .and_then(|p| p.continue_to(Start.arrives_tangent(), t));
+        .and_then(|p| p.tangent().line_to(Point2::new(-0.5, 0.9 * eps0), t))
+        .and_then(|p| p.tangent().line_to(Start.arrives_tangent(), t));
     match closed {
         Ok(closed) => match crate::common::profile(vec![crate::common::pinned(closed)]).validate(t)
         {
@@ -222,10 +220,10 @@ fn straight_joint_at_start(eps0: f64) -> Door {
 fn straight_run(d: f64) -> Door {
     let t = tol();
     path(
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|p| p.line(2.0, t))
-            .and_then(|p| p.fillet(0.5, t))
+            .and_then(|p| p.tangent().fillet(0.5, t))
             .and_then(|p| p.toward(0.0, 1.0, t))
             .and_then(|p| p.to(Point2::new(2.5 + d, 2.0), t))
             .and_then(|p| p.line_to(Start, t)),
@@ -248,6 +246,21 @@ fn nearly_whole_ellipse(gap: f64) -> Door {
         (ellipse.landing(a), Segment::Line),
         (Point2::new(0.0, 5.0), Segment::Line),
     ]))
+}
+
+/// The arc from (`a`, 0) to `end` of the ellipse with semi-axes `a`
+/// along `along` and `b` across it.
+fn stretched_arc(along: Vec2<f64>, (a, b): (f64, f64), end: Point2<f64>) -> Door {
+    path(start(Point2::new(a, 0.0)).ellipse_to(
+        Stretched {
+            c: Point2::new(0.0, 0.0),
+            along,
+            factor: a / b,
+            winding: ArcSweep::Ccw,
+            p: end,
+        },
+        tol(),
+    ))
 }
 
 /// A needle, its vertex within ε of its tip and beside it.
@@ -344,10 +357,37 @@ const DRIVEN: &[Driven] = &[
         offers: true,
         run: |e| {
             path(
-                Open.at(Point2::new(0.0, 0.0))
+                start(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.continue_to(Point2::new(2.0, 1.5 * e), tol())),
+                    .and_then(|p| p.tangent().line_to(Point2::new(2.0, 1.5 * e), tol())),
+            )
+        },
+    },
+    Driven {
+        id: "a leg that starts near the coordinate it runs to",
+        gate: Gate::PathCoordinateGap,
+        lever: "write another coordinate, or the leg's end as a point",
+        offers: true,
+        run: |e| {
+            path(
+                start(Point2::new(0.0, 0.0))
+                    .toward(1.0, 1.0, tol())
+                    .and_then(|p| p.line_to(profile::AtX(3.0 * e), tol())),
+            )
+        },
+    },
+    Driven {
+        id: "a leg whose heading meets its coordinate near the box's reach",
+        gate: Gate::PathCoordinatePastTheBox,
+        lever: "turn the heading toward the coordinate",
+        offers: true,
+        run: |e| {
+            let rate = (0.01 - 3.0 * e) / geom_core::tolerance::SESSION_BOX_DIAGONAL;
+            path(
+                start(Point2::new(0.0, 0.0))
+                    .toward(1.0, rate, tol())
+                    .and_then(|p| p.line_to(profile::AtY(0.01), tol())),
             )
         },
     },
@@ -358,10 +398,10 @@ const DRIVEN: &[Driven] = &[
         offers: true,
         run: |e| {
             path(
-                Open.at(Point2::new(0.0, 0.0))
+                start(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.line(3.0 * e, tol())),
+                    .and_then(|p| p.tangent().line(3.0 * e, tol())),
             )
         },
     },
@@ -375,15 +415,37 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "if smooth, declare it: .tangent()",
+        lever: "if smooth, continue smoothly (`tangent`)",
         offers: false,
         run: |e| {
             path(
-                Open.at(Point2::new(0.0, 0.0))
+                start(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
                     .and_then(|p| p.angle(3.0 * e, tol()))
                     .and_then(|p| p.line(1.0, tol())),
+            )
+        },
+    },
+    Driven {
+        id: "a self-aiming leg's departure",
+        gate: Gate::PathDepartureTurn,
+        lever: "change the leg so that it leaves along that direction",
+        offers: false,
+        run: |e| {
+            path(
+                start(Point2::new(2.0, 0.0))
+                    .angle(core::f64::consts::FRAC_PI_2 + 3.0 * e, tol())
+                    .and_then(|p| {
+                        let quarter = profile::Stretched {
+                            c: Point2::new(0.0, 0.0),
+                            along: geom_core::Vec2::new(1.0, 0.0),
+                            factor: 2.0,
+                            winding: profile::ArcSweep::Ccw,
+                            p: Point2::new(0.0, 1.0),
+                        };
+                        p.ellipse_to(quarter, tol())
+                    }),
             )
         },
     },
@@ -437,6 +499,39 @@ const DRIVEN: &[Driven] = &[
         run: |e| nearly_whole_ellipse(1e3 * e),
     },
     Driven {
+        id: "an ellipse leg's end beside a needle's tip",
+        gate: Gate::PathStretchEndStraddle,
+        lever: MOVE,
+        offers: false,
+        run: |e| {
+            stretched_arc(
+                Vec2::new(1.0, 0.0),
+                (1.0, 0.03 * e.sqrt()),
+                Point2::new(-1.0, 0.5 * e),
+            )
+        },
+    },
+    Driven {
+        id: "an ellipse leg's end beside its ellipse",
+        gate: Gate::PathStretchEnd,
+        lever: COINCIDENCE_RECOURSE,
+        offers: true,
+        run: |e| {
+            stretched_arc(
+                Vec2::new(1.0, 0.0),
+                (2.0, 1.0),
+                Point2::new(0.0, 1.0 + 3.0 * e),
+            )
+        },
+    },
+    Driven {
+        id: "a stretch that leaves an ellipse thin",
+        gate: Gate::PathStretchSemiAxis,
+        lever: "give a factor nearer 1",
+        offers: true,
+        run: |e| stretched_arc(Vec2::new(1.0, 0.0), (1.0, 3.0 * e), Point2::new(-1.0, 0.0)),
+    },
+    Driven {
         id: "a vertex beside a needle's tip",
         gate: Gate::EllipseEndsStraddle,
         lever: MOVE,
@@ -487,6 +582,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::CarrierCirclesExternal, NO_FIXTURE),
     (Gate::CarrierCirclesIdentity, NO_FIXTURE),
     (Gate::CarrierCirclesInternal, NO_FIXTURE),
+    (Gate::CarrierEllipsesIdentity, NO_FIXTURE),
     (Gate::CarrierLineCircle, NO_FIXTURE),
     (Gate::CircleEndClear, NO_FIXTURE),
     (Gate::CircleExtremePastArc, NO_FIXTURE),
@@ -496,7 +592,10 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::ContactAtSharedVertex, NO_FIXTURE),
     (Gate::EllipseCarrierResolution, NO_FIXTURE),
     (Gate::EllipseLanding, NO_FIXTURE),
-    (Gate::EllipseSemiAxesApart, NO_FIXTURE),
+    (Gate::EllipseRound, NO_FIXTURE),
+    (Gate::EllipseRoundCorner, NO_FIXTURE),
+    (Gate::EllipseRoundEnds, NO_FIXTURE),
+    (Gate::EllipseRoundPath, NO_FIXTURE),
     (Gate::EllipseSemiAxis, NO_FIXTURE),
     (Gate::EllipseEndsOnCarrier, NO_FIXTURE),
     (Gate::EllipseSweepLength, NO_FIXTURE),
@@ -525,16 +624,30 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathCarrierMeet, NO_FIXTURE),
     (Gate::PathCircleRadius, NO_FIXTURE),
     (Gate::PathCollinearTarget, NO_FIXTURE),
+    (
+        Gate::PathCoordinateAhead,
+        "shadowed by magnitude: a leg is no shorter than its departure's gap from the \
+         coordinate, which `Gate::PathCoordinateGap` reads first, so an f64 margin past that \
+         gate lies outside this one's band",
+    ),
     (Gate::PathCornerAdvance, NO_FIXTURE),
     (Gate::PathCornerAdvanceArc, NO_FIXTURE),
     (Gate::PathCornerReachArc, NO_FIXTURE),
     (Gate::PathDirectorNorm, NO_FIXTURE),
     (Gate::PathFilletRadius, NO_FIXTURE),
+    (Gate::PathFilletRunFull, NO_FIXTURE),
     (Gate::PathJunctionSide, NO_FIXTURE),
     (Gate::PathLineReach, READ_BACK),
+    (Gate::PathEllipseSemiAxis, NO_FIXTURE),
     (Gate::PathRectangleSide, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
+    (Gate::PathStretchFactor, EXACT),
+    (
+        Gate::PointInLoop,
+        "the question the containment rays answer: where none does the refusal is \
+         `RayCastingExhausted`, which carries no gate",
+    ),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
     (
@@ -543,12 +656,16 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
          expression: no f64 door reads it (audit row F43; its refusal is \
          `recorded_directions`' `the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses`)",
     ),
-    (
-        Gate::SegmentDirectionSign,
-        "read outside the log at the least band, a choice between two sound spellings: \
-         it never refuses (audit row F43)",
-    ),
     (Gate::SegmentGap, NO_FIXTURE),
+    (
+        Gate::SegmentsMeet,
+        "the question a pair of segments is asked: its refusal carries the gate of the reading \
+         that was left undecided",
+    ),
+    (
+        Gate::SegmentsMeetHow,
+        "said beside the pair's answer, never read against a margin",
+    ),
 ];
 
 const EXACT: &str = "classified against the exact-order band, which no f64 margin lies inside";

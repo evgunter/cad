@@ -24,14 +24,29 @@ list of `GeomPred`s that must all hold:
   or surface it is. They always have an answer.
 - `PlaneDistance` compares a length, so it can be too close to call, and
   then it refuses.
+- `FaceLean` asks which way a face leans against a pull direction: with
+  it, against it (an undercut wall, and the cap at the far end), parallel
+  to it (a wall with no draft), or both ways in different parts. It takes
+  a set of these. It too can be too close to call.
+- `EdgeTurn` asks how the two faces meet at an edge: convex, as at the
+  outside of a box, concave, as at the foot of a boss, or smooth, as at a
+  fillet's rim or a cylinder's seam. It takes a set of these, so the sharp
+  edges are convex or concave. It reads what the kernel decided when it
+  accepted the body, so it is never too close to call. It refuses where
+  the body has no answer for an edge, naming the first and counting the
+  others. That is ordinary beside a spline face: a loft that wraps one
+  outline onto another has such seams. A predicate earlier in the list
+  that tells those edges from the rest leaves them out unread, where there
+  is one. The other seams of that loft have the same role and the same
+  kinds of face, so there it takes leaving all of its seams out.
 
 The distance is measured from a planar face *of the body itself*, given
-by name. So the rule still holds after the body moves. *Not yet:* asking
-for the convex edges
-(`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
+by name, and a pull is the way such a face faces. So the rule still holds
+after the body moves.
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // v4: the profile payload is its PROGRAM.
@@ -47,13 +62,13 @@ let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
-let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0) });
+let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0), slide: straight() });
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 let params = doc.var_env::<f64>();
 let edges = Selector::of(NamePat::of_kind(EntityKind::Edge));
 let faces = Selector::of(NamePat::of_kind(EntityKind::Face));
@@ -108,6 +123,30 @@ assert_eq!(
     select(&ev, cube, &cap(CapEnd::End)),
 );
 
+// DECIDED: a mould's three questions, of the box pulled out the way its
+// top cap faces.
+let leaning = |leans: &[Lean]| {
+    let leans = LeanSet::of(leans.iter().copied());
+    let rule = GeomPred::FaceLean { pull: top[0].clone(), leans };
+    select_where(&ev, cube, &faces, &[rule], &params, tol).expect("nothing is in-band here")
+};
+// Which walls are still to draft?
+assert_eq!(leaning(&[Lean::Parallel]).len(), 4);
+// Which faces lean back anywhere? Every undercut would, and the cap at the
+// far end does. This box has no undercut, so it is the only one.
+assert_eq!(leaning(&[Lean::Against, Lean::Both]), vec![floor.clone()]);
+// What does the pull release? The top and the four walls.
+assert_eq!(leaning(&[Lean::With, Lean::Parallel]).len(), 5);
+
+// KEPT: how the faces meet at an edge. Every edge of a box is convex, so
+// nothing on it is smooth or concave.
+let turning = |turns: &[EdgeTurn]| {
+    let rule = GeomPred::EdgeTurn(EdgeTurnSet::of(turns.iter().copied()));
+    select_where(&ev, cube, &edges, &[rule], &params, tol).expect("a box keeps every answer")
+};
+assert_eq!(turning(&[EdgeTurn::Convex]).len(), 12);
+assert!(turning(&[EdgeTurn::Smooth, EdgeTurn::Concave]).is_empty());
+
 // The comparand of a distance must BE a distance.
 assert!(matches!(
     select_where(
@@ -130,6 +169,7 @@ The rim of an extruded square's top face, with no coordinate written:
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // A unit box, authored through the document layer (v4: the
@@ -145,7 +185,7 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(
@@ -153,11 +193,12 @@ let (next, cube) = insert(
     Node::Extrude {
         profile: profile.into(),
         distance: Formula::literal(1.0, Dimension::Length).expect("a length"),
+        slide: straight(),
     },
 );
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 
 // The whole-body materializers: one door per entity kind.
 assert_eq!(all_faces(&ev, cube).len(), 6);
@@ -211,10 +252,23 @@ assert!(Selector::of(swept).matches(&rim(CapEnd::End)));
 assert!(Selector::of(NamePat::any().node(node).seg(SegPat::any())).matches(&rim(CapEnd::End)));
 assert!(!Selector::of(NamePat::any().node(RecipeNodeId::new(0, 8))).matches(&rim(CapEnd::End)));
 
-// A constrained path matches length for length.
+// A constrained path matches segment for segment.
 assert!(!Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]))
     .matches(&rim(CapEnd::End)));
 ```
+
+The one thing a pattern may leave out is which piece of a thing a name is.
+A loft may build the wall over one drawn side in several pieces, so one side
+may answer with several names. `SegTag::LoftWall` alone matches every piece,
+and `SegTag::RimEdge` every piece of their rims. Write
+`[SegTag::LoftWall, SegTag::SubArc]` for the pieces of the cut arcs alone.
+The joint between two pieces is no piece, and is matched by
+`[SegTag::LoftWall, SegTag::SubArcJoint]`.
+
+Not yet: a rim or a seam that ends where its two faces turn from a convex
+corner to a concave one is also in pieces, and `SegTag::RimEdge` or
+`SegTag::LoftSeam` alone misses those. They end in `SegTag::Fragment`
+(`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
 
 ## Alternatives, and names inside names
 
@@ -298,6 +352,7 @@ count and not a list.
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // v4: the profile payload is its PROGRAM — a chain
@@ -313,7 +368,7 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let (next, profile) = insert(
     &doc,
-    Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
+    Node::Profile(ProfileProgram { loops: vec![square.into()], ids: Vec::new(), on: None }),
 );
 doc = next;
 let (next, cube) = insert(
@@ -321,11 +376,12 @@ let (next, cube) = insert(
     Node::Extrude {
         profile: profile.into(),
         distance: Formula::literal(1.0, Dimension::Length).expect("a length"),
+        slide: straight(),
     },
 );
 doc = next;
 
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 
 // Select the end cap by NAME, then ask where it is.
 let top = Selector::of(
@@ -373,7 +429,7 @@ A pair too close to call refuses (`docs/guide/fail-loud.md`, section 3).
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis, straight};
 
 let tol = Tol::witness();
 let mut insert = |doc: &Doc<ProfileProgram>, node| {
@@ -385,7 +441,8 @@ let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 let footprint = |x0: f64, y0: f64, x1: f64, y1: f64| ProfileProgram {
     loops: vec![
         LoopProgram::polygon([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
     ],
     ids: Vec::new(),
     on: None,
@@ -397,9 +454,9 @@ let footprint = |x0: f64, y0: f64, x1: f64, y1: f64| ProfileProgram {
 // relation is visible in the tree before anything is evaluated.
 let doc = Doc::<ProfileProgram>::empty_derived("select-example", tol);
 let (doc, pf1) = insert(&doc, Node::Profile(footprint(0.0, 0.0, 1.0, 1.0)));
-let (doc, base) = insert(&doc, Node::Extrude { profile: pf1.into(), distance: len(1.0) });
+let (doc, base) = insert(&doc, Node::Extrude { profile: pf1.into(), distance: len(1.0), slide: straight() });
 let (doc, pf2) = insert(&doc, Node::Profile(footprint(0.25, 0.25, 0.75, 0.75)));
-let (doc, block) = insert(&doc, Node::Extrude { profile: pf2.into(), distance: len(0.5) });
+let (doc, block) = insert(&doc, Node::Extrude { profile: pf2.into(), distance: len(0.5), slide: straight() });
 // The one bundle constructor: the slide its author writes, and the
 // constant zero on every freedom left unnamed.
 let placed = Placed::unmated(vec![(Coord::slide(TargetAxis::Z), len(1.0))]);
@@ -415,7 +472,7 @@ let (doc, uni) = insert(
     &doc,
     Node::Union { members: Bodies::spelled(vec![base.into(), resting.into()]) },
 );
-let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol);
+let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 let value = ev.value(uni).expect("the union evaluates");
 let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
     panic!("expected a body");

@@ -22,11 +22,16 @@
 //!
 //! A delete is planned, then run ([`Body::plan_strut_prune`],
 //! [`Body::prune_strut`]): the plan only reads, so a door can re-check
-//! what it proved between the two. Only a planar face is pruned: the
-//! bridge `mekr` mints is a line chord, which lies in a plane's face and
-//! in no curved one's.
+//! what it proved between the two. A strut with one free end goes from any
+//! face, since `kev` mints nothing, unless that end is where the face's
+//! chart is singular (a sphere's pole, a cone's apex, a spline net's
+//! collapsed side): a face over such a point holds it at a vertex, and the
+//! strut is what puts one there. One with both ends free goes from a planar
+//! face alone: the bridge `mekr` mints is a line chord, which lies in a
+//! plane's face and in no curved one's.
 
-use geom_core::Tol;
+use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
+use geom_core::{Band, Tol};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
@@ -50,8 +55,10 @@ pub(crate) struct StrutPrune {
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrutRefusal {
-    /// The face is not a plane, where the lone ring's bridge does not
-    /// lie.
+    /// The face is curved, and the strut's free end is on a singular point
+    /// of its chart, or not decided off one; or it is curved and both ends
+    /// are free, where the lone ring's bridge does not lie in the face. Or
+    /// the face's surface is not described, and neither is read.
     Curved,
     /// Both ends are free and the strut is the face's outline: the face
     /// would be left with a lone vertex for its outline, which bounds no
@@ -98,9 +105,11 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// # Errors
     ///
-    /// [`StrutRefusal::Curved`] where `face` is not a plane;
-    /// [`StrutRefusal::LoneOutline`] where both ends are free and the
-    /// strut is `face`'s outline.
+    /// [`StrutRefusal::Curved`] where the free end is not decided off every
+    /// singular point of `face`'s chart at `band`, where both ends are free
+    /// and `face` is not a plane, and where `face`'s surface is not
+    /// described. [`StrutRefusal::LoneOutline`] where both ends are free and
+    /// the strut is the outline of a plane face.
     ///
     /// # Panics
     ///
@@ -111,17 +120,25 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         &self,
         face: FaceKey,
         toward_free: HalfEdgeKey,
+        band: Band,
     ) -> Result<StrutPrune, StrutRefusal> {
         let view = self.proven_face(face);
-        if !matches!(view.surface(), Ok(geom::Surface::Plane { .. })) {
-            return Err(StrutRefusal::Curved);
-        }
         let toward = proven(&self.half_edges, toward_free, EntityId::HalfEdge);
         let (other_end, ring) = (toward.start, toward.parent_loop);
         let free = self.half_edge_end(toward_free).unwrap_or_else(|| {
             unreachable!("strut half {toward_free:?} resolved above, and a live half has an end")
         });
         let lone = self.strut_tip(toward_free).then_some((other_end, ring));
+        let Ok(surface) = view.surface() else {
+            return Err(StrutRefusal::Curved);
+        };
+        let tip = self.linked_vertex_point(free, EntityId::HalfEdge(toward_free), "end");
+        let off = singular_points(surface)
+            .into_iter()
+            .all(|(_, point)| vertex_at_singular_point(tip, point, band) == Ok(false));
+        if !off || (lone.is_some() && !matches!(surface, geom::Surface::Plane { .. })) {
+            return Err(StrutRefusal::Curved);
+        }
         if lone.is_some() && ring == view.record().outer {
             return Err(StrutRefusal::LoneOutline);
         }
@@ -188,5 +205,68 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         )?;
         self.kev(bridge.he_plus)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::fixtures::{describe_pending_as, ops_segment, ops_strutted};
+    use geom::Surface;
+    use geom_core::{Point3, Vec3};
+
+    /// The sphere of radius 3 whose north pole is `off` metres past
+    /// `(2, 0, 0)` along `+x`, its other pole 6 m behind it.
+    fn poled(off: f64) -> Surface<f64> {
+        let centre = Point3::new(2.0 + off - 3.0, 0.0, 0.0);
+        Surface::Sphere {
+            frame: geom::Frame::new(centre, Vec3::unit_x(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(3.0, Tol::witness()),
+        }
+    }
+
+    /// **A strut goes only where its free end is decided off the chart's
+    /// poles.** A chain of two edges on a sphere, the last one's free end a
+    /// multiple of ε from a pole: 5 ε is in the band and stays, 11 ε is past
+    /// it and goes. The face's surface undescribed, it stays.
+    #[test]
+    fn a_strut_whose_tip_is_in_the_band_of_a_pole_is_not_pruned() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for (off, stays) in [(0.0, true), (5.0, true), (11.0, false)] {
+            let (mut body, seed, _, strut) = ops_strutted(tol);
+            describe_pending_as(&mut body, &poled(off * band.zero()));
+            let plan = body.plan_strut_prune(seed.face, strut.he_plus, band);
+            let want = if stays {
+                Err(StrutRefusal::Curved)
+            } else {
+                Ok(strut.vertex)
+            };
+            assert_eq!(plan.map(|plan| plan.free), want, "{off} ε off");
+        }
+        let (body, seed, _, strut) = ops_strutted(tol);
+        let plan = body.plan_strut_prune(seed.face, strut.he_plus, band);
+        assert_eq!(plan.map(|plan| plan.free), Err(StrutRefusal::Curved));
+    }
+
+    /// **A lone strut that is its face's whole outline refuses by the face's
+    /// kind first**: on a sphere the ring's bridge does not lie in the face,
+    /// which its readers record as a case not built; on a plane the outline
+    /// would be left a lone vertex. Red where the outline is asked first.
+    #[test]
+    fn a_lone_outline_on_a_curved_face_refuses_as_curved() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for (surface, want) in [
+            (poled(1.0), StrutRefusal::Curved),
+            (Surface::Plane { frame }, StrutRefusal::LoneOutline),
+        ] {
+            let (mut body, seed, lone) = ops_segment(tol);
+            describe_pending_as(&mut body, &surface);
+            let plan = body.plan_strut_prune(seed.face, lone.he_plus, band);
+            assert_eq!(plan.map(|plan| plan.free), Err(want));
+        }
     }
 }

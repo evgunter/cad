@@ -20,8 +20,8 @@ use corpus::plate_param::{
 };
 use corpus::{body_of, eval};
 use editor_core::{
-    Dimension, DocEdit, EvalOutcome, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId,
-    SlotId, StepArg, VarName, apply,
+    Dimension, DocEdit, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, SlotId, StepArg,
+    VarName, apply,
 };
 use editor_core::{WrittenLoop, WrittenPlace};
 use geom_core::Tol;
@@ -66,6 +66,7 @@ fn scene() -> Scene {
             node: Box::new(Node::Extrude {
                 profile: profile.into(),
                 distance: len(PLATE_DEPTH),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -136,7 +137,6 @@ fn a_parameter_edit_re_evaluates_into_new_geometry() {
     let volume_at = |r: f64| {
         let doc = set_hole_r(&s.doc, r);
         let ev = eval::<f64>(&doc);
-        assert_eq!(ev.outcome, EvalOutcome::Completed, "r = {r} evaluates");
         topo::test_support::pinned_volume(
             "mass properties",
             &topo::test_support::finished(
@@ -411,7 +411,7 @@ fn the_slot_door_and_define_var_both_leave_a_zero_radius_to_evaluation() {
     )
     .expect("a well-formed radius applies");
     let ev = eval::<f64>(&ok.doc);
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
+    assert!(ev.stands().all(|(_, stand)| stand.is_ok()), "it builds");
 }
 
 /// The profile node really does expose the parametric slots (§5 item 3:
@@ -438,8 +438,8 @@ fn the_hole_radii_are_addressable_slots() {
     // Sanity: the helper builds the same loop the document carries —
     // its radius authored by name, and stored as a reader of the
     // variable that name holds.
-    let circle = |lp: &editor_core::LoopProgram| match lp {
-        editor_core::LoopProgram::Circle { centre, radius } => (
+    let circle = |entry: &editor_core::LoopEntry| match entry {
+        editor_core::LoopEntry::Drawn(editor_core::LoopProgram::Circle { centre, radius }) => (
             centre.map(|c| s.doc.written(&editor_core::Expr::var(c, Dimension::Length))),
             s.doc.unparse(
                 &s.doc
@@ -473,7 +473,7 @@ fn a_resolve_refusal_keeps_the_other_loops_and_logs_nothing_for_them() {
     let tol = Tol::witness();
     let at = |x: f64, y: f64| [len(x), len(y)];
     let pen_loop = LoopProgram::Chain(vec![
-        ProgramStep::At(at(0.0, 0.0)),
+        ProgramStep::Start(at(0.0, 0.0)),
         ProgramStep::Angle(Formula::zero(Dimension::Angle)),
         ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
         ProgramStep::LineTo(ProgramTarget::Point(at(1.0, 1.0))),
@@ -509,8 +509,8 @@ fn a_resolve_refusal_keeps_the_other_loops_and_logs_nothing_for_them() {
     )
     .expect("declares")
     .doc;
-    let (doc, profile) = inserted(&doc, vec![circle(), pen_loop]);
-    let (doc, twin) = inserted(&doc, vec![circle()]);
+    let (doc, profile) = inserted(&doc, vec![circle().into(), pen_loop.into()]);
+    let (doc, twin) = inserted(&doc, vec![circle().into()]);
     let var = doc.var_named(HOLE_R).expect("declared");
     let doc = apply(&doc, &DocEdit::DeleteVar { var: var.into() }, tol)
         .expect("a variable deletes, its readers left unresolved")

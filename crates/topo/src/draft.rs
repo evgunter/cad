@@ -83,8 +83,9 @@
 //! - **two walls interfere**: two faces, one of them changed, meet away
 //!   from where they are joined ([`DraftError::Interfere`]), or a wall
 //!   has passed a whole feature without crossing it, or has carried its
-//!   own solid into another ([`DraftError::Passes`]). The question is of
-//!   the faces, never of the planes run on past their edges.
+//!   own solid into another ([`DraftError::Passes`],
+//!   [`DraftError::PassEachOther`]). The question is of the faces, never of
+//!   the planes run on past their edges.
 //!
 //! # Why the body that comes back does not cross itself
 //!
@@ -92,9 +93,11 @@
 //! each other and nothing further, so the draft asks the rest. Every face
 //! it changes is flat, and four readings together answer:
 //!
-//! 1. **each changed face's boundary is simple**, and its loops stand
-//!    apart: no loop meets itself away from the vertices its edges share,
-//!    and no two loops meet;
+//! 1. **no two edges of a changed face meet** away from the vertices they
+//!    share, in one loop or in two. An edge that crosses itself, as a
+//!    spline can, is not read
+//!    (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`),
+//!    and what 2 to 4 say rests on there being none;
 //! 2. **the loops nest as they have to**: every hole is inside the outer
 //!    loop and outside every other hole. With 1, the face is one region
 //!    of its plane, and the parity by which a line cuts it is right;
@@ -124,6 +127,7 @@ use geom_core::{
     RigidMotion, Sign, Tol, UnitVec3, Vec3,
 };
 
+use crate::attach::Redescription;
 use crate::body::Body;
 use crate::cell::Cell;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, ShellKey, VertexKey};
@@ -241,17 +245,19 @@ impl DraftQuestion {
             Self::FacesPull => {
                 "leave that wall out, or change the pull direction or the neutral plane"
             }
-            Self::Reach => "use a smaller angle, or a neutral plane closer to square with the pull",
+            Self::Reach => {
+                "use an angle nearer to zero, or a neutral plane closer to square with the pull"
+            }
             Self::ClearOfNeutral => {
-                "use a smaller angle, or a neutral plane closer to square with the pull"
+                "use an angle nearer to zero, or a neutral plane closer to square with the pull"
             }
             Self::Corner => {
                 "draft every wall at that corner or none of them, or put the neutral plane \
                  through it"
             }
             Self::Sweep | Self::Interference => {
-                "use a smaller angle, or move the neutral plane closer to where the walls come \
-                 together"
+                "use an angle nearer to zero, or move the neutral plane closer to where the walls \
+                 come together"
             }
         }
     }
@@ -269,7 +275,7 @@ pub enum CornerFault {
 }
 
 /// Why a draft was refused. Every arm that is about a wall names it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum DraftError<T: Real> {
     /// The committed tolerance admits no ambiguity band.
     Band {
@@ -383,10 +389,19 @@ pub enum DraftError<T: Real> {
     /// another solid) without crossing it, or has carried its own solid
     /// or feature past another.
     Passes {
-        /// The drafted wall, where one wall is known to have done it.
+        /// The drafted wall, where one wall is known to have done it: where
+        /// several moved at once, none is.
         wall: Option<FaceKey>,
         /// A face of what it passed.
         feature: FaceKey,
+    },
+    /// Two shells that the draft changes have moved past each other without
+    /// crossing, and which of them passed the other is not known.
+    PassEachOther {
+        /// A face of one, the lesser key of the two.
+        shell: FaceKey,
+        /// A face of the other.
+        other: FaceKey,
     },
     /// Whether two faces interfere could not be certified.
     InterferenceUncertified {
@@ -449,7 +464,7 @@ pub enum DraftError<T: Real> {
     Carry {
         /// The carry's refusal.
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The drafted body did not finish, so it was discarded.
     NotValid {
@@ -459,9 +474,23 @@ pub enum DraftError<T: Real> {
 }
 
 impl<T: Real> DraftError<T> {
-    /// The refusal's sentence, ended at the door `at` reads it.
+    /// The refusal's sentence, ended at the door `at` reads it, each cell
+    /// said by its key.
     fn write(&self, f: &mut core::fmt::Formatter<'_>, at: Option<ReadAt>) -> core::fmt::Result {
+        self.say(&mut ByKey(f), at)
+    }
+
+    /// **The refusal's sentence, each cell it names said by `f`**: the
+    /// one text of the refusal, for a reader that has a name for a cell
+    /// where the kernel has a key. A refusal of another layer that it
+    /// quotes says its own cells.
+    ///
+    /// # Errors
+    ///
+    /// The writer's.
+    pub fn say(&self, f: &mut impl SayCell, at: Option<ReadAt>) -> core::fmt::Result {
         use DraftQuestion as Q;
+        use EntityId::{Edge, Face, Vertex};
         let length = |x: &T| geom_core::prose::computed(x, geom_core::Dimension::Length);
         match self {
             Self::Band { error } => write!(f, "{error}"),
@@ -469,83 +498,124 @@ impl<T: Real> DraftError<T> {
                 f,
                 "no wall was selected to draft. Recourse: select at least one wall"
             ),
-            Self::WallStale { wall } => write!(
-                f,
-                "face {wall}, selected to draft, is not in the body. Recourse: select a face of \
-                 this body"
-            ),
-            Self::WallRepeated { wall } => write!(
-                f,
-                "face {wall} was selected to draft twice. Recourse: select each wall once"
-            ),
-            Self::NotPlanar { wall, kind } => write!(
-                f,
-                "face {wall} is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
-                kind.adjective()
-            ),
+            Self::WallStale { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    ", selected to draft, is not in the body. Recourse: select a face of this body"
+                )
+            }
+            Self::WallRepeated { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " was selected to draft twice. Recourse: select each wall once"
+                )
+            }
+            Self::NotPlanar { wall, kind } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
+                    kind.adjective()
+                )
+            }
             Self::NeighbourNotPlanar {
                 wall,
                 neighbour,
                 kind,
-            } => write!(
-                f,
-                "face {wall} meets face {neighbour}, which is {}, and a wall drafts only where \
-                 every face it meets is flat. {NOT_YET_ENDING}",
-                kind.adjective()
-            ),
+            } => {
+                f.cell(Face(*wall))?;
+                f.write_str(" meets ")?;
+                f.cell(Face(*neighbour))?;
+                write!(
+                    f,
+                    ", which is {}, and a wall drafts only where every face it meets is flat. \
+                     {NOT_YET_ENDING}",
+                    kind.adjective()
+                )
+            }
             Self::Angle { angle } => write!(
                 f,
                 "a draft angle of {} is not below 90 degrees. Recourse: {}",
                 geom_core::prose::computed(angle, geom_core::Dimension::Angle),
                 Q::Angle.lever()
             ),
-            Self::ParallelToNeutral { wall } => write!(
-                f,
-                "face {wall} is parallel to the neutral plane, so there is no line for it to \
-                 turn about. Recourse: leave that wall out, or turn the neutral plane"
-            ),
-            Self::PivotMissesWall { wall, gap } => write!(
-                f,
-                "the neutral plane does not cross face {wall}: it passes {} from it. Recourse: {}",
-                length(gap),
-                Q::Pivot.lever()
-            ),
-            Self::FacesPull { wall } => write!(
-                f,
-                "face {wall} faces straight along the pull, so it is not a wall to draft. \
-                 Recourse: {}",
-                Q::FacesPull.lever()
-            ),
-            Self::TooSteep { wall, .. } => write!(
-                f,
-                "face {wall} turns about a line that leans on the pull, and no wall through that \
-                 line reaches the draft angle. Recourse: {}",
-                Q::Reach.lever()
-            ),
-            Self::MeetsNeutral { wall } => write!(
-                f,
-                "at the draft angle face {wall} would lie in the neutral plane or turn past it. \
-                 Recourse: {}",
-                Q::ClearOfNeutral.lever()
-            ),
-            Self::WallInPart { wall, left_out } => write!(
-                f,
-                "face {left_out} touches face {wall} on the same surface and was not selected \
-                 with it, so the draft would tear them apart. Recourse: select both"
-            ),
+            Self::ParallelToNeutral { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " is parallel to the neutral plane, so there is no line for it to turn \
+                     about. Recourse: leave that wall out, or turn the neutral plane"
+                )
+            }
+            Self::PivotMissesWall { wall, gap } => {
+                f.write_str("the neutral plane does not cross ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    ": it passes {} from it. Recourse: {}",
+                    length(gap),
+                    Q::Pivot.lever()
+                )
+            }
+            Self::FacesPull { wall } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " faces straight along the pull, so it is not a wall to draft. Recourse: {}",
+                    Q::FacesPull.lever()
+                )
+            }
+            Self::TooSteep { wall, .. } => {
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " turns about a line that leans on the pull, and no wall through that line \
+                     reaches the draft angle. Recourse: {}",
+                    Q::Reach.lever()
+                )
+            }
+            Self::MeetsNeutral { wall } => {
+                f.write_str("at the draft angle ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " would lie in the neutral plane or turn past it. Recourse: {}",
+                    Q::ClearOfNeutral.lever()
+                )
+            }
+            Self::WallInPart { wall, left_out } => {
+                f.cell(Face(*left_out))?;
+                f.write_str(" touches ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    " on the same surface and was not selected with it, so the draft would tear \
+                     them apart. Recourse: select both"
+                )
+            }
             Self::Corner {
                 vertex,
                 walls,
                 fault,
             } => {
-                write!(f, "drafting ")?;
-                for (i, wall) in walls.iter().enumerate() {
-                    let before = if i == 0 { "" } else { ", " };
-                    write!(f, "{before}face {wall}")?;
+                // One wall by name: the vertex tells the others, and the
+                // site cites them all.
+                f.write_str("drafting ")?;
+                if let Some((first, rest)) = walls.split_first() {
+                    f.cell(Face(*first))?;
+                    match rest.len() {
+                        0 => Ok(()),
+                        1 => f.write_str(" and one more wall"),
+                        n => write!(f, " and {n} more walls"),
+                    }?;
                 }
+                f.write_str(" leaves the faces at ")?;
+                f.cell(Vertex(*vertex))?;
                 write!(
                     f,
-                    " leaves the faces at vertex {vertex} {}. Recourse: {}",
+                    " {}. Recourse: {}",
                     match fault {
                         CornerFault::NoPoint => "with no single point in common",
                         CornerFault::Splits => {
@@ -559,67 +629,99 @@ impl<T: Real> DraftError<T> {
                 wall,
                 neighbour,
                 edge,
-            } => write!(
-                f,
-                "at the draft angle edge {edge}, where faces {wall} and {neighbour} meet it, has \
-                 no length left, or runs or climbs the other way. Recourse: {}",
-                Q::Sweep.lever()
-            ),
-            Self::Interfere { wall, other } => write!(
-                f,
-                "at the draft angle face {wall} runs into face {other}. Recourse: {}",
-                Q::Interference.lever()
-            ),
-            Self::Passes { wall, feature } => {
-                match wall {
-                    Some(wall) => write!(f, "at the draft angle face {wall}")?,
-                    None => write!(f, "at the draft angle a drafted wall")?,
-                }
+            } => {
+                f.write_str("at the draft angle ")?;
+                f.cell(Edge(*edge))?;
+                f.write_str(", which ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" and ")?;
+                f.cell(Face(*neighbour))?;
+                f.write_str(" meet,")?;
                 write!(
                     f,
-                    " has moved past the whole feature bounded by face {feature}. Recourse: {}",
-                    Q::Interference.lever()
+                    " has no length, or runs or climbs backwards. Recourse: {}",
+                    Q::Sweep.lever()
                 )
+            }
+            Self::Interfere { wall, other } => {
+                f.write_str("at the draft angle ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" runs into ")?;
+                f.cell(Face(*other))?;
+                write!(f, ". Recourse: {}", Q::Interference.lever())
+            }
+            Self::Passes { wall, feature } => {
+                f.write_str("at the draft angle ")?;
+                match wall {
+                    Some(wall) => {
+                        f.cell(Face(*wall))?;
+                        f.write_str(" has")?;
+                    }
+                    None => f.write_str("some of the selected walls have")?,
+                }
+                f.write_str(" moved past the whole feature bounded by ")?;
+                f.cell(Face(*feature))?;
+                write!(f, ". Recourse: {}", Q::Interference.lever())
+            }
+            Self::PassEachOther { shell, other } => {
+                f.write_str("at the draft angle the shells bounded by ")?;
+                f.cell(Face(*shell))?;
+                f.write_str(" and ")?;
+                f.cell(Face(*other))?;
+                f.write_str(" have moved past each other")?;
+                write!(f, ". Recourse: {}", Q::Interference.lever())
             }
             Self::InterferenceUncertified {
                 wall,
                 other,
                 refusal,
             } => {
+                f.write_str("whether ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" stays clear of ")?;
+                f.cell(Face(*other))?;
                 write!(
                     f,
-                    "whether face {wall} stays clear of face {other} at the draft angle could \
-                     not be certified: {refusal}. {}",
+                    " at the draft angle could not be certified: {}. {}",
+                    crate::shell::embedding_refusal_said(refusal),
                     crate::shell::embedding_refusal_ending(refusal, Q::Interference.lever())
                 )
             }
-            Self::BoundaryUnread { face, why } => write!(
-                f,
-                "whether the edges of face {face} meet at the draft angle could not be decided: \
-                 {}. Recourse: {}",
-                crate::validate::meeting_words(*why),
-                Q::Interference.lever()
-            ),
-            Self::PassUnread { feature, error } => write!(
-                f,
-                "whether a drafted wall has moved past the feature face {feature} bounds could \
-                 not be read: {}",
-                read_at(&**error, at)
-            ),
-            Self::RecordedTouch { wall, cell } => write!(
-                f,
-                "the body records a touch at {cell}, on a face that drafting face {wall} changes. \
-                 {NOT_YET_ENDING}"
-            ),
+            Self::BoundaryUnread { face, why } => {
+                f.write_str("whether the edges of ")?;
+                f.cell(Face(*face))?;
+                write!(
+                    f,
+                    " meet at the draft angle could not be decided: {}. Recourse: {}",
+                    crate::validate::meeting_words(*why),
+                    Q::Interference.lever()
+                )
+            }
+            Self::PassUnread { feature, error } => {
+                f.write_str("cannot tell whether a drafted wall passed ")?;
+                f.cell(Face(*feature))?;
+                write!(f, ": {}", read_at(&**error, at))
+            }
+            Self::RecordedTouch { wall, cell } => {
+                f.write_str("the body records a touch at ")?;
+                f.cell(cell.entity())?;
+                f.write_str(", on a face that drafting ")?;
+                f.cell(Face(*wall))?;
+                write!(f, " changes. {NOT_YET_ENDING}")
+            }
             Self::SharedPoint {
                 wall,
                 vertex,
                 other,
-            } => write!(
-                f,
-                "drafting face {wall} changes a face at vertex {vertex}, which shares its point \
-                 with vertex {other}. {NOT_YET_ENDING}"
-            ),
+            } => {
+                f.write_str("drafting ")?;
+                f.cell(Face(*wall))?;
+                f.write_str(" changes a face at ")?;
+                f.cell(Vertex(*vertex))?;
+                f.write_str(", which shares its point with ")?;
+                f.cell(Vertex(*other))?;
+                write!(f, ". {NOT_YET_ENDING}")
+            }
             Self::Undecided {
                 question, source, ..
             } => write!(
@@ -627,12 +729,10 @@ impl<T: Real> DraftError<T> {
                 "{}",
                 source.undecided(question.subject(), source.ending(question.lever()))
             ),
-            Self::Restate { error, .. } => write!(
-                f,
-                "an edge beside a drafted wall could not be restated: {}",
-                read_at(&**error, at)
-            ),
-            Self::Carry { refusal } => refusal.write_at_a_door(f),
+            Self::Restate { error, .. } => write!(f, "{}", read_at(&**error, at)),
+            Self::Carry { refusal } => {
+                write!(f, "{}", core::fmt::from_fn(|f| refusal.write_at_a_door(f)))
+            }
             Self::NotValid { findings } => write!(
                 f,
                 "the drafted body is not a finished body, so it is discarded: {}",
@@ -642,7 +742,106 @@ impl<T: Real> DraftError<T> {
     }
 }
 
+/// **How a refusal's sentence says a cell** ([`DraftError::say`]): its
+/// kind and its key where the kernel tells it, a name of the reader's
+/// where the reader has one.
+pub trait SayCell: core::fmt::Write {
+    /// Writes the cell, as the noun phrase it is in a sentence.
+    ///
+    /// # Errors
+    ///
+    /// The writer's.
+    fn cell(&mut self, key: EntityId) -> core::fmt::Result;
+}
+
+/// Cells said by kind and key.
+struct ByKey<'a, 'f>(&'a mut core::fmt::Formatter<'f>);
+
+impl core::fmt::Write for ByKey<'_, '_> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        self.0.write_str(s)
+    }
+}
+
+impl SayCell for ByKey<'_, '_> {
+    fn cell(&mut self, key: EntityId) -> core::fmt::Result {
+        write!(self.0, "{key}")
+    }
+}
+
 geom_brep::ended_by_write!([T: Real] DraftError<T>);
+
+impl<T: Real> DraftError<T> {
+    /// **The operand entities this refusal cites**, each once, the one
+    /// it is about first: a wall before the face or the edge beside it,
+    /// a corner's vertex before the walls at it. A draft has one operand
+    /// and keeps every key, so each is the operand's.
+    ///
+    /// A feature passed by no one wall that is known ([`Self::Passes`])
+    /// is cited alone: the refusal is about the draft, and no entity of
+    /// its operand is that.
+    ///
+    /// Empty where the refusal names no entity: a refusal of the angle or
+    /// of the empty selection, and the arms that carry another layer's
+    /// refusal ([`Self::Carry`], [`Self::NotValid`]).
+    #[must_use]
+    pub fn site(&self) -> Vec<EntityId> {
+        use EntityId::{Edge, Face, Vertex};
+        let cited: Vec<EntityId> = match self {
+            Self::Band { .. }
+            | Self::NoWalls
+            | Self::Angle { .. }
+            | Self::Carry { .. }
+            | Self::NotValid { .. } => Vec::new(),
+            Self::WallStale { wall }
+            | Self::WallRepeated { wall }
+            | Self::NotPlanar { wall, .. }
+            | Self::ParallelToNeutral { wall }
+            | Self::PivotMissesWall { wall, .. }
+            | Self::FacesPull { wall }
+            | Self::TooSteep { wall, .. }
+            | Self::MeetsNeutral { wall } => vec![Face(*wall)],
+            Self::NeighbourNotPlanar {
+                wall, neighbour, ..
+            } => vec![Face(*wall), Face(*neighbour)],
+            Self::WallInPart { wall, left_out } => vec![Face(*wall), Face(*left_out)],
+            Self::Corner { vertex, walls, .. } => core::iter::once(Vertex(*vertex))
+                .chain(walls.iter().map(|&wall| Face(wall)))
+                .collect(),
+            Self::SweptPast {
+                wall,
+                neighbour,
+                edge,
+            } => vec![Face(*wall), Face(*neighbour), Edge(*edge)],
+            Self::Interfere { wall, other } | Self::InterferenceUncertified { wall, other, .. } => {
+                vec![Face(*wall), Face(*other)]
+            }
+            Self::Passes { wall, feature } => wall
+                .iter()
+                .chain([feature])
+                .map(|&face| Face(face))
+                .collect(),
+            Self::PassEachOther { shell, other } => vec![Face(*shell), Face(*other)],
+            Self::BoundaryUnread { face, .. } => vec![Face(*face)],
+            Self::PassUnread { feature, .. } => vec![Face(*feature)],
+            Self::RecordedTouch { wall, cell } => vec![Face(*wall), cell.entity()],
+            Self::SharedPoint {
+                wall,
+                vertex,
+                other,
+            } => vec![Face(*wall), Vertex(*vertex), Vertex(*other)],
+            Self::Undecided { wall, .. } => wall.iter().map(|&wall| Face(wall)).collect(),
+            Self::Restate { edge, .. } => edge.iter().map(|&edge| Edge(edge)).collect(),
+        };
+        let mut site: Vec<EntityId> = Vec::with_capacity(cited.len());
+        for key in cited {
+            if !site.contains(&key) {
+                site.push(key);
+            }
+        }
+        site
+    }
+}
 
 impl<T: Real> std::error::Error for DraftError<T> {}
 
@@ -698,10 +897,11 @@ struct Plane<T: Real> {
     at: Point3<T>,
 }
 
-/// [`draft_faces`] at its scalar.
+/// [`draft_faces`] at its scalar: the body of the door
+/// ([`crate::DraftDoor`] holds it).
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: the draft door at the certified
 // lanes' bound
-fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     operand: &T::Finished,
     selected: &[FaceKey],
     draft: Draft<T>,
@@ -913,9 +1113,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         .map(covered)
         .reduce(geom::cover::Cover::hull)
         .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
-    let (low, high) = cover.range_along(m);
-    let level = (o - Point3::origin()).dot(m);
-    let (low, high) = (low - level, high - level);
+    let (low, high) = cover.range_along(o, m);
     match decide(DraftRead::WallRise, Margin::of(high - low), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(DraftError::ParallelToNeutral { wall }),
@@ -939,7 +1137,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     // farthest point.
     let line = geom::Line {
         origin: pivot,
-        dir: UnitVec3::checked(t),
+        dir: UnitVec3::along(t),
     };
     let arm = faces
         .iter()
@@ -998,7 +1196,7 @@ fn turned<T: geom_brep::ScalarLanes>(
         return Err(DraftError::MeetsNeutral { wall });
     }
 
-    let outward = UnitVec3::checked(after);
+    let outward = UnitVec3::along(after);
     let axis = if record.sense.same_sense() {
         outward
     } else {
@@ -1034,7 +1232,7 @@ fn plane_frame<T: Real>(body: &Body<T>, face: FaceKey) -> geom::Frame<T> {
 struct Plan<T: Real> {
     walls: Vec<Wall<T>>,
     moved: Vec<(VertexKey, Point3<T>)>,
-    specs: Vec<(EdgeKey, EdgeCurveSpec<T>)>,
+    specs: Vec<(EdgeKey, Redescription<T>)>,
     /// Every face whose surface or boundary the draft changes.
     changed: Vec<FaceKey>,
 }
@@ -1062,57 +1260,28 @@ impl<T: Real> Plan<T> {
 }
 
 impl<T: geom_brep::ScalarLanes> Plan<T> {
-    /// The two faces that meet where two edges or vertices of `face`'s
-    /// boundary do: the ones across them from `face`, a drafted wall
-    /// first. An edge between two faces that stand still is moved at an
-    /// end, by the wall there. Where neither side has a drafted wall, or
-    /// both have one and the same, `face` stands for one of them.
-    fn named_at_a_contact(
+    /// The two faces that meet where two edges of `face`'s boundary do: the
+    /// ones across them from `face`, a drafted wall first. An edge between
+    /// two faces that stand still is moved at an end, by the wall there.
+    /// Where neither side has a drafted wall, or both have one and the same,
+    /// `face` stands for one of them.
+    fn named_where_edges_meet(
         &self,
         staged: &Body<T>,
         face: FaceKey,
-        contact: crate::validate::RingContact,
+        [a, b]: [EdgeKey; 2],
     ) -> (FaceKey, FaceKey) {
-        use crate::validate::RingContact as C;
-        let first = |lp| Cell::Vertex(loop_vertices(staged, lp)[0]);
-        let (a, b) = match contact {
-            C::Vertex {
-                ring_vertex,
-                outer_vertex,
-            } => (Cell::Vertex(ring_vertex), Cell::Vertex(outer_vertex)),
-            C::VertexOnEdge {
-                ring_vertex,
-                outer_edge,
-            } => (Cell::Vertex(ring_vertex), Cell::Edge(outer_edge)),
-            C::OuterVertexOnEdge {
-                outer_vertex,
-                ring_edge,
-            } => (Cell::Edge(ring_edge), Cell::Vertex(outer_vertex)),
-            C::Edge {
-                ring_edge,
-                outer_edge,
-            }
-            | C::EdgesMeet {
-                ring_edge,
-                outer_edge,
-            } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
-            C::Circles {
-                ring_loop,
-                outer_loop,
-            } => (first(ring_loop), first(outer_loop)),
-        };
-        let across = |cell: Cell| {
+        let across = |edge: EdgeKey| {
             let drafted = |f: &FaceKey| self.wall_of(*f).is_some();
-            let mut beside = faces_at(staged, cell);
-            let at_an_end = match cell {
-                Cell::Edge(edge) if !beside.iter().any(drafted) => {
-                    let (from, to) = crate::query::edge_ends(staged, edge);
-                    [from, to]
-                        .into_iter()
-                        .flat_map(|v| staged.faces_of_vertex_linked(v))
-                        .find(drafted)
-                }
-                _ => None,
+            let mut beside = crate::edge_faces(staged, edge).to_vec();
+            let at_an_end = if beside.iter().any(drafted) {
+                None
+            } else {
+                let (from, to) = crate::query::edge_ends(staged, edge);
+                [from, to]
+                    .into_iter()
+                    .flat_map(|v| staged.faces_of_vertex_linked(v))
+                    .find(drafted)
             };
             beside.retain(|&f| f != face);
             beside.sort_by_key(|f| !drafted(f));
@@ -1284,12 +1453,12 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
             })?;
             specs.push((
                 edge,
-                EdgeCurveSpec {
+                Redescription::TakesCurve(EdgeCurveSpec {
                     description,
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: span.0,
                     param_end: span.1,
-                },
+                }),
             ));
         }
         plan.moved = moved;
@@ -1425,8 +1594,8 @@ fn untouched_records<T: Real>(
 /// together as two walls of one may.
 ///
 /// Two planar faces are read by the shell's own reading
-/// ([`crate::shell::walls_cross`]), which is right for faces whose
-/// boundaries are simple ([`loops_stand_apart`]). A planar face and a
+/// ([`crate::shell::walls_cross`]), which is right for faces whose edges
+/// cross neither each other ([`loops_stand_apart`]) nor themselves. A planar face and a
 /// curved one are clear where their loci are proved apart
 /// ([`crate::census::faces_apart`]), and are otherwise asked of the
 /// clearance engine.
@@ -1511,56 +1680,40 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     Ok(())
 }
 
-/// **The boundary of every changed face is simple, and its loops stand
-/// apart**: read edge against edge, within a loop
-/// ([`crate::validate::loop_own_contact`]) and between two
-/// ([`crate::validate::ring_outer_contact`]), as the at-rest gate reads a
-/// hole against its outer loop.
+/// **No two edges of a changed face meet away from a corner they share**:
+/// each edge that moved read against every other edge of the face,
+/// of its own loop or another ([`crate::edges_apart`]).
 fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     staged: &Body<T>,
     plan: &Plan<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
-    use crate::validate::{RingOuterVerdict, loop_own_contact, ring_outer_contact};
-    let moved = |edge: EdgeKey| plan.specs.iter().any(|&(e, _)| e == edge);
-    for face in plan.changed_walls_first() {
-        let loops: Vec<LoopKey> = staged
-            .proven_face(face)
-            .loops()
-            .map(|(lp, ..)| lp)
-            .collect();
-        for (i, &lp) in loops.iter().enumerate() {
-            let own = core::iter::once_with(|| loop_own_contact(staged, lp, &moved, band));
-            let with_rest = loops[i + 1..]
-                .iter()
-                .map(|&ring| ring_outer_contact(staged, lp, ring, band));
-            for read in own.chain(with_rest) {
-                match read {
-                    RingOuterVerdict::Disjoint => {}
-                    RingOuterVerdict::Contact(contact) => {
-                        let (wall, other) = plan.named_at_a_contact(staged, face, contact);
-                        return Err(DraftError::Interfere { wall, other });
-                    }
-                    RingOuterVerdict::Escalated(source) => {
-                        return Err(DraftError::Undecided {
-                            wall: None,
-                            question: DraftQuestion::Interference,
-                            source,
-                        });
-                    }
-                    RingOuterVerdict::Unread(why) => {
-                        return Err(DraftError::BoundaryUnread { face, why });
-                    }
-                }
+    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    let moved = plan.specs.iter().map(|&(e, _)| e).collect();
+    edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
+        let face = found.face;
+        match found.how {
+            HowEdgesMeet::Meet => {
+                let (wall, other) = plan.named_where_edges_meet(staged, face, found.edges);
+                DraftError::Interfere { wall, other }
             }
+            HowEdgesMeet::Undecided(source) => DraftError::Undecided {
+                wall: None,
+                question: DraftQuestion::Interference,
+                source,
+            },
+            HowEdgesMeet::Unread(why) => DraftError::BoundaryUnread { face, why },
         }
-    }
-    Ok(())
+    })
 }
 
 /// The cell pairs the clearance engine may read for one pair of faces: a
 /// recorded run dial, and exhausting it refuses.
+// work-bound: cap — refuses with the engine's `CellBudget::Pairs`
 const PAIR_MAX_CELL_PAIRS: usize = 65_536;
+
+/// Whether a wall turned over a point is left open.
+struct TurnOpen;
 
 impl<T: geom_brep::ScalarLanes> Wall<T> {
     /// The face of this wall that turned over `x`, a point that did not
@@ -1569,8 +1722,10 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
     /// pivot line and as far from it as `x` is. Asked of the face, since
     /// the plane run on passes what the face does not.
     ///
-    /// It names a wall in a refusal that is decided already, so what it
-    /// cannot decide names none.
+    /// # Errors
+    ///
+    /// [`TurnOpen`] where that is not decided. The reading only names a wall
+    /// in a refusal that is decided already, so nothing escalates.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, refusal: the pass is decided, and this names the wall that did it"
@@ -1581,7 +1736,7 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         after: &Body<T>,
         x: Point3<T>,
         band: Band,
-    ) -> Option<FaceKey> {
+    ) -> Result<Option<FaceKey>, TurnOpen> {
         use crate::containment::{LoopContainment, point_in_loop};
         let sign = |length: T| decide(DraftRead::FeatureSide, Margin::of(length), band);
         let from = x - self.pivot;
@@ -1590,50 +1745,64 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         // Each plane's direction square to the pivot line, both on one side
         // of it.
         let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
-        let signs = geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
-            Ok::<_, geom_core::decision::Escalation<DraftRead>>((
-                sign(off.dot(self.was))?,
-                sign(off.dot(self.outward.get()))?,
-                sign(off.dot(out[0] + out[1]))?,
-            ))
+        let [was, is, side] = geom_core::k_stats::unlogged("F75", || {
+            [self.was, self.outward.get(), out[0] + out[1]].map(|n| sign(off.dot(n)))
         });
-        // How far out along them `x` is.
-        let reach = match signs {
-            Ok((Sign::Positive, Sign::Negative, side) | (Sign::Negative, Sign::Positive, side)) => {
-                match side {
-                    Sign::Positive => off.norm(),
-                    Sign::Negative => -off.norm(),
-                    Sign::Zero => return None,
-                }
+        match (was, is) {
+            // Off both planes, between them.
+            (Ok(Sign::Positive), Ok(Sign::Negative)) | (Ok(Sign::Negative), Ok(Sign::Positive)) => {
             }
-            _ => return None,
+            // On one of them, or on one side of both.
+            (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) | (Ok(_), Ok(_)) => return Ok(None),
+            (Err(_), _) | (_, Err(_)) => return Err(TurnOpen),
+        }
+        // How far out along them `x` is.
+        let reach = match side {
+            Ok(Sign::Positive) => off.norm(),
+            Ok(Sign::Negative) => -off.norm(),
+            Ok(Sign::Zero) => return Ok(None),
+            Err(_) => return Err(TurnOpen),
         };
         let holds = |body: &Body<T>, face: FaceKey, at: Point3<T>| {
             let view = body.proven_face(face);
             let outer = view.outer().0;
-            view.loops().all(|(lp, ..)| {
+            let mut holds = Ok(true);
+            for (lp, ..) in view.loops() {
                 let want = if lp == outer {
                     LoopContainment::In
                 } else {
                     LoopContainment::Out
                 };
-                point_in_loop(body, lp, plane_frame(body, face), at, band)
-                    .is_ok_and(|stands| stands == want)
-            })
+                match point_in_loop(body, lp, plane_frame(body, face), at, band) {
+                    Ok(stands) if stands == want => {}
+                    // Out of one loop's region is out of the face's,
+                    // whatever another loop left open.
+                    Ok(_) => return Ok(false),
+                    Err(_) => holds = Err(TurnOpen),
+                }
+            }
+            holds
         };
         let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
-        geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
-            let turned =
-                |&face: &FaceKey| holds(before, face, at(out[0])) || holds(after, face, at(out[1]));
-            self.faces.iter().copied().find(turned)
+        geom_core::k_stats::unlogged("F75", || {
+            for &face in &self.faces {
+                let was = holds(before, face, at(out[0]));
+                match (was, holds(after, face, at(out[1]))) {
+                    (Ok(true), _) | (_, Ok(true)) => return Ok(Some(face)),
+                    (Ok(false), Ok(false)) => {}
+                    (Err(open), _) | (_, Err(open)) => return Err(open),
+                }
+            }
+            Ok(None)
         })
     }
 }
 
 impl<T: geom_brep::ScalarLanes> Plan<T> {
     /// The wall that put `vertex` on another side of something, where one
-    /// is known to have: a wall that turned over it, or, for a corner that
-    /// moved, the one drafted wall it is on.
+    /// is known to have: a wall that turned over it, or, where none did, for a
+    /// corner that moved, the one drafted wall it is on. Where that is open for
+    /// any wall, none is known to have: it may be the one.
     fn passed_by(
         &self,
         before: &Body<T>,
@@ -1642,16 +1811,18 @@ impl<T: geom_brep::ScalarLanes> Plan<T> {
         band: Band,
     ) -> Option<FaceKey> {
         let x = point_at(before, vertex);
-        self.walls
+        let turned: Result<Vec<_>, TurnOpen> = self
+            .walls
             .iter()
-            .find_map(|wall| wall.turned_over(before, after, x, band))
-            .or_else(|| {
-                let mut on = before
-                    .faces_of_vertex_linked(vertex)
-                    .into_iter()
-                    .filter(|&f| self.wall_of(f).is_some());
-                on.next().filter(|_| on.next().is_none())
-            })
+            .map(|wall| wall.turned_over(before, after, x, band))
+            .collect();
+        turned.ok()?.into_iter().flatten().next().or_else(|| {
+            let mut on = before
+                .faces_of_vertex_linked(vertex)
+                .into_iter()
+                .filter(|&f| self.wall_of(f).is_some());
+            on.next().filter(|_| on.next().is_none())
+        })
     }
 }
 
@@ -1764,10 +1935,19 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
             };
             if stands(was)? != stands(is)? {
                 let wall = plan.passed_by(before, after, of.vertex, band);
-                // What was passed is on the other side from the wall.
-                let own = wall.map_or(!around.changed, |w| {
-                    proven(&after.faces, w, EntityId::Face).shell == of.shell
-                });
+                // What was passed is on the other side from the wall: the
+                // shell that stood still, where only one of them moved.
+                let own = match wall {
+                    Some(w) => proven(&after.faces, w, EntityId::Face).shell == of.shell,
+                    None if around.changed && of.changed => {
+                        // By their keys: the pair, and not which was asked.
+                        return Err(DraftError::PassEachOther {
+                            shell: around.face.min(of.face),
+                            other: around.face.max(of.face),
+                        });
+                    }
+                    None => !around.changed,
+                };
                 return Err(DraftError::Passes {
                     wall,
                     feature: if own { around.face } else { of.face },
