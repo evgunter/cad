@@ -617,6 +617,8 @@ fn bernstein_through(through: &[f64]) -> Option<Vec<f64>> {
 mod tests {
     use super::*;
     use crate::props::quad::test_target::patch;
+    use geom::ConstantAlong;
+    use geom_core::test_support::RawEnds as _;
 
     /// `|G_f|` and `|f|` both under `x`.
     fn sups(x: f64) -> Sups {
@@ -727,6 +729,41 @@ mod tests {
         let got = columns.read(&arc, sups(1.01 * rest.width() / SETTLED), &mut panels);
         assert_eq!(panels, 1, "FIXTURE: {what}");
         assert!(got.unwrap().width() >= rest.width(), "{got:?} of {what}");
+    }
+
+    /// **A wall over a box of weights is read for all of them**: weights a
+    /// thousandth wide, each one value along `v` as the carrier says, against
+    /// walls of numbers from the box, on a slanted line and on one along a
+    /// knot. The wide reading holds each, and settles. Red where a weight's
+    /// middle is read.
+    #[test]
+    fn a_wall_over_wide_weights_is_read_for_every_member() {
+        let (ku, kv, control, _) = bent([1.0, 1.0], &[0.4]);
+        let row = kv.control_count();
+        let column = |w: [Interval; 2]| w.map(|w| vec![w; row]).concat();
+        let wide = [1.0, 1.4].map(|w| Interval::from_bounds(w - 5e-4, w + 5e-4));
+        let read = |w: [Interval; 2], arc: &Arc| {
+            let along_v = ConstantAlong { u: false, v: true };
+            let net = PatchNet::enclosed(&ku, &kv, &control, &column(w))
+                .unwrap()
+                .with_constant_weights(along_v);
+            let columns = Columns::of(&net).expect("the carrier says it");
+            columns.along(arc, sups(3.0)).0.expect("it settles")
+        };
+        for arc in [line((0.0, 0.2), (1.0, 0.7)), line((0.0, 0.4), (1.0, 0.4))] {
+            let all = read(wide, &arc);
+            let mut widest = 0.0f64;
+            for (a, b) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0), (0.3, 0.6)] {
+                let at = |w: Interval, s: f64| pt((w.lo() + s * w.width()).min(w.hi()));
+                let one = read([at(wide[0], a), at(wide[1], b)], &arc);
+                assert!(
+                    all.lo() <= one.lo() && one.hi() <= all.hi(),
+                    "{one:?} outside {all:?}"
+                );
+                widest = widest.max((mid(one) - mid(all)).abs());
+            }
+            assert!(widest > 1e-6, "FIXTURE: the members are one, {widest:e}");
+        }
     }
 
     /// **An arc that does not settle has no answer, and says what it spent**:
