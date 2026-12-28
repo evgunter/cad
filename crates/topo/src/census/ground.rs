@@ -49,6 +49,7 @@ struct Sheet<'a, T: Real> {
 
 /// How often the stretch the sense is read over is halved before the edge
 /// is left undecided.
+// work-bound: cap — the edge's direction is not read: `CurvedUnread::Unreadable`, from `spline_direction`
 const HALVINGS: i32 = 64;
 
 impl<'a, T: Decide> Sheet<'a, T> {
