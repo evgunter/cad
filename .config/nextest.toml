@@ -219,6 +219,10 @@ failure-output = "immediate-final"
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
 #   0.37 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole
 #   0.33 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line
+# Names read in two orders and over a box (this box, alone):
+#   1.91 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_keeps_its_names_and_its_record_as_the_wedges_grow
+#   0.30 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_that_leaves_the_slab_ends_at_a_crossing_of_both_edges
+#   0.28 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_member_whose_corner_is_a_set_is_joined_by_name
 #    4.47 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_leaves_each_members_record_where_no_member_overlaps_in_reach (a 4-core cloud box, alone)
 #    0.84 s  editor-core::all two_solids_are_read_for_an_overlap_over_a_box_interval::a_box_that_holds_an_overlap_in_reach_does_not_build (a 4-core cloud box, alone)
 #    1.95 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::two_wedges_certify_whole_where_the_line_that_they_touch_on_moves (a 4-core cloud box, alone)
@@ -382,6 +386,11 @@ failure-output = "immediate-final"
 #    1.1 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_bound_that_varies_with_the_gap_claims_no_violation
 # Three-body unions whose tile shows only in a corner (this box, dev, alone):
 #    2.8 s  sweep::all a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held
+# A grooved block moved until its corners slide past the groove (this box, dev, alone):
+#    1.7 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_groove_moved_out_or_in_and_leaning_either_way_keeps_its_corners
+#    1.2 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_shallow_groove_shells_however_far_its_corners_slide
+#    0.66 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_corner_that_slides_off_its_edge_refuses
+#    0.26 s  sweep::all a_corner_past_a_grooves_middle_keeps_its_side::a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out
 #    0.35 s  topo boolean::holdings_rows::a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge
 #    0.63 s  topo boolean::overlap_touch_rows::a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid (hosted gate, alone)
 # Rows that move a loop's edges within ε and read its turn (hosted gate, alone):
@@ -5749,6 +5758,7 @@ not (
   (binary_id(sweep::all) & test(=a_held_section_at_sym_is_the_one_derived_again::two_crossing_rods_subtract_and_intersect_at_sym)) |
   (binary_id(sweep::all) & test(=a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box)) |
   (binary_id(editor-core::all) & (test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole) | test(=a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line))) |
+  (binary_id(editor-core::all) & (test(=two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_keeps_its_names_and_its_record_as_the_wedges_grow) | test(=two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_that_leaves_the_slab_ends_at_a_crossing_of_both_edges) | test(=two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_member_whose_corner_is_a_set_is_joined_by_name))) |
   (binary_id(editor-core::all) & (test(=a_document_sweeps_along_a_screw::the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls) | test(=a_document_sweeps_along_a_screw::an_edit_of_any_number_builds_what_a_fresh_run_does) | test(=a_document_sweeps_along_a_screw::an_axis_along_a_drawn_leg_follows_it) | test(=a_document_sweeps_along_a_screw::the_names_survive_the_climb_the_hand_the_axis_and_the_turns) | test(=a_document_sweeps_along_a_screw::the_climbs_sign_is_the_hand) | test(=a_document_sweeps_along_a_screw::the_stance_is_in_the_key) | test(=a_document_sweeps_along_a_screw::a_screw_is_saved_and_loaded_as_it_was_written) | test(=a_document_sweeps_along_a_screw::a_square_wire_spring_keeps_a_face_to_its_axis) | test(=a_document_sweeps_along_a_screw::a_derivative_of_a_screw_is_refused_as_not_yet) | test(=a_document_sweeps_along_a_screw::an_outline_closes_about_its_axis_into_a_threaded_rod) | test(=a_document_sweeps_along_a_screw::a_round_wires_halves_are_walls_of_their_own) | test(=a_document_sweeps_along_a_screw::an_edit_of_the_outline_builds_the_rod_again) | test(=a_document_sweeps_along_a_screw::a_bar_twists_about_an_axis_across_its_section) | test(=a_document_sweeps_along_a_screw::a_rods_walls_are_its_outlines_legs) | test(=a_document_sweeps_along_a_screw::a_line_that_is_no_axis_of_a_screw_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_tangency_to_a_rods_wall_is_unproven) | test(=a_document_sweeps_along_a_screw::a_rods_corners_are_its_outlines_wound_onto_its_caps) | test(=a_document_sweeps_along_a_screw::an_outline_that_meets_itself_is_told_the_way_through) | test(=a_document_sweeps_along_a_screw::a_segment_too_short_for_its_wall_is_told_to_be_longer) | test(=intent_s6_d_tangency::a_boss_traced_on_a_parts_wall_is_tangent_by_construction))) |
   (binary_id(editor-core) & test(=names::emit_sweep::tests::a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts)) |
   (binary_id(viewer) & test(=app::drive::axis_pick_review::a_screws_axis_is_said_and_not_picked)) |
@@ -6949,6 +6959,10 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room)) |
   (binary_id(sweep::all) & test(=a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes)) |
   (binary_id(sweep::all) & test(=a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_moved_out_or_in_and_leaning_either_way_keeps_its_corners)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_shallow_groove_shells_however_far_its_corners_slide)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_corner_that_slides_off_its_edge_refuses)) |
+  (binary_id(sweep::all) & test(=a_corner_past_a_grooves_middle_keeps_its_side::a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out)) |
   (binary_id(geom-brep) & test(=curve_face::spline_face::past_end_rows::a_crossing_at_a_slow_end_is_found_or_refused)) |
   (binary_id(geom-brep) & test(=curve_face::line_patch::rows::a_walk_along_a_touch_that_runs_out_of_cells_says_so)) |
   (binary_id(topo) & test(=ruled_region::ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation)) |

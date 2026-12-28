@@ -105,14 +105,12 @@ measuring run; the branch reads the same figures, so its folds are not the cause
 Both passed on the nightly of 2026-12-26 (`8ac85a28f1`), and both read these figures on main `bc19e36a7b`. Not re-pinned: the
 merge that moved them is not named.
 
-## 2026-12-28 — two rows red on main again (LATHE)
+**2026-12-27, both still red** (BOXFINISH, clean main at `cec9c41a54e`,
+default ε; both have been re-pinned since the readings above):
 
-Seen on main at 143a3f8b82d and the same on PR 10976 merged onto it, ε 1e-9, at
-opt level 1:
+- `sym_9_the_drive_writes_the_ladders_receipt`: symbolic **1610** against
+  the pin 1591;
+- `sym_9_the_brackets_leaf_needs_no_rung`: `[1464, 2282, 0, 4]` against
+  `[1459, 2272, 0, 4]`.
 
-- `sym_9_the_drive_writes_the_ladders_receipt` proves 1610 theorems where the pin
-  is 1591 (numeric 2621, retried 4, frozen 31);
-- `sym_9_the_brackets_leaf_needs_no_rung` reads `[1464, 2282, 0, 4]` at 4096 terms
-  where the pin is `[1459, 2272, 0, 4]`.
-
-More is proved and as many are frozen. What moved them is not looked for.
+The merges that moved them are not known.
