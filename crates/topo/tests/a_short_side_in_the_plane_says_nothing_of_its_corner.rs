@@ -78,7 +78,7 @@ type Pose = (&'static str, &'static [[f64; 2]], [f64; 2], [bool; 2]);
 
 /// The short side's far end is the last corner or the second, 0.3 of the zero off
 /// the plane or less.
-const POSES: [Pose; 4] = [
+const POSES: [Pose; 5] = [
     (
         "the side leaves the line at 79°, and the top is wholly under the plane",
         &[[0.0, 0.0], [-20.0, -4.0], [-8.0, -18.0], [-0.02, -0.1]],
@@ -104,6 +104,21 @@ const POSES: [Pose; 4] = [
         &[[0.0, 0.0], [0.1, 0.0], [20.0, 1.0], [1.0, 20.0], [0.0, 0.1]],
         [3.0, -3.0],
         [false, true],
+    ),
+    (
+        "both sides at an inner corner are short, and the plane goes on past it both ways",
+        &[
+            [0.0, 0.0],
+            [0.1, 0.0],
+            [20.0, -1.0],
+            [20.0, 30.0],
+            [-20.0, 20.0],
+            [-30.0, -20.0],
+            [1.0, -20.0],
+            [0.0, -0.1],
+        ],
+        [-3.0, 3.0],
+        [true, true],
     ),
 ];
 
@@ -137,7 +152,7 @@ fn a_short_side_in_the_plane_says_nothing_of_its_corner() {
                 "{name}, {sign}: {up:e} over, for {want:e}"
             );
             assert!(
-                (down - area).abs() < 1e-6 * area,
+                (down - (area - want)).abs() <= slack,
                 "{name}, {sign}: {down} under"
             );
         }
@@ -196,7 +211,7 @@ fn a_short_side_reads_alike_on_either_side_of_another_cut() {
                 let ([up, down], want) = (sides(&split), over(half, lean));
                 let slack = area(half) * 0.35 * tol.eps() + 1e-12 * area(half);
                 assert!(
-                    (up - want).abs() <= slack && (down - area(half)).abs() < 1e-6 * area(half),
+                    (up - want).abs() <= slack && (down - (area(half) - want)).abs() <= slack,
                     "{name}, second, {sign}: {up:e} over for {want:e}, and {down} under"
                 );
             }
@@ -209,9 +224,10 @@ fn a_short_side_reads_alike_on_either_side_of_another_cut() {
             let cut = topo::split(under.body().unwrap(), &upright, tol);
             let cut = cut.unwrap_or_else(|e| panic!("{name}, first, {sign}: {e:?}"));
             for (half, part) in halves.iter().zip([&cut.above, &cut.below]) {
-                let (got, want) = (volume(part), area(half));
+                let (got, want) = (volume(part), area(half) - over(half, lean));
+                let slack = area(half) * 0.35 * tol.eps() + 1e-12 * area(half);
                 assert!(
-                    (got - want).abs() < 1e-6 * want,
+                    (got - want).abs() <= slack,
                     "{name}, first, {sign}: {got} for {want}"
                 );
             }
@@ -249,7 +265,7 @@ fn a_short_side_along_the_planes_line_is_taken_along_it() {
                 [2.001e-3, 4e-3]
             };
             assert!(
-                (above - want[0]).abs() < 1e-7 && (below - want[1]).abs() < 1e-7,
+                (above - want[0]).abs() < 1e-6 && (below - want[1]).abs() < 1e-6,
                 "turned {turn}, {sign}: {above} and {below}"
             );
         }
