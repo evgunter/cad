@@ -805,7 +805,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Divisor
             | R::Slope
             | R::Side
-            | R::Weight
             | R::BracketSide
             | R::BracketBand
             | R::Posed => return None,
