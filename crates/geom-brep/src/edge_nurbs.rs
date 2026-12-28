@@ -2416,6 +2416,27 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             exact_chart_image(carrier, params, (a, pcurve_a), band)?,
             exact_chart_image(carrier, params, (b, pcurve_b), band)?,
         );
+        // Neither chart's image is exact: the three limbs in one call, the
+        // one a search certifies its branch by, so that a search's proof run
+        // again here records what the search recorded
+        // (`crate::locus_certificate`).
+        if let (None, None) = (&exact_a, &exact_b) {
+            return crate::ssi::certify::certify_branch(
+                carrier,
+                params,
+                crate::ssi::certify::Lane::AtRest {
+                    a: op_a,
+                    b: op_b,
+                    pcurve_a: Some(pcurve_a),
+                    pcurve_b: Some(pcurve_b),
+                },
+                extent,
+                band,
+                crate::ssi::certify::Limbs::All,
+                &mut crate::ssi::certify::Refused::default(),
+            )
+            .map_err(refusal);
+        }
         // Limbs 1 and 2 on each chart: an exact image's certificate where
         // one certified, read as a shared row's certificate reads it, the
         // fitted image's limbs otherwise.

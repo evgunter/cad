@@ -1101,7 +1101,7 @@ mod region_rows {
             let (table, _) = super::section_door(
                 &Indexed::fresh(a, band),
                 &Indexed::fresh(b, band),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band,
             );
