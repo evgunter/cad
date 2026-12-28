@@ -20,6 +20,7 @@ use sweep::test_support::{at_rest, ball_poled_z_at, prism_at};
 use topo::test_support::{self as fx, finished};
 use topo::{
     AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, EdgePieceClass,
+    SideCode,
 };
 
 type Out<T> = Result<BooleanResult<T>, BooleanError>;
@@ -619,8 +620,8 @@ fn recorded<T: Scalar>((a, b): &(AtRestBody<T>, AtRestBody<T>)) -> Vec<Read> {
 }
 
 /// The box `mid ± half` against its members at both ends and the middle: how
-/// many of the operations it closes, and how many edges those class, each as
-/// every member does and on the same record.
+/// many of the operations it closes, and how many edges those class `In`, each
+/// edge classed as every member does and on the same record.
 fn as_its_members(
     what: &str,
     (mid, half): (f64, f64),
@@ -653,8 +654,9 @@ fn as_its_members(
             assert_eq!(over.2, member.2, "{op}, {what} at {at}");
         }
     }
-    let classed = closed.iter().map(|&k| over[k].2.len()).sum();
-    (closed.len(), classed)
+    let classes = closed.iter().flat_map(|&k| &over[k].2);
+    let inside = classes.filter(|row| row.class == SideCode::In).count();
+    (closed.len(), inside)
 }
 
 /// **A box of poses records what its members do**: a box's far wall moves,
@@ -662,9 +664,11 @@ fn as_its_members(
 /// it; and an edge of the other solid turns about the point, so that where it
 /// stands on the face's arcs is read of the box. A record that a pair of
 /// vertices does not keep leaves its readings on the log, at a box and at each
-/// member alike, and the box classes each edge as each member does. `a ∪ b` can stay open where the edge turns, over whether the
-/// far ends of two edges stand apart. Red where a pair is held to the face's arcs by a reading that
-/// a box makes and a member does not.
+/// member alike, and the box classes each edge as each member does. `a ∪ b`
+/// can stay open where the edge turns, over whether the far ends of two edges
+/// stand apart. Red where a pair is held to the face's arcs by a reading that a
+/// box makes and a member does not, and where an edge is classed by a corner's
+/// whole span: the wall's box then has no edge inside.
 #[test]
 fn a_box_of_poses_records_what_its_members_do() {
     for (moved, close) in [
@@ -672,14 +676,14 @@ fn a_box_of_poses_records_what_its_members_do() {
         (Moved::Wall(5.5), 6),
         (Moved::Turned, 5),
     ] {
-        let (closed, classed) = as_its_members(
+        let (closed, inside) = as_its_members(
             &format!("{moved:?}"),
             (0.0, 1e-3),
             |by| (touching(6.0, 3.0), moved.by(by)),
             |by| (touching(6.0, 3.0), moved.by(by)),
         );
         assert!(closed >= close, "{moved:?}: {closed} close");
-        assert!(classed > 0, "{moved:?}: no edge is classed");
+        assert!(inside > 0, "{moved:?}: no edge is read inside");
     }
 }
 
@@ -691,13 +695,13 @@ fn a_box_of_poses_records_what_its_members_do() {
 #[test]
 fn a_box_of_balls_along_an_edge_records_what_its_members_do() {
     let line = || beside_a_line([225.0, 315.0]);
-    let (closed, classed) = as_its_members(
+    let (closed, inside) = as_its_members(
         "leaning",
         (0.0, 1e-3),
         |by| (beside_a_line([225.0, 315.0]), ball_along_x(by, Sym::zero())),
         |by| (line(), ball_along_x(by, 0.0)),
     );
-    assert!(closed > 0 && classed > 0, "{closed} close, {classed} edges");
+    assert!(closed > 0 && inside > 0, "{closed} close, {inside} inside");
     let (closed, _) = as_its_members(
         "turning",
         (0.0, 1e-3),

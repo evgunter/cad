@@ -794,26 +794,23 @@ impl<T: Decide> Pinches<T> {
             let back = pinched.passes[arc.back].ends[1].ray;
             let (p, m) = (pinched.passes[arc.out].at, corner[0].tangent().vec());
             // The pieces run counterclockwise from the corner's last to its
-            // first. The arc's own order says that its edge back comes before
-            // the corner's, so where no divider comes after it, it is in the
-            // first of them.
-            let ends_in = |s: &BoolSector<T>| {
-                let piece = (dir((s.start, s.start_reach))?, dir((s.end, s.end_reach))?);
-                // question-mark: which — the piece that the edge back lies in ends the arc.
-                let ends = (piece.0, piece.1, None);
-                Ok(matches!(
-                    arc::place_in(p, m, ends, dir(back)?, band)?,
-                    On::Inside | On::Back
-                ))
-            };
+            // first, and the arc's own order says that its edge back comes
+            // before the corner's: one of them holds it.
             let mut ends = None;
-            for k in (1..corner.len()).rev() {
-                if ends_in(&corner[k]).map_err(unread)? {
-                    ends = Some(k);
+            for (at, s) in corner.iter().enumerate().rev() {
+                let start = dir((s.start, s.start_reach)).map_err(unread)?;
+                let end = dir((s.end, s.end_reach)).map_err(unread)?;
+                let back = dir(back).map_err(unread)?;
+                // question-mark: which — the piece that the edge back lies in ends the arc.
+                let on = arc::place_in(p, m, (start, end, None), back, band).map_err(unread)?;
+                if matches!(on, On::Inside | On::Back) {
+                    ends = Some(at);
                     break;
                 }
             }
-            let ends = ends.unwrap_or(0);
+            let ends = ends.ok_or(BooleanError::ClassificationInvariant {
+                what: "a face's arc ends in no piece of the corner that starts it",
+            })?;
             let last = &corner[ends];
             // The face and the bound that the piece starts at are what they
             // were. Its last bound is another corner's edge, whose curve this
