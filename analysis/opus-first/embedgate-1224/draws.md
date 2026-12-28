@@ -37,3 +37,5 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   with it, and finished on 2026-12-28. Rule 12 records no row for such a
   unit. The reviews and their blind coding are in `PR-10803/`; the draw
   stands.
+- **10452** (H, byte 191, OF): closed unreviewed on 2026-12-28. Main has
+  covered what it was for since its draw. No review ran on it.
