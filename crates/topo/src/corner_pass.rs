@@ -153,7 +153,10 @@ fn corner_width<E>(
 
 /// What `sides`, a corner's in the orbit's order, leave between its own edge
 /// and the next once the edges have their own: no two alike beside each other,
-/// and none alike with the edge beside it.
+/// and none alike with the edge beside it. A side alike with the next edge's moves
+/// no split. It would stand in the list that [`crate::classify_neighborhood`] hands
+/// out, where `m3_pr2_reduce`'s `tangent_edge_aoa_goes_below` and
+/// `touching_wedge_bob_goes_above` read that there is none.
 pub(crate) fn left_between(
     [own, next]: [PlaneSide; 2],
     sides: impl IntoIterator<Item = PlaneSide>,
