@@ -21,15 +21,30 @@ and 29), at ε 1e-6 and 1e-9, 2 of 180 operations.
 
 **What does not decide is not an elliptic face.** In case 6 it is a round wall of
 one solid against a flat end of the other. In case 29 the rod is elliptic too, and
-it is its wall on one side against its wall and an end on the other. The two solids
-lie either side of the post, so the thin way across its section should part them (read
-off the vertices' places, and not computed for the curved faces between them). No
-reading of the pair proposes that direction: the face pair's own axes and planes are
-not the post's, and the post's wall is on other faces of the two solids.
+it is its wall on one side against its wall and an end on the other.
 
-Where to look: the directions that `crates/topo/src/separating.rs` and
-`census::faces_parted` try for two solids. The two semi-axes of an elliptic wall
-of either solid would add the one that is wanted here.
+**A plane parts the two solids, and no face looks that way** (sampled, two million
+points of the rod). The post ends inside the rod's length, on caps that lean almost
+along it, so each piece is a sliver beside the post's wall at one end and nearly the
+whole rod at the other, and the two pass each other like a pair of wedges. In the
+plane of the post's thin way and its axis, off the thin way toward the axis:
+
+| case | the direction that parts them best | the gap along it | the caps' normal |
+|---|---|---|---|
+| 6 | 2.9° | 5.6 mm | 9.6° |
+| 29 | 4.1° | 69 mm | 9.6° |
+
+Along the thin way itself the two overlap, by 0.15 m and 0.08 m. The two semi-axes of
+the post's section were tried as directions of every face pair of the two solids
+(`census::backstop_face_proximity`), and part none of the four pairs.
+
+What would part them is a direction found from the two faces' own supports, and not
+taken off a face: from the line between the two anchors, step to the line between the
+two hulls' nearest points, a few times over (Gilbert's iteration). It only proposes; the
+gap decided along it is the proof, as for every direction in
+`crates/topo/src/separating.rs`. The supports there give a height and no point, so the
+iteration wants the point as well. It would serve every pair of face kinds, a rod cut by
+a leaning slab among them. *Not tried.*
 
 ## Done when
 
