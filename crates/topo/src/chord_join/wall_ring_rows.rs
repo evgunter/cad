@@ -1454,7 +1454,6 @@ fn a_point_inside_a_carried_segment_is_on_the_chord_its_join_makes() {
     };
     let (a, b) = (3.5, 5.0);
     let along = |t: f64| Vec3::new(-t.sin(), t.cos(), 0.0);
-    let share = f64::from(INSIDE_A_SEGMENT) / 100.0;
     // The seat is the first site, as it is one of a loop's sites.
     let comp = || {
         closed_form(
@@ -1481,18 +1480,27 @@ fn a_point_inside_a_carried_segment_is_on_the_chord_its_join_makes() {
             datum: Datum::Germ,
         };
         let lever = geom_core::Lever::curvature_radius(1.0);
-        let early = point_inside(&body, band(), halves, (&comp(), &[], lever), leave).unwrap();
-        let exact = at(a + turn * share, 0.5);
-        assert!(early.distance(exact) < 1e-12, "{turn}: {early:?} {exact:?}");
-        for (ends, dir, share) in [
-            (ends, along(a) * way, share),
-            ((ends.1, ends.0), along(b) * -way, 1.0 - share),
+        for (asked, share) in [
+            (InsideAsked::OtherMiddles, 0.5),
+            (
+                InsideAsked::PastTheMiddle,
+                f64::from(PAST_THE_MIDDLE) / 100.0,
+            ),
         ] {
-            let (got, _) = closed_form_chord(comp(), partner.clone(), ends, dir);
-            let spec = got.unwrap_or_else(|e| panic!("{turn}: {e:?}")).spec;
-            let (t0, t1) = (spec.param_start, spec.param_end);
-            let made = spec.carrier.eval(t0 + (t1 - t0) * share);
-            assert!(early.distance(made) < 1e-12, "{turn}: {early:?} {made:?}");
+            let read = (&comp(), &[][..], lever);
+            let early = point_inside(&body, band(), asked, halves, read, leave).unwrap();
+            let exact = at(a + turn * share, 0.5);
+            assert!(early.distance(exact) < 1e-12, "{turn}: {early:?} {exact:?}");
+            for (ends, dir, share) in [
+                (ends, along(a) * way, share),
+                ((ends.1, ends.0), along(b) * -way, 1.0 - share),
+            ] {
+                let (got, _) = closed_form_chord(comp(), partner.clone(), ends, dir);
+                let spec = got.unwrap_or_else(|e| panic!("{turn}: {e:?}")).spec;
+                let (t0, t1) = (spec.param_start, spec.param_end);
+                let made = spec.carrier.eval(t0 + (t1 - t0) * share);
+                assert!(early.distance(made) < 1e-12, "{turn}: {early:?} {made:?}");
+            }
         }
     }
 }

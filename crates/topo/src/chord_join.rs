@@ -4047,27 +4047,52 @@ fn carried_arc<T: geom::StoresFoot>(
     })
 }
 
-/// **Where in a segment not yet joined its side of a run is read**, as
-/// hundredths of its span: one of [`OFF_THE_MIDDLE`]. A segment may touch the
-/// run between its ends, and says nothing where it does. A drawn fit is
+/// **Where in a segment its side of a run is read once its middle has said
+/// nothing**, as hundredths of its span: one of [`OFF_THE_MIDDLE`]. A segment may
+/// touch the run between its ends, and says nothing where it does. A drawn fit is
 /// symmetric, so that is its middle: the half of a round plug in a square hole
 /// touches a side there.
 // work-bound: unspendable — no loop: a share of a span, and any point off a touch says one side
-const INSIDE_A_SEGMENT: u32 = OFF_THE_MIDDLE[1];
+const PAST_THE_MIDDLE: u32 = OFF_THE_MIDDLE[1];
 
-/// The parameter at [`INSIDE_A_SEGMENT`] of a span.
-pub(crate) fn inside_span<T: Real>((t0, t1): (T, T)) -> T {
-    T::station(t0, t1, INSIDE_A_SEGMENT, 100_u32)
+/// **What is asked of the segments still to be joined**, in this order
+/// ([`InsideAsked::IN_TURN`]): the next only where each point of the one before
+/// is decided to be on the run ([`ToCome::OnDivision`]). So where the chords'
+/// middles say a side, no other point is read, and none left open can refuse it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InsideAsked {
+    /// The middle of each that is a section of two planes, a chord.
+    ChordMiddles,
+    /// The middle of each other: of an edge, or of an arc.
+    OtherMiddles,
+    /// The point of every one at [`PAST_THE_MIDDLE`].
+    PastTheMiddle,
 }
 
-/// The point at [`INSIDE_A_SEGMENT`] of a chord.
-pub(crate) fn inside_chord<T: Real>((p, q): (Point3<T>, Point3<T>)) -> Point3<T> {
-    p + (q - p) * inside_span((T::zero(), T::one()))
+impl InsideAsked {
+    /// Every question, in the order that they are asked in.
+    const IN_TURN: [Self; 3] = [Self::ChordMiddles, Self::OtherMiddles, Self::PastTheMiddle];
+
+    /// The parameter that it asks for of a span.
+    pub(crate) fn of_span<T: Real>(self, (t0, t1): (T, T)) -> T {
+        match self {
+            Self::ChordMiddles | Self::OtherMiddles => geom::mid_param(t0, t1),
+            Self::PastTheMiddle => T::station(t0, t1, PAST_THE_MIDDLE, 100_u32),
+        }
+    }
+
+    /// The point that it asks for of a chord.
+    pub(crate) fn of_chord<T: Real>(self, (p, q): (Point3<T>, Point3<T>)) -> Point3<T> {
+        match self {
+            Self::ChordMiddles | Self::OtherMiddles => p.mid(q),
+            Self::PastTheMiddle => p + (q - p) * self.of_span((T::zero(), T::one())),
+        }
+    }
 }
 
 /// **A point inside a segment not yet joined that rides a carried component**,
-/// at [`INSIDE_A_SEGMENT`] of its arc's parameter from the first of its
-/// `halves`' sites. `component`, `nodes` and `lever` are as [`carried_arc`] takes
+/// where `asked` says on its arc's parameter from the first of its `halves`'
+/// sites. `component`, `nodes` and `lever` are as [`carried_arc`] takes
 /// them.
 ///
 /// The arc is read by the door that its own join reads it by ([`carried_arc`]),
@@ -4084,6 +4109,7 @@ pub(crate) fn inside_chord<T: Real>((p, q): (Point3<T>, Point3<T>)) -> Point3<T>
 pub(crate) fn point_inside<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,
+    asked: InsideAsked,
     halves: [HalfEdgeKey; 2],
     (component, nodes, lever): (
         &geom_brep::CarriedComponent<T>,
@@ -4100,7 +4126,7 @@ pub(crate) fn point_inside<T: geom::StoresFoot>(
     let ends = (site(halves[0])?, site(halves[1])?);
     let leave = leave.from(halves[0], face)?;
     let arc = carried_arc(face, band, (component, nodes, lever), ends, leave)?;
-    Ok(component.carrier().eval(inside_span((arc.from, arc.to))))
+    Ok(component.carrier().eval(asked.of_span((arc.from, arc.to))))
 }
 
 /// **A carried chord** ([`JoinLane::Carried`]): the arc of the
@@ -7501,8 +7527,9 @@ impl ChordJoiner {
     /// one section, which cross at a node of it alone, a site as well.
     /// It may touch the run, and that changes no side. A point that is the touch
     /// says nothing, as a site on the run says nothing: the polygon's other
-    /// segments speak, and where none does, the ring refuses. So the point is
-    /// off the middle, where a drawn fit touches ([`INSIDE_A_SEGMENT`]).
+    /// segments speak. Where every one that is asked is on the run, points off
+    /// the middles are, since a drawn fit touches at those ([`InsideAsked`]), and
+    /// where those are too, the ring refuses.
     ///
     /// **On a curved face the point-in-face door is asked where the paths do
     /// not decide** ([`ring_in_run`]): where none says anything, and where one
@@ -7595,18 +7622,21 @@ impl ChordJoiner {
                 }
                 (false, false, None) => return Err(ambiguous),
                 (false, false, Some(plane)) => {
-                    let inside = (together.segments.iter())
-                        .map(|&at| (later.inside)(body, at))
-                        .filter_map(Result::transpose)
-                        .collect::<Result<Vec<_>, _>>()?;
                     let margin = |e: &PointInLoopError| match e.refusal() {
                         Ok(Refusal::Margin(diag)) => Some(diag),
                         _ => None,
                     };
                     let place = side_of_run(body, run, plane, self.band);
                     let asked = ChordJoinRead::RingSide;
-                    let said = loop_side::side_of_what_is_to_come::<T, _, _>;
-                    match said(asked, inside, place, margin) {
+                    let questions = InsideAsked::IN_TURN.into_iter().map(|which| {
+                        let inside = (together.segments.iter())
+                            .map(|&at| (later.inside)(body, at, which))
+                            .filter_map(Result::transpose)
+                            .collect::<Result<Vec<_>, _>>()?;
+                        let said = loop_side::side_of_what_is_to_come::<T, _, _>;
+                        Ok::<_, JoinError>(said(asked, inside, &place, margin))
+                    });
+                    match loop_side::asked_in_turn(questions)? {
                         ToCome::Side(true) => newf,
                         ToCome::Side(false) => oldf,
                         ToCome::OnDivision => return Err(ambiguous),
@@ -7915,7 +7945,7 @@ fn ring_edges<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<Vec<EdgeKey>, 
 
 /// **Points of `ring`'s edges that say its side of a division it does not
 /// cross**: the middle of each ([`ring_middles`]), then the point at
-/// [`INSIDE_A_SEGMENT`] of each, since a drawn fit touches the division at the
+/// [`PAST_THE_MIDDLE`] of each, since a drawn fit touches the division at the
 /// middles.
 pub(crate) fn ring_edge_points<T: Decide>(
     body: &Body<T>,
@@ -7925,7 +7955,8 @@ pub(crate) fn ring_edge_points<T: Decide>(
     let mut points = edge_midpoints(body, &edges)?;
     for edge in edges {
         if let Some(curve) = body.proven_edge(edge).certified() {
-            points.push(curve.carrier().eval(inside_span(curve.params())));
+            let past = InsideAsked::PastTheMiddle.of_span(curve.params());
+            points.push(curve.carrier().eval(past));
         }
     }
     Ok(points)
@@ -7955,15 +7986,16 @@ pub(crate) fn side_rung(
 pub(crate) struct StillToJoin<'a, T: Real> {
     /// Each one's two halves on this solid.
     pub(crate) halves: &'a [[HalfEdgeKey; 2]],
-    /// A point inside the one of this index, on a planar face, asked only where
-    /// nothing else says a ring's side. `None` where none is known
-    /// (`boolean::join`'s `point_to_come`).
+    /// The point inside the one of this index that a question asks for, on a
+    /// planar face, read only where nothing else says a ring's side. `None` where
+    /// the question is not of it, or none is known (`boolean::join`'s
+    /// `point_to_come`).
     pub(crate) inside: &'a InsideToCome<'a, T>,
 }
 
 /// [`StillToJoin::inside`].
 pub(crate) type InsideToCome<'a, T> =
-    dyn Fn(&Body<T>, usize) -> Result<Option<Point3<T>>, JoinError> + 'a;
+    dyn Fn(&Body<T>, usize, InsideAsked) -> Result<Option<Point3<T>>, JoinError> + 'a;
 
 impl<T: Real> StillToJoin<'_, T> {
     /// No segment: the plane split's, which joins a face's chords in turn and
@@ -7971,7 +8003,7 @@ impl<T: Real> StillToJoin<'_, T> {
     pub(crate) fn none() -> Self {
         Self {
             halves: &[],
-            inside: &|_, _| Ok(None),
+            inside: &|_, _, _| Ok(None),
         }
     }
 }
@@ -9804,7 +9836,7 @@ mod ring_on_the_run_tests {
         divide_before(j, body, face, (a, b), &later)
     }
 
-    /// [`divide`], with a point inside each segment still to be joined.
+    /// [`divide`], with the middle of each segment still to be joined, a chord.
     fn divide_before(
         j: &mut ChordJoiner,
         body: &mut Body<f64>,
@@ -9812,14 +9844,26 @@ mod ring_on_the_run_tests {
         (a, b): (VertexKey, VertexKey),
         later: &[([HalfEdgeKey; 2], Option<Point3<f64>>)],
     ) -> Result<FaceKey, JoinError> {
+        let halves: Vec<_> = later.iter().map(|&(halves, _)| halves).collect();
+        divide_asking(j, body, face, (a, b), &halves, &|_, at, asked| {
+            Ok(later[at].1.filter(|_| asked == InsideAsked::ChordMiddles))
+        })
+    }
+
+    /// [`divide`], where the segments still to be joined, by their `halves`,
+    /// give the points `inside`.
+    fn divide_asking(
+        j: &mut ChordJoiner,
+        body: &mut Body<f64>,
+        face: FaceKey,
+        (a, b): (VertexKey, VertexKey),
+        halves: &[[HalfEdgeKey; 2]],
+        inside: &InsideToCome<'_, f64>,
+    ) -> Result<FaceKey, JoinError> {
         let (he1, he2) = (outer_from(body, face, a), outer_from(body, face, b));
         let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol()).unwrap();
         let remainder = body.get_half_edge(he2).unwrap().parent_loop;
-        let halves: Vec<_> = later.iter().map(|&(halves, _)| halves).collect();
-        let later = super::StillToJoin {
-            halves: &halves,
-            inside: &|_, at| Ok(later[at].1),
-        };
+        let later = StillToJoin { halves, inside };
         j.rehome_rings(body, (face, remainder), made.face, &later, tol())?;
         Ok(made.face)
     }
@@ -10297,6 +10341,70 @@ mod ring_on_the_run_tests {
                 "{got:?}"
             );
         }
+    }
+
+    /// **A later question is asked only where every point of the ones before it is
+    /// on the run** ([`InsideAsked`]): the middles of the chords, those of the
+    /// other segments, and the points past them. The first that says a side is
+    /// believed, whatever a later one would say, and one that is left in band
+    /// refuses, though a later one would decide.
+    ///
+    /// Red where a later question is asked beside an earlier one or in its
+    /// place, or where a point in band is gone past as one on the run.
+    #[test]
+    fn points_past_the_middles_are_asked_only_where_every_middle_is_on_the_run() {
+        let band = Band::linear(tol()).unwrap();
+        let at = |x, y| Some(Point3::new(x, y, 1.0));
+        let (low, high, on) = (at(1.5, 0.5), at(0.5, 1.5), at(1.0, 1.0));
+        let near = at(1.0 + 1.5 * band.zero() * 2f64.sqrt(), 1.0);
+        // Whether the two struts of the polygon go to the side of `(2, 0)`, by
+        // the points that its two segments give to each question.
+        let read = |points: [[Option<Point3<f64>>; 2]; 3]| {
+            let (mut body, top, c) = slab();
+            let [a, b] =
+                [0.5, 1.5].map(|x| pierce_ring(&mut body, top, Point3::new(x, x, 1.0), 2).1);
+            let halves = [[a[0], b[0]], [a[1], b[1]]];
+            let asked = |_: &Body<f64>, at: usize, asked| {
+                let turn = InsideAsked::IN_TURN.iter().position(|&q| q == asked);
+                Ok(points[turn.unwrap()][at])
+            };
+            let run = (c[0], c[2]);
+            divide_asking(&mut joiner(), &mut body, top, run, &halves, &asked)?;
+            let home = body.get_face(face_of(
+                &body,
+                body.get_half_edge(a[0]).unwrap().parent_loop,
+            ));
+            let corners = body.loop_vertices(home.unwrap().outer).unwrap();
+            Ok::<_, JoinError>(corners.contains(&c[1]))
+        };
+        let none = [None; 2];
+        for (points, want) in [
+            ([[low; 2], [high; 2], [high; 2]], true),
+            ([[low, on], [near; 2], [near; 2]], true),
+            ([[on; 2], [high; 2], [low; 2]], false),
+            ([none, [high; 2], [low; 2]], false),
+            ([[on; 2], none, [low; 2]], true),
+            ([[on, None], [None, on], [high, on]], false),
+            ([none, [on; 2], [low; 2]], true),
+        ] {
+            assert_eq!(read(points).unwrap(), want, "{points:?}");
+        }
+        for points in [
+            [[near; 2], [low; 2], [low; 2]],
+            [[near, on], [low; 2], [low; 2]],
+            [none, [on, near], [low; 2]],
+        ] {
+            let got = read(points);
+            assert!(
+                matches!(&got, Err(JoinError::RingHoming(e)) if matches!(e.refusal(), Ok(Refusal::Margin(_)))),
+                "{points:?}: {got:?}"
+            );
+        }
+        let got = read([[on; 2]; 3]);
+        assert!(
+            matches!(got, Err(JoinError::RingHomingAmbiguous { .. })),
+            "{got:?}"
+        );
     }
 
     /// **A ring with a real edge, every vertex on the run and nothing still

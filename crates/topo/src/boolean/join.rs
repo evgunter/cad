@@ -184,8 +184,8 @@ use super::{
 };
 use crate::body::Body;
 use crate::chord_join::{
-    ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, SegmentCurve,
-    SegmentEdge, StillToJoin, he_face,
+    ChordJoiner, CutOutcome, Datum, InsideAsked, JoinError, JoinLane, JoinPlan, Leave,
+    SegmentCurve, SegmentEdge, StillToJoin, he_face,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::face_boxes::Indexed;
@@ -806,9 +806,9 @@ fn germs_leave<T: Decide>(
     }
 }
 
-/// **A point inside `seg`, a segment not yet joined, on the solid `on`**
-/// ([`StillToJoin::inside`]), whose body is `own` and the partner's `other`. The
-/// one door for every kind of segment:
+/// **The point inside `seg`, a segment not yet joined, that `asked` asks for, on
+/// the solid `on`** ([`StillToJoin::inside`]), whose body is `own` and the
+/// partner's `other`. The one door for every kind of segment:
 ///
 /// - along a carried component, its arc between the two sites
 ///   ([`crate::chord_join::point_inside`]);
@@ -816,7 +816,8 @@ fn germs_leave<T: Decide>(
 ///   ([`GermLocus::Edge`]);
 /// - a section of two planes, the chord.
 ///
-/// `None` for a carried component that does not seat, which its own join
+/// `None` for a segment that `asked` is not of ([`InsideAsked`]), for a carried
+/// component that does not seat, which its own join
 /// refuses, and for a section inside a face of each solid that the join reads
 /// off the pair's kinds ([`KindArm`]): of a plane and a cone within the band of
 /// the plane through its apex ([`held_off_the_value`]), or of two cones through
@@ -831,15 +832,29 @@ fn point_to_come<T: Decide + crate::props::AtRestPolicy>(
     (on, own, other): (Operand, &Body<T>, &Body<T>),
     (seg, pair, leave): (&SectionSegment<T>, &SegmentPair<T>, Leave<T>),
     seats: &Seats<T>,
+    asked: InsideAsked,
     band: Band,
 ) -> Result<Option<Point3<T>>, JoinError> {
-    use crate::chord_join::{inside_chord, inside_span, point_inside};
+    let chord = matches!(pair.arm, Some(KindArm::Planar));
+    match asked {
+        InsideAsked::ChordMiddles if !chord => return Ok(None),
+        InsideAsked::OtherMiddles if chord => return Ok(None),
+        _ => {}
+    }
     let germ = &seg.germ;
     let (a, b) = match on {
         Operand::A => (own, other),
         Operand::B => (other, own),
     };
     let halves = leave.at.map(|(he, _)| he);
+    if chord {
+        let at = |he| {
+            let record = crate::Unresolved::Record(crate::EntityId::HalfEdge(he));
+            own.half_edge_start_point(he)
+                .ok_or(JoinError::Corrupt(record))
+        };
+        return Ok(Some(asked.of_chord((at(halves[0])?, at(halves[1])?))));
+    }
     if let Some(k) = pair.carried {
         let (a, b) = ((a, germ.a_face), (b, germ.b_face));
         let seated = seats
@@ -849,7 +864,7 @@ fn point_to_come<T: Decide + crate::props::AtRestPolicy>(
             return Ok(None);
         };
         let carried = (component, section.nodes(), section.lever());
-        return point_inside(own, band, halves, carried, leave).map(Some);
+        return crate::chord_join::point_inside(own, band, asked, halves, carried, leave).map(Some);
     }
     let along = match (germ.a_locus.edge(), germ.b_locus.edge()) {
         (Some(edge), _) => Some((a, edge)),
@@ -858,17 +873,9 @@ fn point_to_come<T: Decide + crate::props::AtRestPolicy>(
     };
     if let Some((body, edge)) = along {
         let curve = body.edge(edge).and_then(crate::live::EdgeView::certified);
-        return Ok(curve.map(|curve| curve.carrier().eval(inside_span(curve.params()))));
+        return Ok(curve.map(|curve| curve.carrier().eval(asked.of_span(curve.params()))));
     }
-    if !matches!(pair.arm, Some(KindArm::Planar)) {
-        return Ok(None);
-    }
-    let at = |he| {
-        let record = crate::Unresolved::Record(crate::EntityId::HalfEdge(he));
-        own.half_edge_start_point(he)
-            .ok_or(JoinError::Corrupt(record))
-    };
-    Ok(Some(inside_chord((at(halves[0])?, at(halves[1])?))))
+    Ok(None)
 }
 
 /// Whether the two halves of each of `later` lie in one face of `body`, as
@@ -2026,16 +2033,16 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 .collect()
         };
         let (sections, seated_at) = (&red.sections, &seats);
-        let inside = |on, own: &Body<T>, other: &Body<T>, i: usize| {
+        let inside = |on, own: &Body<T>, other: &Body<T>, i: usize, asked| {
             let (s, pair) = (&coming[i], &their_pairs[i]);
             let segment = (s, pair, germs_leave(&open, s, on));
-            point_to_come(sections, (on, own, other), segment, seated_at, band)
+            point_to_come(sections, (on, own, other), segment, seated_at, asked, band)
         };
         let minted = {
             let other = &red.b;
             let later = StillToJoin {
                 halves: &halves_on(Operand::A),
-                inside: &|own, i| inside(Operand::A, own, other, i),
+                inside: &|own, i, asked| inside(Operand::A, own, other, i, asked),
             };
             sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, &later, tol)?
         };
@@ -2053,7 +2060,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             let other = &red.a;
             let later = StillToJoin {
                 halves: &halves_on(Operand::B),
-                inside: &|own, i| inside(Operand::B, own, other, i),
+                inside: &|own, i, asked| inside(Operand::B, own, other, i, asked),
             };
             sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, &later, tol)?;
         }

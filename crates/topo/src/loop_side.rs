@@ -263,6 +263,23 @@ pub(crate) enum ToCome<E> {
     Refused(E),
 }
 
+/// **What `questions` of the segments still to be joined say, asked in turn**:
+/// the first that does not find each of its points on the division
+/// ([`ToCome::OnDivision`]). One that leaves a point open is that answer, and no
+/// later one is asked past it. A box finds a point on the division only where
+/// every member does, so no member stops at a question that its box went past.
+pub(crate) fn asked_in_turn<E, R>(
+    questions: impl IntoIterator<Item = Result<ToCome<E>, R>>,
+) -> Result<ToCome<E>, R> {
+    for said in questions {
+        let said = said?;
+        if !matches!(said, ToCome::OnDivision) {
+            return Ok(said);
+        }
+    }
+    Ok(ToCome::OnDivision)
+}
+
 /// **The side of a loop that lies on the division all along, by the segments
 /// still to be joined to it**: `middles` holds a point inside each, and `place`
 /// gives one's rung. The division crosses none of them.

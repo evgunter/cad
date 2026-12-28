@@ -44,8 +44,11 @@ fn built(
     built
 }
 
-/// The prism on `corners`, each with the bulge of the side after it.
-fn arcs(corners: &[((f64, f64), f64)], z: (f64, f64)) -> AtRestBody<f64> {
+/// A profile's corner, with the bulge of the side after it.
+type Corner = ((f64, f64), f64);
+
+/// The prism on `corners`.
+fn arcs(corners: &[Corner], z: (f64, f64)) -> AtRestBody<f64> {
     let profile = corners.iter();
     let profile = profile
         .map(|&((x, y), bulge)| (geom_core::Point2::new(x, y), bulge))
@@ -69,9 +72,9 @@ fn along((p, q): ((f64, f64), (f64, f64)), bulge: f64, t: f64) -> (f64, f64) {
 }
 
 /// The area that `corners`' sides bound.
-fn area(corners: &[((f64, f64), f64)]) -> f64 {
+fn area(corners: &[Corner]) -> f64 {
     let next = corners.iter().cycle().skip(1);
-    let side = |(&((x0, y0), bulge), &((x1, y1), _)): (&((f64, f64), f64), &((f64, f64), f64))| {
+    let side = |(&((x0, y0), bulge), &((x1, y1), _)): (&Corner, &Corner)| {
         let turn = 4.0 * bulge.atan();
         let chord = (x1 - x0).hypot(y1 - y0);
         let radius = if turn == 0.0 {
@@ -271,6 +274,87 @@ fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
         join_segments_in_order(None);
         body(got);
     }
+}
+
+/// A square plug on a circle of radius 1.5, its corners inside the sides of a
+/// frame's hole, whose arcs bend in to touch each of the plug's sides at these
+/// `shares` of its length: the two united, and their section's area.
+fn touched(shares: &[f64]) -> (AtRestBody<f64>, f64) {
+    let corners: [(f64, f64); 4] = core::array::from_fn(|i| {
+        let (s, c) = (0.3 + core::f64::consts::FRAC_PI_2 * i as f64).sin_cos();
+        (1.5 * c, 1.5 * s)
+    });
+    let mut hole: Vec<Corner> = Vec::new();
+    for i in 0..4 {
+        let (p, q) = (corners[i], corners[(i + 1) % 4]);
+        let long = (q.0 - p.0).hypot(q.1 - p.1);
+        let (u, short) = (((q.0 - p.0) / long, (q.1 - p.1) / long), 0.07 * long);
+        // Off a corner along the circle, so that the hole's side there runs
+        // through it and past it.
+        let off = |c: (f64, f64), by: f64| (c.0 - by * c.1 / 1.5, c.1 + by * c.0 / 1.5);
+        hole.push((off(p, short), 0.0));
+        for &share in shares {
+            // An arc of radius four times its half chord, touching at `share`.
+            let half = 0.055 * long;
+            let rise = half * (4.0 - 15f64.sqrt());
+            let bulge = rise / half;
+            let at = |along: f64| {
+                let t = share * long + along;
+                (p.0 + t * u.0 + rise * u.1, p.1 + t * u.1 - rise * u.0)
+            };
+            hole.push((at(-half), -bulge));
+            hole.push((at(half), 0.0));
+        }
+        hole.push((off(q, -short), 0.0));
+    }
+    let square = |half: f64| [(-half, -half), (half, -half), (half, half), (-half, half)];
+    let frame = topo::subtract(
+        &upright(&square(3.5), (1.0, 2.0)),
+        &arcs(&hole, (0.0, 3.0)),
+        tol(),
+    );
+    let Ok(BooleanResult::Body(frame)) = frame else {
+        panic!("the frame: {frame:?}");
+    };
+    let lump = united(&frame.body, &upright(&corners, (1.0, 2.0))).body;
+    (lump, 49.0 - area(&hole) + 4.5)
+}
+
+/// **A plug whose sides the hole touches on the way**, flush with the plate they
+/// are sunk in: at the middle of each, at a point off it, or at both. The
+/// middle says the side where the touch is off it, and a point off the middle
+/// where the middle is the touch.
+///
+/// Red where either is asked alone.
+#[test]
+fn a_plug_that_the_hole_touches_beside_or_at_its_sides_middles_meets_the_plate() {
+    let plate = upright(
+        &[(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)],
+        (0.5, 2.0),
+    );
+    for shares in [&[0.37][..], &[0.63], &[0.37, 0.63], &[0.5]] {
+        let (lump, section) = touched(shares);
+        for (op, pair, volume) in [
+            (topo::BooleanOp::Union, (&lump, &plate), 96.0),
+            (topo::BooleanOp::Intersect, (&plate, &lump), section),
+        ] {
+            assert_ne!(one_body_in_every_order(op, pair, Some(volume)), 0);
+        }
+    }
+}
+
+/// **A plug that the hole touches at every place asked refuses**: at the middle
+/// of each side, and at the point past it from either end.
+#[test]
+fn a_plug_that_the_hole_touches_at_every_place_asked_refuses() {
+    let (lump, _) = touched(&[0.37, 0.5, 0.63]);
+    let plate = upright(
+        &[(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)],
+        (0.5, 2.0),
+    );
+    let got = topo::union(&lump, &plate, tol());
+    let said = format!("{:?}", got.err());
+    assert!(said.contains("RingHomingAmbiguous"), "{said}");
 }
 
 /// **A round plug that touches all four sides of a square hole, and the plate
