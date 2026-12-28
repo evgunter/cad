@@ -446,7 +446,7 @@ fn a_rod_of_any_height() {
 }
 
 /// A square bar whose crest a slot crosses, one wall of the slot square to
-/// the crest and the other leaning by 2, `up` or down the bar; the crest
+/// the crest and the other leaning by 4, `up` or down the bar; the crest
 /// past the square wall stands `step` proud of the other. The two pieces
 /// of crest, the one at the leaning wall first.
 fn slotted(up: bool, step: f64) -> (Body<f64>, [Vec<EdgeKey>; 2]) {
@@ -455,16 +455,16 @@ fn slotted(up: bool, step: f64) -> (Body<f64>, [Vec<EdgeKey>; 2]) {
         let square = vec![(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)];
         slab(square, if up { z0 } else { -z1 }, z1 - z0).expect("a block")
     };
-    let mut bar = block((-step, 2.0), (0.0, 2.0), (-4.0, 4.0));
+    let mut bar = block((-step, 2.0), (0.0, 2.0), (-4.0, 6.0));
     if step > 0.0 {
-        let proud = block((-1.0, 0.0), (-1.0, 3.0), (0.1, 5.0));
+        let proud = block((-1.0, 0.0), (-1.0, 3.0), (0.1, 7.0));
         bar = realized(BooleanOp::Subtract, &bar, &proud, tol());
     }
-    let slot = block((-1.0, 0.8), (-1.0, 0.8), (0.0, 3.0));
+    let slot = block((-1.0, 0.8), (-1.0, 0.8), (0.0, 5.0));
     let slot = cut(
         &slot,
-        Point3::new(0.0, 0.0, 0.3 * s),
-        Vec3::new(-2.0, 0.0, s),
+        Point3::new(0.0, 0.0, 0.25 * s),
+        Vec3::new(-4.0, 0.0, s),
     );
     let bar = realized(BooleanOp::Subtract, &bar, &slot, tol());
     let crest = |x: f64, far: bool| {
@@ -492,14 +492,14 @@ fn a_support_that_goes_on_across_a_slot() {
     let mut t = Tally::default();
     let mut cases = 0;
     for up in [true, false] {
-        for step in [0.0, 0.2] {
+        for step in [0.0, 0.07] {
             let (bar, [leaning, square]) = slotted(up, step);
             let both = [leaning.clone(), square.clone()].concat();
             for (which, edges) in [("leaning", leaning), ("square", square), ("both", both)] {
                 for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
                     cases += 1;
                     let what = format!("up {up}, step {step}, {which}");
-                    t.case(&what, (&bar, &edges), (kind, 0.3), (&mut rng, 1200));
+                    t.case(&what, (&bar, &edges), (kind, 0.1), (&mut rng, 1200));
                 }
             }
         }
