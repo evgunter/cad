@@ -22,7 +22,7 @@ intersection and the difference build. The union refuses in both operand orders:
 `Euler(RebasedCarrier { EndpointEnd })`, margin 1.17 ε in band. The vertex kept
 stands farther off the end of the other solid's edge than the two vertices stand
 from each other: the slab's corner is off the wall by up to its height above the
-base over the sine of the angle between the faces, and the gap along the rim comes
+base over the tangent of the angle between the faces, and the gap along the rim comes
 on top.
 
 Of 420 operations on such poses (gaps to 0.9 ε, the top up to 0.45 ε above the
