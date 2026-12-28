@@ -8535,3 +8535,18 @@ are inside, now none.
   being looked for among those of 12-27 up to 53876bd0df, PR 11902 of ours in them.
 
 - 2026-12-28 00:09Z — **PR 11934's review is in (0 MAJOR)**, decisions on `boxfinish/briefs` 907a37aeffd: at a pierce the bracket's readings go back on the record, and the straddle arm keeps `NoInterior` (a refusal) apart from `OffFace`, since a certificate says that every member builds. **PR 11965** (names, a P0 panic of main: a slab less a tool whose parts touch along a line in its top) opened and frozen, read whole, single FULL. **PR 11966** (`Recorded::left_open`, one reading of what a record leaves open): tier my own read, since the change is to be believed by reading it and its counts were taken both ways (11,585 reads open by both rules, 1 by the new alone, 0 by the old alone); ready. **PR 11942** (the least off the record): the fix pass read, ready. **The unread tangent pair**: 3,888 drawn operations say that "apart" needs both halves, no shared piece of the line and both boundaries past the strip; without the second, 62 good bodies at 20 ε and 0.05 of the strip refuse. No body came out wrong in any mode.
+
+## 2026-12-28T00:22Z
+
+- **PR 11877 merged** (31c0182f47f): a Boolean reads a face that touches itself at a point by its true arcs. Step 2a
+  of what a point holds; 2b is PR 11904, on main now, and step 3 (undivided corners, a dual unit) freezes next.
+- **PR 11960's review has a MAJOR ahead of its report**: where two corners meet one point inside an edge, the edge's own
+  refusal goes out of `divide_at_touches`, and a union that main builds refuses. A touch that comes to nothing leaves
+  the face as it stands; every `?` there is sorted into *nothing*, *open* and *defect*.
+- **Two of the four drawn booleans that part** (1665, 1973) are no fault of the ladder of rays, which was only read:
+  `bound_side.rs` asks whether the slack's *value* is exactly zero, which holds at a member and never over a box. The
+  lift is to be read against the slack. 1907 is the faces' section reading at `f64` alone, which cleared none of 331 pairs.
+- **PR 11896 cured** the rod and block with flush bases and the ellipse row's pose at ±1e-6. The two overlapping discs
+  still stall, on an identity that it does not fold.
+- **The round shell's fact** (one identity: the presented face's image of the edge lies on the other face) certifies a
+  rod whose wall moves in seconds, where main ran past 7 GB. A pot is slow for another cause.
