@@ -507,3 +507,62 @@ nothing against it. Still its author's: about ten sweep rows, and the bench of
 fillets with and without the rule. Its author holds that the arm 9cb6f23da7c
 took out never served a fillet's band, so the cause of the carve's slow rows is
 open. The carve tries this head on a throwaway merge.
+
+14:03Z. PR 10369 (coaxial) is ready at ad9aae6cd4b with growth and main
+e9e0ec42f40, all of it read, and is in its gate. Its room decision is now
+`ChamferRoom`, beside growth's `SetbackRoom`. PR 10641's bench on today's
+main: a 1 mm fillet's volume and area 12.4 s to 0.63 s (release). Main did not
+get slower on that face, so 9cb6f23da7c is cleared of the carve's slow rows.
+
+14:04Z. PR 10488 (reach) is ready at 409a6dbcbdb and in its gate. Its
+`grown.rs` moved onto main's `clearance` after the approval of 17d7b3fc7da, so
+it was read again whole: nothing against. Its seven planted faults were last
+put in before that move, and its author is asked to put them in again before
+the merge. It meets coaxial in `.config/nextest.toml` alone.
+
+14:21Z. Coaxial's gate: `python suite` red on main's filed row
+(`test_an_unmet_resolution_answers_its_bracket_inside_the_box`). Reach's gate:
+`test (kernel)` red on the time bar alone, by the bare module name
+(`work/vigil/a-declared-module-name-marks-unrelated-tests-new.md`), 8,369 rows
+passing. Both said once on their PRs.
+
+14:36Z. **PR 10369 (coaxial) merged** as 57dae86f478. Its gate's reds are
+two of main's, both filed: `test_an_unmet_resolution_answers_its_bracket_inside_the_box`
+and the bearing plate's tight gap (`work/boxfinish`). Main gained no code since
+the main that its gate tested. PR 10488's gate is done, red on the false time bar alone.
+
+14:38Z. The carve's slow rows were a false comparison, and its author
+withdraws them: 18 s and 9 s were read at opt 2 and ε 1e-6, 368 s and 507 s at
+opt 0 and ε 1e-9. Like for like (opt 0, 1e-9, local), PR 10641 takes the tee
+from 366 s to 129 s and the shaft from 495 s to 242 s. A hosted probe of
+1a2657b75ab at opt 1 is out, to set against 91 s and 126 s on 6a622d532e2.
+
+14:39Z. Closure, not the gate, found a red of reach's own on 409a6dbcbdb:
+`refusal_concision_chains::every_blend_detail_renders_within_the_budget` reads
+the blend's source for each refusal's words, and `GrownBand::of` raised three
+through a closure. Written out at their raise sites, on top of the merge with
+main 57dae86f478. The gate runs no `editor-core` row for a diff of `sweep`
+and `geom-brep` alone, so a blend PR runs `refusal_concision` by hand.
+
+14:40Z. Reach's seven faults were put in again on 409a6dbcbdb, and each
+turned a row red; so did a spent budget that reads clear (10 of 14 rows). An
+eighth, dropping a support's edge's leftover windows, stayed green: filed as
+`no-row-holds-the-windows-left-when-a-supports-edge-runs-out-of-work`, and does
+not hold the merge.
+
+15:28Z. PR 10488 is pushed at e8d1a7f3a10 (coaxial and the three
+refusals) and in its second gate, which runs its slow rows: here the test build
+of `sweep` at opt 1 was killed for memory beside another build.
+
+15:52Z. **PR 10488 (reach) merged** as 352cc1b5752. Second gate, on
+e8d1a7f3a10: 211 slow rows and 8,375 fast ones green, red on the false time bar
+alone. Main had gained 113 files since; merged, it passed the gates and compiled
+with the tests of topo, geom-brep and sweep, which were not run on that merge.
+The carve and PR 10641 are told to merge main. Left of the stack: those two.
+
+17:40Z. 10641 (measure) has final limits. Its
+1 mm fillet at ε 1e-9 takes 0.61 s for volume and area, against 12.5 s
+on main, and the worst of 600 random nets is 2.0 times slower. Its last
+run, on a merge of main, has not reported. 10424 (carve) is pushed with
+main, reach and coaxial merged in, and still owes the reach's check
+wired in, the P1 row about closed forms, and its dual review.
