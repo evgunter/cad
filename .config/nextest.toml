@@ -1697,6 +1697,10 @@ failure-output = "immediate-final"
 #    0.49 s  sweep::all one_region_on_a_spline_sheet::a_gap_in_the_band_refuses_as_undecided
 #    0.47 s  sweep::all one_region_on_a_spline_sheet::loops_that_cross_refuse_as_not_shown_apart
 #    0.25 s  sweep::all one_region_on_a_spline_sheet::a_window_inside_a_window_refuses_as_nested
+# and balls through a wall, their caps bounded by one fitted spline (local, opt 1, three at a time):
+#   71 s     sweep::all a_fitted_sections_cap_is_embedded::a_cap_off_its_edge_never_passes_tier_3
+#   35 s     sweep::all a_fitted_sections_cap_is_embedded::a_ball_moved_through_its_patch_is_told_to_cross
+#   52 s     sweep::all a_fitted_sections_cap_is_embedded::a_ball_through_a_wall_is_embedded_in_every_op
 # and three boxed lofts finished (local, beside others):
 #    2.2 s   sweep::all a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease
 #    5.3 s   sweep::all a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does (hosted run 51421130247)
@@ -2932,8 +2936,9 @@ failure-output = "immediate-final"
 #   0.31 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat
 # Poked crowns over every bottom and poke depth, each crossing pair asked
 # alone and each body whole at the at-rest gate's budgets (PR 8707's
-# review probe, hosted, at two poses):
-#   20 s  topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded
+# review probe; a loaded 4-core box, opt 1, at two poses. It took 20 s before
+# PR 9557: work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md):
+#   4908 s  topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded
 # The pierce's readings over a drawn sweep of caps, each placed point's
 # exact height checked against the admission floor (PR 9599's gate, hosted,
 # alone):
@@ -3760,6 +3765,12 @@ failure-output = "immediate-final"
 #    0.55 s  topo injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it
 #    0.46 s  topo injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted
 #    0.32 s  topo injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector
+# The same at the end of a shared line (local, opt 1, on a loaded box):
+#     3.6 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::a_certified_pair_at_a_shared_lines_end_meets_on_the_line_alone
+#     2.5 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::a_shared_line_running_on_into_the_faces_own_arc_is_parted
+#     1.5 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::slipped_arcs_share_past_the_shared_lines_end_only_what_is_granted
+#    0.73 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::two_arcs_bent_over_the_shared_lines_continuation_are_not_certified
+#    0.71 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::a_partner_crossing_the_arcs_piece_past_the_lines_end_is_not_certified
 # A notch with a bowed wall less two cubes meeting at a corner, asked the
 # injectivity question whole (local, opt 1, alone):
 #    1.8 s  sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_is_embedded
@@ -6326,7 +6337,7 @@ not (
   (binary_id(topo) & test(=solid_contain::curved_edges::straddle_rows::a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members)) |
   (binary_id(topo) & test(=solid_contain::infinity_rows::a_shared_selection_records_as_a_fresh_one_over_a_box)) |
   (binary_id(topo) & test(=injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random)) |
-  (binary_id(topo) & (test(=injective::presentation_rows::cut_corner_rows::drawn_faces_moved_within_eps_meet_only_inside_the_grant) | test(=injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it) | test(=injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted) | test(=injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector) | test(=injective::presentation_rows::visit_rows::drawn_visits_moved_within_eps_meet_only_inside_one_visits_grant) | test(=injective::presentation_rows::visit_rows::visits_overlapping_within_the_band_part_no_partner_in_them))) |
+  (binary_id(topo) & (test(=injective::presentation_rows::cut_corner_rows::on_an_edge::a_certified_pair_at_a_shared_lines_end_meets_on_the_line_alone) | test(=injective::presentation_rows::cut_corner_rows::on_an_edge::slipped_arcs_share_past_the_shared_lines_end_only_what_is_granted) | test(=injective::presentation_rows::cut_corner_rows::on_an_edge::a_shared_line_running_on_into_the_faces_own_arc_is_parted) | test(=injective::presentation_rows::cut_corner_rows::on_an_edge::two_arcs_bent_over_the_shared_lines_continuation_are_not_certified) | test(=injective::presentation_rows::cut_corner_rows::on_an_edge::a_partner_crossing_the_arcs_piece_past_the_lines_end_is_not_certified) | test(=injective::presentation_rows::cut_corner_rows::drawn_faces_moved_within_eps_meet_only_inside_the_grant) | test(=injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it) | test(=injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted) | test(=injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector) | test(=injective::presentation_rows::visit_rows::drawn_visits_moved_within_eps_meet_only_inside_one_visits_grant) | test(=injective::presentation_rows::visit_rows::visits_overlapping_within_the_band_part_no_partner_in_them))) |
   (binary_id(topo) & test(=lens_cut_short::at_f64::rows::a_lens_cut_short_past_the_band_is_embedded)) |
   (binary_id(topo) & (test(=clearance::lens_pencil_rows::the_lens_is_read_with_no_length_at_any_angle_and_radius) | test(=clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it))) |
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
@@ -6941,6 +6952,7 @@ not (
   (binary_id(sweep::all) & test(=a_cylinder_resting_on_a_box_top_grazes_along_a_line::a_box_face_ending_inside_the_wall_builds_every_op_at_its_closed_form)) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::no_aim_of_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_boxed_cap_reads_only_its_members_side) | test(=side_reader::boxed_brick_rows::no_ray_about_a_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::no_own_aim_of_a_random_boxed_brick_reads_the_side_no_member_has) | test(=side_reader::boxed_brick_rows::a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it))) |
   (binary_id(sweep::all) & (test(=volume_premises_door_bodies::a_misfit_wall_by_every_amount_reads_no_volume_it_lacks) | test(=volume_premises_door_bodies::walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies) | test(=volume_premises_door_bodies::a_kept_certificate_under_a_move_settles_the_images_volume))) |
+  (binary_id(sweep::all) & (test(=a_fitted_sections_cap_is_embedded::a_cap_off_its_edge_never_passes_tier_3) | test(=a_fitted_sections_cap_is_embedded::a_ball_moved_through_its_patch_is_told_to_cross) | test(=a_fitted_sections_cap_is_embedded::a_ball_through_a_wall_is_embedded_in_every_op))) |
   (binary_id(sweep::all) & (test(=walls_of_one_solid_that_cross::the_embedding_question_names_lofted_holes_that_swap_sides) | test(=walls_of_one_solid_that_cross::a_rim_with_a_knot_beside_its_end_finishes) | test(=walls_of_one_solid_that_cross::a_wall_bowed_through_the_outline_on_a_flat_cap_is_found) | test(=walls_of_one_solid_that_cross::a_hole_through_the_side_is_refused_where_its_rims_are_ellipses) | test(=walls_of_one_solid_that_cross::a_hole_through_another_hole_is_refused_where_its_rims_are_ellipses))) |
   (binary_id(sweep::all) & (test(=one_region_on_a_spline_sheet::windows_inside_the_outline_and_apart_validate) | test(=one_region_on_a_spline_sheet::a_gap_in_the_band_refuses_as_undecided) | test(=one_region_on_a_spline_sheet::loops_that_cross_refuse_as_not_shown_apart) | test(=one_region_on_a_spline_sheet::a_window_inside_a_window_refuses_as_nested))) |
   (binary_id(sweep::all) & (test(=volume_premises_over_a_box::a_false_premise_is_refused_at_every_scalar) | test(=a_boxed_plates_volume_holds_every_members_exact_volume::a_boxed_plates_volume_holds_every_members_exact_volume) | test(=check_seven_over_a_box_review::the_boxs_volume_holds_each_members_volume_in_closed_form) | test(=check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role))) |
