@@ -8562,4 +8562,4 @@ are inside, now none.
   null face was read as a wall and gave a side. "The join asks the one solid whose wall cuts" was run, is wrong, and is
   dropped: a null face is not read, and the join and the shell both ask the whole operand.
 
-**2026-12-28T00:50Z.** PR 11942 merged (3de731f9a22): a link's least leaves no route on the record. The search for the merge that turned the tour's bearing plate red has it between 6238f98ec08 (green) and 3b289eb4f8c (red): PRs 11938, 11908, 11872, 11577 and 9588. The cone's missing root passes 20,584 of 20,587 hosted; its three reds are rows that pin refusals which now build.
+**2026-12-28T00:41Z.** PR 11942 merged (3de731f9a22): a link's least leaves no route on the record. The search for the merge that turned the tour's bearing plate red has it between 6238f98ec08 (green) and 3b289eb4f8c (red): PRs 11938, 11908, 11872, 11577 and 9588. The cone's missing root passes 20,584 of 20,587 hosted; its three reds are rows that pin refusals which now build.
