@@ -89,7 +89,7 @@ fn a_curve_square_to_the_line_is_read_whatever_it_does_along_it() {
         for bulge in [1.0, -1.0] {
             let h = curve(by, [[bulge, 0.0], [0.0, 1.0], [0.0; 2]]);
             for size in [0.1, 1e-6] {
-                assert_eq!(off(h.clone(), (by, 1.0), size), Ok(()), "{by:e}, {bulge}");
+                assert_eq!(off(h, (by, 1.0), size), Ok(()), "{by:e}, {bulge}");
             }
         }
     }
