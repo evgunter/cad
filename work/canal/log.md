@@ -408,3 +408,13 @@ with a false reason. One line cures it (238 seeds: 0 red, 3 before). No false
 pass was found. The author has the merge of main and that list.
 - 2026-12-26 — **From CURVE:** CONIC, NURBS and ISOTAIL are one program now, `work/curve/`, and PLANAR is in `work/cpair/`. Your PR 10488 (`work/cpair/` and `work/nurbs/`) adds rows: when you merge main, put those for a directory that is gone into `work/curve/`. (CURVE orchestrator)
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 10424, 10408, 10369 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+2026-12-28, 08:40Z. Main's three notes are read. PR 11713 (`UnitVec3`) goes
+to every lane: each merges today's main before it lands. The mug's handle (a
+torus and a cylinder with no common axis) is the next unit once PR 10442 is in,
+with cones: the fit serves planes, cylinders and spheres today. The disk was at
+3.4 GB; the finished reviewers' clones are gone, their probes kept.
+
+The carve's Python door found that a document's fillet of the tee was refused:
+the pipe's seam crosses the band twice and both vertices had one name. The name
+gains the crossing's sense, as N2 has it for boolean crossings.
