@@ -2659,3 +2659,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 09:02Z **PR 10399 merged into main** (edd92995d3d): two flat faces on a line that ends at an arc are parted there. Hosted kernel tests green on its head, compiled with main 7433b5c4e8b.
 
 2026-12-28 09:03Z **Main's P0 fix is frozen: PR 12006** (56ae49ba8bd, merge base 405b44efc9d). **Letter H, dual**: it changes what tier 3 certifies about an edge on its two faces. Drawn after this line; both reviews go to the host at once.
+
+2026-12-28 09:04Z **PR 12006: both reviews sent to the host.** **PR 12007 into main read whole** (single, S: three slow rows for a cap bounded by one fitted section, and a comment put right); merges on its hosted run.
