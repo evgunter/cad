@@ -425,6 +425,40 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// vertex's class and which of its sides are pieces of a cut edge, which
     /// the question names (`clearance::boundary_of`).
     pub(crate) feet: Vec<crate::tied_vertex::FootTie<T>>,
+    /// **Each pair of faces a record ties along a straight line inside
+    /// both**: the question reads the two faces' cells across the line by
+    /// one sign of their second derivative (`injective::touch_apart`), and
+    /// the census cuts the two faces' sectors along it where it ends
+    /// (`link::Link::cut_at_touches`).
+    pub(crate) touches: Vec<TouchTie<T>>,
+}
+
+/// **Two faces a record ties along one straight line inside both**
+/// ([`RecordTies::touches`]): the faces, a point of the line inside both,
+/// and the two points that end it, each named by a record or a shared
+/// vertex and never by where the line leaves a face. That the faces bound
+/// an empty gap beside the line is what tier 3′ confirmed the record by
+/// (`census::confirm_face_pair`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TouchTie<T: geom_core::Real> {
+    pub(crate) faces: [FaceKey; 2],
+    pub(crate) at: geom_core::Point3<T>,
+    pub(crate) ends: [TiePoint; 2],
+}
+
+/// **Whether two carriers tangent along a line meet nowhere else**: a plane
+/// and a cylinder, or two cylinders, whose axes that line makes parallel. A
+/// cone and a cylinder tangent along one ruling can cross further round, so
+/// no other two are read by a touch line's tie.
+pub(crate) fn meet_along_one_line<T: geom_core::Real>(
+    a: &geom::Surface<T>,
+    b: &geom::Surface<T>,
+) -> bool {
+    use geom::Surface::{Cylinder, Plane};
+    matches!(
+        (a, b),
+        (Cylinder { .. }, Plane { .. } | Cylinder { .. }) | (Plane { .. }, Cylinder { .. })
+    )
 }
 
 /// **What one record tie reaches** ([`RecordTies::reaches`]).
@@ -440,6 +474,13 @@ struct Reach {
 }
 
 impl<T: geom_core::Real> RecordTies<T> {
+    /// Each touch line's point on the image under `map`.
+    fn place_touches(&mut self, map: &geom_core::Affine3<T>) {
+        for touch in &mut self.touches {
+            touch.at = map.transform_point(touch.at);
+        }
+    }
+
     /// **What each tie reaches in `body`**: the one statement of which
     /// faces a kind of tie bears on, read by the runs tier 3′ keeps at it
     /// ([`Tier3Facts::keep_record_ties`]) and by the carry
@@ -447,7 +488,7 @@ impl<T: geom_core::Real> RecordTies<T> {
     fn reaches(&self, body: &Body<T>) -> Vec<Reach> {
         // Every kind of tie by name, so a new kind is named here before it
         // compiles. Naming is not reading, and a new cell inside a
-        // `SpanTie`, `SlitTie` or `MeetingTie` compiles unread.
+        // `SpanTie`, `SlitTie`, `MeetingTie` or `TouchTie` compiles unread.
         let Self {
             vertices,
             edges,
@@ -456,6 +497,7 @@ impl<T: geom_core::Real> RecordTies<T> {
             spans,
             slits,
             meetings,
+            touches,
             // Of vertices a record ties, whose faces `vertices` names, or of
             // vertices on one point key, which no record reaches: a face
             // with such a tie is matched by no carry (`FaceFacts::same_as`).
@@ -536,6 +578,19 @@ impl<T: geom_core::Real> RecordTies<T> {
                 faces: meeting.edges.iter().flat_map(|&e| sides(e)).collect(),
             });
         }
+        // A touch line's ends are ties of their own, which reach the faces
+        // there.
+        for touch in touches {
+            let vertex = |end: &TiePoint| match *end {
+                TiePoint::Vertex(v) => Some(v),
+                TiePoint::Meeting(_) => None,
+            };
+            out.push(Reach {
+                from: None,
+                vertices: touch.ends.iter().filter_map(vertex).collect(),
+                faces: touch.faces.into_iter().collect(),
+            });
+        }
         out
     }
 
@@ -585,6 +640,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             spans: Vec::new(),
             slits: Vec::new(),
             meetings: Vec::new(),
+            touches: Vec::new(),
             across: SecondaryMap::new(),
             feet: Vec::new(),
         }
@@ -1173,6 +1229,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             return Ok(self.turned(map));
         }
         let mut moved = self.clone();
+        moved.records.place_touches(map);
         for meeting in &mut moved.records.meetings {
             meeting.at = map.transform_point(meeting.at);
             for tie in meeting.ties_mut() {
@@ -1209,6 +1266,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// nothing can refuse.
     pub(crate) fn turned(&self, map: &geom_core::Affine3<T>) -> Self {
         let mut turned = self.clone();
+        turned.records.place_touches(map);
         for meeting in &mut turned.records.meetings {
             meeting.at = map.transform_point(meeting.at);
             for tie in meeting.ties_mut() {
