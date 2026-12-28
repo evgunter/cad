@@ -124,12 +124,31 @@ the same to the byte. What still refuses:
 The counts can be taken again from the branch `probe/self-touching-faces`
 (`probe/self-touch/README.md`: family `six`, seeds 0 to 4000).
 
-## Closed (2026-12-27): an edge's class is read by arcs too
+## Closed (2026-12-28): an edge's class is read by arcs too
 
 `vtxfac::cone_classes` gathers the other operand's corners as its faces hold
-them. Over the 3,782 documents in all six operations, 480 edges beside a shared
-vertex were read `On` where the other solid holds them inside, of 19,846 at a
-vertex with several partners. None is now, and no other class moves (805,104 at
-a vertex with one). Every answer is as it was.
+them. Every edge classed over five families of drawn documents, against where the
+other solid holds a point just along it, in all six operations:
+
+| Family | Documents | Wrong before | Of those, inside read `Out` | Outside read `In` | After |
+|---|---|---|---|---|---|
+| boxes and wedges (`six`) | 3,782 | 492 | 0 | 0 | 0 |
+| a slanted prism (`cone`) | 300 | 1,393 | 866 | 158 | 0 |
+| two of them (`pair`) | 300 | 1,697 | 900 | 67 | 0 |
+| both solids touch themselves (`twice`) | 300 | 928 | 0 | 0 | 0 |
+| the same, turned (`spin`) | 300 | 1,289 | 1,145 | 4 | 0 |
+
+The rest of the wrong ones read `On` where the edge is inside. A name asks only
+whether the class is `Out`, so those moved none; the others did. An edge of
+`cone` 2 was named `Outside` the face it crosses in `a ∩ b`, and `Inside` it in
+`b ∩ a`. The row is
+`emit_crossing_sense_at_a_self_touch::an_edge_through_a_faces_self_touch_is_named_as_it_crosses_in_either_order`
+(`editor-core`).
+
+No operation that built is lost. In `spin` 5 more build, which refused
+`VertexReadTwice`.
+
+*Not yet*: a face with a horn at the point is handed on whole, since an edge
+along the horn's ray is placed one order down.
 
 What still refuses has its rows, above.

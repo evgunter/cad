@@ -49,6 +49,8 @@
 //!   neither, and refuses ([`BooleanError::RunBetweenVertices`]): the null
 //!   edge there needs the two joined first
 //!   (`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`);
+//! - an edge is classed by the whole corners of a face with such a horn
+//!   ([`Pinches::held`]), since one along its ray is placed one order down;
 //! - a corner is held to its arcs at first order: two corners that overlap
 //!   over directions one of the faces does not hold, and beside a tied edge
 //!   one order down as well, are read apart;

@@ -67,7 +67,7 @@ There a corner spans directions that its face does not hold
 | `sectors::within`, `rays_within`, in `insert`'s germs | right: asked of a record that the arcs have kept |
 | `fate::place` | wrong: two corners of the dropped face hold one direction, and it ends in an invariant's error (below) |
 | `fate::beside`, along an edge of a division | right: a straight corner at one edge |
-| `vtxfac::cone_classes` | wrong until its own step; PR 11904 |
+| `vtxfac::cone_classes` | right (`Pinches::held`), but at a face with a horn there, whose corners it takes whole |
 | `vtxfac`'s `FateEdge`s, where a vertex pierces a face | right: the edges are the corner's own, over a face that holds every direction at the point |
 | `FateCuts::is_substituted` | asks no direction: a set of whole faces |
 | `overlap::corners_meet` | the corner's span, of a body at rest whose edge passes a corner of its own face: it can find two corners to meet that do not. Not traced |
