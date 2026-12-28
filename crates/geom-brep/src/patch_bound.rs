@@ -89,7 +89,7 @@
 //! read `NaN` and its boxes refused, and every consumer's `≤ ε` check
 //! refuses the face.
 
-use geom_core::{Bounds, Ends};
+use geom_core::Bounds;
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
@@ -101,7 +101,7 @@ use geom_core::interval::{Interval, certified_hi, certified_lo, cross, max_bound
 use geom_core::linalg::min_norm::hull_norm_inf;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
-use geom_core::spline::weight_scale::unit_scale_exact;
+use geom_core::spline::weight_scale::{unit_scale_exact, unit_scaled};
 use geom_core::spline::{
     C1Break, CellAxis, CellBlock, Derived, KnotVector, QuotientPiece, Span,
     cell_second_quotients_and_ruled, polynomial_area_pieces,
@@ -1202,13 +1202,14 @@ fn rational_cells(
 
 /// The weights the quotient statement reads `n` with: at unit scale (the
 /// same surface, with range for the weight powers, `W³` here, at either
-/// end of the `f64` range), its licence checked. A net with a weight that
-/// is no single number is refused.
+/// end of the `f64` range), its licence checked. A weight that is an
+/// interval is carried as one, and the licence is asked of both its ends,
+/// so of every member's.
 ///
 /// # Errors
 ///
 /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::TooCostly`].
-fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
+fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<Interval>, PatchBoundError> {
     // The second partials stand over `W³`.
     let (u, v) = (n.knot_values_u(), n.knot_values_v());
     TooCostly::check(
@@ -1217,19 +1218,20 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundEr
         3,
     )
     .map_err(|_| PatchBoundError::TooCostly)?;
-    // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
-    // the door; re-checked here so THIS bound never reads an unproven
-    // weight.
-    // A weight that is no number reads NaN, which the regime refuses.
-    let point = |w: &Interval| w.ends().and_then(Ends::point).unwrap_or(f64::NAN);
-    let weights: Vec<f64> = n.held_weights().iter().map(point).collect();
-    if !weights
-        .iter()
-        .all(|w| geom_core::spline::weight_in_regime(*w))
-    {
+    // The licence: `NurbsSurface::new` refuses these at the door; re-checked
+    // here so THIS bound never reads an unproven weight.
+    let weights = n.held_weights();
+    let in_regime = |w: &Interval| {
+        w.ends().is_some_and(|e| {
+            [e.lo(), e.hi()]
+                .into_iter()
+                .all(geom_core::spline::weight_in_regime)
+        })
+    };
+    if !weights.iter().all(in_regime) {
         return Err(PatchBoundError::NonPositiveWeight);
     }
-    Ok(unit_scale_exact(&weights).map_or(weights, |(_, scaled)| scaled))
+    Ok(unit_scaled(weights))
 }
 
 /// A span cell of a chart: its knot spans' indices, and its `u` and `v`
@@ -1252,7 +1254,7 @@ fn knots_of(n: &NurbsSurface<Interval>) -> (&KnotVector, &KnotVector) {
 pub(crate) struct SpanCells<'n> {
     net: &'n NurbsSurface<Interval>,
     /// The weights the statement reads ([`quotient_weights`]).
-    scaled: Vec<f64>,
+    scaled: Vec<Interval>,
     held: (Vec<Interval>, Vec<Interval>),
     cells: Vec<SpanCell>,
 }
@@ -1330,8 +1332,8 @@ impl<'n> SpanCells<'n> {
             on_window(su, sv, |iu, iv| {
                 let at = iu * nv + iv;
                 let [x, y, z] = self.net.control()[at].to_array().map(ends);
-                let w = self.scaled[at].to_bits();
-                [x[0], x[1], y[0], y[1], z[0], z[1], w]
+                let w = ends(self.scaled[at]);
+                [x[0], x[1], y[0], y[1], z[0], z[1], w[0], w[1]]
             })
             .into_iter()
             .flatten(),
@@ -1352,7 +1354,7 @@ impl<'n> SpanCells<'n> {
         // The span window's first point, or a point in its bracket: an
         // exact point near the data.
         let frame = points[0].map(geom_core::interval::middle_of);
-        let weights = on_window(su, sv, |iu, iv| Interval::point(self.scaled[iu * nv + iv]));
+        let weights = on_window(su, sv, |iu, iv| self.scaled[iu * nv + iv]);
         let (counts, pieces, ruled) = cell_second_quotients_and_ruled(
             (
                 CellAxis::Span(su, &self.held.0),
@@ -1500,7 +1502,7 @@ impl Parts {
                 };
                 let (su, sv) = (su.span(), sv.span());
                 let points = on_window(su, sv, |i, j| n.control()[i * nv + j].to_array());
-                let weights = on_window(su, sv, |i, j| Interval::point(scaled[i * nv + j]));
+                let weights = on_window(su, sv, |i, j| scaled[i * nv + j]);
                 let frame =
                     points[0].map(|x| geom::bracket_mid((certified_lo(x), certified_hi(x))));
                 let axes = (
@@ -1714,6 +1716,154 @@ pub(crate) mod tests {
                     Err(PatchBoundError::Crease)
                 ),
                 "weights {c}"
+            );
+        }
+    }
+
+    /// **A wall of interval weights is bounded for every member**: each
+    /// cell's lengths, area and curvature hold what the walls of numbers that
+    /// its weights hold have there, both ends and mixed, at a scale that is
+    /// not the unit one. *Breaks if* any of the five partials, or a ball about
+    /// one, is read at one end of a weight.
+    #[test]
+    fn a_wall_of_interval_weights_is_bounded_for_every_member() {
+        let ku = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).expect("kv");
+        let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let control: Vec<_> = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, y)| [0.0, 1.0].map(|z| geom_core::Point3::new(x, y, z)))
+            .collect();
+        let middle = 5.0 * core::f64::consts::FRAC_1_SQRT_2;
+        let ends = |k: usize| match k / 2 {
+            1 => (middle - 0.01, middle + 0.01),
+            _ => (5.0, 5.0),
+        };
+        let held = |k: KnotVector| {
+            geom_core::spline::Knots::from(k)
+                .map(Interval::point)
+                .expect("held knots")
+        };
+        let wide = NurbsSurface::new(
+            held(ku()),
+            held(kv()),
+            control
+                .iter()
+                .map(|p| geom_core::Point3::from_array(p.to_array().map(Interval::point)))
+                .collect(),
+            (0..6)
+                .map(|k| Interval::from_bounds(ends(k).0, ends(k).1))
+                .collect(),
+        )
+        .expect("a wall of interval weights");
+        let held = rational_cells(&wide, 4).expect("bounded");
+        assert!(held.iter().all(|c| c.m_inf > 0.0), "each normal is read");
+        for way in 0..4 {
+            let weights = (0..6)
+                .map(|k| {
+                    if way >> (k % 2) & 1 == 0 {
+                        ends(k).0
+                    } else {
+                        ends(k).1
+                    }
+                })
+                .collect();
+            let member = NurbsSurface::new(ku(), kv(), control.clone(), weights).expect("a wall");
+            let cells = rational_cells(&member.included(), 4).expect("bounded");
+            assert_eq!(cells.len(), held.len());
+            for (h, c) in held.iter().zip(&cells) {
+                assert!(
+                    h.m_inf <= c.m_inf
+                        && h.m_sup >= c.m_sup
+                        && h.s_u_sup >= c.s_u_sup
+                        && h.s_v_sup >= c.s_v_sup,
+                    "member {way}: {h:?} against {c:?}"
+                );
+                for (u, v) in [(0.0, 0.0), (0.5, 0.5), (1.0, 0.25), (0.25, 1.0)] {
+                    let along = |(lo, hi): (f64, f64), t: f64| lo + t * (hi - lo);
+                    let j = member.ders(along(h.u, u), along(h.v, v));
+                    let read = [
+                        (j.du, h.s_u),
+                        (j.dv, h.s_v),
+                        (j.duu, h.s_uu),
+                        (j.duv, h.s_uv),
+                        (j.dvv, h.s_vv),
+                    ];
+                    for ((d, held), ball) in read.into_iter().zip(h.balls) {
+                        let d = d.to_array();
+                        // The rounding of the member's own derivative.
+                        let slack = 1e-13 * (1.0 + d.iter().fold(0.0, |m: f64, x| m.max(x.abs())));
+                        let within = |(d, b): (&f64, &Interval)| {
+                            b.lo() - slack <= *d && *d <= b.hi() + slack
+                        };
+                        assert!(
+                            d.iter().zip(&held).all(within),
+                            "member {way}: {d:?} {held:?}"
+                        );
+                        let off = d
+                            .iter()
+                            .zip(&ball.centre)
+                            .map(|(d, c)| (d - c.lo()).powi(2));
+                        let wide = ball.centre.iter().map(|c| c.hi() - c.lo()).sum::<f64>();
+                        assert!(
+                            off.sum::<f64>().sqrt() <= ball.reach + wide + slack,
+                            "member {way}: {d:?} outside {ball:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A span cell's key holds both ends of each weight**, so two walls
+    /// whose weights part at either end alone have two readings, and the memo
+    /// that is read at the key keeps them apart. *Breaks if* the key names a
+    /// weight by one end.
+    #[test]
+    fn a_cells_key_holds_both_ends_of_a_weight() {
+        let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+            .map(|(x, y)| geom_core::Point3::new(x, y, 0.0))
+            .to_vec();
+        let net = NurbsSurface::new(kv(), kv(), control, vec![1.0, 1.0, 1.0, 5.0]).expect("ok");
+        let key = |lo: f64, hi: f64| {
+            let wall = net.fixture_at(|x: f64| match x {
+                5.0 => Interval::from_bounds(lo, hi),
+                _ => Interval::point(x),
+            });
+            let chart = SpanCells::of(&wall).expect("a chart");
+            assert_eq!(chart.cells().len(), 1);
+            chart.key(1, chart.cells()[0].0)
+        };
+        // One scale for all three, so that only the end read differs.
+        let whole = key(1.25, 1.75);
+        assert_eq!(whole, key(1.25, 1.75));
+        assert_ne!(whole, key(1.25, 1.5), "the upper end");
+        assert_ne!(whole, key(1.5, 1.75), "the lower end");
+    }
+
+    /// **The bound refuses a weight that some members take out of the regime**,
+    /// at either end. A carrier's door refuses such a weight, so the net is
+    /// made past it. *Breaks if* the licence is asked of one end.
+    #[test]
+    fn a_weight_out_of_the_regime_at_one_end_is_refused() {
+        let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("kv");
+        let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+            .map(|(x, y)| geom_core::Point3::new(x, y, 0.0))
+            .to_vec();
+        let net = NurbsSurface::new(kv(), kv(), control, vec![1.0, 1.0, 1.0, 5.0]).expect("ok");
+        let read = |lo: f64, hi: f64| {
+            let held = |x: f64| match x {
+                5.0 => Interval::from_bounds(lo, hi),
+                _ => Interval::point(x),
+            };
+            quotient_weights(&net.fixture_at(held)).map(|_| ())
+        };
+        assert!(read(4.0, 6.0).is_ok());
+        for (lo, hi) in [(-1.0, 6.0), (0.0, 6.0), (4.0, f64::INFINITY)] {
+            assert!(
+                matches!(read(lo, hi), Err(PatchBoundError::NonPositiveWeight)),
+                "[{lo}, {hi}]: {:?}",
+                read(lo, hi)
             );
         }
     }
