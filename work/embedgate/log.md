@@ -3040,3 +3040,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 18:58Z **PR 12034 is in the gate** (tip 54a3adb6e54). Row recorded (OO, no MAJOR). Elliptic cylinders: branch `embedgate/elliptic-walls`, on main's shared implicit form; the row moves here from LATHE with a line in their log.
 
 2026-12-28 19:00Z **Check-in.** Every lane has worked within the last hour. In review: 12051, 12045 (two), 10576. PR 12047 (tracker, CENSUSREAD's two rows) merging. Next check 21:00Z.
+
+2026-12-28 19:16Z **Strip pencil: P2, parked.** Main embeds every body asked from 2 times the band on (112 at 1e-9 in seven poses, 16 at 1e-6); it refuses only between the band's edge and 2 times it. After the elliptic walls come the plane/cylinder pairs at 1.37e-12, then the pencil. **PR 10175**: today's main merged locally; three slow reds, all on main's books, to be confirmed on a main build before the merge.
