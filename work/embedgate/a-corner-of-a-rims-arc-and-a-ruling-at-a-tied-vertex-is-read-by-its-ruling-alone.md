@@ -2,8 +2,9 @@
 id: a-corner-of-a-rims-arc-and-a-ruling-at-a-tied-vertex-is-read-by-its-ruling-alone
 kind: issue
 title: A wall's corner of a rim's arc and a ruling is read by its ruling alone at a tied vertex, so two rims tangent there in arcs are refused
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-28
 priority: P1
 cost: M
 branch: embedgate/rim-corner-at-a-tie
