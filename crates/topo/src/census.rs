@@ -16883,6 +16883,11 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             // sound box claims refuses the ordering, unless a same-side
             // face pair has decided the pair already: the gate could only
             // have cleared it, and a decided overlap needs no clearing.
+            //
+            // The gate asks a pair nothing where the probe is asked whatever it
+            // says and the pair is named whatever either says: two solids that
+            // touch on record. There a gate's margin could only stay open over a
+            // box, as where the two extents are level on an axis and one slides.
             let found = finds(&errors[..standing], (sa, sb), |said| {
                 !matches!(said, Said::Unread)
             });
@@ -16909,6 +16914,11 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             // What this arm finds of the pair, handed to `errors` after it.
             let mut own: Vec<ValidationError> = Vec::new();
             let read_pair = || {
+                let meets = finds(&errors[..standing], (sa, sb), |said| {
+                    !matches!(said, Said::Unread | Said::Unexamined)
+                });
+                let on_record = meets || coincident.is_some() || touch_on_record(sa, sb);
+                let gated = !(on_record && (found || declared_only));
                 let mut all_out = true;
                 let mut unclaimable = false;
                 let mut reaches = false;
@@ -16927,6 +16937,9 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         unclaimable = true;
                         continue;
                     };
+                    if !gated {
+                        continue;
+                    }
                     for (ilo, ihi) in hulls_of(inner) {
                         let margins = [
                             ilo.x - olo.x,
@@ -16946,10 +16959,6 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         decided |= !separated && within;
                     }
                 }
-                let meets = finds(&errors[..standing], (sa, sb), |said| {
-                    !matches!(said, Said::Unread | Said::Unexamined)
-                });
-                let on_record = meets || coincident.is_some() || touch_on_record(sa, sb);
                 // **Why arm 2 decides the pair** — the one statement of the
                 // argument; the module and arm docs point here.
                 //
