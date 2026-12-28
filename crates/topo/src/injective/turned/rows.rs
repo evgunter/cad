@@ -12,7 +12,7 @@ use super::super::{
     Axis, Boundary, Curved, FaceKey, Local, Map, Piece, Presentation, Presented, Rim, Surface,
     Unpresented, Use, Zero, at, chart_ball, mid, present_plane, run_edge,
 };
-use super::{Shares, Turn, Turned, over, plane_frame};
+use super::{Shares, Stuck, Turn, Turned, over, plane_frame};
 
 /// The plane `z = 0`, its chart's first axis at `turn` from `x`.
 fn floor(turn: f64) -> Surface<Interval> {
@@ -121,11 +121,17 @@ fn presented<R>(
     }
 }
 
-/// The plane's point `(x, y)` in `p`'s coordinates.
+/// `p`'s map onto the stored chart: the image of its zero, and its two axes.
+fn axes(p: &Presented<'_>) -> ([Interval; 2], [Interval; 2], [Interval; 2]) {
+    match p.map {
+        Map::Chart => ([at(0.0); 2], [at(1.0), at(0.0)], [at(0.0), at(1.0)]),
+        Map::Affine { o, a, b } => (o, a, b),
+    }
+}
+
+/// Whether the stored chart's point `(x, y)` is in `p`'s rectangle.
 fn within(p: &Presented<'_>, [x, y]: [f64; 2]) -> bool {
-    let Map::Affine { o, a, b } = p.map else {
-        panic!("over a turned axis");
-    };
+    let (o, a, b) = axes(p);
     let (o, a, b) = (o.map(mid), a.map(mid), b.map(mid));
     let det = a[0] * b[1] - a[1] * b[0];
     let w = [x - o[0], y - o[1]];
@@ -145,6 +151,7 @@ fn is_the_corner(p: &Presented<'_>, what: &str) {
     let Zero::Curve(side, c) = &p.zero else {
         panic!("{what}, a curved side: {:?}", p.zero);
     };
+    assert!(p.corner, "{what}, read through a corner");
     assert_eq!(c.along.edges, vec![key(1)], "{what}, along the shared edge");
     assert_eq!(
         c.run.map(|r| r.edge),
@@ -289,7 +296,7 @@ fn any_axis_reads_the_corner_right_or_not_at_all() {
     );
 }
 
-/// **`p`, read over a turned axis, against the face's own points**. `on_face`
+/// **`p`, read over any axis, against the face's own points**. `on_face`
 /// says of a point of the plane whether it is the face's, `None` too near an
 /// edge to say, and `placed` puts the chart's points on the plane. Along every
 /// column of the rectangle, walked inward from the side its zero is on, the
@@ -303,9 +310,7 @@ pub(in crate::injective) fn holds_the_faces_points(
     what: &str,
 ) {
     const STEPS: u32 = 24;
-    let Map::Affine { o, a, b } = p.map else {
-        panic!("{what}: over a turned axis");
-    };
+    let (o, a, b) = axes(p);
     let Zero::Curve(side, _) = &p.zero else {
         panic!("{what}: {:?}", p.zero);
     };
@@ -357,66 +362,53 @@ fn arriving(bend: f64) -> Rim {
 
 /// **Whatever the corner's angle, a turned reading holds the face and
 /// nothing else**, against the face's own points. An arc bending either way
-/// comes in to the vertex and a line goes on from it, the face on their left
-/// at every 20° from 190° to 350°, each in six charts 60° apart, which start 15°
-/// on from the last case's. Along every column of the rectangle, walked inward
-/// from the side that holds the corner's edges, the points are off the face and
-/// then on it, one change and no more; and every point of the face in the cell
-/// is in the rectangle. Red if the face's side, the graph or the map back is
-/// wrong at any of them.
+/// comes in to the vertex and a line goes on from it, the face on their left over
+/// 270° to 330°, on charts that neither of whose own axes reads it: each is read
+/// over a turned one. Along every column of the rectangle, walked inward from the
+/// side that holds the corner's edges, the points are off the face and then on
+/// it, one change and no more; and every point of the face in the cell is in the
+/// rectangle. Red if the face's side, the graph or the map back is wrong at any
+/// of them, or one is not read.
 #[test]
 fn a_turned_reading_holds_the_faces_own_points_at_every_angle() {
-    let cell = |c: f64| (c - 0.02, c + 0.02);
-    let (mut turned, mut first) = (0, 0);
-    for bend in [1.0, -1.0] {
-        for interior in (190..=350).step_by(20) {
-            first = (first + 15) % 60;
-            // The line leaves to the right of the arc's way in by the angle
-            // past a half turn.
-            let way = (90.0 - (f64::from(interior) - 180.0)).to_radians();
-            let line = [way.cos(), way.sin()];
-            let mut b = corner(Vec::new());
-            b.edges = vec![
-                arriving(bend),
-                straight(2, [1, 3], [[0.0, 0.0], line], false),
-            ];
-            b.vertices = b
-                .edges
-                .iter()
-                .flat_map(|e| {
-                    let (c, span) = e.over().unwrap();
-                    [(e.ends[0], c.eval(span.0)), (e.ends[1], c.eval(span.1))]
-                })
-                .collect();
-            let b = b.with_tier_3_read();
-            // The face is all but the wedge to the right of both.
-            let on_face = |[x, y]: [f64; 2]| {
-                let inside = (x + bend).hypot(y) < 1.0;
-                let right_of_arc = inside != (bend > 0.0);
-                let right_of_line = line[0] * y - line[1] * x < 0.0;
-                Some(!(right_of_arc && right_of_line))
-            };
-            for degrees in (first..360).step_by(60) {
-                let angle = f64::from(degrees).to_radians();
-                let (c, sn) = (angle.cos(), angle.sin());
-                // The chart's point on the plane.
-                let placed = |[u, v]: [f64; 2]| [u * c - v * sn, u * sn + v * c];
-                let what = format!("bend {bend}, {interior}°, chart at {degrees}°");
-                presented(&b, angle, (cell(0.0), cell(0.0)), |read| {
-                    let Ok(p) = read else {
-                        return;
-                    };
-                    if !matches!(p.map, Map::Affine { .. }) {
-                        return;
-                    }
-                    turned += 1;
-                    holds_the_faces_points(p, (cell(0.0), cell(0.0)), placed, on_face, &what);
-                });
-            }
-        }
+    let cell = ((-0.02, 0.02), (-0.02, 0.02));
+    for (bend, interior, degrees) in [
+        (1.0, 290.0, 90.0),
+        (1.0, 310.0, 165.0),
+        (1.0, 330.0, 0.0),
+        (1.0, 330.0, 120.0),
+        (-1.0, 270.0, 270.0),
+        (-1.0, 290.0, 345.0),
+        (-1.0, 310.0, 60.0),
+        (-1.0, 310.0, 180.0),
+        (-1.0, 330.0, 75.0),
+        (-1.0, 330.0, 255.0),
+    ] {
+        // The line leaves to the right of the arc's way in by the angle past a
+        // half turn.
+        let way = (270.0_f64 - interior).to_radians();
+        let line = [way.cos(), way.sin()];
+        let b = bounded(vec![
+            arriving(bend),
+            straight(2, [1, 3], [[0.0, 0.0], line], false),
+        ]);
+        // The face is all but the wedge to the right of both.
+        let on_face = |[x, y]: [f64; 2]| {
+            let inside = (x + bend).hypot(y) < 1.0;
+            let right_of_arc = inside != (bend > 0.0);
+            let right_of_line = line[0] * y - line[1] * x < 0.0;
+            Some(!(right_of_arc && right_of_line))
+        };
+        let (sn, c) = f64::to_radians(degrees).sin_cos();
+        // The chart's point on the plane.
+        let placed = |[u, v]: [f64; 2]| [u * c - v * sn, u * sn + v * c];
+        let what = format!("bend {bend}, {interior}°, chart at {degrees}°");
+        presented(&b, degrees.to_radians(), cell, |read| {
+            let p = read.expect(&what);
+            assert!(matches!(p.map, Map::Affine { .. }), "{what}: turned");
+            holds_the_faces_points(p, cell, placed, on_face, &what);
+        });
     }
-    println!("{turned} read over a turned axis");
-    assert!(turned > 15, "read over a turned axis: {turned}");
 }
 
 /// **The turn's rounding is in the enclosures**: a point taken into the
@@ -478,4 +470,151 @@ fn a_corner_the_turns_rounding_would_decide_is_not_read() {
     };
     let read = present_plane(&piece, &[0], &[key(1)], band()).is_ok();
     assert_eq!(read, band().zero() > 1e-10, "at ε = {:e}", band().zero());
+}
+
+/// An arc of radius 1 of edge 2, half a radian on from the vertex at the origin
+/// to vertex 3, leaving along `−y` turned `apart` toward `+x`, its centre on
+/// that side.
+fn leaving(apart: f64) -> Rim {
+    let (s, c) = apart.sin_cos();
+    let circle = geom::Curve3::circle(
+        point([c, s]),
+        Vec3::new(at(0.0), at(0.0), at(1.0)),
+        geom_core::Size::fixture(at(1.0)),
+        Vec3::new(at(-c), at(-s), at(0.0)),
+    );
+    Rim {
+        arc: Some(run_edge((circle, (at(0.0), at(0.5))))),
+        ..straight(2, [1, 3], [[0.0, 0.0], [0.0, -1.0]], false)
+    }
+}
+
+/// A face bounded by `edges`, and by the vertices at their ends.
+fn bounded(edges: Vec<Rim>) -> Boundary {
+    let vertices = edges
+        .iter()
+        .flat_map(|e| {
+            let (c, span) = e.over().unwrap();
+            [(e.ends[0], c.eval(span.0)), (e.ends[1], c.eval(span.1))]
+        })
+        .collect();
+    Boundary {
+        edges,
+        vertices,
+        ..corner(Vec::new())
+    }
+    .with_tier_3_read()
+}
+
+/// **A spike too narrow for its edges' pieces is stuck at once.** Two unit arcs
+/// leave the vertex `apart` radians from each other, bending away from each
+/// other, and the face is all but the spike between them. A chart's axis 37° off
+/// the spike has both arcs run back over its columns, so the stored chart is
+/// stuck there at any depth. Over the turned axis an arc that bends more over
+/// the piece at the vertex than it leaves the spike's middle by turns back
+/// within the piece, and an edge's pieces do not shrink with the cell. So the
+/// stored chart's answer stands, in a wide cell and in a small one alike. A
+/// wider spike is read over the turned axis in a cell small enough, and a cell
+/// too wide for it is `Local`.
+///
+/// Red if the wider spike's wide cell is typed stuck, or a narrow one is left to
+/// be split.
+#[test]
+fn a_spike_too_narrow_for_its_edges_pieces_is_stuck_at_once() {
+    let turn = -127_f64.to_radians();
+    let about = |h: f64| ((-h, h), (-h, h));
+    let unread = |apart: f64, h: f64| {
+        let b = bounded(vec![arriving(1.0), leaving(apart)]);
+        presented(&b, turn, about(h), |read| read.err().cloned())
+    };
+    for apart in [1e-8, 0.02] {
+        for h in [0.02, 1e-5] {
+            assert_eq!(
+                unread(apart, h),
+                Some(Unpresented::Structural(Stuck::at(key(1)))),
+                "{apart} apart, a cell {h}"
+            );
+        }
+    }
+    assert_eq!(unread(0.1, 0.02), Some(Unpresented::Local(None)));
+    let h = 5e-4;
+    let (c, s) = (turn.cos(), turn.sin());
+    let placed = |[u, v]: [f64; 2]| [u * c - v * s, u * s + v * c];
+    let on_face = |[x, y]: [f64; 2]| {
+        let in_left = (x + 1.0).hypot(y) < 1.0;
+        let in_right = (x - 0.1_f64.cos()).hypot(y - 0.1_f64.sin()) < 1.0;
+        Some(y > 0.0 || in_left || in_right)
+    };
+    let b = bounded(vec![arriving(1.0), leaving(0.1)]);
+    presented(&b, turn, about(h), |read| {
+        let p = read.expect("a wider spike");
+        assert!(matches!(p.map, Map::Affine { .. }), "over a turned axis");
+        holds_the_faces_points(p, about(h), placed, on_face, "a wider spike");
+    });
+}
+
+/// **A cell stuck at two vertices is stuck only where both have no turn.** The
+/// cell holds the narrow spike above, at the origin, and a square corner beside
+/// it that a turned axis reads: a smaller cell reads that one, so the cell of
+/// both is `Local`; the spike's own cell is stuck. Red if one vertex that is
+/// stuck over every axis speaks for the cell.
+#[test]
+fn a_cell_of_a_spike_and_a_corner_a_turned_axis_reads_is_not_stuck() {
+    let turn = -127_f64.to_radians();
+    let (c, s) = (turn.cos(), turn.sin());
+    // A corner of a line and a straight spline along the chart's own axes, at
+    // `(0, 0.02)`: neither is a graph over the other's.
+    let from = [0.0, 0.02];
+    let along = |[u, v]: [f64; 2]| [from[0] + u * c - v * s, from[1] + u * s + v * c];
+    let mut edges = vec![arriving(1.0), leaving(0.02)];
+    edges.push(straight(3, [6, 7], [along([0.0, -0.5]), from], true));
+    edges.push(straight(4, [7, 8], [from, along([0.5, 0.0])], false));
+    let b = bounded(edges);
+    let at = |x: [f64; 2], h: f64| {
+        let [u, v] = [x[0] * c + x[1] * s, x[1] * c - x[0] * s];
+        ((u - h, u + h), (v - h, v + h))
+    };
+    let surface = floor(turn);
+    let unread = |cell: Cell| {
+        let ball = chart_ball(&surface, cell.0, cell.1);
+        let local = Local::of(&b, ball, band());
+        let piece = Piece {
+            toward: None,
+            face: FaceKey::default(),
+            surface: &surface,
+            whole: false,
+            boundary: &b,
+            u: cell.0,
+            v: cell.1,
+            local: &local,
+            ball,
+        };
+        present_plane(&piece, &[0, 2], &[], band()).err()
+    };
+    assert_eq!(unread(at(from, 0.005)), None, "the corner's own cell");
+    assert_eq!(
+        unread(at([0.0, 0.0], 0.005)),
+        Some(Unpresented::Structural(Stuck::at(key(1)))),
+        "the spike's own cell"
+    );
+    let both = ((-0.03, 0.03), (-0.03, 0.03));
+    assert_eq!(unread(both), Some(Unpresented::Local(None)), "both");
+}
+
+/// **A vertex that only the turned rectangle reaches is not missed**: the cell
+/// of [`an_edge_the_turned_rectangle_reaches_is_not_missed`], and a vertex of no
+/// edge where that row has one. Red if the rectangle's own vertices in reach are
+/// not read.
+#[test]
+fn a_vertex_the_turned_rectangle_reaches_is_not_missed() {
+    let cell = ((-0.02, 0.1), (-0.1, 0.02));
+    let past = [-0.07, -0.04];
+    let mut b = corner(Vec::new());
+    b.vertices.insert(key(9), point(past));
+    presented(&b, 0.0, cell, |read| {
+        assert!(
+            read.is_err() || !within(read.unwrap(), past),
+            "the rectangle holds a vertex it was not read against"
+        );
+    });
 }

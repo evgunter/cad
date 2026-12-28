@@ -55,8 +55,8 @@ use geom_core::{Band, Interval, Real as _, Sign, Vec3};
 use super::{
     Axis, Boundary, Cache, End, Local, Map, Piece, Pieces, Presentation, Presented, Sheet, Stuck,
     Surface, Unpresented, Use, at, certified_hi, certified_lo, chart_ball, column_advance,
-    corner_of, curved_wall, curved_walls, form_of, in_another_chart, in_reach, near_at, through_of,
-    unit, vmid,
+    corner_of, corner_read, curved_wall, curved_walls, form_of, in_another_chart, in_reach,
+    near_at, through_of, unit, vmid,
 };
 use crate::entity::VertexKey;
 
@@ -140,9 +140,10 @@ impl Turned {
 
     /// **The chart turned for the corner at `v`** (the module docs), of the two
     /// of `walls` that end there: in along one of them and out along the other.
-    /// `None` where no cell holding `v` is read over that axis: where there are
-    /// not two, or their pieces at `v` do not advance along it opposite ways
-    /// ([`Self::leaves`]).
+    /// `None` where there are not two, or no cell holding `v` reads them as one
+    /// graph over that axis: their pieces at `v` do not advance along it opposite
+    /// ways ([`Self::leaves`]), or no corner reading reads what the pair shares of
+    /// them ([`corner_read`]).
     fn of(
         frame: &geom::Frame<Interval>,
         b: &Boundary,
@@ -177,7 +178,13 @@ impl Turned {
             ),
         );
         let [e, f] = turned.leaves([e, f], v, shares, band)?;
-        (e != f).then_some(turned)
+        let Shares { edges, vertices } = shares;
+        let shared = vertices.contains(&v) || at_v.iter().any(|i| edges.contains(i));
+        let read = || {
+            let (s, b) = (&turned.surface, &turned.boundary);
+            corner_read(s, b, false, &at_v, edges, vertices, v, band)
+        };
+        (e != f && (!shared || read())).then_some(turned)
     }
 
     /// **Which way along the turned axis each of the edges `at_v` leaves `v`**,

@@ -44974,31 +44974,23 @@ mod presentation_rows {
         u: (f64, f64),
         v: (f64, f64),
     ) -> Read {
-        let s = floor();
-        let local = Local { edges, vertices };
-        let piece = Piece {
-            toward: None,
-            face: FaceKey::default(),
-            surface: &s,
-            whole: false,
-            boundary: b,
-            u,
-            v,
-            local: &local,
-            ball: Ball::holding(origin(), origin()),
-        };
-        read(present_plane(&piece, &[0], &[], band()))
+        on_floor_as(b, edges, vertices, (u, v), |piece| {
+            read(present_plane(piece, &[0], &[], band()))
+        })
     }
 
-    /// [`on_floor`], the corner read over the chart's own axes alone
-    /// ([`curved_walls`]), with no turned one asked ([`turned`]).
-    fn on_floor_by_its_chart(b: &Boundary, u: (f64, f64), v: (f64, f64)) -> Read {
+    /// `b` on [`floor`] in the cell `u × v`, its local edges `edges` and vertices
+    /// `vertices`, handed to `reader`.
+    fn on_floor_as(
+        b: &Boundary,
+        edges: Vec<usize>,
+        vertices: Vec<VertexKey>,
+        (u, v): ((f64, f64), (f64, f64)),
+        reader: impl FnOnce(&Piece<'_>) -> Read,
+    ) -> Read {
         let s = floor();
-        let local = Local {
-            edges: (0..b.edges.len()).collect(),
-            vertices: vec![vertex(1)],
-        };
-        let piece = Piece {
+        let local = Local { edges, vertices };
+        reader(&Piece {
             toward: None,
             face: FaceKey::default(),
             surface: &s,
@@ -45008,10 +45000,18 @@ mod presentation_rows {
             v,
             local: &local,
             ball: Ball::holding(origin(), origin()),
-        };
-        let walls = in_reach(&piece);
-        let sheet = [Sheet::Free; 2];
-        read(curved_walls(&piece, &walls, sheet, &[0], &[], band()).expect("a curved wall"))
+        })
+    }
+
+    /// [`on_floor`], every edge and vertex 1 local, the corner read over the
+    /// chart's own axes alone ([`curved_walls`]), with no turned one asked
+    /// ([`turned`]).
+    fn on_floor_by_its_chart(b: &Boundary, u: (f64, f64), v: (f64, f64)) -> Read {
+        let edges = (0..b.edges.len()).collect();
+        on_floor_as(b, edges, vec![vertex(1)], (u, v), |piece| {
+            let (walls, sheet) = (in_reach(piece), [Sheet::Free; 2]);
+            read(curved_walls(piece, &walls, sheet, &[0], &[], band()).expect("a curved wall"))
+        })
     }
 
     /// **A convex corner of a curved shared edge is read through its
@@ -46242,7 +46242,7 @@ mod presentation_rows {
     /// Red if the fold-back drops its "onto the face's side" test: it would
     /// present `R` stopped at the vertex's column, where the face runs on.
     #[test]
-    fn a_row_with_no_form_past_its_vertex_at_a_reflex_corner_is_stuck() {
+    fn a_row_with_no_form_past_its_vertex_at_a_reflex_corner_is_read_over_a_turned_axis_alone() {
         let b = spline_corner(
             &SPLINE,
             segment(20, [3, 1], (0.9, 1.0), (1.0, 0.0)),
