@@ -7530,7 +7530,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let periodic = [Axis::U, Axis::V].map(|axis| injective::periodic(surface, axis));
             (periodic, meet)
         });
-        let mut loops: Option<Vec<injective::LoopHull>> = chart.map(|_| Vec::new());
+        let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
             let mut walk = Vec::new();
@@ -7569,42 +7569,42 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         [lift.of(q.x), lift.of(q.y)]
                     },
                 );
-                let ends = image_ends(&rows, |x| lift.of(x));
-                let past = |(i, end), (axis, line), vertex| {
-                    let row = rows.iter().nth(i)?;
-                    let (ek, _) = halves.iter().find(|(_, h)| h.contains(&row.half_edge))?;
-                    let curve = body.proven_edge(*ek).certified()?;
-                    let (t0, t1) = row.params();
-                    let (image, span) =
-                        row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift)?;
-                    let (entry, exit) = row.entry_exit();
-                    let t = lift.of(if end == 0 { entry } else { exit }).ends()?;
-                    past_line(
-                        &image,
-                        &lift.brackets(curve.carrier()),
-                        (span, t.hi() >= span.1),
-                        (axis, line),
-                        vertex,
-                    )
-                };
-                let hull = chart.and_then(|(_, meet)| hulls_of(meet, lifted.into_iter(), past));
+                let hull = chart.and_then(|(_, meet)| extent_of(meet, lifted.iter().copied()));
                 // Read on an axis with no period, on a chart with no
                 // singular set, only (`face_extent`), where a met corner
                 // is one chart point: so the met hull is read.
-                loops = loops.zip(hull.as_ref()).map(|(mut all, h)| {
-                    all.push(injective::LoopHull {
-                        met: h.met,
-                        trimmed: h.trimmed.clone(),
-                    });
-                    all
+                loops = loops.zip(hull.as_ref()).map(|(all, h)| {
+                    [0, 1].map(|k| (all[k].0.min(h.met[k].0), all[k].1.max(h.met[k].1)))
                 });
+                let ends = image_ends(&rows, |x| lift.of(x));
                 if role.is_outer() {
-                    chart?;
+                    let (_, meet) = chart?;
+                    let hull = hulls_of(
+                        meet,
+                        lifted.iter().copied(),
+                        |(i, end), (axis, line), vertex| {
+                            let row = rows.iter().nth(i)?;
+                            let (ek, _) =
+                                halves.iter().find(|(_, h)| h.contains(&row.half_edge))?;
+                            let curve = body.proven_edge(*ek).certified()?;
+                            let (t0, t1) = row.params();
+                            let (image, span) =
+                                row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift)?;
+                            let (entry, exit) = row.entry_exit();
+                            let t = lift.of(if end == 0 { entry } else { exit }).ends()?;
+                            past_line(
+                                &image,
+                                &lift.brackets(curve.carrier()),
+                                (span, t.hi() >= span.1),
+                                (axis, line),
+                                vertex,
+                            )
+                        },
+                    );
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| injective::Hulls {
                         own: h.unmet,
                         trimmed: h.trimmed.clone(),
-                        loops: Vec::new(),
                     });
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                     out.closes = rows.closes_in_chart();
@@ -7622,14 +7622,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             }
         }
-        if let (Some(loops), Some((periodic, _))) = (loops, chart) {
-            let hull = injective::hull_of_all(loops.iter().map(|l| l.met));
+        if let (Some(hull), Some((periodic, _))) = (loops, chart) {
             out.loops = [0, 1].map(|k| Some(hull[k]).filter(|(lo, hi)| !periodic[k] && lo <= hi));
-            if let Some(unmet) = &mut out.unmet
-                && loops.iter().any(|l| l.trimmed.is_some())
-            {
-                unmet.loops = loops;
-            }
         }
         let edge_of: BTreeMap<HalfEdgeKey, EdgeKey> = halves
             .iter()
@@ -7824,7 +7818,7 @@ pub(crate) fn chart_use(
     })
 }
 
-/// How [`hulls_of`] reads a row on one chart axis.
+/// How [`extent_of`] reads a row on one chart axis.
 #[derive(Debug, Clone, Copy)]
 enum AxisRead {
     /// At its two ends: the row moves monotonically on the axis
@@ -7834,7 +7828,7 @@ enum AxisRead {
     Box(Interval),
 }
 
-/// **One row of a loop's lift as [`hulls_of`] reads it.** `ends` are its
+/// **One row of a loop's lift as [`extent_of`] reads it.** `ends` are its
 /// chart points `[u, v]` where the chain enters and leaves it, `axes` how
 /// each axis is read, `held` the axis it holds as a coordinate line
 /// ([`iso_of`]), `joint` the vertex the chain enters it at, and `meets`
@@ -7928,7 +7922,7 @@ fn read_by_rate(row: &Pcurve<Interval>, (t0, t1): (Interval, Interval)) -> Optio
     Some(all)
 }
 
-/// **A row read for [`hulls_of`]**, its `ends` in chain order. On an
+/// **A row read for [`extent_of`]**, its `ends` in chain order. On an
 /// axis the row is not monotone on, its extreme can lie between its ends
 /// (a harmonic channel's anywhere, a focal image's slant at the section's
 /// far or near vertex, a projected or spline image's wherever it turns),
@@ -7980,7 +7974,7 @@ fn row_of<T: CertifiedBounds>(
     })
 }
 
-/// **The outer loop's lifted rows as [`hulls_of`] reads them**, in chain
+/// **The outer loop's lifted rows as [`extent_of`] reads them**, in chain
 /// order: each row's ends at its entry and exit (`point`, its image's
 /// chart point at a parameter, crossed by `lift`), and the vertex it is
 /// entered at (`start`, by half-edge). The closing joint of a loop that
@@ -8008,7 +8002,7 @@ fn lifted_rows<T: CertifiedBounds>(
         .collect()
 }
 
-/// **How [`hulls_of`] meets a corner**, by what the two rows' ends at
+/// **How [`extent_of`] meets a corner**, by what the two rows' ends at
 /// a joint are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Meet {
@@ -8031,7 +8025,7 @@ enum Meet {
     Not,
 }
 
-/// [`hulls_of`]'s reading of a face's chart extent.
+/// [`extent_of`]'s reading of a face's chart extent.
 #[derive(Debug, Clone)]
 struct ChartHull {
     /// The hull with every corner met.
@@ -8078,13 +8072,18 @@ struct ChartHull {
 /// where the loop does not close ([`Boundary::closes`]), both periodic
 /// axes. `None` only where a row's box or end does not certify (`None` as
 /// an item), and then no reader may take the face's extent as known.
+fn extent_of(meet: Meet, rows: impl Iterator<Item = Option<Row>>) -> Option<ChartHull> {
+    hulls_of(meet, rows, |_, _, _| None)
+}
+
+/// [`extent_of`], and the hull trimmed at the corners `past` answers for.
 ///
-/// **The hull is trimmed besides at the corners `past` answers for.** A row
-/// that ends apart from the line at a corner is asked of `past`, with its
-/// place in the chain, its end there and the line ([`past_line`]). What it
-/// leaves out is kept in [`ChartHull::trimmed`] alone; the line itself is in
-/// the hull by the row on it. Not asked: ends that overlap; a corner that is
-/// not met at all (a spline net's, a winding loop's closing one).
+/// **A row read by its box that ends apart from the line at a corner is
+/// asked of `past`**, with its place in the chain, its end there and the line
+/// ([`past_line`]). What it leaves out is kept in [`ChartHull::trimmed`]
+/// alone; the line itself is in the hull by the row on it. Not asked: a
+/// row read at its ends, which keeps its own; ends that overlap; a corner
+/// that is not met at all (a spline net's, a winding loop's closing one).
 ///
 /// Ends are apart where their enclosures are, by any amount: at `f64`, where
 /// an end is a point, a rounding is enough, on either axis, periodic or not.
@@ -8115,7 +8114,7 @@ fn hulls_of(
             };
             let m = match (rows[mover].axes[k], overlap(a.ends[1][k], b.ends[0][k])) {
                 (AxisRead::Ends, Some(m)) => m,
-                (_, None) => {
+                (AxisRead::Box(_), None) => {
                     if let Some(v) = b.joint
                         && let Some(p) = past((mover, end), (axis, line), v)
                     {
@@ -8130,7 +8129,7 @@ fn hulls_of(
                     }
                     continue;
                 }
-                (AxisRead::Box(_), Some(_)) => continue,
+                _ => continue,
             };
             let was = rows[mover].ends[end][k];
             if m.ends() != was.ends() {
@@ -8171,12 +8170,6 @@ fn hulls_of(
         trimmed,
         corners,
     })
-}
-
-/// [`hulls_of`] with no row asked past its line.
-#[cfg(test)]
-fn extent_of(meet: Meet, rows: impl Iterator<Item = Option<Row>>) -> Option<ChartHull> {
-    hulls_of(meet, rows, |_, _, _| None)
 }
 
 /// **What a row past a line leaves of itself** ([`past_line`]).
@@ -11857,7 +11850,7 @@ mod extent_rows {
         }
     }
 
-    /// [`hulls_of`]'s met hull on a chart with no singular set.
+    /// [`extent_of`]'s met hull on a chart with no singular set.
     fn hull(rows: impl Iterator<Item = Option<Row>>) -> Option<[(f64, f64); 2]> {
         extent_of(super::Meet::Enclosed, rows).map(|h| h.met)
     }
@@ -11937,7 +11930,7 @@ mod extent_rows {
     /// **A focal row's extent holds its arc: the slant's extreme between
     /// its ends, and every point of it.** The arc runs through the
     /// section's far vertex, where the slant is `2.6` and neither end's
-    /// is over `2.38`; the reader itself ([`row_of`], and [`hulls_of`]
+    /// is over `2.38`; the reader itself ([`row_of`], and [`extent_of`]
     /// over it) is asked, with the row's own evaluator's ends, either
     /// sense. The extent holds the far vertex, the stored row at 201
     /// parameters of the span, both ends among them; on the azimuth,
@@ -13101,7 +13094,6 @@ mod extent_rows {
                         rows: vec![row(-2e-3 * eps), row(-1e-3 * eps), row(0.0)],
                         pieces: vec![piece(0), piece(1)],
                     }),
-                    loops: Vec::new(),
                 }),
                 corners,
                 ..crate::injective::Boundary::default()
@@ -13122,16 +13114,16 @@ mod extent_rows {
         );
     }
 
-    /// **A row apart from the line at a joint that is one chart point is read up
-    /// to the line** ([`super::hulls_of`]), read by its box or at its ends, at
+    /// **Only a row read by its box, apart from the line at a joint that is
+    /// one chart point, is read up to the line** ([`super::hulls_of`]), at
     /// either end of the held row, on either axis, and by a rounding as by
     /// more: the hull then ends at the line and every other bound stays, and
-    /// the one [`hulls_of`] gives is as it was. Not asked: ends that overlap, the closing
+    /// the one [`extent_of`] gives is as it was. Not asked: ends that overlap, a row read at its ends, the closing
     /// joint of a loop that winds, a spline net's chart, a joint of no known
-    /// vertex. Red if any of the four is asked, or if a side of the rows' walk
+    /// vertex. Red if any of the five is asked, or if a side of the rows' walk
     /// is not.
     #[test]
-    fn a_row_apart_from_its_neighbours_line_is_read_up_to_it() {
+    fn only_a_boxed_row_apart_from_its_neighbours_line_is_read_up_to_it() {
         // The line at 0 from height 1 down to 0, one square to it out to 0.3,
         // and the section back up to the line, `entry` its end there; the line
         // held on `axis`.
@@ -13191,10 +13183,7 @@ mod extent_rows {
                 }
             };
             for over in [OVER, f64::MIN_POSITIVE] {
-                for rows in [true, false].into_iter().flat_map(|boxed_row| {
-                    let rows = chain(axis, -over, boxed_row);
-                    [rows.clone(), reversed(rows)]
-                }) {
+                for rows in [chain(axis, -over, true), reversed(chain(axis, -over, true))] {
                     let h = ask(recorded, axis, rows);
                     assert_eq!(h.met, hull(-over), "its own end");
                     let trimmed = h.trimmed.expect("read up to the line");
@@ -13203,7 +13192,6 @@ mod extent_rows {
                         unmet: Some(crate::injective::Hulls {
                             own: h.unmet,
                             trimmed: Some(trimmed),
-                            loops: Vec::new(),
                         }),
                         ..crate::injective::Boundary::default()
                     };
@@ -13231,6 +13219,7 @@ mod extent_rows {
                 assert!(ask(meet, axis, rows).trimmed.is_none(), "{what}");
             };
             not(recorded, chain(axis, 0.0, true), "ends that meet");
+            not(recorded, chain(axis, -OVER, false), "read at its ends");
             not(super::Meet::Not, chain(axis, -OVER, true), "a net's chart");
             let mut winds = chain(axis, -OVER, true);
             winds[0].as_mut().expect("a row").meets = false;

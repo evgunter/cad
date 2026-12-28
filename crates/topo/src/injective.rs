@@ -146,7 +146,9 @@
 //! - **the reach** ([`reach_into`], read by [`present_chart`]): an edge that
 //!   runs into the cell only inside its end's [`JointEnd`]
 //!   ([`Reach::Joint`]) reaches none of it, so its line neither clips the
-//!   cell nor has it on its face side. A wider end that may run into the
+//!   cell nor has it on its face side, but where that end is a convex corner
+//!   whose other edge certainly bounds the cell ([`bounds_at`]), which concedes
+//!   nothing. A wider end that may run into the
 //!   cell puts the face in it, and names nothing ([`Reach::Perhaps`]).
 //!   Neither lets another line drop the face beside the edge ([`Behind`]),
 //!   and a joint's edge that may run through the whole of a cell keeps it from
@@ -196,8 +198,7 @@
 //!   **Met by the extent** ([`Boundary::chart_extent`],
 //!   `clearance::past_line`): a row whose stored end lies past the line of
 //!   its neighbour in the loop, off their vertex, is read up to that line in
-//!   the face's extent, or on a face that wraps a turn in the hull of its loops
-//!   ([`Boundary::loops_extent`]), so a cell just past the line is [`Sheets::Missed`]
+//!   the face's extent, so a cell just past the line is [`Sheets::Missed`]
 //!   and the row's few points there go unread. Two parts bound how far
 //!   those are from the vertex, `2ε` in all: **the edge's curve over the
 //!   piece left out, ε** of the vertex's stored point, measured, its
@@ -211,7 +212,7 @@
 //!   Nor is it spent twice at one joint. A row's end is past its
 //!   neighbour's line, short of it, or meets it, and only the first is read
 //!   here: an end that is short is extended to the meet, as above, and one
-//!   that meets it is `clearance::hulls_of`'s corner. And where the joint's
+//!   that meets it is `clearance::extent_of`'s corner. And where the joint's
 //!   other readers read a cell of the same vertex, what each leaves out is
 //!   measured from the vertex and not from what another left out, so the
 //!   distances do not add.
@@ -1152,7 +1153,7 @@ pub(crate) struct Boundary {
     /// [`Self::loops`]'s, and nothing bounds a periodic axis or, on a
     /// chart with one (a sphere cap, a cone face), any axis here.
     /// `None` only where the loop has no lift or a row's box or end does
-    /// not certify (`clearance::hulls_of`). Read only through
+    /// not certify (`clearance::extent_of`). Read only through
     /// [`face_extent`], which reads it against the face's own lines.
     ///
     /// **Why a loop that does not wrap holds the face**: that rests on
@@ -1183,7 +1184,7 @@ pub(crate) struct Boundary {
     /// ([`Hulls::trimmed`]).
     pub(crate) unmet: Option<Hulls>,
     /// **The hull of every loop's lifted rows on each axis with no
-    /// period**, `[u, v]`: each loop's met hull (`clearance::hulls_of`
+    /// period**, `[u, v]`: each loop's met hull (`clearance::extent_of`
     /// on that loop alone), unioned. `None` on a periodic axis, where
     /// loops lifted on independent copies make no hull, and where a loop
     /// has no lift or a row's box or end does not certify.
@@ -1559,26 +1560,6 @@ pub(crate) struct Hulls {
     pub(crate) own: [(f64, f64); 2],
     /// The rows that end past their neighbour's line, where one does.
     pub(crate) trimmed: Option<Trimmed>,
-    /// Every loop of the face, the rings among them, where a row of one ends
-    /// past its neighbour's line; empty where none does. What
-    /// [`Boundary::loops_extent`] reads instead of [`Boundary::loops`].
-    pub(crate) loops: Vec<LoopHull>,
-}
-
-/// One loop's hull with its corners met, and the rows of it that end past
-/// their neighbour's line, where one does.
-#[derive(Clone, Debug)]
-pub(crate) struct LoopHull {
-    pub(crate) met: [(f64, f64); 2],
-    pub(crate) trimmed: Option<Trimmed>,
-}
-
-/// The smallest chart rectangle holding each of `hulls`; its ends the wrong way
-/// round where there is none.
-pub(crate) fn hull_of_all(hulls: impl Iterator<Item = [(f64, f64); 2]>) -> [(f64, f64); 2] {
-    hulls.fold([(f64::INFINITY, f64::NEG_INFINITY); 2], |a, b| {
-        [0, 1].map(|k| (a[k].0.min(b[k].0), a[k].1.max(b[k].1)))
-    })
 }
 
 /// **A loop with rows that end past the line of their neighbour in it**
@@ -1619,7 +1600,15 @@ impl Trimmed {
             *read = (read.0.max(p.rest.0), read.1.min(p.rest.1));
             any = true;
         }
-        any.then(|| hull_of_all(rows.into_iter()))
+        any.then(|| {
+            [0, 1].map(|k| {
+                rows.iter()
+                    .map(|r| r[k])
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |a, b| {
+                        (a.0.min(b.0), a.1.max(b.1))
+                    })
+            })
+        })
     }
 }
 
@@ -1665,27 +1654,6 @@ impl Boundary {
                     .extent(|p| is_zero(p.far, band) && off(p.vertex))
             })
             .or(self.extent)
-    }
-
-    /// **The hull of every loop [`face_extent`] reads** ([`Self::loops`]), each
-    /// loop ended at the line a row of it ends past, as [`Self::chart_extent`]
-    /// ends the outer one, where the piece left out is at its vertex by `band`.
-    /// It is read on a chart with no singular set, so no corner is asked whether
-    /// it is off one.
-    fn loops_extent(&self, band: Band) -> [Option<(f64, f64)>; 2] {
-        let Some(loops) = self.unmet.as_ref().map(|h| &h.loops) else {
-            return self.loops;
-        };
-        if loops.is_empty() {
-            return self.loops;
-        }
-        let ended = hull_of_all(loops.iter().map(|l| {
-            l.trimmed
-                .as_ref()
-                .and_then(|t| t.extent(|p| is_zero(p.far, band)))
-                .unwrap_or(l.met)
-        }));
-        [0, 1].map(|k| self.loops[k].map(|_| ended[k]))
     }
 }
 
@@ -8504,12 +8472,11 @@ fn face_extent(
         } else {
             None
         };
-        let loops = b.loops_extent(band);
         let within = [0, 1].map(|k| {
             if periodic[k] {
                 (b.closes && !whole_turn(extent[k].0, extent[k].1)).then_some(extent[k])
             } else if regular {
-                loops[k]
+                b.loops[k]
             } else {
                 closed.map(|e| e[k])
             }
@@ -9893,6 +9860,10 @@ fn whole_space() -> Vec3<Interval> {
 ///   side must be one line, and a low bound above a high
 ///   one is a face that re-enters the cell (a slot), which a rectangle
 ///   does not present.
+/// - An edge that reaches the cell only inside the joint of a convex corner
+///   bounds it too, where the corner's other edge certainly does
+///   ([`bounds_at`]): the two are one run, and the corner is in the cell or
+///   beside it.
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
 ///   whose edges reach it ([`reach_into`]) puts it on its non-face side and
@@ -10051,6 +10022,7 @@ fn present_chart<'a>(
     // Every line whose edges may reach the cell, read or not.
     let mut reaching: Vec<(Side, Interval)> = Vec::new();
     let mut at_a_joint = Vec::new();
+    let mut from_a_corner = Vec::new();
     for &(side, line, ei, clips_it) in &beside {
         let same = same_side(side, beside.iter().map(|&(s, _, e, _)| (s, e)));
         let Some(reached) = reach_into(b, lines, &same, side.axis(), ei, (x, y)) else {
@@ -10077,6 +10049,10 @@ fn present_chart<'a>(
                 inside |= ends.iter().any(|end| {
                     end.spans(along, along.of(rect)) && end.gives_up(rect, lines.periodic).is_none()
                 });
+                let one = |end: &&JointEnd| ends.iter().all(|e| e.vertex() == end.vertex());
+                if clips_it && let Some(end) = ends.first().filter(one) {
+                    from_a_corner.push((Clip::line(side, line, vec![ei]), end.vertex()));
+                }
                 if clips_it && near_edges.contains(&ei) {
                     at_a_joint.push((side, line, ei, ends));
                 }
@@ -10085,6 +10061,14 @@ fn present_chart<'a>(
             // The face may be in the cell, so it is not read empty, and
             // the line neither clips it nor is named in it.
             Reach::Perhaps => inside = true,
+        }
+    }
+    // An edge that reaches the cell from a convex corner of the face, inside its
+    // joint, bounds it there where the corner's other edge certainly does.
+    let certain = clips.len();
+    for (d, v) in from_a_corner {
+        if clips[..certain].iter().any(|c| bounds_at(b, c, &d, v)) {
+            clips.push(d);
         }
     }
     // A shared edge that reaches the cell only inside its own ends' joints
@@ -10116,7 +10100,9 @@ fn present_chart<'a>(
                 .any(|end| end.gives_up(part, lines.periodic).is_some())
         {
             inside = true;
-            clips.push(Clip::line(side, line, vec![ei]));
+            if !clips.iter().any(|c| c.side == side && c.edges == [ei]) {
+                clips.push(Clip::line(side, line, vec![ei]));
+            }
         }
     }
     let behind = |side: Side, line: Interval| {
@@ -11663,6 +11649,29 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
     corners(b, c, d)
         .into_iter()
         .all(|v| ok(c, d, v) && ok(d, c, v))
+}
+
+/// **Whether the line `d` bounds a cell from the vertex `v`**, where its edge
+/// reaches the cell only inside `v`'s joint and `c`'s, a line on the other axis,
+/// certainly does: `v` is a corner of their two edges alone, a convex one.
+///
+/// Wherever in its enclosure `v` is, `d`'s edge begins there and runs on past the
+/// cell, as no other end of it is in reach, and `c`'s begins there too. So the two
+/// are one run through the cell, the face its quadrant, and what lies behind `d`
+/// is off the face, beside `d`'s edge or behind `c` as well. Nothing is conceded.
+fn bounds_at(b: &Boundary, c: &Clip, d: &Clip, v: VertexKey) -> bool {
+    let half_edges = b
+        .edges
+        .iter()
+        .filter(|e| !seam(e))
+        .map(|e| e.uses.len() * e.ends.iter().filter(|&&w| w == v).count())
+        .sum::<usize>();
+    let one_end = |ei: &usize| b.edges.get(*ei).is_some_and(|e| e.ends[0] != e.ends[1]);
+    c.side.axis() != d.side.axis()
+        && half_edges == 2
+        && d.edges.iter().all(one_end)
+        && corners(b, c, d).contains(&v)
+        && convex(b, c, d)
 }
 
 /// **A rectangle's corner at a shared vertex its edges run along no
@@ -31217,7 +31226,7 @@ mod presentation_rows {
     /// **A cell that touches a face's line from outside misses the copy
     /// of an extent that ends on that line, a turn or more out, and a
     /// cell reaching `1e-12` past it meets it**, below the line and above
-    /// it. The face's extent ends on its line (`clearance::hulls_of` puts
+    /// it. The face's extent ends on its line (`clearance::extent_of` puts
     /// the line's own row in the hull), and [`sheets`] moves the extent's
     /// ends by the same enclosed turns [`placed`] moves the line by
     /// ([`wrap_by`]), so the copy's end and the placed line's bound are one
@@ -31292,7 +31301,6 @@ mod presentation_rows {
             Boundary {
                 extent: Some(met),
                 unmet: Some(Hulls {
-                    loops: Vec::new(),
                     own: unmet,
                     trimmed: None,
                 }),
@@ -31328,7 +31336,6 @@ mod presentation_rows {
         let none = Boundary {
             extent: Some(met),
             unmet: Some(Hulls {
-                loops: Vec::new(),
                 own: unmet,
                 trimmed: None,
             }),
@@ -32314,7 +32321,6 @@ mod presentation_rows {
             let extent = |lo: f64| [(lo, 0.3), (0.1, 0.5)];
             Boundary {
                 unmet: Some(Hulls {
-                    loops: Vec::new(),
                     own: extent(-3e-12),
                     trimmed: Some(Trimmed {
                         rows: vec![extent(-3e-12), extent(0.0)],
@@ -32408,7 +32414,6 @@ mod presentation_rows {
                 loops: [None, Some(v)],
                 extent: Some([(0.3, short), v]),
                 unmet: Some(Hulls {
-                    loops: Vec::new(),
                     own: [(0.3, on), v],
                     trimmed: None,
                 }),
@@ -32444,7 +32449,6 @@ mod presentation_rows {
             loops: [None, Some(v)],
             extent: Some([(0.3, on), v]),
             unmet: Some(Hulls {
-                loops: Vec::new(),
                 own: [(0.3, on), v],
                 trimmed: Some(Trimmed {
                     rows: vec![[(0.3, on), v], [(short, short), v]],
@@ -32773,7 +32777,7 @@ mod presentation_rows {
 
     /// **Rims on every loop's hull, or inside it, do not refuse, and rims
     /// an ulp outside it do**: the hull holds the rims' own rows
-    /// (`clearance::hulls_of`), so a rim lies on it or inside it, and a
+    /// (`clearance::extent_of`), so a rim lies on it or inside it, and a
     /// hull an ulp inside both rims contradicts them. Red if the check
     /// reads a rim on the hull, or inside it, as a contradiction, or a
     /// rim outside it as none.

@@ -43,6 +43,11 @@ pub(super) struct JointEnd {
 }
 
 impl JointEnd {
+    /// The vertex.
+    pub(super) fn vertex(&self) -> VertexKey {
+        self.vertex
+    }
+
     /// The one door: `vertex`'s place `end` in `surface`'s chart, on the copy
     /// it is read on, where its image is in a ball of radius `2ε`
     /// ([`chart_ball`]).
