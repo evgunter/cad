@@ -2,9 +2,12 @@
 id: the-seams-chart-arm-builds-every-cell-of-the-chart-per-read
 kind: issue
 title: The seam's chart arm builds every cell of a spline chart, uncached, for each spline face of each seam it reads: about 0.85 s a read in debug on lily's walls
-status: open
+status: closed
 opened: 2026-10-27
-priority: P3
+closed: 2026-12-24
+priority: P1
+branch: lathe/spline-repeats
+pr: 10836
 cost: M
 ---
 
@@ -44,3 +47,13 @@ cache a chart's cells beside its key for the length of one describe pass.
 Moved from SPLICE to SPLICESEAM on 2026-10-28, by `git mv` in SPLICE's split along its seams (Track size; Ev, in chat, 2026-10-28).
 
 Moved from SPLICESEAM to SPLICE on 2026-11-02, by `git mv`, when SPLICESEAM merged back into SPLICE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the four tracks of SPLICE's 2026-10-28 split came in under one budget.
+
+## Closed (2026-12-24, LATHE)
+
+Raised to P1: a Boolean on a spline wall is slow, and this is part of why.
+`chart_arm` reads its cells through the memo that the span cells already
+had (`offset_meters::chart_arm_cells`), keyed by the chart's numbers and
+the cut, so a chart is bounded once a thread however many of its vertices
+and seams are read. The memo is held to a weight of cells and not to a
+count of charts, since one rational span cell is 256 of them.
+`a_charts_arm_is_asked_often_and_its_cells_bounded_once` counts it.

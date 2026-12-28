@@ -11,7 +11,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
-use crate::curve_face::cross::{PlaceWhy, place};
+use crate::curve_face::cross::{PlaceWhy, WindowOf, place};
 use crate::curve_face::{Along, CrossWhy, OnSpan, cross};
 use crate::curve_pair::{MeetFault, Span};
 use crate::roots::Unsettled;
@@ -96,8 +96,8 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     };
     let every = match (at(&every), every.refused.first()) {
         (Some(at), None) => Ok(at),
-        (None, Some((_, PlaceWhy::Reach))) => Err("reach".to_owned()),
-        (None, Some((_, PlaceWhy::End(diag)))) => Err(format!("{:?}", diag.predicate)),
+        (None, Some((_, PlaceWhy::Reach, _))) => Err("reach".to_owned()),
+        (None, Some((_, PlaceWhy::End(gap), _))) => Err(format!("{:?}", gap.diag().predicate)),
         // The walk proposed nothing: its window is the refusal.
         (None, None) if walked.roots.is_empty() => Err(format!("{:?}", walked.windows)),
         (at, refused) => panic!("one root, placed or refused: {at:?} {refused:?}"),
@@ -122,7 +122,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
                                 | MeetFault::Escalated(_)
                                 | MeetFault::Touch(_),
                             ..
-                        }
+                        } | CrossWhy::End { .. }
                     )),
                 "a refusal the reach makes: {refused:?}"
             );
@@ -171,12 +171,14 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let fat_ground = ground.fixture_at(geom_core::lift::Stated(&point));
     let both = |stop: f64| {
         (
-            read(&net, &ground, stop, (|t| t, |r| r.metres())),
+            read(&net, &ground, stop, (|t| t, |r| r.metres().unwrap_or(0.0))),
             read(
                 &fat,
                 &fat_ground,
                 stop,
-                (geom_core::test_support::RawEnds::lo, |r| r.metres()),
+                (geom_core::test_support::RawEnds::lo, |r| {
+                    r.metres().unwrap_or(0.0)
+                }),
             ),
         )
     };
@@ -260,7 +262,7 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket() {
             "{tag}: the residual's root: {}",
             off(root)
         );
-        let at_f64: At<f64> = (|t| t, |r| r.metres());
+        let at_f64: At<f64> = (|t| t, |r| r.metres().unwrap_or(0.0));
         let whole = read(&net, &ring, 1.0, at_f64);
         let Some(found) = whole.stored else {
             panic!(
@@ -371,7 +373,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         band(),
     );
     assert!(
-        near.meetings.is_empty() && matches!(near.refused[..], [(_, PlaceWhy::Reach)]),
+        near.meetings.is_empty() && matches!(near.refused[..], [(_, PlaceWhy::Reach, _)]),
         "two candidates within each other's reach are a window"
     );
     let far = place(
@@ -441,7 +443,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     // The thin torus, its span cut where its end reads ON, half the band
     // over the sine past the crossing: joined to the end at `f64`.
     let (ring, net, len) = leaving_the_equator(100.0, 0.1, 1e-3);
-    let at_f64: At<f64> = (|t| t, |r| r.metres());
+    let at_f64: At<f64> = (|t| t, |r| r.metres().unwrap_or(0.0));
     let whole = read(&net, &ring, 1.0, at_f64);
     let Some(found) = whole.stored else {
         panic!("the f64 crossing is stored on the whole span");
@@ -465,10 +467,13 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         placed
             .refused
             .iter()
-            .any(|(_, why)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
-            || walked.windows.iter().any(|(_, fault, _)| matches!(
-                fault,
-                MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency) | MeetFault::Touch(_)
+            .any(|(_, why, _)| matches!(why, PlaceWhy::Reach | PlaceWhy::End(_)))
+            || walked.windows.iter().any(|(_, of, _)| matches!(
+                of,
+                WindowOf::Stretch(
+                    MeetFault::Unsettled(Unsettled::Reach | Unsettled::Tangency)
+                        | MeetFault::Touch(_)
+                )
             )),
         "and a window refuses by the end's reading or the reach: {:?} {:?}",
         placed.refused,
@@ -583,53 +588,65 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
     }
 }
 
-/// **Past the exact binomials' degree the composite arm refuses, typed.**
-/// The straight segment of the ring row (10 m by 1 m, sine `10⁻²`) as a
-/// Bézier carrier of rising degree: against a torus the composite has
-/// four times the carrier's degree and its slope row `N′D − ND′` twice
-/// that less one, which the exact binomials
-/// ([`geom_core::spline::derivative::QUOTIENT_MAX_DEGREE`]) hold through
-/// carrier degree 7 (a slope row of degree 55). Degree 7 is crossed
-/// inside the span; degree 8, the next on the torus's step of four, and
-/// degree 9 are refused with the arm's own reason, as is degree 40,
-/// whose slope row's binomials would pass even a `u128` fold. None
-/// panics, and none is read from wrapped weights.
+/// **The composite arm answers past the exact binomials.** The straight
+/// segment of the ring row (10 m by 1 m, sine `10⁻²`) as a Bézier
+/// carrier of rising degree: against a torus the composite has four
+/// times the carrier's degree and its slope row `N′D − ND′` twice that
+/// less one, so an `f64` holds its binomials exactly through carrier
+/// degree 7. Degrees 7, 8, 9 and 20 describe the one segment, and each
+/// crosses once inside the span, at the one place. What ends the answers
+/// is [`a_composite_past_the_range_is_refused_and_never_clear`].
 #[test]
-fn past_the_exact_binomials_the_composite_arm_refuses_typed() {
+fn the_composite_arm_answers_past_the_exact_binomials() {
     let (ring, cubic, _) = leaving_the_equator(10.0, 1.0, 1e-2);
     let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
-    let answer = |degree: usize| {
+    let mut at = None;
+    for degree in [7, 8, 9, 20] {
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(segment(degree, a, b)));
-        cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
-    };
-    match answer(7) {
-        Ok(found) => assert!(
-            matches!(found.meetings[..], [m] if matches!(m.on_span, OnSpan::Inside)),
-            "degree 7: one crossing inside: {:?}",
-            found.meetings
-        ),
-        Err(refused) => panic!("degree 7 is within the exact binomials: {refused:?}"),
-    }
-    for degree in [8, 9, 40] {
-        let refused = match answer(degree) {
-            Ok(found) => panic!("degree {degree} is past the exact binomials: {found:?}"),
-            Err(refused) => refused,
+        let found = cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
+            .unwrap_or_else(|refused| panic!("degree {degree}: {refused:?}"));
+        let [m] = &found.meetings[..] else {
+            panic!("degree {degree}: one crossing: {:?}", found.meetings);
         };
         assert!(
-            refused.found.is_empty()
-                && matches!(
-                    refused.windows[..],
-                    [ref w] if matches!(
-                        w.why,
-                        CrossWhy::Method {
-                            fault: MeetFault::Unsupported {
-                                pose: "the composite's degree passes the exact binomials' degree"
-                            },
-                            ..
-                        }
-                    )
-                ),
-            "degree {degree}: refused for the binomials' degree: {refused:?}"
+            matches!(m.on_span, OnSpan::Inside),
+            "degree {degree}: {m:?}"
+        );
+        let here = m.place.point();
+        let first = *at.get_or_insert(here);
+        assert!(
+            here.distance(first) < 1e-9,
+            "degree {degree}: {here:?}, {first:?}"
+        );
+    }
+}
+
+/// **A composite whose rows pass the range is refused, typed, and never
+/// read as clear.** The segment through a ring, raised: from carrier
+/// degree 129 the slope row's degree is past 1029, whose binomials no
+/// `f64` holds; at 254 the composite's own coefficients overflow, and an
+/// infinite one reads as past any band, though the segment crosses. Each
+/// is the arm's limit ([`MeetFault::Unsupported`]) over the whole span,
+/// and no answer of no meeting.
+#[test]
+fn a_composite_past_the_range_is_refused_and_never_clear() {
+    let (ring, cubic, _) = leaving_the_equator(100.0, 0.1, 1e-2);
+    let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
+    for degree in [129, 254] {
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(segment(degree, a, b)));
+        let Err(refused) = cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band()) else {
+            panic!("degree {degree}: a composite past the range answers nothing");
+        };
+        assert!(
+            refused.windows.iter().all(|w| matches!(
+                w.why,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsupported { .. },
+                    ..
+                }
+            )) && !refused.windows.is_empty(),
+            "degree {degree}: {:?}",
+            refused.windows
         );
     }
 }

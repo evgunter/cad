@@ -56,6 +56,8 @@ mod euler_cube_support;
 
 #[path = "a_certified_mesh_is_within_delta_far_from_the_origin.rs"]
 mod a_certified_mesh_is_within_delta_far_from_the_origin;
+#[path = "a_cut_beside_a_bound_cell_meshes.rs"]
+mod a_cut_beside_a_bound_cell_meshes;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_face_across_its_walls_seam_meshes.rs"]
@@ -74,6 +76,8 @@ mod a_ring_outside_its_face_refuses;
 mod a_solid_mesh_bounds_a_region;
 #[path = "a_solid_mesh_bounds_a_region_fuzz.rs"]
 mod a_solid_mesh_bounds_a_region_fuzz;
+#[path = "a_turned_seam_meshes.rs"]
+mod a_turned_seam_meshes;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]

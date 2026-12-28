@@ -51,3 +51,39 @@ probe `r3_valuetie`, alike at 1e-6, 1e-9 and 1e-12):
   wins the fold and carries its own motion, −0.2: between the two sides
   and neither of them. Per-side `min` does not by itself settle this one,
   since the values are not equal.
+
+## Today's tangent at contact can have the wrong sign (2026-12-25, from SCALAR)
+
+Found by the review of PR 10940, alike on main before it and on its head.
+The sites are the ones the last *Done when* item but one names, but what
+they do today is worse than a kink's one side: it is a sign that neither
+side has.
+
+- **In a document:** a block and a prism ridge lying in its face, both
+  turned by 1/9. The gap's differences are +1 forward and +1 backward, and
+  `sensitivities` reports −1. Ten other turns read +1.
+- **At the link:** of 400 turned corners, 48 read −1 for a segment lying in
+  a face and moved off it at +1.
+- **The cause:** `Link::wedge`'s `|n·(q − c)|` is differentiated where
+  `n·(q − c)` is a rounding residue of about 1e-17, so the residue's sign
+  is the tangent's. A row for it has to turn the block: at the turns whose
+  residue is positive or zero the answer comes out right.
+- **At an enclosure the tangent can miss the slope altogether.** DESIGN
+  `[scalars]` says that at an `Interval` the tangent encloses the
+  subdifferential, and here `Dual<Interval>`'s does not hold
+  `Dual<f64>`'s: on 42 of 2,235 segments, alike before PR 10940.
+  - 35 are at contact: the least's enclosure holds zero. In three of the
+    four looked into, the segment starts within the band inside a face and
+    leaves through it. The enclosure follows the unsigned distance through
+    its zero at the crossing, whose rate is zero; `f64` takes the face's
+    own motion. In the fourth it is the hull of both signs of a distance
+    in band.
+  - One to start from: the block's corner `x, y, z ≤ 0` (`cone_oracle`'s
+    `corner(1.0)`) and the segment from `(−0.5, −0.4, −1e-11)` to
+    `(−0.3, −0.6, 0.5)`, both ends moved along `+z`, at a band of 1e-9.
+    `Dual<f64>` reads the value 0 at the rate 1, and steps of `±1e-6` along
+    `z` move the value at that rate. `Dual<Interval>` reads
+    `[−1.4e-15, 1.4e-15]`. Started on the face, or `2e-11` outside it, it
+    reads `[1, 1]`.
+  - The other 7 are not traced. At least two are thin knives whose `f64`
+    value jumps under a step of 1e-6.

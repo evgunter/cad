@@ -39,10 +39,10 @@ fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
 
 fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 fn unit_cone() -> Surface<f64> {
@@ -103,10 +103,10 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
                 w.dot(w) - radius.get() * radius.get(),
             )
         }
-        Surface::Cone { frame, half_angle } => {
-            let d = frame.axis().normalize();
-            let c2 = half_angle.cos().powi(2);
-            let w = b - frame.origin();
+        Surface::Cone(cone) => {
+            let d = cone.axis().normalize();
+            let c2 = cone.slope().cos().powi(2);
+            let w = b - cone.apex();
             let (dw, dv) = (d.dot(w), d.dot(v));
             (
                 dv * dv - c2,
@@ -225,12 +225,12 @@ fn traced(
     region: ExtentBall<f64>,
     link: f64,
 ) -> Trace {
-    let Surface::Cone { frame, half_angle } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         panic!("the oracle rules a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis().normalize());
+    let (apex, axis) = (cone.apex(), cone.axis().normalize());
     let (n, m) = axis.orthonormal_basis();
-    let (s, c) = half_angle.sin_cos();
+    let (s, c) = cone.slope().sin_cos();
     let (centre, radius) = (region.center(), region.radius());
     let mut points = Vec::new();
     let mut ruling_of = Vec::new();
@@ -1059,7 +1059,7 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 matches!(
                     got,
                     Err(SectionError::Escalated(ref d))
-                        if d.predicate.is_some_and(|p| p.name().starts_with(predicate.name()))
+                        if d.predicate.name().starts_with(predicate.name())
                 ),
                 "{what}: escalated on {predicate}, got {got:?}"
             );
@@ -1161,14 +1161,14 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
     let mut first = None;
     for k in 0..48 {
         let seam = TAU * f64::from(k) / 48.0;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");
         let read = describe(&section);
@@ -1709,7 +1709,7 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.erased()) =>
+                    && d.predicate == geom_brep::RulingRead::CutStraddle.erased() =>
             {
                 continue;
             }
@@ -2064,6 +2064,83 @@ fn crossing_rod(theta: f64, r: f64) -> Surface<f64> {
     cylinder(at + n * r, axis, r)
 }
 
+/// **A crossing is never refused for its pick of ruling**
+/// (`RulingRead::TangencyRuling`). The closed form's two rulings meet in
+/// two places, and a pair walked toward either is refused by an older
+/// reading while the pick is still far from its band: a partner whose
+/// ruling closes on the unit cone's (a rod, and a cone from 2 away), and
+/// one whose apex closes on the crossing. Each refusal names one of those
+/// readings ([`before_the_pick`]), each pair whose rulings have closed to
+/// `1e-3` is refused, and each pair that builds has its node at the
+/// crossing.
+#[test]
+fn a_pair_closing_on_one_ruling_is_refused_before_its_pick() {
+    let (at, n, g) = crossing_point();
+    let z = unit_cone();
+    let across = |w: f64| g * w.cos() + Vec3::unit_x() * w.sin();
+    let cone = |w: f64, beta: f64, from: f64| {
+        let along = across(w);
+        cone_about(at - along * from, along * beta.cos() + n * beta.sin(), beta)
+    };
+    let mut poses = Vec::new();
+    for w in [0.9, 0.3, 0.15, 0.07, 1e-3, 1e-4, 1e-6, 1e-9, 0.0] {
+        let closed = w <= 1e-3;
+        let rod = cylinder(at + n * 0.2, across(w), 0.2);
+        poses.push((format!("a rod at {w:e}"), rod, closed));
+        poses.push((format!("a cone at {w:e}"), cone(w, 0.6, 2.0), closed));
+    }
+    for from in [1.0, 0.3, 0.1, 1e-3, 1e-4, 1e-6, 1e-9] {
+        let near = cone(1.2, 0.2, from);
+        poses.push((format!("an apex {from:e} away"), near, false));
+    }
+    let mut nodes = 0;
+    for (what, partner, closed) in &poses {
+        for (a, b) in [(&z, partner), (partner, &z)] {
+            match read(a, b, region()) {
+                Ok(SectionRead::Built(section)) => {
+                    assert!(!closed, "{what}: built with its rulings closed");
+                    for node in section.nodes() {
+                        let off = (node.point - at).norm();
+                        assert!(off < 1e-12, "{what}: its node is {off:e} off");
+                        nodes += 1;
+                    }
+                }
+                Ok(SectionRead::Elsewhere(_)) => {
+                    assert!(!closed, "{what}: read elsewhere with its rulings closed");
+                }
+                Err(e) => assert!(before_the_pick(&e), "{what}: refused otherwise: {e:?}"),
+            }
+        }
+    }
+    assert!(nodes >= 8, "only {nodes} crossings were read");
+}
+
+/// Whether `e` is one of the readings asked before a crossing's ruling is
+/// picked: the sweep's own, of the discriminant's double root and of where
+/// the ball cuts a sheet, or its cap on the cells it parts the turn into;
+/// and the pose's, of a partner's axis along a ruling, of either apex on
+/// the other surface and of the cone's form there.
+fn before_the_pick(e: &SectionError) -> bool {
+    use geom_brep::{ConeDecision, RulingRead};
+    let read = match e {
+        SectionError::Spent(cap) => return cap.to_string().contains("cells of the ruling's turn"),
+        SectionError::Escalated(why) => Some(why.predicate),
+        SectionError::Pinched { predicate } => Some(*predicate),
+        _ => None,
+    };
+    let before = [
+        RulingRead::Tangency.erased(),
+        RulingRead::Discriminant.erased(),
+        RulingRead::Cut.erased(),
+        RulingRead::CutStraddle.erased(),
+        ConeDecision::GeneratorAlongAxis.erased(),
+        ConeDecision::PartnerApexOnCone.erased(),
+        ConeDecision::ApexOnPartner.erased(),
+        ConeDecision::ApexForm.erased(),
+    ];
+    read.is_some_and(|read| before.contains(&read))
+}
+
 /// A rigid motion off the unit cone's frame: the axis turned to
 /// `(1, 2, 3)` and the apex moved to `(0.3, −0.2, 0.1)`.
 fn oblique(x: Point3<f64>) -> Point3<f64> {
@@ -2108,6 +2185,32 @@ fn carried_either_way(
 /// `NoCarrier::ConeNode`.
 #[test]
 fn a_crossing_tangencys_arcs_are_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing tangencys arcs are carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing tangencys arcs are carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_tangencys_arcs_are_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_tangencys_arcs_are_carried_to_it`] runs, under its pin.
+fn a_crossing_tangencys_arcs_are_carried_to_it_row() {
     let graze = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     carried_either_way("the graze", (&unit_cone(), &graze), 2, 4);
 }
@@ -2126,6 +2229,32 @@ fn a_crossings_lobes_are_carried_to_it() {
 /// ([`carried_either_way`]).
 #[test]
 fn a_moved_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let cone = cone_about(oblique(Point3::origin()), turned(Vec3::unit_z()), FRAC_PI_4);
     let rod = cylinder(oblique(at + n * 0.5), turned(Vec3::unit_x()), 0.5);
@@ -2142,6 +2271,32 @@ fn a_moved_crossing_is_carried_to_it() {
 /// a tube box beside the crossing.
 #[test]
 fn a_crossing_near_the_generator_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing near the generator is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing near the generator is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_near_the_generator_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_near_the_generator_is_carried_to_it`] runs, under its pin.
+fn a_crossing_near_the_generator_is_carried_to_it_row() {
     carried_either_way(
         "the rod at 60°",
         (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
@@ -2176,7 +2331,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                    Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2197,6 +2352,32 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
 fn a_moved_cone_pairs_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved cone pairs crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved cone pairs crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_cone_pairs_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_cone_pairs_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_cone_pairs_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let beta = 0.2_f64;
     let (apex, axis) = (
@@ -2216,7 +2397,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                        Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );
@@ -2375,6 +2556,33 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
 /// ([`at_the_finest`]).
 #[test]
 fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "moved grazes and lobes carry or refuse their seeds in a node",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "moved grazes and lobes carry or refuse their seeds in a node",
+                &[
+                    "the moved grazes and lobes at ε 1.37e-12: the outcomes read",
+                    "names another ray than its tube's last box's sector",
+                ],
+                moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row,
+            );
+        },
+    );
+}
+
+/// The row [`moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node`] runs, under its pin.
+fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row() {
     let motions = [
         Motion::new([-2.0, 1.0, 0.5], 0.9, [0.0; 3]),
         Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),

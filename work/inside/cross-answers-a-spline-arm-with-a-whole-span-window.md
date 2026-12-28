@@ -55,3 +55,13 @@ one window over the whole span.
 Signed: (GERM U4d implementer)
 
 - 2026-12-24 — P2, cost H, where it had no band: only a conic or spline span against a spline face is left (`geom_brep::curve_face::pose::CONIC_OR_SPLINE_ON_A_SPLINE_FACE`, `implemented: false`). It refuses typed, and it needs its own Bernstein arm.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so. `CONIC_OR_SPLINE_ON_A_SPLINE_FACE`
+  (`crates/geom-brep/src/curve_face/pose.rs`) is minted at one place, the
+  pose reading's `Door::SplineFace` arm, as `PoseRefusal::Unbuilt`.
+- What names the route beside it: the census's point reading
+  (`crates/topo/src/census/point.rs`) and a row in
+  `crates/geom-brep/src/curve_face/store_rows.rs`. Both name it by the
+  constant, so both are touched when the arm is built.

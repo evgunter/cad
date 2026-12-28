@@ -32,3 +32,18 @@ line.
 
 What a body with no room for its caption shows instead. The caption's
 one place stands as ruled in PR 9818: it does not jump to a second one.
+
+## Read 2026-12-26 (nothing run)
+
+Is what a fallback needs already known when the frame is drawn? Yes.
+`captions` (`crates/viewer/src/pane/captions.rs`) returns the set of `About`s
+that it drew, spaces (`About::Space`) among them. Its caller in
+`pane/viewport.rs` uses that set only for the stand-ins, as
+`stand_ins.difference(&said)`, and drops the spaces.
+What it does not say is why a caption is missing. `place` answers `None` alike
+for a sliver at the top, a place outside the view, a place on another caption,
+one on something drawn, and one that would read as another body's
+(`Taken::under`). A fallback that differs by reason needs `place` to say which.
+The stand-ins' line takes its place before captions are laid out, "so no
+caption decides whether the line is" there. A line for the spaces has to
+keep that too: its place cannot depend on which captions were drawn.

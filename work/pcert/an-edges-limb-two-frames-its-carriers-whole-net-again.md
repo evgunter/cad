@@ -47,3 +47,22 @@ carrier would share only where their span ranges agree; and `NetSize`
 reading is cleared by (down, so towards clearing). So it changes a
 reading, and not only a cost. Framing once a carrier and operand, held as
 the hulls are, would take the next edge's part and move nothing.
+
+## Read 2026-12-26 (nothing run)
+
+Does a round over a net read the window at all? By reading, no, off one
+chart. `Limb2Net::of` gives a `Curve3::Nurbs` its own `net.domain()` and an
+empty grid, and `Limb2Net::round` reads the carrier, that domain, the breaks,
+the frame, the twin, the locus and the parts: neither the window nor the
+band. The window enters a net's round in two places only: the choice of the
+nappe (`projected::face_locus`, at the window's middle), whose answer is the
+`Locus` already in `limb2_memo::operands`, and `apex_grading`'s breaks on a
+`Surface::Spindle`. The window and the band are read after the round, by
+`offset_cleared` and `offset_rounds`.
+
+So `limb2_memo::Key::of`, which adds the window and the band to the
+operands, is stricter than a net's first reading (`Parts::ByTurn`, no cuts)
+needs. A key without them for a `Nurbs` carrier off a `Spindle` would let
+the next edge on the net take the held hull, framing included, with every
+reading the same. Later rounds share only where their cuts agree. It does
+nothing for the first edge, and building the key still walks the net.

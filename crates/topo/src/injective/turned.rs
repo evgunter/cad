@@ -145,6 +145,9 @@ fn unread_in_chart(b: &Boundary, v: VertexKey) -> Boundary {
         corners: Vec::new(),
         walk: b.walk.clone(),
         facts: b.facts.clone(),
+        // No line is lifted into this chart: each edge's image is derived in it,
+        // and encloses one value.
+        posed: false,
     }
 }
 

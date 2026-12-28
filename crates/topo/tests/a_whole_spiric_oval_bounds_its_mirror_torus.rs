@@ -66,7 +66,7 @@ fn mirror_oval<T: AtRestPolicy>(sigma: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
             },
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(mirror),
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: T::zero(),
                 param_end: T::tau(),
             },

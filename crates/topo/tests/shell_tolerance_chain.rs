@@ -88,9 +88,9 @@ const CHAIN: [Stretch; 6] = [
         sentinels: None,
         eps_reads: 1,
         eps_reads_are: "one DECIDE margin, `topo::ReplaceFaceRead::VertexAgreement`, read in `eps_of` for \
-                        `gap_within_eps_margin` and `bound_within_eps`, which every coincidence \
-                        the door decides reads, through `gap_within_eps` for one gap, \
-                        `bound_within_eps` for a section's `f64` near gap, and `gaps_apart` for \
+                        `gap_within_eps_margin`, which every coincidence \
+                        the door decides reads, through `gap_within_eps_along` for one gap \
+                        and `gaps_apart` for \
                         every gap of a set (the corners' pairwise agreement, a carrier end standing \
                         in for a root, an edge read at its corners, an untouched edge read at \
                         a moved corner) — a coincidence threshold in metres, which is ε by \

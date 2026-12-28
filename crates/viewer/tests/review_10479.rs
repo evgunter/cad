@@ -334,8 +334,8 @@ mod driven {
         d.settle().expect("settles");
     }
 
-    /// **In the app, past the budget**: the picture that finished stays and
-    /// the window says why; a plane made on a face that settled is seated
+    /// **In the app, past the budget**: what the run worked out is drawn and
+    /// the window says why the rest is not; a plane made on a face that settled is seated
     /// in one press; and the placement editor says that a change to the
     /// copy of the row could not be tried. Red where the driver takes a
     /// run that stopped for one still going, or where either edit is
@@ -362,7 +362,7 @@ mod driven {
         d.settle().expect("a run that stopped is at rest");
         assert!(
             d.dump()
-                .contains("showing an older result: the run ran out of the member budget"),
+                .contains("showing what was worked out: the run ran out of the member budget"),
             "{}",
             d.dump()
         );

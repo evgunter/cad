@@ -2,8 +2,9 @@
 id: main-red-the-flagged-census-reads-every-reading-method-as-a-door
 kind: issue
 title: Main red (slow set): the flagged census reads every call named reading as the new one-sided door
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 ---
 
 
@@ -18,3 +19,8 @@ crates/editor-core/src/stackup.rs:1048: `reading` call with fewer than 1 argumen
 Seen in the slow set of PR 10678, run 51614752999, on main at `048ac657fa5`. That branch touches neither `stackup.rs` nor `k_stats.rs`.
 
 Fix: give the door a name of its own, as its neighbours have, or have the census place a method call by its receiver.
+
+## Closed
+
+The census lists it with the other `k_stats` fns whose text parameter is a
+sentence and no row (`NON_ROW_DOORS`).

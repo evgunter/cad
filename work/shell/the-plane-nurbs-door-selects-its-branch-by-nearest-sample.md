@@ -64,7 +64,7 @@ and 1e-12). The door rows that moved:
 - The pair door's seam verdicts (`common::approx::assert_seam_verdict`)
   read `FromMiddle`, and `NoBranch` where they read `SeedOffDomain`.
 
-Filed: `work/ssiedge/all-depends-on-the-branch-at-calls-before-it.md`.
+Filed: `work/ssi/all-depends-on-the-branch-at-calls-before-it.md`.
 
 ## The handle moved (2026-11-03)
 

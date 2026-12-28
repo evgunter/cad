@@ -324,3 +324,90 @@ fn cert10_sweep(rng: &mut fuzz::Rng, trials: usize) -> Cert10Tally {
     }
     tally
 }
+
+/// **The certificate of a triangle on a cone over a curve dominates the
+/// triangle's own deviation** ([`NurbsCellGrid::cert_about`]), over random
+/// rational sides (degrees 1-3, up to three spans, log-uniform weights)
+/// ruled to a point at either end of a `v` that need not run over `[0, 1]`.
+/// The flat triangle's point of weights `λ` is compared with the wall's
+/// point at the `u` its corners' shares of the way out weigh, taken from
+/// the side's curve and the apex, not from the net. The floor keeps the
+/// sweep where the bound is tight, so a halved bound goes red.
+#[test]
+fn a_cones_certificate_dominates_its_triangles() {
+    let mut rng = fuzz::start("nurbs_cert::cones_certificate");
+    let mut worst = 0.0f64;
+    let (mut affine, mut not_affine) = (0usize, 0.0f64);
+    for trial in 0..fuzz::scaled(60) {
+        let p = 1 + rng.below(3);
+        let spans = if p >= 2 { 1 + rng.below(3) } else { 1 };
+        let mut k = vec![0.0; p + 1];
+        #[allow(clippy::cast_precision_loss)]
+        k.extend((1..spans).map(|i| i as f64 / spans as f64));
+        k.extend(vec![1.0; p + 1]);
+        let kv_u = KnotVector::clamped(k, p).unwrap();
+        let (v0, v1) = [(0.0, 1.0), (-3.0, 5.0), (2.0, 2.5)][rng.below(3)];
+        let kv_v = KnotVector::clamped(vec![v0, v0, v1, v1], 1).unwrap();
+        let far = rng.below(2) == 1;
+        let n = kv_u.control_count();
+        let mut point = |r: f64| Point3::new(rng.range(-r, r), rng.range(-r, r), rng.range(-r, r));
+        let apex = point(4.0);
+        let side: Vec<_> = (0..n).map(|_| point(2.0)).collect();
+        let spread = [0.0, 0.5, 2.0][rng.below(3)];
+        let w: Vec<f64> = (0..n)
+            .map(|_| 10f64.powf(rng.range(-spread, spread)))
+            .collect();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (c, w) in side.iter().zip(&w) {
+            control.extend(if far { [*c, apex] } else { [apex, *c] });
+            weights.extend([*w, *w]);
+        }
+        let s = NurbsSurface::new(kv_u, kv_v, control, weights).unwrap();
+        let grid = nurbs_cell_grid(&s, None, FaceKey::default()).unwrap();
+        not_affine = not_affine.max(grid.patch().mvv);
+        affine += usize::from(grid.patch().mvv == 0.0);
+        let (held, open) = if far { (v1, v0) } else { (v0, v1) };
+        for _ in 0..20 {
+            let (mid, half) = (rng.unit(), 10f64.powf(rng.range(-2.0, 0.0)));
+            let mut uv = [0, 1, 2].map(|_| {
+                let u = (mid + rng.range(-half, half)).clamp(0.0, 1.0);
+                (u, rng.unit())
+            });
+            if rng.below(3) == 0 {
+                uv[rng.below(3)].1 = 0.0;
+            }
+            let bound = grid.cert_about(uv.map(|(u, r)| [u, held + (open - held) * r]), held);
+            let out = |u: f64| s.eval(u, open) - apex;
+            let corner = uv.map(|(u, r)| out(u) * r);
+            for a in 0..=12 {
+                for b in 0..=(12 - a) {
+                    let l = [a, b, 12 - a - b].map(|x| f64::from(x) / 12.0);
+                    let r: f64 = (0..3).map(|i| l[i] * uv[i].1).sum();
+                    if r == 0.0 {
+                        continue;
+                    }
+                    let u = (0..3).map(|i| l[i] * uv[i].1 * uv[i].0).sum::<f64>() / r;
+                    let flat = corner[0] * l[0] + corner[1] * l[1] + corner[2] * l[2];
+                    let d = (flat - out(u) * r).norm();
+                    assert!(
+                        d <= bound * (1.0 + 1e-9) + 1e-13,
+                        "trial {trial}: {d:e} over {bound:e} at {uv:?}, far {far} — {}",
+                        fuzz::replay()
+                    );
+                    if bound > 1e-9 {
+                        worst = worst.max(d / bound);
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "cone certificate: worst truth/bound {worst:.6}; {affine} read affine in v, \
+         the largest second v-partial read off one {not_affine:e}"
+    );
+    assert!(
+        worst > 0.6,
+        "the sweep reaches the bound: worst {worst} — {}",
+        fuzz::replay()
+    );
+}

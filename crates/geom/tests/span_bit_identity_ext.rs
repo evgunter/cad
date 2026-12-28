@@ -15,7 +15,7 @@
 //! `span_bit_identity.rs`, whose 1001 rows it does not repeat.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use geom::{NurbsCurve2, NurbsCurve3, NurbsSurface};
-use geom_core::spline::{CoeffWindow, KnotVector, RationalWindow, Span, SpanLocate, basis};
+use geom_core::spline::{CoeffWindow, KnotSpan, KnotVector, RationalWindow, SpanLocate, basis};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Dual64, Interval, Point2, Point3, Real, Vec3};
 
@@ -23,11 +23,11 @@ use geom_core::{Dual64, Interval, Point2, Point3, Real, Vec3};
 // base-vs-head spelling seam here; what the seam proved is now the
 // `DIGEST` below, and these stay because they keep the corpus body
 // readable.
-fn bf<T: Real>(s: Span<'_>, t: T) -> Vec<T> {
-    basis::basis_funs(s, t)
+fn bf<T: Real>(s: KnotSpan<'_, T>, t: T) -> Vec<T> {
+    basis::basis_funs_in(s, t)
 }
-fn dbf<T: Real>(s: Span<'_>, t: T, n: usize) -> Vec<Vec<T>> {
-    basis::ders_basis_funs(s, t, n)
+fn dbf<T: Real>(s: KnotSpan<'_, T>, t: T, n: usize) -> Vec<Vec<T>> {
+    basis::ders_basis_funs_in(s, t, n)
 }
 fn sh(w: CoeffWindow<'_, f64>) -> geom_core::Interval {
     w.hull()
@@ -181,7 +181,6 @@ fn rows() -> Rows {
         }
         for index in k.first_span()..=k.last_span() {
             let Some(win) = c.span(index) else { continue };
-            let span = win.span();
             for (pi_, t) in [
                 k.knots()[index],
                 0.5 * (k.knots()[index] + k.knots()[index + 1]),
@@ -233,19 +232,31 @@ fn rows() -> Rows {
                 pi(&mut o, &format!("{tag}.iv.ders.p"), pii);
                 vi(&mut o, &format!("{tag}.iv.ders.d"), dii);
                 vi(&mut o, &format!("{tag}.iv.ders.dd"), ddii);
-                for (j, b) in bf::<f64>(span, t).iter().enumerate() {
+                for (j, b) in bf(c.knot_values().span(index).unwrap(), t)
+                    .iter()
+                    .enumerate()
+                {
                     o.push((format!("{tag}.basis.{j}"), b.to_bits()));
                 }
-                for (r, row) in dbf::<f64>(span, t, 3).iter().enumerate() {
+                for (r, row) in dbf(c.knot_values().span(index).unwrap(), t, 3)
+                    .iter()
+                    .enumerate()
+                {
                     for (j, b) in row.iter().enumerate() {
                         o.push((format!("{tag}.dbasis.{r}.{j}"), b.to_bits()));
                     }
                 }
-                for (j, b) in bf::<Dual64>(span, Dual64::variable(t)).iter().enumerate() {
+                for (j, b) in bf(cd.knot_values().span(index).unwrap(), Dual64::variable(t))
+                    .iter()
+                    .enumerate()
+                {
                     o.push((format!("{tag}.basis.dual.{j}.v"), b.value.to_bits()));
                     o.push((format!("{tag}.basis.dual.{j}.d"), b.deriv.to_bits()));
                 }
-                for (j, b) in bf::<Interval>(span, iv).iter().enumerate() {
+                for (j, b) in bf(ci.knot_values().span(index).unwrap(), iv)
+                    .iter()
+                    .enumerate()
+                {
                     o.push((format!("{tag}.basis.iv.{j}.lo"), b.lo().to_bits()));
                     o.push((format!("{tag}.basis.iv.{j}.hi"), b.hi().to_bits()));
                 }

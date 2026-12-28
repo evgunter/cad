@@ -140,7 +140,7 @@ fn c3a_rotated_circle_axis_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => {
             assert_eq!(id, 15, "the refusal names the EDGE_CURVE");
@@ -166,7 +166,7 @@ fn c3b_cylinder_radius_mismatch_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => println!("c3b refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
@@ -188,7 +188,7 @@ fn c3c_wrong_surface_pair_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => println!("c3c refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
@@ -210,7 +210,7 @@ fn c3d_curve_off_intersection_refuses_adoption() {
     match err {
         StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         } => println!("c3d refusal: #{id} {reading} misses by {miss:e}"),
         other => panic!(
@@ -467,8 +467,8 @@ fn g7_nonapex_cone_derives_but_cannot_launder_a_wrong_apex() {
 }
 
 /// **A `CONICAL_SURFACE` whose semi-angle is outside `(0, π/2)` is
-/// refused at its record**, by the half-angle's one mint
-/// (`geom::HalfAngle::given`): zero, the `f64` nearest a quarter turn,
+/// refused at its record**, by the slope's one way in for an angle
+/// (`geom::ConeSlope::from_half_angle`): zero, the `f64` nearest a quarter turn,
 /// an angle past it and a negative one are each the mint's own refusal,
 /// naming record 5, which end the number fails, and the file's own
 /// number exactly as it states it (told as given). One ulp inside the
