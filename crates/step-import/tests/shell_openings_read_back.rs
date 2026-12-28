@@ -36,7 +36,7 @@ fn face(body: &AtRestBody<f64>, way: UnitVec3<f64>, height: f64) -> FaceKey {
         .faces()
         .map(|(face, _)| face)
         .filter(|&face| {
-            topo::face_normal::face_plane(body, face).is_ok_and(|plane| {
+            topo::face_normal::face_plane(body, face).is_some_and(|plane| {
                 plane.normal.dot(way.get()) > 1.0 - 1e-9
                     && ((plane.origin - Point3::origin()).dot(way.get()) - height).abs() < 1e-9
             })
