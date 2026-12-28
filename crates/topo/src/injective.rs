@@ -70704,6 +70704,8 @@ mod presentation_rows {
     #[cfg(test)]
     mod spline_quadrant_rows;
     #[cfg(test)]
+    mod strip_near_a_curve_rows;
+    #[cfg(test)]
     mod to_vertex_rows;
     #[cfg(test)]
     mod visit_rows;
