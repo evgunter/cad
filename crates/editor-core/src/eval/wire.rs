@@ -8168,7 +8168,7 @@ mod union_row_tests {
             vec![RoleSeg::Merged(halves.to_vec())],
         );
         let at = |site, row| NamedCoincidence { site, ..row };
-        let lies = |a, b| at(topo::DecisionSite::LineOnCurvedFace, row(a, b));
+        let lies = |a, b| at(topo::DecisionSite::LineOnFace, row(a, b));
         let step = |judged: &[NamedCoincidence]| {
             let row = lies(of(own, from(union, 3, edge.clone())), of(own, wall.clone()));
             in_member_space(row, own, 3, |by| by, judged)
