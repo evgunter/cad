@@ -6113,7 +6113,9 @@ pub enum BooleanError {
     /// an abort (row 4). Where the gate refused by a reading the class does
     /// not take ([`crate::Body::one_record`] lists them), as of an edge the
     /// merge left between two faces of one spline record
-    /// ([`EulerOpError::OutlivesMerge`]), it is a limit (row 2).
+    /// ([`EulerOpError::OutlivesMerge`]), it is a limit (row 2),
+    /// and so is a blend whose support the glue would move and which does
+    /// not certify there ([`EulerOpError::BandUnrestated`]).
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
@@ -7093,6 +7095,9 @@ impl BooleanError {
             Self::PointInFaceRefused { refusal, .. } => refusal.refusal(),
             Self::Containment(e) => e.refusal(),
             Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
+            Self::OneRecordUncertified {
+                source: EulerOpError::BandUnrestated { .. },
+            } => Ok(Refusal::Limit),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
             Self::SolidsOverlap {
@@ -8354,6 +8359,9 @@ impl BooleanError {
                     "the Boolean could not carry {whose} onto its result: {refusal}"
                 )
             }
+            Self::OneRecordUncertified {
+                source: source @ EulerOpError::BandUnrestated { .. },
+            } => write!(f, "{source}"),
             Self::OneRecordUncertified {
                 source: source @ EulerOpError::OutlivesMerge { .. },
             } => write!(f, "{source}. {}", geom_core::NOT_YET_ENDING),

@@ -69,8 +69,70 @@ eight ops refuse, each on the rest of an edge from the shared apex
 
 In units of ε the brackets are the same at all three. `BracketBudget` is the one
 of 4,096 pairs. The other five ops are embedded at every ε, the taller
-less the shorter at 0.6 among them, after 613, 457 and 737 splits. Which edge
-the rest is of was not traced.
+less the shorter at 0.6 among them, after 613, 457 and 737 splits. The
+edge is traced below.
+
+## The cause (2026-12-28)
+
+Traced on that same merge, with prints and one switch in a scratch tree. No
+code is proposed here.
+
+**The edge** is the same in all five: the wrap seam of the turned cone, leaving
+the other cone's face from the apex. **Its head is not short by its own reading:**
+each ends at its leave (`HeadStop::Leave`), 10.92 to 10.94 ε off the face's
+boundary, just past the band's 10.
+
+**The two ends of the bracket are two different places.** In ε, where the rest
+starts:
+
+| Body | From the apex: the high end | Off the cone's near nappe: the low end | That foot's slant from the apex |
+|---|---|---|---|
+| union, 0.6 | 11.65 | 6.58 | 9.62 |
+| union, 1.1 | 11.15 | 9.94 | 5.06 |
+| taller less shorter, 1.1 | 11.15 | 9.94 | 5.06 |
+| 20° and 50°, about `z` | 10.94 | 9.91 | 4.62 |
+| 20° and 50°, about `(1, 0.3, 1)` | 11.00 | 9.33 | 5.83 |
+| *taller less shorter, 0.6, embedded* | *13.73* | *8.31* | *10.94* |
+
+So the low end is the distance to the whole cone, at a foot the rest cannot be
+told is off the face. The embedded body has such a foot too, and clears.
+
+**What concedes by ε is the apex, held off at the band.**
+`cell_region::clear_of_singular` decides a cell clear of a cone's apex at the
+verdict's band (`SingularGap`), so no cell within `K·ε`, 10 ε, of the apex is
+ever placed `Outside`, whatever its size. The rulings are not what stops it: they
+are cleared at their edges' certified errors. The least cells at the stall were
+all undecided and began within 10 ε of the apex. A rest starts only
+`head_level`'s ε past the band, so near an apex it meets such cells wherever its
+foot's slant is under 10 ε and its distance to the cone is too. That is a ratio
+of angles, and so the bracket scales with ε.
+
+`by_feet` does not step in: a cone's piece has to stand past the band from the
+plane through the apex (`cuts_in_one_piece`, `ApexPlaneGap`). By the code, and not
+traced: these rests start 1 to 4 ε from that plane.
+
+**With the apex cleared by the cell's ball alone** (the switch: the ball does not
+hold the apex, by its certified distance), at all three ε:
+
+| Body | Then |
+|---|---|
+| union, 1.1, and both of 20° and 50° | the rest clears. Refused at `Uncertified { Departure }` along a section edge |
+| union, 0.6 | the low end rises from 6.58 to 9.96 ε, and the 4,096 cuts run out there |
+| taller less shorter, 1.1 | `Sliver`: **a point of the face stands 9.94 ε off**. Its rest does start inside the band |
+
+**So the last one is another cause.** The seam stands over the interior of the
+shorter cone's face, and has not left it. Its head ended early because the one
+foot it read was on the cone's other nappe, 5.06 ε off and no part of the face.
+That is `a-heads-end-may-miss-a-nearer-foot-at-a-crease-or-beside-a-boundary`.
+
+**Whose it is.** EMBED's, both parts: the rest's reading and the cell's. No cell
+pair, tie or run of the walk is in it. The switch is a trace and not a fix. The
+apex is held at the band beside a point door that reads which nappe a station is
+on, and a finer clearance has to say what that door may read there. Of
+the three that clear, the two of 20° and 50° then wait for a section ellipse read
+in closed form (EMBEDGATE's, on `embedgate/section-ellipse-in-closed-form`). The
+third's section edge was not traced: a plane that far off the axis cuts a 45° cone
+in a hyperbola.
 
 ## Close when
 
