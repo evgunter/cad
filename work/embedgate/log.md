@@ -2944,3 +2944,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 15:41Z **PR 12040 merged by hand** (one row: a cone less a shorter one tipped at its apex is embedded). Its one hosted red is main's own, on file at GREEN since 12-13; said on the PR.
 
 2026-12-28 15:42Z **PR 12036 (a shared curve beside a pole read in pieces cut to the cell; main, M) frozen at 4f19a9de1b3** and in a single review. Two bodies that ran out of pairs embed: a rod by a ball's pole in 6,418 splits, a donut turned a quarter in 5,804; over 1,134 other solids no verdict moves and the cost is the same.
+
+2026-12-28 15:45Z **The 5° rod body asked pair by pair on main d050351e01**: PR 10264 changes nothing for it. Two wall pairs across one edge each and one vertex pair are refused, 12 embed. It stays a known loss, without a holder for the wall pairs until the two-cylinder lane has traced one.
