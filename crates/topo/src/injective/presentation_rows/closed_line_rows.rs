@@ -68,6 +68,11 @@ enum Ties {
     Across,
     /// Where it bends, but with the rim's other end.
     OtherEnd,
+    /// Where it bends, the tie stored arc first, so its parting is the
+    /// rim's past the arc.
+    KeptArcFirst,
+    /// The other side, stored arc first.
+    AcrossArcFirst,
 }
 
 /// [`tied`] with every tangent arc's tie kept, as a body at rest holds it.
@@ -89,7 +94,11 @@ fn tied(arms: &[Arm], at: u64, stored: Stored, ties: Ties) -> Boundary {
         })
         .filter_map(|(arm, key)| {
             let c = mid(arm.v[0]);
-            let side = if ties == Ties::Across { -c } else { c };
+            let side = if matches!(ties, Ties::Across | Ties::AcrossArcFirst) {
+                -c
+            } else {
+                c
+            };
             let end = if arm.ends[0] == 1 {
                 End::Start
             } else {
@@ -100,13 +109,19 @@ fn tied(arms: &[Arm], at: u64, stored: Stored, ties: Ties) -> Boundary {
             } else {
                 end
             };
+            // A tie's parting runs from its first edge to its second.
+            let (edges, ends, side) = if matches!(ties, Ties::KeptArcFirst | Ties::AcrossArcFirst) {
+                ([edge(key), edge(10)], [end, rim], -side)
+            } else {
+                ([edge(10), edge(key)], [rim, end], side)
+            };
             (c != 0.0).then(|| Tie {
-                edges: [edge(10), edge(key)],
-                ends: [rim, end],
+                edges,
+                ends,
                 ray: v3(0.0, end.away(), 0.0),
                 parting: v3(0.0, 0.0, side),
                 parting_dir: v3(0.0, 0.0, side.signum()),
-                arm: geom_core::test_support::fixture_lever(iv0(1.0)),
+                arm: Some(geom_core::test_support::fixture_lever(iv0(1.0))),
             })
         })
         .collect();
@@ -177,6 +192,7 @@ fn untied(arms: &[Arm], at: u64, stored: Stored) -> Boundary {
         }
     });
     Boundary {
+        posed: false,
         closes: false,
         unmet: None,
         corners: Vec::new(),
@@ -452,8 +468,10 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
 /// each to the rim there, to the end on its own ray and on the face's side.
 /// With no tie, with one that puts the arc across, or with one between the
 /// arc and the rim's other end, the corner is refused at once, in cells of any
-/// size. Arcs at a decided angle need none. Red if order two is asked with
-/// no tie, or a tie is taken whichever side or end it names.
+/// size. A tie stored arc first reads as one stored rim first, either side.
+/// Arcs at a decided angle need none. Red if order two is asked with no tie,
+/// a tie is taken whichever side or end it names, or, for a tie stored arc
+/// first, its parting is not turned to the arc's ([`LensVertex::parting`]).
 #[test]
 fn a_tangent_arc_is_read_only_on_the_side_its_tie_puts_it() {
     let (tangent, [up, _], [_, down]) = (halves(0.75, 0.0), halves(0.0, 1.0), halves(0.0, -1.0));
@@ -465,13 +483,23 @@ fn a_tangent_arc_is_read_only_on_the_side_its_tie_puts_it() {
         };
         for h in [0.1, 1e-3, 1e-6] {
             let cell = ((at - h, at + h), (-h, h));
-            for ties in [Ties::Absent, Ties::Across, Ties::OtherEnd] {
+            for ties in [
+                Ties::Absent,
+                Ties::Across,
+                Ties::OtherEnd,
+                Ties::AcrossArcFirst,
+            ] {
                 assert_eq!(
                     refused(&tied(&tangent, 1, stored, ties), cell),
                     Some(Unpresented::Structural(Stuck::at(vertex(1)))),
                     "ties {ties:?}, a cell of {h}, the rim {stored:?}"
                 );
             }
+            assert_eq!(
+                refused(&tied(&tangent, 1, stored, Ties::KeptArcFirst), cell),
+                None,
+                "stored arc first, a cell of {h}, the rim {stored:?}"
+            );
             let steep = [up.clone(), down.clone()];
             assert_eq!(
                 refused(&tied(&steep, 1, stored, Ties::Absent), cell),
@@ -558,7 +586,7 @@ fn an_arc_is_asked_in_the_strip_between_the_cell_and_the_rim() {
 #[test]
 fn a_wall_pinched_at_its_rim_is_parted_from_the_cap_across_it() {
     let crease = |b: Boundary| {
-        b.with_stated_runs(&[edge(10)], 1.0).with_class(
+        b.with_tier_3_read().with_class(
             edge(10),
             crate::EdgeClass::Crease(geom_brep::Convexity::Concave),
         )
@@ -617,7 +645,7 @@ fn a_wall_pinched_at_its_rim_is_parted_from_the_cap_across_it() {
 /// never parted.
 #[test]
 fn two_such_walls_folded_over_each_other_are_a_cusp() {
-    let b = wall(&halves(0.75, 0.0), 1, Stored::Angle).with_stated_runs(&[edge(10)], 1.0);
+    let b = wall(&halves(0.75, 0.0), 1, Stored::Angle).with_tier_3_read();
     let mut twin = b.clone();
     twin.sense = geom_brep::FaceSense::AGAINST;
     for u in twin.edges.iter_mut().flat_map(|e| &mut e.uses) {

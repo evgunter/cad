@@ -24,7 +24,7 @@ fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
     let [x, y, z] = dir;
     Curve3::line(
         Point3::new(origin[0], origin[1], origin[2]),
-        geom_core::UnitVec3::squared(Vec3::new(x, y, z)),
+        geom_core::UnitVec3::along(Vec3::new(x, y, z)),
     )
 }
 
@@ -46,7 +46,16 @@ fn side(
     bound: &Curve3<f64>,
     n: Vec3<f64>,
 ) -> Leaves {
-    departure_from_curve(&Span::new(curve, params), from, bound, n, band()).unwrap()
+    departure_from_curve(
+        // Any reading: the rows read the side, not what decided it.
+        crate::WallRead::Kind,
+        &Span::new(curve, params),
+        from,
+        bound,
+        n,
+        band(),
+    )
+    .unwrap()
 }
 
 /// The kind of `bound`'s wall at `at` in the face with normal `n`.

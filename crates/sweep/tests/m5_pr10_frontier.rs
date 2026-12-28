@@ -36,9 +36,23 @@ fn geometry() -> sweep::LoftGeometry {
     let chain = common::chain;
     let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
     let sections = [chain(1.0), chain(1.6), chain(1.0)];
-    let params =
-        loft_parameters(&sections, &places, 2, Tol::witness()).expect("the loft parameterizes");
-    loft_geometry(&sections, &places, 2, &params, Tol::witness()).expect("the loft skins")
+    let params = loft_parameters(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the loft parameterizes");
+    loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        &params,
+        Tol::witness(),
+    )
+    .expect("the loft skins")
 }
 
 /// The walls exist, are real NURBS (not the placeholder), and carry
@@ -83,10 +97,7 @@ fn tier_three_certifies_the_kind_and_refuses_the_geometry() {
     .expect("the square validates");
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrudes");

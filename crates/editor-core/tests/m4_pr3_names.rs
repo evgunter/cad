@@ -5,10 +5,11 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, Evaluation, LoopProgram, MeridianEnd, Node,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProfileVertexRef, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band, band_rim, evaluate,
+    ProgramTarget, RecipeNodeId, RoleSeg, Sense, SitedRef, SplitHalf, band, band_rim,
     meridian_vertex, names::Entry, names::Qualifier,
 };
 use fixture::{ang, insert, len, len2, minted, on_frame, revolve_about, table};
@@ -51,6 +52,7 @@ fn cube(doc: ProfileDoc, x0: f64, side: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(side),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -145,7 +147,7 @@ fn revolve_doc(pts: Vec<(f64, f64)>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
 fn ball_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("m4_pr3_names", Tol::witness());
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, -1.0])),
+        ProgramStep::Start(len2([0.0, -1.0])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, 1.0])),
             b: fixture::scl(1.0),
@@ -155,7 +157,7 @@ fn ball_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),

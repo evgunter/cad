@@ -8,7 +8,8 @@
 
 use crate::eval6_placers_over_instances::{M, N, bits, instances_of, nested_doc, per_member};
 
-use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
 use geom_core::{Interval, Tol};
 
 fn run(doc: &ProfileDoc) -> Evaluation<Interval> {

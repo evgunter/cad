@@ -12,9 +12,8 @@
 use crate::corpus::Recorder;
 use crate::fixture::{ang, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-use editor_core::{
-    Bodies, CancelToken, EvalOptions, LoopProgram, Node, Operand, ProfileProgram, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{Bodies, CancelToken, EvalOptions, LoopProgram, Node, Operand, ProfileProgram};
 use geom_core::Tol;
 
 /// Red where the parallel margin's own reading is on the log: 24
@@ -23,18 +22,19 @@ use geom_core::Tol;
 fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap().into()],
         ids: Vec::new(),
         on: None,
     }));
     let rod = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(5.0),
+        slide: editor_core::straight(),
     });
     let own = editor_core::test_support::frame_on(
         &r.doc,
         &Operand::from(rod),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));

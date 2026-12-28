@@ -2,12 +2,13 @@
 id: the-lily-bud-is-an-ovoid-and-wall-4-is-deleted
 kind: unit
 title: The lily's bud is authored as an ovoid with ellipse_to, and wall 4 is deleted, not re-aimed
-status: parked
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: M
+branch: ovoid/revolve-spheroid
 parent: an-ovoid-cannot-be-authored
-blocked_on: [ellipse-to-draws-the-stretched-circle-from-a-point-tip, a-spheroid-face-tessellates-within-its-own-sizing-theorem, a-spheroid-writes-exact-step-as-a-surface-of-revolution]
+closed: 2026-12-27
 ---
 
 
@@ -54,3 +55,7 @@ something the ovoid breaks is a finding to report, not to re-pin.
   merge. Difficulty **M**.
 
 - 2026-12-23 — Banded P0 on request in chat: every wall the demos pin as broken is P0, and this is lily wall 4's row.
+
+- 2026-12-26 — **A belly whose height is a range stops in the profile.** Met while the revolve was built (PR 11541): at `Sym<Interval>`, a half ellipse that `ellipse_to` draws carries a range of ±1e-3 on its height, and a band's arc, whose ends are off the principal directions, is refused at `EllipseLanding` at ±1e-9. If a parameter of the lily drives the bud's height or its belly over a range, check this first.
+
+- 2026-12-27 — **The bud is built, and wall 4 is gone.** The stretch is 1.5. No height of the bud is a range, so `EllipseLanding` is not reached. The two rows that read the buds' spheres (`the_buds_three_axes_form_the_authored_tripod`, `the_sepals_stand_outside_the_globe_they_are_tangent_to`) read their spheroids, and hold what they held. Nothing later in the scene reads a bud's face by its kind.

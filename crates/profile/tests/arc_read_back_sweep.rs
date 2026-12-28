@@ -4,8 +4,8 @@
 //! its carrier, its landing on its end vertex, a `Via` arc's carrier
 //! against its through-point, and its branch against the turn it was
 //! authored to. A sound construction misses only by its arithmetic's
-//! rounding, which the reads bound at 16 ulps of the read's magnitude,
-//! so on a scene where that rounding stays under ε every read is Zero
+//! rounding, at most 16 ulps of the read's magnitude by this suite's own
+//! oracle, so on a scene where that rounding stays under ε every read is Zero
 //! and none refuses; and past that, a sound arc may refuse as the
 //! scene's but never as a kernel defect. A counterexample search over
 //! the arc modes, from tiny turns to near-full ones, at magnitudes from
@@ -27,7 +27,9 @@ test_utils::gated_to![
 use crate::common::{tol, try_replay_at};
 use core::f64::consts::TAU;
 use geom_core::Point2;
-use profile::{ArcData, ArcSide, ArcSweep, PathError, ReplayErrorKind, Step, Target};
+use profile::{
+    ArcData, ArcSide, ArcSweep, DirectedTarget, Direction, PathError, ReplayErrorKind, Step, Target,
+};
 use test_utils::fuzz::Rng;
 
 const ULP: f64 = f64::EPSILON;
@@ -152,7 +154,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "via",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcTo(ArcData::Via {
                     q,
                     target: Target::Point(b),
@@ -162,7 +164,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "center",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcTo(ArcData::Center {
                     c: arc.centre,
                     winding: if arc.turn > 0.0 {
@@ -177,7 +179,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "bulge",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcTo(ArcData::Bulge {
                     target: Target::Point(b),
                     b: (arc.turn / 4.0).tan(),
@@ -185,25 +187,29 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
             ]),
         ),
         (
-            "tangent_arc_to",
+            "arc_to(End)",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::Toward { dx: ux, dy: uy },
-                Step::TangentArcTo(Target::Point(b)),
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(b),
+                }),
             ]),
         ),
         (
             "arc_onto",
             close(vec![
-                Step::At(b),
-                Step::ArcOnto(Target::Point(a)),
-                Step::Toward { dx: -ux, dy: -uy },
+                Step::Start(b),
+                Step::ArcOnto(DirectedTarget::Point {
+                    p: a,
+                    dir: Direction::Toward { dx: -ux, dy: -uy },
+                }),
             ]),
         ),
         (
             "sweep",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::Toward { dx: ux, dy: uy },
                 Step::ArcTo(ArcData::Sweep {
                     r: arc.radius,
@@ -215,7 +221,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "arc_len",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::Toward { dx: ux, dy: uy },
                 Step::ArcTo(ArcData::ArcLen {
                     r: arc.radius,
@@ -227,7 +233,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "via incoming, filleted",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcFillet {
                     spec: ArcData::Via {
                         q,
@@ -245,7 +251,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "via arrival, filleted",
             close(vec![
-                Step::At(entry),
+                Step::Start(entry),
                 Step::Toward { dx, dy },
                 Step::FilletArc {
                     radius: fillet,
@@ -303,6 +309,11 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
     }
 }
 
+/// What a sound landing read rounds to, in ulps of its magnitude: this
+/// row's own oracle, and no constant of the crate's. The crate's rule is the
+/// rounding reach, `K − 1` times as far out as the row holds it to.
+const LANDING_ULPS: f64 = 16.0;
+
 /// **No arc mode's sound arc is refused by the read-back where the
 /// scene resolves it**: drawn arcs up to four times the magnitude at
 /// which a landing read's 16 ulps reach ε, by every mode. A defect
@@ -314,7 +325,7 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
 fn the_read_back_refuses_no_sound_arc_the_scene_resolves() {
     let mut rng = test_utils::fuzz::start("arc_read_back_sweep");
     let eps = tol().get().eps;
-    let resolved = eps / (profile::READ_BACK_LANDING_ULPS * ULP);
+    let resolved = eps / (LANDING_ULPS * ULP);
     let mut tally: std::collections::BTreeMap<&str, [usize; 3]> = Default::default();
     let mut found: Vec<String> = Vec::new();
     for _ in 0..test_utils::fuzz::scaled(40) {
@@ -352,13 +363,11 @@ fn the_read_back_refuses_no_sound_arc_the_scene_resolves() {
                     "{}: the read-back found a defect: {refusal}",
                     what()
                 )),
-                Some(false) if profile::READ_BACK_LANDING_ULPS * arc.magnitude() * ULP <= eps => {
-                    found.push(format!(
-                        "{}: a scene that resolves the read (magnitude {:e}) refused: {refusal}",
-                        what(),
-                        arc.magnitude()
-                    ))
-                }
+                Some(false) if LANDING_ULPS * arc.magnitude() * ULP <= eps => found.push(format!(
+                    "{}: a scene that resolves the read (magnitude {:e}) refused: {refusal}",
+                    what(),
+                    arc.magnitude()
+                )),
                 Some(false) => row[1] += 1,
             }
         }
@@ -390,7 +399,7 @@ fn sub_ulp_fillets_on_far_via_carriers_are_never_defects() {
                 let outward = Point2::new(b.x * 1.5, b.y * 1.5);
                 let mid = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
                 let steps = vec![
-                    Step::At(a),
+                    Step::Start(a),
                     Step::ArcFillet {
                         spec: ArcData::Via {
                             q,

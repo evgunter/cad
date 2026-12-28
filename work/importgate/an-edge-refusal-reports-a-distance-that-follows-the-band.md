@@ -2,10 +2,13 @@
 id: an-edge-refusal-reports-a-distance-that-follows-the-band
 kind: issue
 title: step-import: an edge refuses as in band at every ε_in it is told to try, because the distance it reports follows the band
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-23
+pr: 10265
+branch: importgate/curved-rings
 ---
 
 Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused.
@@ -67,3 +70,32 @@ under ten times ε_in again at 5e-6, 2e-6, 1e-6 and 1e-7.
 **Done when** a first cut on the ball's sphere holds no cell undecided, and
 an escalated section reading is reported as what it read and not as a
 distance between the edge and its description.
+
+## Closed
+
+The sweep (`Sweeper::cut_at`,
+`crates/geom-brep/src/pair_section/ruling.rs`) places a cut of the turn
+where the ball's side of both sheets decides as well as the discriminant,
+through the one ladder it had. A cut in the band of the boundary refused the
+whole sweep before, so no sweep that answered moves.
+
+A section reading that does escalate at the file's band is
+`Refusal::SectionInBand`: a length of the edge's surfaces, offered no ε_in to
+read it at, since it may be the band's own edge. A printed middle that has no foot on the built
+spline is reported by its distance from it.
+
+- `AeroFrame_Cap.step`'s `#923` refuses at 2.443e-7 m at its own ε_in of
+  2e-8, and at 2.444e-7 m read at 1e-7: the printed curve is that far from
+  the section, a gap in the file, and the number no longer follows the band.
+- `gripper_trigger.step` gets past `#351` and refuses at `#393`
+  (`an-imported-tangency-with-no-closed-form-locus-refuses`), at its own
+  ε_in and at ε 1e-12.
+- A native body met it too (`canal/survey-probes`): two crossing rods, radii
+  10 and 6 mm, united, exported and read back, refused at 9.99999e-9 m at
+  ε 1e-9. It reads back with its census and volume, and is the test
+  `two_united_crossing_rods_read_back`.
+
+At a band wide beside the edge the march can still refuse at the edge's own
+end, and a loop running along the ball's boundary still reports the band's
+edge as its length:
+`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`.

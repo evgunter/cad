@@ -128,10 +128,10 @@ fn cone_generator(before: f64, span: (f64, f64)) -> Row<f64> {
     let apex = Point3::new(0.0, 0.0, 0.0);
     Row {
         walls: [
-            Surface::Cone {
-                frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-                half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+                geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
+            )),
             Surface::Plane {
                 frame: geom::Frame::new(apex, Vec3::new(0.0, 1.0, 0.0), along),
             },
@@ -162,10 +162,10 @@ fn chamfer_junction(centre: Point3<f64>, big: f64, s: f64, heading: f64) -> Row<
             Surface::Plane {
                 frame: geom::Frame::new(on_plane, (n + up).normalize(), d),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(centre + up * (big - s), -up, n),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(centre + up * (big - s), -up, n),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
         ],
         carrier: Curve3::line(on_plane, geom::stated_direction(g / len)),
         span: (0.0, len),
@@ -200,7 +200,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (surfaces, pair, _) = arena(row);
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection { pair, selector },
-        carrier: row.carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(row.carrier.clone()),
         param_start: row.span.0,
         param_end: row.span.1,
     };

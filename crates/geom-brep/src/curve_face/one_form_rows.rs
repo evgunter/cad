@@ -17,8 +17,12 @@ use geom_core::spline::{KnotVector, TensorCoeffs};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point3, UnitVec3, Vec3};
 
-use super::end_root::{self, SpanEnd};
+use super::end_root;
 use super::line_quadric::{self, Centred, LineTorusQuartic};
+use crate::conic_distance::{self, ConicDistance};
+use crate::curve_pair::SpanEnd;
+use crate::ssi::compensated::ErrorBounded;
+use crate::ssi::enclose::{Box3, implicit_enclosure};
 use crate::ssi::residual::ImplicitForm;
 
 /// The run of each carrier read, and the parameters it is read at: its
@@ -39,8 +43,9 @@ fn frame() -> geom::Frame<f64> {
     geom::Frame::new(Point3::new(0.4, -0.7, 0.3), axis, u)
 }
 
-/// One surface of each kind that has a canonical form.
-fn surfaces() -> [Surface<f64>; 5] {
+/// One surface of each kind that has a canonical form at every reader, and a
+/// second cone wide enough that its slope is far from its half-angle.
+fn surfaces() -> [Surface<f64>; 6] {
     let tol = geom_core::Tol::witness();
     let frame = frame();
     [
@@ -53,10 +58,11 @@ fn surfaces() -> [Surface<f64>; 5] {
             frame,
             radius: geom::Radius::fixture(0.9, tol),
         },
-        Surface::Cone {
+        Surface::Cone(geom::Cone::at_apex(
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
-        },
+            geom::ConeSlope::fixture_half_angle(0.5),
+        )),
+        Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture(3.0))),
         Surface::Torus {
             frame,
             ring: geom::RingTorus::fixture(1.3, 0.4, tol),
@@ -78,9 +84,10 @@ fn raw(p: Point3<f64>) -> [f64; 3] {
     [p.x, p.y, p.z]
 }
 
-/// `f` at `p` from the point's residual in metres: `f` is that residual
-/// times a factor positive off the axis and the apex.
-fn from_the_residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
+/// `f` at `p` from the point's residual in metres, and from the box
+/// reading's: `f` is each times a factor positive off the axis and the
+/// apex.
+fn from_the_residuals(s: &Surface<f64>, p: Point3<f64>) -> [f64; 2] {
     let axis = geom::Line {
         origin: s.frame().unwrap().origin(),
         dir: s.frame().unwrap().axis_unit(),
@@ -90,8 +97,8 @@ fn from_the_residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
     let factor = match *s {
         Surface::Plane { .. } => 1.0,
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => 2.0 * radius.get(),
-        Surface::Cone { half_angle, .. } => {
-            let (sin, cos) = half_angle.get().sin_cos();
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
             rho * cos + h.abs() * sin
         }
         Surface::Torus { ring, .. } => {
@@ -100,14 +107,30 @@ fn from_the_residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
         }
         _ => panic!("no canonical form"),
     };
-    crate::implicit_residual(s, p) * factor
+    // The box reading divides a torus's form by its sum squared, and not by
+    // the distance's other factor.
+    let boxed = match *s {
+        Surface::Torus { ring, .. } => {
+            let (big, r) = (ring.major_radius(), ring.minor_radius());
+            4.0 * r * (rho.powi(2) + h.powi(2) + big.powi(2) - r.powi(2))
+        }
+        _ => factor,
+    };
+    [
+        crate::implicit_residual(s, p) * factor,
+        mid(implicit_enclosure(s, Box3::between(p, p))) * boxed,
+    ]
 }
 
 /// The readings at a point of any carrier.
 fn at_a_point(s: &Surface<f64>, p: Point3<f64>, out: &mut Vec<(&'static str, f64)>) {
-    out.push(("implicit_residual", from_the_residual(s, p)));
+    let [residual, boxed] = from_the_residuals(s, p);
+    out.push(("implicit_residual", residual));
+    out.push(("implicit_enclosure", boxed));
     let form = ImplicitForm::of(s).unwrap();
     out.push(("ImplicitForm", mid(form.value(form.framed_point(p)))));
+    let fine = form.value_at(&raw(p).map(ErrorBounded::exact)).unwrap();
+    out.push(("ImplicitForm, finely", mid(fine)));
 }
 
 /// The end-root door's composite at `t`, read from the run's `end`.
@@ -116,7 +139,7 @@ fn from_the_end(s: &Surface<f64>, c: &Curve3<f64>, end: SpanEnd, t: f64) -> f64 
     let (n, _) = end_root::composite(s, &local).unwrap();
     let gone = match end {
         SpanEnd::Start => t - RUN.0,
-        SpanEnd::End => RUN.1 - t,
+        SpanEnd::Stop => RUN.1 - t,
     };
     let along = match c {
         Curve3::Line(_) => gone,
@@ -171,18 +194,12 @@ fn on_a_net(
     let data = CurveCertData::new(&kv, &weights, &world)
         .unwrap()
         .with_breaks(&share_cut);
-    out.push((
-        "implicit_composite",
-        at_the_cut(
-            implicit_composite(&data, &world_form(s))
-                .unwrap()
-                .break_values(),
-        ) * match *s {
-            // That form's cone is this one's over `cos²α`.
-            Surface::Cone { half_angle, .. } => half_angle.get().cos().powi(2),
-            _ => 1.0,
-        },
-    ));
+    if let Some(form) = world_form(s) {
+        out.push((
+            "implicit_composite",
+            at_the_cut(implicit_composite(&data, &form).unwrap().break_values()),
+        ));
+    }
 
     let rows = coords
         .each_ref()
@@ -197,7 +214,7 @@ fn on_a_net(
         row.iter()
             .enumerate()
             .map(|(k, c)| {
-                c * geom_core::spline::pieces::binomial(n, k)
+                c * geom_core::spline::pieces::binomial_rounded(n, k)
                     * share.powi(i32::try_from(k).unwrap())
                     * (1.0 - share).powi(i32::try_from(n - k).unwrap())
             })
@@ -232,6 +249,10 @@ fn at_f64(form: &CanonicalSurface) -> CanonicalSurface<f64> {
         CanonicalSurface::Sphere { radius } => CanonicalSurface::Sphere {
             radius: mid(radius),
         },
+        CanonicalSurface::Spheroid { equatorial, polar } => CanonicalSurface::Spheroid {
+            equatorial: mid(equatorial),
+            polar: mid(polar),
+        },
         CanonicalSurface::Cone { cos2, sin2 } => CanonicalSurface::Cone {
             cos2: mid(cos2),
             sin2: mid(sin2),
@@ -243,36 +264,26 @@ fn at_f64(form: &CanonicalSurface) -> CanonicalSurface<f64> {
     }
 }
 
-fn world_form(s: &Surface<f64>) -> ImplicitSurface {
+/// The form in world coordinates, where the kind has one.
+fn world_form(s: &Surface<f64>) -> Option<ImplicitSurface> {
     let frame = s.frame().unwrap();
     let (o, a) = (raw(frame.origin()), frame.axis());
     let axis = [a.x, a.y, a.z];
     match *s {
-        Surface::Plane { .. } => ImplicitSurface::Plane {
+        Surface::Plane { .. } => Some(ImplicitSurface::Plane {
             point: o,
             normal: axis,
-        },
-        Surface::Cylinder { radius, .. } => ImplicitSurface::Cylinder {
+        }),
+        Surface::Cylinder { radius, .. } => Some(ImplicitSurface::Cylinder {
             point: o,
             axis,
             radius: radius.get(),
-        },
-        Surface::Sphere { radius, .. } => ImplicitSurface::Sphere {
+        }),
+        Surface::Sphere { radius, .. } => Some(ImplicitSurface::Sphere {
             center: o,
             radius: radius.get(),
-        },
-        Surface::Cone { half_angle, .. } => ImplicitSurface::Cone {
-            apex: o,
-            axis,
-            tan_half_angle: half_angle.get().tan(),
-        },
-        Surface::Torus { ring, .. } => ImplicitSurface::Torus {
-            center: o,
-            axis,
-            major_radius: ring.major_radius(),
-            minor_radius: ring.minor_radius(),
-        },
-        _ => panic!("no canonical form"),
+        }),
+        _ => None,
     }
 }
 
@@ -294,13 +305,16 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -
             run,
         ))),
         Surface::Sphere { radius, .. } => Some(quadratic(line_quadric::sphere_quadratic(
-            line,
-            (axis.origin, radius.get()),
+            (line.origin - axis.origin, line.dir.get()),
+            radius.get(),
         ))),
         // The door's cone is negated.
-        Surface::Cone { half_angle, .. } => Some(-quadratic(
-            line_quadric::line_cone_quadratic(line, axis, half_angle.get(), run).0,
-        )),
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            Some(-quadratic(
+                line_quadric::line_cone_quadratic(line, axis, slope, run).0,
+            ))
+        }
         Surface::Torus { ring, .. } => {
             let q = LineTorusQuartic::of(line, axis, ring.major_radius(), ring.minor_radius());
             Some(horner(&[q.s, q.q_hat, q.p, 0.0, 1.0], t + q.shift))
@@ -329,11 +343,12 @@ fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
             axis.origin,
             radius.get(),
         ))),
-        Surface::Cone { half_angle, .. } => Some(quadric(crate::implicit::conic_cone_form(
-            &conic,
-            axis,
-            half_angle.get(),
-        ))),
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            Some(quadric(crate::implicit::conic_cone_form(
+                &conic, axis, slope,
+            )))
+        }
         Surface::Torus { ring, .. } => Some(
             crate::implicit::conic_torus_form(
                 &conic,
@@ -349,6 +364,51 @@ fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
     }
 }
 
+/// The conic distance's step on a torus, `F` and its three derivatives.
+fn step_jet(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<[f64; 4]> {
+    let conic = c.conic().unwrap();
+    let surface = conic_distance::Surface::of(s).filter(|s| s.step().is_some())?;
+    Some(ConicDistance::new(&conic, surface).step_jet(theta))
+}
+
+/// **The conic distance's step has the conic form's derivatives.** Its
+/// value is a product read off the distance; its derivatives are the
+/// expanded form's, spelled there again.
+#[test]
+fn the_conic_distances_step_is_the_forms_jet() {
+    let c = circle();
+    let torus = &surfaces()[5];
+    let Surface::Torus { frame, ring } = *torus else {
+        panic!("the last kind is the torus");
+    };
+    let axis = geom::Line {
+        origin: frame.origin(),
+        dir: frame.axis_unit(),
+    };
+    let radii = (ring.major_radius(), ring.minor_radius());
+    let form = crate::implicit::conic_torus_form(&c.conic().unwrap(), axis, radii.0, radii.1).f;
+    for t in AT {
+        let step = step_jet(torus, &c, t).unwrap();
+        let jet = form.jet_at(t).map(|x| x.value);
+        for (k, (a, b)) in step.iter().zip(jet).enumerate() {
+            assert!(
+                (a - b).abs() < 1e-12 * b.abs().max(1.0),
+                "derivative {k} at {t}: the step's {a}, the form's {b}"
+            );
+        }
+    }
+}
+
+/// The circle read against each kind.
+fn circle() -> Curve3<f64> {
+    Curve3::circle(
+        Point3::new(0.7, -0.1, 0.5),
+        Vec3::new(0.5, 0.6, -0.3).normalize(),
+        geom_core::Size::fixture(0.8),
+        Vec3::new(0.6, -0.5, 0.0).normalize(),
+    )
+}
+
 /// **The spellings agree**, each with every other, at five points of a
 /// line and of a circle against each kind, to rounding. Red where one
 /// spelling's coefficient, sign or power of the weight drifts.
@@ -356,14 +416,9 @@ fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
 fn the_canonical_forms_spellings_read_one_number() {
     let line = geom::Line {
         origin: Point3::new(0.9, 0.2, -0.4),
-        dir: UnitVec3::squared(Vec3::new(-0.6, 0.5, 0.7)),
+        dir: UnitVec3::along(Vec3::new(-0.6, 0.5, 0.7)),
     };
-    let circle = Curve3::circle(
-        Point3::new(0.7, -0.1, 0.5),
-        Vec3::new(0.5, 0.6, -0.3).normalize(),
-        geom_core::Size::fixture(0.8),
-        Vec3::new(0.6, -0.5, 0.0).normalize(),
-    );
+    let circle = circle();
     for s in &surfaces() {
         for t in AT {
             let straight = Curve3::Line(line);
@@ -383,7 +438,7 @@ fn the_canonical_forms_spellings_read_one_number() {
             on_circle.extend(on_a_conic(s, &circle, t).map(|f| ("conic form", f)));
             for (c, readings) in [(&straight, &mut on_line), (&circle, &mut on_circle)] {
                 readings.push(("end_root, start", from_the_end(s, c, SpanEnd::Start, t)));
-                readings.push(("end_root, end", from_the_end(s, c, SpanEnd::End, t)));
+                readings.push(("end_root, end", from_the_end(s, c, SpanEnd::Stop, t)));
                 let (_, first) = readings[0];
                 for (name, f) in readings.iter() {
                     assert!(
@@ -398,10 +453,52 @@ fn the_canonical_forms_spellings_read_one_number() {
     }
 }
 
+/// **A spheroid's composites and end-root door read its canonical form**,
+/// flat and long, at five points of a line: `ρ² + (a/c)²·h² − a²`, formed
+/// here off the point's own offsets. An intersection's certificate takes no
+/// spheroid, so its readings are not among these.
+#[test]
+fn a_spheroids_form_is_one_number_at_the_doors_that_read_it() {
+    let line = geom::Line {
+        origin: Point3::new(0.9, 0.2, -0.4),
+        dir: UnitVec3::along(Vec3::new(-0.6, 0.5, 0.7)),
+    };
+    let frame = frame();
+    for (a, c) in [(0.9, 0.5), (0.6, 1.3)] {
+        let s = Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+        };
+        for t in AT {
+            let straight = Curve3::Line(line);
+            let (x, y, h) = frame.local(straight.eval(t));
+            let form = x * x + y * y + (a / c * h).powi(2) - a * a;
+            let mut readings = Vec::new();
+            on_a_net(
+                &s,
+                (straight.eval(RUN.0), straight.eval(RUN.1)),
+                (t - RUN.0) / (RUN.1 - RUN.0),
+                &mut readings,
+            );
+            for (name, end) in [("start", SpanEnd::Start), ("end", SpanEnd::Stop)] {
+                readings.push((name, from_the_end(&s, &straight, end, t)));
+            }
+            for (name, f) in &readings {
+                assert!(
+                    (f - form).abs() < 1e-13,
+                    "({a}, {c}) at {t}: {name} reads {f}, not {form}"
+                );
+            }
+        }
+    }
+}
+
 /// **The end-root door's gradient is its composite's**: along a line the
 /// composite's first coefficient is the form's derivative in the line's
 /// direction, so over three orthogonal lines through one point the norm of
-/// the three is the gradient's.
+/// the three is the gradient's. The door answers the norm alone, which a
+/// component of the wrong sign leaves as it is: `geom_core::canonical_form`
+/// holds the components (`a_gradients_components_are_the_forms_slopes`).
 #[test]
 fn an_ends_gradient_is_its_composites_slopes() {
     let at = Point3::new(0.9, 0.2, -0.4);
@@ -414,7 +511,7 @@ fn an_ends_gradient_is_its_composites_slopes() {
         let reads = ways.map(|way| {
             let line = Curve3::Line(geom::Line {
                 origin: at,
-                dir: UnitVec3::squared(way),
+                dir: UnitVec3::along(way),
             });
             let local = end_root::local(&line, RUN, SpanEnd::Start).unwrap();
             let (n, gradient) = end_root::composite(s, &local).unwrap();

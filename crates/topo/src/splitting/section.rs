@@ -24,7 +24,8 @@ use geom_core::{Decide, Point2, Point3, Real, Vec2, Vec3};
 
 use super::join::SectionKind;
 use super::section_loops::{self, NestFault, SenseFault};
-use super::{KnifeEdge, PlaneSide, SplitError, SplitPlane, SplitReduceError, split_scratch};
+use super::{KnifeEdge, SplitError, SplitPlane, SplitReduceError, split_scratch};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{HalfEdgeKey, LoopKey};
 use crate::live::{EdgeMember, NoCycle};
@@ -180,6 +181,12 @@ pub enum SectionError<T: Real> {
         /// Why its turn is not read, and how near.
         unread: Option<crate::LoopTurnUnread>,
     },
+    /// An edge of the section runs along a spline or a spiric, which
+    /// [`SectionEdge`] states no form of.
+    EdgeUnstated {
+        /// The corner the edge leaves.
+        corner: Point3<T>,
+    },
     /// A hole of the section no outline is decided to enclose
     /// ([`super::UnplacedHole`], `hole` a corner of it), as the split
     /// refuses it ([`super::SplitFinishError::UnplacedHole`]).
@@ -225,6 +232,13 @@ impl<T: Real> SectionError<T> {
                  has an edge whose winding the kernel does not read (spiric edges pinched near \
                  a torus's inner equator, or a spline edge whose area it cannot enclose), or \
                  is a single point or not drawn yet. Recourse: {SECTION_PLANE_RECOURSE}"
+            ),
+            Self::EdgeUnstated { .. } => write!(
+                f,
+                "an edge of the section runs along a spline or a torus's plane section, and a \
+                 section polygon states only straight edges and arcs of circles and ellipses. \
+                 Recourse: {SECTION_PLANE_RECOURSE}, or split the body, whose section faces \
+                 have such edges"
             ),
             Self::UnplacedHole(hole) => {
                 write!(f, "{}. Recourse: {SECTION_PLANE_RECOURSE}", hole.reason())
@@ -375,12 +389,9 @@ where
                         end: *end + turn,
                     }
                 }
-                // The split's carrier gate admits no spiric or NURBS edge,
-                // and its nesting reads none.
                 HalfCarrier::Unread => {
-                    return Err(SectionError::WindingUndecided {
-                        corner,
-                        unread: None,
+                    return Err(SectionError::EdgeUnstated {
+                        corner: half.corner,
                     });
                 }
             });
@@ -506,7 +517,7 @@ enum HalfCarrier<T: Real> {
         start: T,
         end: T,
     },
-    /// A spiric or NURBS carrier, which nothing here reads.
+    /// A spiric or spline carrier, which [`SectionEdge`] has no form of.
     Unread,
 }
 
@@ -598,7 +609,10 @@ mod winding_ending {
     #[test]
     fn an_undecided_winding_ends_in_the_section_lever() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let read = 3e-9_f64.sign_within(band).unwrap_err();
+        let read = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let text = SectionError::<f64>::WindingUndecided {
             corner: Point3::origin(),
             unread: Some(crate::LoopTurnUnread::fixture(read)),

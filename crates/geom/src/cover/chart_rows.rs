@@ -18,7 +18,7 @@ use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
 
 use crate::cover::{ParamWindow, Site};
 use crate::curves::boxes::ArcWindow;
-use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};
+use crate::{ConeSlope, Frame, Radius, RingTorus, SpindleSheet, Surface};
 
 type P = [f64; 3];
 
@@ -45,11 +45,18 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
             },
         ),
         (
-            "cone",
-            Surface::Cone {
+            "elliptic cylinder",
+            Surface::EllipticCylinder {
                 frame,
-                half_angle: HalfAngle::fixture(0.5),
+                section: crate::SectionAxes::fixture(0.7, 0.3, tol),
             },
+        ),
+        (
+            "cone",
+            Surface::Cone(crate::Cone::at_apex(
+                frame,
+                ConeSlope::fixture_half_angle(0.5),
+            )),
         ),
         (
             "sphere",
@@ -82,6 +89,117 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
     ]
 }
 
+/// **A spheroid's cover holds it, and says no level**: every sampled point
+/// lies within its cover's range along each axis of the world and between
+/// its two distances from a site, whole and over a rectangle; the poles and
+/// the equator reach the ends along the axis and across it. It lies at no
+/// level, and states no meridian distance.
+///
+/// Mutant: the sphere's shell of either radius, which the other's points
+/// leave.
+#[test]
+fn a_spheroids_cover_holds_it_and_says_no_level() {
+    let frame = Frame::new(
+        Point3::new(0.3, -0.2, 0.5),
+        Vec3::new(0.0, 0.6, 0.8),
+        Vec3::unit_x(),
+    );
+    for (a, c) in [(1.3, 0.5), (0.4, 1.1)] {
+        let s: Surface<f64> = Surface::Spheroid {
+            frame,
+            radii: crate::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        assert!(!s.lies_at_a_level());
+        assert!(crate::cover::carrier::Meridian::of(&s).is_none());
+        let site = Point3::new(0.1, 0.9, -0.4);
+        let window = |lo, hi| ParamWindow::new(lo, hi);
+        for cover in [
+            s.cover().expect("bounded"),
+            s.cover_over(window(0.0, TAU), window(-FRAC_PI_2, FRAC_PI_2))
+                .expect("bounded"),
+        ] {
+            let (near, far) = cover.distance_range(&Site::Point(site));
+            for i in 0..24 {
+                for j in 0..=12 {
+                    let p = s.eval(
+                        TAU * f64::from(i) / 24.0,
+                        PI * f64::from(j) / 12.0 - FRAC_PI_2,
+                    );
+                    for e in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
+                        let (lo, hi) = cover.range_along(Point3::origin(), e);
+                        let at = (p - Point3::origin()).dot(e);
+                        assert!(lo - rounding() <= at && at <= hi + rounding(), "{p:?}");
+                    }
+                    let d = (p - site).norm();
+                    assert!(near - rounding() <= d && d <= far + rounding(), "{p:?}");
+                }
+            }
+            let centre = (frame.origin() - Point3::origin()).dot(frame.axis());
+            let (lo, hi) = cover.range_along(Point3::origin(), frame.axis());
+            assert!((hi - centre - c).abs() < rounding() && (centre - lo - c).abs() < rounding());
+            let (lo, hi) = cover.range_along(Point3::origin(), frame.u_ref());
+            assert!((hi - lo - 2.0 * a).abs() < rounding());
+        }
+    }
+}
+
+/// **A spheroid's cover over a rectangle holds the rectangle and closes on
+/// it**: every sampled point of a cell lies within the cell's cover's range
+/// along each direction, and what the range runs past the points' own by
+/// falls with the square of the cell's width.
+///
+/// Mutants: the chord's hull without the tangents' meeting point, which the
+/// arc's middle leaves; the whole carrier's cover, which does not close.
+#[test]
+fn a_spheroids_cover_over_a_rectangle_closes_on_it() {
+    let frame = Frame::new(
+        Point3::new(0.3, -0.2, 0.5),
+        Vec3::new(0.0, 0.6, 0.8),
+        Vec3::unit_x(),
+    );
+    let directions = [
+        Vec3::unit_x(),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+        Vec3::new(0.6, -0.48, 0.64),
+        frame.axis(),
+    ];
+    for (a, c) in [(1.3, 0.5), (0.4, 1.1), (0.2, 2.0), (2.0, 0.2)] {
+        let s: Surface<f64> = Surface::Spheroid {
+            frame,
+            radii: crate::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        for (u0, v0) in [(0.3, -FRAC_PI_2), (2.0, -0.2), (4.5, 0.9), (5.9, 1.3)] {
+            let mut width = 0.27;
+            for _ in 0..5 {
+                let (u, v) = ((u0, u0 + width), (v0, v0 + width));
+                let cover = s
+                    .cover_over(ParamWindow::new(u.0, u.1), ParamWindow::new(v.0, v.1))
+                    .expect("bounded");
+                for e in directions {
+                    let (lo, hi) = cover.range_along(Point3::origin(), e);
+                    let (mut least, mut most) = (f64::INFINITY, f64::NEG_INFINITY);
+                    for i in 0..=16 {
+                        for j in 0..=16 {
+                            let at =
+                                |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 16.0;
+                            let h = (s.eval(at(u, i), at(v, j)) - Point3::origin()).dot(e);
+                            (least, most) = (least.min(h), most.max(h));
+                        }
+                    }
+                    assert!(lo - rounding() <= least && most <= hi + rounding());
+                    let excess = (least - lo).max(hi - most);
+                    assert!(
+                        excess <= a.max(c) * width * width + rounding(),
+                        "({a}, {c}) at ({u0}, {v0}) by {width}: {excess}"
+                    );
+                }
+                width *= 0.5;
+            }
+        }
+    }
+}
+
 /// **The rounding a fixture's support may differ by**: 256 ulps of the
 /// fixture's reach, the largest distance of a point of its rectangles
 /// from the world's origin (here under 4: an origin and a move each
@@ -97,7 +215,7 @@ fn support(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64), n: Vec3<Interval
     let (lo, hi) = s
         .cover_over(window(u), window(v))
         .expect("an analytic rectangle is covered")
-        .range_along(n);
+        .range_along(Point3::origin(), n);
     Interval::from_bounds(lo.lo(), hi.hi())
 }
 
@@ -235,7 +353,7 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
         let s = s.fixture_at(Embed);
         let v_mid = match what {
             "plane" => 0.4,
-            "cylinder" | "cone" => 1.0,
+            "cylinder" | "elliptic cylinder" | "cone" => 1.0,
             _ => 0.3,
         };
         let mut cells: Vec<((f64, f64), (f64, f64))> = widths

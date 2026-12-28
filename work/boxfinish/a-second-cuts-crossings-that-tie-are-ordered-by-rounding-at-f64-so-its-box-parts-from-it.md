@@ -2,10 +2,12 @@
 id: a-second-cuts-crossings-that-tie-are-ordered-by-rounding-at-f64-so-its-box-parts-from-it
 kind: issue
 title: A second cut's crossings that tie along the cut are ordered by rounding at f64 and as a tie over a box, so the box's record parts from the nominal's
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-24
+pr: 10682
 branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
@@ -43,3 +45,12 @@ parallel to the frame's second axis) should not be compared by rounding.
 same tie at `Interval`, where it escalates.
 
 **Done** when 4 #24 certifies.
+
+## Closed by PR 10682
+
+The order is gone, so nothing compares the two crossings: each face's
+crossings are paired along that face's own section, and pairs that lie on
+two loops are joined first. On `probe/leaf-draws`' 1,600 models, eps 1e-9,
+1,377 succeed over the box and 1,319 certify. All 23 of this row certify,
+4 #24 with them, and none that main certifies is lost. The same defect at
+`f64` alone is `crates/sweep/tests/a_split_reads_which_piece_of_a_ring_holds_the_outer_loop.rs`.

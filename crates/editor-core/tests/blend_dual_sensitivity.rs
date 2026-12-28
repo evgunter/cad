@@ -18,10 +18,11 @@
 use crate::fixture;
 
 use editor_core::stackup::{Chamber, SensitivityOutcome, sensitivities};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram,
     MeasurePrimitive, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, UnitSym,
-    ValuePayload, VarName, evaluate,
+    ValuePayload, VarName,
 };
 use geom_core::Tol;
 
@@ -104,7 +105,8 @@ fn filleted_cube() -> (ProfileDoc, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -112,6 +114,7 @@ fn filleted_cube() -> (ProfileDoc, RecipeNodeId) {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: Formula::named(name("depth"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let blank = r.insert(Node::fillet(
         cube,

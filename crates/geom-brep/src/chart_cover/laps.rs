@@ -14,13 +14,15 @@
 //!   own cells, inside the knot rectangle: an image that crosses a seam is
 //!   cut there and each piece laid in its own lap ([`between_seams`]);
 //! - the edge lanes' transversality sweep, which reads the wall's partials
-//!   at the image's chart points ([`named`]).
+//!   at the image's chart points ([`named`]);
+//! - [`super::by_lap`], which numbers the ends of a coordinate's enclosure.
 
 use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::interval::{certified_hi, max_bound, middle_of as mid};
-use geom_core::{Band, Bounds, CertifiedBounds, Decide, Point2};
+use geom_core::{Band, Bounds, CertifiedBounds, Decide, Point2, Sign};
 
 use crate::carrier_image::IMAGE_MISS;
+use crate::pcurve_cache::PlacementRead;
 use crate::ssi::{ChartAxis, SsiError};
 
 /// The laps of one closed channel of a chart (module docs).
@@ -29,7 +31,7 @@ pub(crate) struct Laps {
     lo: f64,
     hi: f64,
     /// How far apart the chart's two boundary rows stand at the seam, in
-    /// metres: the farthest of their control points' distances.
+    /// metres, at most ([`crate::pcurve_cache::sides_apart`]).
     pub(crate) gap: f64,
 }
 
@@ -37,26 +39,13 @@ impl Laps {
     /// The value of seam line `n`: the domain's low end at `0`, its high end
     /// at `1`, each to the bit.
     pub(crate) fn line(self, n: i32) -> f64 {
-        match n {
-            0 => self.lo,
-            1 => self.hi,
-            _ => self.lo + f64::from(n) * (self.hi - self.lo),
-        }
+        line((self.lo, self.hi), n)
     }
 
     /// The lap holding `x`: the one between lines `n` and `n + 1`, a seam
     /// line itself in the lap above it. Zero for what is no number.
     pub(crate) fn lap(self, x: f64) -> i32 {
-        #[allow(clippy::cast_possible_truncation)]
-        let n = ((x - self.lo) / (self.hi - self.lo)).floor() as i32;
-        // The quotient is rounded; the lines are what holds `x`.
-        if x < self.line(n) {
-            n - 1
-        } else if x >= self.line(n + 1) {
-            n + 1
-        } else {
-            n
-        }
+        lap((self.lo, self.hi), x)
     }
 
     /// `x` of lap `n` in the knot domain, put on it where it stands past.
@@ -95,6 +84,120 @@ impl Laps {
     }
 }
 
+/// [`Laps::line`] of the domain `(lo, hi)`.
+fn line((lo, hi): (f64, f64), n: i32) -> f64 {
+    match n {
+        0 => lo,
+        1 => hi,
+        _ => lo + f64::from(n) * (hi - lo),
+    }
+}
+
+/// [`Laps::lap`] of the domain `(lo, hi)`, for a reader that has decided the
+/// closing and reads no seam's gap ([`super::by_lap`]).
+pub(super) fn lap((lo, hi): (f64, f64), x: f64) -> i32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let n = ((x - lo) / (hi - lo)).floor() as i32;
+    // The quotient is rounded; the lines are what holds `x`.
+    if x < line((lo, hi), n) {
+        n - 1
+    } else if x >= line((lo, hi), n + 1) {
+        n + 1
+    } else {
+        n
+    }
+}
+
+/// How near an end of a closed channel's domain, as a share of it, an image
+/// is said to stand at it ([`NetClosure::stand`], D9). The two copies of one
+/// image are each at an end to a rounding, so any share under a half tells
+/// them apart. An image whose middle is at the share itself may be said
+/// apart over a box and at its member, which refuses and certifies nothing.
+const AT_AN_END: f64 = 1.0 / 64.0;
+
+/// **Which channels of a chart its net closes in**, `[u, v]`
+/// ([`crate::spline_net_closes`]): asked of both, whatever an image does in
+/// them. Whether an image leaves the knot rectangle can turn on a rounding,
+/// or on how wide its enclosure is, and a box and its member then ask apart.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NetClosure([bool; 2]);
+
+impl NetClosure {
+    /// The closure of `chart`, decided at `band`.
+    pub(crate) fn of<T: Decide>(chart: &NurbsSurface<T>, band: Band) -> Self {
+        Self([ChartAxis::U, ChartAxis::V].map(|axis| crate::spline_net_closes(chart, axis, band)))
+    }
+
+    /// [`Self::of`] the net of `surface`; none on a chart that has no net.
+    pub(crate) fn of_surface<T: Decide>(surface: &geom::Surface<T>, band: Band) -> Self {
+        let net = surface.spline_chart();
+        net.map_or(Self([false; 2]), |net| Self::of(net, band))
+    }
+
+    /// Whether it closes in `axis`.
+    pub(crate) fn along(self, axis: ChartAxis) -> bool {
+        match axis {
+            ChartAxis::U => self.0[0],
+            ChartAxis::V => self.0[1],
+        }
+    }
+
+    /// **Records which end of each closed channel's domain `image` stands
+    /// at**, over `span`: the first, the last, or neither
+    /// ([`PlacementRead::ImageAtU`], [`PlacementRead::ImageAtV`]).
+    ///
+    /// Along a seam the wall has two images of one curve, a lap apart, and
+    /// both certify. Which is built is the search's, and can turn on a
+    /// rounding, so it is an answer of its own: a box whose image is on one
+    /// line and a member whose image is on the other do not record alike.
+    ///
+    /// The image is read at its middle, which its placed copy has in the
+    /// domain. Two copies there a whole lap apart are at its two ends, so
+    /// near an end is near enough ([`AT_AN_END`]). Every image on a closed
+    /// channel has the one verdict, whichever it is.
+    // bounds: edge-lane — an image's chart point named by the seam line it is at, read at its middle,
+    // as structure; the closure is the one rule's
+    pub(crate) fn stand<T>(
+        self,
+        chart: &NurbsSurface<T>,
+        image: &NurbsCurve2<T>,
+        (t0, t1): (f64, f64),
+    ) where
+        T: Decide + Bounds + geom_core::CertifiedEnclosure,
+    {
+        let at = image.eval_at(geom::mid_param(t0, t1));
+        let at = at.map(|x| x.middle().unwrap_or(f64::NAN));
+        for (axis, name) in [
+            (ChartAxis::U, PlacementRead::ImageAtU),
+            (ChartAxis::V, PlacementRead::ImageAtV),
+        ] {
+            if !self.along(axis) {
+                continue;
+            }
+            let (lo, hi) = rectangle(chart, axis);
+            let (x, near) = (along(at, axis), AT_AN_END * (hi - lo));
+            let end = if x <= lo + near {
+                Sign::Negative
+            } else if x >= hi - near {
+                Sign::Positive
+            } else {
+                Sign::Zero
+            };
+            geom_core::k_stats::answered(name, end);
+        }
+    }
+
+    /// The laps of the channel `axis` ([`laps`]).
+    // bounds: edge-lane — `laps`' own, its closure in hand
+    fn laps<T: Decide + Bounds>(self, chart: &NurbsSurface<T>, axis: ChartAxis) -> Option<Laps> {
+        if self.along(axis) {
+            laps_of_closed(chart, axis)
+        } else {
+            None
+        }
+    }
+}
+
 /// **The laps of `chart`'s channel `axis`**, `None` where the net does not
 /// close in it ([`crate::spline_net_closes`]) or its gap does not certify.
 // bounds: edge-lane — the wall's image of a carrier and limb 3 in the chart's cover: a channel's
@@ -108,16 +211,16 @@ pub(crate) fn laps<T: Decide + Bounds>(
     if !crate::spline_net_closes(chart, axis, band) {
         return None;
     }
-    let (nu, nv) = chart.control_counts();
-    let across: Vec<(usize, usize)> = match axis {
-        ChartAxis::U => (0..nv).map(|j| (j, (nu - 1) * nv + j)).collect(),
-        ChartAxis::V => (0..nu).map(|i| (i * nv, i * nv + nv - 1)).collect(),
-    };
+    laps_of_closed(chart, axis)
+}
+
+/// [`laps`] of a channel decided closed.
+// bounds: edge-lane — `laps`' own, its closure in hand
+fn laps_of_closed<T: Decide + Bounds>(chart: &NurbsSurface<T>, axis: ChartAxis) -> Option<Laps> {
     let (lo, hi) = rectangle(chart, axis);
-    let control = chart.control();
-    let gap = across
+    let gap = crate::pcurve_cache::sides_apart(chart, axis)?
         .into_iter()
-        .map(|(a, b)| Some(control[a].distance(control[b]).ends()?.hi()))
+        .map(|apart| Some(apart.ends()?.hi()))
         .try_fold(0.0_f64, |gap, at| Some(gap.max(at?)))?;
     Some(Laps { lo, hi, gap })
 }
@@ -169,12 +272,15 @@ fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>, axis: ChartAxis) -> (f
 
 /// How many times an image's spans are halved to bring its control net
 /// within a lap its curve is read to stay in (D9).
+// work-bound: construction — a branch between known ends is marched in place of the carrier whose image is not laid, or a later seed gives it; everywhere else it refuses
 const LAY_ROUNDS: u32 = 6;
 
 /// The most pieces an image is cut into (D9): more is no edge's image.
+// work-bound: construction — as `LAY_ROUNDS`: the marched branch or a later seed's carrier, or a refusal
 const LAY_PIECES: usize = 64;
 
 /// How finely each span of an image is read for where it leaves a lap.
+// work-bound: unspendable — every reading is taken, and where an image is found to leave its lap turns on how many
 const LAY_READS: u32 = 8;
 
 /// How near a knot of the image, as a fraction of its domain, a cut is that
@@ -294,8 +400,8 @@ pub(crate) type Laid<T, const N: usize> = [NurbsCurve2<T>; N];
 /// in the carrier's order, on its own parameter, so consecutive ones share
 /// the carrier's point at the cut. `None` where no image leaves its
 /// rectangle in a channel its chart closes in, by more than
-/// [`IMAGE_MISS`] of the band's zero: it is read as it stands, and nothing
-/// is asked of the chart.
+/// [`IMAGE_MISS`] of the band's zero: it is read as it stands. Each chart
+/// comes with its closure, which its reader has asked.
 ///
 /// The pieces name regions, and prove nothing: each stands in its
 /// rectangle within that share of the band and rounding, as an image
@@ -308,7 +414,7 @@ pub(crate) type Laid<T, const N: usize> = [NurbsCurve2<T>; N];
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: the pieces limb 3's tube is read over, structure
 // taken at middles; every reading the proof rests on is made on the wall's own cells
 pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
-    images: [(&NurbsSurface<T>, &NurbsCurve2<T>); N],
+    images: [(&NurbsSurface<T>, &NurbsCurve2<T>, NetClosure); N],
     band: Band,
 ) -> Result<Option<Vec<Laid<T, N>>>, SsiError> {
     let within = IMAGE_MISS * band.zero();
@@ -317,14 +423,14 @@ pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
                it at",
     };
     let mut channels = Vec::new();
-    for (image, (chart, curve)) in images.into_iter().enumerate() {
+    for (image, (chart, curve, closure)) in images.into_iter().enumerate() {
         for axis in [ChartAxis::U, ChartAxis::V] {
             let (lo, hi) = rectangle(chart, axis);
             let leaves = curve.control().iter().any(|p| {
                 // A control that does not read is not known to stay.
                 !(lo..=hi).contains(&mid(along(*p, axis)))
             });
-            if leaves && let Some(laps) = laps(chart, axis, band) {
+            if leaves && let Some(laps) = closure.laps(chart, axis) {
                 let (arm_u, arm_v) = chart.stretch_sup();
                 let arm = match axis {
                     ChartAxis::U => arm_u.get(),
@@ -340,7 +446,7 @@ pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
             }
         }
     }
-    let whole = images.map(|(_, curve)| curve.clone());
+    let whole = images.map(|(_, curve, _)| curve.clone());
     if channels.iter().all(|c| {
         let (n, past) = c.past(&whole[c.image]);
         n == 0 && past.iter().all(|x| *x <= within)

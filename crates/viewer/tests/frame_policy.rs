@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use common::asm;
 use pncad::document::NodeStanding;
 use pncad::document::{
-    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Formula, Frame, Node,
+    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Formula, Node,
     ProductError, ProfileProgram, RecipeNodeId, SlotId, SpokenNode, VarName,
 };
 use pncad::geom_core::{Point3, Tol};
@@ -67,7 +67,7 @@ fn empty_landed(
     pncad::document::Evaluation<f64>,
 ) {
     let doc = Doc::empty_derived(name, Tol::witness());
-    let evaluation = pncad::document::evaluate(
+    let evaluation = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),
@@ -231,10 +231,10 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 /// a reader met a separator that might be a boundary and might be the
 /// notice talking. Unfalsifiable at one notice, wrong at two.
 ///
-/// Both texts here are real faults' own renderings, not
-/// prose written for the row: `NonRigidFrame` writes a
-/// `LIST_SEPARATOR` inside one sentence — the hazard, present in the
-/// tree and not supposed — and `NotShown` writes an em-dash.
+/// Both texts here are real notices' own renderings, not
+/// prose written for the row: a preferences file naming a theme nobody
+/// registered is told so in a sentence that writes a `LIST_SEPARATOR`,
+/// and `NotShown` writes an em-dash.
 /// Under the old spelling the first alone makes this split return
 /// three pieces where two went in.
 ///
@@ -243,9 +243,11 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 /// says why a count passes over text that reads as one item too many.
 #[test]
 fn a_joined_line_splits_back_into_the_notices_it_was_made_from() {
+    let (prefs, _) = Prefs::from_toml("[appearance]\ntheme = \"aurora\"\n").expect("parses");
+    let (_, unknown) = prefs.resolve_theme();
     let nests = frame::Message::new(
         frame::Subject::Document,
-        DisplayFault::NonRigidFrame { determinant: 0.5 }.to_string(),
+        unknown.expect("no such theme").to_string(),
         frame::Retold::Again,
     );
     let dashes = frame::Message::new(
@@ -376,12 +378,12 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
 }
 
 /// A space no document holds, by its tagged id: `the space <id>`.
-fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
-    pncad::document::ProfileDoc::empty(
+fn spoken_space(tag: u64) -> viewer::spaces::Stands {
+    let doc = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("frame-policy-spaces"),
         pncad::geom_core::Tol::witness(),
-    )
-    .spoken_space(pncad::document::VarId::new(0, tagged(tag)))
+    );
+    viewer::spaces::Stands::at(&doc, pncad::document::VarId::new(0, tagged(tag)))
 }
 
 /// One of each admission fault.
@@ -452,10 +454,8 @@ fn every_cause() -> Vec<AdmissionFault> {
 /// ordinals having to run from 0 with no hole, one ordinal per sentence
 /// where an arm chooses its sentence by a guard (`MovedSpace`'s two) —
 /// and this row is the
-/// claim over it. Before the narrowing the field was the whole of
-/// `DisplayFault`, where `NonRigidFrame` writes a `LIST_SEPARATOR`
-/// inside one sentence: the property was true only because neither
-/// test happened to raise it, which is not something a reader of
+/// claim over it. Over the whole of `DisplayFault` it would rest on which
+/// faults a prune happens to raise, which is not something a reader of
 /// either type could see.
 #[test]
 fn a_withdrawn_cause_never_carries_the_list_mark() {
@@ -1073,6 +1073,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         Node::Extrude {
             profile: healthy_profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1083,6 +1084,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
             profile: broken_profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1701,7 +1703,7 @@ fn a_badge_that_has_nothing_to_say_says_nothing() {
         "a store that keeps preferences says nothing about keeping them"
     );
     assert_eq!(
-        frame::profiles_badge(0),
+        frame::outlines_badge(0),
         None,
         "every committed profile drew, or there are none — the same zero"
     );
@@ -1784,18 +1786,18 @@ fn a_held_edge_refusal_is_said_from_its_own_document_and_by_tag_from_another() {
 /// document's.** One and two are the two nouns; the subject is the
 /// document because no camera move brings an undrawable point back.
 #[test]
-fn the_profiles_badge_counts_what_it_could_not_draw() {
+fn the_outlines_badge_counts_what_it_could_not_draw() {
     for (undrawn, label) in [
         (
             1,
-            "profiles: 1 profile with a point the viewport cannot draw",
+            "outlines: 1 outline with a point the viewport cannot draw",
         ),
         (
             2,
-            "profiles: 2 profiles with a point the viewport cannot draw",
+            "outlines: 2 outlines with a point the viewport cannot draw",
         ),
     ] {
-        let badge = frame::profiles_badge(undrawn).expect("something went undrawn");
+        let badge = frame::outlines_badge(undrawn).expect("something went undrawn");
         assert_eq!(badge.label(), label);
         assert_eq!(badge.subject(), frame::Subject::Document);
         assert_eq!(
@@ -1862,13 +1864,13 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
         );
     }
 
-    // What the census could not look at is counted by finding, and
+    // What the check could not look at is counted by finding, and
     // "clear" is never said beside it.
     for (quiet, label) in [
-        (0, "at rest: 2 finding(s) the census could not look at"),
+        (0, "at rest: 2 finding(s) the check could not look at"),
         (
             3,
-            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the census could not look at",
+            "at rest: interference: 0 loud, 3 quiet; 2 finding(s) the check could not look at",
         ),
     ] {
         let blind = frame::at_rest_badge(Some(&AtRestBadge {
@@ -1876,11 +1878,11 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
             quiet,
             could_not_look: 2,
         }))
-        .expect("a finding the census could not look at badges");
+        .expect("a finding the check could not look at badges");
         assert_eq!(
             blind.tone(),
             frame::Tone::Advisory,
-            "what the census could not look at is a finding, not a failure"
+            "what the check could not look at is a finding, not a failure"
         );
         assert_eq!(blind.label(), label);
     }
@@ -1920,10 +1922,10 @@ fn a_badge_states_whether_a_reader_has_anything_to_do_about_it() {
 }
 
 /// The checks badge is a BUTTON, and that is a decision rather than
-/// an accident (`crates/viewer/README.md`'s badge paragraph; no
-/// GUI-DESIGN clause rules it): a tooltip is the wrong home for text a reader needs to
-/// keep open while they act on it, because it is gone the moment the
-/// pointer moves toward the feature it names. A uniformity pass over
+/// an accident (`frame::Affordance::Opens` argues it; no GUI-DESIGN
+/// clause rules it): a tooltip is the wrong home for text a reader
+/// needs to keep open while they act on it, because it is gone the
+/// moment the pointer moves toward the feature it names. A uniformity pass over
 /// the family must not flatten it, so the value says so.
 #[test]
 fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
@@ -2747,6 +2749,7 @@ fn two_placements(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId)
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3739,6 +3742,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3910,7 +3914,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         SessionOp::BeginFreeMove { node: bench.post_b },
         SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: Frame::translation([0.04, 0.0, 0.0]),
+            frame: editor_core::test_support::shift([0.04, 0.0, 0.0]).into(),
         },
         SessionOp::CommitFreeMove { node: bench.post_b },
     ] {
@@ -4291,7 +4295,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
                     }),
                 ),
                 resolution: Box::new(Resolution::Indeterminate(ResolveIndeterminate {
-                    standing: NodeStanding::NotEvaluated {
+                    standing: NodeStanding::NotInDocument {
                         node: RecipeNodeId::new(0, tagged(3)),
                     },
                 })),
@@ -4397,7 +4401,7 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),
         (
-            FormKind::EditProfile,
+            FormKind::EditSteps,
             "edit profile: the distance is not a number",
         ),
         (FormKind::Label, "label: the distance is not a number"),

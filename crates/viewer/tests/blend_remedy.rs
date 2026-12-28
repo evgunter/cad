@@ -9,11 +9,15 @@
 
 use crate::common;
 use eframe::egui;
-use pncad::document::{Dimension, Formula, FreeVar, RecipeNodeId, SlotId, VarName};
+use pncad::analysis::{ClearanceAnswer, ClearanceMemo, ClearanceOutcome, clearances_at_nominal};
+use pncad::document::{
+    ClearanceBounds, Dimension, Formula, FreeVar, RecipeNodeId, SlotId, Stop, VarName,
+};
 use pncad::geom_core::Tol;
 use pncad::prelude::MM;
 use viewer::app::drive::Driver;
-use viewer::session::{DocSession, SessionOp};
+use viewer::nodes::RowStatus;
+use viewer::session::{AssertedClaim, AssertedSeat, DocSession, SessionOp};
 
 /// An 80 × 50 × 6 mm plate with two vertical edges of one 50 mm side
 /// filleted at 40 mm. The radius is the variable `r` where
@@ -152,4 +156,56 @@ fn driven_a_radius_by_variable_is_offered_the_size_its_variable_builds_at() {
     assert!(set.refusal.is_none(), "{:?}", set.refusal);
     session.pump();
     assert!(builds(&session, fillet), "r = 24.9 mm is refused");
+}
+
+/// **Under a clearance too the picture's run says the size that builds, and
+/// the certify door does not look for one.** The clearance is within the
+/// blended body, whose faces share a space. Its row points at the
+/// blend, whose failure on screen has the size; and the door, whose answer that
+/// row does not show, answers as a run from nothing that asks for no size.
+///
+/// Red if the door's run searches where the one from nothing does not, or if
+/// the row shows the door's sentence in place of the picture's.
+#[test]
+fn driven_a_clearance_over_a_refused_blend_leaves_its_size_on_screen() {
+    let label = "blend-remedy-clearance";
+    let tol = Tol::witness();
+    let (mut session, fillet) = filleted(label, false);
+    let clearance = common::session_insert(
+        &mut session,
+        SessionOp::AddAssertion {
+            a: AssertedSeat::Body(fillet.into()),
+            b: AssertedSeat::Body(fillet.into()),
+            claim: AssertedClaim::Clearance(ClearanceBounds::AtLeast(
+                Formula::length_in(1.0, MM).expect("finite"),
+            )),
+        },
+    );
+    session.pump();
+
+    let doc = session.committed_doc();
+    let answers =
+        clearances_at_nominal(doc, &mut ClearanceMemo::new(), None, &Stop::default(), tol)
+            .expect("it finishes");
+    let [
+        ClearanceAnswer {
+            answer: ClearanceOutcome::Unanswered { sentence },
+            ..
+        },
+    ] = &answers[..]
+    else {
+        panic!("the blend is refused there too: {answers:?}");
+    };
+    assert!(!sentence.to_string().contains("24.9"), "{sentence}");
+    assert_eq!(answers, crate::certify_reads_review::whole(doc, None, tol));
+
+    let rows = session.node_rows();
+    let row = common::row_of(&rows, clearance);
+    assert!(
+        matches!(row.status, RowStatus::Poisoned { through, .. } if through == fillet),
+        "{:?}",
+        row.status
+    );
+    assert!(row.readout.is_none(), "{:?}", row.readout);
+    assert_offered(&shown(label, &session, fillet), "24.9 mm builds");
 }

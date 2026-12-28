@@ -1,7 +1,7 @@
 //! Adversarial-review probes for the fillet naming work. NOT part of
 //! any one PR.
 //!
-//! P1/P2: a shrunk support lands on `FromTarget` of the name the
+//! P1/P2: a shrunk support keeps the name the
 //! target's own table carries — on the every-edge cube (P1, a
 //! bijection onto its six face names) and on the composed die (P2).
 //! P3: totality extends beyond the square corpus — a triangular prism
@@ -16,9 +16,10 @@ use crate::fixture;
 use std::collections::BTreeSet;
 
 use corpus::die_composed;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, evaluate,
+    StableName,
 };
 use fixture::{len, prism_edges};
 use geom_core::Tol;
@@ -39,11 +40,10 @@ fn table_of(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) -> editor_cor
         .clone()
 }
 
-/// P1: the shrunk supports' `FromTarget` rows are a BIJECTION onto the
-/// target's face names — six supports, each wrapping a distinct one of
-/// {Cap(Start), Cap(End), Wall(0..3)}, all kind Face.
+/// P1: the shrunk supports are the target's own rows, one for each of
+/// its face names: {Cap(Start), Cap(End), Wall(0..3)}, all kind Face.
 #[test]
-fn p1_shrunk_supports_wrap_exactly_the_targets_face_names() {
+fn p1_shrunk_supports_keep_exactly_the_targets_face_names() {
     let doc = ProfileDoc::empty_derived("review_m6_5_pr2_probes", Tol::witness());
     let (doc, p) = fixture::on_frame(
         doc,
@@ -57,6 +57,7 @@ fn p1_shrunk_supports_wrap_exactly_the_targets_face_names() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let node = Node::fillet(cube, len(0.125), prism_edges(&doc, cube, 4));
@@ -64,24 +65,17 @@ fn p1_shrunk_supports_wrap_exactly_the_targets_face_names() {
     let ev = eval(&doc);
     let table = table_of(&ev, blank);
     let target = table_of(&ev, cube);
-    let target_read = fixture::out(&doc, cube);
 
     let mut inner: Vec<StableName> = Vec::new();
     for (n, _) in table.iter() {
-        if let RoleSeg::From { read, of: up } = n.path.first().expect("a role")
-            && *read == target_read
-        {
-            assert_eq!(
-                n.kind,
-                EntityKind::Face,
-                "only supports are FromTarget here"
-            );
-            inner.push((**up).clone());
+        if n.node == cube {
+            assert_eq!(n.kind, EntityKind::Face, "only supports survive here");
+            inner.push(n.clone());
         }
     }
     assert_eq!(inner.len(), 6);
     let got: BTreeSet<_> = inner.iter().cloned().collect();
-    assert_eq!(got.len(), 6, "each support wraps a distinct upstream face");
+    assert_eq!(got.len(), 6, "each support keeps a distinct face's name");
     let expected: BTreeSet<StableName> = [
         fixture::fname(cube, RoleSeg::Cap(CapEnd::Start)),
         fixture::fname(cube, RoleSeg::Cap(CapEnd::End)),
@@ -92,37 +86,29 @@ fn p1_shrunk_supports_wrap_exactly_the_targets_face_names() {
     ]
     .into_iter()
     .collect();
-    assert_eq!(
-        got, expected,
-        "the supports wrap exactly the target's faces"
-    );
+    assert_eq!(got, expected, "the supports are exactly the target's faces");
     for up in &inner {
         assert!(
             target.lookup(up).is_some(),
-            "the wrapped name is the target's own: {up:?}"
+            "the name is the target's own: {up:?}"
         );
     }
 }
 
-/// P2: the surgery door (composed die) lands its surviving supports on
-/// `FromTarget` of names its target's table carries — same rule as P1,
+/// P2: the surgery door (composed die) passes on its surviving
+/// supports' names as its target's table holds them — same rule as P1,
 /// the other door.
 #[test]
-fn p2_surgery_supports_wrap_names_the_target_table_carries() {
+fn p2_surgery_supports_keep_names_the_target_table_holds() {
     let doc = die_composed::document();
     let ev = eval(&doc.doc);
-    let (fillet, target, target_read) = {
+    let (fillet, target) = {
         let mut found = None;
         for id in doc.doc.ids() {
             if let Some(Node::Fillet { selection, .. }) = doc.doc.node(id) {
                 found = Some((
                     id,
                     doc.doc.read_operation(*selection).expect("a live target"),
-                    doc.doc
-                        .selection(*selection)
-                        .expect("a selection")
-                        .body
-                        .read,
                 ));
             }
         }
@@ -135,15 +121,12 @@ fn p2_surgery_supports_wrap_names_the_target_table_carries() {
         if n.kind != EntityKind::Face {
             continue;
         }
-        if let RoleSeg::From { read, of: up } = n.path.first().expect("a role")
-            && *read == target_read
-        {
+        if n.node != fillet {
             face_survivors += 1;
             assert!(
-                target_table.lookup(up).is_some(),
-                "a surviving support wraps a name the target does not carry: {up:?}"
+                target_table.lookup(n).is_some(),
+                "a surviving support keeps a name the target does not hold: {n:?}"
             );
-            assert_eq!(up.kind, EntityKind::Face);
         }
     }
     assert!(
@@ -171,6 +154,7 @@ fn p3_totality_holds_for_a_triangular_prism() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let node1 = Node::fillet(prism, len(0.1), prism_edges(&doc, prism, 3));

@@ -5,10 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Failure,
     FailureLever, Formula, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, RecipeNodeId,
-    Speaker, StableName, apply, evaluate,
+    Speaker, StableName, apply,
 };
 use geom_core::{Notation, Tell, Tol};
 
@@ -46,7 +47,7 @@ fn profile(tag: &str, one: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
     mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![one],
+            loops: vec![one.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -66,6 +67,7 @@ fn prism(
         Node::Extrude {
             profile: section.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), solid)

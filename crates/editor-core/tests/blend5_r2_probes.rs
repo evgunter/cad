@@ -27,9 +27,9 @@
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, RimSupport, RoleSeg,
-    evaluate,
 };
 use fixture::{ang, edge_of, insert, len, on_frame, revolve_about, table};
 use geom::Surface;
@@ -232,8 +232,8 @@ fn a_bore_rim_hosts_its_plane_too() {
 /// y ≈ 0.867. So `apex.y > 1` says "the LOWER wall".
 fn cone_apex_y(s: &Surface<f64>) -> f64 {
     match s {
-        Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
+        Surface::Cone(cone) => {
+            let apex = cone.apex();
             apex.y
         }
         other => panic!("expected a cone, got {other:?}"),

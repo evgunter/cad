@@ -24,10 +24,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
     Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarName,
-    evaluate,
 };
 use fixture::{Recorder, len, scl};
 use geom_core::Tol;
@@ -55,14 +55,17 @@ fn split_rectangle(half: f64) -> (ProfileDoc, RecipeNodeId) {
     let w = || Formula::named(VarName::from_static("w"), Dimension::Length);
     let pt = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
     let profile = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            pt(Formula::div(w(), scl(2.0)).unwrap(), len(0.0)),
-            pt(w(), len(0.0)),
-            pt(w(), len(1.0)),
-            pt(len(0.0), len(1.0)),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(0.0), len(0.0)]),
+                pt(Formula::div(w(), scl(2.0)).unwrap(), len(0.0)),
+                pt(w(), len(0.0)),
+                pt(w(), len(1.0)),
+                pt(len(0.0), len(1.0)),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -81,6 +84,7 @@ fn split_rectangle(half: f64) -> (ProfileDoc, RecipeNodeId) {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     (r.doc, profile)
 }
@@ -122,7 +126,7 @@ fn split_at_point(
 /// Two collinear consecutive walls are the one profile on which
 /// `sweep::CosurfaceRead::SidePlanes` is a true identity. Spelled with `LineTo`,
 /// the junction refuses as `JunctionTurnWithinTolerance` at evaluation; the declared
-/// spelling, `ContinueTo`, builds them, and
+/// spelling, `Tangent` then `LineTo`, builds them, and
 /// `m10_7_r2_probes_interval::r2_collinear_walls_should_discharge_side_planes_cosurface`
 /// measures the tier there. If the `LineTo` spelling ever builds, this
 /// row reds.

@@ -19,8 +19,8 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use profile::test_support::{arc_verb_loop, bulge_loop};
 use profile::{
-    Bulge, ConstructedLoop, ConstructedSegment, Open, PathError, Profile, ProfileLoop, RawLoop,
-    Segment, SketchPlane, Start,
+    Bulge, ConstructedLoop, ConstructedSegment, PathError, Profile, ProfileError, ProfileLoop,
+    RawLoop, Segment, SketchPlane, Start, start,
 };
 
 use crate::common::tol;
@@ -95,8 +95,7 @@ fn first_leg_bulge(b: Interval) -> Result<ConstructedLoop<Interval>, PathError<I
     let l = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     let w = tol();
-    Ok(Open
-        .at(p(4.0, 0.0))
+    Ok(start(p(4.0, 0.0))
         .arc_to(Bulge { p: p(4.0, 4.0), b }, w)?
         .line_to(p(0.0, 4.0), w)?
         .line_to(p(0.0, 0.0), w)?
@@ -141,7 +140,7 @@ fn a_bulge_whose_sign_does_not_read_stores_no_arc() {
         .iter()
         .find_map(|s| match *s {
             ConstructedSegment::Arc { arc, radials } => Some((arc, radials)),
-            ConstructedSegment::Line { .. } => None,
+            ConstructedSegment::Line { .. } | ConstructedSegment::Ellipse { .. } => None,
         })
         .expect("the leg is an arc");
     assert!(arc.radius.lo() > 0.0, "radius {:?}", arc.radius);
@@ -166,8 +165,9 @@ fn a_bulge_whose_sign_does_not_read_stores_no_arc() {
 
 /// **A far arc is read to its root's accuracy**: bulge and via arcs of
 /// radius past `1e7` on a chord of four metres, whose start is on the
-/// carrier to a rounding of the radius. The path door stores each and
-/// validation accepts it, as when the reader was `rim − radius`.
+/// carrier to a rounding of the radius. The path door reads each back and
+/// stores it. Validation then refuses it for that radius, which is past what
+/// the kernel reads at the default tolerance.
 ///
 /// Red with [`geom_core::radius_gap`] spelled `(N − r²)/(‖w‖ + r)`: a
 /// rounding of the squares over twice the radius is past the band, and
@@ -175,8 +175,7 @@ fn a_bulge_whose_sign_does_not_read_stores_no_arc() {
 #[test]
 fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
     // The documents are measured at the default row: at another ε the
-    // band they sit against is another, and the lens rows hold it there
-    // (`a_far_arcs_lens_reads_its_own_width`).
+    // band they sit against is another.
     if tol().eps().to_bits() != 1.0e-9_f64.to_bits() {
         return;
     }
@@ -197,9 +196,12 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
             })
             .expect("the verb stores an arc");
         assert!(radius > 1.0e7, "{verb}: radius {radius:e}");
-        Profile::new(SketchPlane::xy(), vec![lp])
-            .validate(tol())
-            .unwrap_or_else(|e| panic!("{verb} at q = {q:e} (radius {radius:e}): {e:?}"));
+        let got = Profile::new(SketchPlane::xy(), vec![lp]).validate(tol());
+        assert!(
+            matches!(got, Err(ProfileError::ArcPastRoundingReach { .. })),
+            "{verb} at q = {q:e} (radius {radius:e}): {:?}",
+            got.map(|_| "valid")
+        );
     }
 }
 
@@ -207,10 +209,9 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
 /// points**: a table carries no direction, so validation walks no
 /// recorded radial the stored radius and reads no rounding of the pose
 /// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
-/// A clockwise bulge arc of radius about `3e6` drawn `5e6` from the
-/// origin, read back as a table: the verb's recorded radial misses its
-/// vertex there by `1.86e-9`, between the band's zero and its escalation
-/// at the default tolerance, and the table holds none of it.
+/// A clockwise bulge arc of radius about `6e5`, near the longest that the
+/// default tolerance reads, drawn `5e6` from the origin and read back as a
+/// table.
 #[test]
 fn a_far_poses_table_validates_with_its_radials_minted() {
     if tol().eps().to_bits() != 1.0e-9_f64.to_bits() {
@@ -221,9 +222,8 @@ fn a_far_poses_table_validates_with_its_radials_minted() {
         return;
     }
     let w = tol();
-    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
-    let lp = Open
-        .at(p(0.0, 0.0))
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 2.0e5 * x, 5.0e6 + 2.0e5 * y);
+    let lp = start(p(0.0, 0.0))
         .line_to(p(4.0, 0.0), w)
         .unwrap()
         .arc_to(

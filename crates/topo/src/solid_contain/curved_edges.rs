@@ -51,19 +51,22 @@
 
 use super::edge_gap::{Gap, Reach, Start};
 use super::{
-    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayRows, RootCross,
+    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayFaces, RayRows,
+    RootCross,
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
+use geom_core::k_stats::{BandSide, Wanting, one_sided, read_behind, step};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, SizedPass};
 
 /// The alternate feet that carry a crossing's point to the ray's closest
 /// approach to an edge's carrier. Each foot is never farther than the one
 /// before it, so the count is work, not soundness: a point short of the
 /// closest approach reads an upper bound on the ray's distance.
+// work-bound: unspendable — every foot is taken, and how near the closest approach the point comes turns on how many
 const FEET: usize = 8;
 
 /// What the ray reads against an edge from one crossing's point.
@@ -87,7 +90,11 @@ enum Folded<T> {
     Nothing,
     /// Read nowhere: a graze marked at each of these advances.
     Grazes(Vec<T>),
-    /// A passage whose gap nothing placed: the ray is set aside.
+    /// Passed perhaps at the ray's start, which settles nothing
+    /// ([`Start::Straddles`]).
+    AtStart,
+    /// A passage whose gap nothing placed, or passages that nothing says
+    /// are one place or two: the ray is set aside.
     SetAside(Indeterminate),
     /// The edge is met over `span`, at `at`, by `gap`.
     Meets { at: T, span: (T, T), gap: Gap },
@@ -96,11 +103,12 @@ enum Folded<T> {
 /// **One edge's passages, folded** (module docs, "Whether it meets it"):
 /// every passage inside the span, met or unplaced, takes part alike in
 /// where the edge is passed, so an unplaced one is never read past.
-/// Passages definitely apart are met at two places, a graze at each; a
-/// span wholly behind the ray's start reads nothing, and one straddling
-/// it is a graze ([`super::edge_gap::start`]); else an unplaced gap sets
-/// the ray aside, and the edge is met by a gap decided Zero where one
-/// is, or the first.
+/// In order: passages wholly behind the ray's start read nothing
+/// ([`super::edge_gap::start`]); passages past the band of each other are
+/// two places, a graze at each, and passages not read past or within it
+/// set the ray aside, on an unplaced gap where one has it; one place
+/// straddling the start ends the ray; an unplaced gap sets it aside; and
+/// the edge is met, by a zero gap where one is.
 fn fold<N: geom_core::decision::Names, T: Decide>(
     found: &[(T, Result<Gap, Indeterminate>)],
     ray: &geom::Ray<T>,
@@ -113,30 +121,36 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
     let (lo, hi) = found
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
-    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-    if geom_core::k_stats::decide_magnitude(rows.order(), Margin::of(hi - lo), band)
-        .is_ok_and(|m| m == geom_core::k_stats::Magnitude::Positive)
-    {
-        return Folded::Grazes(vec![lo, hi]);
+    let start = super::edge_gap::start(ray, (lo, hi), rows, band);
+    if matches!(start, Start::Behind) {
+        return Folded::Nothing;
     }
-    let at = geom::mid_param(lo, hi);
-    match super::edge_gap::start(ray, (lo, hi), rows, band) {
-        Start::Behind => return Folded::Nothing,
-        Start::Straddles => return Folded::Grazes(vec![at]),
-        Start::Ahead => {}
-    }
-    let mut gaps = Vec::with_capacity(found.len());
-    for &(_, gap) in found {
-        match gap {
-            Ok(gap) => gaps.push(gap),
-            Err(diag) => return Folded::SetAside(diag),
+    if found.len() > 1 {
+        let spread = Margin::of(hi - lo);
+        match geom_core::k_stats::decide_past(rows.order(), spread, band) {
+            Ok(BandSide::Past) => return Folded::Grazes(vec![lo, hi]),
+            Ok(BandSide::Within(_)) => {}
+            Err(spread) => {
+                let gap = found.iter().find_map(|(_, gap)| gap.as_ref().err());
+                return Folded::SetAside(gap.copied().unwrap_or_else(|| N::erase(spread)));
+            }
         }
     }
-    let gap = gaps
-        .iter()
-        .copied()
-        .find(|g| g.is_zero())
-        .unwrap_or(gaps[0]);
+    let at = geom::mid_param(lo, hi);
+    if matches!(start, Start::Straddles) {
+        return Folded::AtStart;
+    }
+    let mut met: Option<Gap> = None;
+    for (_, gap) in found {
+        match gap {
+            Ok(gap) if met.is_none() || gap.is_zero() => met = Some(gap.clone()),
+            Ok(_) => {}
+            Err(diag) => return Folded::SetAside(*diag),
+        }
+    }
+    let Some(gap) = met else {
+        unreachable!("a passage is met or sets the ray aside")
+    };
     Folded::Meets {
         at,
         span: (lo, hi),
@@ -155,7 +169,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
 #[allow(clippy::too_many_arguments)] // the selection, its crossings, the ray and the rows
 pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
     body: &Body<T>,
-    geos: &[(FaceKey, FaceGeo<T>)],
+    faces: &RayFaces<'_, T>,
     planes: &[PlaneCross<T>],
     roots: &[RootCross<T>],
     missed: &[FaceKey],
@@ -177,7 +191,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
         if let Some(c) = planes.iter().find(|c| c.face == f) {
             return Ok(Some(vec![(Cross::Plane, c.t)]));
         }
-        match geos.iter().find(|g| g.0 == f).map(|g| &g.1) {
+        match faces.geo_of(f) {
             Some(
                 FaceGeo::Cylinder { .. }
                 | FaceGeo::Cone { .. }
@@ -198,10 +212,10 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
         }
     };
     let mut seen = std::collections::BTreeSet::new();
-    for &(face, _) in geos {
+    for (face, _) in faces.iter() {
         for fe in body.proven_face(face).edges() {
             let (e, other) = (fe.edge, fe.across);
-            if meets.lines.contains(&e) || !seen.insert(e) {
+            if meets.whole.contains(&e) || !seen.insert(e) {
                 continue;
             }
             // A seam inside the face bounds nothing: no reading of it is
@@ -213,7 +227,9 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                 continue;
             };
             // A carrier the ray definitely misses holds no point of the
-            // edge within the band of the ray.
+            // edge within the band of the ray: the ray is read more than `Kε`
+            // off the carrier (`WallRoots::Miss`), and the edge is within `ε`
+            // of it, which leaves more than `ε` between them as `K > 2`.
             if missed.contains(&face) || missed.contains(&other) {
                 meets.read.insert(e);
                 meets.clear.insert(e);
@@ -227,7 +243,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
             };
             let faces = [face, other];
             for v in fe.ends {
-                if !crate::boolean::is_conventional_vertex(body, v) {
+                if !crate::cell::is_conventional_vertex(body, v) {
                     meets.vertex(body, v, faces, (ray, top), band, rows)?;
                 }
             }
@@ -252,6 +268,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
             }
             let (at, (lo, hi), gap) = match fold(&found, ray, band, rows) {
                 Folded::Nothing => continue,
+                Folded::AtStart => return Err(RayFault::Unsettled),
                 Folded::Grazes(at) => {
                     for s in at {
                         meets.mark(faces, s, Mark::Graze);
@@ -315,7 +332,7 @@ fn narrow<T: geom::StoresFoot>(
                 // A line edge between two crossed planes is read exactly
                 // ([`super::edge_meets`]), and one met is marked where it
                 // was met.
-                if fe.across == face || meets.lines.contains(&e) || met.iter().any(|w| w.edge == e)
+                if fe.across == face || meets.whole.contains(&e) || met.iter().any(|w| w.edge == e)
                 {
                     continue;
                 }
@@ -329,8 +346,8 @@ fn narrow<T: geom::StoresFoot>(
                             // A second edge by a gap nothing placed is no
                             // wedge shown: both are marked where no
                             // reading places the crossing.
-                            let mark = gap.map_or(Mark::Graze, |gap| gap.mark(m.gap));
-                            meets.mark(faces, s, mark);
+                            let mark = gap.map_or(Mark::Graze, |gap| gap.mark(&m.gap));
+                            meets.mark(faces, s, mark.clone());
                             meets.mark(m.faces, m.at, mark);
                         }
                         Passes::End(s) => {
@@ -362,36 +379,70 @@ fn passes<T: geom::StoresFoot>(
     band: Band,
 ) -> Passes<T> {
     let carrier = span.carrier();
-    let mut near = span.middle();
+    let near = span.middle();
     // The carrier's closed-form lower bound on the point's distance from
     // it, as its on-carrier reading decides off (a spline's is that
     // reading's own walk): a point far off the carrier asks no foot.
-    let clear = match carrier.clearance(seed) {
-        // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-        Some(lower) => matches!(
-            decide(geom::CarrierRead::Clear, Margin::of(lower), band),
-            Ok(Sign::Positive)
-        ),
-        None => matches!(
-            carrier.foot(seed, near, band).on_carrier(band),
-            Ok(geom::OnCarrier::Off)
+    // One not shown clear is carried on. Where that reads clear, past feet that
+    // hold every member's, so does each member, and this reading leaves
+    // nothing. Otherwise a reading that parts the members stays, ahead of what
+    // the longer one leaves.
+    let why = "a point not shown clear is read where the ray passes nearest; proof: past feet that \
+               hold their members' that is clear only where each member is, and in any other case \
+               a reading that parts them stays";
+    let off = carrier
+        .clearance(seed)
+        .map(|lower| one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why));
+    let mut parted = Wanting::default();
+    let clear = match &off {
+        Some(off) => (off.answers_among(SizedPass::Positive, &mut parted)).is_some(),
+        // *Not yet*: what the walk leaves open where some members are not clear
+        // goes with the step, so a box answers clear over a member that marks
+        // the edge
+        // (`work/attempts/a-rays-walk-past-a-spline-edge-forgets-the-reach-that-parts-its-members.md`).
+        None => step(
+            "a point not shown clear is read where the ray passes nearest",
+            || {
+                let read = carrier.foot(seed, near, band).on_carrier(band);
+                matches!(read, Ok(geom::OnCarrier::Off))
+            },
+            |_| true,
         ),
     };
     if clear {
         return Passes::Clear;
     }
+    let nearest = || passes_nearest(span, ray, (seed, near), band);
+    read_behind(parted, nearest, |passes, _| {
+        !(carrier.foot_holds_its_members() && matches!(passes, Passes::Clear))
+    })
+}
+
+/// **[`passes`] of a point not shown clear**: `seed` carried to the ray's
+/// closest approach to the edge by alternate feet from the parameter
+/// `near`, and read there.
+fn passes_nearest<T: geom::StoresFoot>(
+    span: &crate::census::EdgeSpan<T>,
+    ray: &geom::Ray<T>,
+    (seed, mut near): (Point3<T>, T),
+    band: Band,
+) -> Passes<T> {
+    let carrier = span.carrier();
     let ray = ray.line();
     let mut r = seed;
     for _ in 0..FEET {
-        near = span.span().foot(r, near, band).seed();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the walk carries its point to the closest approach, which `Span::read` reads"
+        )]
+        let place = span.span().foot(r, near, band).seed();
+        near = place;
         r = ray.foot(carrier.eval(near));
     }
     let s = ray.param(r);
     use geom_brep::curve_pair::{Reading, SpanRefusal};
-    let inside =
-        |read| Reach::on_carrier(read).map_or(Passes::Unwalked, |gap| Passes::Inside(s, gap));
     match span.span().read(r, near, band) {
-        Ok(Reading::On { margin, .. }) => inside(Ok(margin)),
+        Ok(Reading::On { .. }) => Passes::Inside(s, Ok(Gap::ON_CARRIER)),
         // Off the carrier, or past the span clear of both ends, whatever
         // the carrier read there: no reading of the carrier puts the point
         // on the edge.
@@ -400,7 +451,20 @@ fn passes<T: geom::StoresFoot>(
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
         Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => Passes::End(s),
-        Err(SpanRefusal::Carrier(refused)) => inside(Err(refused)),
+        // The refusal may be a lower bound's on the point's distance; the
+        // gap at the foot is an upper one.
+        Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
+            Ok(refused) => {
+                let gap = span.span().foot(r, near, band).gap();
+                match Reach::under(geom::CarrierRead::Gap, gap, band) {
+                    Reach::Within(gap) => Passes::Inside(s, Ok(gap)),
+                    // The carrier's refusal says why: it reads both bounds.
+                    Reach::Unplaced(_) => Passes::Inside(s, Err(refused)),
+                    Reach::Past => unreachable!("an upper bound shows nothing passed"),
+                }
+            }
+            Err(_) => Passes::Unwalked,
+        },
     }
 }
 
@@ -469,9 +533,330 @@ fn nearest<N: geom_core::decision::Names, T: Decide>(
 mod straddle_rows {
     use super::{Passes, passes};
     use crate::census::EdgeSpan;
-    use geom_core::{Band, Point3, Vec3};
+    use geom_core::test_support::members::{Draw, Tally, trial};
+    use geom_core::{Band, Interval, Point3, Real, Vec3};
 
     const ZERO: f64 = 1e-9;
+
+    /// What a ray along `+x` at height `z` and `y` aside reads of a bore's
+    /// seam, the segment over `(0, 0.2)` of the line along `z` through `x`, from
+    /// its crossing at `seed`, and what it leaves undecided: of each question
+    /// whether it is the crossing's distance from the line. What it decides on
+    /// the way is a step of its ray, which the walk leaves off the record
+    /// ([`crate::ray_walk::walk`]).
+    fn past_a_seam<T: geom::StoresFoot>(
+        [z, x]: [T; 2],
+        [seed, aside]: [T; 2],
+    ) -> (Passes<T>, Vec<bool>) {
+        let k = T::from_f64;
+        let seam = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(x, k(0.0), k(0.0)),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let seam = EdgeSpan::of(seam, (k(0.0), k(0.2)));
+        let at = |x: T| Point3::new(x, aside, z);
+        let ray = geom::Ray::new(at(x), geom_core::UnitVec3::exact_x());
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = passes(&seam, &ray, at(seed), band);
+        let distance = geom::CarrierRead::Clear.erased();
+        let left = bracket.finish().escalations;
+        let left = left.iter().map(|e| e.source.predicate == distance);
+        (read, left.collect())
+    }
+
+    /// **A ray on a seam's own line past its end is clear of it, and says no
+    /// more.** Over a box the crossing's distance from the line may be zero
+    /// and may not, and the end is a tenth away. Every member reads clear, some
+    /// by the distance and some by the end, and leaves nothing, so the box
+    /// leaves nothing. Red where the distance is left whatever the longer
+    /// reading says.
+    #[test]
+    fn a_ray_past_a_seams_end_leaves_no_distance_from_its_line() {
+        let boxed = Interval::from_bounds(0.24975, 0.25025);
+        let [past, on] = [-0.1, 0.0].map(Interval::from_f64);
+        let (read, left) = past_a_seam([past, boxed], [boxed, on]);
+        assert!(matches!(read, Passes::Clear), "over the box");
+        assert_eq!(left, [], "over the box");
+        for off in [0.0, 5e-10, 5e-9, 5e-4] {
+            let (read, left) = past_a_seam([-0.1, 0.25], [0.25 + off, 0.0]);
+            assert!(matches!(read, Passes::Clear), "{off:e} off");
+            assert_eq!(left, [], "{off:e} off");
+        }
+    }
+
+    /// **A box that reads anything but clear leaves the distance that parts its
+    /// members, ahead of all else that it leaves.** The crossing stands on the
+    /// seam's line at one end of the box, and half a millimetre off it at the
+    /// other, where the edge is clear. A ray through the seam meets it, one at
+    /// the seam's end grazes that end, and one that the box moves off the seam
+    /// has a gap that nothing places. Red where the distance is dropped at any
+    /// of the three. The fourth end, a carrier whose walk could not run, is a
+    /// spline's alone, which has no such distance.
+    #[test]
+    fn a_ray_not_read_clear_of_a_seam_leaves_the_distance_that_parts_its_members() {
+        type Case<T> = (&'static str, [T; 2], [T; 2]);
+        fn cases<T: Real>(off: T) -> [Case<T>; 3] {
+            let [zero, seam, through] = [0.0, 0.25, 0.1].map(T::from_f64);
+            [
+                ("met", [through, seam], [seam + off, zero]),
+                ("at the end", [zero, seam], [seam + off, zero]),
+                ("unplaced", [through, seam], [seam, off]),
+            ]
+        }
+        let boxed = cases(Interval::from_bounds(0.0, 5e-4));
+        let ends = [vec![true], vec![true], vec![true, false, false]];
+        for ((what, at, seed), ends) in boxed.into_iter().zip(ends) {
+            let (read, left) = past_a_seam(at, seed);
+            let as_named = match read {
+                Passes::Inside(_, Ok(_)) => what == "met",
+                Passes::End(_) => what == "at the end",
+                Passes::Inside(_, Err(_)) => what == "unplaced",
+                Passes::Clear | Passes::Unwalked => false,
+            };
+            assert!(as_named, "{what}");
+            assert_eq!(left, ends, "{what}");
+        }
+        for (off, clear) in [(0.0, false), (5e-4, true)] {
+            for (what, at, seed) in cases(off) {
+                let (read, left) = past_a_seam(at, seed);
+                assert_eq!(matches!(read, Passes::Clear), clear, "{what}, {off:e} off");
+                assert_eq!(left, [], "{what}, {off:e} off");
+            }
+        }
+    }
+
+    /// The four kinds with a lower bound on a point's distance in closed form.
+    #[derive(Clone, Copy, Debug)]
+    enum Kind {
+        Line,
+        Circle,
+        Ellipse,
+        Spiric,
+    }
+
+    fn curve<T: geom::StoresFoot>(kind: Kind) -> geom::Curve3<T> {
+        let k = T::from_f64;
+        let size = |x| geom_core::Size::fixture(k(x));
+        let v = |[x, y, z]: [f64; 3]| Vec3::new(k(x), k(y), k(z));
+        let o = Point3::new(k(0.0), k(0.0), k(0.0));
+        let (x, z) = (v([1.0, 0.0, 0.0]), v([0.0, 0.0, 1.0]));
+        let frame = geom::Frame::new(o, z, x);
+        match kind {
+            Kind::Line => geom::Curve3::Line(geom::Line {
+                origin: o,
+                dir: geom_core::UnitVec3::along(x),
+            }),
+            Kind::Circle => geom::Curve3::circle(o, z, size(0.25), x),
+            Kind::Ellipse => {
+                geom::Curve3::Ellipse(geom::Ellipse::new(frame, size(0.35), size(0.25)))
+            }
+            Kind::Spiric => geom::Curve3::Spiric {
+                frame,
+                ring: geom::RingTorus::fixture(k(2.0), k(0.5), geom_core::Tol::witness()),
+                offset: k(0.5),
+            },
+        }
+    }
+
+    /// A ray towards an edge of `kind` over `span`, from `from` along `dir`. It
+    /// is read from the point `1 + mid` along it, or by a box's parameter `p`
+    /// more, and the ray moves with `p` by `moves`.
+    #[derive(Clone, Copy, Debug)]
+    struct Pose {
+        kind: Kind,
+        span: [f64; 2],
+        from: Vec3<f64>,
+        dir: Vec3<f64>,
+        moves: Vec3<f64>,
+        mid: f64,
+    }
+
+    /// Whether the pose at `p` reads clear of its edge.
+    fn clear<T: geom::StoresFoot>(pose: &Pose, p: T) -> bool {
+        let k = T::from_f64;
+        let edge = EdgeSpan::of(curve::<T>(pose.kind), (k(pose.span[0]), k(pose.span[1])));
+        let from = Point3::origin() + pose.from.map(k) + pose.moves.map(k) * p;
+        let ray = geom::Ray::new(from, geom_core::UnitVec3::along(pose.dir.map(k)));
+        let seed = from + ray.line().dir.get() * (k(1.0) + k(pose.mid) + p);
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        matches!(passes(&edge, &ray, seed, band), Passes::Clear)
+    }
+
+    /// **A box about two ε wide that reads clear of an ellipse's or a spiric's
+    /// edge says that a member of it does not.** The member at its near end reads
+    /// the edge met, or unplaced, and the one at its far end clear. The
+    /// nearest foot on either curve is one number, searched from the box's
+    /// middle, so what it reads past the band is not read at every member. Red
+    /// where the distance is dropped on such a carrier.
+    #[test]
+    fn a_box_read_clear_of_a_searched_edge_says_where_a_member_is_not() {
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        let ellipse = Pose {
+            kind: Kind::Ellipse,
+            span: [0.47214642966640985, 1.3660905651999582],
+            from: Vec3::new(
+                0.9838803014726314,
+                -0.5170622168031973,
+                -0.08134712290249894,
+            ),
+            dir: Vec3::new(-0.7242527030878186, 0.6847194079807245, 0.08134712290249894),
+            moves: still,
+            mid: 8.330810449141227e-8,
+        };
+        let spiric = Pose {
+            kind: Kind::Spiric,
+            span: [-0.22411982850439638, 1.566776124404352],
+            from: Vec3::new(0.5216168149143385, 2.7116387616294704, -0.8209864637087757),
+            dir: Vec3::new(
+                -0.021616814716055543,
+                -0.2820257933159855,
+                0.9591632630715278,
+            ),
+            moves: still,
+            mid: 9.842819593859789e-11,
+        };
+        for (pose, half) in [
+            (ellipse, 1.165990532205575e-9),
+            (spiric, 7.385821670122486e-10),
+        ] {
+            let what = pose.kind;
+            assert!(
+                !clear(&pose, -half) && clear(&pose, half),
+                "{what:?}: members"
+            );
+            let bracket = geom_core::k_stats::Bracket::open();
+            assert!(clear(&pose, Interval::from_bounds(-half, half)), "{what:?}");
+            assert_eq!(bracket.finish().escalations.len(), 1, "{what:?}");
+        }
+    }
+
+    /// The next of `draw`, even over `(0, 1)`.
+    #[expect(clippy::cast_precision_loss, reason = "53 bits of a word")]
+    fn unit(draw: &mut Draw) -> f64 {
+        (draw.word() >> 11) as f64 / (1_u64 << 53) as f64
+    }
+
+    /// Ten to a power even over `(a, b)`.
+    fn decade(draw: &mut Draw, a: f64, b: f64) -> f64 {
+        10f64.powf(a + (b - a) * unit(draw))
+    }
+
+    /// A pose about `kind`'s edge and its box's half width. The ray passes a
+    /// place of the edge, near an end one time in three, at up to a dozen ε, and
+    /// at any angle to it, more often a small one. The point it is read from
+    /// stands about where the ray's distance from the edge leaves the band, or
+    /// anywhere in a wide box. The box is a few ε wide, or up to as wide as the
+    /// curve. In half of them the ray moves too.
+    fn drawn(kind: Kind, draw: &mut Draw) -> (Pose, f64) {
+        let toss = |draw: &mut Draw, p: f64| unit(draw) < p;
+        let any = |draw: &mut Draw| {
+            let [x, y, z] = [(); 3].map(|()| 2.0 * unit(draw) - 1.0);
+            Vec3::new(x, y, z)
+        };
+        let carrier = curve::<f64>(kind);
+        let t0 = 3.0 * unit(draw) - 1.5;
+        let t1 = t0 + 0.4 + 2.0 * unit(draw);
+        let along = if toss(draw, 0.33) {
+            decade(draw, -10.0, -1.0)
+        } else {
+            unit(draw)
+        };
+        let from_start = toss(draw, 0.5);
+        let t = if from_start {
+            t0 + along * (t1 - t0)
+        } else {
+            t1 - along * (t1 - t0)
+        };
+        let tangent = carrier.deriv(t).normalize();
+        let across = tangent.cross(any(draw)).normalize();
+        let angle = if toss(draw, 0.6) {
+            decade(draw, -4.0, -0.5)
+        } else {
+            1.5 * unit(draw)
+        };
+        let dir = (tangent * angle.cos() + across * angle.sin()).normalize();
+        let gap = if toss(draw, 0.5) {
+            0.0
+        } else {
+            12.0 * ZERO * unit(draw)
+        };
+        let half = if toss(draw, 0.3) {
+            decade(draw, -1.5, 0.3)
+        } else if toss(draw, 0.6) {
+            decade(draw, -10.0, -8.0)
+        } else {
+            decade(draw, -9.0, -2.0)
+        };
+        // A quarter of the box, so that the member that the ray meets the edge at
+        // is one of those tried.
+        let quarter = half * draw.pick(&[-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0]);
+        let off = 2.0 * unit(draw) - 1.0;
+        let mid = if half < 0.03 && toss(draw, 0.7) {
+            10.0 * ZERO / angle.sin() * (1.0 + off * decade(draw, -5.0, 0.0))
+        } else {
+            quarter
+        };
+        let moves = if toss(draw, 0.5) {
+            any(draw) * unit(draw)
+        } else {
+            any(draw) * 0.0
+        };
+        let from = carrier.eval(t) - Point3::origin() + tangent.cross(across) * gap - dir;
+        let pose = Pose {
+            kind,
+            span: [t0, t1],
+            from,
+            dir,
+            moves,
+            mid,
+        };
+        (pose, half)
+    }
+
+    /// **A box that reads clear of an edge and leaves nothing holds no member
+    /// that does not**, over the four kinds at both scalars that hold a box
+    /// ([`drawn`]). Fewer boxes at `Sym` about the two kinds whose foot is
+    /// searched, at a second each. Red where the distance is dropped on every
+    /// kind. *Not yet*: of 6,000 boxes about the spiric 2 do, by a cause that
+    /// dropping it has no part in
+    /// (`work/attempts/a-rays-walk-past-a-spline-edge-forgets-the-reach-that-parts-its-members.md`).
+    #[test]
+    fn a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members() {
+        use geom_core::sym::with_session;
+        use geom_core::{ParamSymbol, Sym, SymBudget, Tol};
+        let budget = SymBudget {
+            max_terms: 512,
+            max_degree: 32,
+        };
+        let of_p = ParamSymbol::new(7);
+        for (kind, at_sym) in [
+            (Kind::Line, 100),
+            (Kind::Circle, 100),
+            (Kind::Ellipse, 8),
+            (Kind::Spiric, 8),
+        ] {
+            for (scalar, boxes) in [("Interval", 600), ("Sym", at_sym)] {
+                let (mut draw, mut tally) = (Draw(0x5ea), Tally::default());
+                for _ in 0..boxes {
+                    let (pose, half) = drawn(kind, &mut draw);
+                    let over = |p: Interval| {
+                        let read = if scalar == "Sym" {
+                            let p = || Sym::param_over(of_p, p, -half, half);
+                            with_session(budget, || clear(&pose, p())).0
+                        } else {
+                            clear(&pose, p)
+                        };
+                        read.then_some(true)
+                    };
+                    let member = |p: f64| Some(clear(&pose, p));
+                    let what = || format!("{pose:?}, {half:e} wide");
+                    trial(&mut tally, (half, Tol::witness()), over, member, what);
+                }
+                tally.answers_alike(&format!("{kind:?} at {scalar}"), boxes / 15);
+            }
+        }
+    }
 
     /// **A straddle inside the span is unplaced, and past the span it is
     /// clear.** An ellipse bending tighter than the band (`b²/a = ε/100`)
@@ -484,10 +869,9 @@ mod straddle_rows {
     /// unplaced, which sets the ray aside ([`super::super::edge_gap`]).
     /// An arc whose span lies past the closest approach is clear of it, a
     /// placement decided on the span's own ends. Red where a straddle
-    /// reads as the edge met (`edge_gap::Reach::escalated` sorting every
-    /// escalation within the band, or `passes` handing the door a forged
-    /// `Ok` for a carrier that refused), or its `Past` is read anything
-    /// but clear.
+    /// reads as the edge met (`edge_gap::Reach::under` reading a gap past
+    /// the band as within it, or `passes` handing it a forged `Ok`), or
+    /// its `Past` is read anything but clear.
     #[test]
     fn a_straddle_inside_the_span_is_unplaced_and_past_the_span_is_clear() {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
@@ -502,7 +886,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q, geom::stated_direction(d)), at, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.erased())
+                Passes::Inside(_, Err(diag)) if diag.predicate == geom::CarrierRead::Straddle.erased()
             ),
             "an arc through the vertex"
         );
@@ -534,6 +918,85 @@ mod straddle_rows {
         );
     }
 
+    /// **An edge is met only where the point's distance from it is within
+    /// the band, whatever kind its carrier is.** Rays beside each kind's
+    /// edge at three places, at sixteen turns about it, at distances in
+    /// the band and past it, on a span with ends and on a closed one: past
+    /// the band none meets the edge, and in it every ray does (all but two
+    /// beside the thin ellipse, whose feet do not settle in the count).
+    /// Where the kind's lower bound on the distance is loose, it lies in
+    /// the band under a gap at the foot past it: a spiric's is the greater
+    /// of its distances from the plane and the torus, a spline's gives up
+    /// a piece's reach, and an ellipse's falls short past the radius it
+    /// bends by, `b²/a`. Red where a carrier's refusal in the band is an
+    /// edge met, whichever bound refused: the thin ellipse at each distance
+    /// past the band, the spirics to 15 ε, the spline at 10.5 ε.
+    #[test]
+    fn an_edge_past_the_band_is_met_on_no_kind_of_carrier() {
+        use core::f64::consts::TAU;
+        use geom::{Curve3, Frame, NurbsCurve3};
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let frame = || Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let ellipse = |a: f64, b: f64| {
+            let size = geom_core::Size::fixture;
+            Curve3::Ellipse(geom::Ellipse::new(frame(), size(a), size(b)))
+        };
+        let spiric = |offset: f64| Curve3::Spiric {
+            frame: frame(),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+            offset,
+        };
+        let spline = {
+            let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            let knots = geom_core::spline::KnotVector::clamped(ends, 3).unwrap();
+            let net = [(0.0, 0.0), (0.4, 1.0), (0.9, -0.3), (1.0, 0.8)]
+                .map(|(x, y)| Point3::new(x, y, 0.0));
+            let curve = NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(curve))
+        };
+        let kinds = [
+            ("a 2:1 ellipse", ellipse(1.0, 0.5), (-0.5, 0.5), 0),
+            ("a 10:1 ellipse", ellipse(1.0, 0.1), (-0.5, 0.5), 0),
+            ("a thin ellipse", ellipse(1.0, 3.2e-6), (-0.5, 0.5), 2),
+            ("a spiric", spiric(0.5), (0.3, 1.3), 0),
+            ("a shallow spiric", spiric(1.499), (0.3, 1.3), 0),
+            ("a spline", spline, (0.0, 1.0), 0),
+        ];
+        for (name, curve, (t0, t1), unsettled) in kinds {
+            let mut edges = vec![("with ends", EdgeSpan::of(curve.clone(), (t0, t1)))];
+            if name != "a spline" {
+                let turn = (t0, t0 + TAU);
+                edges.push(("closed", EdgeSpan::of_endless(curve.clone(), turn)));
+            }
+            for (ends, edge) in &edges {
+                let mut missed = 0;
+                for k in [5.0, 9.0, 10.5, 12.0, 15.0, 100.0] {
+                    for (f, turn) in [0.21, 0.5, 0.77]
+                        .iter()
+                        .flat_map(|&f| (0..16).map(move |i| (f, f64::from(i) * TAU / 16.0)))
+                    {
+                        let t = t0 + f * (t1 - t0);
+                        let along = curve.deriv(t).normalize();
+                        let u = along.cross(Vec3::new(0.3, -0.5, 0.8)).normalize();
+                        let off = u * turn.cos() + along.cross(u) * turn.sin();
+                        let at = curve.eval(t) + off * (k * ZERO);
+                        let distance = curve.foot(at, t, band).gap();
+                        let d = along.cross(off);
+                        let ray = geom::Ray::new(at - d, geom::stated_direction(d));
+                        let met = matches!(passes(edge, &ray, at, band), Passes::Inside(_, Ok(_)));
+                        let past = distance > band.escalate() * (1.0 + 1e-6);
+                        assert!(!(met && past), "{name} {ends}, {k} ε off at {f}, {turn}");
+                        missed += usize::from(k < 10.0 && !met);
+                    }
+                }
+                assert!(
+                    missed <= unsettled,
+                    "{name} {ends}: {missed} unmet in the band"
+                );
+            }
+        }
+    }
+
     /// **An unplaced passage takes part in the fold as a met one does.**
     /// Two seeds of one edge, stated: a passage a metre behind the ray's
     /// start whose gap nothing placed, and one a metre ahead met on a
@@ -548,29 +1011,80 @@ mod straddle_rows {
     #[test]
     fn an_unplaced_passage_is_folded_as_a_met_one_is() {
         use super::{Folded, fold};
-        use geom_core::k_stats::Magnitude;
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let rows = crate::rows::AIMED_RAY;
         let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
-        let met = super::Reach::of(Ok(Magnitude::Zero)).met().unwrap();
-        let unplaced = Err(geom_core::Indeterminate {
+        let open = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,
-            predicate: None,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         });
+        let (met, unplaced) = (|| Ok(super::Gap::ON_CARRIER), || open.clone());
         let folded = |found: &[(f64, _)]| match fold(found, &ray, band, rows) {
             Folded::Nothing => "nothing",
             Folded::Grazes(_) => "grazes",
+            Folded::AtStart => "at the start",
             Folded::SetAside(_) => "set aside",
             Folded::Meets { .. } => "meets",
         };
-        assert_eq!(folded(&[(-1.0, unplaced), (1.0, met)]), "grazes");
-        assert_eq!(folded(&[(1.0, met), (-1.0, unplaced)]), "grazes");
-        assert_eq!(folded(&[(1.0, unplaced)]), "set aside");
-        assert_eq!(folded(&[(-1.0, unplaced)]), "nothing");
-        assert_eq!(folded(&[(1.0, met), (1.0 + ZERO, unplaced)]), "set aside");
-        assert_eq!(folded(&[(1.0, met)]), "meets");
+        assert_eq!(folded(&[(-1.0, unplaced()), (1.0, met())]), "grazes");
+        assert_eq!(folded(&[(1.0, met()), (-1.0, unplaced())]), "grazes");
+        assert_eq!(folded(&[(1.0, unplaced())]), "set aside");
+        assert_eq!(folded(&[(-1.0, unplaced())]), "nothing");
+        assert_eq!(
+            folded(&[(1.0, met()), (1.0 + ZERO, unplaced())]),
+            "set aside"
+        );
+        assert_eq!(folded(&[(1.0, met())]), "meets");
+    }
+
+    /// **Two passages of one edge are one meeting only where every member
+    /// reads them as one.** Two passages of a rim ahead of the ray, both
+    /// on it, their spread 5 ε at one end of a box and 15 ε at the other:
+    /// the member at 5 ε meets the edge, the member at 15 ε is met at two
+    /// places, a graze at each, so the box is neither and sets the ray
+    /// aside. A box within the band meets the edge, wherever in the band
+    /// it lies, and leaves no escalation; and one passage has no spread,
+    /// however wide the box makes it. A ray both passages lie behind reads
+    /// nothing of them, whatever their spread. The fold is read directly:
+    /// no body here gives two such passages. Red where a spread not shown
+    /// past the band is one meeting (the first box meets the edge).
+    #[test]
+    fn two_passages_across_the_bands_edge_are_no_one_meeting() {
+        use super::{Folded, fold};
+        use geom_core::k_stats::Bracket;
+        use geom_core::{Decide, Interval};
+        fn folded<T: Decide>(at: &[T]) -> (&'static str, usize) {
+            let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+            let rows = crate::rows::AIMED_RAY;
+            let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
+            let found: Vec<_> = at
+                .iter()
+                .map(|&s| (s, Ok(super::Gap::ON_CARRIER)))
+                .collect();
+            let frame = Bracket::open();
+            let says = match fold(&found, &ray, band, rows) {
+                Folded::Nothing => "nothing",
+                Folded::Grazes(_) => "grazes",
+                Folded::AtStart => "at the start",
+                Folded::SetAside(_) => "set aside",
+                Folded::Meets { .. } => "meets",
+            };
+            (says, frame.finish().escalations.len())
+        }
+        let member = |by: f64| folded(&[1.0, 1.0 + by * ZERO]);
+        let boxed = |start: f64, lo: f64, hi: f64| {
+            let far = Interval::from_bounds(start + lo * ZERO, start + hi * ZERO);
+            folded(&[Interval::from_bounds(start, start), far])
+        };
+        assert_eq!(member(5.0), ("meets", 0));
+        assert_eq!(member(15.0), ("grazes", 0));
+        assert_eq!(boxed(1.0, 5.0, 15.0), ("set aside", 1));
+        assert_eq!(boxed(1.0, 0.5, 8.0), ("meets", 0));
+        assert_eq!(boxed(1.0, 12.0, 15.0), ("grazes", 0));
+        assert_eq!(boxed(-1.0, 5.0, 15.0), ("nothing", 0));
+        assert_eq!(folded(&[Interval::from_bounds(1.0, 2.0)]), ("meets", 0));
     }
 
     /// **A place refusal at the door is a graze at the edge's end**: a
@@ -687,7 +1201,7 @@ mod nearest_rows {
         let gap = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5.0 * ZERO),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let faces = [FaceKey::default(); 2];

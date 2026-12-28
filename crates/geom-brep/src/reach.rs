@@ -53,7 +53,8 @@ geom_core::decisions! {
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
 pub trait ReadAbove<T: Real> {
-    /// The bound from above.
+    /// The bound from above, to be handed on and not decided at: no definite
+    /// sign is taken at it (`ReachBounds::above`).
     fn above(&self) -> Option<Lever<T>>;
 }
 
@@ -146,6 +147,17 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         Self { cap, ..self }
     }
 
+    /// The greater of two folds of one reach, as [`Self::least`] is the
+    /// lesser: no longer capped where either is not. It is the side a Zero
+    /// over both is decided at: a reading that is a Zero at the greater
+    /// lever is one at each, where the lesser would let a fold with the
+    /// longer lever stand off zero unread.
+    #[must_use]
+    pub(crate) fn greatest(self, other: Self) -> Self {
+        let cap = self.cap.zip(other.cap).map(|(a, b)| a.max(b));
+        Self { cap, ..self }
+    }
+
     /// The bound from below: the points' reach, folded. The length a
     /// gate that passes only a definite sign is levered at
     /// ([`gate_at_reach`]), and the one a refusal quotes.
@@ -206,12 +218,18 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// read. Where the arm is short of the points' reach
     /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
+    ///
+    /// **A Zero may be taken at it, and a definite sign only to refuse**: how long it is
+    /// depends on what its cover decided, which need not be on the record, and a
+    /// sign definite at a longer bound may be in band at a member's. A sign is
+    /// taken at the bound from below ([`decide_at_reach`], [`gate_at_reach`]).
+    /// So it is read in this crate alone, and a caller outside it has those doors.
+    ///
+    /// Only a definite `FoldBinds` is used, and any other reading reads the
+    /// cover, so at `Sym` no proof of a zero is asked
+    /// ([`Margin::zero_as_read`]).
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a bound from above decides nothing: its escalation is not a cause, its verdicts are kept"
-    )]
-    pub fn above(self, band: Band) -> Option<Lever<T>> {
+    pub(crate) fn above(self, band: Band) -> Option<Lever<T>> {
         let cover = |above| match above {
             Above::Exact => Some(self.points),
             Above::Lazy(read) => read.above(),
@@ -220,19 +238,23 @@ impl<T: Decide> ReachBounds<'_, T> {
         let Some(cap) = self.cap else {
             return cover(self.above);
         };
-        // An undecided reading reads the cover, and the nearer of the two
-        // bounds from above stands: it decides nothing, so its escalation
-        // is not logged as a cause; its verdicts are.
-        let (binds, log) = geom_core::k_stats::detached(|| {
-            geom_core::k_stats::decide_reported(
-                ReachRead::FoldBinds,
-                Margin::of(self.points.length() - cap.length()),
-                band,
-            )
-        });
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        // Both are sound bounds from above, and what is decided at the one taken
+        // is on the record, so the weighing leaves nothing there, decided or not.
+        // A run that weighs the arm open reads the cover where another does not,
+        // so whoever reads the cover for a reach owes that it leaves nothing
+        // decided there either (`topo`'s `WedgeReach`).
+        let binds = geom_core::k_stats::step(
+            "the nearer of two sound bounds is taken either way, and its reader's decision is on \
+             the record",
+            || {
+                geom_core::k_stats::decide_reported(
+                    ReachRead::FoldBinds,
+                    Margin::of(self.points.length() - cap.length()).zero_as_read(),
+                    band,
+                )
+            },
+            |_| true,
+        );
         if matches!(
             binds,
             Ok(Decided {
@@ -243,6 +265,13 @@ impl<T: Decide> ReachBounds<'_, T> {
             return Some(cap);
         }
         Some(cover(self.above).map_or(cap, |read| read.min(cap)))
+    }
+
+    /// The bound from above, for a row that reads how long it is.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn above_for_tests(self, band: Band) -> Option<Lever<T>> {
+        self.above(band)
     }
 
     fn is_exact(self) -> bool {
@@ -309,15 +338,24 @@ impl<T: Real> Levered<T> {
 
     /// The margin at `lever`, not yet marked a bound where it is one
     /// ([`Levered::decide`] marks it).
-    fn at(self, lever: Lever<T>) -> Margin<T> {
+    pub(crate) fn at(self, lever: Lever<T>) -> Margin<T> {
         match self.order {
             Order::First => Margin::levered(self.coefficient, lever),
             Order::Second => Margin::sagitta(self.coefficient, lever),
         }
     }
 
-    /// The reading decided at `lever` under `name`.
-    fn decide<N: Names>(
+    /// The reading decided at the one length `lever`, under `name`. It is
+    /// the whole answer where the lever is known exactly. Where the lever
+    /// is one end of an enclosure it answers for that end alone, and its
+    /// caller decides at both ends and serves only their agreement, as
+    /// `topo`'s contact table does over the faces' run. A reach is
+    /// neither, and is decided through [`decide_at_reach`].
+    ///
+    /// # Errors
+    ///
+    /// The reading's escalation.
+    pub fn decide<N: Names>(
         self,
         name: N,
         lever: Lever<T>,
@@ -547,6 +585,87 @@ mod reach_rows {
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
     }
 
+    /// **A fold's arm is weighed with no proof of a zero**: short of the points' reach it
+    /// is the reach, and at it the cover is read, with no proof asked that
+    /// the two are one. Red where the arm is weighed as a value.
+    #[test]
+    fn a_folds_arm_is_weighed_with_no_proof_of_a_zero() {
+        use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let (above, decisions) = with_session(budget, || {
+            let arm = |id, x: f64| {
+                let x = Sym::param_over(ParamSymbol::new(id), Interval::from_f64(x), x, x);
+                fixture_lever(x)
+            };
+            let (reach, short) = (arm(1, 2.0), arm(2, 1.0));
+            revalue::record(|| {
+                [short, reach].map(|arm| {
+                    let of = ReachBounds::below_only(reach).folded(arm);
+                    of.above(band()).is_some()
+                })
+            })
+        })
+        .0;
+        assert_eq!(above, [true; 2]);
+        let row = super::ReachRead::FoldBinds.erased();
+        let of = decisions.iter().filter(|d| d.predicate == row);
+        let read: Vec<_> = of
+            .map(|d| (d.sign == Some(Sign::Positive), d.asks))
+            .collect();
+        assert_eq!(read, [(true, Asks::ZeroAsRead), (false, Asks::ZeroAsRead)]);
+    }
+
+    /// **Weighing the arm leaves nothing on the record**, short of the
+    /// points' reach, at it, past it, and where the band leaves it open. Red
+    /// with its verdict left there, and with its escalation.
+    #[test]
+    fn a_folds_arm_is_weighed_off_the_record() {
+        use geom_core::k_stats::{Recorded, detached};
+        let gap = f64::midpoint(band().zero(), band().escalate());
+        let above = cover(5.0);
+        for (arm, want) in [(1.0, 1.0), (2.0 - gap, 2.0 - gap), (2.0, 2.0), (3.0, 3.0)] {
+            let of = ReachBounds::lazy(fixture_lever(2.0), &above).folded(fixture_lever(arm));
+            let (read, log) = detached(|| of.above(band()));
+            assert_eq!(read.map(Lever::length), Some(want));
+            assert_eq!(*log.recorded(), Recorded::default(), "{arm}");
+        }
+        assert_eq!(above.1.get(), 3, "open, the arm is met with the cover");
+    }
+
+    /// **The greater of two folds holds each of them**: two caps give the
+    /// greater, and a fold with none gives none, whichever comes first. A
+    /// reading that is a Zero at the shorter cap alone is refused there.
+    /// Red where the lesser is taken, which serves it.
+    #[test]
+    fn the_greater_of_two_folds_is_no_shorter_than_either() {
+        let (reach, short, long) = (
+            ReachBounds::exact(fixture_lever(1e3)),
+            fixture_lever(1.0),
+            fixture_lever(1e2),
+        );
+        let (a, b) = (reach.folded(short), reach.folded(long));
+        for (x, y, held) in [(a, b, 1e2), (b, a, 1e2), (a, reach, 1e3), (reach, a, 1e3)] {
+            let both = x.greatest(y);
+            assert_eq!(both.below().length(), held, "from below");
+            let above = both.above(band()).expect("the reach is exact");
+            assert_eq!(above.length(), held, "from above");
+        }
+        let read =
+            |reach| decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band());
+        assert!(
+            read(a).is_ok_and(|d| d.sign == Sign::Zero),
+            "at the shorter"
+        );
+        assert!(
+            !read(a.greatest(reach)).is_ok_and(|d| d.sign == Sign::Zero),
+            "at both"
+        );
+    }
+
     #[test]
     fn a_zero_stands_only_where_the_bound_from_above_reads_zero_too() {
         let near = cover(2.0);
@@ -703,7 +822,7 @@ mod reach_rows {
         );
         assert_eq!(
             read.unwrap_err().diag().predicate,
-            Some(crate::ENTERS_MATERIAL_ROWS.straddle.erased()),
+            crate::ENTERS_MATERIAL_ROWS.straddle.erased(),
             "refused on the straddle row"
         );
     }

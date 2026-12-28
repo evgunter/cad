@@ -33,7 +33,8 @@
 
 use geom_core::MarginDiag;
 
-use crate::boolean::{Cell, Operand};
+use crate::Cell;
+use crate::boolean::Operand;
 
 /// One cell of an operation's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -241,8 +242,9 @@ pub enum DecisionSite {
     /// the most the one edge misses the other's carrier by.
     CarrierJoin,
     /// The at-rest census: two cells of different groups of a body at
-    /// rest (two copies, two imported instances) decided one, or two
-    /// placed faces decided one carrier, opposed.
+    /// rest (two copies, two imported instances, two solids of what a
+    /// split or a shell made) decided one, or two placed faces decided one
+    /// carrier, opposed.
     CensusAtRest,
     /// A boolean's parting of an arc lying in a face it does not bound:
     /// the arc's carrier read on the face's surface over its span, in its
@@ -251,13 +253,14 @@ pub enum DecisionSite {
     /// edge and the input face those carriers belong to. The parting's
     /// two coincident edges cite it.
     ArcOnFace,
-    /// A boolean's parting of a line lying in a curved face it does not
-    /// bound (a ruling of a cylinder or a cone): the line's carrier read
-    /// on the face's surface over its span by the curve × face pose's
-    /// `Lies`, spelled as [`Self::ArcOnFace`]'s cells are. Its ends do
-    /// not decide it, as they do on a plane. The parting's two coincident
-    /// edges cite it.
-    LineOnCurvedFace,
+    /// A boolean's parting of a line lying in a face it does not bound: the
+    /// line's carrier read on the face's surface over its span by the curve ×
+    /// face pose's `Lies`, spelled as [`Self::ArcOnFace`]'s cells are. On a
+    /// curved face (a ruling of a cylinder or a cone) its ends do not decide
+    /// it. On a plane they do, and the row is made where they cite nothing:
+    /// both are the face's own vertices, of an operand that came in with no
+    /// record of its touch. The parting's two coincident edges cite it.
+    LineOnFace,
     /// A sweep's join decided smooth by the dihedral read across it,
     /// between two faces whose carriers that makes one (a half
     /// revolve's two caps across its axis edge,
@@ -272,7 +275,11 @@ pub enum DecisionSite {
 /// about how the tier proved it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Discharge {
-    /// The margin was classified against the band.
+    /// The margin was classified against the band. It does not say that the
+    /// tier cannot prove it zero: where the number is a zero of the band the
+    /// tier's dearest attempt is made for a caller that keeps the proof alone
+    /// ([`geom_core::k_stats::ProofSought`]), which no row's is, so an identity
+    /// can read so over a narrow box and [`Self::Proven`] over a wide one.
     Numeric,
     /// The symbolic tier proved the margin zero.
     Proven,
@@ -280,10 +287,10 @@ pub enum Discharge {
 
 impl Discharge {
     /// How `margin`'s Zero was discharged, as its decision stamped it
-    /// ([`MarginDiag::proven`]).
+    /// ([`MarginDiag::marked_proven`]).
     #[must_use]
     pub const fn of(margin: MarginDiag) -> Self {
-        if margin.proven() {
+        if margin.marked_proven() {
             Self::Proven
         } else {
             Self::Numeric
@@ -308,7 +315,10 @@ pub struct Coincidence<C = RowCell> {
     pub relation: Relation,
     /// Where it was decided.
     pub site: DecisionSite,
-    /// The margin that decision read, decided Zero.
+    /// The margin that decision read, decided Zero. A corner that a
+    /// boolean's glue puts on the other operand's face was decided by the
+    /// glue: its row quotes its own offset from that face, which decided
+    /// nothing and may read past the zero band.
     pub margin: MarginDiag,
     /// How that margin's Zero was discharged.
     pub discharge: Discharge,
@@ -553,4 +563,9 @@ impl<R: PartialEq> PartialEq<R> for Cited<R> {
     fn eq(&self, other: &R) -> bool {
         self.record == *other
     }
+}
+
+/// A list index as a citation's.
+pub(crate) fn index(k: usize) -> u32 {
+    u32::try_from(k).unwrap_or_else(|_| unreachable!("more than u32::MAX decisions in one op"))
 }

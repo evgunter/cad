@@ -2,7 +2,9 @@
 id: main-red-the-tours-two-hole-drive-certifies-215-leaves-for-its-211
 kind: issue
 title: Main red: the tour's two-hole drive certifies 215 leaves where its header says 211
-status: open
+status: closed
+closed: 2026-12-25
+pr: 11173
 opened: 2026-12-24
 priority: P1
 cost: E
@@ -30,3 +32,10 @@ skipped; neither was replayed.
 The change that certifies the four leaves is found, and its right to certify
 them is shown. Then the pin and the header's prose move to the new counts. If
 the four are not certified rightly, the change is at fault and not the pin.
+
+## Closed (GREEN, lane C, 2026-12-25, PR 11173)
+
+Settled on main by PERF PR 10615 (merge `4ce81917316`, commit `fab5ef33814`): a claim on a
+length holds up to its bound (PR 10173, `[verdicts.bound]`), so a leaf whose least web is exactly
+the floor certifies; the pin and the header read 215 of 512. The row passes on main
+`9553aac6b8c`, local.

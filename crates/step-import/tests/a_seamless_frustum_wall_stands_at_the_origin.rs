@@ -7,10 +7,8 @@
 //! `topo`'s `a_seamless_frustum_band_does_not_hold_its_apex` pins it on a
 //! body Euler operators build).
 //!
-//! The import door recognizes a seamless band on a cylinder or a torus
-//! only, and re-mints it seamed. On a cone it refuses the face typed
-//! before any body exists, so no imported part reaches the box with this
-//! face today.
+//! The import door re-mints such a band seamed, its seam a ruling of the
+//! cone between the two rings.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
@@ -91,31 +89,46 @@ END-ISO-10303-21;
 }
 
 /// **The seamless frustum imports to a body the box admits at the
-/// origin, or is refused typed as a band the door does not recognize**,
-/// whatever its taper: 0.1 m over 10 m (apex 100 m off) and 1 mm over
-/// 10 m (apex 10 km off, past the box). Today both refuse as an
-/// unrecognized band. *Breaks if* the door comes to import such a wall
-/// and the box refuses it, or the door refuses it for another reason.
+/// origin**, whatever its taper: 0.1 m over 10 m (apex 100 m off) and
+/// 1 mm over 10 m (apex 10 km off, past the box), its volume the
+/// frustum's own. At the least ε the seam's residual on the cone whose apex
+/// is 10 km off is that apex's rounding, which the band does not decide, and
+/// the import refuses it. *Breaks if* the box refuses such a wall, or the
+/// door does.
 #[test]
-fn a_seamless_frustum_wall_imports_inside_the_box_or_refuses_as_an_unrecognized_band() {
+fn a_seamless_frustum_wall_imports_inside_the_box() {
     let tol = Tol::witness();
     for (what, r1) in [("tapered 0.1 m", 900.0), ("tapered 1 mm", 999.0)] {
         let text = seamless_frustum(1000.0, r1, 10_000.0);
-        match import_step(&text, &ImportOptions::default(), tol) {
-            Ok(StepImport::Solid { body, .. }) => assert_eq!(
-                topo::validate_geometric(&body, tol),
-                Ok(()),
-                "{what}: the wall at the origin is a finished body"
-            ),
-            Ok(other) => panic!("{what}: imports as a solid or refuses, got {other:?}"),
-            Err(e) => {
-                let said = e.render();
-                assert!(
-                    said.contains("is not a recognized periodic band"),
-                    "{what}: refused as an unrecognized band: {said}"
-                );
-            }
+        let imported = import_step(&text, &ImportOptions::default(), tol);
+        if r1 == 999.0 && tol.eps() < 1e-11 {
+            let refusal = imported.err().map(|e| e.render()).unwrap_or_default();
+            assert!(
+                refusal.contains(
+                    "a face's boundary could not be mapped onto its surface: the boundary is \
+                     undecided"
+                ),
+                "{what}: the seam's residual is in the band: {refusal}"
+            );
+            continue;
         }
+        let StepImport::Solid { body, .. } =
+            imported.unwrap_or_else(|e| panic!("{what}: imports: {}", e.render()))
+        else {
+            panic!("{what}: imports as a solid");
+        };
+        assert_eq!(
+            topo::validate_geometric(&body, tol),
+            Ok(()),
+            "{what}: the wall at the origin is a finished body"
+        );
+        let r1 = r1 * 1e-3;
+        let want = 10.0 * core::f64::consts::PI / 3.0 * (1.0 + r1 + r1 * r1);
+        let got = topo::test_support::pinned_volume(what, &body, tol).volume;
+        assert!(
+            (got - want).abs() < 1e-9 * want,
+            "{what}: {got} m³, not {want}"
+        );
     }
 }
 
@@ -233,31 +246,16 @@ fn assert_fixed_point(what: &str, text: &str, tol: Tol) {
 }
 
 /// **A cylinder whose file places its axis point 5 km down its axis
-/// imports, and its second round trip prints what its first did**: 1 m in
-/// radius and 10 m tall at the origin, on an axis tilted off every
-/// coordinate direction, so the seam's line is held at its point nearest
-/// the world's origin and every coordinate of that point is rounded. At the least
-/// ε the box itself is the bound on a stored point, and the cylinder is
-/// refused for its own axis point. *Breaks if* a far axis point makes the
-/// anchor move from trip to trip, or at the least ε the seam's line is
-/// asked at that point before the wall is.
+/// imports at every ε, and its second round trip prints what its first
+/// did**: 1 m in radius and 10 m tall at the origin, on an axis tilted off
+/// every coordinate direction, so its axis and the seam's line are each held
+/// at the point nearest the world's origin and every coordinate of that
+/// point is rounded. *Breaks if* a far axis point makes either move from
+/// trip to trip, or if the wall is stored at the file's point, which the
+/// box at the least ε does not hold.
 #[test]
 fn a_seamed_cylinder_on_a_far_axis_point_is_a_fixed_point() {
-    let tol = Tol::witness();
-    let text = far_axis_cylinder();
-    if tol.eps() <= test_utils::least_eps() {
-        let refused = import_step(&text, &ImportOptions::default(), tol)
-            .err()
-            .map(|e| e.render());
-        assert!(
-            refused
-                .as_ref()
-                .is_some_and(|e| e.contains("stores an axis point")),
-            "the least ε: refused for the axis point: {refused:?}"
-        );
-        return;
-    }
-    assert_fixed_point("the cylinder", &text, tol);
+    assert_fixed_point("the cylinder", &far_axis_cylinder(), Tol::witness());
 }
 
 /// [`seamed_frustum`] of one radius, 1 m, over 10 m, turned onto the axis

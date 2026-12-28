@@ -20,10 +20,11 @@ use editor_core::Dimension;
 use editor_core::{NodeStanding, Stand};
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Mate,
     MateRef, Node, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SitedFace, SitedRef,
-    StableName, TargetAxis, VarId, evaluate,
+    StableName, TargetAxis, VarId,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{in_copy, insert, len, on_frame};
@@ -51,6 +52,7 @@ fn slab(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }

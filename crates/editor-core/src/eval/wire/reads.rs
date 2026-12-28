@@ -793,10 +793,10 @@ mod tests {
         let (failed, poisoned, replaced) = (at(64), at(65), values[7]);
         let held: BTreeMap<RecipeNodeId, NodeValue<f64>> =
             values.iter().map(|&id| (id, value())).collect();
-        let mut nodes: BTreeMap<RecipeNodeId, NodeResult<f64>> = BTreeMap::new();
+        let mut nodes = crate::eval::results::Settled::new();
         nodes.insert(
             failed,
-            NodeResult::Failed(NodeError {
+            Arc::new(NodeResult::Failed(NodeError {
                 node: failed,
                 kind: NodeErrorKind::MissingInput { input: failed },
                 escalations: Arc::new(Vec::new()),
@@ -804,9 +804,9 @@ mod tests {
                 marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
-            }),
+            })),
         );
-        nodes.insert(poisoned, NodeResult::Poisoned { through: failed });
+        nodes.insert(poisoned, Arc::new(NodeResult::Poisoned { through: failed }));
         let order = held.keys().chain(nodes.keys()).copied().collect();
         let mut ev = Evaluation::hand_built(
             crate::DocumentId::derive("a projected read"),
@@ -825,7 +825,7 @@ mod tests {
             .expect("a read that replaces an entry projects");
         for id in &values {
             let (Some(Stand::Value(entry)), Some(NodeResult::Ok(own))) =
-                (read.get(*id), ev.nodes.get(id))
+                (read.get(*id), ev.nodes.get(id).map(|own| &**own))
             else {
                 panic!("the read reads {id:?} as a value");
             };

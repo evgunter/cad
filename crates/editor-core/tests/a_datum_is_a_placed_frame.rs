@@ -28,6 +28,7 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId, VarId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = doc.output(block, 1).expect("an extrude defines its space");
@@ -63,7 +64,7 @@ fn frame(doc: &ProfileDoc, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {
     match ev.usable(datum).map(|v| &v.payload) {
         Ok(editor_core::ValuePayload::Datum(m)) => (
             m.frame().origin().to_array(),
-            m.frame().w().get().to_array(),
+            m.frame().linear().c2.to_array(),
         ),
         other => panic!("the datum did not evaluate: {other:?}"),
     }

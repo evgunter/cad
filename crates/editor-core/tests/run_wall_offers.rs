@@ -27,7 +27,7 @@ fn build(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId, RecipeN
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -37,6 +37,7 @@ fn build(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId, RecipeN
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, p, ex)
@@ -59,7 +60,7 @@ fn edit(
         doc,
         &DocEdit::SetProgram {
             node: p,
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: vec![ids],
             fresh: Vec::new(),
         },
@@ -89,7 +90,7 @@ fn offers(doc: &ProfileDoc, name: &StableName) -> Vec<StableName> {
 #[test]
 fn a_station_joining_or_splitting_a_run_offers_across_it() {
     let plain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
@@ -100,9 +101,10 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
     let i = ids(&doc, p);
     // A station on the bottom side: its two pieces are one run.
     let joined = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(1.0, 0.0)),
-        ProgramStep::ContinueTo(to(2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -114,6 +116,7 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
         vec![
             Some(i[0]),
             Some(i[1]),
+            None,
             None,
             Some(i[2]),
             Some(i[3]),
@@ -127,7 +130,7 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
     );
     // Bend the station off the line: the run splits.
     let split = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(1.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 0.3)),
         ProgramStep::LineTo(to(2.0, 2.0)),
@@ -138,10 +141,8 @@ fn a_station_joining_or_splitting_a_run_offers_across_it() {
         &doc2,
         p,
         split,
-        match doc2.node(p) {
-            Some(Node::Profile(pp)) => pp.kept_in_place().remove(0),
-            other => panic!("not a profile: {other:?}"),
-        },
+        // Every step but the `tangent`.
+        [0, 1, 3, 4, 5, 6].map(|k| Some(ids(&doc2, p)[k])).to_vec(),
     );
     let got = offers(&doc3, &run_wall);
     for k in 0..2 {
@@ -160,9 +161,10 @@ fn run_names_agree_across_scalar_types() {
         (
             "oblique run, extruded",
             vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::LineTo(to(1.0, 0.7)),
-                ProgramStep::ContinueTo(to(2.0, 1.4)),
+                ProgramStep::Tangent,
+                ProgramStep::LineTo(to(2.0, 1.4)),
                 ProgramStep::LineTo(to(0.5, 3.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),
             ],
@@ -171,9 +173,10 @@ fn run_names_agree_across_scalar_types() {
         (
             "run on the axis-normal base, revolved full",
             vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::LineTo(to(0.7, 0.0)),
-                ProgramStep::ContinueTo(to(2.0, 0.0)),
+                ProgramStep::Tangent,
+                ProgramStep::LineTo(to(2.0, 0.0)),
                 ProgramStep::LineTo(to(2.0, 2.0)),
                 ProgramStep::LineTo(to(0.0, 2.0)),
                 ProgramStep::LineTo(ProgramTarget::Start),
@@ -185,7 +188,7 @@ fn run_names_agree_across_scalar_types() {
         let (doc, p) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -206,11 +209,12 @@ fn run_names_agree_across_scalar_types() {
                 Node::Extrude {
                     profile: p.into(),
                     distance: len(1.0),
+                    slide: editor_core::straight(),
                 },
             )
         };
         let ev = run(&doc, &Default::default());
-        let evi = editor_core::evaluate::<Interval>(
+        let evi = editor_core::test_support::evaluate::<Interval>(
             &doc,
             None,
             &editor_core::CancelToken::new(),
@@ -240,7 +244,7 @@ fn run_names_agree_across_scalar_types() {
 #[test]
 fn a_union_offers_its_members_run_wall_across_a_station() {
     let plain = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
@@ -254,9 +258,10 @@ fn a_union_offers_its_members_run_wall_across_a_station() {
     let held = keyed(lateral(ex, vec![piece(&doc, ex, 0, 0)]));
     let i = ids(&doc, p);
     let joined = vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(to(1.0, 0.0)),
-        ProgramStep::ContinueTo(to(2.0, 0.0)),
+        ProgramStep::Tangent,
+        ProgramStep::LineTo(to(2.0, 0.0)),
         ProgramStep::LineTo(to(2.0, 2.0)),
         ProgramStep::LineTo(to(0.0, 2.0)),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -268,6 +273,7 @@ fn a_union_offers_its_members_run_wall_across_a_station() {
         vec![
             Some(i[0]),
             Some(i[1]),
+            None,
             None,
             Some(i[2]),
             Some(i[3]),

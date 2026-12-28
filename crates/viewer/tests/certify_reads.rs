@@ -230,6 +230,7 @@ impl Bench {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -329,8 +330,12 @@ fn a_kept_run_answers_as_a_run_from_nothing() {
     assert_eq!((&kept, &fresh), (&holds, &holds), "an unread value");
     assert_eq!(run, 0, "an unread value evaluates nothing");
 
-    // A job stopped on its way answers nothing and is nothing to start
-    // from; the finished one still is.
+    // A value it reads: the second copy slid to 2 mm off the first. The job
+    // that is stopped on the way there answers nothing and is nothing to
+    // start from; the finished one still is.
+    let slide = bench.slide_along_x();
+    let apart = bench.doc.clone();
+    bench.edit(set(bench.copies[1], slide, WIDTH + 0.002), tol);
     let canceled = CancelToken::new();
     canceled.cancel();
     let stopped = clearances_at_nominal(
@@ -341,11 +346,9 @@ fn a_kept_run_answers_as_a_run_from_nothing() {
         tol,
     );
     assert_eq!(stopped, Err(Stopped::Canceled));
+    let near = std::mem::replace(&mut bench.doc, apart);
     assert_eq!(bench.answers(memo, tol).2, 0, "the finished run is kept");
-
-    // A value it reads: the second copy slid to 2 mm off the first.
-    let slide = bench.slide_along_x();
-    bench.edit(set(bench.copies[1], slide, WIDTH + 0.002), tol);
+    bench.doc = near;
     let (kept, fresh, run) = bench.answers(memo, tol);
     assert!(violated(&kept), "2 mm apart: {kept:?}");
     assert_eq!(kept, fresh, "a read value");

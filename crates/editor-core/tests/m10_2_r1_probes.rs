@@ -16,12 +16,13 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EditError,
     EntityKind, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, GeomPred, LoopProgram,
     MeasurePrimitive, NamePat, Node, NodeErrorKind, PersistError, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SnapshotError, StableName,
-    SurfaceKindSet, ValuePayload, VarName, apply, evaluate, face_frame, load, save, select_where,
+    SurfaceKindSet, ValuePayload, VarName, apply, face_frame, load, save, select_where,
     vertex_position,
 };
 use fixture::{ang, len, len2, scl};
@@ -125,7 +126,7 @@ fn slab() -> (ProfileDoc, RecipeNodeId) {
         },
     );
     let outer = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-0.6), len(-0.4)]),
+        ProgramStep::Start([len(-0.6), len(-0.4)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(-0.4)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.6), len(0.4)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-0.6), len(0.4)])),
@@ -134,7 +135,7 @@ fn slab() -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outer],
+            loops: vec![outer.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -144,6 +145,7 @@ fn slab() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::named(VarName::from_static("depth"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     (doc, slab)
@@ -393,7 +395,7 @@ fn r1_plane_gap_matches_its_formula_and_rides_the_outer_chart_normal() {
 /// meridian (bulge-1 semicircle) revolved 2π about y.
 fn ball(doc: &editor_core::ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, c - r])),
+        ProgramStep::Start(len2([0.0, c - r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, c + r])),
             b: scl(1.0),
@@ -403,7 +405,7 @@ fn ball(doc: &editor_core::ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNod
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -434,7 +436,7 @@ fn r1_sphere_gap_three_regimes_on_nested_balls() {
             doc,
             editor_core::Operand::output(large, 0),
             editor_core::Operand::output(small, 0),
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
         );
         let ev = eval(&doc);
         let socket_face = faces_of_kind(&ev, large, geom::SurfaceKind::Sphere)
@@ -467,10 +469,13 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
     let doc = ProfileDoc::empty(DocumentId::derive("m10-2-r1-cyl"), Tol::witness());
     let circle = |cx: f64, r: f64| {
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
-                radius: len(r),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(cx), len(0.0)],
+                    radius: len(r),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         })
@@ -481,6 +486,7 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(&doc, circle(off, thin_r));
@@ -489,10 +495,11 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     // The thin rod joins the wide one's space where it stands.
-    let (doc, thin) = fixture::against(doc, wide, thin, &editor_core::Frame::IDENTITY);
+    let (doc, thin) = fixture::against(doc, wide, thin, &geom_core::RigidMotion::identity());
     (doc, wide, thin)
 }
 
@@ -599,11 +606,13 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
-                        .expect("finite corners"),
+                        .expect("finite corners")
+                        .into(),
                     LoopProgram::Circle {
                         centre: [len(0.0), len(0.0)],
                         radius: len(bore_r),
-                    },
+                    }
+                    .into(),
                 ],
                 ids: Vec::new(),
                 on: None,
@@ -614,15 +623,19 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             Node::Extrude {
                 profile: outline.into(),
                 distance: len(0.1),
+                slide: editor_core::straight(),
             },
         );
         let (doc, p2) = insert(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [len(off), len(0.0)],
-                    radius: len(pin_r),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [len(off), len(0.0)],
+                        radius: len(pin_r),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -632,9 +645,10 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
             Node::Extrude {
                 profile: p2.into(),
                 distance: len(0.1),
+                slide: editor_core::straight(),
             },
         );
-        let (doc, pin) = fixture::against(doc, plate, pin, &editor_core::Frame::IDENTITY);
+        let (doc, pin) = fixture::against(doc, plate, pin, &geom_core::RigidMotion::identity());
         let ev = eval(&doc);
         let (bore, wall_of_pin) = (wall(&ev, plate), wall(&ev, pin));
         for (refs, order) in [
@@ -664,7 +678,7 @@ fn r1_a_ball_in_a_real_socket_reads_its_fit() {
     for (c, expect) in [(0.3, 0.45), (0.75, 0.0), (0.9, -0.15)] {
         let doc = ProfileDoc::empty(DocumentId::derive("m10-2-r1-socket"), Tol::witness());
         let meridian = LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 1.0])),
+            ProgramStep::Start(len2([0.0, 1.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.5]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, 1.5]))),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.5, -1.5]))),
@@ -678,7 +692,7 @@ fn r1_a_ball_in_a_real_socket_reads_its_fit() {
         let (doc, p) = insert(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![meridian],
+                loops: vec![meridian.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -697,7 +711,7 @@ fn r1_a_ball_in_a_real_socket_reads_its_fit() {
             doc,
             editor_core::Operand::output(socket, 0),
             editor_core::Operand::output(ball, 0),
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
         );
         let ev = eval(&doc);
         let hollow = faces_of_kind(&ev, socket, geom::SurfaceKind::Sphere)
@@ -737,10 +751,13 @@ fn r1_skew_cylinder_axes_refuse_typed() {
     let (doc, p1) = insert(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(0.3),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(0.3),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -750,15 +767,19 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(
         &doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(1.0)],
-                radius: len(0.2),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(1.0)],
+                    radius: len(0.2),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -768,6 +789,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.1),
+            slide: editor_core::straight(),
         },
     );
     // The pin stands on the bore's YZ plane, so its axis is x̂ against
@@ -1052,7 +1074,7 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
     // well-formed and leaves exactly one thing wrong with the document
     // — the bound's dimension against its measure — which is what this
     // row is here to pin.
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut wire: serde_json::Value = serde_json::from_str(body).expect("a JSON body");
     let bound: Vec<String> = wire["snapshot"]["vars"]
         .as_object()
@@ -1102,7 +1124,7 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
 
     // (c) A reference whose minting node does not exist. The refs are
     // the names the measure's selections hold, minted by the extrude.
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let mut wire: serde_json::Value = serde_json::from_str(body).expect("a JSON body");
     let selects: Vec<String> = wire["snapshot"]["vars"]
         .as_object()
@@ -1197,10 +1219,13 @@ fn r1_own_document_web_and_flip() {
     );
     let circle = |cx: f64| {
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
-                radius: Formula::named(VarName::from_static("r"), Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(cx), len(0.0)],
+                    radius: Formula::named(VarName::from_static("r"), Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         })
@@ -1211,6 +1236,7 @@ fn r1_own_document_web_and_flip() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(0.05),
+            slide: editor_core::straight(),
         },
     );
     let (d4, p2) = insert(&d3, circle(0.25));
@@ -1219,10 +1245,11 @@ fn r1_own_document_web_and_flip() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(0.05),
+            slide: editor_core::straight(),
         },
     );
     // The second hole joins the first's space where it stands.
-    let (d5, e2) = fixture::against(d5, e1, e2, &editor_core::Frame::IDENTITY);
+    let (d5, e2) = fixture::against(d5, e1, e2, &geom_core::RigidMotion::identity());
     let ev = eval(&d5);
     let (d6, measured) = fixture::measure(
         d5,

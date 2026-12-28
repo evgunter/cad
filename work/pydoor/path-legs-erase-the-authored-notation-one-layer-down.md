@@ -25,7 +25,7 @@ same way — and a closed loop reaches the document through
 `LoopProgram::from_recorded`. The binding builds no `Expr` at all:
 the program's literals are minted kernel-side out of the recorded
 `f64`s, canonical and unitless, so
-`Open.at((0 * mm, 0 * mm)).line_to(...)` records `0.0` and the `mm`
+`start((0 * mm, 0 * mm)).line_to(...)` records `0.0` and the `mm`
 is gone before an expression exists.
 
 The consequence is visible in one document: a polygon vertex authored

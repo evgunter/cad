@@ -45,11 +45,13 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// negative or poison: its assemblies are joined by `max`, and each may
 /// read below zero where the hodograph runs near the origin). A rational spline's bounds are certified at `Interval`;
 /// at `f64` they are the same expressions in round-to-nearest, not a
-/// bound at extreme weights.
+/// bound at extreme weights ([`ProvedSpeed`]'s is).
 ///
-/// **A reader of one half asks [`speed_inf`] or [`speed_sup`]**: on a
-/// spline each half is a pass over the whole net, taken where the curve
-/// does not hold it yet.
+/// **A reader of one half asks [`speed_inf`] or [`speed_sup`].** On a
+/// spline either half reads every knot span of the net, and the curve holds
+/// what a span reads for both: whichever is asked first pays the cut of
+/// the spans not read yet, and the other none. In a symbolic session
+/// nothing is held, and each half is a cut of its own.
 pub fn speed_range<T: SpanLocate>(carrier: &crate::Curve3<T>) -> (InfSpeed<T>, SupSpeed<T>) {
     Kind::of(carrier).range()
 }
@@ -62,6 +64,82 @@ pub fn speed_inf<T: SpanLocate>(carrier: &crate::Curve3<T>) -> InfSpeed<T> {
 /// [`speed_range`]'s bound from above, alone.
 pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
     Kind::of(carrier).sup()
+}
+
+/// **A carrier's greatest speed, proved on a clamped spline at every
+/// scalar**: in outward-rounded arithmetic, once per curve, piece by
+/// piece of each knot span ([`crate::NurbsCurve3::span_speed_upper_bounds`]
+/// at `Interval`), and one number at every scalar. [`speed_sup`] reads a
+/// spline at its scalar, and at `f64` a rational one's is no bound at
+/// extreme weights ([`speed_range`]).
+///
+/// **Why a spline's is never low.** With `A = Σ N wP` and `W = Σ N w`, `C′`
+/// is `(A′W − AW′)/W²`. Over a Bézier piece both halves are Bernstein
+/// polynomials, raised to one degree with coefficients `a_k` and `b_k`, and
+/// every `b_k` is positive as every weight is. So `C′` is a convex
+/// combination of the ratios `a_k/b_k`, and `|C′| ≤ max_k |a_k|/b_k`
+/// (`geom_core::spline::derivative`, "The quotient bound"). The pieces cover
+/// their span, the stored numbers are included exactly, and each step from
+/// them to the ratios is rounded outward. It may be loose, since the ratios
+/// are of a hull; a shorter stretch reads tighter.
+///
+/// Every other carrier's is [`speed_sup`]'s: certified at `Interval`, and
+/// at `f64` short by no more than the rounding of its own terms, which have
+/// no weights to spread it.
+pub struct ProvedSpeed<'a, T: SpanLocate>(Proof<'a, T>);
+
+enum Proof<'a, T: SpanLocate> {
+    Pieces(std::sync::Arc<[crate::curves::nurbs::PieceSpeed]>),
+    Carrier(&'a crate::Curve3<T>),
+}
+
+impl<'a, T: SpanLocate> ProvedSpeed<'a, T> {
+    /// `carrier`'s, or `None` for a spline that has no finite bound.
+    #[must_use]
+    pub fn of(carrier: &'a crate::Curve3<T>) -> Option<Self> {
+        Some(Self(match carrier {
+            crate::Curve3::Nurbs(n) => Proof::Pieces(n.proved_speeds()?),
+            _ => Proof::Carrier(carrier),
+        }))
+    }
+
+    /// A bound from above on `|C′|` over the whole carrier.
+    #[must_use]
+    pub fn sup(&self) -> SupSpeed<T> {
+        match &self.0 {
+            Proof::Pieces(pieces) => greatest(pieces),
+            Proof::Carrier(carrier) => speed_sup(carrier),
+        }
+    }
+
+    /// A bound from above on `|C′|` between `a` and `b`, in either order: a
+    /// clamped spline's over the pieces of its knot spans that they meet,
+    /// since its speed can run over many orders along it, and any other
+    /// carrier's over the whole of it.
+    #[must_use]
+    pub fn sup_between(&self, a: T, b: T) -> SupSpeed<T> {
+        let (Proof::Pieces(pieces), Some(a), Some(b)) =
+            (&self.0, a.structure_ends(), b.structure_ends())
+        else {
+            return self.sup();
+        };
+        let (lo, hi) = (a.lo().min(b.lo()), a.hi().max(b.hi()));
+        let from = pieces.partition_point(|p| p.ends.1 < lo);
+        let to = pieces.partition_point(|p| p.ends.0 <= hi);
+        match pieces.get(from..to) {
+            Some(met) if !met.is_empty() => greatest(met),
+            // Past an end of the domain, which no piece states.
+            _ => self.sup(),
+        }
+    }
+}
+
+/// The greatest of the bounds of `pieces`, each finite.
+fn greatest<T: Real>(pieces: &[crate::curves::nurbs::PieceSpeed]) -> SupSpeed<T> {
+    let sup = pieces.iter().map(|p| p.sup).fold(0.0, f64::max);
+    // from_f64: owed(a-splines-proved-speed-enters-t-as-a-constant) — a bound: the greatest
+    //   speed proved at `Interval`, for the `SupSpeed<T>` every other carrier answers
+    SupSpeed::new(T::from_f64(sup))
 }
 
 /// **The parameter `metres` of the carrier spans at most**: over
@@ -148,8 +226,11 @@ const DEFECT_ROUNDING: f64 = 1.0 / (1u64 << 46) as f64;
 /// anywhere in the window below, never less above, at `f64` as at
 /// `Interval`, and tight as the window shrinks. On a spiric the sup is
 /// [`crate::spiric_window_rate_bounds`] over the reach, and the inf the
-/// whole period's (its minor radius). On a line or a spline, the whole
-/// carrier's ([`speed_range`]).
+/// whole period's (its minor radius). On a clamped spline they are the
+/// bounds over the knot spans the window meets, so a stretch is not
+/// charged for a slower or a faster one elsewhere: a long rational arc's
+/// speed over its spans can range over many orders. On a line or a closed
+/// spline, the whole carrier's ([`speed_range`]).
 ///
 /// `reach` is the caller's, rounding included: a reader whose `m` is
 /// itself rounded widens it, as [`turn_defect`] does.
@@ -159,6 +240,7 @@ fn window_inf<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> 
         Kind::Conic(c) => {
             InfSpeed::new((c.speed_at(m) - kind.accel_hi() * reach).max(c.speed_lo()))
         }
+        Kind::Nurbs(n) => InfSpeed::new(n.speed_lower_bound_over((m - reach, m + reach))),
         kind => kind.inf(),
     }
 }
@@ -175,6 +257,7 @@ fn window_sup<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> 
             minor,
             offset,
         } => SupSpeed::new(crate::spiric_window_rate_bounds((major, minor, offset), m, reach).0),
+        Kind::Nurbs(n) => SupSpeed::new(n.speed_upper_bound_over((m - reach, m + reach))),
         kind => kind.sup(),
     }
 }
@@ -190,14 +273,16 @@ fn between<T: Real>(a: T, b: T) -> (T, T) {
 }
 
 /// **A bound from below on `|C′|` over every parameter between `a` and
-/// `b`**, in either order: a conic's over that stretch, every other
-/// carrier's over the whole of it ([`speed_inf`]).
+/// `b`**, in either order: a conic's over that stretch, a clamped
+/// spline's over the spans it meets, every other carrier's over the whole
+/// of it ([`speed_inf`]).
 pub fn speed_inf_between<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> InfSpeed<T> {
     window_inf(carrier, between(a, b))
 }
 
 /// [`speed_inf_between`]'s twin above: a conic's and a spiric's over the
-/// stretch, every other carrier's over the whole of it ([`speed_sup`]).
+/// stretch, a clamped spline's over the spans it meets, every other
+/// carrier's over the whole of it ([`speed_sup`]).
 pub fn speed_sup_between<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) -> SupSpeed<T> {
     window_sup(carrier, between(a, b))
 }
@@ -205,6 +290,7 @@ pub fn speed_sup_between<T: SpanLocate>(carrier: &crate::Curve3<T>, a: T, b: T) 
 /// How many equal pieces [`length_hi`] sums a line's, a conic's or a
 /// spiric's window speeds over. A power of two, so a constant speed sums
 /// to itself times the span exactly.
+// work-bound: unspendable — every piece is summed, and how near the bound comes turns on how many
 const LENGTH_PIECES: usize = 32;
 
 /// **An upper bound on the carrier's length between `a` and `b`** (either
@@ -298,12 +384,13 @@ pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> 
 /// A bound on the carrier's curvature over every `t`: zero on a line,
 /// `speed_hi / speed_lo²` on a conic, and `|C″|/|C′|²` from
 /// [`accel_hi`] and [`speed_range`]'s floor on a spiric (its minor
-/// radius) and a spline (the curvature `|C′ × C″|/|C′|³` is at most
-/// that). A floor not above zero is read as zero, so a spline whose
-/// floor certifies nothing (a cusp, or a hodograph near the origin,
-/// whose `f64` floor can read negative), or with a crease, bounds no
-/// finite curvature: infinite or NaN at `f64`, poison at `Interval` for
-/// a crease. At `Interval` a floor whose enclosure straddles zero gives
+/// radius) and a closed spline (the curvature `|C′ × C″|/|C′|³` is at
+/// most that), read piece by piece on a clamped one
+/// (`NurbsCurve3::curvature_upper_bound`). A floor not above zero is read
+/// as zero, so a spline whose floor certifies nothing (a cusp, or a
+/// hodograph near the origin, whose `f64` floor can read negative), or
+/// with a crease, bounds no finite curvature: infinite or NaN at `f64`,
+/// poison at `Interval` for a crease. At `Interval` a floor whose enclosure straddles zero gives
 /// an enclosure unbounded above, `[x, +∞]`, which reads as a length
 /// ([`geom_core::is_finite_length`]) but bounds nothing above.
 pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
@@ -311,20 +398,18 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 }
 
 /// A bound on the carrier's curvature over the parameters `[t0, t1]`:
-/// [`curvature_hi`]'s, except on a spline, whose `|C″|` is read over the
-/// run alone ([`crate::NurbsCurve3::accel_upper_bound_over`]) against
-/// [`speed_range`]'s floor, and on a spiric, whose `|C″|` is read over the
-/// run's window ([`crate::spiric_window_rate_bounds`], never more than the
-/// period's) against its minor radius. A crease costs only the runs not
+/// [`curvature_hi`]'s, except on a spline, read over the spans the run
+/// meets alone (`NurbsCurve3::curvature_upper_bound`), and on a spiric,
+/// whose `|C″|` is read over the run's window
+/// ([`crate::spiric_window_rate_bounds`], never more than the period's)
+/// against its minor radius. A crease costs only the runs not
 /// proved clear of it, so a spline with a crease bounds a finite
 /// curvature on a run inside a smooth stretch of it. On every other
 /// carrier, a closed spline included (it has no crease to be clear of),
 /// the bound does not depend on the run.
 pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
     match Kind::of(carrier) {
-        Kind::Nurbs(n) => {
-            n.accel_upper_bound_over(run) / n.speed_lower_bound().get().max(T::zero()).powi(2)
-        }
+        Kind::Nurbs(n) => n.curvature_upper_bound(Some(run)),
         Kind::Spiric {
             major,
             minor,
@@ -434,7 +519,8 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
         match *self {
             Self::Line(_) => T::zero(),
             Self::Conic(c) => c.curvature_hi(),
-            Self::Spiric { .. } | Self::Nurbs(_) | Self::Loop(_) => {
+            Self::Nurbs(n) => n.curvature_upper_bound(None),
+            Self::Spiric { .. } | Self::Loop(_) => {
                 self.accel_hi() / self.inf().get().max(T::zero()).powi(2)
             }
         }

@@ -46,7 +46,12 @@ fn a_whole_villarceau_circle_closes_one_edge_on_a_torus_face() {
                 MefSite::Lone {
                     r#loop: seed.r#loop,
                 },
-                EdgeCurveSpec::arc_of_circle(carrier, 0.0, core::f64::consts::TAU).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(carrier),
+                    0.0,
+                    core::f64::consts::TAU,
+                )
+                .unwrap(),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -136,7 +141,7 @@ fn a_torus_triangle_with_a_villarceau_side_lies_in_its_cover() {
                     r#loop: seed.r#loop,
                 },
                 slant.eval(end),
-                arc(slant.clone(), 0.0, end),
+                arc(geom_brep::StatedCurve::new(slant.clone()), 0.0, end),
                 tol,
             )
             .unwrap();
@@ -147,7 +152,7 @@ fn a_torus_triangle_with_a_villarceau_side_lies_in_its_cover() {
                     he2: up.he_minus,
                 },
                 equator.eval(u),
-                arc(meridian, -v.abs(), 0.0),
+                arc(geom_brep::StatedCurve::new(meridian), -v.abs(), 0.0),
                 tol,
             )
             .unwrap();
@@ -157,7 +162,7 @@ fn a_torus_triangle_with_a_villarceau_side_lies_in_its_cover() {
                     he1: down.he_minus,
                     he2: up.he_plus,
                 },
-                arc(equator, u, 0.0),
+                arc(geom_brep::StatedCurve::new(equator), u, 0.0),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -192,12 +197,14 @@ fn a_torus_triangle_with_a_villarceau_side_lies_in_its_cover() {
         // An image may stand the band `ε` off its edge, so the window is
         // widened by the angle of that chord, at most `π·ε` along the tube.
         let past = 1e-12 + 4.0 * tol.eps();
-        let (lo, hi) = cover.range_along(z * family);
+        let (lo, hi) = cover.range_along(Point3::origin(), z * family);
         assert!(
             lo.abs() < past && (hi - r * v.abs().sin()).abs() < past,
             "family {family}: the triangle's cover runs {lo}..{hi} up the axis"
         );
-        let whole = topo::face_cover(&body, rest, band).unwrap().range_along(z);
+        let whole = topo::face_cover(&body, rest, band)
+            .unwrap()
+            .range_along(Point3::origin(), z);
         assert!(
             whole.0 < -0.69 && whole.1 > 0.69,
             "family {family}: the rest's cover runs {whole:?} up the axis"

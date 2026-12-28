@@ -6,10 +6,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, Failure, FailureLever,
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
-    apply, evaluate,
+    Formula, LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker,
+    StableName, apply,
 };
 use geom_core::{Notation, Tell, Tol};
 
@@ -47,7 +48,7 @@ fn mm(x: f64) -> Formula {
 /// edges.
 fn solid(
     tag: &str,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId, Vec<StableName>) {
     let (doc, profile) = mint(
@@ -63,6 +64,7 @@ fn solid(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), extrude);
@@ -165,7 +167,7 @@ fn blend(
 /// which is not offered, is refused at the second blend.
 #[test]
 fn two_bands_too_big_for_a_face_are_told_the_size_that_builds() {
-    let (doc, plate, edges) = solid("remedy-two", vec![rect(80.0, 50.0)], 6.0);
+    let (doc, plate, edges) = solid("remedy-two", vec![rect(80.0, 50.0).into()], 6.0);
     let vertical: Vec<_> = edges
         .into_iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
@@ -220,7 +222,7 @@ fn two_bands_too_big_for_a_face_are_told_the_size_that_builds() {
 fn a_whole_rim_too_big_for_its_face_states_a_size_that_builds() {
     let (doc, plate, edges) = solid(
         "remedy-rim",
-        vec![rect(80.0, 50.0), circle(40.0, 25.0, 5.0)],
+        vec![rect(80.0, 50.0).into(), circle(40.0, 25.0, 5.0).into()],
         6.0,
     );
     let top = cap(&edges, "End");
@@ -242,7 +244,7 @@ fn a_whole_rim_too_big_for_its_face_states_a_size_that_builds() {
 fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
     let (doc, plate, edges) = solid(
         "remedy-half-rim",
-        vec![rect(80.0, 50.0), circle(40.0, 25.0, 5.0)],
+        vec![rect(80.0, 50.0).into(), circle(40.0, 25.0, 5.0).into()],
         100.0,
     );
     let top = cap(&edges, "End");
@@ -283,7 +285,7 @@ fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
 /// searched for.
 #[test]
 fn a_chamfer_wider_than_a_boss_states_a_size_that_builds() {
-    let (doc, boss, edges) = solid("remedy-boss", vec![circle(0.0, 0.0, 10.0)], 20.0);
+    let (doc, boss, edges) = solid("remedy-boss", vec![circle(0.0, 0.0, 10.0).into()], 20.0);
     let top = cap(&edges, "End");
     assert_eq!(top.len(), 2, "the premise: a rim of two arcs");
     let at = |size| blend((&doc, boss), &top, size, true).2;
@@ -316,7 +318,7 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
         (0.0, 0.06),
     ];
     let ell = LoopProgram::polygon(outline).expect("finite corners");
-    let (doc, ell, edges) = solid("remedy-ell", vec![ell], 40.0);
+    let (doc, ell, edges) = solid("remedy-ell", vec![ell.into()], 40.0);
     let bottom = cap(&edges, "Start");
     assert_eq!(bottom.len(), 6, "the premise: six sides");
     let two = [bottom[0].clone(), bottom[2].clone()];
@@ -364,7 +366,7 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
 /// size and was asked for none.
 #[test]
 fn a_run_whose_refusals_nobody_reads_searches_for_no_size() {
-    let (doc, plate, edges) = solid("remedy-unread", vec![rect(80.0, 50.0)], 6.0);
+    let (doc, plate, edges) = solid("remedy-unread", vec![rect(80.0, 50.0).into()], 6.0);
     let vertical: Vec<_> = edges
         .into_iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
@@ -398,7 +400,7 @@ fn a_run_whose_refusals_nobody_reads_searches_for_no_size() {
 /// builds stated, or was canceled and holds nothing at the blend.
 #[test]
 fn a_canceled_search_leaves_no_refusal_without_its_size() {
-    let (doc, plate, edges) = solid("remedy-cancel", vec![rect(80.0, 50.0)], 6.0);
+    let (doc, plate, edges) = solid("remedy-cancel", vec![rect(80.0, 50.0).into()], 6.0);
     let vertical: Vec<_> = edges
         .into_iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
@@ -422,18 +424,32 @@ fn a_canceled_search_leaves_no_refusal_without_its_size() {
                 std::thread::sleep(wait);
                 cancel.cancel();
             });
-            evaluate::<f64>(&doc, None, &cancel, &EvalOptions::default(), Tol::witness())
+            editor_core::evaluate::<f64>(
+                &doc,
+                None,
+                &cancel,
+                &EvalOptions::default(),
+                Tol::witness(),
+            )
         });
-        let size = crate::fixture::own_failure(&ev, node)
-            .map(|e| said(&e.failure(&doc, Speaker::of(&doc))).size);
-        match ev.outcome {
-            editor_core::EvalOutcome::Completed => {
-                assert_eq!(size, Some(Some((0, Some(builds)))), "completed at {wait:?}");
-            }
-            _ => assert!(
-                size.is_none() || size == Some(Some((0, Some(builds)))),
-                "canceled at {wait:?}, a refusal without its size is kept: {size:?}"
+        let size = |ev: &Evaluation<f64>| {
+            crate::fixture::own_failure(ev, node)
+                .map(|e| said(&e.failure(&doc, Speaker::of(&doc))).size)
+        };
+        match ev {
+            Ok(ev) => assert_eq!(
+                size(&ev),
+                Some(Some((0, Some(builds)))),
+                "completed at {wait:?}"
             ),
+            // A run stopped after the blend settled holds what a whole one
+            // does there, and one stopped before it holds nothing.
+            Err(run) if run.owed(node).is_none() => assert_eq!(
+                size(&run.reads_settled().into_evaluation()),
+                Some(Some((0, Some(builds)))),
+                "canceled at {wait:?}, a refusal without its size is kept"
+            ),
+            Err(_) => {}
         }
     }
 }

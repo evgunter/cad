@@ -1,7 +1,7 @@
 ---
 id: a-rest-that-starts-beside-a-spline-faces-side-does-not-clear
 kind: issue
-title: At ε 1e-12 a rest that starts just past a spline face's side stops at the cutter's floor, a twentieth of the band short of clear
+title: At the least ε a rest that starts just past a spline face's side stops at the cutter's floor, a twentieth of the band short of clear
 status: open
 opened: 2026-12-23
 priority: P3
@@ -9,18 +9,18 @@ cost: E
 ---
 
 **What is left (2026-12-24).** With PR 10153 the rests below clear at ε
-`1e-6`, `1e-9`, `1e-11` and `3e-12`. At ε `1e-12` eight of the ten that
+`2e-12` and coarser. Under that some of the ten that
 `clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears`
-reads do not: `Undecided(Floor)`, the low end at 0.94 to 0.95 of the band.
-Such a rest starts a tenth of a band past the band, at about 1.09 of it, and
-the bracket at the cutter's floor is about 0.15 of a band wide there. The
-two that rise at 0.3 from 20 ε inside the side clear. None is read in the
-band. The row pins this.
+reads stop at the cutter's floor instead: eight at the least ε, `1.37e-12`,
+fewer at `1.5e-12`. Such a rest starts a tenth of a band past the band, at
+about 1.09 of it, and the bracket at the cutter's floor is about 0.15 of a
+band wide there (read at `1e-12`). None is read in the band. The row takes
+either there.
 
 **Why P3**: a valid body with an edge off a spline face's side is refused, on
-a budget, at ε `1e-12` alone.
+a budget, at an ε under `2e-12` alone.
 
-**Done when** the ten clear at ε `1e-12`. What follows is the finding as it
+**Done when** the ten clear at the least ε. What follows is the finding as it
 was made at `1e-9`, and how it closed there.
 
 Found by the last fix pass of PR 10124, on straight edges off a side of the

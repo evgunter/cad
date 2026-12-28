@@ -5,10 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, Speaker, apply, evaluate,
+    LoopEntry, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep,
+    ProgramTarget, RecipeNodeId, SlotId, Speaker, apply,
 };
 use geom_core::{Notation, Tol};
 
@@ -52,11 +53,14 @@ fn plate(radius: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("failure-one-value"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Rectangle {
-                centre: [mm(40.0), mm(25.0)],
-                width: mm(80.0),
-                height: mm(50.0),
-            }],
+            loops: vec![
+                LoopProgram::Rectangle {
+                    centre: [mm(40.0), mm(25.0)],
+                    width: mm(80.0),
+                    height: mm(50.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -66,6 +70,7 @@ fn plate(radius: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(10.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -186,13 +191,16 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("failure-cusp"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([mm(0.0), mm(0.0)]),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(10.0), mm(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(5.0)])),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start([mm(0.0), mm(0.0)]),
+                    ProgramStep::LineTo(ProgramTarget::Point([mm(10.0), mm(0.0)])),
+                    ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(0.0)])),
+                    ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(5.0)])),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -216,7 +224,7 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
 }
 
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
-    let mut steps = vec![ProgramStep::At([mm(points[0][0]), mm(points[0][1])])];
+    let mut steps = vec![ProgramStep::Start([mm(points[0][0]), mm(points[0][1])])];
     for p in &points[1..] {
         steps.push(ProgramStep::LineTo(ProgramTarget::Point([
             mm(p[0]),
@@ -233,12 +241,15 @@ fn parallelogram() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("failure-parallelogram"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![chain(&[
-                [0.0, 0.0],
-                [80.0, 0.0],
-                [105.0, 43.301_270_189],
-                [25.0, 43.301_270_189],
-            ])],
+            loops: vec![
+                chain(&[
+                    [0.0, 0.0],
+                    [80.0, 0.0],
+                    [105.0, 43.301_270_189],
+                    [25.0, 43.301_270_189],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -248,6 +259,7 @@ fn parallelogram() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
         Node::Extrude {
             profile: profile.into(),
             distance: mm(10.0),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -323,7 +335,7 @@ fn a_size_just_under_the_stated_bound_passes_on_a_parallelogram() {
 
 fn review_solid(
     tag: &str,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
     let (doc, profile) = mint(
@@ -339,6 +351,7 @@ fn review_solid(
         Node::Extrude {
             profile: profile.into(),
             distance: mm(height),
+            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -478,18 +491,21 @@ fn review_rect(w: f64, h: f64) -> LoopProgram<Formula> {
 #[test]
 fn a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram() {
     let mut total = (0, 0);
-    let (doc, ex, edges) = review_solid("r2-plate", vec![review_rect(80.0, 50.0)], 10.0);
+    let (doc, ex, edges) = review_solid("r2-plate", vec![review_rect(80.0, 50.0).into()], 10.0);
     let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
     let r = review_sweep("plate", &doc, ex, &reqs, &[60.0, 90.0, 30.0]);
     total = (total.0 + r.0, total.1 + r.1);
     let (doc, ex, edges) = review_solid(
         "r2-para",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         10.0,
     );
     let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
@@ -497,14 +513,17 @@ fn a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram() {
     total = (total.0 + r.0, total.1 + r.1);
     let (doc, ex, edges) = review_solid(
         "r2-L",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [80.0, 20.0],
-            [30.0, 20.0],
-            [30.0, 60.0],
-            [0.0, 60.0],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [80.0, 20.0],
+                [30.0, 20.0],
+                [30.0, 60.0],
+                [0.0, 60.0],
+            ])
+            .into(),
+        ],
         40.0,
     );
     let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
@@ -531,11 +550,12 @@ fn a_bound_holds_on_a_holed_plate() {
         let (doc, ex, edges) = review_solid(
             &format!("r2-holed-{tag}"),
             vec![
-                review_rect(80.0, 50.0),
+                review_rect(80.0, 50.0).into(),
                 LoopProgram::Circle {
                     centre: [mm(hole[0]), mm(hole[1])],
                     radius: mm(hole[2]),
-                },
+                }
+                .into(),
             ],
             100.0,
         );
@@ -563,7 +583,8 @@ fn a_bound_holds_on_a_holed_plate() {
 fn a_bound_holds_on_two_edge_requests() {
     let mut total = (0, 0);
     for (tag, w, h, z) in [("plate", 80.0, 50.0, 10.0), ("long", 120.0, 50.0, 200.0)] {
-        let (doc, ex, edges) = review_solid(&format!("r2-two-{tag}"), vec![review_rect(w, h)], z);
+        let (doc, ex, edges) =
+            review_solid(&format!("r2-two-{tag}"), vec![review_rect(w, h).into()], z);
         let mut reqs = Vec::new();
         for i in 0..edges.len() {
             for j in (i + 1)..edges.len() {
@@ -613,11 +634,12 @@ fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
     let (doc, ex, edges) = review_solid(
         "r2-holed-centre",
         vec![
-            review_rect(80.0, 50.0),
+            review_rect(80.0, 50.0).into(),
             LoopProgram::Circle {
                 centre: [mm(40.0), mm(25.0)],
                 radius: mm(5.0),
-            },
+            }
+            .into(),
         ],
         100.0,
     );
@@ -656,15 +678,18 @@ fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
 fn review_spike() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
     review_solid(
         "r2-spike",
-        vec![chain(&[
-            [0.0, 0.0],
-            [300.0, 0.0],
-            [300.0, 100.0],
-            [295.0, 100.0],
-            [290.0, 5.0],
-            [285.0, 100.0],
-            [0.0, 100.0],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [300.0, 0.0],
+                [300.0, 100.0],
+                [295.0, 100.0],
+                [290.0, 5.0],
+                [285.0, 100.0],
+                [0.0, 100.0],
+            ])
+            .into(),
+        ],
         100.0,
     )
 }
@@ -793,12 +818,15 @@ fn short_number(told: &str, unit: quantity::LengthUnit) -> f64 {
 fn a_size_told_in_the_unit_written_is_short_types_back_and_builds() {
     let (doc, ex, edges) = review_solid(
         "r2-inches",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         200.0,
     );
     let mut seen = 0;
@@ -845,12 +873,15 @@ fn a_size_told_in_the_unit_written_is_short_types_back_and_builds() {
 fn a_size_read_from_a_variable_is_told_in_the_variables_unit() {
     let (doc, ex, edges) = review_solid(
         "r2-variable",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         200.0,
     );
     let edge = edges
@@ -891,12 +922,15 @@ fn a_size_read_from_a_variable_is_told_in_the_variables_unit() {
 fn a_size_rewritten_in_another_unit_is_told_afresh() {
     let (doc, ex, edges) = review_solid(
         "r2-rewritten",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         200.0,
     );
     let edge = edges
@@ -944,12 +978,15 @@ fn a_size_rewritten_in_another_unit_is_told_afresh() {
 fn a_size_for_an_expression_is_a_round_number_of_metres() {
     let (doc, ex, edges) = review_solid(
         "r2-sum",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         200.0,
     );
     let edge = edges
@@ -978,12 +1015,15 @@ fn a_size_for_an_expression_is_a_round_number_of_metres() {
 fn a_size_is_short_in_its_own_unit_for_both_verbs_and_after_an_undo() {
     let (doc, ex, edges) = review_solid(
         "r3-both-verbs",
-        vec![chain(&[
-            [0.0, 0.0],
-            [80.0, 0.0],
-            [105.0, 43.301_270_189],
-            [25.0, 43.301_270_189],
-        ])],
+        vec![
+            chain(&[
+                [0.0, 0.0],
+                [80.0, 0.0],
+                [105.0, 43.301_270_189],
+                [25.0, 43.301_270_189],
+            ])
+            .into(),
+        ],
         200.0,
     );
     let edge = edges

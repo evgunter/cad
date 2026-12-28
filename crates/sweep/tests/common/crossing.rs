@@ -4,8 +4,8 @@
 //!
 //! A decision's type is the family of the module that decides it
 //! (`[topo.homes]`, `crates/topo/README.md`), so the pipeline's are the
-//! Boolean's own families and its containment walk's, the spiric sites
-//! `geom` decides for it (`geom::SpiricSite`) and those of the curve ×
+//! Boolean's own families and its containment walk's, `geom`'s own spiric
+//! sites (`geom::SpiricSite`) and those of the curve ×
 //! face doors it reads
 //! (`geom_brep::curve_face::decided_by_curve_face`, so a door renamed or
 //! moved there needs no edit here). A face's azimuth window, which the
@@ -14,9 +14,9 @@
 //! through the pcurve mint's own names (`pcurve_`), which every verb
 //! that mints records and so mark no crossing.
 //!
-//! Did NOT absorb: `verbs_shell`'s `VALIDATOR_SHARED`, the decisions
-//! the validator's containment walk shares with the pipeline, which one
-//! suite subtracts and so keeps.
+//! Did NOT absorb: `verbs_shell`'s `SHARED_READS`, the decisions
+//! the validator's containment walk and the offset door share with the
+//! pipeline, which one suite subtracts and so keeps.
 
 /// The families the Boolean and its containment walk decide whole.
 const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
@@ -49,9 +49,11 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::ReclassifyRead>,
     of::<topo::SlitRead>,
     of::<topo::StretchReadingRead>,
+    of::<topo::TouchArcRead>,
     of::<topo::VertexFaceRead>,
     of::<topo::VertexGlueRead>,
     of::<topo::VertexGlueUnraisedRead>,
+    of::<topo::WithinSectorRead>,
     of::<topo::ZipRead>,
 ];
 
@@ -60,17 +62,13 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::FaceNormalRead::OnChart.erased(),
     topo::FaceNormalRead::OnCone.erased(),
     topo::FaceNormalRead::OnSpline.erased(),
-    topo::LoopWindingRead::RingRun.erased(),
-    topo::ApexSectorRead::PartnerTilt.erased(),
-    topo::ApexSectorRead::PartnerTiltStraddle.erased(),
-    topo::ApexSectorRead::Within.erased(),
-    topo::ApexSectorRead::WithinStraddle.erased(),
     topo::BoundSideRead::ChordSide.erased(),
     topo::BoundSideRead::SectorSideCurved.erased(),
     topo::ReduceUnraisedRead::InPlaneCornerSide.erased(),
     topo::TouchSheetsRead::Part.erased(),
     topo::TouchSheetsRead::Straddle.erased(),
     topo::ReduceUnraisedRead::SplineSheetOffCarrier.erased(),
+    topo::ReduceUnraisedRead::PieceMidpointAtEnd.erased(),
     topo::ConeNappeRead::Own.erased(),
     topo::SectorUnaskedRead::DividerSection.erased(),
     topo::DeclaredSectorRead::BoundSideOfLocus.erased(),
@@ -82,6 +80,8 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::SectorPairRead::RunAhead.erased(),
     topo::SectorPairRead::CutOnRay.erased(),
     topo::SectorPairRead::DepartureSense.erased(),
+    topo::SectorPairRead::FaceDeparture.erased(),
+    topo::SectorPairRead::WallDeparture.erased(),
     topo::BooleanSiteRead::CornerSideSlackStraddle.erased(),
     topo::BooleanSiteRead::TangentLineRun.erased(),
 ];
