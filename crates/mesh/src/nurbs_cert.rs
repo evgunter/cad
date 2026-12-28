@@ -4646,8 +4646,9 @@ pub(crate) mod tests {
         for (name, s, want) in [
             (
                 // The wavy row's `muu` moved TIGHTER with interval arithmetic's
-                // arithmetic (was 10.394_094_997_048_835); the other
-                // four components are unmoved.
+                // arithmetic (was 10.394_094_997_048_835), and `mv1` as
+                // sums stopped stepping where they are already outward
+                // (was 4.335_017_346_749_228).
                 "wavy",
                 wavy(),
                 [
@@ -4655,7 +4656,7 @@ pub(crate) mod tests {
                     9.245_962_289_850_127,
                     13.743_674_653_694_725,
                     5.275_689_895_607_06,
-                    4.335_017_346_749_228,
+                    4.335_017_346_749_227,
                 ],
             ),
             (

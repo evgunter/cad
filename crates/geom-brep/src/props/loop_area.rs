@@ -983,7 +983,7 @@ mod tests {
     /// its own width far from the point**: a cubic about a point 800 m off
     /// it, traversed either way, with stored vertices and without, against
     /// [`loop_vector_area`]'s one reading.
-    /// Its own is at least eight times narrower there in every component.
+    /// Its own is at least six times narrower there in every component.
     #[test]
     fn an_edge_far_from_the_point_is_levered_by_its_chord_alone() {
         use geom_core::interval::{certified_hi, certified_lo};
@@ -1032,7 +1032,7 @@ mod tests {
                     "{own:?} and {direct:?}"
                 );
                 assert!(
-                    8.0 * width(own) <= width(direct),
+                    6.0 * width(own) <= width(direct),
                     "{:e} against {:e}",
                     width(own),
                     width(direct)

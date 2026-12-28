@@ -203,7 +203,7 @@ fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
             0.6141,
             false,
         ),
-        (3, 1e2, 1e-9, &[0.003], 0.6031, true),
+        (3, 1e2, 1e-9, &[0.00217], 0.6031, true),
     ] {
         let band = Band::linear_at(Tol::witness(), zero).unwrap();
         for c in offs {

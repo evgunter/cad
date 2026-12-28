@@ -385,7 +385,7 @@ fn far_arcs_of_one_huge_circle_have_no_meeting_and_may_name_no_curve() {
     let i = <Interval as Real>::from_f64;
     for (radius, at_f, at_i) in [
         (1e5, true, true),
-        (2.66e5, true, false),
+        (2.75e5, true, false),
         (3e5, false, false),
     ] {
         let c = circle([1.0, 2.0, 3.0], [0.3, -0.5, 0.8], radius);

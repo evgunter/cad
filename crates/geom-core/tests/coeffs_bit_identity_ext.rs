@@ -180,7 +180,7 @@ const ROW_COUNT: usize = 3403;
 /// pad per operation is gone and the backend's exactness witnesses
 /// stand in its place. 1 590 of these 3 403 rows moved TIGHTER and
 /// none moved looser.
-const DIGEST: u64 = 0xcd89_eded_17e2_4282;
+const DIGEST: u64 = 0x31b8_3949_e399_97d2;
 
 #[test]
 fn the_extended_coefficient_corpus_is_bit_identical_to_its_retired_spelling() {

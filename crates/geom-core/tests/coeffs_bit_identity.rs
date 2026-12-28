@@ -233,7 +233,7 @@ const ROW_COUNT: usize = 960;
 /// pads only where the operation was inexact. 436 of this corpus's 960
 /// rows moved TIGHTER and none moved looser, so every door's bracket
 /// still encloses what it did and encloses less of what it did not.
-const DIGEST: u64 = 0xa4cd_6925_d86b_7355;
+const DIGEST: u64 = 0x4848_872b_60bd_05a5;
 
 /// Individual values from the same capture — one foothold per door
 /// family and per lane.

@@ -315,10 +315,9 @@ fn step(x: Interval, y: Interval, (t, s): (Interval, Interval)) -> Interval {
         x
     } else {
         // Both weights' lower ends are non-negative (`t` is clamped to
-        // `[0, 1]`; `s = 1 − t` reaches `1 + 2⁻⁵²` above at a tiny
-        // positive `t.lo`),
-        // which is all `Interval::mul_nonneg` reads two corners on, bit
-        // for bit the general product.
+        // `[0, 1]`, and so `s = 1 − t` lies in it), which is all
+        // `Interval::mul_nonneg` reads two corners on, bit for bit the
+        // general product.
         x.mul_nonneg(s) + y.mul_nonneg(t)
     }
 }
@@ -1329,8 +1328,8 @@ mod tests {
     /// against `x * s + y * t` over drawn coefficients of every sign
     /// (below, above and straddling zero, thin and wide) and weights from
     /// interior ratios, ratios at an end of `[0, 1]`, wide ratios, tiny
-    /// ratios (whose `1 − t` reaches above one) and point ratios (the
-    /// general product's fallback), every result has the same ends
+    /// ratios and point ratios (the general product's fallback), every
+    /// result has the same ends
     /// and decoration. Red on a product that pads or picks a corner
     /// otherwise.
     #[test]
@@ -1349,7 +1348,6 @@ mod tests {
             };
             Interval::from_bounds(c, c + w)
         };
-        let mut above = 0usize;
         for _ in 0..test_utils::fuzz::scaled(20_000) {
             let (x, y) = (coefficient(&mut rng), coefficient(&mut rng));
             let ratio = match rng.below(6) {
@@ -1360,8 +1358,8 @@ mod tests {
                     let (r0, r1) = (rng.range(0.0, 1.0), rng.range(0.0, 1.0));
                     Interval::from_bounds(r0.min(r1), r0.max(r1))
                 }
-                // A tiny positive `t.lo`, at most `2⁻⁵⁴`: `1 − t` reads
-                // `1 + 2⁻⁵²` above.
+                // A tiny positive `t.lo`, at most `2⁻⁵⁴`: `1 − t` rounds
+                // to one.
                 3 => {
                     let tiny = 2f64.powi(-54);
                     let lo = rng.range(0.0, tiny).max(f64::from_bits(1));
@@ -1375,7 +1373,10 @@ mod tests {
                 }
             };
             let (t, s) = convex(ratio);
-            above += usize::from(s.hi() > 1.0);
+            assert!(
+                t.lo() >= 0.0 && s.lo() >= 0.0 && s.hi() <= 1.0,
+                "{t:?}, {s:?}"
+            );
             let general = x * s + y * t;
             let got = step(x, y, (t, s));
             if x.same_enclosure(y) {
@@ -1386,7 +1387,6 @@ mod tests {
                 "x {x:?}, y {y:?}, t {t:?}: {got:?} against {general:?}"
             );
         }
-        assert!(above > 0, "no draw read `1 − t` above one");
     }
 
     /// **A refused neighbour is not laundered by the equal arm.** A

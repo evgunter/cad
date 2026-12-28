@@ -511,7 +511,8 @@ fn the_value_channel_refuses_an_arc_carrier_at_its_segment() {
 /// door below classifies the junction it reaches from a narrow ray: the
 /// line and arc legs, the fused arc incomings and the closing chord
 /// construct (a definite left turn), and the leg arriving along −x
-/// refuses as the tangent it is, with a margin narrow around zero.
+/// refuses as the tangent it is, with a margin narrow around the sine of
+/// `f64`'s `π`, `1.2e-16`, by which that direction parts from −x.
 #[test]
 fn a_chord_along_minus_x_from_a_computed_point_reads_a_narrow_turn() {
     use std::f64::consts::{FRAC_PI_2, PI};
@@ -592,8 +593,8 @@ fn a_chord_along_minus_x_from_a_computed_point_reads_a_narrow_turn() {
     };
     let (lo, hi) = turn.sin_turn.pinned_ends();
     assert!(
-        lo <= 0.0 && 0.0 <= hi && hi - lo < 1e-12,
-        "the tangent junction's turn encloses zero narrowly, got {:?}",
+        lo <= PI.sin() && PI.sin() <= hi && hi - lo < 1e-12,
+        "the tangent junction's turn encloses sin π narrowly, got {:?}",
         turn.sin_turn
     );
 }

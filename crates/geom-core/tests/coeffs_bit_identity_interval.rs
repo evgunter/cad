@@ -41,7 +41,7 @@ const ROW_COUNT_INTERVAL: usize = 480;
 /// witnesses stand in its place. 222 of these 480 rows moved TIGHTER
 /// and none moved looser — the same direction, and the same cause, as
 /// the default lane's corpus.
-const DIGEST_INTERVAL: u64 = 0xa75e_f69a_a5a0_c32b;
+const DIGEST_INTERVAL: u64 = 0x21c8_dbe1_84d7_297d;
 const SPOT_INTERVAL: &[(&str, u64)] = &[
     ("d1.nr.interval.hull@1.lo", 0xbff8_51eb_851e_b852),
     ("d2m2.nr.interval.sup_domain", 0x4002_8d4f_df3b_645a),

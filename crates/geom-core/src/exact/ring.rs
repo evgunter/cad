@@ -433,7 +433,7 @@ mod tests {
 
     /// **A cancellation the enclosure holds is decided exactly**:
     /// `(1 + 2⁻⁵³)·(1 − 2⁻⁵³) − 1` is `−2⁻¹⁰⁶`, which rounds to 0, and
-    /// `(1 + h)² − 1 − 2h` is `h² > 0` where the enclosure's middle is
+    /// `1 − (1 + h)·(1 − h)` is `h² > 0` where the enclosure's middle is
     /// below zero, so a sign read off the rounded value is the wrong one.
     #[test]
     fn a_cancellation_the_enclosure_holds_is_decided_exactly() {
@@ -455,8 +455,8 @@ mod tests {
         );
         fn g<R: ExactRing>() -> R {
             let h = R::coord(2f64.powi(-53));
-            let a = R::coord(1.0).plus(&h);
-            a.times(&a).minus(&R::coord(1.0)).minus(&h).minus(&h)
+            let (a, b) = (R::coord(1.0).plus(&h), R::coord(1.0).minus(&h));
+            R::coord(1.0).minus(&a.times(&b))
         }
         let iv = g::<DInterval>();
         assert_eq!(enclosed_sign(&iv), None, "the enclosure holds zero");

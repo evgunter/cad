@@ -263,7 +263,7 @@ fn c2_2_rehearsal_circle_residual_hull_bound_is_sound_and_tight() {
     // exactly zero in ℝ.
     assert_eq!(
         worst_sphere.to_bits(),
-        0x3d15_0000_0000_0002, // 1.8651746813702636e-14, was 2.7977620220553973e-14
+        0x3d13_8000_0000_0002, // 1.7319479184152448e-14, was 2.7977620220553973e-14
         "sphere bound drifted: {worst_sphere:.17e} ({:#018x})",
         worst_sphere.to_bits()
     );
