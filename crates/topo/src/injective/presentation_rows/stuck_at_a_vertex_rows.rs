@@ -57,7 +57,7 @@ fn wall_face() -> Boundary {
 /// The ellipse about `c` with half-axes `major` and `minor`, square to one
 /// another, at `c + minor` at the parameter `−π/2` and going on toward
 /// `major`.
-fn ellipse(c: Vec3<f64>, major: Vec3<f64>, minor: Vec3<f64>) -> Curve3<Interval> {
+pub(super) fn ellipse(c: Vec3<f64>, major: Vec3<f64>, minor: Vec3<f64>) -> Curve3<Interval> {
     let (a, b) = (major.norm(), minor.norm());
     let u = major * (1.0 / a);
     let e = geom::Ellipse::new(
@@ -197,7 +197,7 @@ fn asked(
 const INSIDE: [Option<bool>; 2] = [Some(false); 2];
 
 /// A width of cell at which the rim turns too far for its bend to have a sign.
-const WIDE: f64 = 0.6;
+const WIDE: f64 = 0.75;
 
 fn first(of: impl Into<Disc>, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outcome {
     asked(of.into(), sides, (d, d), |x, y, near, f| {

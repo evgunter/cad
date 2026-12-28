@@ -4320,10 +4320,14 @@ where
                         // the edge their faces part along; where that does
                         // not certify, on its own cells. Its `near` is the
                         // faces' shared edges, or where they share none
-                        // their shared vertices, which no strip is grown to.
-                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
-                            injective::certify_cells(&px, &py, near, band, faces, kept)
-                        })
+                        // their shared vertices, which no strip is grown to:
+                        // two rims that touch at one are asked against the
+                        // cylinder one sweeps ([`injective::beyond_a_rim`]).
+                        injective::strip(&px, &py, sh, band, faces)
+                            .or_else(|| injective::beyond_a_rim(&px, &py, sh, band, faces))
+                            .unwrap_or_else(|| {
+                                injective::certify_cells(&px, &py, near, band, faces, kept)
+                            })
                     } else {
                         // Two faces on one sphere record the departure does
                         // not part may still be read as one chart: where they
@@ -10409,7 +10413,8 @@ fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
 /// the other side of its halvings. Not where that side's face is
-/// bounded by one closed edge ([`Refine::disc`]). The rule is measured,
+/// bounded by one closed edge and the cell is one to be presented
+/// ([`Refine::disc`]). The rule is measured,
 /// not derived: no halving of the other side changes a `Local` failure
 /// on any face, a disc's or not, but leaning past the bound on every
 /// face turns the notched rod below red (turned, at the default ε and
@@ -10571,8 +10576,8 @@ const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 /// to that fallback, the larger cell, which may be the leaned cell
 /// itself, then on its own default axis. A cell at the depth floor
 /// `floor` is refused, not moved to the other cell ([`halves`]). A side
-/// whose face is bounded by one closed edge ([`Refine::disc`]) is halved
-/// past [`LEAN`]. `near`, a touching pair's shared features and its band,
+/// whose face is bounded by one closed edge, and whose cell is one to be
+/// presented ([`Refine::disc`]), is halved past [`LEAN`]. `near`, a touching pair's shared features and its band,
 /// places a cut ([`shared_cut`]).
 fn split_by<T: Real>(
     pair: CellPair,

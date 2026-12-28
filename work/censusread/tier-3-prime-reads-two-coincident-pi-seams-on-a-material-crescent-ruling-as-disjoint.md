@@ -39,3 +39,11 @@ window for an edge in a face and kept that case on the chord reading;
 for two coincident edges pass 5 has no chord reading. Arm 2 keeps
 refusing a ruled line site between two solids for this reason
 (`TouchSite::along_a_line`).
+
+## Also: 21 more bodies of the form (2026-12-24)
+
+`sweep::all a_cylinder_through_a_hole_tangent_to_its_wall`, listed on TANG's
+`a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`. The
+at-rest gate refuses them by the embedding question, which can say only that
+the two walls are undecided at the seams. `CuspEdgesMissing` here would say
+what is wrong with them.

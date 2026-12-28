@@ -52,6 +52,15 @@ gate's branch, with the floor alone and with the splits past it:
   10⁻¹⁷ m off the vertex. The other is two separate solids that touch, which
   the question does not ask about.
 
+## Bodies it freed on the gate
+
+Two fillets of a turned cube at a radius of 1e-6, requests 18 and 27 of
+`review_d2_adv_probes::d2_reached_variants` (`cube_rotated`,
+`CAD_FUZZ_SEED=0xb0e49ac15f56d590`, ε = 1e-9). A ball's patch 1 µm across
+against a face 1 m wide needs cells of 0.5 µm, and the floor is at 0.95 µm, so
+both were refused `Uncertified { Departure }` there. Both build at the gate's
+merge 5 (139efb1dead), which brought this unit.
+
 ## What it gives up
 
 - A corner beside an edge shorter than about 16 ε on a large face still
