@@ -2,10 +2,12 @@
 id: the-density-sheets-write-the-same-svg-text-helper-twice
 kind: issue
 title: mcchain.rs and mcplate.rs each define the same esc and text, and uvdump.rs a third escape
-status: open
+status: closed
 opened: 2026-12-26
 priority: P4
 cost: E
+closed: 2026-12-26
+branch: demos/small-scenes
 ---
 
 
@@ -22,3 +24,7 @@ one sheet's layout can move the other's committed bytes. That holds for
 layout, and not for escaping a string or writing one `<text>` element. A
 small shared module would hold `esc` and `text`. The SVGs should come out
 the same, byte for byte, and `uvdump`'s too unless a label has a `>`.
+
+## Closed
+
+`demos/tour/src/svg.rs` holds `escape` and `text`. The one `escape` is `uvdump`'s, which escapes `>` too: no text on either density sheet has one.

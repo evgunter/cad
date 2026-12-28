@@ -92,7 +92,12 @@ impl Copy {
         geom::NurbsCurve3::new(
             chart.knot_values_u().clone(),
             chart.control().iter().step_by(across).copied().collect(),
-            chart.weights().iter().step_by(across).copied().collect(),
+            chart
+                .held_weights()
+                .iter()
+                .step_by(across)
+                .copied()
+                .collect(),
         )
         .unwrap()
     }

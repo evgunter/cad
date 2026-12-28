@@ -87,7 +87,7 @@ fn verdict<T: geom_core::Decide>(p: &Profile<T>) -> Read {
             source,
             ..
         }) if [pair, (sref(1), sref(0)), (sref(0), sref(2))].contains(&(first, second)) => {
-            Read::Undecided(source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
+            Read::Undecided(source.predicate)
         }
         Err(e) => Read::Other(format!("{e}")),
     }
@@ -334,7 +334,7 @@ fn an_arc_and_its_chord_are_a_loop_by_the_bow() {
             Err(ProfileError::Escalated { source, .. }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(profile::Gate::SegmentStraightness.erased())
+                    profile::Gate::SegmentStraightness.erased()
                 );
             }
             other => panic!("bow {bow}ε: {:?}", other.map(|_| "valid")),

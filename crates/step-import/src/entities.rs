@@ -6,7 +6,7 @@
 //! evidence of, at the file's band ([`crate::interpret`]): every
 //! `axis2_placement_3d` becomes a kernel frame, its two directions kept
 //! as the file states them where `build_axes` brings them no nearer
-//! square and built by it otherwise (a move beyond rounding reported);
+//! square and built by it otherwise;
 //! every elementary surface and conic becomes its kernel twin, a length
 //! a construction takes only positive read as one; control points,
 //! knots and weights are exact. A cone placed at its base circle is
@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use geom::{Curve3, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Mat3, Point3, Vec3};
+use geom_core::{Affine3, Point3, Vec3};
 
 use crate::chart;
 use crate::error::StepImportError;
@@ -26,6 +26,7 @@ use crate::geometry;
 use crate::interpret;
 use crate::interpret::{Frame, Reading};
 use crate::normalize;
+use crate::origin::{Made, MadeEdge, SingularPoint};
 use crate::parse::{Instance, Record, StepFile, Value};
 use crate::recognize;
 use crate::recognize_curve;
@@ -52,29 +53,30 @@ pub(crate) struct Model {
     /// ONE promotion.
     pub(crate) curve_promotions: Vec<CurvePromotion>,
     /// **What the file asks to be MATERIALIZED**, in resolution order:
-    /// one entry per placed instance of a solid (M8 instancing), or —
-    /// for a file whose assembly places nothing — one unplaced entry
-    /// per solid. Never empty for a `Shape::Solids` model, and every
-    /// entry's `solid` indexes that vector.
-    pub(crate) instances: Vec<SolidInstance>,
+    /// one entry per placed instance of a solid or of a wireframe's curve
+    /// (M8 instancing), or — for a file whose assembly places nothing —
+    /// one unplaced entry each. Every entry's `item` indexes the
+    /// `shape`'s vector.
+    pub(crate) instances: Vec<Instanced>,
 }
 
-/// One materialization of one `MANIFOLD_SOLID_BREP`: which solid, and
-/// the rigid frame the assembly places that copy in.
+/// One materialization of one `MANIFOLD_SOLID_BREP`, or of one curve of a
+/// `GEOMETRIC_CURVE_SET`: which, and the rigid frame the assembly places
+/// that copy in.
 ///
 /// A component representation named by three
 /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE`s yields three of these over the
-/// same `solid` index with three different maps — the copies are made
+/// same `item` index with three different maps — the copies are made
 /// at materialization (each its own body, each mapped through
 /// [`topo::transform_rigid`] and grafted in), never by sharing
 /// topology.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct SolidInstance {
-    /// Index into the model's `Shape::Solids` vector.
-    pub(crate) solid: usize,
-    /// The shape representation that NAMES this instance's solid —
+#[derive(Clone, Debug)]
+pub(crate) struct Instanced {
+    /// Index into the vector of the model's [`Shape`].
+    pub(crate) item: usize,
+    /// The shape representation that NAMES this instance's item —
     /// the component representation for an assembly, and the
-    /// representation the solid resolved under otherwise. The key of
+    /// representation the item resolved under otherwise. The key of
     /// the A7 association (component → instances → solids).
     pub(crate) component: u64,
     /// What the ASSEMBLY says about this copy, or `None` for a file
@@ -85,8 +87,8 @@ pub(crate) struct SolidInstance {
 }
 
 /// The assembly's statement about one instance (see
-/// [`SolidInstance::placed`]).
-#[derive(Clone, Copy, Debug)]
+/// [`Instanced::placed`]).
+#[derive(Clone, Debug)]
 pub(crate) struct Placed {
     /// The rigid motion, composed along the placement chain — `None` is
     /// the identity (the component is where its own representation
@@ -102,6 +104,9 @@ pub(crate) struct Placed {
     /// to through `CONTEXT_DEPENDENT_SHAPE_REPRESENTATION` /
     /// `PRODUCT_DEFINITION_SHAPE`, where the file states one.
     pub(crate) occurrence: Option<u64>,
+    /// The placements of the assemblies that hold this one, the nearest
+    /// first ([`crate::PlacedInstance::within`]).
+    pub(crate) within: Vec<crate::HeldBy>,
 }
 
 /// The shape content of the data section.
@@ -170,13 +175,9 @@ pub(crate) struct SolidSpec {
     /// source); the finished shell holds exactly the records its faces
     /// wear.
     pub(crate) surfaces: BTreeMap<u64, SurfaceRecord>,
-    /// Edge ids of seam generators MINTED by the band re-mint
-    /// (M7-5): D1 states each one spatially as its surface's u_ref
-    /// half-plane, so adoption must certify it as
-    /// the seam image or refuse — the conventional
-    /// mapped-curve fallback is withheld for these ids
-    /// ([`crate::adopt`]).
-    pub(crate) band_seams: std::collections::BTreeSet<u64>,
+    /// What the import added to the shell: each edge and vertex it minted,
+    /// and each edge it divided.
+    pub(crate) made: Made,
 }
 
 impl SolidSpec {
@@ -300,6 +301,14 @@ pub(crate) struct EdgeUse {
     pub(crate) forward: bool,
 }
 
+/// The edges and vertices a shell's faces read into it, and what the
+/// import adds to them.
+type Cells<'c> = (
+    &'c mut BTreeMap<u64, EdgeSpec>,
+    &'c mut BTreeMap<u64, Point3<f64>>,
+    &'c mut Made,
+);
+
 /// One `EDGE_CURVE`: vertices, exact carrier, and the derived
 /// carrier-parameter interval.
 #[derive(Clone, Debug)]
@@ -348,6 +357,8 @@ pub(crate) struct Resolver<'a> {
     /// sphere). Seeded past every id in the file, so a minted vertex or
     /// edge can never collide with a stated one.
     next_id: std::cell::Cell<u64>,
+    /// The least id a mint takes, past every id the file states.
+    first_minted: u64,
     /// The normalizations minted so far, carried out as data
     /// ([`crate::StructureNormalization`]) — never silent.
     normalizations: std::cell::RefCell<Vec<StructureNormalization>>,
@@ -507,17 +518,22 @@ impl<'a> Resolver<'a> {
         Ok(read)
     }
 
-    /// Records a placement move ([`NormalizationKind::PlacementReMinted`])
-    /// keyed by `id`, once: the farthest of its readings', where two
-    /// representations state one placement in two units.
-    fn report_placement(&self, id: u64, moved_by: f64) {
+    /// Records one move that reading the pair `id` made, as the row that
+    /// `kind` makes of the pair and its move, once: the farthest of its
+    /// readings', where two representations state one pair in two units.
+    fn report_placement(
+        &self,
+        id: u64,
+        moved_by: f64,
+        kind: impl Fn(u64, f64) -> NormalizationKind,
+    ) {
         let mut normalizations = self.normalizations.borrow_mut();
+        let row = std::mem::discriminant(&kind(id, moved_by));
         for n in normalizations.iter_mut() {
-            if let NormalizationKind::PlacementReMinted {
-                transform,
-                moved_by: said,
-            } = &mut n.kind
-                && *transform == id
+            if n.face == id
+                && std::mem::discriminant(&n.kind) == row
+                && let NormalizationKind::PlacementSnappedToIdentity { moved_by: said, .. }
+                | NormalizationKind::PlacementReadAsStated { moved_by: said, .. } = &mut n.kind
             {
                 *said = said.max(moved_by);
                 return;
@@ -525,10 +541,7 @@ impl<'a> Resolver<'a> {
         }
         normalizations.push(StructureNormalization {
             face: id,
-            kind: NormalizationKind::PlacementReMinted {
-                transform: id,
-                moved_by,
-            },
+            kind: kind(id, moved_by),
             file_census: FaceCensus::EMPTY,
             kernel_census: FaceCensus::EMPTY,
         });
@@ -805,21 +818,17 @@ impl Within<'_, '_> {
     /// exporting and importing it again moves nothing. An unset axis is
     /// `(0, 0, 1)` and an unset reference the first coordinate axis not parallel to the
     /// axis (`first_proj_axis`). Only a degenerate pair refuses: a
-    /// reference parallel to its axis states no frame. Where the stated
-    /// fields are no rigid frame within their own rounding, the move the
-    /// build made is reported ([`NormalizationKind::PlacementReMinted`],
-    /// keyed by the placement).
+    /// reference parallel to its axis states no frame.
     fn placement(&self, from: u64, id: u64) -> Result<geom::Frame<f64>, StepImportError> {
-        let (frame, _, moved) = self.placement_built(from, id)?;
-        if let Some(moved_by) = moved {
-            self.report_placement(id, moved_by);
-        }
-        Ok(frame)
+        Ok(geom::Frame::of_motion(&self.placement_motion(from, id)?))
     }
 
-    /// [`Self::placement`] unreported: the frame, the built motion, and
-    /// the move the build made where it made one beyond rounding.
-    fn placement_built(&self, from: u64, id: u64) -> Result<BuiltPlacement, StepImportError> {
+    /// [`Self::placement`] as the rigid motion it is.
+    fn placement_motion(
+        &self,
+        from: u64,
+        id: u64,
+    ) -> Result<geom_core::RigidMotion<f64>, StepImportError> {
         let args = self.simple(from, id, "AXIS2_PLACEMENT_3D")?;
         let expected = "AXIS2_PLACEMENT_3D(name, #location, #axis, #ref_direction)";
         let [_, location, axis, ref_dir] = args else {
@@ -838,7 +847,7 @@ impl Within<'_, '_> {
         // exact comparison would: a ratio vector's length is no distance
         // for the file's band to read, so only a vanishing one (a reference
         // exactly along its axis) is degenerate.
-        let built = geom_core::RigidMotion::from_stated_directions(
+        geom_core::RigidMotion::from_stated_directions(
             origin,
             axis,
             reference,
@@ -850,19 +859,7 @@ impl Within<'_, '_> {
             expected: "AXIS2_PLACEMENT_3D(name, #location, #axis, #ref_direction) \
                        whose reference direction is not parallel to its axis (a \
                        parallel pair states no frame)",
-        })?;
-        let frame = geom::Frame::of_motion(&built);
-        // A `direction` is a ratio vector, so dividing one by its length
-        // is what it means, not a move: the move is measured from the
-        // frame of the two directions normalized, and is none where that
-        // frame is rigid within its rounding (a reference the build only
-        // scaled).
-        let unit = |v: Vec3<f64>| v.checked_direction().map_or(v, |(u, _)| u);
-        let normalized = stated_affine(origin, unit(axis), unit(reference));
-        let moved = geom_core::RigidMotion::check_rigid(&normalized)
-            .is_err()
-            .then(|| in_box_displacement(&built.to_affine(), &normalized));
-        Ok((frame, built, moved))
+        })
     }
 
     /// An `ADVANCED_FACE`'s surface reference → the kernel surface, its
@@ -1644,8 +1641,7 @@ impl Within<'_, '_> {
         &self,
         from: u64,
         id: u64,
-        edges: &mut BTreeMap<u64, EdgeSpec>,
-        vertices: &mut BTreeMap<u64, Point3<f64>>,
+        (edges, vertices, made): Cells<'_>,
         surfaces: &mut BTreeMap<u64, SurfaceRecord>,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let args = self.simple(from, id, "ADVANCED_FACE")?;
@@ -1730,8 +1726,7 @@ impl Within<'_, '_> {
                 (surface_id, surface),
                 sense,
                 &bound_specs,
-                edges,
-                vertices,
+                (edges, vertices, made),
             );
         }
 
@@ -1936,8 +1931,7 @@ impl Within<'_, '_> {
         (record, surface): (u64, Surface<f64>),
         sense: bool,
         bounds: &[BoundSpec],
-        edges: &mut BTreeMap<u64, EdgeSpec>,
-        vertices: &mut BTreeMap<u64, Point3<f64>>,
+        (edges, vertices, made): Cells<'_>,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let [bound] = bounds else {
             return Err(StepImportError::Topology {
@@ -1992,7 +1986,10 @@ impl Within<'_, '_> {
         let (nv, sv) = (self.mint_id(), self.mint_id());
         vertices.insert(nv, north);
         vertices.insert(sv, south);
+        made.singular(nv, id, SingularPoint::North);
+        made.singular(sv, id, SingularPoint::South);
         let meridian = self.mint_id();
+        made.edge(meridian, MadeEdge::Meridian { face: id });
         let carrier = signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
             center,
             radius.size(),
@@ -2332,9 +2329,15 @@ impl Within<'_, '_> {
         let mut vertices = BTreeMap::new();
         let mut surfaces = BTreeMap::new();
         let mut faces = Vec::new();
+        let mut made = Made::past(self.first_minted);
         for face_ref in as_list(shell_id, face_list, sexpected)? {
             let face_id = as_ref(shell_id, face_ref, sexpected)?;
-            faces.extend(self.face(shell_id, face_id, &mut edges, &mut vertices, &mut surfaces)?);
+            faces.extend(self.face(
+                shell_id,
+                face_id,
+                (&mut edges, &mut vertices, &mut made),
+                &mut surfaces,
+            )?);
         }
         if reversed {
             faces.iter_mut().for_each(reverse_face);
@@ -2377,7 +2380,7 @@ impl Within<'_, '_> {
             edges,
             vertices,
             surfaces,
-            band_seams: std::collections::BTreeSet::new(),
+            made,
         };
         // Two records the file's faces read as one locus become one,
         // before anything is built.
@@ -2886,9 +2889,12 @@ impl Resolver<'_> {
     /// motion `B ∘ A⁻¹`, composed as motions, so it is rigid by
     /// construction and nothing re-derives that from its entries. A
     /// `ref_direction` parallel to the axis leaves no frame at all and
-    /// refuses; a frame whose stated fields are no rigid frame within
-    /// their rounding is built all the same, and the move `build_axes`
-    /// made is reported ([`NormalizationKind::PlacementReMinted`]).
+    /// refuses. Where the pair reads as the identity and moves some point
+    /// of the session box, the snap is reported
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`]), and where the
+    /// lists have the pair crosswise and both ways to read it are one at the
+    /// file's band, how far apart they stand is
+    /// ([`NormalizationKind::PlacementReadAsStated`]).
     ///
     /// **The pair straddles two representations** (ISO 10303-43): its first
     /// placement is an item of `rep`, the representation placed, and its
@@ -2943,9 +2949,10 @@ impl Resolver<'_> {
             as_ref(id, from_ref, expected)?,
             as_ref(id, to_ref, expected)?,
         );
-        if self.required_unit(placed.context, Quantity::Length)?
-            != self.required_unit(holder.context, Quantity::Length)?
-            && !(placed.items.contains(&one) && holder.items.contains(&two))
+        let listed = PairListed::of([&placed.items, &holder.items], [one, two]);
+        if listed == PairListed::Neither
+            && self.required_unit(placed.context, Quantity::Length)?
+                != self.required_unit(holder.context, Quantity::Length)?
         {
             return Err(refuse(
                 "an assembly transform between representations that state no one length unit, whose \
@@ -2954,30 +2961,97 @@ impl Resolver<'_> {
                  placement is stated in",
             ));
         }
-        let (_, ma, da) = self.read_in(from, rep, band)?.placement_built(id, one)?;
-        let (_, mb, db) = self.read_in(from, into, band)?.placement_built(id, two)?;
-        // B ∘ A⁻¹, composed as motions: `A⁻¹` is `A`'s transpose, and
-        // the product is `Affine3`'s own, bit for bit.
-        let motion = ma.inverse().and_then(|ai| mb.compose(ai)).map_err(|_| {
-            refuse(
-                "an assembly transform whose composed origin is not a finite number — \
-                 its placements stand too far from the origin to compose",
-            )
-        })?;
+        // The motion that takes the frame `a`, an item of the representation
+        // placed, onto `b`, an item of its holder: `B ∘ A⁻¹`, composed as
+        // motions. `A⁻¹` is `A`'s transpose, and the product is `Affine3`'s
+        // own, bit for bit.
+        let between = |a: u64, b: u64| {
+            let ma = self.read_in(from, rep, band)?.placement_motion(id, a)?;
+            let mb = self.read_in(from, into, band)?.placement_motion(id, b)?;
+            ma.inverse().and_then(|ai| mb.compose(ai)).map_err(|_| {
+                refuse(
+                    "an assembly transform whose composed origin is not a finite number — \
+                     its placements stand too far from the origin to compose",
+                )
+            })
+        };
+        let motion = between(one, two)?;
+        // **The record and the lists say two things** where the lists have
+        // the pair crosswise. The two are one motion where no point of the
+        // session box, so no point of any part, is told apart between them
+        // (equal frames, half a turn about one axis), and then nothing is in
+        // doubt. Short of that the file has to say which it means. The choice
+        // is reported where any point tells them apart.
+        match listed {
+            PairListed::Crosswise => {
+                let other = between(two, one)?;
+                let apart = in_box_displacement(&motion.to_affine(), &other.to_affine());
+                if band.read(Reading::PlacementReadings, apart) != interpret::Read::Zero {
+                    return Err(StepImportError::PlacementsCrossed {
+                        id,
+                        first: one,
+                        second: two,
+                        placed: rep,
+                        holder: into,
+                    });
+                }
+                if apart != 0.0 {
+                    self.report_placement(id, apart, |transform, moved_by| {
+                        NormalizationKind::PlacementReadAsStated {
+                            transform,
+                            moved_by,
+                        }
+                    });
+                }
+            }
+            PairListed::AsStated | PairListed::Neither => {}
+        }
         // **Whether the pair places anything** — a lane choice: the
         // farthest a point of the session box moves under the motion,
         // read at the file's band. Zero takes the identity (no motion),
-        // in band and apart the motion itself. The pair's one ledger
-        // entry bounds every move its interpretation made: the frames'
-        // builds, and the snap to the identity where it moves any point.
+        // in band and apart the motion itself. The snap is reported where
+        // it moves any point.
         let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
         let identity = band.read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
-        let snap = (identity && displacement != 0.0).then_some(displacement);
-        let moves = [da, db, snap];
-        if moves.iter().any(Option::is_some) {
-            self.report_placement(id, moves.iter().flatten().sum());
+        if identity && displacement != 0.0 {
+            self.report_placement(id, displacement, |transform, moved_by| {
+                NormalizationKind::PlacementSnappedToIdentity {
+                    transform,
+                    moved_by,
+                }
+            });
         }
         Ok((!identity).then_some(motion))
+    }
+}
+
+/// How the two representations of an assembly transform list its pair of
+/// placements, whose first belongs to the one placed and whose second to its
+/// holder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PairListed {
+    /// Each lists its own. An origin that both list is each one's own.
+    AsStated,
+    /// Each lists the other's, and not each its own.
+    Crosswise,
+    /// A placement is in neither list, or one list has both.
+    Neither,
+}
+
+impl PairListed {
+    /// `items` are the lists of the representation placed and of its holder.
+    fn of(
+        [placed, holder]: [&std::collections::BTreeSet<u64>; 2],
+        [first, second]: [u64; 2],
+    ) -> Self {
+        let fits = |a, b| placed.contains(a) && holder.contains(b);
+        if fits(&first, &second) {
+            Self::AsStated
+        } else if fits(&second, &first) {
+            Self::Crosswise
+        } else {
+            Self::Neither
+        }
     }
 }
 
@@ -3013,8 +3087,8 @@ fn first_proj_axis(axis: Vec3<f64>) -> Vec3<f64> {
 /// itself where it is unit within its own rounding, so a unit direction
 /// the writer printed is kept bit for bit; otherwise the triple
 /// normalized, the axis of the frame `build_axes` decides about it. Unit
-/// within its rounding is [`geom_core::UnitVec3::stated`]'s column test,
-/// the frame door's. `None` for a triple that names no direction.
+/// within its rounding is [`geom_core::UnitVec3::stated`]'s test. `None`
+/// for a triple that names no direction.
 fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
     let reference = first_proj_axis(ratios);
     let built = geom_core::RigidMotion::from_axis_and_reference(
@@ -3028,20 +3102,6 @@ fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
     // The stated ratios where they are a unit direction to rounding, the
     // built frame's axis otherwise.
     Some(geom_core::UnitVec3::stated(ratios).unwrap_or_else(|| built.w()))
-}
-
-/// A placement as interpretation built it: the frame, the same frame as a
-/// rigid motion, and the move the build made beyond rounding, if any.
-type BuiltPlacement = (geom::Frame<f64>, geom_core::RigidMotion<f64>, Option<f64>);
-
-/// A placement frame as the file states it, as a map: its columns the
-/// reference direction, the axis crossed with it and the axis,
-/// unnormalized.
-fn stated_affine(origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Affine3<f64> {
-    Affine3::from_parts(
-        Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
-        origin - Point3::origin(),
-    )
 }
 
 /// **The farthest a point of the session box moves between two maps**:
@@ -3354,7 +3414,7 @@ impl<'a> Resolver<'a> {
 ///   representation it names**, carrying that relationship's map;
 /// - a component representation named by three occurrences therefore
 ///   materializes three times, each copy mapped by its own frame
-///   ([`SolidInstance`]);
+///   ([`Instanced`]);
 /// - a pair that reads as the identity at the file's band is carried as
 ///   `None` — nothing moves, and the snap is on the ledger where it
 ///   moves any point — and an identity-placed component is
@@ -3386,8 +3446,8 @@ fn resolve_instances(
     roots: &ContentRoots,
     bands: &PartBands<'_>,
     owners: &std::collections::BTreeMap<u64, Vec<usize>>,
-    solids: usize,
-) -> Result<Vec<SolidInstance>, StepImportError> {
+    copied: &Copied,
+) -> Result<Vec<Instanced>, StepImportError> {
     // One edge of the assembly graph, in relationship-entity-id order:
     // (relationship id, rep_1 = the placed representation, rep_2 = the
     // representation it is placed INTO, transform id, the map).
@@ -3451,21 +3511,25 @@ fn resolve_instances(
     // the order they resolved. This is every own-corpus and most wild
     // files, and it is the same body it has always been.
     if relationships.is_empty() {
-        let mut out = Vec::with_capacity(solids);
+        let mut out = Vec::with_capacity(copied.sizes.len());
         for (&rep, mine) in owners {
-            for &solid in mine {
-                out.push(SolidInstance {
-                    solid,
+            for &item in mine {
+                out.push(Instanced {
+                    item,
                     component: rep,
                     placed: None,
                 });
             }
         }
         // `owners` is keyed by representation id, so the walk above is
-        // representation order, not solid order; the model's contract
-        // is the SOLIDS' own resolution order (D9, entity-id).
-        out.sort_by_key(|i| i.solid);
-        debug_assert_eq!(out.len(), solids, "every solid materializes once");
+        // representation order, not item order; the model's contract
+        // is the ITEMS' own resolution order (D9, entity-id).
+        out.sort_by_key(|i| i.item);
+        debug_assert_eq!(
+            out.len(),
+            copied.sizes.len(),
+            "every item materializes once"
+        );
         return Ok(out);
     }
     // `NEXT_ASSEMBLY_USAGE_OCCURRENCE` by relationship, for the A7
@@ -3544,12 +3608,11 @@ fn resolve_instances(
     // One path is one instance, and a representation placed twice into its
     // holder doubles the paths, so the file could ask for any number of
     // them. They are counted before one is walked.
-    count_walks(&relationships, &from, owners)?;
+    count_walks(&relationships, &from, owners, copied)?;
     let mut out = Vec::new();
     let mut used = vec![false; relationships.len()];
     for (start, e) in relationships.iter().enumerate() {
-        let mine = owners.get(&e.rep).map_or(&[][..], Vec::as_slice);
-        if mine.is_empty() {
+        let Some(mine) = owners.get(&e.rep) else {
             // Not a component's own edge. Either an intermediate one
             // (walked below, as the continuation of some component's
             // path) or the deduplication case, refused next.
@@ -3568,14 +3631,21 @@ fn resolve_instances(
                 });
             }
             continue;
-        }
+        };
         // Each entry is an edge still to walk and the motion of the path up
         // to it. Continuations go on in descending id order, so that they
         // come off ascending: the instances are in the file's own order.
-        let mut stack: Vec<(usize, Option<geom_core::RigidMotion<f64>>)> = vec![(start, None)];
-        while let Some((edge, inner)) = stack.pop() {
+        //
+        // `holders` is the path up to the edge being walked, less the
+        // component's own edge: each entry says how much of it is its own.
+        let mut stack: Vec<(usize, Option<geom_core::RigidMotion<f64>>, usize)> =
+            vec![(start, None, 0)];
+        let mut holders: Vec<crate::HeldBy> = Vec::new();
+        while let Some((edge, inner, depth)) = stack.pop() {
             used[edge] = true;
-            let Edge { id, into, map, .. } = relationships[edge];
+            let Edge {
+                id, into, map, tid, ..
+            } = relationships[edge];
             // Compose outermost-last: a point of the component goes
             // through its own frame first, then through each holder's.
             let map =
@@ -3590,19 +3660,28 @@ fn resolve_instances(
                         }
                     })?),
                 };
+            if let Some(above) = depth.checked_sub(1) {
+                holders.truncate(above);
+                holders.push(crate::HeldBy {
+                    relationship: id,
+                    transform: tid,
+                    occurrence: occurrences.get(&id).copied(),
+                });
+            }
             if let Some(next) = from.get(&into) {
-                stack.extend(next.iter().rev().map(|&edge| (edge, map)));
+                stack.extend(next.iter().rev().map(|&edge| (edge, map, depth + 1)));
                 continue;
             }
-            for &solid in mine {
-                out.push(SolidInstance {
-                    solid,
+            for &item in mine {
+                out.push(Instanced {
+                    item,
                     component: e.rep,
                     placed: Some(Placed {
                         map,
                         transform: e.tid,
                         relationship: e.id,
                         occurrence: occurrences.get(&e.id).copied(),
+                        within: holders.clone(),
                     }),
                 });
             }
@@ -3655,20 +3734,77 @@ const ASSEMBLY_COPIES: Cap = Cap::new(
     1 << 16,
 );
 
-/// The placements that the walks from one file's parts may compose.
+/// The copies that one file's assembly may make of its wireframe, each
+/// curve counted by its size ([`Copied::of`]).
 ///
-/// A copy composes one placement for each level above it, so few copies
-/// far down cost as many copies near the root do. A step takes some 100
-/// ns (a release build) and holds nothing once it is taken, so the size
-/// is some 7 s of them. No assembly that is worth reading nears it: 2¹⁶
-/// copies reach it at a thousand levels.
+/// A copy of a curve is moved and not checked against the rest, so what
+/// bounds the copies is the memory that they are handed back in. A unit of
+/// size is a stored point, which with its weight and its knots takes some 90
+/// bytes, so 2²² hold some 380 megabytes.
+// work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
+const WIREFRAME_COPIES: Cap = Cap::new(
+    &Counted {
+        name: "wireframe_copies",
+        unit: "points and records of a wireframe's curves that the file's assembly copies",
+    },
+    1 << 22,
+);
+
+/// The size of a curve's record, in points: with its instance's it is some
+/// 330 bytes, the placements above it apart ([`ASSEMBLY_STEPS`]).
+const CURVE_RECORD: usize = 4;
+
+/// What a curve that stores points adds to [`CURVE_RECORD`], in points: the
+/// lists that hold them are some 500 bytes, however few they are.
+const POINT_LISTS: usize = 6;
+
+/// A curve's size in [`WIREFRAME_COPIES`]: its points and its records.
+fn curve_size(curve: &crate::WireframeCurve) -> usize {
+    match curve.stored_points() {
+        0 => CURVE_RECORD,
+        points => points.saturating_add(CURVE_RECORD + POINT_LISTS),
+    }
+}
+
+/// What the copies of a file's items cost: each item's size, and the cap
+/// that they share.
+struct Copied {
+    sizes: Vec<usize>,
+    cap: Cap,
+}
+
+impl Copied {
+    /// A solid's size is one, and a curve's its points and its record.
+    fn of(shape: &Shape) -> Self {
+        match shape {
+            Shape::Solids(solids) => Self {
+                sizes: vec![1; solids.len()],
+                cap: ASSEMBLY_COPIES,
+            },
+            Shape::Wireframe(curves) => Self {
+                sizes: curves.iter().map(curve_size).collect(),
+                cap: WIREFRAME_COPIES,
+            },
+        }
+    }
+}
+
+/// The placements above the copies of one file's parts, a copy at a time.
+///
+/// A copy has one placement for each level above it, so few copies far
+/// down cost as many copies near the root do. Each is composed, in some 100
+/// ns (a release build), and is held in the copy's record in 32 bytes
+/// ([`crate::PlacedInstance::within`]), which the import holds once, so the
+/// size is 128 MB of them. No
+/// assembly that is worth reading nears it: 2¹⁶ copies reach it at 64
+/// levels.
 // work-bound: cap — nothing is instanced, and the bound is named (`StepImportError::AssemblySpent`)
 const ASSEMBLY_STEPS: Cap = Cap::new(
     &Counted {
         name: "assembly_steps",
         unit: "placements composed along the paths of the file's assembly",
     },
-    1 << 26,
+    1 << 22,
 );
 
 /// What the walk up from one representation comes to.
@@ -3677,13 +3813,14 @@ struct Walk {
     /// The paths to a representation that nothing places, each one copy of
     /// what the representation holds.
     paths: usize,
-    /// The placements composed along them, one shared by several paths up
-    /// to where they part counted once.
+    /// The placements along them, one that several paths share counted for
+    /// each.
     steps: usize,
 }
 
 /// **Holds the walks from `owners`, the representations with content, to
-/// [`ASSEMBLY_COPIES`] and [`ASSEMBLY_STEPS`]**, summed over the file.
+/// the cap on copies of what they hold and to [`ASSEMBLY_STEPS`]**, summed
+/// over the file.
 ///
 /// # Errors
 ///
@@ -3693,17 +3830,23 @@ fn count_walks(
     edges: &[Edge],
     from: &BTreeMap<u64, Vec<usize>>,
     owners: &BTreeMap<u64, Vec<usize>>,
+    copied: &Copied,
 ) -> Result<(), StepImportError> {
     let mut counted = BTreeMap::new();
     for &rep in from.keys() {
         walk_above(edges, from, rep, &mut counted)?;
     }
-    let mut copies = Counter::new(Allowed::fixed(ASSEMBLY_COPIES));
+    let mut copies = Counter::new(Allowed::fixed(copied.cap));
     let mut steps = Counter::new(Allowed::fixed(ASSEMBLY_STEPS));
     for (&rep, mine) in owners {
         let walk = walk_above(edges, from, rep, &mut counted)?;
-        let made = walk.paths.saturating_mul(mine.len());
-        for (work, cost) in [(&mut copies, made), (&mut steps, walk.steps)] {
+        let size = mine
+            .iter()
+            .fold(0_usize, |sum, &item| sum.saturating_add(copied.sizes[item]));
+        let made = walk.paths.saturating_mul(size);
+        // The paths are walked once though nothing is copied along them.
+        let above = walk.steps.saturating_mul(mine.len().max(1));
+        for (work, cost) in [(&mut copies, made), (&mut steps, above)] {
             if !work.admits(cost) {
                 return Err(StepImportError::AssemblySpent {
                     id: rep,
@@ -3732,10 +3875,13 @@ fn walk_above(
     rep: u64,
     counted: &mut BTreeMap<u64, Option<Walk>>,
 ) -> Result<Walk, StepImportError> {
-    // A placement into a holder adds the holder's walk, and itself.
+    // A placement into a holder adds the holder's walk, and itself to each
+    // of its paths.
     let add = |walk: &mut Walk, holder: Walk| {
         walk.paths = walk.paths.saturating_add(holder.paths);
-        walk.steps = walk.steps.saturating_add(holder.steps).saturating_add(1);
+        walk.steps = (walk.steps)
+            .saturating_add(holder.steps)
+            .saturating_add(holder.paths);
     };
     if let Some(Some(known)) = counted.get(&rep) {
         return Ok(*known);
@@ -3892,7 +4038,9 @@ fn resolve_shape(
                             referenced.insert(item_id, id);
                             let within = r.read_in(id, id, bands.of(id)?)?;
                             eps_in.push(within.budget().eps_in());
-                            wireframe = Some((item_id, within.curve_set(item_id, sargs)?));
+                            let curves = within.curve_set(item_id, sargs)?;
+                            owners.insert(id, (0..curves.len()).collect());
+                            wireframe = Some((item_id, curves));
                         }
                         [(k, _)] if k == "AXIS2_PLACEMENT_3D" => {}
                         records => {
@@ -3942,6 +4090,7 @@ fn resolver(file: &StepFile, tol: geom_core::Tol, next_id: u64) -> Resolver<'_> 
         kept: std::cell::RefCell::default(),
         tol,
         next_id: std::cell::Cell::new(next_id),
+        first_minted: next_id,
         normalizations: std::cell::RefCell::new(Vec::new()),
         curve_promotions: std::cell::RefCell::new(BTreeMap::new()),
     }
@@ -4058,15 +4207,7 @@ pub(crate) fn resolve(
         tol,
     };
     let (shape, owners, eps_in) = resolve_shape(&r, file, &bands)?;
-    // The instance list is resolved for a SOLID model only: a
-    // wireframe has no body to place, and an assembly of wireframes is
-    // not in the subset.
-    let instances = match shape {
-        Shape::Solids(ref solids) => {
-            resolve_instances(&r, file, &roots, &bands, &owners, solids.len())?
-        }
-        Shape::Wireframe(_) => Vec::new(),
-    };
+    let instances = resolve_instances(&r, file, &roots, &bands, &owners, &Copied::of(&shape))?;
     if declared.is_empty() {
         return Err(StepImportError::MissingUncertainty);
     }
@@ -4192,7 +4333,7 @@ mod part_bands {
     /// whichever part it is above.
     #[test]
     fn an_assemblys_copies_and_steps_are_counted_over_the_whole_file() {
-        use super::{Edge, count_walks};
+        use super::{ASSEMBLY_COPIES, Copied, Edge, count_walks};
         // `(rep, into)` for each placement, and each part's solids.
         let count = |placed: &[(u64, u64)], parts: &[(u64, usize)]| {
             let mut from = BTreeMap::<u64, Vec<usize>>::new();
@@ -4210,7 +4351,11 @@ mod part_bands {
                 from.entry(edge.rep).or_default().push(i);
             }
             let owners = parts.iter().map(|&(rep, n)| (rep, vec![0; n])).collect();
-            match count_walks(&edges, &from, &owners) {
+            let copied = Copied {
+                sizes: vec![1],
+                cap: ASSEMBLY_COPIES,
+            };
+            match count_walks(&edges, &from, &owners, &copied) {
                 Ok(()) => "laid out".to_owned(),
                 Err(StepImportError::AssemblySpent { id, out }) => {
                     format!("{} at #{id}", out.cap().name())
@@ -4231,6 +4376,12 @@ mod part_bands {
         let mut deep = tower.clone();
         deep.extend((115..70_000).map(|k| (k, k + 1)));
         assert_eq!(count(&deep, &[(1, 1)]), "assembly_steps at #1");
+        // As many where the copies part at the top, over a chain they share:
+        // each holds the whole of it.
+        let mut shared: Vec<_> = (1..100).map(|k| (k, k + 1)).collect();
+        shared.push((99, 100));
+        shared.extend((100..115).flat_map(|k| [(k, k + 1); 2]));
+        assert_eq!(count(&shared, &[(1, 1)]), "assembly_steps at #1");
         let chain: Vec<_> = (1..70_000).map(|k| (k, k + 1)).collect();
         assert_eq!(count(&chain, &[(1, 1)]), "laid out");
         // A cycle above the last part, the first being past the copies.
@@ -4298,7 +4449,12 @@ mod part_bands {
         for moves in [[2.0, 1.0], [1.0, 2.0]] {
             let r = resolver(&circle, tol, 1_000);
             for by in moves {
-                r.report_placement(13, by);
+                r.report_placement(13, by, |transform, moved_by| {
+                    crate::NormalizationKind::PlacementSnappedToIdentity {
+                        transform,
+                        moved_by,
+                    }
+                });
             }
             let said: Vec<_> = r
                 .normalizations
@@ -4309,7 +4465,7 @@ mod part_bands {
             assert!(
                 matches!(
                     said.as_slice(),
-                    [crate::NormalizationKind::PlacementReMinted { moved_by: 2.0, .. }]
+                    [crate::NormalizationKind::PlacementSnappedToIdentity { moved_by: 2.0, .. }]
                 ),
                 "{said:?}"
             );
@@ -4323,7 +4479,7 @@ mod part_bands {
     fn a_shared_surface_is_reported_as_each_part_reads_it() {
         use crate::PromotedKind::{Cylinder, Plane};
         let tol = geom_core::Tol::witness();
-        let flat = include_str!("../../step-export/tests/fixtures/loft_prism.step");
+        let flat = include_str!("../tests/fixtures/spline-plane-walls/loft_prism.step");
         let mut bulged = flat.to_owned();
         for (id, x) in [(82, "-1.75"), (85, "1.75")] {
             let row = |y| format!("#{id} = CARTESIAN_POINT('', ({x}, {y}, 1.0));");
@@ -4341,8 +4497,11 @@ mod part_bands {
                     .face(
                         157,
                         104,
-                        &mut BTreeMap::new(),
-                        &mut BTreeMap::new(),
+                        (
+                            &mut BTreeMap::new(),
+                            &mut BTreeMap::new(),
+                            &mut crate::origin::Made::default(),
+                        ),
                         &mut BTreeMap::new(),
                     )
                     .unwrap();

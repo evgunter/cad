@@ -33,7 +33,7 @@ use crate::entity::FaceKey;
 ///   or centres), each face's cover met with its own range along the
 ///   direction ([`crate::separating::parted_by`],
 ///   [`crate::cover::face_cover_toward`]). The aimed cover differs from
-///   the plain one only on a sphere, torus or spindle face, so the first
+///   the plain one only on a sphere, torus, spindle or spline face, so the first
 ///   step's normals and axes are read again only where a face is one; the
 ///   anchor axis,
 ///   which [`crate::separating::parted_by`] always reads, is read again on

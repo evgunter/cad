@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-24
 priority: P2
 cost: M
-design: true
 ---
 
 
@@ -22,3 +21,10 @@ a press-fit assembly that we export would not come back.
 **First**: export one and import it. **To decide**: whether an import's overlap
 is a finding on its result, as a native product's is. Whether some ruling wants
 import to differ was not searched for.
+
+**Decided by Ev on PR 11653** (2026-12-26, yes to all three questions; DESIGN
+`[import]` step 5): the file comes in, with the overlap reported. The same goes
+for a touch that import cannot read, which refuses at the same place. It is
+built on `importgate/touching-pieces`, unmerged. It waits for an op that joins
+two solids to answer for how they meet, which
+`work/embedgate/the-at-rest-gate-certifies-embedding.md` asks in general.

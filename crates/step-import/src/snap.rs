@@ -1054,7 +1054,7 @@ mod tests {
             edges: [(10, rim(0.0)), (11, rim(1.0))].into_iter().collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: crate::entities::records_of([(20, surface.clone())]),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         (solid, surface)
     }
@@ -1119,7 +1119,7 @@ mod tests {
             .collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: crate::entities::records_of([(21, cylinder.clone()), (20, plane.clone())]),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let nodes = nodes(&solid);
         assert_eq!(

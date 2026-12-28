@@ -55,6 +55,7 @@ use crate::entities::{EdgeSpec, EdgeUse, SolidSpec};
 use crate::error::{BuiltEntity, StepImportError};
 use crate::interpret::FileBand;
 use crate::interpret::Reading;
+use crate::origin::{MadeAt, MadeEdge, SingularPoint};
 use crate::{FaceCensus, NormalizationKind, SingularityFound, StructureNormalization};
 
 /// The surface data the pass reads: the axis through the singular
@@ -153,15 +154,26 @@ impl Chart {
             .map(|(_, p)| crate::signed_zero::plus_zero_point(p))
             .collect()
     }
+
+    /// Which point of the surface `singular()[k]` is.
+    fn name(self, k: usize) -> SingularPoint {
+        match home::singular_points(&self.surface())[k].0 {
+            home::Singularity::North => SingularPoint::North,
+            home::Singularity::South => SingularPoint::South,
+            home::Singularity::Apex => SingularPoint::Apex,
+            other => unreachable!("a sphere has two poles and a cone one apex, not {other:?}"),
+        }
+    }
 }
 
 /// What the scan found at one face: the disposition to apply.
 enum Action {
     /// The singular point `k` lies inside the face.
     Interior { fi: usize, k: usize },
-    /// The singular point lies inside `edge`, at carrier parameter `t`.
+    /// The singular point `k` lies inside `edge`, at carrier parameter `t`.
     InsideEdge {
         fi: usize,
+        k: usize,
         edge: u64,
         t: f64,
         point: Point3<f64>,
@@ -382,6 +394,7 @@ fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, Ste
                 }
                 return Ok(Some(Action::InsideEdge {
                     fi,
+                    k,
                     edge: face.loops[r#loop].uses[edge].edge,
                     t,
                     point: crate::signed_zero::plus_zero_point(located.point),
@@ -536,8 +549,17 @@ fn apply(
     let face_id = solid.faces[fi].id;
     let (entry_edges, entry_vertices) = boundary_census(solid, &[fi]);
     let found = match action {
-        Action::InsideEdge { edge, t, point, .. } => {
-            split_at_point(solid, edge, t, point, mint)?;
+        Action::InsideEdge {
+            k, edge, t, point, ..
+        } => {
+            let Some(chart) = Chart::of(solid.surface(fi)) else {
+                unreachable!("the scan reads only sphere and cone faces")
+            };
+            let why = MadeAt::Singular {
+                face: face_id,
+                point: chart.name(k),
+            };
+            split_at_point(solid, edge, (t, point, why), mint)?;
             SingularityFound::InsideEdge
         }
         Action::Interior { k, .. } => {
@@ -863,16 +885,17 @@ fn require_read_carriers(solid: &SolidSpec, fi: usize) -> Result<(), StepImportE
 }
 
 /// Resolves a hit to a vertex of the boundary, splitting the edge it
-/// lies inside.
+/// lies inside for `why`.
 fn land(
     solid: &mut SolidSpec,
     hit: Hit,
     p: Point3<f64>,
+    why: MadeAt,
     mint: &mut dyn FnMut() -> u64,
 ) -> Result<u64, StepImportError> {
     match hit {
         Hit::Vertex(v) => Ok(v),
-        Hit::Edge { edge, t } => split_at_point(solid, edge, t, p, mint),
+        Hit::Edge { edge, t } => split_at_point(solid, edge, (t, p, why), mint),
     }
 }
 
@@ -936,10 +959,13 @@ fn interior(
     let d = spoke_azimuth(solid, fi, chart, x, nappe, read)?;
     let pole = mint();
     solid.vertices.insert(pole, x);
+    let (face, to) = (solid.faces[fi].id, chart.name(k));
+    solid.made.singular(pole, face, to);
     let ray = meridian_ray(chart, k, d, nappe);
     let (hit, p) = first_hit(solid, fi, &ray, read)?;
-    let far = land(solid, hit, p, mint)?;
+    let far = land(solid, hit, p, MadeAt::Wrap { face, to }, mint)?;
     let spoke = mint_spoke(solid, ray.carrier, ray.sign, pole, far, mint)?;
+    solid.made.edge(spoke.0, MadeEdge::Wrap { face, to });
     splice(solid, fi, spoke)
 }
 
@@ -1234,7 +1260,7 @@ mod side_through_a_pole {
                 edges: edges(),
                 vertices: vertices.clone(),
                 surfaces: crate::entities::records_of([(900, surface.clone())]),
-                band_seams: Default::default(),
+                made: crate::origin::Made::default(),
             };
             assert_eq!(
                 holds(&solid, 0, chart, 1, &read).unwrap(),
@@ -1353,7 +1379,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -1438,7 +1464,7 @@ mod meetings_are_the_kernels {
             edges: edges.into_iter().collect(),
             vertices: vertices.into_iter().collect(),
             surfaces: crate::entities::records_of([(900, surface)]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -1847,7 +1873,7 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
-            band_seams: Default::default(),
+            made: crate::origin::Made::default(),
         };
         let file = crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap();
         let mut next = 1000;

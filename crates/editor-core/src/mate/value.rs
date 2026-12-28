@@ -3713,7 +3713,7 @@ mod tests {
     /// **A symbol over a dual keeps the tangent of what is read exactly**:
     /// a direction on an axis at a point box that tilts off it, and a spin
     /// of exactly zero that turns, each at `Sym<Dual<Interval>>`. *Breaks
-    /// if* `Sym` answers [`SolveScalar::read_exactly`] with the constant
+    /// if* `Sym` answers [`SpanLocate::read_exactly`](geom_core::SpanLocate::read_exactly) with the constant
     /// whatever it wraps.
     #[test]
     fn a_symbol_over_a_dual_moves_where_it_is_read_exactly() {

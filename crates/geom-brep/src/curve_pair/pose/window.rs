@@ -446,7 +446,12 @@ impl<T: Decide> Window<'_, T> {
     /// along `b`"). The anchor `|g(0)|` is the foot's gap, read as the
     /// first-order on reading reads it.
     fn along_b(&self, m: T, w: T, foot: &geom::Foot<'_, T>) -> T {
-        foot.gap() + self.carried(m, w, foot.seed())
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the bound along `b` reads the speed there, anchored on the foot's gap"
+        )]
+        let seed = foot.seed();
+        foot.gap() + self.carried(m, w, seed)
     }
 
     /// **What the piece's points stand past the middle's foot's gap, at

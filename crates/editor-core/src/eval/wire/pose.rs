@@ -448,7 +448,7 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let vals = slots::eval_slots(doc, revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
             let sweep::RevolveAxis { origin, dir } =
-                super::revolve_axis(doc, *axis, results, &vals)?;
+                super::turned_axis(doc, *axis, results, &vals)?;
             // The sweep's own arithmetic (`sweep::revolve`'s authored
             // axis frame): the origin placed as a point, the direction
             // decided in the sketch and turned by the plane's frame, so
@@ -1430,7 +1430,7 @@ pub(crate) fn key_words<T: Decide>(
     Ok((!out.is_empty()).then_some(out))
 }
 
-/// **The words of the line a revolve turns about**
+/// **The words of the line a revolve or a screw turns about**
 /// ([`crate::eval::tag::line_arm`]). A piece is keyed by where its step is
 /// written and not by the step's id: the content key of the profile that
 /// draws it, among the read's upstream keys, holds the program and no id,
@@ -1662,7 +1662,7 @@ mod held_text {
         let source = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("zero < escalate"),
-            predicate: Some(topo::PoseQueryRead::UnitNorm.erased()),
+            predicate: topo::PoseQueryRead::UnitNorm.erased(),
             terminal_sliver: false,
         };
         let got = super::degenerate(UnitVec3Error::Escalated(source), PoseConstruction::Through);

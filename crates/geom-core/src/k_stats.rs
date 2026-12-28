@@ -772,6 +772,13 @@ struct Watches {
 
 #[cfg(feature = "test-support")]
 impl Watches {
+    /// No watch open.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    const NONE: Self = Self {
+        margin: None,
+        door: None,
+    };
+
     /// The watches open on this thread.
     fn current() -> Self {
         Self {
@@ -1176,7 +1183,7 @@ fn mint_rejection(
     record_escalation(Indeterminate {
         margin: margin.rejected_by(sign, passes),
         band,
-        predicate: Some(name),
+        predicate: name,
         terminal_sliver: false,
     })
 }
@@ -1232,7 +1239,7 @@ pub fn straddle<N: Names>(
     let source = record_escalation(Indeterminate {
         margin,
         band,
-        predicate: Some(key),
+        predicate: key,
         terminal_sliver: false,
     });
     name.escalation(source, Mint(()))
@@ -2244,7 +2251,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
             escalation: record_escalation(Indeterminate {
-                predicate: Some(name),
+                predicate: name,
                 ..match (terminal, in_band) {
                     (true, _) => first,
                     (false, true) => first.a_split_may_decide(),
@@ -2926,10 +2933,10 @@ pub fn respell<T: Decide, A: MarginTerms>(
 /// A choice made inside a reader that decides several margins against a
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
-/// inside [`unlogged`] under its row, at [`Band::least`]. Its margins are
-/// that reader's decisions and are asked as decisions are, proof and all:
-/// the door sees none of them, and what the reader does at a zero is the
-/// reader's own.
+/// inside [`unlogged`] under its row, at [`Band::least`]. The door sees none
+/// of its margins, and what the reader does at a zero is the reader's own.
+/// One that does the same at a zero and at an undecided margin asks for no
+/// proof of it ([`side_of_a_pick`]).
 pub fn steer<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2955,6 +2962,19 @@ pub fn steer_at<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     pick_off_the_record(name, margin, ledger_row, band)
+}
+
+/// **One margin of a compound pick** ([`steer`]'s doc), for the reader that
+/// runs inside [`unlogged`] under its own row and answers alike at a zero and
+/// at an undecided margin: asked for no proof, as a [`Pick`]'s is
+/// ([`Asks::Pick`](crate::sym::Asks::Pick)). On [`Band::least`], as the
+/// picks are.
+pub(crate) fn side_of_a_pick<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+) -> Result<Decided, Indeterminate> {
+    let against = Against::a_pick(Band::least());
+    classify_quoting(name.predicate(), margin, against, |e| e)
 }
 
 /// The one classification of a pick off the record.
@@ -3470,7 +3490,7 @@ pub fn gate_measured<T: Real>(name: impl Names, value: T, band: Band) -> Result<
         return Err(record_escalation(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(name.predicate()),
+            predicate: name.predicate(),
             terminal_sliver: false,
         }));
     }
@@ -3502,7 +3522,7 @@ pub struct Verdict {
 ///
 /// The predicate's name rides `source.predicate`: the funnel attaches
 /// the name it was called with before recording, so on a recorded
-/// escalation it is always present ([`Escalation::predicate`] reads
+/// escalation it is the deciding call's ([`Escalation::predicate`] reads
 /// it), and a second copy beside it would be a second thing to keep
 /// equal.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -3513,12 +3533,10 @@ pub struct Escalation {
 
 impl Escalation {
     /// The predicate that escalated (the funnel's static name, the same
-    /// key [`Verdict::predicate`] carries). `classify` attaches it
-    /// before recording, so the fallback is unreachable through the
-    /// funnel and exists only because the field is an `Option`.
+    /// key [`Verdict::predicate`] carries).
     #[must_use]
     pub fn predicate(&self) -> Predicate {
-        self.source.predicate.unwrap_or(crate::UNNAMED_PREDICATE)
+        self.source.predicate
     }
 }
 
@@ -4470,6 +4488,27 @@ pub struct Replayable {
     /// Whether the derivation left a sample.
     #[cfg(feature = "probe")]
     sampled: bool,
+    /// What a test build checks a held value against ([`Reference`]).
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    reference: Option<std::sync::Arc<Reference>>,
+}
+
+/// **A second derivation, made where the held one was**, for a test build to
+/// compare a later one with ([`replay_or_derive`]).
+///
+/// The held value itself is not compared: a derivation names what it mints
+/// by the scope it runs in ([`crate::sym::MintScope`]), so one made at a later
+/// ask names every value with no expression otherwise, and every expression
+/// over one. The reference and the later derivation run in one scope that
+/// gives its names back ([`crate::sym::trial_anew`]), so they name alike what
+/// they derive alike.
+#[cfg(any(test, feature = "read-pins-testing"))]
+#[derive(Debug, PartialEq)]
+struct Reference {
+    scope: crate::sym::MintScope,
+    /// The value's.
+    text: String,
+    record: Replayable,
 }
 
 /// `work`, run under its own frame, its record spliced where this
@@ -4497,6 +4536,8 @@ fn held_replayable<R>(work: impl FnOnce() -> R) -> (R, Detached, Replayable) {
         in_attempt: in_attempt(),
         #[cfg(feature = "probe")]
         sampled: !recording.samples().is_empty(),
+        #[cfg(any(test, feature = "read-pins-testing"))]
+        reference: None,
     };
     (out, recording, record)
 }
@@ -4541,17 +4582,24 @@ impl Replayable {
     /// - **The open mint scope's ordinal.** A derivation that mints an
     ///   unknown ([`crate::sym::MintScope`]) advances it and a replay does
     ///   not, so what is minted after it bears another name. A name says
-    ///   only which unknown is which, and no value held today carries one
-    ///   out of its derivation.
-    /// - **The watches** ([`margin_watch`], [`door_watch`]) see a
-    ///   derivation and no replay. They are instruments of test builds
-    ///   that answer what was read, and nothing was.
+    ///   only which unknown is which. A held value can carry one out of its
+    ///   derivation (a marched section's witness point does), and it is the
+    ///   same unknown for every reader.
+    /// - **The watches** ([`margin_watch`], [`door_watch`]) see a derivation,
+    ///   and no replay. They are instruments of test builds that answer what
+    ///   was read, and nothing was.
     #[must_use]
     pub fn here(&self) -> Option<Recorded> {
         let role = self.role_here()?;
         let mut recorded = Recorded::default();
         recorded.extend_as(&self.recorded, role);
         Some(recorded)
+    }
+
+    /// Whether this record is a derivation's here ([`Self::here`]).
+    #[must_use]
+    pub fn stands_here(&self) -> bool {
+        self.role_here().is_some()
     }
 
     /// The rule of [`Self::here`]: `None` where a replay is not exact, and
@@ -4691,32 +4739,156 @@ pub fn read_or_derive<H, R>(
 /// derivation's place ([`relog`]), so the frame holds exactly what
 /// deriving it would have left.
 ///
+/// The caller keeps what is derived where it held nothing, and hands that in
+/// at each later ask. A holder that would rather keep a later derivation hands
+/// in nothing for it ([`Replayable::stands_here`]).
+///
 /// The caller owes that the held value is one `derive` would return: it
 /// compares what the derivation reads, or holds the inputs fixed. In every
 /// test build (`cfg(test)` here, and `read-pins-testing` for the crates
-/// that depend on this one) the door checks it: a held value is derived
-/// again in a [`trial`]'s frame, so that a build with the check and one
-/// without leave the same records, and the two must `agree` and record the
-/// same decisions. Compared by text, a Zero that a deferring session keeps
-/// ([`crate::sym::deferred`]) is what it defers and not its entry's number,
-/// which no two derivations share. A release build carries no such check.
+/// that depend on this one) the door checks it, by three derivations:
+///
+/// - the held one;
+/// - in a symbolic session, a [`Reference`] made right after it. That the two
+///   are one value is what the check assumes: it looks for what moved since;
+/// - another at each ask that the record serves. It must record what the held
+///   one did, and give the reference's value and record, name for name.
+///   Outside a session nothing is named by a scope, and it must give the held
+///   value itself.
+///
+/// The last two run in a [`trial`]'s frame, so that a build with the check and
+/// one without leave the same records. All are compared by text, since a
+/// margin that is no number is not equal to itself, and a Zero that a
+/// deferring session keeps ([`crate::sym::deferred`]) is there what it defers
+/// and not its entry's number, which no two derivations share. A release
+/// build carries no such check.
 ///
 /// # Panics
 ///
-/// In a test build, where the value derived again does not agree with the
-/// held one, or records other decisions.
+/// In a test build, where the value derived again is not the held one's, or
+/// records other decisions.
+pub fn replay_or_derive<H: core::fmt::Debug, R: core::fmt::Debug>(
+    held: Option<(H, &Replayable)>,
+    derive: impl Fn() -> R,
+) -> Got<H, R> {
+    // A holder that hands in a value keeps that one, so what is derived beside
+    // it needs no reference.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    let scope = held
+        .is_none()
+        .then(|| crate::sym::MintScope::checking(PIN))
+        .flatten();
+    match serve(held, &derive) {
+        Ok((held, record, _)) => {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            check_held(&held, record, &derive);
+            #[cfg(not(any(test, feature = "read-pins-testing")))]
+            let _ = record;
+            Got::Held(held)
+        }
+        Err((derived, record)) => {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            let record = Replayable {
+                reference: scope.map(|s| std::sync::Arc::new(Reference::made(s, &derive))),
+                ..record
+            };
+            Got::Derived(derived, record)
+        }
+    }
+}
+
+#[cfg(any(test, feature = "read-pins-testing"))]
+impl Reference {
+    /// `derive` run in `scope`, its text and record.
+    fn made<R: core::fmt::Debug>(scope: crate::sym::MintScope, derive: impl Fn() -> R) -> Self {
+        // The check's reading is none of the caller's, so no watch sees it, and
+        // no counter of work counts it.
+        let _check = held_check::enter();
+        #[cfg(feature = "test-support")]
+        let _unwatched = Watches::NONE.carry();
+        let (text, _, record) = crate::sym::trial_anew(scope, || {
+            let (value, recording, record) = held_replayable(derive);
+            (text_of(&value), recording, record)
+        });
+        Self {
+            scope,
+            text,
+            record,
+        }
+    }
+}
+
+/// `value`'s text, a deferred Zero in it written as what it defers.
+#[cfg(any(test, feature = "read-pins-testing"))]
+fn text_of(value: &impl core::fmt::Debug) -> String {
+    crate::sym::deferred::spelling_entries(|| format!("{value:?}"))
+}
+
+/// [`replay_or_derive`]'s check of `held`, whose `record` was served.
+#[cfg(any(test, feature = "read-pins-testing"))]
+fn check_held<R: core::fmt::Debug>(
+    held: &impl core::fmt::Debug,
+    record: &Replayable,
+    derive: impl Fn() -> R,
+) {
+    let differs = "a held value differs from the one derived again";
+    // As a reference's ([`Reference::made`]).
+    let _check = held_check::enter();
+    #[cfg(feature = "test-support")]
+    let _unwatched = Watches::NONE.carry();
+    let Some(reference) = &record.reference else {
+        let again = crate::sym::trial(&[PIN], || {
+            let (value, recording, record) = held_replayable(derive);
+            (text_of(&value), recording, record)
+        });
+        check_recorded(record, &again.2.recorded, text_of);
+        assert!(again.0 == text_of(held), "{differs}");
+        return;
+    };
+    let again = Reference::made(reference.scope, derive);
+    // What the held one recorded, a deferred Zero as only that.
+    let recorded = &again.record.recorded;
+    check_recorded(record, recorded, |r| format!("{r:?}"));
+    check_recorded(&reference.record, recorded, text_of);
+    assert!(again.text == reference.text, "{differs}");
+}
+
+/// Whether `record`, as it stands here, is `recorded` by `text`.
+#[cfg(any(test, feature = "read-pins-testing"))]
+fn check_recorded(record: &Replayable, recorded: &Recorded, text: impl Fn(&Recorded) -> String) {
+    let here = record
+        .here()
+        .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
+    assert!(
+        text(recorded) == text(&here),
+        "a held value's record is not what deriving it again records: {} verdicts, {} \
+         escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
+        here.verdicts.len(),
+        here.escalations.len(),
+        here.marks.len(),
+        recorded.verdicts.len(),
+        recorded.escalations.len(),
+        recorded.marks.len(),
+        here.verdicts
+            .iter()
+            .zip(&recorded.verdicts)
+            .find(|(a, b)| a != b)
+    );
+}
+
+/// **[`replay_or_derive`] for a value held from another derivation than the
+/// one that checks it** (a certificate proved on a wider span). In a test build
+/// `derive` proves it again at each ask that the record serves, `agree` judges
+/// the two, and their records must be the same.
+///
+/// # Panics
+///
+/// In a test build, where the two do not agree or record other decisions.
 #[cfg_attr(
     not(any(test, feature = "read-pins-testing")),
     allow(unused_variables, clippy::needless_pass_by_value)
 )]
-#[cfg_attr(
-    any(test, feature = "read-pins-testing"),
-    expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: a re-derivation checked against the held value; its decisions are discarded with its Sym logs"
-    )
-)]
-pub fn replay_or_derive<R>(
+pub fn replay_or_prove<R>(
     held: Option<(R, &Replayable)>,
     derive: impl FnOnce() -> R,
     agree: impl FnOnce(&R, &R) -> bool,
@@ -4728,33 +4900,10 @@ pub fn replay_or_derive<R>(
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
         let _check = held_check::enter();
-        let here = record
-            .here()
-            .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
-        let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
-        let recorded = recording.recorded();
-        // By text where not by value: a margin that is no number is not
-        // equal to itself.
+        let (again, _, proved) = crate::sym::trial(&[PIN], || held_replayable(derive));
+        check_recorded(record, &proved.recorded, text_of);
         assert!(
-            *recorded == here
-                || crate::sym::deferred::spelling_entries(|| {
-                    format!("{recorded:?}") == format!("{here:?}")
-                }),
-            "a held value's record is not what deriving it again records: {} verdicts, {} \
-             escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
-            here.verdicts.len(),
-            here.escalations.len(),
-            here.marks.len(),
-            recorded.verdicts.len(),
-            recorded.escalations.len(),
-            recorded.marks.len(),
-            here.verdicts
-                .iter()
-                .zip(&recorded.verdicts)
-                .find(|(a, b)| a != b)
-        );
-        assert!(
-            crate::sym::deferred::spelling_entries(|| agree(&held, &again)),
+            agree(&held, &again),
             "a held value differs from the one derived again"
         );
     }
@@ -5149,6 +5298,11 @@ impl Real for Probe {
         false
     }
 
+    /// `f64`'s verbatim.
+    fn same_number(self, other: Self) -> bool {
+        self.0.same_number(other.0)
+    }
+
     /// **INEXACT**, `f64`'s verbatim: the recording scalar's value
     /// channel IS an `f64` and every comparison it makes is that
     /// `f64`'s.
@@ -5418,13 +5572,6 @@ impl crate::real::CertifiedEnclosure for Probe {
         crate::real::CertifiedEnclosure::bracket_read(self.0)
     }
 
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
-    }
-
     fn certified_bracket(self) -> Option<crate::Ends> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
@@ -5473,6 +5620,18 @@ impl crate::spline::SpanLocate for Probe {
 
     fn plain_constant(self) -> Option<f64> {
         crate::spline::SpanLocate::plain_constant(self.0)
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
@@ -5909,7 +6068,7 @@ mod tests {
         assert_eq!(log.escalations[0].predicate(), StatsAsked::VlogE.erased());
         assert_eq!(
             log.escalations[0].source.predicate,
-            Some(StatsAsked::VlogE.erased())
+            StatsAsked::VlogE.erased()
         );
         assert_eq!(open_frames(), 0);
     }
@@ -5997,8 +6156,8 @@ mod tests {
                 "refused {refused}"
             );
             let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-            let want: &[Option<Predicate>] = if refused {
-                &[Some(StatsAsked::RouteEscalation.erased())]
+            let want: &[Predicate] = if refused {
+                &[StatsAsked::RouteEscalation.erased()]
             } else {
                 &[]
             };
@@ -6121,9 +6280,17 @@ mod tests {
         7
     }
 
-    fn replayed(held: &Replayable, derive: impl FnOnce() -> u32) -> (Got<u32>, Recorded) {
+    /// A value as a holder first takes it: derived, with its record.
+    fn first(derive: impl Fn() -> u32) -> (u32, Replayable) {
+        match replay_or_derive(None::<((), _)>, derive) {
+            Got::Derived(value, record) => (value, record),
+            Got::Held(()) => unreachable!("nothing is held"),
+        }
+    }
+
+    fn replayed(held: &Replayable, derive: impl Fn() -> u32) -> (Got<u32>, Recorded) {
         let bracket = Bracket::open();
-        let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+        let got = replay_or_derive(Some((7, held)), derive);
         (got, bracket.finish())
     }
 
@@ -6133,7 +6300,7 @@ mod tests {
     #[test]
     fn a_held_value_replays_every_channel() {
         let bracket = Bracket::open();
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let first = bracket.finish();
         assert_eq!(first.verdicts.len(), 2, "the premise");
         assert_eq!(first.escalations.len(), 1, "the premise");
@@ -6164,15 +6331,15 @@ mod tests {
         };
         let derived = |held: &Replayable| matches!(replayed(held, derivation).0, Got::Derived(..));
 
-        let (_, outside) = run_replayable(derivation);
+        let (_, outside) = first(derivation);
         assert!(!derived(&outside), "the premise");
-        let (_, checked) = checking(|| run_replayable(derivation));
+        let (_, checked) = checking(|| first(derivation));
         assert!(derived(&checked));
         assert!(!checking(|| derived(&checked)));
 
         let mut inside = Replayable::default();
         in_an_attempt(&mut || {
-            inside = run_replayable(derivation).1;
+            inside = first(derivation).1;
             assert!(derived(&outside));
             assert!(!derived(&inside));
         });
@@ -6192,10 +6359,10 @@ mod tests {
             let _ = decide(ReplayRow::Read, Margin::of(Probe(1.0)), band());
             7
         };
-        let (_, sampled) = run_replayable(sampling);
+        let (_, sampled) = first(sampling);
         assert!(matches!(replayed(&sampled, sampling).0, Got::Derived(..)));
         assert_eq!(take_samples().len(), 2);
-        let (_, silent) = run_replayable(derivation);
+        let (_, silent) = first(derivation);
         assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
     }
 
@@ -6224,7 +6391,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "a held value differs from the one derived again")]
     fn a_held_value_that_differs_is_refused() {
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let _ = replayed(&record, || derivation() + 1);
     }
 
@@ -6232,7 +6399,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "a held value's record is not what deriving it again records")]
     fn a_held_record_that_differs_is_refused() {
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let _ = replayed(&record, || 7);
     }
 
@@ -6252,15 +6419,15 @@ mod tests {
         let read = |held: &Replayable, derive: fn() -> u32| {
             let bracket = Bracket::open();
             read_candidate(SEARCH, [0, 1], || {
-                let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+                let got = replay_or_derive(Some((7, held)), derive);
                 assert!(matches!(got, Got::Held(7)));
                 (CandidateRead::Clear, ())
             });
             bracket.finish()
         };
-        let (_, record) = run_replayable(decided);
+        let (_, record) = first(decided);
         assert_eq!(read(&record, decided), Recorded::default());
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let kept = read(&record, derivation);
         assert_eq!((kept.verdicts.len(), kept.escalations.len()), (2, 1));
         let items: Vec<_> = kept.marks.iter().map(|m| m.item).collect();
@@ -6749,7 +6916,7 @@ mod tests {
                 MarginDiag::enclosure(lo, hi),
                 "{label}: the enclosure"
             );
-            assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
+            assert_eq!(got.predicate, StatsAsked::LaneStraddle.erased());
             assert!(!got.terminal_sliver, "{label}: curable");
             assert!(recorded.verdicts.is_empty(), "the door classifies nothing");
             assert_eq!(

@@ -340,7 +340,7 @@ impl Pair {
         }
         if let Some(fault) = &said.refused {
             let predicate = match fault {
-                MeetFault::Escalated(diag) => diag.predicate,
+                MeetFault::Escalated(diag) => Some(diag.predicate),
                 MeetFault::Unsettled(Unsettled::Exhausted) => None,
                 other => panic!("{label}: refused by {other:?}"),
             };

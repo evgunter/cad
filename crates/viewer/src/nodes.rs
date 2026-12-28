@@ -3032,6 +3032,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Skin { .. }
         | NodeErrorKind::Loft(_)
         | NodeErrorKind::PathSweep(_)
+        | NodeErrorKind::ScrewSweep(_)
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::ParamBox { .. }
         | NodeErrorKind::Seed { .. }

@@ -718,14 +718,12 @@ pub enum MergeCoplanarError {
     /// A face of a run has a boundary that does not certify on the
     /// record the run is left on ([`Body::class_token`]): the class
     /// reading held every cell of every moved face within ε of that
-    /// record, read with the gate's own instruments, so this is a kernel
-    /// defect: the two disagreeing, or a reading of the gate's the class
-    /// does not take ([`Body::one_record`] lists them). Refused under both
-    /// failure regimes.
-    ///
-    /// Where the error is [`EulerOpError::OutlivesMerge`] it is a limit and
-    /// no defect: the surgery left an edge between two faces of one spline
-    /// record, and nothing describes it there.
+    /// record, read with the gate's own instruments, so where the two
+    /// disagree this is a kernel defect. Where the gate refused by a
+    /// reading the class does not take ([`Body::one_record`] lists them) it
+    /// is a limit and no defect, as where the surgery left an edge between
+    /// two faces of one spline record ([`EulerOpError::OutlivesMerge`]).
+    /// Refused under both failure regimes.
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,
@@ -1175,6 +1173,22 @@ const CROSS_OR_SMOOTH: &str =
     geom_core::move_recourse!("so the faces at that edge clearly cross or are clearly smooth");
 
 impl MergeCoplanarError {
+    /// The face of the body as it was handed in that a refusal of its
+    /// geometry is about: the one whose record a class was read against, or
+    /// the kept one whose boundary was. `None` where it names none.
+    #[must_use]
+    pub fn face(&self) -> Option<FaceKey> {
+        match self {
+            Self::ClassUnheld { refusal } => Some(refusal.kept),
+            Self::KeptBoundaryUndescribed { face, .. }
+            | Self::KeptBoundaryMixed { face, .. }
+            | Self::KeptBoundaryOffFace { face, .. }
+            | Self::KeptBoundaryUndecided { face, .. }
+            | Self::PairExtentUnread { face } => Some(*face),
+            _ => None,
+        }
+    }
+
     /// The door's refusal for `refusal` at one of `boundary`'s edges,
     /// naming the kept face it was walked from.
     pub(crate) fn of_kept_boundary(
@@ -1669,15 +1683,20 @@ impl MergeCoplanarError {
             Self::OneRecordUncertified {
                 error: error @ EulerOpError::OutlivesMerge { .. },
             } => write!(f, "merge_coplanar_faces: {error}{}", not_yet()),
-            Self::OneRecordUncertified { error } => write!(
-                f,
-                "merge_coplanar_faces: a face the merge decided one carrier with its run does \
-                 not certify on the record the run was left on: {error}{}",
-                geom_brep::recourse::defect_after(
+            Self::OneRecordUncertified { error } => {
+                write!(
+                    f,
+                    "merge_coplanar_faces: a face the merge decided one carrier with its run \
+                     does not certify on the record the run was left on: {error}"
+                )?;
+                if error.past_the_class_reading() {
+                    write!(f, "{}", not_yet())
+                } else {
                     // reads-at: build — the merge built the record, at a build
-                    geom_brep::recourse::at_build(at)
-                )
-            ),
+                    let at = geom_brep::recourse::at_build(at);
+                    write!(f, "{}", geom_brep::recourse::defect_after(at))
+                }
+            }
             Self::ClassUnheld { refusal } => write!(f, "merge_coplanar_faces: {refusal}"),
             Self::PairExtentUnread { face } => write!(
                 f,
@@ -5189,21 +5208,13 @@ mod tests {
         assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
         assert_eq!(
             read(b"un"),
-            (
-                vec![],
-                vec![no],
-                vec![Some(RingPlaceRead::Outline.erased())]
-            )
+            (vec![], vec![no], vec![RingPlaceRead::Outline.erased()])
         );
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
         assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
         assert_eq!(
             read(b"cn"),
-            (
-                vec![],
-                vec![no],
-                vec![Some(RingPlaceRead::Outline.erased())]
-            )
+            (vec![], vec![no], vec![RingPlaceRead::Outline.erased()])
         );
     }
 

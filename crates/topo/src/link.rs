@@ -1576,7 +1576,7 @@ impl<T: Decide> Unread<T> {
     /// in band, or a decided zero.
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
-            Unsettled::InBand(why) => why.predicate,
+            Unsettled::InBand(why) => Some(why.predicate),
             Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }
@@ -8357,7 +8357,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -8387,7 +8387,7 @@ mod turn_unread_rows {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::link::LinkRead::Wedge.erased()),
+            predicate: crate::link::LinkRead::Wedge.erased(),
             terminal_sliver: false,
         };
         assert_eq!(

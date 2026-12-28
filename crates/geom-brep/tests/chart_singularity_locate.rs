@@ -424,7 +424,7 @@ fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it()
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
+                        if cause.predicate == geom_brep::SphereFaceRead::ArcSpanForward.erased()
                 ),
                 "forward {forward}: {:?} {:?}",
                 l.singularity,

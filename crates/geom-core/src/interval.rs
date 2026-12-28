@@ -319,18 +319,18 @@ impl Interval {
     /// computation behind it.
     #[must_use]
     pub fn from_certified<T: CertifiedBounds>(x: T) -> Self {
-        let cap = if x.certified_bracket().is_some() {
-            Decoration::Def
-        } else {
-            Decoration::Trv
-        };
+        // Asked once where it certifies: a symbolic value's ends cost a
+        // read of its expression.
+        if let Some(e) = x.certified_bracket() {
+            return Self::at_most_defined(e.lo(), e.hi());
+        }
         #[expect(
             clippy::disallowed_methods,
             reason = "carried: the enclosure is capped below `Def`, so the refusal stays on it"
         )]
         let ends = x.unasked_ends();
         let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
-        Self(DInterval::from_bounds(lo, hi).with_dec_capped(cap))
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(Decoration::Trv))
     }
 
     /// `[lo, hi]` decorated `Def`: the conversion from
@@ -534,6 +534,12 @@ impl Neg for Interval {
 impl Real for Interval {
     fn same_value(self, other: Self) -> bool {
         self.same_enclosure(other)
+    }
+
+    // owed(equal-wide-enclosures-are-read-as-one-value-by-six-readers) — Real::same_number at
+    //   Interval: an enclosure wider than a point is read as its copy's, and another real may hold it
+    fn same_number(self, other: Self) -> bool {
+        self.ends() == other.ends()
     }
 
     /// **EXACT**: the value channel is a CERTIFIED enclosure of the
@@ -1571,13 +1577,6 @@ impl crate::real::CertifiedEnclosure for Interval {
         self
     }
 
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
-    }
-
     fn certified_bracket(self) -> Option<crate::Ends> {
         self.ends()
     }
@@ -1721,6 +1720,18 @@ impl crate::spline::SpanLocate for Interval {
 
     fn plain_constant(self) -> Option<f64> {
         self.point_value()
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
@@ -2000,6 +2011,17 @@ impl KinkJacobian for Interval {
             DInterval::from_bounds(0.0, 0.0),
             self.0.decoration(),
         ))
+    }
+
+    /// NaI unless the gap's slot is the certified point zero. Not the
+    /// entire line, which a zero factor takes back to a clean zero: what
+    /// the slope is unknown of is the form, not this one number.
+    fn known_while_still(self, gap: Self) -> Self {
+        if gap.is_certified() && gap.0.lo() == 0.0 && gap.0.hi() == 0.0 {
+            self
+        } else {
+            Self(DInterval::nai())
+        }
     }
 
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied

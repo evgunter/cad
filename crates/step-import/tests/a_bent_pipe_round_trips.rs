@@ -803,7 +803,7 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
     let clear = 1e3 * tol().eps().max(1e-9);
     match moved(&into_a_straight(), OUT, 3.0 * tol().eps()) {
         Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-            assert_eq!(source.predicate, Some(SectionCircleRead::Circles.erased()));
+            assert_eq!(source.predicate, SectionCircleRead::Circles.erased());
             let told = e.render();
             assert!(
                 told.contains("so they touch along it") && !told.contains("tolerance below"),
@@ -944,7 +944,7 @@ fn a_taper_off_the_section_circle_refuses_in_band() {
     let legs = [turn(1000.0, 0.7, 1.0), taper(150.0)];
     match moved(&legs, WIDE, 3.0 * tol().eps()) {
         Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-            assert_eq!(source.predicate, Some(SectionCircleRead::Circles.erased()));
+            assert_eq!(source.predicate, SectionCircleRead::Circles.erased());
             let told = e.render();
             assert!(
                 told.contains("meet along the circle") && !told.contains("tolerance below"),
@@ -1103,7 +1103,7 @@ fn a_flare_off_the_section_circle_refuses_in_band() {
     ] {
         match moved(&[turn(1000.0, 0.7, 1.0), flare], unit, 3.0 * tol().eps()) {
             Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-                assert_eq!(source.predicate, Some(asked.erased()), "{name}");
+                assert_eq!(source.predicate, asked.erased(), "{name}");
                 let told = e.render();
                 assert!(told.contains(sentence), "{name}: {told}");
                 assert_eq!(told.contains("tolerance below"), smaller, "{name}: {told}");

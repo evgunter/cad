@@ -1293,11 +1293,21 @@ pub enum ValidationError {
         /// The fit door's typed refusal.
         error: geom_brep::OffsetFitError,
     },
+    /// Tier 3: a screw's wall is no longer certified against its screw at
+    /// rest. Raised where the slot's certificate is not read, as
+    /// [`ValidationError::ApproxCertification`] is for an offset.
+    ScrewCertification {
+        /// The face.
+        face: FaceKey,
+        /// The certificate's refusal.
+        error: geom_brep::ScrewFitError,
+    },
     /// Tier 3: a face carries an approximating surface and the pass
     /// was handed no re-derivation door.
     ///
     /// Where `Some` comes from, and what its absence means:
-    /// [`crate::AtRestPolicy::offset_fit_lane`].
+    /// [`crate::AtRestPolicy::offset_fit_lane`], and for a screw's wall
+    /// [`crate::AtRestPolicy::screw_lane`].
     ///
     /// Reported rather than skipped: a surface certificate is the one
     /// claim this kernel refuses to leave unchecked, and passing a
@@ -1306,6 +1316,8 @@ pub enum ValidationError {
     ApproxLaneUnsupported {
         /// The face whose approximating surface has no door.
         face: FaceKey,
+        /// What the surface describes, whose door is missing.
+        of: geom::DescribedKind,
         /// The scalar the check ran at ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
@@ -2249,7 +2261,7 @@ pub enum ValidationError {
     /// **Tier 3, one region per face, on a spline chart**: two loops of the
     /// face were not shown to stand apart along it. They cross, touch, or
     /// come closer than the reading tells from that, and it does not say
-    /// which.
+    /// which. On a wall whose speeds vary much that may be many times ε.
     LoopsNotShownApart {
         /// The face.
         face: FaceKey,
@@ -4661,6 +4673,7 @@ fn classify_offset_fit(
         | O::Fit(_)
         | O::Structure(_)
         | O::InvalidRequest { .. }
+        | O::NotAnOffset
         | O::NonFiniteSample { .. }
         | O::WindowUnsupported { .. } => (
             "its stored fit is not well-formed",
@@ -4782,18 +4795,18 @@ pub(crate) fn classify_mass_props(
             // bit, or a chart pole inside the face): stored data that is
             // wrong.
             P::SphereLoop { .. } => reading(
-                "a sphere face's boundary does not bound a region of its sphere",
+                "a sphere or spheroid face's boundary does not bound a region of its surface",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseContradicted => reading(
-                "a sphere face is inside-out against its own boundary, or holds a pole of \
-                 its sphere inside it",
+                "a sphere or spheroid face is inside-out against its own boundary, or holds a \
+                 pole of its surface inside it",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
             P::SenseInverted => reading(
-                "a sphere face with holes is inside-out against its own boundary",
+                "a sphere or spheroid face with holes is inside-out against its own boundary",
                 defect_ending(at).into(),
                 source.refusal(),
             ),
@@ -4905,8 +4918,21 @@ pub(crate) fn classify_mass_props(
                         let (why, recourse, standing) = classify_offset_fit(error, at);
                         (why.into(), recourse, standing)
                     }
-                    C::ApproxUnfitted { .. } => (
-                        "the base scalar fits no offset of an approximating surface".into(),
+                    C::Screw { .. } => (
+                        "a screw's wall does not certify against its screw".into(),
+                        defect_ending(at).into(),
+                        Err(Aborts),
+                    ),
+                    C::ApproxUnfitted { of, .. } => (
+                        match of {
+                            geom::DescribedKind::Offset => {
+                                "the base scalar fits no offset of an approximating surface"
+                            }
+                            geom::DescribedKind::Screw => {
+                                "the base scalar does not certify a screw's wall"
+                            }
+                        }
+                        .into(),
                         NOT_YET_ENDING.into(),
                         Ok(Refusal::Limit),
                     ),
@@ -5822,7 +5848,27 @@ impl ValidationError {
                     tail(&recourse)
                 )
             }
-            Self::ApproxLaneUnsupported { scalar, .. } => write!(
+            Self::ScrewCertification { error, .. } => write!(
+                f,
+                "a face swept by a screw no longer keeps to it: {error}{}",
+                tail(&defect_ending(door))
+            ),
+            Self::ApproxLaneUnsupported {
+                of: geom::DescribedKind::Screw,
+                scalar,
+                ..
+            } => write!(
+                f,
+                "a face is swept by a screw, and the check at the {scalar} scalar cannot certify \
+                 it against its screw. Recourse: check the body at a scalar that certifies, such \
+                 as the {} one",
+                <f64 as geom_core::Real>::NAME
+            ),
+            Self::ApproxLaneUnsupported {
+                of: geom::DescribedKind::Offset,
+                scalar,
+                ..
+            } => write!(
                 f,
                 "a face carries a fitted offset surface, and the check at the {scalar} scalar \
                  had no offset-fit door to re-derive its certificate with; only {holders} holds \
@@ -6420,7 +6466,8 @@ impl ValidationError {
             Self::LoopsNotShownApart { .. } => write!(
                 f,
                 "two loops of the boundary of a face on a spline surface could not be shown \
-                 apart: they cross, touch, or run too close to tell. {LOOPS_CLEAR}"
+                 apart: they cross, touch, or run too close to tell, which on an uneven surface \
+                 can be many times the tolerance. {LOOPS_CLEAR}"
             ),
             Self::LoopPlaceUnread { .. } => write!(
                 f,
@@ -6929,10 +6976,10 @@ impl ValidationError {
                 | Merge::PeriodClosure { .. }
                 | Merge::CapWithNoVertex { .. }
                 | Merge::WithheldRunNotWhole { .. }
-                | Merge::NeighbourNetsUndecided { .. }
-                | Merge::OneRecordUncertified {
-                    error: crate::EulerOpError::OutlivesMerge { .. },
-                } => Ok(Refusal::Limit),
+                | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
+                Merge::OneRecordUncertified { error } if error.past_the_class_reading() => {
+                    Ok(Refusal::Limit)
+                }
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
                 Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),
@@ -6984,6 +7031,7 @@ impl ValidationError {
             | Self::Band { .. }
             | Self::DanglingDescription { .. }
             | Self::UncertifiableSurface { .. }
+            | Self::ScrewCertification { .. }
             | Self::PoisonedSurfaceDescription { .. }
             | Self::PoisonedSurfaceDatum { .. }
             | Self::PoisonedCurveDatum { .. }
@@ -9739,15 +9787,37 @@ pub(crate) fn tier3_local_checks_marked<
             // door. Nor its band: the door meters at `Band::linear(tol)`,
             // which it derives itself, NOT at this battery's `band`.
             // A slot holding no certificate has none to read: it derives.
+            Ok(Surface::Approx(held_by)) if held_by.screw().is_some() => {
+                let read = slot.screw();
+                if read.is_some_and(|r| r.at == Some(tol.eps())) {
+                    approx_read_tally::read();
+                    continue;
+                }
+                approx_read_tally::derived();
+                errors.extend(match T::screw_lane() {
+                    Some(lane) => lane
+                        .certify(held_by.description(), held_by.fit(), held_by.window(), tol)
+                        .err()
+                        .map(|error| ValidationError::ScrewCertification {
+                            face: face_key,
+                            error,
+                        }),
+                    None => Some(ValidationError::ApproxLaneUnsupported {
+                        face: face_key,
+                        of: geom::DescribedKind::Screw,
+                        scalar: T::NAME,
+                    }),
+                });
+            }
             Ok(Surface::Approx(held_by)) => {
                 match slot.offset().unwrap_or(crate::ApproxRead::Derive(held_by)) {
                     crate::ApproxRead::Read(classified, _)
                         if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
                     {
-                        offset_read_tally::read();
+                        approx_read_tally::read();
                     }
                     crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx) => {
-                        offset_read_tally::derived();
+                        approx_read_tally::derived();
                         match offset_fit {
                             Some(lane) => {
                                 if let Err(error) = lane.recertify(approx, tol) {
@@ -9760,6 +9830,7 @@ pub(crate) fn tier3_local_checks_marked<
                             None => {
                                 errors.push(ValidationError::ApproxLaneUnsupported {
                                     face: face_key,
+                                    of: geom::DescribedKind::Offset,
                                     scalar: T::NAME,
                                 });
                             }
@@ -12433,63 +12504,6 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             band,
         )
         .unwrap_or_else(|| ring_outer_meeting(body, normal, &ring_cycle, &outer_cycle, band))
-    })
-}
-
-/// **Whether a loop meets itself away from the vertices its edges
-/// share**: each pair of its edges, one of them named by `moved`, read as
-/// [`ring_outer_contact`] reads an edge of each of two loops. An edge
-/// pair that shares a vertex is read off its other ends, which find one
-/// edge folded back along the other; two straight edges that share a
-/// vertex meet in no second point, unless one runs along the other.
-///
-/// The census answers this too (`census.rs`, passes 2, 5 and 5′), but as
-/// findings over every pair of a whole body against its contact records.
-/// This is asked of a body still being made, of the edges that moved, and
-/// its answer names the two that meet, for a refusal.
-///
-/// It says nothing of an edge on a carrier [`reads_carrier`] leaves out,
-/// nor of a second meeting of a line and a curve that share a vertex.
-pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
-    body: &Body<T>,
-    r#loop: LoopKey,
-    moved: &dyn Fn(EdgeKey) -> bool,
-    band: Band,
-) -> RingOuterVerdict {
-    let normal = body
-        .get_loop(r#loop)
-        .and_then(|l| body.get_face(l.face))
-        .and_then(|f| plane_gate(body, f.surface))
-        .map(|plane| plane.axis());
-    let (Some(cycle), Some(normal)) = (loop_cycle_of(body, r#loop), normal) else {
-        return RingOuterVerdict::Disjoint;
-    };
-    let edges: Vec<(HalfEdgeKey, EdgeKey, [VertexKey; 2])> = cycle
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &he)| {
-            let half = body.half_edges.get(he)?;
-            let end = body.half_edges.get(cycle[(i + 1) % cycle.len()])?.start;
-            Some((he, half.edge, [half.start, end]))
-        })
-        .collect();
-    let pairs = (edges.iter().enumerate())
-        .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
-        .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)));
-    whether_loops_meet(|| {
-        RingOuterVerdict::of_pairs(pairs.map(|(&(ha, _, va), &(hb, _, vb))| {
-            let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
-                of.into_iter().filter(|v| !from.contains(v)).collect()
-            };
-            let (own, other) = (apart(va, vb), apart(vb, va));
-            strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band).unwrap_or_else(|| {
-                if own.len() == 2 && other.len() == 2 {
-                    segments_contact(body, normal, &[ha], &[hb], band)
-                } else {
-                    RingOuterVerdict::Disjoint
-                }
-            })
-        }))
     })
 }
 
@@ -16673,7 +16687,7 @@ mod tests {
                 source: Indeterminate {
                     margin,
                     band: Band::enclosure_sign(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             };
@@ -16741,7 +16755,7 @@ mod tests {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-            predicate: Some(ContainRead::CurvedCarrier.erased()),
+            predicate: ContainRead::CurvedCarrier.erased(),
             terminal_sliver: false,
         };
         let face = FaceKey::default();
@@ -16945,7 +16959,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::MaterialSide.erased()),
+            predicate: geom_brep::WedgeRead::MaterialSide.erased(),
             terminal_sliver: false,
         };
         let rows = [
@@ -17040,7 +17054,7 @@ mod tests {
             Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
+                predicate: geom_brep::ChartIncidence::Sphere.erased(),
                 terminal_sliver: false,
             },
         ));
@@ -17165,7 +17179,7 @@ mod tests {
                     Indeterminate {
                         margin: MarginDiag::value(5e-9),
                         band,
-                        predicate: Some(geom_brep::ChartIncidence::Sphere.erased()),
+                        predicate: geom_brep::ChartIncidence::Sphere.erased(),
                         terminal_sliver: false,
                     },
                 )),
@@ -17200,7 +17214,7 @@ mod tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let in_band = diag(MarginDiag::value(5e-9));
@@ -17592,7 +17606,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let collapsed = CertifyError::ArmCollapsed {
@@ -17607,6 +17621,11 @@ mod tests {
             face: FaceKey::default(),
             edge: EdgeKey::default(),
             escalation: geom_brep::MustCarryEscalation::at(geom_brep::MustCarryRung::Arm, in_band),
+        };
+        let section_arc = crate::JoinError::SectionArcWidthEscalated {
+            face: FaceKey::default(),
+            ends: (VertexKey::default(), VertexKey::default()),
+            diag: in_band,
         };
         let tellings = [
             (
@@ -17630,6 +17649,10 @@ mod tests {
             (
                 "merge, kept boundary",
                 merge.render(geom_brep::recourse::Reading::Build),
+            ),
+            (
+                "join, a piece of a section",
+                section_arc.render(geom_brep::recourse::Reading::Build),
             ),
         ];
         for (door, text) in &tellings {
@@ -20674,14 +20697,14 @@ mod tests {
         }
     }
 
-    /// [`loop_own_contact`] on the outer loop over `outer`, in `z = 0`,
-    /// with side `i` running from corner `i` and the sides `moved` moved;
-    /// `arc` draws a side as the arc about a centre.
+    /// What [`crate::edges_apart`] refuses of the face over `outer`, in
+    /// `z = 0`, with side `i` running from corner `i` and the sides `moved`
+    /// moved; `arc` draws a side as the arc about a centre.
     fn own_contact(
         outer: &[(f64, f64)],
         arc: Option<(usize, (f64, f64))>,
         moved: &[usize],
-    ) -> RingOuterVerdict {
+    ) -> Option<crate::edges_apart::HowEdgesMeet> {
         let tol = Tol::witness();
         let at = |(x, y): (f64, f64)| Point3::new(x, y, 0.0);
         let corners: Vec<Point3<f64>> = outer.iter().copied().map(at).collect();
@@ -20706,9 +20729,12 @@ mod tests {
             let edge = side(&body, i);
             recarry_as_arc(&mut body, edge, at(centre), tol);
         }
-        let moved: Vec<EdgeKey> = moved.iter().map(|&i| side(&body, i)).collect();
+        let moved = moved.iter().map(|&i| side(&body, i)).collect();
         let band = Band::linear(tol).unwrap();
-        loop_own_contact(&body, r#loop, &|e| moved.contains(&e), band)
+        let face = body.get_loop(r#loop).unwrap().face;
+        crate::edges_apart::edges_stand_apart(&body, [face], &moved, band)
+            .err()
+            .map(|found| found.how)
     }
 
     /// **An edge in band of running along another is no contact and no
@@ -20764,7 +20790,7 @@ mod tests {
             let got = read(gap);
             assert!(
                 matches!(&got, Some(RingOuterVerdict::Escalated(why))
-                    if why.predicate == Some(geom::CarrierRead::Gap.erased())),
+                    if why.predicate == geom::CarrierRead::Gap.erased()),
                 "{gap} zeros off: {got:?}"
             );
         }
@@ -20781,15 +20807,12 @@ mod tests {
         for moved in [&[0][..], &[3], &[0, 3]] {
             let read = own_contact(&outline, None, moved);
             assert!(
-                matches!(
-                    read,
-                    RingOuterVerdict::Contact(RingContact::EdgesMeet { .. })
-                ),
+                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
                 "{moved:?}: {read:?}"
             );
         }
         let read = own_contact(&outline, None, &[1, 2]);
-        assert!(matches!(read, RingOuterVerdict::Disjoint), "{read:?}");
+        assert!(read.is_none(), "{read:?}");
     }
 
     /// **A side folded back along the one before it is read**, though the
@@ -20799,11 +20822,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (2.0, 0.0), (2.0, 3.0), (0.0, 3.0)];
         let read = own_contact(&outline, None, &[1]);
         assert!(
-            matches!(
-                read,
-                RingOuterVerdict::Contact(RingContact::VertexOnEdge { .. })
-                    | RingOuterVerdict::Contact(RingContact::OuterVertexOnEdge { .. })
-            ),
+            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
             "{read:?}"
         );
     }
@@ -20815,14 +20834,11 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)];
         let dips = own_contact(&outline, Some((2, (2.0, 1.2))), &[2]);
         assert!(
-            matches!(
-                dips,
-                RingOuterVerdict::Contact(RingContact::EdgesMeet { .. })
-            ),
+            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet)),
             "{dips:?}"
         );
         let bulges = own_contact(&outline, Some((2, (2.0, 0.8))), &[2]);
-        assert!(matches!(bulges, RingOuterVerdict::Disjoint), "{bulges:?}");
+        assert!(bulges.is_none(), "{bulges:?}");
     }
 
     /// The lamina on the plane `z = 0.4·x` whose loops stand over the
@@ -21398,7 +21414,7 @@ mod tests {
                 _ => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(geom::CarrierRead::Gap.erased())
+                        if d.predicate == geom::CarrierRead::Gap.erased()
                 ),
             };
             assert!(ok, "{name}: wrong verdict, {verdict:?}");
@@ -21514,9 +21530,9 @@ mod tests {
                 "in the spiric's band" => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some(ContainRead::SpiricOn.erased())
+                        if d.predicate == ContainRead::SpiricOn.erased()
                             || (tol.eps() <= test_utils::least_eps()
-                                && d.predicate == Some(ContainRead::SpiricClear.erased()))
+                                && d.predicate == ContainRead::SpiricClear.erased())
                 ),
                 _ => matches!(
                     verdict,
@@ -23348,7 +23364,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(CensusRead::VertexVertex.erased()),
+                predicate: CensusRead::VertexVertex.erased(),
                 terminal_sliver: false,
             },
         };
@@ -23855,7 +23871,7 @@ mod offset_fit_door_rows {
         assert!(
             errors.iter().any(|e| matches!(
                 e,
-                ValidationError::ApproxLaneUnsupported { face: f, scalar: "f64" } if *f == face
+                ValidationError::ApproxLaneUnsupported { face: f, of: geom::DescribedKind::Offset, scalar: "f64" } if *f == face
             )),
             "check 1 must report the face it could not re-derive: {errors:?}"
         );
@@ -23924,10 +23940,10 @@ mod offset_fit_door_rows {
                 .map(|held| (held, at))
         })
         .expect("the fit certifies at twice the target it was fitted to");
-        super::offset_read_tally::take();
+        super::approx_read_tally::take();
         let (errors, _) = check1_of(crate::fixtures::seed_faced(slot), Some(door));
         assert_eq!(
-            super::offset_read_tally::take(),
+            super::approx_read_tally::take(),
             (0, 1),
             "derived here, not read"
         );
@@ -23952,7 +23968,7 @@ mod offset_fit_door_rows {
         assert!(
             errors.iter().any(|e| matches!(
                 e,
-                ValidationError::ApproxLaneUnsupported { face: f, scalar: "telemetry probe" }
+                ValidationError::ApproxLaneUnsupported { face: f, of: geom::DescribedKind::Offset, scalar: "telemetry probe" }
                     if *f == face
             )),
             "the probe scalar has no fit, so its face must report the absence, naming the \
@@ -24083,7 +24099,7 @@ mod offset_fit_door_rows {
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.erased()),
+                predicate: meter.erased(),
                 terminal_sliver: false,
             },
         };
@@ -24311,7 +24327,7 @@ mod certify_escalation_rows {
             cause: Indeterminate {
                 margin,
                 band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -24605,7 +24621,7 @@ mod certify_escalation_rows {
                     cause: Indeterminate {
                         margin: MarginDiag::value(5.0e-9),
                         band: Band::new(1.0e-9, 1.0e-8).unwrap(),
-                        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                        predicate: geom_core::test_support::StandIn::Reading.erased(),
                         terminal_sliver: false,
                     },
                 })),
@@ -25037,13 +25053,15 @@ mod door_roster {
     }
 }
 
-/// **A finished body holding a record no gate confirmed**, for the rows
-/// that pin a door's gate reading the records its carry lands. No door
-/// stages one: a finished operand holds no record its own gate did not
-/// confirm, and a `⊔` takes its records off its arrivals. So this
-/// writes one into a finished body's fields, which only this module can
-/// reach, and is compiled for tests alone (the `test-support` feature
-/// for the crates above this one).
+/// **A finished body holding what no gate confirmed**: a record
+/// ([`unconfirmed::holding`]), for the rows that pin a door's gate reading
+/// the records its carry lands, or a whole body
+/// ([`unconfirmed::restated`]), for a door that reads geometry the gate does
+/// not read yet. No door stages either: a finished operand holds no record
+/// its own gate did not confirm, and a `⊔` takes its records off its
+/// arrivals. So this writes them into a finished body's fields, which only
+/// this module can reach, and is compiled for tests alone (the
+/// `test-support` feature for the crates above this one).
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub mod unconfirmed {
@@ -25061,6 +25079,21 @@ pub mod unconfirmed {
         records.extend(extra.rows().iter().cloned());
         AtRestBody {
             records,
+            ..finished.clone()
+        }
+    }
+
+    /// `finished` with its body restated as `body`, which no gate read: for
+    /// a body that a reader of finished bodies takes and the gate does not
+    /// read yet. What the finish kept is `finished`'s own, so only a door
+    /// that reads the body and its records may be handed the result.
+    #[must_use]
+    pub fn restated<T: crate::props::AtRestPolicy>(
+        finished: &AtRestBody<T>,
+        body: Body<T>,
+    ) -> AtRestBody<T> {
+        AtRestBody {
+            body,
             ..finished.clone()
         }
     }
@@ -25237,7 +25270,7 @@ mod lone_vertex_ring_ladder {
 /// read by support. Counts in test builds only, on the thread the finish
 /// runs on (check 1 walks the faces on its caller's thread), so rows
 /// run as threads of one process do not share counts.
-pub(crate) mod offset_read_tally {
+pub(crate) mod approx_read_tally {
     #[cfg(any(test, feature = "test-support"))]
     thread_local! {
         static TALLY: core::cell::Cell<(usize, usize)> = const { core::cell::Cell::new((0, 0)) };

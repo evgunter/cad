@@ -67,6 +67,10 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "tube_wall" => SlotId::TubeWall,
         "v_degree" => SlotId::VDegree,
         "heading" => SlotId::Heading,
+        "climb" => SlotId::Climb,
+        "turns" => SlotId::Turns,
+        "across_x" => SlotId::AcrossX,
+        "across_y" => SlotId::AcrossY,
         "clearance_low" => SlotId::ClearanceBound(BoundEnd::Low),
         "clearance_high" => SlotId::ClearanceBound(BoundEnd::High),
         "bound" => SlotId::Bound,
@@ -74,6 +78,7 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         // slot written through the same door).
         "profile" => SlotId::Operand(OperandSlot::Profile),
         "path" => SlotId::Operand(OperandSlot::Path),
+        "outline" => SlotId::Operand(OperandSlot::Outline),
         "axis" => SlotId::Operand(OperandSlot::Axis),
         "axis_line" => SlotId::Operand(OperandSlot::AxisLine),
         "frame" => SlotId::Operand(OperandSlot::Frame),

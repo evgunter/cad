@@ -47,8 +47,9 @@
 //!   where the carrier is rational. Its Bernstein form over a piece of
 //!   the edge bounds it there. A spline carrier is a fit, on both faces
 //!   within its tolerance and not by construction, so it holds no exact
-//!   points of a tangency: only a crossing is taken from it
-//!   ([`contact_over`]).
+//!   points of a tangency: only a crossing is taken from it, but of two
+//!   planes, and of one surface on both sides, a touch too, which holds
+//!   wherever it runs ([`contact_held`]).
 //! - **A row of both faces' spline charts** ([`net_cover`]): the edge, a
 //!   line, a spline or a circle, is one side of each chart's domain. `det(C′, D₊,
 //!   D₋)`, each `D` that chart's derivative across its row, is a
@@ -138,6 +139,11 @@ geom_core::decisions! {
         /// A row, and each chart that leaves it, has a direction over a
         /// knot span: how far each runs.
         RowRegular,
+        /// The crossing of a screw's wall along its strut or its rim, one
+        /// sign over the whole of it.
+        ScrewCrossing,
+        /// Which way such an edge runs along its wall's chart.
+        ScrewWay,
         /// Where two faces change how they meet, how far a chart leaves
         /// the edge: nowhere, where the face has no normal there.
         ChangeNormal,
@@ -238,6 +244,20 @@ pub(crate) struct Crossed {
     pub(crate) sign: NonzeroSign,
     /// `None` beside a spline face ([`CreaseCloses`]).
     pub(crate) closes: Option<CreaseCloses>,
+}
+
+impl Crossed {
+    /// A crossing of raw sign `sign` at every point of the edge, its ends
+    /// included.
+    pub(crate) const fn everywhere(sign: NonzeroSign) -> Self {
+        Self {
+            sign,
+            closes: Some(CreaseCloses {
+                start: false,
+                end: false,
+            }),
+        }
+    }
 }
 
 /// What the reader decided of the contact along the whole edge.
@@ -1394,7 +1414,7 @@ fn bound_or_identity<T: Decide>(
 /// `identity`, levered at the bound from above. The arm is a real length at
 /// every member of the box, so the levered magnitude is zero where the form
 /// is, and there at every reach.
-fn touch<T: Decide>(
+pub(crate) fn touch<T: Decide>(
     magnitude: T,
     identity: Option<Identity<'_, T>>,
     touching: crate::ReachBounds<'_, T>,
@@ -1823,7 +1843,7 @@ fn unread_throughout<T: Decide>(
         (!decided).then_some(touches)
     };
     let straddles = |cause: &Indeterminate| {
-        cause.predicate == Some(ContactRead::Touch.erased())
+        cause.predicate == ContactRead::Touch.erased()
             && cause.margin.kind() == geom_core::MarginKind::Enclosure
             && !geom_core::ladder::in_band(cause)
     };
@@ -2620,7 +2640,7 @@ fn homogeneous_net<T: Real>(curve: &geom::NurbsCurve3<T>) -> Vec<[T; 4]> {
     curve
         .control()
         .iter()
-        .zip(curve.weights())
+        .zip(curve.held_weights())
         .map(|(q, &w)| [q.x * w, q.y * w, q.z * w, w])
         .collect()
 }
@@ -3047,7 +3067,7 @@ impl<T: Decide> Posed<T> {
     /// index), along `u`.
     fn row(&self, j: usize) -> Vec<[T; 4]> {
         let (nu, nv) = self.chart.control_counts();
-        let (control, weights) = (self.chart.control(), self.chart.weights());
+        let (control, weights) = (self.chart.control(), self.chart.held_weights());
         (0..nu)
             .map(|i| {
                 let (p, w) = (control[i * nv + j], weights[i * nv + j]);
@@ -3062,7 +3082,12 @@ impl<T: Decide> Posed<T> {
         geom::NurbsCurve3::new(
             self.chart.knot_values_u().clone(),
             self.chart.control().iter().step_by(nv).copied().collect(),
-            self.chart.weights().iter().step_by(nv).copied().collect(),
+            self.chart
+                .held_weights()
+                .iter()
+                .step_by(nv)
+                .copied()
+                .collect(),
         )
         .ok()
     }
@@ -4292,9 +4317,14 @@ pub(crate) fn contact_over<T: Decide>(
 ///
 /// Two means also answer `None` where they decide nothing, so the turn
 /// bound still carries what it can: a spline carrier's, and an arc row's.
+/// An edge of a screw's wall is read off its section ([`crate::screw_contact`]).
 /// A spline carrier between two analytic faces is a fit, on them within
 /// its tolerance and not by construction, so a touch along one is no
-/// proof (C7) and is `None` too: only its crossings are read. A reading
+/// proof (C7) and is `None` too: only its crossings are read. **Two planes,
+/// and one surface on both sides, are the exceptions**: two planes' normals
+/// are the same at every point, and a surface touches itself at each of
+/// its own, so the touch owes nothing to where the fit runs, and stands. A
+/// surface is one by its stored values, each a point. A reading
 /// not taken leaves nothing on the record: the turn bound's stands alone.
 #[expect(
     clippy::disallowed_methods,
@@ -4307,8 +4337,23 @@ pub(crate) fn contact_held<T: Decide>(
     arms: ContactArms<T>,
     band: Band,
 ) -> Option<Result<Contact<T>, Indeterminate>> {
+    if let Some(read) = crate::screw_contact::contact(
+        faces.map(|(s, image)| (s, image.map(|held| held.0))),
+        arms.touching,
+        band,
+    ) {
+        return Some(read);
+    }
     let fitted =
         matches!(carrier, Curve3::Nurbs(_)) && conic_reaches([faces[0].0, faces[1].0], carrier);
+    let [(plus, _), (minus, _)] = faces;
+    let planes = matches!(
+        (plus, minus),
+        (Surface::Plane { .. }, Surface::Plane { .. })
+    );
+    // One value, and a point: two boxes alike may hold two surfaces.
+    let one = |x: T, y: T| x.same_value(y) && (x - y).same_value(T::zero());
+    let anywhere = planes || plus.shares_content_by(minus, one);
     let arc = faces
         .iter()
         .any(|&(_, image)| image.is_some_and(HeldImage::is_arc_rim));
@@ -4320,7 +4365,7 @@ pub(crate) fn contact_held<T: Decide>(
         None | Some(Err(_)) => false,
         Some(Ok(Contact::Crossing(_) | Contact::Crossings { .. })) => true,
         Some(Ok(Contact::Mixed { sign, .. })) => *sign || !fitted,
-        Some(Ok(Contact::Touching)) => !fitted,
+        Some(Ok(Contact::Touching)) => !fitted || anywhere,
     };
     if answers {
         read.splice()
@@ -4830,11 +4875,7 @@ mod tests {
                 let Err(cause) = got else {
                     panic!("{odd}: {got:?}")
                 };
-                assert_eq!(
-                    cause.predicate,
-                    Some(ContactRead::RowOrder.erased()),
-                    "{odd}"
-                );
+                assert_eq!(cause.predicate, ContactRead::RowOrder.erased(), "{odd}");
                 assert!(log.verdicts.is_empty(), "{odd}: {log:?}");
             }
         }
@@ -5063,11 +5104,7 @@ mod tests {
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
-            assert_eq!(
-                cause.predicate,
-                Some(ContactRead::Crossing.erased()),
-                "{at}"
-            );
+            assert_eq!(cause.predicate, ContactRead::Crossing.erased(), "{at}");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]), "{at}");
         }
         for arm in [None, Some(3.0 * band().zero())] {
@@ -5229,7 +5266,7 @@ mod tests {
             let named: Vec<_> = log.iter().map(|e| e.predicate).collect();
             assert_eq!(
                 named,
-                [ContactRead::Touch, ContactRead::Crossing].map(|r| Some(r.erased())),
+                [ContactRead::Touch, ContactRead::Crossing].map(|r| r.erased()),
                 "{at}"
             );
             assert_eq!(format!("{cause:?}"), format!("{:?}", log[0]), "{at}");
@@ -5643,7 +5680,7 @@ mod tests {
             let cause = got
                 .expect("a row against a plane")
                 .expect_err("the wall leaves its row in no direction");
-            assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+            assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
             let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
             assert_eq!(
                 format!("{logged:?}"),
@@ -5665,8 +5702,9 @@ mod tests {
         fn case<T: Decide + Debug>() {
             let xs = [0.0, 0.5, 1.0].map(|x| [x, 0.0, 0.0]);
             let carrier = spline::<T>(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2, &xs);
+            let resting = cylinder([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0);
             let bracket = geom_core::k_stats::Bracket::open();
-            let got = read_spline([&floor(), &floor()], &carrier);
+            let got = read_spline([&resting, &floor()], &carrier);
             let log = bracket.finish();
             assert!(got.is_none(), "{}: {got:?}", T::NAME);
             assert!(log.verdicts.is_empty(), "{}: {:?}", T::NAME, log.verdicts);
@@ -6061,14 +6099,16 @@ mod tests {
     /// **A spline carrier between two analytic faces reads crossings, span
     /// by span, and no touch.** A quadratic along the `x` axis whose speed
     /// jumps at a double knot. A plane leaning off the floor crosses it on
-    /// both spans, the knot a cut. A second floor touches along it, which
+    /// both spans, the knot a cut. A second floor touches along it wherever
+    /// it runs. A cylinder resting on the floor touches along it too, which
     /// a fit does not prove, and a span between two others that stays at one
     /// point has no tangent but its rounding's:
     /// both are left to the turn bound.
-    /// Red where the spline carrier is not read, where its touch is taken,
-    /// and where a span with no tangent reads one.
+    /// Red where the spline carrier is not read, where a curved face's
+    /// touch is taken or two planes' is not, and where a span with no
+    /// tangent reads one.
     #[test]
-    fn a_spline_carrier_reads_crossings_and_no_touch() {
+    fn a_spline_carrier_reads_crossings_and_two_planes_touch() {
         fn cases<T: Decide + Debug>() {
             let halved = [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
             let xs = [0.0, 0.3, 0.6, 0.7, 1.0].map(|x| [x, 0.0, 0.0]);
@@ -6081,7 +6121,22 @@ mod tests {
                 T::NAME
             );
             let got = read_spline([&floor(), &floor()], &carrier);
+            assert!(
+                got.as_ref().is_some_and(touching),
+                "{}: one plane twice: {got:?}",
+                T::NAME
+            );
+            let resting = cylinder([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0);
+            let got = read_spline([&resting, &floor()], &carrier);
             assert!(got.is_none(), "{}: a touch: {got:?}", T::NAME);
+            // The carrier runs along a ruling of the cylinder, so it is on it.
+            let got = read_spline([&resting, &resting], &carrier);
+            assert_eq!(
+                got.as_ref().is_some_and(touching),
+                T::NAME != geom_core::Dual64::NAME,
+                "{}: one cylinder twice: {got:?}",
+                T::NAME
+            );
             // The middle span's points one point, its weights not: its
             // derivative is rounding.
             let still = [0.0, 0.3, 0.7, 0.7, 0.7, 0.8, 1.0].map(|x| p([x, 0.0, 0.0]));
@@ -7501,7 +7556,7 @@ mod tests {
                 let got = match read {
                     Regular::Decided => Some(true),
                     Regular::Undecided(cause) => {
-                        assert_eq!(cause.predicate, Some(ContactRead::RowRegular.erased()));
+                        assert_eq!(cause.predicate, ContactRead::RowRegular.erased());
                         cause.margin.rejected_sign().map(|_| false)
                     }
                     Regular::ByConstruction => unreachable!("it was asked"),
@@ -7619,7 +7674,7 @@ mod tests {
             let curve = geom::NurbsCurve3::new(
                 wall.knot_values_u().clone(),
                 wall.control().iter().step_by(2).copied().collect(),
-                wall.weights().iter().step_by(2).copied().collect(),
+                wall.held_weights().iter().step_by(2).copied().collect(),
             );
             let span = (c(way * self.ends.0), c(way * self.ends.1));
             (Curve3::Nurbs(std::sync::Arc::new(curve.unwrap())), span)
@@ -7987,7 +8042,7 @@ mod tests {
         let pair = [steep(0.5, 1.0), steep(0.5 + 5.0 * e, -1.0)];
         let got = read_strips::<f64>(&pair, &line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0));
         assert!(
-            matches!(&got, Err(cause) if cause.predicate == Some(ContactRead::RowOrder.erased())),
+            matches!(&got, Err(cause) if cause.predicate == ContactRead::RowOrder.erased()),
             "{got:?}"
         );
     }

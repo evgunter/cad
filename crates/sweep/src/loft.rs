@@ -718,9 +718,62 @@ pub enum LoftError {
     /// two edges, or an edge of the glued face, in the band; or a run of
     /// faces on one plane that no record of the run holds every cell of.
     MergeUndecided {
+        /// The loft's own name for the face that the refusal is about,
+        /// where it is about one.
+        site: Option<MergeSite>,
         /// The merge's refusal.
         refusal: Box<topo::MergeCoplanarError>,
     },
+}
+
+/// **The face of a loft that its closing merge refused at**
+/// ([`LoftError::MergeUndecided`]).
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung, and its disposition
+/// table cites this paragraph), for [`PinnedSite`]'s reasons. The falsifier
+/// is a Python caller that must branch on which wall refused rather than
+/// read it off the sentence; when the façade carries it, delete this
+/// paragraph and the disposition row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeSite {
+    /// The cap on a section, the first or the last.
+    Cap {
+        /// The section.
+        section: usize,
+    },
+    /// A wall.
+    Wall {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The segment.
+        segment: usize,
+        /// The slab.
+        slab: usize,
+    },
+}
+
+impl core::fmt::Display for MergeSite {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Cap { section } => {
+                write!(
+                    f,
+                    "the loft's cap on section {}",
+                    geom_core::ordinal(*section)
+                )
+            }
+            Self::Wall {
+                loop_index,
+                segment,
+                slab,
+            } => write!(
+                f,
+                "the loft's wall at slab {}, segment {segment} of loop {loop_index},",
+                geom_core::ordinal(*slab)
+            ),
+        }
+    }
 }
 
 /// **Where a pinned corner is**, within its loop: a corner alone, or the
@@ -1053,9 +1106,12 @@ impl LoftError {
                 );
                 sliver_text(f, &rim, *escalation)
             }
-            // The merge's own sentence names the undecided pair or vertex
-            // and its recourse.
-            Self::MergeUndecided { refusal } => {
+            // The merge's own sentence has the reading and its recourse, and
+            // names cells by keys of a body that the caller never gets.
+            Self::MergeUndecided { site, refusal } => {
+                if let Some(site) = site {
+                    write!(f, "{site} does not join the flat faces beside it: ")?;
+                }
                 write!(f, "{}", geom_brep::recourse::read_at(&**refusal, at))
             }
         }
@@ -1449,7 +1505,7 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
             let knots_u = geom_core::spline::Knots::new(piece, p).unwrap_or_else(piece_refused);
             let at = (column(a)..=column(b)).flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv));
             let control = at.clone().map(|i| wall.control()[i]).collect();
-            let weights = at.map(|i| wall.weights()[i]).collect();
+            let weights = at.map(|i| wall.held_weights()[i]).collect();
             let knots_v = wall.knot_values_v().clone();
             Arc::new(
                 NurbsSurface::new(knots_u, knots_v, control, weights).unwrap_or_else(piece_refused),
@@ -1611,7 +1667,7 @@ type Junction<T> = (Option<OneWall>, Result<EdgeDescriptionSpec<T>, OneWall>);
 /// undecided on it, is the setter's finding. The class is decided on the value channel, so a dual or
 /// symbolic build takes the same branch as its base. Any other refusal is
 /// the setter's finding.
-fn state_junction<T: Real>(
+pub(crate) fn state_junction<T: Real>(
     shared: Result<EdgeDescriptionSpec<T>, OneWall>,
     alone: EdgeDescriptionSpec<T>,
     mut write: impl FnMut(EdgeDescriptionSpec<T>) -> Result<(), EulerOpError>,
@@ -1663,14 +1719,15 @@ fn shared_row<T: Real>(
 /// **A strut, stated as the column it is of both walls it parts**: the
 /// column `u = 0` of the wall on `ka` that starts at its corner and the
 /// last column of the wall `before`, on `kb`, that ends there, the
-/// strut's carrier (`geom_brep::boundary_iso_u`) on `v ∈ [0, 1]`
-/// ([`shared_row`]).
-fn strut_row<T: Real>(
+/// strut's carrier (`geom_brep::boundary_iso_u`) on `v ∈ [0, top]`, the
+/// walls' whole chart ([`shared_row`]).
+pub(crate) fn strut_row<T: Real>(
     ka: topo::SurfaceKey,
     (kb, before): (topo::SurfaceKey, &NurbsSurface<T>),
+    top: T,
 ) -> EdgeDescriptionSpec<T> {
-    let (zero, one) = (T::zero(), T::one());
-    let column = |u: T| geom_brep::Pcurve::iso_column(u, (zero, one), (zero, one));
+    let zero = T::zero();
+    let column = |u: T| geom_brep::Pcurve::iso_column(u, (zero, top), (zero, top));
     shared_row(
         (ka, column(zero)),
         (kb, column(before.knot_values_u().domain().1)),
@@ -1685,7 +1742,7 @@ fn strut_row<T: Real>(
 /// asked: the skin lays it as a side of each. What each wall's copy of it
 /// comes to is the shared row's certificate's to compare, with the edge and
 /// never with the other wall's.
-fn clear_across<T: Real>(
+pub(crate) fn clear_across<T: Real>(
     walls: [&NurbsSurface<T>; 2],
     across: geom_brep::ChartAxis,
 ) -> Result<(), OneWall> {
@@ -1814,10 +1871,7 @@ fn describe_seam_on<T: Decide + topo::AtRestPolicy>(
     let u = if end { domain.1 } else { domain.0 };
     let (zero, one) = (T::zero(), T::one());
     let on = |t0: T, t1: T| EdgeDescriptionSpec::iso(key, u, zero, one, t0, t1);
-    let line = matches!(
-        column.weights(),
-        [a, b] if a.point_value().is_some_and(|w| b.point_value() == Some(w))
-    );
+    let line = matches!(column.point_weights(), Some([a, b]) if a == b);
     if line {
         let Some(curve) = body.edge(strut).and_then(topo::EdgeView::certified) else {
             unreachable!("the strut {strut:?} is a certified edge the loft minted and still holds")
@@ -2258,11 +2312,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         },
     )?;
 
-    // Both cap planes exist now, so both rims are at REST in them and
-    // stop leaning on the scaffolding door they had to be minted
-    // through (D3's transience fence).
-    describe_face_rim_at_rest(&mut body, bottom_face, tol)?;
-    describe_face_rim_at_rest(&mut body, top_face, tol)?;
+    // Both cap planes exist now, so both rims come to rest and stop leaning
+    // on the scaffolding door they were minted through (D3's transience
+    // fence): each edge once, those between two planes as their wedge
+    // demands and the rest in the cap's chart.
     // A segment held flat through every slab is a hinge: the edge both
     // caps hold, between two planes, so it rests as their wedge demands.
     for (li, base) in bases.iter().enumerate() {
@@ -2312,6 +2365,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             }
         }
     }
+
+    // What still leans on the door lies beside a net, on its cap's chart.
+    describe_face_rim_at_rest(&mut body, bottom_face, tol)?;
+    describe_face_rim_at_rest(&mut body, top_face, tol)?;
 
     // ---- Phase 6: strut upgrades to the seam class — the wall keys
     // now exist, so each strut re-describes as the column its two walls
@@ -2396,6 +2453,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     strut_row(
                         wall_key,
                         (face_surface_key(&body, before), &walls[li][prev][s]),
+                        T::one(),
                     )
                 });
                 let alone = EdgeDescriptionSpec::iso(
@@ -2597,10 +2655,29 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
         section_params,
         struts,
     } = lofted;
+    let site = |face: FaceKey| {
+        let caps = [(bottom, 0), (top, section_params.len() - 1)];
+        let cap = caps.into_iter().find(|&(cap, _)| cap == face);
+        cap.map(|(_, section)| MergeSite::Cap { section })
+            .or_else(|| {
+                side_faces.iter().enumerate().find_map(|(loop_index, lp)| {
+                    lp.iter().enumerate().find_map(|(segment, pieces)| {
+                        let mut slabs = pieces.iter().flat_map(|slabs| slabs.iter().enumerate());
+                        let (slab, _) = slabs.find(|&(_, &wall)| wall == Some(face))?;
+                        Some(MergeSite::Wall {
+                            loop_index,
+                            segment,
+                            slab,
+                        })
+                    })
+                })
+            })
+    };
     let outcome = body
         .merge_coplanar_faces(tol)
         .map_err(|refusal| match refusal {
             refusal if crate::swept::merge_reads(&refusal) => LoftError::MergeUndecided {
+                site: refusal.face().and_then(site),
                 refusal: Box::new(refusal),
             },
             refusal => unreachable!(

@@ -9,23 +9,25 @@
 //! **The verdict chooses a form, never the locus** (`[verdicts.consumers]`):
 //! only a decided yes takes the closed form. A reading in the band, like a
 //! decided no, keeps the net, which is the wall whichever way the reading
-//! would have gone, so nothing here refuses. The readings are taken in turn
+//! would have gone, so nothing here refuses. Whether the planes then join
+//! is another question, the closing merge's, and that one can refuse. The readings are taken in turn
 //! ([`read_in_turn`]), the net's last, which needs none: the record holds
 //! which form the wall took ([`LoftRead::WallKind`]) and no reading that
 //! led there.
 //!
 //! **The plane** ([`is_plane`]) is the kind of a wall whose every piece is a
 //! line. A slab from a line to a corner is the triangle of its three
-//! points, which is one with nothing to read but its normal. Its normal is the direction of the wall's area vector, half the
-//! cross product of a slab's diagonals, so the two readings that follow
-//! are lengths:
+//! points, which is one with nothing to read but its normal. That is the
+//! direction of the wall's area vector, half the cross product of a slab's
+//! diagonals, so the two readings that follow are lengths:
 //!
 //! - **It is flat** ([`LoftRead::WallFlat`]): no point of the wall stands
 //!   off the plane. Through two sections the reading is the fourth
-//!   corner's height over the plane of the other three, taken from the
-//!   sections' directions and not from their corners: two parallel sides
-//!   read zero at every scalar, however wide the box their sizes are held
-//!   in. Through more sections it is each control point's height: the skin
+//!   corner's height over the plane of the other three (between sides of
+//!   two lengths, the harmonic mean of the two heights that has), taken
+//!   from the sections' directions and not from their corners: two parallel
+//!   sides read zero at every scalar, however wide the box their sizes are
+//!   held in. Through more sections it is each control point's height: the skin
 //!   takes the sections' offsets from the plane to the net's by the one
 //!   linear map that takes their points to its points.
 //! - **It does not fold** ([`LoftRead::WallUnfolded`]): the skin runs
@@ -33,7 +35,7 @@
 //!   sides bound. A flat skin that folds back over itself (a dart, a bow
 //!   tie) covers no region of a plane once, and keeps its net.
 //!
-//! A flat wall's four corners each stand within a quarter of the reading
+//! A flat two-section wall's four corners each stand a quarter of the reading
 //! off the plane stored for it, which passes through their mean.
 
 use super::LoftRead;
@@ -366,6 +368,31 @@ mod tests {
                 [[0.0, 0.0, 2.0], [2.0, 0.0, 2.0]],
             ];
             assert_eq!(read(&wall).is_some(), flat, "{widths} widths");
+        }
+    }
+
+    /// Every control point is read: a wall that bends on one side alone is
+    /// no plane, whichever side. The side bends out and back in by as much,
+    /// so the plane through the wall stays where it was, and the other side
+    /// lies in it.
+    #[test]
+    fn a_wall_bent_on_one_side_is_no_plane() {
+        for side in [0, 1] {
+            let mut wall = [0.0, 1.0, 2.0, 3.0].map(|z| [[0.0, 0.0, z], [2.0, 0.0, z]]);
+            wall[1][side][1] = 40.0 * eps();
+            wall[2][side][1] = -40.0 * eps();
+            assert!(read(&wall).is_none(), "side {side}");
+        }
+    }
+
+    /// Both sides are read for a fold: one that goes back on itself while
+    /// the other runs forward folds the skin beside it.
+    #[test]
+    fn a_wall_folded_on_one_side_is_no_plane() {
+        for side in [0, 1] {
+            let mut wall = [0.0, 1.0, 2.0].map(|z| [[0.0, 0.0, z], [2.0, 0.0, z]]);
+            wall[1][side][2] = -1.0;
+            assert!(read(&wall).is_none(), "side {side}");
         }
     }
 

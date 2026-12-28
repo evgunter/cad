@@ -210,13 +210,6 @@ pub(crate) enum SegIssue<T: Real> {
         /// What `Gate::EllipseCarrierResolution` classified.
         headroom: MarginDiag,
     },
-    /// The ellipse's two semi-axes are within the band of each other
-    /// (`Gate::EllipseSemiAxesApart` classified Zero): a circle, which is
-    /// another kind of carrier.
-    EllipseNearCircle {
-        /// What the gate classified.
-        margin: MarginDiag,
-    },
 }
 
 impl<T: Real> From<ShapeIssue<T>> for SegIssue<T> {
@@ -240,7 +233,6 @@ impl<T: Real> SegIssue<T> {
             Self::BelowSceneResolution { .. } => Gate::ArcCarrierResolution,
             Self::InconsistentEllipse { check } => check.gate(),
             Self::EllipseBelowSceneResolution { .. } => Gate::EllipseCarrierResolution,
-            Self::EllipseNearCircle { .. } => Gate::EllipseSemiAxesApart,
         }
     }
 }
@@ -489,7 +481,7 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
 /// carrier point, the vertex included, so a contact at or near the
 /// vertex is interior. Its chord frame is the finite one [`Seg`]
 /// documents (zero chord, zero length, the heading at the vertex).
-fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
+pub(crate) fn full_turn<T: Decide, E: From<ShapeIssue<T>>>(
     a: Point2<T>,
     arc: Arc2<T>,
     band: Band,
@@ -800,16 +792,11 @@ fn unresolved<T: Decide>(
     })
 }
 
-/// **A table ellipse's semi-axes: each positive (`Gate::EllipseSemiAxis`),
-/// and the two apart (`Gate::EllipseSemiAxesApart`, margin their
-/// difference, metres)**, decided ahead of every reading that divides by
-/// one or is metered by the lesser.
-///
-/// Two within the band of each other are one circle to it, and a circle
-/// is another kind of carrier, which `arc_to` writes; so they refuse and
-/// are never read as an arc. At an enclosure or a symbolic scalar whose
-/// box holds an equal pair the difference straddles zero and escalates;
-/// equal forms are the zero form and refuse.
+/// **A table ellipse's semi-axes, each positive** (`Gate::EllipseSemiAxis`),
+/// decided ahead of every reading that divides by one or is metered by
+/// the lesser. They may be as near each other as they like: which form a
+/// nearly round arc is stored as is asked once its joints are known
+/// ([`crate::round_leg`]).
 fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), SegIssue<T>> {
     let positive = |semi: T| match decide(Gate::EllipseSemiAxis, Margin::of(semi), band)
         .map_err(SegIssue::escalated)?
@@ -820,19 +807,7 @@ fn check_semi_axes<T: Decide>(ellipse: Ellipse2<T>, band: Band) -> Result<(), Se
         }),
     };
     positive(ellipse.semi_u)?;
-    positive(ellipse.semi_v)?;
-    let apart = decide_reported(
-        Gate::EllipseSemiAxesApart,
-        Margin::of(ellipse.semi_u - ellipse.semi_v),
-        band,
-    )
-    .map_err(SegIssue::escalated)?;
-    match apart.sign {
-        Sign::Positive | Sign::Negative => Ok(()),
-        Sign::Zero => Err(SegIssue::EllipseNearCircle {
-            margin: apart.margin,
-        }),
-    }
+    positive(ellipse.semi_v)
 }
 
 /// **A table ellipse arc's facts**, all of them, ahead of every reading
@@ -2152,6 +2127,18 @@ fn heading_scale<T: Real>(s: &Seg<T>) -> T {
     }
 }
 
+/// **`Gate::CarrierCirclesIdentity`** of two arcs: whether their circles
+/// are one, with the margin. Any sign but Positive says so.
+pub(crate) fn one_circle<T: Decide>(
+    g1: &ArcGeom<T>,
+    g2: &ArcGeom<T>,
+    band: Band,
+) -> Result<(Decided, T), Escalation> {
+    let identity = carrier_pair(g1, g2).pair().identity();
+    let same = decide_reported(Gate::CarrierCirclesIdentity, Margin::of(identity), band)?;
+    Ok((same, identity))
+}
+
 /// Classifies the joint between two adjacent segments — `prev` arrives
 /// at the shared vertex, `next` leaves it. The single per-junction
 /// tangency question, kept separate from profile-wide validation so an
@@ -2193,8 +2180,7 @@ pub(crate) fn joint_tangency<T: Decide>(
             }
         }
         (SegKind::Arc(g1), SegKind::Arc(g2)) => {
-            let identity = carrier_pair(g1, g2).pair().identity();
-            let same = decide_reported(Gate::CarrierCirclesIdentity, Margin::of(identity), band)?;
+            let (same, identity) = one_circle(g1, g2, band)?;
             if same.sign != Sign::Positive {
                 return Ok(JointReading {
                     class: JointClass::SameCarrier,
@@ -2336,7 +2322,7 @@ impl PairRefusal {
     /// The predicate that escalated; `None` where nothing was read.
     fn predicate(&self) -> Option<geom_core::Predicate> {
         match self {
-            Self::Escalated(source) => source.source().predicate,
+            Self::Escalated(source) => Some(source.source().predicate),
             Self::EllipseUnbuilt => None,
         }
     }
@@ -3460,8 +3446,22 @@ fn candidates<T: Decide>(
 /// `other` holds the end's foot, and the end touches it, or `other`
 /// ends between `q` and the foot, within ε of `seg`'s carrier and over
 /// the part of `seg` between `q` and its end, and that end touches
-/// `seg`. Neither reads clear. Were `q` off either segment, the
+/// `seg`. Neither reads clear, unless the touch is at a vertex the pair
+/// shares, which the adjacency discounts. Were `q` off either segment, the
 /// candidate is a miss, which the ends settle anyway.
+///
+/// **The discount may absorb a crossing settled on a shared vertex, however
+/// far along it is.** The distance grows from `q` to that vertex and is
+/// within ε there, so at every member of a box the vertex and all of `seg`'s
+/// carrier back to `q` stand by `other`'s carrier as the joint itself does:
+/// the lobe the two close is ε deep at most, or as deep as the vertex's
+/// distances from the two carriers together, where two arcs end either side
+/// of it. (An arc's own is within ε, by its consistency, and a line's is
+/// none.) Near what two cells share every pair is within the band, and how
+/// far that runs is not measured (`[topology.census]`). The bound rests on
+/// both readings, each at every member: that the end is on `other`'s carrier,
+/// and that it is nearer `q` than the rival, past which lies the peak. It is
+/// why the settle does not read how far `q` is from the vertex.
 ///
 /// So the end read confines the settle to `q`'s stretch, at any
 /// crossing angle: at a steep crossing that stretch is short, and the
@@ -3793,8 +3793,7 @@ mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read = arcs_lie_along(a, b, band)
-                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+                let read = arcs_lie_along(a, b, band).map_err(|e| e.source().predicate);
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -4122,7 +4121,7 @@ mod pair_contact_tests {
             band,
         );
         match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.erased())),
+            Err(e) => assert_eq!(e.source().predicate, Gate::CollinearOverlap.erased()),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
         }
@@ -4435,7 +4434,7 @@ mod pair_contact_tests {
         match line_arc(line, arc, g, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("a line and an arc overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 
@@ -4446,7 +4445,7 @@ mod pair_contact_tests {
         match arc_arc(s1, g1, s2, g2, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(source) => Err(source.source().predicate),
+            Err(source) => Err(Some(source.source().predicate)),
         }
     }
 

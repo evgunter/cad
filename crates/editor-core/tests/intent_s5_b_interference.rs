@@ -23,7 +23,7 @@ use topo::{CensusContact, ValidationError};
 /// **One copy of `body` in the world, `z` up its own z**: where a
 /// construction drawn `z` up the world's z axis stands.
 fn place_up(doc: ProfileDoc, body: RecipeNodeId, z: f64) -> (ProfileDoc, RecipeNodeId) {
-    crate::fixture::in_world(doc, body, &editor_core::Frame::translation([0.0, 0.0, z]))
+    crate::fixture::in_world(doc, body, &editor_core::test_support::shift([0.0, 0.0, z]))
 }
 
 /// A block extruded `height` from a square of half-side `h` at
@@ -556,16 +556,20 @@ fn bore_pin_and_holes(
     let outline = crate::fixture::desc(vec![square(0.0, 0.0, 1.0)])
         .loops
         .remove(0);
-    let mut loops = vec![outline, circle(0.5)];
-    loops.extend(
-        holes.iter().map(|&(cx, cy, r)| {
-            LoopProgram::<Formula>::circle(cx, cy, r).expect("a literal circle")
-        }),
-    );
+    let mut loops = vec![outline, circle(0.5).into()];
+    loops.extend(holes.iter().map(|&(cx, cy, r)| {
+        LoopProgram::<Formula>::circle(cx, cy, r)
+            .expect("a literal circle")
+            .into()
+    }));
     let (doc, plate) = prism(doc, loops, 1.0);
-    let (doc, pin) = prism(doc, vec![circle(pin_r)], 2.0);
+    let (doc, pin) = prism(doc, vec![circle(pin_r).into()], 2.0);
     let (doc, p) = place(doc, plate);
-    let (doc, q) = in_world(doc, pin, &editor_core::Frame::translation([0.0, 0.0, -0.5]));
+    let (doc, q) = in_world(
+        doc,
+        pin,
+        &editor_core::test_support::shift([0.0, 0.0, -0.5]),
+    );
     let lateral =
         |doc: &ProfileDoc, node, l| fname(node, RoleSeg::Lateral(piece(doc, node, l, 0).into()));
     let (bore, wall) = (lateral(&doc, plate, 1), lateral(&doc, pin, 0));
@@ -656,7 +660,7 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
             .remove(0)
     };
     let doc = ProfileDoc::empty_derived("intent-s5-b-blind", Tol::witness());
-    let (doc, holed) = prism(doc, vec![outline(), circle(0.5)], 1.0);
+    let (doc, holed) = prism(doc, vec![outline(), circle(0.5).into()], 1.0);
     let (doc, floor) = prism(doc, vec![outline()], 0.5);
     let (doc, floor) = slid(doc, holed, floor, [0.0, 0.0, -0.5]);
     let (doc, plate) = insert(
@@ -665,9 +669,13 @@ fn a_blind_bore_pin_is_not_quieted_by_the_bores_gap() {
             members: Bodies::spelled(vec![holed.into(), floor.into()]),
         },
     );
-    let (doc, pin) = prism(doc, vec![circle(0.505)], 1.7);
+    let (doc, pin) = prism(doc, vec![circle(0.505).into()], 1.7);
     let (doc, p) = place(doc, plate);
-    let (doc, q) = in_world(doc, pin, &editor_core::Frame::translation([0.0, 0.0, -0.2]));
+    let (doc, q) = in_world(
+        doc,
+        pin,
+        &editor_core::test_support::shift([0.0, 0.0, -0.2]),
+    );
     let lateral =
         |doc: &ProfileDoc, node, l| fname(node, RoleSeg::Lateral(piece(doc, node, l, 0).into()));
     let (bore, wall) = (lateral(&doc, holed, 1), lateral(&doc, pin, 0));

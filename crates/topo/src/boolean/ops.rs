@@ -2553,7 +2553,10 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         &red.sections,
-        &face_pairs(&red.coincident),
+        super::spline_known::SplineSettled {
+            coincident: &face_pairs(&red.coincident),
+            landed: &red.mints.landed(),
+        },
         band,
         SectionPath::Crossings,
         Exempt::Glued(&glued),
@@ -3043,7 +3046,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     evented: bool,
     charts: &mut ChartCache,
@@ -3051,7 +3054,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
         return Ok(Err(SectionRefusal::LoneVertex));
     }
-    let held = (sections, coincident);
+    let held = (sections, settled);
     let clears = || super::faces_first::clears((a, fa), (b, fb), band);
     let faces = || Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     if fa.surface.spline_chart().is_some() || fb.surface.spline_chart().is_some() {
@@ -3090,9 +3093,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
 fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
-    (sections, coincident): (
+    (sections, settled): (
         &super::section_table::SectionTable<T>,
-        &[(FaceKey, FaceKey)],
+        super::spline_known::SplineSettled<'_>,
     ),
     band: Band,
     evented: bool,
@@ -3166,7 +3169,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             super::spline_known::shared(
                 (a, fa.face, fa.surface),
                 (b, fb.face, fb.surface),
-                coincident,
+                settled,
                 band,
             )?,
             clears,
@@ -3318,7 +3321,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     (a, b): (&Body<T>, &Body<T>),
     pairs: impl IntoIterator<Item = ([usize; 2], (FaceRow<'r, T>, FaceRow<'r, T>))>,
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     charts: &mut ChartCache,
     admit: impl Fn(&FaceRow<'_, T>, &FaceRow<'_, T>) -> bool,
@@ -3354,7 +3357,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                 (a, fa),
                 (b, fb),
                 sections,
-                coincident,
+                settled,
                 band,
                 evented(fa.face, fb.face),
                 charts,
@@ -3403,7 +3406,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     sections: &super::section_table::SectionTable<T>,
-    coincident: &[(FaceKey, FaceKey)],
+    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     path: SectionPath,
     exempt: Exempt<'_>,
@@ -3420,7 +3423,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
             .into_iter()
             .map(|(place, (fa, fb))| (place, (FaceRow::of(a, fa), FaceRow::of(b, fb)))),
         sections,
-        coincident,
+        settled,
         band,
         &mut ChartCache::default(),
         |fa, fb| path.scope(fa.surface, fb.surface) && !exempt.answers(fa.face, fb.face),
@@ -3527,6 +3530,9 @@ struct Evidence<'r> {
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
+    /// The vertices the reduction split an edge at
+    /// ([`super::Mints::landed`]), for the spline pairs' reading.
+    landed: Vec<super::Landed>,
     /// The pairs the sweep recorded a contact on ([`event_pairs`]):
     /// touches, since no crossing was found. W4 reads them.
     events: &'r BTreeSet<(FaceKey, FaceKey)>,
@@ -3550,6 +3556,7 @@ impl<'r> Evidence<'r> {
                 .collect(),
             touches: &red.point_touches,
             settled: &red.coincident,
+            landed: red.mints.landed(),
             events,
         }
     }
@@ -3629,6 +3636,7 @@ impl Evidence<'static> {
         circles: Vec::new(),
         touches: &[],
         settled: &[],
+        landed: Vec::new(),
         events: &BTreeSet::new(),
     };
 }
@@ -3716,7 +3724,10 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         sections,
-        &face_pairs(evidence.settled),
+        super::spline_known::SplineSettled {
+            coincident: &face_pairs(evidence.settled),
+            landed: &evidence.landed,
+        },
         band,
         SectionPath::Fallback,
         Exempt::NoCrossings {
@@ -3902,7 +3913,10 @@ pub(crate) fn no_event_section_report(
         &Indexed::fresh(a, band),
         &Indexed::fresh(b, band),
         &super::section_table::SectionTable::default(),
-        coincident,
+        super::spline_known::SplineSettled {
+            coincident,
+            landed: &[],
+        },
         band,
         SectionPath::Fallback,
         Exempt::Glued(coincident),
@@ -4563,12 +4577,28 @@ fn no_certificate_here(cause: &crate::euler::EulerOpError) -> bool {
     )
 }
 
+/// Whether the attachment gate refused an intersection by how the two
+/// faces cross ([`geom_brep::CertifyError::is_of_the_crossing`]), and not
+/// by where the edge lies.
+fn crossing_not_shown(cause: &crate::euler::EulerOpError) -> bool {
+    matches!(
+        cause,
+        crate::euler::EulerOpError::DescriptionUncertified { error, .. }
+            if error.is_of_the_crossing()
+    )
+}
+
 /// **Holds an edge that keeps its chart to its faces' analytic surfaces**,
 /// `sides`: `carrier` within the band of each over all of `interval`
 /// ([`geom_brep::ValueLanes::within_band`], on the value channel). The
 /// image holds the edge to the chart that it cites and to nothing else, and
 /// a merge can have made the plane beside that chart another than the one
 /// the edge was built on.
+///
+/// In band refuses: to keep the edge states that it lies on both faces,
+/// which no other description of it states more weakly, so there is no
+/// general lane to fall to (DESIGN `[verdicts.consumers]`), and the merge
+/// that would leave the edge there is the act that refuses.
 fn held_to_its_faces<T: Decide + crate::props::AtRestPolicy>(
     edge: crate::entity::EdgeKey,
     carrier: &geom::Curve3<T>,
@@ -4610,10 +4640,14 @@ fn held_to_its_faces<T: Decide + crate::props::AtRestPolicy>(
 /// cannot give it another: beside a spline face with no spline lane to
 /// read the dihedral by ([`crate::props::AtRestPolicy::nurbs_lane`],
 /// a dual), smooth beside one, whose tangency no rule here reads, each once
-/// the edge is read on its analytic face ([`held_to_its_faces`]); or
-/// transverse where the gate read the edge on both faces and holds no
-/// certificate that they cross along it alone ([`no_certificate_here`], an
-/// enclosure). A certificate that is read and fails refuses. `skipped` is
+/// the edge is read on its analytic face ([`held_to_its_faces`]); where it
+/// rests on the spline's chart and its faces are not shown to cross
+/// ([`crossing_not_shown`]: they turn through flat along it), so read
+/// likewise; or transverse where the gate read the edge on both faces and
+/// holds no form of the analytic one to certify by
+/// ([`no_certificate_here`], an enclosure). Where an edge rests is a lane
+/// choice (DESIGN `[verdicts.consumers]`), and its chart the general lane.
+/// A certificate that refuses where the edge lies refuses here. `skipped` is
 /// the merge stage's record of the groups it left unglued. The boolean's
 /// minted edges and the merge door's
 /// kept boundaries are both described here, and each door words the
@@ -4667,6 +4701,15 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             )
         });
         let beside_a_spline = [surf1, surf2].iter().any(|s| s.spline_chart().is_some());
+        let rests_on_a_spline = existing.as_ref().is_some_and(|c| {
+            matches!(
+                c.description(),
+                geom_brep::EdgeDescription::Chart(c)
+                    if !c.wrap && [(s1, surf1), (s2, surf2)].iter().any(|(key, surface)| {
+                        c.surface == *key && surface.spline_chart().is_some()
+                    })
+            )
+        });
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         if rests_on_a_side && beside_a_spline && T::nurbs_lane().is_none() {
@@ -4700,7 +4743,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             },
         )? {
             geom_brep::DihedralClass::Transverse => {
-                let carrier = draft.span().0.kind();
+                let held = (carrier.clone(), interval);
+                let carrier = carrier.kind();
                 let drafted = crate::pcurves::seam_intersection(
                     body,
                     draft,
@@ -4718,6 +4762,12 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 );
                 match described {
                     Err(e) if rests_on_a_side && no_certificate_here(&e) => {}
+                    Err(e) if rests_on_a_spline && crossing_not_shown(&e) => {
+                        let body = &*pass;
+                        let faces = [sides.plus, sides.minus]
+                            .map(|side| body.proven_face(side.face).expect_described());
+                        held_to_its_faces(edge, &held.0, held.1, faces, band)?;
+                    }
                     Err(e) => {
                         return Err(of_attachment(
                             edge,
@@ -9296,7 +9346,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
         operands,
         pairs,
         &super::section_table::SectionTable::default(),
-        &[],
+        super::spline_known::SplineSettled::default(),
         band,
         charts,
         admit,
@@ -11092,7 +11142,7 @@ mod tests {
                 geom_core::Indeterminate {
                     margin,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_brep::ChartIncidence::Cone.erased()),
+                    predicate: geom_brep::ChartIncidence::Cone.erased(),
                     terminal_sliver: false,
                 },
             ))
@@ -11657,7 +11707,7 @@ mod tests {
             &ia,
             &ib,
             &crate::boolean::section_table::SectionTable::default(),
-            &[],
+            crate::boolean::spline_known::SplineSettled::default(),
             band,
             super::SectionPath::Fallback,
             super::Exempt::Nothing,
@@ -12507,7 +12557,7 @@ mod tests {
                 {
                     assert_eq!(
                         diag.predicate,
-                        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                        geom_brep::WedgeRead::SecondOrder.erased(),
                         "order {order}: the escalation is the station's sagitta"
                     )
                 }
@@ -12881,7 +12931,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band.zero() * band.escalate()).sqrt()),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let text = BooleanError::from(crate::merge_faces::MergeCoplanarError::of_kept_boundary(
@@ -12980,7 +13030,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: MarginDiag::value(band.zero() * (1.0 + 5e-8)),
             band,
-            predicate: Some(geom_brep::CertifyRead::OnSurface2.erased()),
+            predicate: geom_brep::CertifyRead::OnSurface2.erased(),
             terminal_sliver: false,
         };
         let certification = |error| EulerOpError::DescriptionUncertified {
@@ -13928,7 +13978,7 @@ mod spline_seam_rows {
             band(),
         );
         assert!(
-            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.erased())),
+            matches!(analytic, Err(e) if e.diag().predicate == geom_brep::WedgeRead::Arm.erased()),
             "the carriers' implicit forms: {analytic:?}"
         );
     }
@@ -14720,7 +14770,7 @@ mod span_ending_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(-0.5),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            predicate: geom_brep::WedgeChartRead::Span.erased(),
             terminal_sliver: false,
         };
         for (escalation, ending, standing) in [

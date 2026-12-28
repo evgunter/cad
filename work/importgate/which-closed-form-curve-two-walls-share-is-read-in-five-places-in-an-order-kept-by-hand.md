@@ -19,7 +19,7 @@ to.
 
 Six functions of `geom-brep` answer one question: which closed-form curve do
 these two walls share near here, and is it a tangency or one component of a
-crossing? They are `tangent_locus`, `coaxial_tangent_circle` (two functions
+crossing? They are `tangent_locus`, `coaxial_tangent_circle_by` (two functions
 once PR 10471 lands), `shared_section_circle`, and, with PRs 10476 and 10552,
 `crossing_section_circles`, `shared_ruling` and `coaxial_cones_circle`.
 

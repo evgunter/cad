@@ -489,7 +489,8 @@ fn square_tightened(p: &Poly, e: Interval, sess: &Session) -> Interval {
 /// **The certified ORDER read** at `min`/`max` — `max(A, B)` IS
 /// `select(B − A, A, B)`, so the arm is the same read: the one the
 /// comparison `A ≤ B` picks wherever that comparison is certified over
-/// the box. `None` where it is not.
+/// the box. `None` where it is not. The read door takes the arm by the same
+/// rule, off its first-order forms (`read::node`, at `Min` and `Max`).
 pub(super) fn order(op: SymOp, a: &Form, b: &Form, sess: &Session) -> Option<Form> {
     #[cfg(feature = "sym-profile-testing")]
     let t0 = super::profile::clock();

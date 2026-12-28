@@ -598,7 +598,7 @@ mod tests {
     }
 
     fn coaxial(a: &Surface<f64>, b: &Surface<f64>) -> bool {
-        crate::coaxial_tangent_circle(a, b, fixture_lever(10.0), band())
+        crate::coaxial_tangent(a, b, fixture_lever(10.0), band())
             .is_ok_and(|circle| circle.is_some())
     }
 
@@ -888,7 +888,7 @@ mod tests {
                 .filter_map(|circle| circle.shared(band()).err())
                 .map(|undecided| undecided.predicate)
                 .collect();
-            assert_eq!(undecided, [Some(asked.erased())], "{flare:?}");
+            assert_eq!(undecided, [asked.erased()], "{flare:?}");
         }
         // Each ring's spine passes through the other's centre.
         let o = v(0.0, 0.0, 0.0);
@@ -1164,7 +1164,7 @@ mod tests {
                 };
                 assert_eq!(
                     undecided.predicate,
-                    Some(SectionCircleRead::Circles.erased()),
+                    SectionCircleRead::Circles.erased(),
                     "{name}"
                 );
             }

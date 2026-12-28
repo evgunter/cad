@@ -63,4 +63,37 @@ replaced by it.
 
 - 2026-12-26 (DEMOS, `s_duct` and `duct_adapter`): both scenes insert through `Recording`, and it does away with the insert helper. What still shows: it borrows its start, so an empty document has to be bound to a name of its own first, and `finish()` is one more unwrap for an error each `insert` has already given. `Node::Loft` and `Node::Sweep` are struct literals too, with `LoftSection { id: None }` and `first_id: None` for ids that the door mints, beside a `ProfileProgram { ids: Vec::new(), on: None }` for each profile and path.
 
-- 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall` and `ring` use it. Copies left: `clevis`, `diefillet`, `teapot`, `heatsink` and `impeller`, whose files other open PRs held (`impeller` also has a `body_of` of its own, which reads a boolean's body); `plate`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.
+- 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall`, `ring` and `clevis` use it. Copies left: `diefillet`, `teapot`, `heatsink` and `impeller`, whose files other open PRs held (`impeller` also has a `body_of` of its own, which reads a boolean's body); `plate`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.
+
+## 2026-12-26 (DEMOS, the `Recording` pilot)
+
+`impeller`, `heatsink` and `diefillet` write their documents through
+`Recording`. The insert half of this row is met by it: `rec.insert(node)?`
+and `rec.declare(name, def)?` answer the id, and one `?` replaces the
+`expect` on each edit. A scene that evaluates part-way
+(`eval(rec.doc(), ..)`, then `rec.insert(Node::fillet(..))`) reads well
+too. What is still awkward beside the entries above (the empty document's
+own name, the binder's first index), in the spelling the scenes have:
+
+- **A helper that adds to a document spells the whole type**,
+  `rec: &mut Recording<'_, ProfileProgram>`, where a document has the
+  short `ProfileDoc`.
+- **A declared variable has to be told its dimension to be read**:
+  `Formula::var(rec.declare(name, VarDecl::Free(FreeVar::Count { value: 6 }))?, Dimension::Count)`.
+  `rec.measure` is alike: `Formula::var(measured.outputs[0], Dimension::Count)`.
+- **Setting a body in another's space takes three steps**: the space
+  (`Operand::Var(rec.doc().node_space(hub).ok_or("..")?)`), the bundle
+  (`Placed::unmated(values).bundle()`), and
+  `rec.insert(Node::place(body, space, bundle))`. `seat` in
+  `demos/tour/src/world.rs` is the tour's one spelling of it.
+- **A profile and its extrude** have one spelling in the tour too, `prism`
+  in the same file, which `impeller`, `heatsink`, `diefillet`,
+  `soapdish` and `clevis` call.
+- **Two error types meet in every builder.** An edit answers `EditError`,
+  and a formula, a loop or a frame an error of its own, so a builder
+  answers `Box<dyn Error>`, and its last line has to be
+  `Ok(rec.insert(node)?)` where `rec.insert(node)` is what it means.
+- **The tolerance is threaded beside the recording.** `Recording` holds
+  it, but `Recording::tol` is crate-private, so a helper that takes the
+  recording and needs the tolerance (`corner_frame`, an evaluation, a
+  selection) takes both.

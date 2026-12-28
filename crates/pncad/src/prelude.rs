@@ -191,24 +191,22 @@ pub use ::profile::{
     ArcSweep, ConstructedLoop, FilletLegShape, Profile, ProfileError, ProfileLoop, SegmentKind,
     SketchPlane, ValidatedLoop, ValidatedProfile, bulge_from_center, bulge_from_via,
 };
-// The PATHS authoring algebra: `circle` (the one-step closed-carrier
-// program form) and the
-// §2c spec modes the one `arc_to(spec)` leg and the fused fillet
-// family dispatch through (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/
-// `ArcLen`/`End` + the `ArcSide` bit), with the states an arc arrival can
-// leave the chain in.
-// `ClosedLoop` and `circle_split` belong to this group because a
-// closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
-// the value and not name its type (and `OpenPath` for the same reason:
-// `.end(tol)` returns one); and `circle_split` is the
-// declared-subdivision carrier the boss corpus authors with (the
-// `bossplate` scene's three-arc rim IS one), so `circle` alone left
+// The PATHS authoring algebra: `start` (a chain's entry), `circle` (the
+// one-step closed-carrier program form) and the §2c spec modes the one
+// `arc_to(spec)` leg and the fused fillet family dispatch through
+// (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/`ArcLen`/`End` + the `ArcSide`
+// bit), with the states an arc arrival can leave the chain in. `ClosedLoop`
+// and `circle_split` belong to this group because a closing verb RETURNS a
+// `ClosedLoop`, so a prelude user could hold the value and not name its type
+// (and `OpenPath` for the same reason: `.end(tol)` returns one); and
+// `circle_split` is the declared-subdivision carrier the boss corpus authors
+// with (the `bossplate` scene's three-arc rim IS one), so `circle` alone left
 // half of the closed-carrier vocabulary a crate away; `ellipse` and
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, CornerReason, CornerRefusal,
     CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle,
+    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle, start,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a
@@ -695,7 +693,10 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // `NormalizationKind` and the `FaceCensus` pair it maps between),
 // `CurvePromotion` the analytic carrier a NURBS one certified as (its
 // `PromotedCurveKind`), read off that ledger, and `PlacedInstance` the
-// A7 assembly record.
+// A7 assembly record, with the `HeldBy` rows that say which assemblies
+// hold it. `CellOrigins`, what each cell of the body is of the file, is
+// read by arena key, so no Python door reads it, and its vocabulary is
+// reached at `pncad::step_import` as the `Wireframe` arm's is.
 // `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
 // catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
@@ -722,7 +723,7 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // this ε, reading it raises the measurement refusal with the
 // bracket the measurement held (`ImportReport.enclosure`).
 pub use step_import::{
-    CurvePromotion, FaceCensus, ImportOptions, NormalizationKind, PlacedInstance,
+    CurvePromotion, FaceCensus, HeldBy, ImportOptions, NormalizationKind, PlacedInstance,
     PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport, StepImportError,
     StructureNormalization, import_step,
 };
@@ -764,10 +765,11 @@ pub use stl::{
 // `VarName::new`, the door a name that arrives as text goes through.
 pub use crate::document::{
     AuthoredNode, CancelToken, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation, Expr,
-    FaceName, Formula, FreeVar, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SitedFace, SlotId, StepArg, ValuePayload, VarDecl, VarDef, VarEnv,
-    VarName, VarNameFault, apply, evaluate, parse_formula, unparse,
+    FaceName, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
+    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramStep,
+    ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SitedFace, SlotId,
+    StepArg, ValuePayload, VarDecl, VarDef, VarEnv, VarName, VarNameFault, apply, evaluate,
+    parse_formula, unparse,
 };
 pub use editor_core::{NameTextError, StableName};
 

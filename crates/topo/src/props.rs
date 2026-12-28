@@ -422,9 +422,16 @@ impl MassPropsError {
                         "{head}: an approximating surface: {}",
                         read_at(error, at_rest(at))
                     ),
-                    E::ApproxUnfitted { .. } => write!(
+                    E::Screw { error, .. } => write!(f, "{head}: a screw's wall: {error}"),
+                    E::ApproxUnfitted { of, .. } => write!(
                         f,
-                        "{head}: an approximating surface the base fits no offset of. {}",
+                        "{head}: {}. {}",
+                        match of {
+                            geom::DescribedKind::Offset =>
+                                "an approximating surface the base fits no offset of",
+                            geom::DescribedKind::Screw =>
+                                "a screw's wall, which the base does not certify",
+                        },
                         geom_core::NOT_YET_ENDING
                     ),
                     E::Band(error) => write!(f, "{head}: {error}"),
@@ -2830,16 +2837,16 @@ fn rederive_polygons<T: geom_core::Certifies>(
 
 /// A planar face bounded by lines, as its loops' closure polygons
 /// (`[geom-brep.face-anchored.closed]`): each edge's vertex point, then
-/// its carrier's traversal ends, in traversal order, a point equal to the
-/// one before it kept once, lifted through `lane`; `None` for any other
-/// face. Its polygons are the segments and carriers the fan route sums,
-/// so the two routes read one boundary.
+/// its carrier's traversal ends, in traversal order, a point that is the
+/// one before it ([`geom_core::Real::same_number`]) kept once, lifted
+/// through `lane`; `None` for any other face. Its polygons are the
+/// segments and carriers the fan route sums, so the two routes read one
+/// boundary.
 fn vertex_rings<T: geom_core::Certifies>(
     surface: &Surface<T>,
     loops: &[FlatLoop<T>],
     lane: QuadLane<T>,
 ) -> Result<Option<Rings>, MassPropsError> {
-    use geom_core::Bounds;
     let lines = loops
         .iter()
         .flat_map(|(edges, _)| edges)
@@ -2848,19 +2855,15 @@ fn vertex_rings<T: geom_core::Certifies>(
         return Ok(None);
     }
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let bits = |x: Interval| {
-        let x = x.ends()?;
-        Some((x.lo().to_bits(), x.hi().to_bits()))
-    };
-    let same = |a: Point3<Interval>, b: Point3<Interval>| {
+    let same = |a: Point3<T>, b: Point3<T>| {
         [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
             .into_iter()
-            .all(|(a, b)| bits(a).is_some() && bits(a) == bits(b))
+            .all(|(a, b)| a.same_number(b))
     };
     loops
         .iter()
         .map(|(edges, _)| {
-            let mut ring: Vec<Point3<Interval>> = Vec::with_capacity(3 * edges.len());
+            let mut ring: Vec<Point3<T>> = Vec::with_capacity(3 * edges.len());
             for e in edges {
                 // The closure path's first three points: the start
                 // vertex, then the carrier's traversal ends; its end
@@ -2869,7 +2872,7 @@ fn vertex_rings<T: geom_core::Certifies>(
                     e.closure_path().ok_or(MassPropsError::Corrupt {
                         what: "a loop's edges state no vertex points",
                     })?;
-                for p in [vertex, c_start, c_end].map(lift) {
+                for p in [vertex, c_start, c_end] {
                     if ring.last().is_none_or(|&q| !same(p, q)) {
                         ring.push(p);
                     }
@@ -2883,7 +2886,7 @@ fn vertex_rings<T: geom_core::Certifies>(
             {
                 ring.pop();
             }
-            Ok(ring)
+            Ok(ring.into_iter().map(lift).collect())
         })
         .collect::<Result<_, _>>()
         .map(Some)
@@ -3965,6 +3968,85 @@ mod face_walk_composition_tests {
             "the log is not the serial walk's: it stops at the first refusing face, \
              which had already decided what it decided before it refused"
         );
+    }
+}
+
+#[cfg(test)]
+mod vertex_ring_rows {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Sym, UnitVec3};
+
+    /// **A ring keeps a point computed another way, and reads the face
+    /// no less soundly for it**: a unit square at `z = 2` slid along `x`
+    /// over a box, its first vertex stored as its carrier's start, and as
+    /// the same real computed another way with the same ends. The second
+    /// is a copy of neither carrier end that meets it, so its ring holds
+    /// two more points, the walk's way into the vertex and out of it. Each
+    /// of those segments runs between two enclosures of one point, so its
+    /// term encloses zero, and both rings hold every member's area, 1, and
+    /// its flux about the origin, 2.
+    #[test]
+    fn a_ring_with_a_point_computed_twice_still_holds_every_member() {
+        type S = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (points, _) = with_session(budget, || {
+            let (o, i) = (S::zero(), S::one());
+            let x = Sym::param_over(
+                ParamSymbol::new(0x7e_c5),
+                Interval::from_bounds(1.0, 2.0),
+                1.0,
+                2.0,
+            );
+            let at = |x: S, y: S| Point3::new(x, y, S::from_f64(2.0));
+            let corners = [at(x, o), at(x + i, o), at(x + i, i), at(x, i)];
+            let (dx, dy) = (UnitVec3::exact_x(), UnitVec3::exact_y());
+            let edge = |k: u32, dir: UnitVec3<S>| {
+                let from = corners[k as usize];
+                LoopEdge::hand_built(geom::Curve3::line(from, dir), o, i, true, k, (k + 1) % 4)
+            };
+            let square = [edge(0, dx), edge(1, dy), edge(2, -dx), edge(3, -dy)];
+            let surface = Surface::Plane {
+                frame: geom::Frame::new(
+                    corners[0],
+                    geom_core::Vec3::unit_z(),
+                    geom_core::Vec3::unit_x(),
+                ),
+            };
+            let lane = QuadLane::certified();
+            let origin = Point3::new(Interval::zero(), Interval::zero(), Interval::from_f64(2.0));
+            let normal = geom_core::Vec3::new(Interval::zero(), Interval::zero(), Interval::one());
+            [x, (x + x) - x].map(|first| {
+                let mut stored = corners.to_vec();
+                stored[0] = at(first, o);
+                let edges = geom_brep::props::state_vertex_points(square.to_vec(), stored).unwrap();
+                let loops = [(edges, Vec::new())];
+                let rings = vertex_rings(&surface, &loops, lane).unwrap().unwrap();
+                let anchor = lifted_anchor_points(&loops, lane);
+                let face = quad_lane::polygon_face_about(
+                    &rings,
+                    &anchor,
+                    origin,
+                    normal,
+                    Point3::origin(),
+                )
+                .unwrap();
+                for (read, member) in [(face.area, 1.0), (face.flux, 2.0)] {
+                    let ends = read.ends().unwrap();
+                    assert!(
+                        ends.lo() <= member && member <= ends.hi(),
+                        "{read:?} misses {member}"
+                    );
+                }
+                rings[0].len()
+            })
+        });
+        assert_eq!(points, [4, 6]);
     }
 }
 
@@ -5606,14 +5688,11 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     Ok((role, volume))
 }
 
-/// **The value check 7 reads `body`'s sign off over a box, bracketed
-/// through the read door**: the role, and the role walk's own sum
-/// (`Round::own_sum`, the value `Round::certify` reads) as its
-/// expression's enclosure over the box
-/// ([`geom_core::CertifiedEnclosure::door_bracket`]), where
-/// [`volume_role_reading`] answers the sum's value channel. At the
-/// symbolic box scalar, the one with a door; the bracket is `None` where
-/// nothing in the sum moves or the door is shut.
+/// **The value check 7 reads `body`'s sign off over a box, at its
+/// ends**: the role, and the ends ([`Bounds::ends`]) of the role walk's
+/// own sum (`Round::own_sum`, the value `Round::certify` reads), where
+/// [`volume_role_reading`] answers the certificate's outward volume. At
+/// the symbolic box scalar; `None` where the sum does not certify.
 /// Test vocabulary: the rows that hold the certified reading against a
 /// box's members.
 ///
@@ -5635,11 +5714,11 @@ pub fn volume_role_door_reading(
         runs: &certificate.runs,
     };
     let props = round.props();
-    let closed = geom_core::CertifiedEnclosure::door_bracket(props.closed.volume);
     let past = past_the_closed_sum(props.quadrature.map(|q| q.volume));
     Ok((
         role,
-        closed.map(|(lo, hi)| {
+        props.closed.volume.ends().map(|closed| {
+            let (lo, hi) = closed.pair();
             (
                 -interval::add_up(-lo, -past.0),
                 interval::add_up(hi, past.1),
@@ -6491,7 +6570,7 @@ fn edges_of<T: Decide>(loops: &[FlatLoop<T>]) -> Vec<Vec<LoopEdge<T>>> {
 
 /// **A face's closed form**, at whatever scalar its geometry is read
 /// at, over every loop: a plane, a cylinder, a torus, a cone, and a
-/// sphere (which also reads its sense). The face walk runs it
+/// sphere or a spheroid (which also read their sense). The face walk runs it
 /// at the walk's scalar, and at a scalar that rounds [`QuadLane`]'s
 /// `closed_form` runs it again at the interval scalar over the same
 /// geometry lifted ([`rederive`]).
@@ -6884,6 +6963,12 @@ struct References<T: Decide> {
 
 /// How far a quadrature region must lie from its shell's point, in its
 /// own extent, to be carried ([`References`]).
+///
+/// It decides how much work a width costs, and never whether the bracket
+/// holds. A carry adds a width of its own, so a region has to lie some way
+/// off before one pays, and 16 is where that is known to hold. A smaller
+/// reach saves work on some bodies, and which one is right is open
+/// (`work/quad/a-region-under-sixteen-extents-off-is-read-at-eight-times-the-work.md`).
 const CARRY_REACH: f64 = 16.0;
 
 /// One carried quadrature region of a shell: its faces, its point `c_g`,
@@ -7896,7 +7981,8 @@ pub(crate) fn seam_region<T: Decide>(
 /// `geom_brep::props::require_cone_cap`'s gates, every spline's vector
 /// area enclosed), any other curved face trimmed by an ellipse, a spiric
 /// or a spline ([`trims`]), and a described spline face whatever bounds
-/// it. Structural, on the surface and carrier kinds,
+/// it. A spheroid's never is: its meridians are ellipses that its closed
+/// form reads, and no quadrature reads its chart. Structural, on the surface and carrier kinds,
 /// never a runtime fallback: [`face_flux_about`] dispatches on it and
 /// [`shell_reference`] reads it.
 fn takes_quadrature<'a, T: Decide + 'a>(
@@ -7907,6 +7993,7 @@ fn takes_quadrature<'a, T: Decide + 'a>(
     match surface {
         Surface::Plane { .. } => carriers().any(curved_rim),
         Surface::Cone { .. } => carriers().any(|c| trims(c) && c.conic().is_none()),
+        Surface::Spheroid { .. } => false,
         _ => surface.spline_chart().is_some() || carriers().any(trims),
     }
 }
@@ -8121,8 +8208,7 @@ fn face_flux_about<T: Decide>(
                 | Surface::Cylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
-                // No lane measures a spheroid, and the refusal is its
-                // kind's, ring or none.
+                // A spheroid is read by its closed form alone.
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)
@@ -10577,7 +10663,8 @@ mod wiring_rows {
 /// The trait also carries the ten INJECTED DOORS whose presence is a
 /// per-scalar fact, for the same reason it carries the gates: it is
 /// the per-scalar policy home. [`AtRestPolicy::offset_fit_lane`] is
-/// the offset fit's, [`AtRestPolicy::fitted_lane`] is the fitted
+/// the offset fit's, [`AtRestPolicy::screw_lane`] is a screw wall's
+/// certificate's, [`AtRestPolicy::fitted_lane`] is the fitted
 /// pcurve derivations', [`AtRestPolicy::spline_foot`] is the spline
 /// re-anchor's, [`AtRestPolicy::section_lane`] and
 /// [`AtRestPolicy::ssi_lane`] are the two marches', [`AtRestPolicy::shell_door`]
@@ -10633,7 +10720,7 @@ pub trait AtRestPolicy:
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: eleven doors, one policy. No door is a
+    /// of every door beside it: twelve doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
     /// [`geom_core::NoLane`], except the anchor's place
@@ -10641,6 +10728,11 @@ pub trait AtRestPolicy:
     /// every scalar and is held as itself: only its constructor is
     /// bounded, so at a dual it has no value.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane>;
+
+    /// **This scalar's door that certifies a screw's wall**
+    /// ([`geom_brep::ScrewLane`]), or `None` at a dual, which certifies
+    /// nothing (DL1): read by check 1 and by a copy-out's earning.
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>>;
 
     /// What this scalar holds [`AtRestPolicy::fitted_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -11297,6 +11389,10 @@ impl AtRestPolicy for f64 {
         Some(geom_brep::OffsetFitLane::fit())
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     /// The decide-with-escalation lane certifies, so it derives fitted
@@ -11465,6 +11561,10 @@ impl AtRestPolicy for geom_core::Probe {
     /// `geom_brep::offset_fit` is written in.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
         None
+    }
+
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
     }
 
     type FittedLane = geom_brep::FittedLane<Self>;
@@ -11639,6 +11739,10 @@ impl AtRestPolicy for geom_core::interval::Interval {
     /// certification rights, which it has in full.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
         None
+    }
+
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
     }
 
     type FittedLane = geom_brep::FittedLane<Self>;
@@ -11838,6 +11942,10 @@ where
         None
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     fn fitted_lane() -> Option<Self::FittedLane> {
@@ -12026,6 +12134,10 @@ where
     /// arm here gives, and a separate fact from the gates below, which
     /// are absent because a dual does not certify.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
+        None
+    }
+
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
         None
     }
 

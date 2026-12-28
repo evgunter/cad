@@ -94,11 +94,12 @@ impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
                 .entry(face)
                 .or_insert_with(|| face_ball(body, face, band));
         };
-        let held = self.read.get(&face).copied().zip(records.get(&face));
-        // By text, which is a ball's every value: a bound that is no number
-        // is not equal to itself.
-        let same = |a: &Option<_>, b: &Option<_>| format!("{a:?}") == format!("{b:?}");
-        match replay_or_derive(held, || face_ball(body, face, band), same) {
+        // A ball whose record does not stand here is read again, and that
+        // reading is the one kept.
+        let held = (self.read.get(&face).copied())
+            .zip(records.get(&face))
+            .filter(|(_, record)| record.stands_here());
+        match replay_or_derive(held, || face_ball(body, face, band)) {
             Got::Held(ball) => ball,
             Got::Derived(ball, record) => {
                 self.read.insert(face, ball);

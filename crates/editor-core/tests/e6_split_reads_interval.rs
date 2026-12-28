@@ -55,7 +55,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),
@@ -67,7 +67,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
 /// extrude.
 fn slab(r: &mut Recorder, width: Formula, depth: Formula) -> (RecipeNodeId, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![rect(width)],
+        loops: vec![rect(width).into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -109,7 +109,7 @@ fn arc_loft_slid(r: &mut Recorder, by: Formula) -> RecipeNodeId {
             loops: vec![LoopProgram::Circle {
                 centre: [len(0.0), len(0.0)],
                 radius: len(1.0),
-            }],
+            }.into()],
             ids: Vec::new(),
             on: None,
         })));

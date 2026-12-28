@@ -290,10 +290,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         })
     };
-    let m = 2.0 * band.escalate();
     let reach = |parting: Option<T>| match parting.map(certified_hi) {
         Some(rho) if rho.is_finite() && rho >= 0.0 => {
-            (2.0 * (2.0 * rho * m).sqrt() + m).max(pad).max(rho)
+            super::second_order_strip(rho, band).max(pad).max(rho)
         }
         _ => f64::INFINITY,
     };
@@ -495,7 +494,8 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// plane and a cylinder or two cylinders, tangent along a line the
 /// witness lane certifies through both faces' interiors (`Tangent`), a
 /// coaxial pair tangent along the circle its pose reading certifies
-/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that both end on one circle. The second is a `Junction`
+/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
+/// both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
 /// sides and each operand's own rim edge is convex: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
@@ -509,7 +509,12 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// margin, an undecidable rim identity, a rim that is not one wedge, an
 /// unreadable face) is the operation's: a pair the lane has a locus for
 /// never reaches a later stage unglued on a reading the door could not
-/// take (C8).
+/// take (C8). One is narrower. A coaxial reading is of two whole carriers,
+/// so in band it refuses only where both faces come to the circle they
+/// would touch along (`super::coaxial_circle_typed`). Where one is proved
+/// clear of it, whether the carriers touch there is no question of the two
+/// faces, there is nothing for the door to glue, and the pair is met by
+/// its section.
 ///
 /// Beside the glue, whether the pair stands ([`read_candidate`]): one with
 /// a glue does, and so does a junction the routing places outside what

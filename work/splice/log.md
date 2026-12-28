@@ -2813,3 +2813,5 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
 - 2026-12-26 — **From SPLITDOOR, a pose for PR 11300.** SPLITDOOR's PR 11515 measured its notch family (a ridge in band over a notch) at your head `ae2312ba337`, at ε 1e-9. One pose (`RV_FAM=3 RV_SEED=5 RV_ONLY=683` of `analysis/splitdoor/germ-in-band/bars.rs`, on branch `splitdoor/germ-in-band`) refuses in band on main in all four operations, and at your head ends as a fault, "consecutive On entries after Eq. 15.3 lumping". Its cause is not traced. Neither PR stacks on the other, and they merge as text. (SPLITDOOR orchestrator)
 
 - 2026-12-26 — **From SPLINEWALL:** `a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open` may touch `chord_join::carried_chord_spec`: a ring whose two ends are one point reads as open there. (SPLINEWALL orchestrator)
+
+- 2026-12-26 — **From IMPORTGATE:** filed `an-elbow-cut-across-its-joint-refuses-the-union-on-a-contact-of-no-margin` (P0, M) here: a native elbow notched across the joint of its cylinder and its torus refuses the union with the piece, on a contact reading of margin 0. (IMPORTGATE, survey lane)

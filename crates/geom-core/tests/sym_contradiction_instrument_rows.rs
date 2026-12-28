@@ -396,17 +396,49 @@ fn a_free_identitys_bound_registers_no_equality_of_its_node() {
     });
 }
 
-/// **The certified bracket the read door hands out declines on a free
-/// identity's margin**: `[0, 1e-4]` beside `h` over `[−1e-4, 0]` met is
-/// `[0, 0]`, a bracket of neither real. Red where it is met.
+/// **A free identity's margin has its own number's ends**, and so has a
+/// value computed from it: `[0, 1e-4]` beside `h` over `[−1e-4, 0]` met is
+/// `[0, 0]`, a bracket of neither real, and the root of a bound that dips
+/// below zero does not certify, though the root of `h + 1` beside it is
+/// defined at every member. Neither is one number with another margin
+/// of the same bracket and identity, which can bound another real. Red
+/// where either is met with the expression's enclosure, and where one node
+/// is one number.
 #[test]
-fn the_doors_bracket_declines_on_a_free_identitys_bound() {
-    use geom_core::CertifiedEnclosure;
+fn a_free_identitys_margin_has_its_own_numbers_ends() {
+    use geom_core::{Bounds as _, CertifiedEnclosure as _, Ends};
     let _ = with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let one = Sym::<Interval>::from_f64(1.0);
         let h = over("h", (-1.0e-4, 0.0));
-        assert!(h.door_bracket().is_some(), "the control");
-        let margin = bounding((0.0, 1.0e-4), |_| h);
-        assert_eq!(margin.door_bracket(), None);
+        let narrowed = ((h + h) - h).ends().map(Ends::pair);
+        assert!(
+            narrowed.is_some_and(|(lo, hi)| lo > -1.1e-4 && hi < 1.0e-5),
+            "the control is read through its expression: {narrowed:?}"
+        );
+        assert!(!(h + one).sqrt().is_poison(), "and so is its root");
+        let margin = |bound| bounding(bound, |_| h);
+        let m = margin((0.0, 1.0e-4));
+        let own = |x: Sym<Interval>| {
+            let read = x.ends().map(Ends::pair);
+            assert_eq!(read, x.certified_bracket().map(Ends::pair));
+            assert!(!x.is_poison() && x.is_bounded());
+            read
+        };
+        assert_eq!(own(m), Some((0.0, 1.0e-4)));
+        let (lo, hi) = own(m + one).expect("a number is held");
+        assert!(lo <= 1.0 && 1.0 + 1.0e-4 <= hi, "computed: [{lo}, {hi}]");
+        let root = (margin((-2.0, 1.0)) + one).sqrt();
+        let number = Interval::from_bounds(-1.0, 2.0).sqrt();
+        assert_eq!(root.is_poison(), number.is_poison());
+        assert!(number.certified_bracket().is_none(), "past the root");
+        assert!(root.certified_bracket().is_none() && root.ends().is_none());
+        let other = margin((0.0, 1.0e-4));
+        assert_eq!(m.node(), other.node(), "one identity, two bounds");
+        for (a, b) in [(m, other), (m, m), (m, h), (h, m), (m + one, other + one)] {
+            assert!(!a.same_number(b), "{a:?} and {b:?}");
+        }
+        let at = |v| margin((v, v));
+        assert!(at(0.5).same_number(at(0.5)) && !at(0.5).same_number(at(0.25)));
     });
 }
 

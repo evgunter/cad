@@ -145,3 +145,5 @@ if CPAIR finds the margins right as recorded, they join this row's
 rule (4) ruling. Both shapes sit under rule (4)'s 150·ε. The pose
 screens sit at 10·ε and 20·ε, so a floor shared with them would have to
 fall below 10·ε.
+
+- 2026-12-26 (DEMOS) — The `demo/lily_walls` lines of the tables here cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. The `demo/lily` lines can, on a changed plant. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

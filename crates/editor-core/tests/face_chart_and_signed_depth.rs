@@ -60,12 +60,15 @@ fn block(w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(0.0), len(0.0)],
-                [side(), len(0.0)],
-                [side(), side()],
-                [len(0.0), side()],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(0.0), len(0.0)],
+                    [side(), len(0.0)],
+                    [side(), side()],
+                    [len(0.0), side()],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -114,7 +117,7 @@ fn drawn_loop(
         doc,
         BodyRead::plain(Operand::from(body)),
         face,
-        vec![drawn],
+        vec![drawn.into()],
         on,
         &EvalOptions::default(),
         &CancelToken::new(),
@@ -518,7 +521,10 @@ fn placed_twin(
     if let Some(fault) = poses.fault(placement) {
         return Err(fault.clone());
     }
-    Ok(poses.relative_map(placement).expect("the twin's motion"))
+    Ok(poses
+        .relative(placement)
+        .expect("the twin's motion")
+        .to_affine())
 }
 
 /// Every bit of an affine map: its linear part's columns, then its
@@ -828,7 +834,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
         );
         let ev = eval(&drawn_doc);
         let outline = editor_core::ProfileProgram {
-            loops: vec![disc(radius)],
+            loops: vec![disc(radius).into()],
             ids: Vec::new(),
             on: None,
         };
@@ -875,7 +881,7 @@ fn lens(chord: f64, bulge: f64) -> (LoopProgram<Formula>, f64) {
     let radius = (chord * chord / 4.0 + sagitta * sagitta) / (2.0 * sagitta);
     let centre = ((chord / 2.0).powi(2) + (radius - sagitta).powi(2)).sqrt();
     let program = LoopProgram::Chain(vec![
-        ProgramStep::At(fixture::len2([0.0, 0.0])),
+        ProgramStep::Start(fixture::len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([chord, 0.0]))),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -902,7 +908,7 @@ fn agrees_with_twin(
     let (drawn_doc, profile) = drawn_loop(&doc, copy, top.clone(), at, program.clone());
     let drawn = chart(&drawn_doc, profile);
     let outline = editor_core::ProfileProgram {
-        loops: vec![program],
+        loops: vec![program.into()],
         ids: Vec::new(),
         on: None,
     };
@@ -931,7 +937,7 @@ fn agrees_with_twin(
 /// that bulge where it is one.
 fn outline(corners: &[([f64; 2], Option<f64>)]) -> LoopProgram<Formula> {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
-    let mut steps = vec![ProgramStep::At(fixture::len2(corners[0].0))];
+    let mut steps = vec![ProgramStep::Start(fixture::len2(corners[0].0))];
     for (i, (_, bulge)) in corners.iter().enumerate() {
         let target = corners.get(i + 1).map_or(ProgramTarget::Start, |(p, _)| {
             ProgramTarget::Point(fixture::len2(*p))
@@ -1117,7 +1123,7 @@ fn traced_and_twin(
     }
     let (drawn_doc, profile) = drawn_loop(&doc, copy, top.clone(), drawn_on, disc(radius));
     let outline = editor_core::ProfileProgram {
-        loops: vec![disc(radius)],
+        loops: vec![disc(radius).into()],
         ids: Vec::new(),
         on: None,
     };
@@ -1220,7 +1226,7 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
             vec![side],
         )];
         let steps = LoopProgram::Chain(vec![
-            ProgramStep::At(fixture::len2([0.0, y0])),
+            ProgramStep::Start(fixture::len2([0.0, y0])),
             ProgramStep::Toward {
                 dx: fixture::scl(1.0),
                 dy: fixture::scl(0.0),
@@ -1237,12 +1243,15 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
         let drawn_ev = eval(&drawn_doc);
         let drawn = chart_in(&drawn_ev, profile);
         let outline = editor_core::ProfileProgram {
-            loops: vec![outline(&[
-                ([0.0, y0], None),
-                ([2.0, y0], None),
-                ([2.0, y1], None),
-                ([0.0, y1], None),
-            ])],
+            loops: vec![
+                outline(&[
+                    ([0.0, y0], None),
+                    ([2.0, y0], None),
+                    ([2.0, y1], None),
+                    ([0.0, y1], None),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         };
@@ -1316,7 +1325,7 @@ fn a_moved_face_chart_refuses_in_a_frame_seat() {
         let (doc, profile) = fixture::insert(
             doc.clone(),
             Node::Profile(editor_core::ProfileProgram {
-                loops: vec![disc(0.25)],
+                loops: vec![disc(0.25).into()],
                 ids: Vec::new(),
                 on: Some(editor_core::DrawnOn {
                     frame: Operand::Pose(Box::new(moved)),
@@ -1648,7 +1657,7 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
     let (doc, copy) = editor_core::test_support::in_world(
         doc,
         body,
-        &editor_core::Frame::translation([0.0, 0.0, 700.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 700.0]),
         Tol::witness(),
     );
     let (doc, profile) = drawn(&doc, copy, cap(body, CapEnd::Start), OnFace::nearest());

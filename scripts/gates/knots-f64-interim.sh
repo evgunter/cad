@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# knots-f64-interim.sh — C6's interim `f64` knots and weights: their
-# readers and their holders, counted by crate, may only go down.
+# knots-f64-interim.sh — C6's interim `f64` knots, their readers, and
+# the holders of `f64` knots or weights, counted by crate, may only go
+# down.
 # ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (C6 in crates/geom-brep/README.md, and the INLANE
 # orchestrator's rulings on its staging, 2026-10-18). A carrier's knots
 # and weights are held in its scalar, and at an enclosure scalar either
-# may be wider than a point. Where every one is a point, the `f64`
+# may be wider than a point. Weights are read held (`held_weights`), as
+# enclosures (`certified_weights`) or as numbers where every one is
+# (`point_weights`, an `Option`). Where every knot is a point, the `f64`
 # vector read off them is still reachable through named interim
-# accessors, which refuse loud where a value is wider than a point:
+# accessors, which refuse loud where one is wider than a point:
 #
 #   NurbsCurve{2,3}::knots_f64_interim
 #   NurbsSurface::knots_u_f64_interim / knots_v_f64_interim
 #   Knots::structure_f64_interim, Span::knots_f64_interim
-#   NurbsCurve{2,3}::weights_f64_interim, NurbsSurface::weights_f64_interim,
-#   Weights::weights_f64_interim (C6 S2)
 #   spline::plan_inputs::point_knots (C6 S4/S5b: a knot-vector merge
 #   and the surface's column builds take a carrier's vector through it,
 #   refusing typed at a wide run; a caller of it is a reader like any
 #   other. The held plan constructors beside it decide against
 #   `Knots::plan_proxy`, private to the spline module: the knots' own
 #   vector where every knot is a point, else a stand-in that no carrier
-#   reads; the weights' own vector, read through the accessor above,
-#   only where every knot and weight is a point)
+#   reads)
 #
 # Every caller is a reader that has not yet moved to the held values or
 # the combinatorial structure. C6's slices S2–S5 move them; S5 deletes
@@ -78,7 +78,7 @@ from site_scan import without_test_mods  # noqa: E402
 
 baseline_path = sys.argv[1]
 NAMES = ("knots_f64_interim", "knots_u_f64_interim", "knots_v_f64_interim", "structure_f64_interim",
-         "weights_f64_interim", "point_knots")
+         "point_knots")
 CALL = re.compile(r"\b(?:" + "|".join(NAMES) + r")\s*\(")
 DECL = re.compile(r"\bfn\s+(?:" + "|".join(NAMES) + r")\s*\(")
 KV = re.compile(r"^(?:&'[a-z_]+)?(?:(?:Option|Cow|Arc|Rc|Box|Vec)<(?:'[a-z_]+,)?)?(?:&'[a-z_]+)?KnotVector>?$")
@@ -208,7 +208,7 @@ PY
   fi
   if grep -q '^ROSE ' <<<"$report"; then
     grep '^ROSE ' <<<"$report"
-    gate_error "C6 interim f64 knot or weight readers rose — a new reader takes a carrier's f64 knots or weights past the funnel. Read the held values (\`knot_values\`, \`weights()\`) or the combinatorial structure (\`structure()\`), not the interim accessor"
+    gate_error "C6 interim f64 knot readers rose — a new reader takes a carrier's f64 knots past the funnel. Read the held values (\`knot_values\`) or the combinatorial structure (\`structure()\`), not the interim accessor"
     exit 1
   fi
   if grep -q '^FELL ' <<<"$report"; then
@@ -231,7 +231,7 @@ plant_new_caller() {
 }
 
 # One reader's call, alone in its file: each name is one the count reads.
-READERS=(knots_f64_interim knots_u_f64_interim knots_v_f64_interim structure_f64_interim weights_f64_interim point_knots)
+READERS=(knots_f64_interim knots_u_f64_interim knots_v_f64_interim structure_f64_interim point_knots)
 plant_reader_alone() {
   mkdir -p "$2/crates/planted/src"
   printf 'pub fn read(c: &C) -> usize { c.%s().len() }\n' "$1" > "$2/crates/planted/src/lib.rs"

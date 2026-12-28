@@ -2845,10 +2845,12 @@ impl FaceCensus {
 /// `residual` is the certified deviation that let it
 /// (`surface_promotion`), `singularity` is where the file put the
 /// pole or apex import made a vertex (`chart_singularity_vertex`), and
-/// `transform` and `moved_by` are the assembly placement whose frames the
-/// import built by their axes and how far that moved a point of the
-/// session box (`placement_re_minted`, whose `face` is the
-/// transformation's entity id).
+/// `transform` and `moved_by` are the assembly placement the import read
+/// as the identity and how far that moved a point of the session box
+/// (`placement_snapped_to_identity`, whose `face` is the
+/// transformation's entity id), or the one whose pair the file lists the
+/// other way round and how far the two readings stand apart
+/// (`placement_read_as_stated`, its `face` likewise).
 /// Present on every row, so a read never raises and a caller never has
 /// to branch on `kind` first.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
@@ -2858,7 +2860,8 @@ pub(crate) struct StructureNormalization(pncad::step_import::StructureNormalizat
 #[pymethods]
 impl StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states, or on
-    /// `placement_re_minted` the `ITEM_DEFINED_TRANSFORMATION`'s, the row
+    /// `placement_snapped_to_identity` and `placement_read_as_stated` the
+    /// `ITEM_DEFINED_TRANSFORMATION`'s, the row
     /// naming no face.
     #[getter]
     fn face(&self) -> u64 {
@@ -2943,20 +2946,25 @@ impl StructureNormalization {
         }
     }
 
-    /// The `ITEM_DEFINED_TRANSFORMATION` whose frames the import built by
-    /// their axes — on `placement_re_minted` alone.
+    /// The `ITEM_DEFINED_TRANSFORMATION` the row is about — on
+    /// `placement_snapped_to_identity` and `placement_read_as_stated` alone.
     #[getter]
     fn transform(&self) -> Option<u64> {
         match &self.0.kind {
-            pncad::step_import::NormalizationKind::PlacementReMinted { transform, .. } => {
+            pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
+                transform, ..
+            }
+            | pncad::step_import::NormalizationKind::PlacementReadAsStated { transform, .. } => {
                 Some(*transform)
             }
             _ => None,
         }
     }
 
-    /// The move's bound (metres): how far building the frames moved a
-    /// point of the session box on `placement_re_minted`, how far a face
+    /// The move's bound (metres): how far reading the pair as the
+    /// identity moved a point of the session box on
+    /// `placement_snapped_to_identity`, how far apart the two readings of
+    /// the pair put one on `placement_read_as_stated`, how far a face
     /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
@@ -2970,7 +2978,10 @@ impl StructureNormalization {
     #[getter]
     fn moved_by(&self) -> Option<f64> {
         match &self.0.kind {
-            pncad::step_import::NormalizationKind::PlacementReMinted { moved_by, .. }
+            pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
+                moved_by, ..
+            }
+            | pncad::step_import::NormalizationKind::PlacementReadAsStated { moved_by, .. }
             | pncad::step_import::NormalizationKind::OneRecord { moved_by, .. }
             | pncad::step_import::NormalizationKind::Snapped { moved_by, .. }
             | pncad::step_import::NormalizationKind::VertexBuilt { moved_by }
@@ -3064,7 +3075,7 @@ impl CurvePromotion {
 /// vocabulary still gets one row per solid, so a caller never has to
 /// ask whether the record exists.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct PlacedInstance(pncad::step_import::PlacedInstance);
 
 #[pymethods]
@@ -3109,6 +3120,14 @@ impl PlacedInstance {
         self.0.transform
     }
 
+    /// The placements of the assemblies that hold this occurrence, the
+    /// nearest first; empty where nothing holds it. Two copies of one
+    /// sub-assembly hold the one occurrence, and differ here.
+    #[getter]
+    fn within(&self) -> Vec<HeldBy> {
+        self.0.within.iter().copied().map(HeldBy).collect()
+    }
+
     /// The rigid map actually APPLIED to this copy, as the placement
     /// value the rest of this surface uses.
     ///
@@ -3119,9 +3138,7 @@ impl PlacedInstance {
     /// the file chose.
     #[getter]
     fn placement(&self) -> Option<super::place::Frame> {
-        self.0
-            .placement
-            .map(|a| super::place::Frame(d::Frame::from_affine(a)))
+        self.0.placement.map(super::place::Frame)
     }
 
     /// The input tolerance this solid was read at, in metres: the call's
@@ -3132,11 +3149,59 @@ impl PlacedInstance {
     }
 
     fn __repr__(&self) -> String {
+        let copy = self.0.copy();
         format!(
-            "PlacedInstance(index={}, solid={}, component={})",
-            self.0.index, self.0.solid, self.0.component
+            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={:?})",
+            self.0.index,
+            copy.solid,
+            self.0.component,
+            or_none(copy.relationship),
+            copy.within,
         )
     }
+}
+
+/// One placement of an assembly that holds an instance
+/// (`PlacedInstance.within`): the file's own records of it.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct HeldBy(pncad::step_import::HeldBy);
+
+#[pymethods]
+impl HeldBy {
+    /// The `REPRESENTATION_RELATIONSHIP` complex that places the assembly
+    /// in the one that holds it.
+    #[getter]
+    fn relationship(&self) -> u64 {
+        self.0.relationship
+    }
+
+    /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
+    #[getter]
+    fn transform(&self) -> u64 {
+        self.0.transform
+    }
+
+    /// The `NEXT_ASSEMBLY_USAGE_OCCURRENCE` it is, where the file links
+    /// one.
+    #[getter]
+    fn occurrence(&self) -> Option<u64> {
+        self.0.occurrence
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "HeldBy(relationship={}, transform={}, occurrence={})",
+            self.0.relationship,
+            self.0.transform,
+            or_none(self.0.occurrence),
+        )
+    }
+}
+
+/// An entity id as Python prints it, `None` where the file states none.
+fn or_none(id: Option<u64>) -> String {
+    id.map_or_else(|| "None".to_owned(), |id| id.to_string())
 }
 
 fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
@@ -3314,6 +3379,9 @@ pub(crate) fn import_step(
             eps_in,
             normalizations,
             instances,
+            // What each cell is of the file, by arena key, and no key
+            // crosses.
+            origins: _,
             // The rows the body's records cite: the import's own
             // decisions, which no document reads through this door.
             coincidences: _,
@@ -3811,6 +3879,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StructureNormalization>()?;
     m.add_class::<CurvePromotion>()?;
     m.add_class::<PlacedInstance>()?;
+    m.add_class::<HeldBy>()?;
     m.add_class::<FaceCensus>()?;
     m.add_class::<ValidationFinding>()?;
     m.add_class::<Measurement>()?;

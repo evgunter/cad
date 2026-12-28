@@ -132,6 +132,7 @@ pub mod extrude;
 pub mod loft;
 pub mod path_sweep;
 pub mod revolve;
+pub mod screw;
 pub mod skin;
 pub mod strut;
 // The lowering the sweep verbs share (its own docs say what is in it
@@ -160,8 +161,8 @@ pub use extrude::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
 };
 pub use loft::{
-    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,
-    loft_profiles, sweep_body,
+    LoftError, LoftRead, Lofted, LoopSegment, MergeSite, OneWall, PinnedSite, Seam, decision_words,
+    loft_body, loft_profiles, sweep_body,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
@@ -172,6 +173,7 @@ pub use revolve::{
     RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames,
     revolve, revolve_admits, revolved_caps,
 };
+pub use screw::{RefusalPart, ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path
 // legs through it — the LIB-U4 exact-path territory): a caller must
@@ -227,12 +229,14 @@ mod restatement_census {
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
     /// as the column of both walls it parts, its one wall's boundary
-    /// iso, or the column of the net it parts from a plane (`loft.rs`),
-    /// and a blend's contact edge on the carrier its surgery builds
-    /// (`blend/surgery.rs`).
-    const COMPUTED: [(&str, &str, usize); 2] = [
+    /// iso, or the column of the net it parts from a plane (`loft.rs`), a
+    /// screw's rims and struts on the rows of the walls they bound
+    /// (`screw.rs`), and a blend's contact edge on the carrier its surgery
+    /// builds (`blend/surgery.rs`).
+    const COMPUTED: [(&str, &str, usize); 3] = [
         ("blend/surgery.rs", "set_edge_curve", 1),
         ("loft.rs", "set_edge_curve", 2),
+        ("screw.rs", "set_edge_curve", 2),
     ];
 
     #[test]

@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use pncad::document::{
-    Bodies, BodyRead, Doc, Frame, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
+    Bodies, BodyRead, Doc, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
 use viewer::nodes::RowStatus;
@@ -417,7 +417,7 @@ fn the_site_follows_a_free_moved_stand_in() {
         SessionOp::BeginFreeMove { node: body },
         SessionOp::PreviewFreeMove {
             node: body,
-            frame: Frame::translation([0.0, 0.0, lift]),
+            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
         },
     ] {
         let outcome = session.perform(op.clone());
@@ -670,8 +670,8 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
-                common::circle_at([0.04, 0.0], 0.0125),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
+                common::circle_at([0.04, 0.0], 0.0125).into(),
             ],
         },
     );
@@ -734,7 +734,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         SessionOp::BeginFreeMove { node: cube },
         SessionOp::PreviewFreeMove {
             node: cube,
-            frame: Frame::translation([0.0, 0.0, lift]),
+            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
         },
     ] {
         let outcome = session.perform(op.clone());
@@ -847,8 +847,8 @@ fn driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![
-                common::rectangle_at([0.12, 0.0], 0.08, 0.05),
-                common::circle_at([0.16, 0.0], 0.0125),
+                common::rectangle_at([0.12, 0.0], 0.08, 0.05).into(),
+                common::circle_at([0.16, 0.0], 0.0125).into(),
             ],
         },
     );
@@ -974,7 +974,7 @@ fn a_stand_in_that_is_only_its_lit_point_has_an_outline_to_pick() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.03, 0.0], 0.0)],
+            loops: vec![common::circle_at([0.03, 0.0], 0.0).into()],
         },
     );
     session.pump();

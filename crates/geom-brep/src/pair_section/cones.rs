@@ -1535,7 +1535,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingTurn.erased()
             ),
             "a sine in band"
         );
@@ -1592,7 +1592,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.erased())
+                Err(SectionError::Escalated(why)) if why.predicate == RulingRead::CrossingSide.erased()
             ),
             "a sagitta in band"
         );

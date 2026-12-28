@@ -22,7 +22,7 @@ says so: "LQ3(a)'s open-chain path vocabulary ... stay the named design
 conversation"). So:
 
 - `demos/tour/src/skinned.rs` (the sweep cell, `segment_curve(SketchSegment::Arc { a, b, arc }, …)`)
-  authors a CLOSED loop — the arc and a closing chord, `Open.at(a).arc_to(…).line_to(Start, …)` —
+  authors a CLOSED loop — the arc and a closing chord, `start(a).arc_to(…).line_to(Start, …)` —
   only to read its first segment back as an arc carrier, then converts
   that one segment through `sweep::segment_curve`. The chord exists to
   satisfy a closure the path does not have.

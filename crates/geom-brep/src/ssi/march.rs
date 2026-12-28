@@ -170,7 +170,9 @@ const MUTANT: Option<&str> = option_env!("SSI_MARCH_MUTANT");
 /// `ssi::pose` and `ssi`'s endings, and the far-pose rows of
 /// geom-brep's `tests/m5_pr7_ssi.rs`, `tests/nurbs_nurbs_section.rs` and
 /// `tests/implicit_chart_section.rs` and topo's `tests/the_offset_door_reads_a_far_spline_pair_about_its_own_point.rs`.
-pub const MUTANT_SITES: [&str; 6] = [
+pub const MUTANT_SITES: [&str; 7] = [
+    // The settle reaches its target on its residual alone.
+    "settle-targets-its-residual",
     // The settle hands back its last state, not its lowest.
     "settle-keeps-last",
     // A state is kept on a residual within K·ε, not ε.
@@ -259,12 +261,15 @@ pub(crate) struct MarchTol {
 /// below.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettleStop {
-    /// Its lowest residual reached its target ([`SSI_NEWTON_TOL`] of the
-    /// tolerance, on both settles).
+    /// It reached its target ([`SSI_NEWTON_TOL`] of the tolerance). For
+    /// the march's Newton that is its lowest residual and that state's
+    /// place, the length of its next correction in metres; for a
+    /// bracketed settle it is the lowest residual alone.
     Target,
-    /// It stopped lowering its residual: two Newton corrections in a row
-    /// did not lower the lowest, or a bracketed settle's bracket shrank
-    /// to adjacent floats.
+    /// Two Newton corrections in a row did not lower the lowest residual,
+    /// which a settle that still converges beside a touch can also do
+    /// (`work/oneround/a-settle-still-converging-beside-a-touch-is-ended-by-two-idle-corrections.md`);
+    /// or a bracketed settle's bracket shrank to adjacent floats.
     Stall,
     /// It spent its corrections: [`SSI_NEWTON_ITERS`] of Newton, or the
     /// bracketed settle's fixed count of rounds.
@@ -454,12 +459,17 @@ impl MarchTol {
 /// a settle that spends it hands back the lowest-residual state it had, and
 /// that state is kept where it is within ε. One that is not kept ends the
 /// branch, takes the step shorter or leaves the seed, by who asked.
+///
+/// It bounds a settle whose residual keeps falling, however slowly. Beside a
+/// touch the settle's other stop, two idle corrections, can come before it
+/// (`work/oneround/a-settle-still-converging-beside-a-touch-is-ended-by-two-idle-corrections.md`,
+/// with what each stop ends).
 // work-bound: construction — the state of least residual is the one handed back
-pub const SSI_NEWTON_ITERS: usize = 8;
+pub const SSI_NEWTON_ITERS: usize = 64;
 
-/// Newton's target residual, as a fraction of ε: a settle stops once
-/// its lowest residual is two orders inside the tolerance. A structure
-/// branch on `f64` (C6's lane), not a predicate.
+/// Newton's target, as a fraction of ε: a settle stops once its lowest
+/// residual and that state's place ([`settle`]) are two orders inside the
+/// tolerance. A structure branch on `f64` (C6's lane), not a predicate.
 pub const SSI_NEWTON_TOL: f64 = 1.0e-2;
 
 /// Hoffmann's "keep the higher contributions small" (p. 215) as a named
@@ -2001,12 +2011,28 @@ pub(crate) fn worst<const M: usize>(f: &[f64; M]) -> f64 {
 
 /// **The settle**: minimum-norm Newton onto `F = 0` from `x`, keeping
 /// its lowest-residual state. It stops on its own progress
-/// ([`SettleStop`]): at [`SSI_NEWTON_TOL`] of the tolerance, when two
-/// corrections in a row do not lower the lowest residual, at its cap of
-/// [`SSI_NEWTON_ITERS`] corrections, or on a value that is not a
-/// number. It decides nothing: [`MarchTol::keep`] reads the state it
-/// hands back. A start whose residual is not a number is handed back
-/// with a NaN residual.
+/// ([`SettleStop`]): at its target, when two corrections in a row do not
+/// lower the lowest residual, at its cap of [`SSI_NEWTON_ITERS`]
+/// corrections, or on a value that is not a number. The settle decides
+/// nothing: [`MarchTol::keep`] reads the state it hands back. A start whose
+/// residual is not a number is handed back with a NaN residual.
+///
+/// **The target is asked of the residual and of the state's place**, each
+/// within [`SSI_NEWTON_TOL`] of the tolerance. The residual is how far the
+/// state stands off the surfaces. Its place is how far it stands from the
+/// locus along them, which is the residual over the sine of the surfaces'
+/// angle, and at a shallow crossing many times it. The readers of a branch
+/// read its place: a branch's end has to be its vertex. The place is read
+/// as the length of the correction that the settle would take next, in
+/// metres through the system's coordinate scales. That is a first-order
+/// reading: beside a touch the distance left is a multiple of the next
+/// correction, twice it where the two curvatures are alike and more where
+/// they are not. Where the surfaces come near and do not meet there is no
+/// place to reach, and the settle ends on [`SettleStop::Stall`], kept or not
+/// by its residual as any other is.
+///
+/// A side's root is placed apart from its settle, by
+/// [`super::section::place_implicit_root`].
 pub(crate) fn settle<const M: usize, const N: usize, S>(
     sys: &S,
     x: [f64; N],
@@ -2018,17 +2044,20 @@ where
     settle_with(
         |x| sys.residual(x),
         |x, f| Svd::<M, N>::new(sys.jacobian(x)).solve_min_norm(&f.map(|v| -v)),
+        |x| sys.coordinate_scale(x),
         x,
         tol,
     )
 }
 
 /// [`settle`] over a residual and a correction of its own: `correct(x,
-/// f)` is the Newton step at `x` where the residual reads `f`. One stop
+/// f)` is the Newton step at `x` where the residual reads `f`, and
+/// `scale(x)` the metres per unit of each coordinate there. One stop
 /// rule for every lowest-residual settle, whatever system it solves.
 pub(crate) fn settle_with<const M: usize, const N: usize>(
     residual: impl Fn(&[f64; N]) -> [f64; M],
     correct: impl Fn(&[f64; N], &[f64; M]) -> [f64; N],
+    scale: impl Fn(&[f64; N]) -> [f64; N],
     mut x: [f64; N],
     tol: MarchTol,
 ) -> Settle<N> {
@@ -2044,17 +2073,27 @@ pub(crate) fn settle_with<const M: usize, const N: usize>(
     let mut since_best = 0usize;
     let mut corrections = 0usize;
     let stop = loop {
-        if best.residual <= target {
-            break SettleStop::Target;
-        }
         if since_best >= 2 {
             break SettleStop::Stall;
         }
-        if corrections == SSI_NEWTON_ITERS {
+        // The lowest state is `x` itself wherever its place is asked: past
+        // it the settle is counting idle corrections.
+        let near = since_best == 0 && best.residual <= target;
+        if near && mutant("settle-targets-its-residual") {
+            break SettleStop::Target;
+        }
+        let spent = corrections == SSI_NEWTON_ITERS;
+        if spent && !near {
             break SettleStop::Cap;
         }
         let f = residual(&x);
         let dx = correct(&x, &f);
+        if near && length_meters(&scale(&x), &dx) <= target {
+            break SettleStop::Target;
+        }
+        if spent {
+            break SettleStop::Cap;
+        }
         corrections += 1;
         for (v, d) in x.iter_mut().zip(dx) {
             *v += d;
@@ -2145,11 +2184,19 @@ fn distance_meters<const M: usize, const N: usize, S>(sys: &S, a: &[f64; N], b: 
 where
     S: LocalSystem<M, N>,
 {
-    let scales = sys.coordinate_scale(a);
+    length_meters(
+        &sys.coordinate_scale(a),
+        &core::array::from_fn(|i| a[i] - b[i]),
+    )
+}
+
+/// The length in metres of the state-space displacement `d`, each of its
+/// coordinates measured by its own scale, in metres per unit.
+fn length_meters<const N: usize>(scales: &[f64; N], d: &[f64; N]) -> f64 {
     let mut acc = 0.0f64;
-    for (i, s) in scales.iter().enumerate() {
-        let d = (a[i] - b[i]) * s;
-        acc += d * d;
+    for (d, s) in d.iter().zip(scales) {
+        let m = d * s;
+        acc += m * m;
     }
     acc.sqrt()
 }
@@ -2397,8 +2444,8 @@ where
 pub(crate) mod tests {
     use super::{
         LocalSystem, MarchContext, MarchTol, NormalPair, SSI_NEWTON_ITERS, SSI_SLAB_BISECTIONS,
-        SettleStop, SsiError, StepFault, StepperMode, TraceDecision, TransversalityData, march,
-        newton_refine, push_boundary,
+        Settle, SettleStop, SsiError, StepFault, StepperMode, TraceDecision, TransversalityData,
+        march, newton_refine, push_boundary, settle_with,
     };
     use crate::ssi::BandVerdict;
     use geom_core::{Band, Point3, Vec3};
@@ -3125,8 +3172,8 @@ pub(crate) mod tests {
     }
 
     /// **A settle stops at its target, and at its cap.** Iterates falling
-    /// to a hundredth of ε stop there; iterates that fall by a little
-    /// each round run their eight corrections.
+    /// to a hundredth of ε, the next a hundredth away, stop there; iterates
+    /// that fall by a little each round run the whole count.
     #[test]
     fn the_settle_stops_at_its_target_and_at_its_cap() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -3135,7 +3182,7 @@ pub(crate) mod tests {
         let kept = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap();
         assert_eq!(kept.stop, SettleStop::Target, "{kept:?}");
         assert!(near(kept.residual, 0.01 * e), "{kept:?}");
-        let falling: Vec<f64> = (0..20).map(|k| (5.0 - 0.1 * f64::from(k)) * e).collect();
+        let falling: Vec<f64> = (0..100).map(|k| (5.0 - 0.01 * f64::from(k)) * e).collect();
         let sys = Scripted::new(&falling);
         let stopped = newton_refine(&sys, sys.start(), MarchTol::of(band)).unwrap_err();
         assert_eq!(stopped.stop, SettleStop::Cap, "{stopped:?}");
@@ -3143,6 +3190,71 @@ pub(crate) mod tests {
         assert!(
             near(stopped.residual, falling[SSI_NEWTON_ITERS]),
             "{stopped:?}"
+        );
+    }
+
+    /// **A settle at a slope.** The residual `(y² − h²)/2 + c`, which with
+    /// `c = 0` crosses at `y = h` at the slope `h`: settled from `y = 1`.
+    fn settle_at_slope(h: f64, c: f64, band: Band) -> Settle<1> {
+        settle_with(
+            |x: &[f64; 1]| [0.5 * (x[0] - h) * (x[0] + h) + c],
+            |x, f: &[f64; 1]| [-f[0] / x[0]],
+            |_| [1.0],
+            [1.0],
+            MarchTol::of(band),
+        )
+    }
+
+    /// **A settle reaches its target in its place, not in its residual
+    /// alone.** Two surfaces that cross at a slope of 3e-4: a residual of a
+    /// hundredth of ε stands up to 33 ε from the crossing. The settle stops
+    /// at its target within a hundredth of ε of the crossing itself. Red
+    /// under `settle-targets-its-residual` (it stops ε and more away).
+    #[test]
+    fn a_settle_is_placed_at_a_shallow_crossing() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let h = 3.0e-4;
+        let kept = settle_at_slope(h, 0.0, band);
+        assert_eq!(kept.stop, SettleStop::Target, "{kept:?}");
+        let off = (kept.state[0] - h).abs();
+        assert!(off <= 0.011 * band.zero(), "{off:e} m from the crossing");
+    }
+
+    /// **The place is asked in metres**, whatever a chart's unit: the
+    /// crossing at a slope of 1e-4, in a chart of `m` metres a unit. Red with
+    /// the place read in the chart's unit, and under
+    /// `settle-targets-its-residual`.
+    #[test]
+    fn a_settles_place_is_in_metres() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let h = 1.0e-4;
+        for m in [1.0, 1.0e3, 1.0e-3] {
+            let kept = settle_with(
+                |x: &[f64; 1]| [0.5 * (m * x[0] - h) * (m * x[0] + h)],
+                |x, f: &[f64; 1]| [-f[0] / (m * m * x[0])],
+                |_| [m],
+                [0.3 / m],
+                MarchTol::of(band),
+            );
+            let off = (m * kept.state[0] - h).abs();
+            assert!(off <= 0.011 * band.zero(), "{m} m a unit: {off:e} m off");
+        }
+    }
+
+    /// **A near miss has no place to reach.** Two surfaces that come within a
+    /// thousandth of ε of each other and do not meet: the residual falls
+    /// inside the target, no correction is short, and the settle ends where
+    /// the residual stops falling, kept. Red under
+    /// `settle-targets-its-residual` (it stops at its target).
+    #[test]
+    fn a_settle_at_a_near_miss_ends_where_its_residual_stops_falling() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let settle = settle_at_slope(0.0, 1.0e-3 * band.zero(), band);
+        assert_eq!(settle.stop, SettleStop::Stall, "{settle:?}");
+        assert!(settle.residual <= 0.01 * band.zero(), "{settle:?}");
+        assert!(
+            MarchTol::of(band).keep(settle).is_ok(),
+            "kept by its residual"
         );
     }
 

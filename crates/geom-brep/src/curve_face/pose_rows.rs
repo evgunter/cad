@@ -743,20 +743,33 @@ fn a_touch_past_the_span_is_windowed_by_its_reach() {
 /// through that point, its normal the ellipse's in-plane normal there
 /// tilted out of the ellipse's plane, its stored origin by the arc and its
 /// gap within twice the band's escalation. Judged exactly on the stored
-/// data ([`crate::curve_pair::far_graze_rows::judge`]).
-fn far_centre_conic_grazes(far: f64, arc_held: bool) -> (usize, usize, usize) {
+/// data ([`crate::curve_pair::far_graze_rows::judge`]). The run is the whole turn,
+/// or (`part`) one that holds the graze, from a tenth of a radian to most of a
+/// turn, whose ends stand far off the plane.
+fn far_centre_conic_grazes(
+    far: f64,
+    arc_held: bool,
+    (part, poses): (bool, usize),
+) -> (usize, usize, usize) {
     use crate::curve_pair::far_graze_rows::{band, graze, judge};
     let band = band();
     let mut rng = test_utils::fuzz::start("curve_face::far_centre_conic_grazes");
     let (mut wrong, mut beyond, mut definite) = (0, 0, 0);
-    for _ in 0..test_utils::fuzz::scaled(2000) {
+    for _ in 0..test_utils::fuzz::scaled(poses) {
         let g = graze(&mut rng, far, arc_held);
         let tilt = rng.range(-1.2, 1.2);
         let n = (g.outward * tilt.cos() + g.axis * tilt.sin()).normalize();
         let w = n.cross(g.along).normalize();
         let gap = rng.range(-2.0, 2.0) * band.escalate();
         let plane = geom::Frame::new(g.crest + n * gap + w * rng.range(-3.0, 3.0), n, w);
-        let span = Span::new(&g.conic, (0.0, TAU));
+        let run = if part {
+            let at = g.conic.conic().unwrap().param_in(g.crest, (0.0, TAU));
+            let [back, on] = [0, 1].map(|_| rng.log_uniform(0.1, 3.0));
+            [(at - back, at + on), (at + on, at - back)][rng.below(2)]
+        } else {
+            (0.0, TAU)
+        };
+        let span = Span::new(&g.conic, run);
         let read = match pose(&span, &geom::Surface::Plane { frame: plane }, band) {
             Ok(Pose::Isolated(_)) => Some(true),
             Ok(Pose::Apart) => Some(false),
@@ -782,12 +795,34 @@ fn far_centre_conic_grazes(far: f64, arc_held: bool) -> (usize, usize, usize) {
 fn a_graze_of_a_far_centred_conic_is_read_wrong_nowhere() {
     let got: Vec<_> = [false, true]
         .into_iter()
-        .flat_map(|held| [1e4, 1e5, 1e6].map(|far| (held, far, far_centre_conic_grazes(far, held))))
+        .flat_map(|held| {
+            [1e4, 1e5, 1e6]
+                .map(|far| (held, far, far_centre_conic_grazes(far, held, (false, 2000))))
+        })
         .collect();
     println!("(arc-held, far, (wrong, beyond the escalation, definite)): {got:?}");
     assert!(
         got.iter().all(|g| g.2.0 == 0),
         "read wrong: {got:?}; {}",
+        test_utils::fuzz::replay()
+    );
+}
+
+/// **A far-centred conic's run that holds a graze is read wrong nowhere**: as
+/// [`a_graze_of_a_far_centred_conic_is_read_wrong_nowhere`], over part of the turn
+/// and in either direction. Red where the run's nearest point is read as the sum of
+/// two terms of the conic's size, about whatever point.
+#[test]
+fn a_run_of_a_far_centred_conic_that_holds_a_graze_is_read_wrong_nowhere() {
+    let got: Vec<_> = [false, true]
+        .into_iter()
+        .flat_map(|held| {
+            [1e4, 1e6].map(|far| (held, far, far_centre_conic_grazes(far, held, (true, 250))))
+        })
+        .collect();
+    assert!(
+        got.iter().all(|g| g.2.0 == 0),
+        "(arc-held, far, (wrong, beyond the escalation, definite)): {got:?}; {}",
         test_utils::fuzz::replay()
     );
 }
@@ -836,21 +871,22 @@ fn tilted_wall_rim(far: f64) -> (geom::Surface<f64>, Curve3<f64>, f64) {
 }
 
 /// **A wall's own rim stored within the reach reads on**, and one past it
-/// refuses at the kernel's limit: the tilted wall stored `1e3·0.9` m
-/// back along its axis, and just under the reach (its stored point's
-/// largest coordinate `3` m inside the box less the rim's half arc), the
+/// refuses at the kernel's limit: the tilted wall stored `0.9` of the
+/// reach back along its axis, and `1 mm` short of the reach by the rim's
+/// farthest point (`√(far² + r²)`: the rim is square to the axis), the
 /// rim's centre within the zero band of the wall's stored axis line
-/// exactly, reads `Lies`; stored `1e9` m back it refuses
-/// ([`super::pose::within_reach`], [`crate::AnalyticRung3Refusal::PastReach`]),
-/// whatever the stored offset. Red where the reach refuses inside the
-/// box, or lets the far wall's frame be read.
+/// exactly, reads `Lies`; stored `1 mm` past it, and `1e9` m back, it
+/// refuses ([`super::pose::within_reach`],
+/// [`crate::AnalyticRung3Refusal::PastReach`]), whatever the stored offset.
+/// Red where the reach refuses inside the box's diagonal, where the lever
+/// is read longer than the rim stands, or where the far wall's frame is
+/// read.
 #[test]
 fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
     let b = band();
     let reach = super::pose::STORED_FRAME_REACH;
-    // The largest coordinate of the stored point is `0.866·far + 0.3`;
-    // the rim adds its half arc, `π/2`.
-    let just_under = (reach - 3.0 - 0.3 - core::f64::consts::FRAC_PI_2) / 0.75_f64.sqrt();
+    let far_of = |lever: f64| (lever * lever - 0.25).sqrt();
+    let just_under = far_of(reach - 1e-3);
     for far in [0.9 * reach, just_under] {
         let (wall, rim, off) = tilted_wall_rim(far);
         assert!(
@@ -864,18 +900,20 @@ fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
             "far {far}: the wall's own rim within the reach: {got:?}"
         );
     }
-    let (wall, rim, _) = tilted_wall_rim(1e9);
-    let span = Span::new(&rim, (0.0, TAU));
-    let got = pose(&span, &wall, b).map_err(|u| u.why);
-    assert!(
-        matches!(
-            got,
-            Err(PoseRefusal::KernelLimit(
-                crate::AnalyticRung3Refusal::PastReach { .. }
-            ))
-        ),
-        "the wall stored 1e9 m back: {got:?}"
-    );
+    for far in [far_of(reach + 1e-3), 1e9] {
+        let (wall, rim, _) = tilted_wall_rim(far);
+        let span = Span::new(&rim, (0.0, TAU));
+        let got = pose(&span, &wall, b).map_err(|u| u.why);
+        assert!(
+            matches!(
+                got,
+                Err(PoseRefusal::KernelLimit(
+                    crate::AnalyticRung3Refusal::PastReach { .. }
+                ))
+            ),
+            "the wall stored {far:e} m back: {got:?}"
+        );
+    }
 }
 
 /// **A line near-tangent to a wall, trimmed just short of the touch,

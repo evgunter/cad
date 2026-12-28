@@ -222,7 +222,9 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         &mut doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, PLATE_LENGTH, 4.0e-3).expect("finite plate sides"),
+                LoopProgram::rectangle(0.0, 0.0, PLATE_LENGTH, 4.0e-3)
+                    .expect("finite plate sides")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -243,10 +245,13 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         let profile = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [centre, Formula::zero(Dimension::Length)],
-                    radius: param(radius),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [centre, Formula::zero(Dimension::Length)],
+                        radius: param(radius),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),

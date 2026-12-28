@@ -49,10 +49,13 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -118,7 +121,7 @@ fn split_by(
 /// **The frame at `at` in `body`'s own coordinates**, read off its
 /// geometry ([`editor_core::test_support::frame_on`]): a pose a definition reads
 /// through a role.
-fn frame_on(doc: &ProfileDoc, body: RecipeNodeId, at: &editor_core::Frame) -> Operand {
+fn frame_on(doc: &ProfileDoc, body: RecipeNodeId, at: &geom_core::RigidMotion<f64>) -> Operand {
     editor_core::test_support::frame_on(doc, &Operand::from(body), at, Tol::witness())
 }
 
@@ -221,7 +224,7 @@ fn a_split_tool_refuses_an_axis_and_admits_a_frames_plane() {
     let frame = frame_on(
         &doc,
         cube,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let refused = fixture::insert_refused(
         &doc,
@@ -510,7 +513,7 @@ fn ring_about_a_meet(a_origin: [f64; 3], a_tilt: f64) -> String {
             slide: editor_core::straight(),
         },
     );
-    let own = frame_on(&doc, block, &editor_core::Frame::IDENTITY);
+    let own = frame_on(&doc, block, &geom_core::RigidMotion::identity());
     let axis = |role| RoleRead::through(own.clone(), role);
     let spun = pose(PoseDef::Spin {
         pose: axis(PoseRole::Yz),
@@ -677,11 +680,11 @@ fn meet_through_tool(f1: &Operand, f2: &Operand, point_frame: &Operand) -> Opera
 #[test]
 fn a_pose_trees_leaves_are_keyed_by_the_port_they_read() {
     let (doc, cube) = unit_box();
-    let f1 = frame_on(&doc, cube, &editor_core::Frame::IDENTITY);
+    let f1 = frame_on(&doc, cube, &geom_core::RigidMotion::identity());
     let f2 = frame_on(
         &doc,
         cube,
-        &editor_core::Frame::translation([0.3, 0.2, 0.0]),
+        &editor_core::test_support::shift([0.3, 0.2, 0.0]),
     );
     let (first, split) = fixture::insert(
         doc,
@@ -696,7 +699,7 @@ fn a_pose_trees_leaves_are_keyed_by_the_port_they_read() {
         &DocEdit::SetParam {
             node: split,
             slot: editor_core::SlotId::Operand(OperandSlot::Tool),
-            value: editor_core::SlotValue::Read(meet_through_tool(&f1, &f2, &f2)),
+            value: editor_core::SlotValue::from(meet_through_tool(&f1, &f2, &f2)),
             fresh: Vec::new(),
         },
         Tol::witness(),

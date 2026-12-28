@@ -630,8 +630,7 @@ pub(crate) enum Section<T: Real> {
         single: bool,
     },
     /// A classification margin is `Zero` or undecided: R-tan, naming the
-    /// predicate ([`geom_core::UNNAMED_PREDICATE`] for an escalation that
-    /// named none).
+    /// predicate.
     Tangent(geom_core::Predicate),
     /// A crossing of the carriers the classification cannot place on
     /// either side of a line it reads the section by: R-order, naming the
@@ -1183,9 +1182,7 @@ fn torus_plane<T: Decide>(
         Err(geom_brep::PtPinch::Zero {
             row, near: None, ..
         }) => Section::Tangent(row),
-        Err(geom_brep::PtPinch::Undecided(diag)) => {
-            Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
-        }
+        Err(geom_brep::PtPinch::Undecided(diag)) => Section::Tangent(diag.predicate),
     }
 }
 
@@ -1739,11 +1736,10 @@ pub(super) fn of_pair_section<T: Decide>(
         }
         &Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         Err(SectionError::Escalated(margin)) => {
-            let predicate = margin.reading().predicate;
-            return Section::Tangent(predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+            return Section::Tangent(margin.reading().predicate);
         }
         Err(SectionError::ApexStandOff(diag)) => {
-            return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+            return Section::Tangent(diag.predicate);
         }
         &Err(SectionError::Spent(cap)) => return Section::Spent(cap),
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
@@ -1914,9 +1910,11 @@ pub(super) fn of_pair_section<T: Decide>(
 /// multiplicity, and a tangency counts two, so the tangent parallel is
 /// the whole section.
 ///
-/// It covers a cylinder and a sphere of one radius, and a sphere or a
-/// cylinder coaxial with a ring torus and tangent to its tube. It does
-/// not cover two tori (coaxial or not), a cone and a torus, a plane and a
+/// It covers a cylinder and a sphere of one radius, and a sphere, a
+/// cylinder or a second ring torus coaxial with a ring torus and tangent
+/// to its tube. It does not cover two tori off one axis, a cone and a
+/// sphere or a torus (their coaxial section is read elsewhere,
+/// [`geom_brep::SectionRead::Elsewhere`]), a plane and a
 /// torus (the table holds its tangent circle, but its pose names no
 /// tangent parallel, [`geom_brep::PairPose::tangent_parallel`]), a
 /// spindle torus (whose tube crosses the axis), or a touch at a point;

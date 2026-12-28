@@ -131,7 +131,7 @@ impl Tally {
                 }
             }
             Read::On => self.on += 1,
-            Read::Unsettled(_) => self.unsettled += 1,
+            Read::InBand(_) | Read::Unsettled(_) => self.unsettled += 1,
         }
         read
     }
@@ -504,6 +504,37 @@ fn the_edge_door_reads_a_segment_on_a_sheared_sheet<T: geom_core::Decide>() {
 fn the_edge_door_reads_a_segment_on_a_sheared_sheet_at_both_scalars() {
     the_edge_door_reads_a_segment_on_a_sheared_sheet::<f64>();
     the_edge_door_reads_a_segment_on_a_sheared_sheet::<Interval>();
+}
+
+/// **A point is shown in band of a chart only where the walk settles it
+/// there** ([`crate::IncidenceRefusal::shown_in_band`]): in the band of the
+/// ring at each scalar, and not where the walk stops with a cell kept, on a
+/// point whose box reaches from the band to past it.
+#[test]
+fn a_point_is_shown_in_band_only_where_the_walk_settles_it() {
+    fn shown<T: geom_core::Decide>(x: T) -> bool {
+        let y = x * T::from_f64(0.0);
+        let read = crate::read_point_incidence(
+            Point3::new(x, y, T::from_f64(0.5)),
+            &ring::<T>(),
+            run_band(),
+        );
+        match read {
+            Err(PcurveCertifyError::Incidence(refused)) => {
+                assert!(!refused.read().is_definite(), "{refused:?}");
+                refused.shown_in_band()
+            }
+            other => panic!("the point is not decided: {other:?}"),
+        }
+    }
+    let band = run_band();
+    let middle = 0.5 * (band.zero() + band.escalate());
+    assert!(shown(1.0 + middle));
+    assert!(shown(Interval::from_bounds(1.0 + middle, 1.0 + middle)));
+    assert!(!shown(Interval::from_bounds(
+        1.0 + middle,
+        1.0 + 4.0 * band.escalate()
+    )));
 }
 
 /// [`patch`] at a scale of a tenth to ten, placed within ten of the
