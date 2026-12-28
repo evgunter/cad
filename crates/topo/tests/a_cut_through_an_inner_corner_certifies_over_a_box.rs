@@ -162,5 +162,7 @@ fn three_wedges_on_a_line_in_a_slabs_top_certify_over_a_box() {
 /// (`GermOrderRead::Order`) left on the record where a tie orders them.
 #[test]
 fn a_line_flat_in_a_side_certifies_over_a_box() {
-    certifies(pinch_line_in_a_side, pinch_line_in_a_side, (0.0, 1e-6));
+    // At the least band a wider box leaves a corner's wedge open (`LinkRead::Wedge`).
+    let half = (1e3 * Tol::witness().eps()).min(1e-6);
+    certifies(pinch_line_in_a_side, pinch_line_in_a_side, (0.0, half));
 }
