@@ -788,7 +788,7 @@ impl ComponentShape {
 
 /// **Where an open component ends**: the sides of each surface's
 /// parameter rectangle it reaches (rim ends, in the order the section was
-/// asked of), whether it reaches the operation's region (a cut end), and
+/// asked of), whether it reaches the region it is read over (a cut end), and
 /// the nodes it ends at ([`NodeEnds`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ComponentEnds {
@@ -1833,17 +1833,13 @@ pub fn pair_section<T: Decide>(
 ///   axis from its apex, so an apex no face of the pair reaches is not
 ///   read; two cylinders, of either kind, their window along each axis
 ///   ([`crate::Reach::foot_on`], [`crate::Reach::lever_from`]). Each cuts
-///   its components by the cover's ball, as over a ball. A plane and a
-///   cylinder of either kind would read the window along the wall's
-///   axis; the table hands it none yet ([`reads_its_own_region`]);
+///   its components by the cover's ball, as over a ball;
 /// - every other pair that reads a region, the cover's ball
 ///   ([`crate::Reach::ball`]): the sphere and torus arms, which read it
-///   only to list a tangent locus, and a cone and a torus, likewise. The
-///   cone pairs (a cone against a cylinder or a cone) would read its ball
-///   too, levered across it from the apex; the table hands them none yet
-///   ([`reads_its_own_region`]).
+///   only to list a tangent locus, and a cone and a torus, likewise.
 ///
-/// The table hands it to every pair that [`reads_its_own_region`].
+/// The table hands it to every pair that [`reads_its_own_region`], whose
+/// doc names the kinds it hands none yet.
 ///
 /// # Errors
 ///
@@ -2196,27 +2192,18 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// the bound it needs ([`pair_section_over`]). A pair with a chart side
 /// is bounded by its knot rectangle instead, and no region cuts it.
 ///
-/// Two kinds are read over the operation's region for now:
+/// Two kinds are read over the operation's region for now, each filed
+/// with its measurement:
 ///
 /// - the cone pairs, a cone against a cylinder of either kind or another
-///   cone ([`ConeRuledPose`];
-///   `work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`).
-///   They read a region only as a ball, and the ruling sweep reads the
-///   whole double cone against it, so a section on the nappe no face of
-///   the pair reaches is cut at the ball's sphere. The ball of a pair's
-///   region is a face's own where that is the narrowest, and a cylinder
-///   resting on a cone's apex (45°, the rod's radius 0.5) puts the rod's
-///   loop on the cone's far nappe on that sphere, so the cut there is in
-///   band; over the operation's region, centred at the apex, the loop is
-///   well inside.
-/// - a plane and a cylinder of either kind
+///   cone ([`ConeRuledPose`]), which read a region only as a ball: over
+///   their own a cylinder resting on a cone's apex escalates and a cone ×
+///   cone build is lost
+///   (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+/// - a plane and a cylinder of either kind, whose closed conic is
+///   anchored at the region's foot on the wall's axis, so a narrower
+///   region moves where it starts and a build is lost
 ///   (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`).
-///   Its tilted conic is anchored, its parameter's origin, at the region's
-///   foot on the wall's axis (`intersect.rs` `tilted_section_anchor`), so
-///   a narrower region moves where the closed curve starts. Two bosses
-///   crossing from a common vertex on a plate then refuse a pierce
-///   (`CurvedPierceUnsupported`) where over the operation's region the
-///   plate builds.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     traced_in_r3(a, b)

@@ -372,7 +372,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// **Decides the pose of `a` and `b`**, two cylinders, round or
     /// elliptic, across `reach` (module docs): the region the pair's own
     /// faces can share ([`Reach::Region`], read by its window along each
-    /// axis), the operation's region ([`Reach::Ball`]), or the consumed
+    /// axis), a ball ([`Reach::Ball`], as [`crate::pair_section()`] hands
+    /// it), or the consumed
     /// extent a pose question names
     /// ([`crate::route_pose`]). In order:
     ///

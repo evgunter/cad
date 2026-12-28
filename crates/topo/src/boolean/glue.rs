@@ -697,9 +697,9 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         // A pair the door built no region for (it does not read its own,
         // or no hull holds one of its face pairs) is read over the
         // operation's region if traced, and over none otherwise.
-        let domain = match domains.get(&(ka, kb)) {
-            Some(Some(cover)) => PairRegion::Own(cover.clone()),
-            Some(None) | None => PairRegion::without_its_own(sa.kind(), sb.kind()),
+        let domain = match domains.get(&(ka, kb)).and_then(Option::as_ref) {
+            Some(cover) => PairRegion::Own(cover.clone()),
+            None => PairRegion::without_its_own(sa.kind(), sb.kind()),
         };
         // The door asks a pair for its coincidences, and one with none is
         // clear. Its section stays in the table, which no stage walks: a
@@ -1204,6 +1204,11 @@ mod region_rows {
             .unwrap();
         let [upright, lying] =
             [upright, lying].map(|b| crate::transform::map_isometry(&b, &motion(turn)).unwrap());
+        let same = |x: Option<geom_brep::ExtentBall<f64>>, y: geom_brep::ExtentBall<f64>| {
+            x.is_some_and(|x| {
+                (x.center() - y.center()).norm() < 1e-12 && (x.radius() - y.radius()).abs() < 1e-12
+            })
+        };
         for upright_first in [true, false] {
             let (a, b) = if upright_first {
                 (&upright, &lying)
@@ -1231,13 +1236,6 @@ mod region_rows {
                     let Some(over) = table.held_over((a, fa), (b, fb)) else {
                         continue;
                     };
-                    let same = |x: Option<geom_brep::ExtentBall<f64>>,
-                                y: geom_brep::ExtentBall<f64>| {
-                        x.is_some_and(|x| {
-                            (x.center() - y.center()).norm() < 1e-12
-                                && (x.radius() - y.radius()).abs() < 1e-12
-                        })
-                    };
                     if ka != kb {
                         assert!(
                             matches!(over, HeldOver::Ball),
@@ -1253,17 +1251,18 @@ mod region_rows {
                     let HeldOver::Own(cover) = over else {
                         panic!("{what}: read over a ball")
                     };
+                    // Only the balls' radii are compared: the cover's ball
+                    // need not lie inside the operation's.
                     let own = geom_brep::ExtentBall::of_cover(cover);
                     assert!(
                         own.radius() < whole.radius(),
-                        "{what}: its own region {own:?} is narrower than the operation's {whole:?}"
+                        "{what}: its own region's ball {own:?} has a smaller radius than the operation's {whole:?}"
                     );
                     // The readers outside the table (the guard's own
                     // classifier, the sphere cut-in) read the same ball.
                     let outside = table.pair_ball((a, fa), (b, fb));
                     assert!(
-                        outside.is_some_and(|o| (o.center() - own.center()).norm() < 1e-12
-                            && (o.radius() - own.radius()).abs() < 1e-12),
+                        same(outside, own),
                         "{what}: read outside the table across {outside:?}, its own region's ball {own:?}"
                     );
                     let Some(Ok(section)) = table.held((a, fa), (b, fb)) else {
@@ -1274,8 +1273,7 @@ mod region_rows {
                         _ => continue,
                     };
                     assert!(
-                        (posed.center() - own.center()).norm() < 1e-12
-                            && (posed.radius() - own.radius()).abs() < 1e-12,
+                        same(Some(posed), own),
                         "{what}: posed across {posed:?}, its own region's ball {own:?}"
                     );
                     read.insert("two cylinders");

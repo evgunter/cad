@@ -361,7 +361,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "every pose on the section value (pair_section), read over the \
-                   operation's region: parallel axes cut in closed-form rulings, equal \
+                   region the pair's own faces can share: parallel axes cut in \
+                   closed-form rulings, equal \
                    radii (decided Zero by their margin) with meeting axes in the two \
                    bisector Ellipses (cylinder_cylinder_section), and every other \
                    crossing pose is marched as the IMPLICIT pair in ℝ³ over the pair's \
@@ -672,8 +673,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// their closed forms, which classify every pose they do not escalate:
 /// plane×cone at `reach` levered from the apex, not over the section
 /// value's ball, which overstates an edge's reach (the value serves the
-/// Boolean, which reads over its operation's region); cylinder×sphere
-/// and sphere×torus read their decided poses. Plane×NURBS with
+/// Boolean, which reads it over the region the pair's faces can share);
+/// cylinder×sphere and sphere×torus read their decided poses. Plane×NURBS with
 /// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
 /// over its fits, serve every pose: their section is read whole through
 /// the march door, which no pose decides ahead of. Every other pair with
@@ -944,7 +945,8 @@ pub enum SectionError {
     },
     /// A pair with no bounded side was asked with no region to read it
     /// over ([`crate::pair_section()`]): a defect at the caller, which
-    /// holds the operation's region as it holds its band.
+    /// holds the pair's region, its own or the operation's, as it holds its
+    /// band.
     NoRegion {
         /// The pair, for the message.
         pair: &'static str,
