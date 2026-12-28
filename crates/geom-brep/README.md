@@ -33,14 +33,14 @@ the header of the module that meets it.
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
 | C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; `src/chart_singularity.rs` |
 | O1 analytic offset mint | `src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
-| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs` |
+| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs` |
 | O4 shell | `crates/topo/src/shell.rs`, `voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
 | O5 validator posture | `crates/topo/src/validate.rs` (`OffsetFitLane::recertify`) |
 
@@ -83,8 +83,7 @@ cached for it. There are three rungs:
   hyperbola, and each is stored as a rational quadratic arc.
 - **A fitted curve is as small as its certificate allows.** Its spans
   come from the curve's shape and ε, and never from the steps of the
-  search that found it. *Not yet*
-  ([row](../../work/sect/a-fitted-section-holds-a-span-for-every-step-of-its-march.md)).
+  search that found it.
 - **There are no polylines.** Lines, circles and ellipses become NURBS
   only for export or meshing.
 
@@ -255,9 +254,21 @@ accounting of the whole domain shows that none was missed.
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
   window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: every pair is read over one ball
-  for the whole operation
-  (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
+  reads the cover's ball. *Not yet*: plane × cone is the one pair read
+  over its own region; every other pair is still read over one ball for
+  the whole operation
+  (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`),
+  and the cone pairs decide their apex where no face holds it
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  inside the Boolean a held plane × cone pair is still read again at
+  other reaches: the plane wall lane's chord, the vertex fan at a cone's
+  apex and the pierce germ there, each through `chord_join` at the cone
+  face's own reach
+  (`work/sectcone/the-plane-wall-chord-reads-a-held-plane-cone-pair-at-its-own-reach.md`),
+  the sectors
+  (`work/sectcone/the-sectors-read-a-plane-cone-pair-at-their-own-window.md`)
+  and the interior-loop guard
+  (`work/sectcone/the-guard-reads-plane-cone-on-its-own-classifier.md`).
   *Not yet*: the box a caller hands to the search in space
   can still cut a branch
   (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
@@ -278,10 +289,16 @@ accounting of the whole domain shows that none was missed.
   wall.** A section along that seam is listed once, and reaches both
   sides, and the two sides of the other channel, where its ends lie. A
   wall that is not decided closed keeps two lines.
-- **More samples go only where the certificate asked for them.** When
-  limb 1 or 2 refuses, it names the spans it refused, and those are
+- **More spans go only where the fit or the certificate asked for
+  them.** The fitted curve holds none of the march's samples, and a span
+  of it that misses them is halved. When limb 1 or 2 refuses, it names
+  the spans it refused, and those are halved, with new samples where a
+  span has too few. Limb 3 reads its tube as one claim and names no
+  span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
-  with what each round refused.
+  with what each round of limbs 1 and 2 refused. The boxes that a branch
+  is read in are as wide as its spans are long, so a later reader that
+  refuses for their width has the branch halved in the same way.
 - **Finding every branch is part of the operation**, which returns all
   of them or refuses. Where the pose gives the number of components, the
   march has to match them one to one. Otherwise the whole domain is
@@ -958,21 +975,46 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
+- A tangency that is stated and joins the faces smoothly is smooth
+  whatever is known of its bend. Where the faces fold back on each other
+  the bend tells a slit from a cusp, and one that is not decided leaves
+  the class undecided, which tier 3 reports. A bend that reads no number
+  decides neither.
 - The edge keeps no record of it.
 - An operation that changes the named surface restates the description and
   certifies the fit again, or refuses.
 
-*Not yet*: no description names a surface that its face touches
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+The edge says only which support of which band it runs along
+(`BandRow`), and `DescribedContact` is the one test of whether the face
+across still lies there: the same stored numbers, whatever holds them
+(`geom::Surface::same_values`). So the same plane in another frame, or with
+`−0.0` for `0.0`, is another surface to it, and the edge is measured. The
+stations still read which way the two materials lie, and can refute a
+chamfer's crossing. Every door that changes a face's surface asks which
+bands beside the face name the old one (`Body::bands_on`), whatever the
+edge between is stored as. A glue restates those bands on the kept record
+and refuses where one does not certify there. The other doors restate
+none and refuse, naming the blend (`BandUnrestated`; `BlendSupport` at the
+offsets and the draft).
+*Not yet*:
+
+- a support that is no plane, cylinder or sphere refuses at the edge's
+  certificate (`UnservedSupport`;
+  `work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`);
+- a scalar that cannot say that two stored numbers are the same (a dual,
+  the symbolic one) reads every such edge as any other;
+- no operation makes such an edge
+  (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
 curve (`Tangent`), a conventional description of it is refused,
 `TangentNotIntrinsic`. This is asked only of the kinds that the
 certificate can prove (`tangent_certificate_lane`), and not beside a
-spline face. Where the surfaces agree to a higher order and leave the
-curve undetermined (`SmoothUnderdetermined`), nothing better can be
-asked for. The normal and the curvature are read from each face's chart
+spline face. Where the surfaces leave the curve undetermined
+(`SmoothUnderdetermined`), nothing better can be asked for: they agree to
+a higher order, or, along a blend's band, no bound on how they part is
+known. The normal and the curvature are read from each face's chart
 at the edge's pcurve point, so a spline face is classed and marked as an
 analytic one is.
 
@@ -990,6 +1032,42 @@ parameters. One part of clearance needs the plan's feet, so it runs
 after the sixth, and still before the body is changed. The code is
 `crates/sweep/src/blend/`, and `crates/sweep/README.md` has the arms,
 the ends and the corners.
+
+**Whether an edge grows into a blend is read over the growth, by
+enclosures and never by samples** (`src/growth.rs`). It is asked of any two
+supports whose distance has a closed form.
+
+- **The growth is a surface over (station, size), covered by cells.** Each
+  cell is a box of stations and sizes over which one Krawczyk step proves
+  exactly one centre at the size's distance from both supports. Each
+  cell's path runs into the part of the next where that centre is the only
+  one, a layer of sizes shares a size with the next, and a closed edge's
+  last cell runs into its first. So the edge is carried to one path, once
+  round. The smallest sizes start at the edge itself, where the centre is
+  the edge's own point.
+- **A stop is proved, too**, by a singular point of the surface of centres
+  equally far from both supports, joined to one that the growth reached.
+  The argument is on the module's page. A ball of the size asked for may
+  still rest on both supports elsewhere, and that says nothing of this
+  edge.
+- **An open edge is read between its two ends**, each carried along the
+  growth. What lies past them decides nothing.
+- **A stop says what is proved** (`Stop`): a size that the edge grows to,
+  and one that it does not grow past. It is where the growth stops only
+  where the two agree (`Stop::is_first`).
+- **A flat's feet have no such branch to follow.** Square to the edge each
+  support shows a curve, and the foot is where that curve leaves the circle
+  of the setback about the edge. The growth stops where the curve reaches
+  no farther, and where the two feet meet.
+- **What is neither proved nor refuted says so**, with the size it is
+  proved to. *Not yet*: a stop along a whole circle at once
+  (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`), and
+  two walls far from square to each other
+  (`work/canal/a-slanted-holes-growth-is-mostly-undecided.md`).
+
+The answer, `Growth`, can only be made by that proof. It carries the
+branch (`sections`) and the region swept (`region`, for a fillet) for
+whoever builds or clears the band.
 
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The
@@ -1020,8 +1098,8 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: it refuses
-`SpineUnsupported`
+not stored, since those determine it. *Not yet*: the verb refuses
+`SpineUnsupported`, though the band itself can be fitted (O3)
 (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
 what they are (C7).
@@ -1412,6 +1490,13 @@ stores the intent, which is the base and the distance, beside a fit
   the description (O5). Anything that asks for the *kind* gets a kind of
   its own, and the closed enum makes every such place answer.
 
+**The band of a blend along a general spine is described the same way**
+(`SurfaceDescription::Blend`, C8): by its two supports, the side of each,
+one length, whether a ball or a chamfer makes it, and a point of the
+spine that says which branch is meant. Its supports are surfaces of any
+kind, since the definition names none, and which kinds have a fit is the
+fit's to say (O3).
+
 **A screw's wall is stored the same way** (`crates/sweep/README.md`
 `[sweep.screw]`): it describes the screw and the curve that it moves.
 Its certificate bounds one span of the turn and shows the others
@@ -1423,10 +1508,6 @@ proved from its own control points, with nothing marched. A cylinder about
 the axis meets it in a column wherever the section's distance from the axis
 passes the radius, and the column is one point of the section moved by the
 screw (`src/screw_stand.rs`, `src/ssi/known_line.rs`).
-
-*Not yet*: any other description. The blend along a general spine would
-be the next, and what it describes is decided (C8;
-`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
@@ -1452,6 +1533,20 @@ true offset.
 *Not yet*: thinning the fit's knots afterwards
 (`work/encl/an-offset-fit-keeps-every-knot-it-refined-to.md`).
 
+**A blend's band is fitted and certified on the same terms**
+(`src/blend_fit.rs`). The fit goes through the band's own sections, and
+where the band closes it is made as a periodic spline, so it joins
+smoothly by construction. The certificate reads the supports and the
+stored fit alone. It finds the spine again, and proves that the fit is
+within ε of the band and the band of the fit, that each boundary row is
+within ε of the curve where the band meets its support, that the fit goes
+once along the band, and that it is the branch described. The argument is
+in `src/blend_fit/certificate.rs`. That the blend exists is asked before
+anything is fitted (C8), and is not part of this claim.
+
+*Not yet*: a support that is a cone, a torus or a spline
+(`work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`).
+
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness
 cannot be represented (D1), and nothing here needs one. The offset lies
@@ -1471,42 +1566,57 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). **A shell is the walls of the faces that are
-kept.** An opened face is one that has none, so what an opening looks
-like follows from what a wall is:
+*Opened* (`shell_open`). **An opened shell is the walls of the faces that
+are kept, and its author says how a wall ends beside an opened face.** The
+geometry does not settle it. No one way of ending a wall gives a box a flat
+rim, changes steadily as an edge becomes smooth, and lets any two walls
+agree at a corner. So the way is part of what the author means
+(`[intent.stored]`). The document stores it with the opened faces, and no
+door of the kernel has a default for it (`[intrinsic.no-guess]`).
 
-- **The wall of a set of faces** is those faces thickened by `t` along
-  their inward normals. At an edge between two of them it is found again
-  where the moved surfaces meet, as in the closed shell. At an edge that
-  only one of them has, it ends on that face's normals there: square.
-- **`shell(B, t, open)` is the wall of the faces of `B` that are not
-  opened.** With none opened, that is the closed shell.
+**A wall lies between a kept face and the same face moved in by `t`.**
+Between two kept faces it is found as in the closed shell. Beside an opened
+face it ends on a strip, from the edge that the two share to that edge's
+place on the moved face. A *mode* says where that place is. Today there are
+three:
 
-An opened face is not read at all, so nothing asks whether two faces meet
-smoothly, or at what angle:
+- **Flat**: where the moved face meets the opened one, which has not moved.
+  Every rim lies in the opened face.
+- **Square**: straight in from the edge, along the kept face's own normals,
+  or where the moved face meets the opened one if that comes first. The rim
+  is flat where the walls stand upright or the mouth widens, and square to
+  its wall where the mouth narrows or runs smoothly into it. At 90° the two
+  are one surface, so nothing jumps.
+- **Mitred**: where the moved face meets the opened one moved in as well.
+  That is the closed shell less the opened faces' share of it, and between
+  flat faces each end lies halfway between the two. The walls of two
+  separate sets of faces of one body fit together with no gap and no
+  overlap.
 
-- The rim is always at right angles to its wall. It lies in the opened
-  face only where the two faces meet at 90°. Where a mouth narrows, its
-  inner edge lies below the opened face, and where a mouth widens, above
-  it, outside `B`. A flat rim is a second step, a cut by a plane.
-- Where two walls that lean differently meet at the rim, their ends stand
-  at different heights, and a small face along the joint between the two
-  closes the step.
-- An edge between two opened faces bounds no wall, and is gone from the
-  result.
+**A mode that has no such place at an edge refuses, and names one that
+has.** None borrows another's end. Flat has none where the two faces run
+smoothly together, or where the wall does not reach the opened face. Mitred
+has none where there is no closed hollow.
 
-**One routine makes a set of faces thick**, and shell is its caller. Any
-other operation that thickens faces calls the same one. The result is as
-closed as any body. What opens is the shape, and not the topology.
+The result never leaves `B`. An edge between two opened faces bounds no
+wall, and is gone from it. Two walls join as their faces do. At a convex
+edge each runs on into the other, and both are kept. At a re-entrant one
+each is carried on, its end included, until it meets the other. Where two
+square ends stand at different heights, the step between them is part of a
+wall's inner side, and so no new kind of face.
 
-*Not yet*: the square end. The cavity is made closed first, and an opened
-face stays where it is in it. The moved walls run up to it, so every rim
-lies in the opened face, and one that the moved walls do not reach
-refuses. An opening of several faces that
-share an edge refuses too. A square end along an edge that is neither
-straight nor a circle, and one that would run into another part of the
-body, will refuse at first
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+**One routine makes a set of faces thick**, with the mode as its argument,
+and shell is its caller. Any other operation that thickens faces calls the
+same one. The result is as closed as any body. What opens is the shape, and
+not the topology.
+
+*Not yet*: the choice, and every end but the flat one
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
+`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat. An
+opening of several faces that share an edge refuses. At first the square end
+will refuse along an edge that is neither straight nor a circle, beside a
+round whose radius is no more than `t`, and where two curved walls that lean
+differently meet at the rim.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
@@ -1625,7 +1735,9 @@ says, and it depends on whether the curve is known in advance.
   cylinder, the circle where two coaxial surfaces meet, or a row of a
   swept wall. A construction that knows the curve states it. An import
   finds the same closed form from the same surfaces, so a native body
-  and its imported copy agree.
+  and its imported copy agree. The row along which a blend's band meets
+  its support is one, named by the band and the support's place in its
+  description (C7). *Not yet*: an import finds no such row.
 - **A witness**: a point on the branch, where the curve has to be found
   numerically. It is admitted only where a margin shows that the
   surfaces determine the curve there. The margin is taken across the

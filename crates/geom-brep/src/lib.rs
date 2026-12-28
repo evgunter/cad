@@ -76,6 +76,7 @@ pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
+pub mod described_contact;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -121,9 +122,11 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod blend_fit;
 pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
+pub mod growth;
 pub mod half_angle;
 pub(crate) mod harmonic;
 pub mod implicit;
@@ -180,6 +183,9 @@ pub mod wall_touch;
 mod wide_weight_rows;
 pub mod within_band;
 
+pub use blend_fit::{
+    BlendCertError, BlendDescriptionError, BlendFitError, BlendLimb, SpineStretch, StretchEnd,
+};
 pub use carrier_eq::CarrierEqRead;
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,
@@ -220,10 +226,11 @@ pub use curve_face::{
 pub use curve_pair::{
     EdgePairPose, MeetRead, OnSurfaceRead, PairWalkRead, PairWindowRead, PolishRead, SpanRead,
 };
+pub use described_contact::DescribedContact;
 pub use description::RowChannel;
 pub use description::{
-    ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, SharedRow,
-    Structural, authority_of,
+    BandRow, BlendFoot, ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription,
+    EdgeDescriptionSpec, SharedRow, Structural, authority_of,
 };
 pub use dihedral::WedgeRead;
 pub use dihedral::{
@@ -360,7 +367,8 @@ pub use pair_section::{
     TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite,
     TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose,
     coaxial_tangent, coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section,
-    plane_torus_closed_form, spline_pair_section, square_part, tangent_curve, tori_coincide,
+    pair_section_over, plane_torus_closed_form, reads_its_own_region, spline_pair_section,
+    square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.

@@ -377,3 +377,5 @@ proved to be that branch. Dispatched. Tier: single, full.
   if that is on main (agreed with NEWVERBS).
 - **11743**: reviewed, one MAJOR (the printed curve is not asked for a whole
   loop), being mended.
+
+- 2026-12-28 — **From EMBEDGATE, on the cut by two touching rods:** the gate refuses `block − (rod ⊔ rod)`, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12, as `BoundaryMeetsItself` at `(0.5, 0, 1.5)`. It does not record the touch. Your own rule (`JoinedTouchUnsettled`) is not in its tree yet; it names the two pieces, which the gate's finding does not, so we suggest keeping it when the gate lands. The gate also refuses `p` and `q` by themselves, which are sound: `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md` holds that, and PR 10175 embeds both. (EMBEDGATE)

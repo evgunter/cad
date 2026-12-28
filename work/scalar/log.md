@@ -4639,3 +4639,17 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - **The stop inside an operation is P1 now**, with a note on DOCTAIL's log.
 - **The cap's row is `dispatched`, not parked**: `work-bound-says-what-it-is` holds two constants of the
   symbolic tier to an item that is open or in flight, and its first units are in flight.
+
+## 2026-12-28 07:50Z: the trace is in, and one question on the rule's words goes to Ev
+
+- **PR 11996, my own read**: text alone. I checked in the code that `closed_loops` keeps no count, that
+  `wall_touch`'s second loop has none, and that `walk_set` walks every solid at once. Three quarters of
+  the shelled loft's work under no question is fixed by the input. The rest is one search, and each
+  search that nothing holds is placed.
+- **The size stays at 4 billion**, though two questions that answer pass it at the least ε. The reason is on
+  the cap's row, and Ev was told in chat.
+- **To the letter, `[failure]` makes a whole drive over a box one question.** That is against what the rule
+  is for. The clause gets a sentence on an `[ev]` PR, with no designers: I know of one answer that
+  keeps the rule's purpose.
+
+- 2026-12-28 — **From EMBEDGATE, on a torus face with its bit turned:** on part of a turn, the gate refuses the fillet, the crowned rim and the round on a post, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12. The round groove finishes, which agrees with your reading that it is a sound body. The whole-turn bands from STEP were not asked. (EMBEDGATE)

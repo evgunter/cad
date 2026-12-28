@@ -48,9 +48,8 @@
 //!   base past `K` (a cone × cone crossing): every run builds, but at ε
 //!   `1e-6`, where every run escalates the ruling tangency;
 //! - the rod along `z` tangent `10⁻³` inside `K`'s base rim, or `2·10⁻³`
-//!   past it: every run refuses, at the default ε at a minted edge's
-//!   description, at `1e-6` at the rim's pierce, at the least ε at the
-//!   ruling tangency
+//!   past it: every run builds at the default ε, and refuses at `1e-6` at
+//!   the rim's pierce and at the least ε at the ruling tangency
 //!   (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`);
 //! - a ball of radius `0.8` tangent inside (a cone × sphere crossing):
 //!   the section refuses at the pose, `Pinched { kc_sphere_tangency }`,
@@ -513,6 +512,11 @@ struct Pose {
     along: Vec3<f64>,
     at: Point3<f64>,
     normal: Vec3<f64>,
+    /// Whether the tangency is within [`CLEAR`]'s reach of a rim, or past
+    /// it: a part round the node then holds no point that stands clear of
+    /// both solids, and a build is held to the tiers, the volume and the
+    /// other points.
+    by_a_rim: bool,
 }
 
 /// A solid's depth, positive inside.
@@ -682,7 +686,7 @@ fn in_orders(
                          {error:e}"
                     );
                     assert!(
-                        near.iter().all(|&n| n >= 2),
+                        pose.by_a_rim || near.iter().all(|&n| n >= 2),
                         "{label}: the points about the node by part {near:?}"
                     );
                     // Both checks are read before either fails the run,
@@ -707,7 +711,7 @@ fn in_orders(
                         &got.wrong[..got.wrong.len().min(6)]
                     );
                     assert!(
-                        got.among_near.iter().all(|&n| n > 0),
+                        pose.by_a_rim || got.among_near.iter().all(|&n| n > 0),
                         "{label}: a part about the node holds no answered point: {:?}",
                         got.among_near
                     );
@@ -736,6 +740,7 @@ fn rod_pose(theta: f64, motion: Option<Affine3<f64>>, tol: Tol) -> Pose {
         along: m.transform_vec(axis),
         at: m.transform_point(q),
         normal: m.transform_vec(n),
+        by_a_rim: false,
     }
 }
 
@@ -754,6 +759,7 @@ fn rim_pose(past: f64, tol: Tol) -> Pose {
         along: Vec3::unit_z(),
         at: q,
         normal: n,
+        by_a_rim: true,
     }
 }
 
@@ -898,6 +904,7 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
         along: Vec3::unit_x(),
         at: q,
         normal: n,
+        by_a_rim: false,
     };
     every_order(
         "the rod on the seam",
@@ -929,21 +936,20 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
     );
 }
 
-/// **The rod along `z` tangent to `K`'s side by its base rim refuses in
-/// every run** ([`rim_pose`]), `10⁻³` inside the rim and `2·10⁻³` past it:
-/// at the default ε as the kernel's own fault, at the end pin of a chord
-/// carried from the marched section. The vertex stands on the section and
-/// the chord's end is its foot; the marched curve is what is off, across
-/// itself, so the refusal names no size of the input's
-/// (`work/ssiedge/d4-placement-carrier-to-locus-within-eps.md`, whose cure
-/// turns these cells over). At `1e-6` at the
-/// base rim's pierce of the rod's wall (`CurvedPierceEscalated {
-/// conic_quadric_sub_side }`, naming `K`'s operand), or past the rim at the
-/// side it leaves the wall on; at the least ε at the
-/// ruling sweep's tangency (probes 51081677825, 51081684857, 51081691125)
+/// **The rod along `z` tangent to `K`'s side by its base rim builds in every
+/// run at the default ε** ([`rim_pose`]), `10⁻³` inside the rim and `2·10⁻³`
+/// past it. The walls cross at a sine of `6·10⁻³` where a chord of the marched
+/// section meets the rim, so a curve near both walls can stand far from where
+/// they meet. Red as a refusal at the chord's end where the march's samples are
+/// not halved until the fit's cubic follows the section between them.
+///
+/// At `1e-6` it refuses at the base rim's pierce of the rod's wall
+/// (`CurvedPierceEscalated { conic_quadric_sub_side }`, naming `K`'s
+/// operand), or past the rim at the side it leaves the wall on; at the least ε
+/// at the ruling sweep's tangency
 /// (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 #[test]
-fn a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order() {
+fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
     let tol = Tol::witness();
     for (what, past) in [
         ("the rod inside the base rim", -1e-3),
@@ -988,22 +994,7 @@ fn rim_runs(name: &str, past: f64, tol: Tol) -> Want {
                 .is_some_and(|(_, diag)| diag.predicate == geom_brep::RulingRead::Tangency.erased())
         })
     } else {
-        Want::Refuses("a carried chord's end, the kernel's fault", |e| {
-            use geom_brep::CertCheck::{EndpointEnd, EndpointStart};
-            use geom_brep::CertifyError::{Escalated, ResidualExceeded};
-            e.refusal().is_err()
-                && matches!(
-                    e,
-                    BooleanError::Join(j) if matches!(
-                        j.error(),
-                        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
-                            edge: topo::EdgeSubject::Minted,
-                            error: ResidualExceeded { check: EndpointStart | EndpointEnd, .. }
-                                | Escalated { check: EndpointStart | EndpointEnd, .. },
-                        })
-                    )
-                )
-        })
+        Want::Builds
     }
 }
 
@@ -1025,6 +1016,7 @@ fn narrow_cone(orders: &[&str]) {
         along: axis,
         at: q,
         normal: n,
+        by_a_rim: false,
     };
     in_orders(
         "the narrow cone",
@@ -1088,6 +1080,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
         along: Vec3::unit_z(),
         at: q,
         normal: n,
+        by_a_rim: false,
     };
     every_order(
         "the crossing ball",
@@ -1142,6 +1135,7 @@ fn a_ball_on_the_cones_axis_builds_in_every_order() {
         along: Vec3::unit_z(),
         at,
         normal: (on_k + on_ball).normalize(),
+        by_a_rim: false,
     };
     every_order("the coaxial ball", &pose, &|_, _| Want::Builds, tol);
 }
