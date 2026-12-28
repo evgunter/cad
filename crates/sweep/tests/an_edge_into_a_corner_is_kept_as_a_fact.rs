@@ -1,8 +1,8 @@
-//! **Tier 3 keeps an edge into a corner as a fact** (`docs/DESIGN.md`
-//! `[topology.tiers]`, Ev's ruling in PR 9070), read here through the
-//! finished bundle (`topo::geometric(..).facts().edges_along(v)`), on
-//! bodies the doors build, and read by the embedding question at the
-//! vertex.
+//! **Tier 3 keeps an edge that leaves a vertex along a face, inside its corner,
+//! as a fact** (`docs/DESIGN.md` `[topology.tiers]`, Ev's ruling in PR 9070;
+//! `topo::EdgeAlongFace`), read here through the finished bundle
+//! (`topo::geometric(..).facts().edges_along(v)`), on bodies the doors build,
+//! and read by the embedding question at the vertex.
 //!
 //! `A` is the square `[−1, 1]²` whose `(+, +)` corner runs a convex arc
 //! `r = 0.2` about `(0.8, 0.8)` into `(0.8, 1)` and a concave arc about
@@ -15,13 +15,15 @@
 //! floor (or roof) leaves the vertex along `−x`, tangent to the concave
 //! wall and inside its corner there, and bends into its material: the
 //! wall is a hollow, and a line runs straight where the hollow curves
-//! away from its outward normal.
+//! away from its outward normal. The other way at the ruling's end the floor's
+//! edge is the convex arc, so its corner there is a straight angle of a line and
+//! an arc, which the question reads in the half over each.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::FRAC_PI_8;
 
 use geom::Surface;
-use geom_core::{Affine3, Point2, Point3, Sign, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -133,15 +135,16 @@ fn every_pose(what: &str, body: &AtRestBody<f64>) -> Vec<(String, Body<f64>, Pos
     ]
 }
 
-/// Every edge into a corner tier 3 keeps on `body`: its vertex's point,
-/// the corner's face, the edge, and the side it bends to.
-fn kept(what: &str, body: &Body<f64>) -> Vec<(Point3<f64>, FaceKey, topo::EdgeKey, Sign)> {
+/// Every edge along a face tier 3 keeps on `body`: its vertex's point,
+/// the corner's face, the edge, and whether it
+/// bends to the face's outward side.
+fn kept(what: &str, body: &Body<f64>) -> Vec<(Point3<f64>, FaceKey, topo::EdgeKey, bool)> {
     let geometric = topo::geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3 {e:?}"));
     let mut out = Vec::new();
     for (vertex, v) in body.vertices() {
         let p = *body.get_point(v.point).unwrap();
         for fact in geometric.facts().edges_along(vertex) {
-            out.push((p, fact.face(), fact.edge(), (if fact.outward() { Sign::Positive } else { Sign::Negative })));
+            out.push((p, fact.face(), fact.edge(), fact.outward()));
         }
     }
     out
@@ -151,7 +154,7 @@ fn kept(what: &str, body: &Body<f64>) -> Vec<(Point3<f64>, FaceKey, topo::EdgeKe
 /// concave wall's corner.** At each of the ruling's ends in the pocket,
 /// `(0.8, 1, 0.25)` and `(0.8, 1, 0.75)`, tier 3 keeps one fact: the
 /// pocket's line edge along `y = 1`, into the corner of the concave wall
-/// (a cylinder of radius `R`), bending into its material (`Negative`);
+/// (a cylinder of radius `R`), bending into its material (not outward);
 /// and none elsewhere. In every pose. Red if the producer is not wired
 /// into tier 3, its side is read about the wrong normal, or the fact is
 /// lost under a motion or a mirror.
@@ -167,7 +170,7 @@ fn a_pocket_beside_an_inflection_ruling_keeps_its_edges_into_the_corner() {
                 .filter(|(p, ..)| (*p - at).norm() < 1e-9)
                 .collect();
             assert_eq!(here.len(), 1, "{label}: one at {at:?}: {got:?}");
-            let &(_, face, edge, side) = here[0];
+            let &(_, face, edge, outward) = here[0];
             assert!(
                 matches!(body.face_surface(face), Ok(Surface::Cylinder { radius, .. }) if (radius.get() - R).abs() < 1e-12),
                 "{label}: the concave wall's corner, {face:?}"
@@ -180,7 +183,7 @@ fn a_pocket_beside_an_inflection_ruling_keeps_its_edges_into_the_corner() {
                 (far - pose(Point3::new(0.5, 1.0, z))).norm() < 1e-9,
                 "{label}: the line along y = 1, to {far:?}"
             );
-            assert_eq!(side, Sign::Negative, "{label}: into the hollow's material");
+            assert!(!outward, "{label}: into the hollow's material");
         }
     }
 }
@@ -243,13 +246,12 @@ fn named_pairs(label: &str, body: &Body<f64>) -> Vec<[FaceKey; 2]> {
 /// the junction suite's `z` spans, against `A`, at rest and turned, every
 /// op in both orders: on each result that builds, every pair a kept fact
 /// names (the concave wall, and a plane face of the edge that meets it at
-/// the vertex alone), asked alone, is `Embedded`, read at the vertex by
-/// the corner face's carrier one order down. These are the pairs the
-/// census door asks at the ruling's ends, where the departure walked to
-/// its floor (`Uncertified`, `Departure`) before the fact was read. The
+/// the vertex alone), asked alone, is `Embedded`: the half of the plane
+/// face over the edge read off the wall's carrier one order down, and the other
+/// by a plane. The
 /// count, twelve pairs over the results that build, is pinned so that a
-/// fact lost, or a pair no longer named, shows. Red if the reader or the producer is unwired, or the
-/// reader stands down at such a pair.
+/// fact lost, or a pair no longer named, shows. Red if the question does
+/// not ask the wall's carrier of a cut corner's half.
 #[test]
 fn every_pair_an_inflection_rulings_fact_names_is_embedded() {
     let mut asked = 0;
@@ -288,33 +290,4 @@ fn every_pair_an_inflection_rulings_fact_names_is_embedded() {
         }
     }
     assert_eq!(asked, 12, "the pairs the facts name, at rest and turned");
-}
-
-/// Probe: every result of every op, asked whole, with what refuses it.
-#[test]
-fn probe_every_result() {
-    let mut n = [0; 4];
-    for (at, pose) in [("at rest", Affine3::translation(Vec3::zero())), ("turned", torax_pose())] {
-        let a = inflected(&pose);
-        for z in [(0.0, 1.0), (0.0, 0.5), (-0.5, 1.0), (-0.5, 1.5), (0.25, 0.75), (0.0, 1.5), (0.5, 1.5), (0.5, 1.0), (-0.5, 0.5)] {
-            let b = posed("the box", brick((0.5, 1.5), (0.5, 1.0), z, tol()), &pose);
-            for (op, r, _) in every_op_both_orders(&a, &b, (0.0, 0.0, 0.0), tol()) {
-                n[0] += 1;
-                let label = format!("{at}, z {z:?}: {op}");
-                match r {
-                    Ok(BooleanResult::Body(built)) => {
-                        n[1] += 1;
-                        let body = built.body;
-                        let g = topo::geometric(&body, tol()).unwrap();
-                        for (v, _) in body.vertices() { n[2] += g.facts().edges_along(v).len(); }
-                        let bare = body.clone().into_body();
-                        n[3] += named_pairs(&label, &bare).len();
-                    }
-                    Ok(_) => println!("PROBE OTHER {label}"),
-                    Err(e) => println!("PROBE ERR {label}: {}", format!("{e:?}").chars().take(500).collect::<String>()),
-                }
-            }
-        }
-    }
-    println!("PROBE ops, bodies, facts, pairs {n:?}");
 }
