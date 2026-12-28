@@ -492,9 +492,8 @@ macro_rules! nurbs_curve {
         pub struct $Curve<T: Real> {
             knots: Knots<T>,
             control: Vec<$Point<T>>,
-            /// The weights, held in `T` with their value channel
-            /// ([`Weights`]): a built carrier's are points
-            /// (`net::weight_channel`), so the channel is always there.
+            /// The weights, held in `T`, and as numbers where every one is
+            /// a point ([`Weights`]).
             weights: Weights<T>,
             /// What the curve remembers of itself. A function of the
             /// fields above, which nothing mutates after construction,
@@ -653,15 +652,13 @@ macro_rules! nurbs_curve {
             /// Validated construction (module docs for the invariants).
             /// The knots are held in `T` ([`Knots`]; at `f64` a
             /// [`KnotVector`] converts), and so are the weights; the
-            /// weights' value channel is read off them here, and every
-            /// structure decision on them reads it.
+            /// weights as numbers are read off them here where they are.
             ///
             /// # Errors
             ///
-            /// [`SplineError`] naming the exact violation: a weight that
-            /// is no single point ([`SplineError::CarrierWeightNotAPoint`],
-            /// or [`SplineError::WeightSignUndecided`] where its sign is
-            /// undecided), a breakpoint that is no single point
+            /// [`SplineError`] naming the exact violation: a weight that is
+            /// positive for some members and not for others
+            /// ([`SplineError::WeightSignUndecided`]), a breakpoint that is no single point
             /// ([`SplineError::CarrierKnotNotAPoint`]), count
             /// mismatches, or a non-positive/non-finite weight.
             /// (Knot vector violations are refused earlier, by
@@ -673,9 +670,8 @@ macro_rules! nurbs_curve {
             ) -> Result<Self, SplineError> {
                 let knots = knots.into();
                 net::carrier_knots(&knots)?;
-                let weight_channel = net::weight_channel(&weights)?;
-                net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
-                let weights = Weights::points(weights)?;
+                let expected = knots.structure().control_count();
+                let weights = net::certified_net_weights(expected, control.len(), weights)?;
                 Ok(Self { knots, control, weights, memo: Arc::default(), $($spans: None,)? })
             }
 
@@ -966,7 +962,7 @@ macro_rules! nurbs_curve {
             /// ([`spline::CurvePlan::apply_rational`]), points via
             /// `lerp(x, y, λ)`, the fixed association. The weights are
             /// points at a projective scalar, so their value channel is
-            /// read off them ([`Weights::points`]), the plans' own
+            /// read off them ([`Weights::new`]), the plans' own
             /// computed by the same operations; every written weight the
             /// plan admitted
             /// (`geom_core::spline::algebra`'s written-weight check:
@@ -999,7 +995,7 @@ macro_rules! nurbs_curve {
                     );
                     knots = knots.restructure(plan.knots().clone(), fresh);
                 }
-                let weights = Weights::points(weights).map_err(KnotAlgebraError::Structure)?;
+                let weights = Weights::new(weights).map_err(KnotAlgebraError::Structure)?;
                 Ok($Curve::from_validated_parts(knots, control, weights))
             }
 
@@ -1009,11 +1005,8 @@ macro_rules! nurbs_curve {
             /// de-homogenized once. No weight quotient `λ` is formed. The
             /// result enters through the carrier's door: written weights
             /// certified positive for every member
-            /// ([`SplineError::WeightSignUndecided`] where some are not),
-            /// and refused as [`SplineError::CarrierWeightNotAPoint`]
-            /// where one is wider than a point (C6's interim until S5). A
-            /// polynomial net keeps its unit weights exactly, so it is
-            /// admitted.
+            /// ([`SplineError::WeightSignUndecided`] where some are not).
+            /// A polynomial net keeps its unit weights exactly.
             fn enclosure(self) -> Self::Out {
                 let PlanChain { curve, plans, fresh } = self;
                 if plans.is_empty() {
@@ -3057,19 +3050,18 @@ mod tests {
         NurbsCurve3::new(knots, control, vec![1.0; 5]).unwrap()
     }
 
-    /// **A carrier's weights are points, and their sign is certified
-    /// first (C6 S2).** Held weights take a wide one, but a curve or
-    /// surface reads its weights through their `f64` vector, so its door
-    /// refuses one wholly above zero as `CarrierWeightNotAPoint`. A wide
-    /// weight that reaches zero for some members refuses as that,
-    /// `WeightSignUndecided`, with its enclosure as the margin. Point
-    /// weights build. Red where the door admits a wide weight, or
-    /// reports a straddling one as merely wide.
+    /// **A carrier holds a weight wider than a point (C6), once its sign is
+    /// certified**: the curve's door and the surface's hold `[0.5, 2]` as it
+    /// is, no number standing for it, and refuse `[−0.5, 2]`, positive for
+    /// some members alone, as undecided at its index. A point weight builds,
+    /// and is a number. Red where the door refuses a wide weight, holds a
+    /// member of it, or holds one whose sign is open.
     #[test]
-    fn a_carrier_door_refuses_a_weight_wider_than_a_point_after_its_sign() {
+    fn a_carrier_door_holds_a_weight_wider_than_a_point_once_its_sign_is_certified() {
         use crate::surfaces::NurbsSurface;
         use geom_core::Interval;
         use geom_core::spline::SplineError;
+        use geom_core::test_support::RawEnds as _;
         let pt = Interval::from_f64;
         let knots = |n: usize| {
             let mut k = vec![0.0, 0.0];
@@ -3085,23 +3077,22 @@ mod tests {
                 .map(|i| Point3::new(pt(f64::from(u32::try_from(i).unwrap())), pt(0.0), pt(0.0)))
                 .collect()
         };
-        let curve =
-            |w: Interval| NurbsCurve3::new(knots(3), net(3), vec![pt(1.0), w, pt(1.0)]).map(|_| ());
+        let curve = |w: Interval| {
+            NurbsCurve3::new(knots(3), net(3), vec![pt(1.0), w, pt(1.0)])
+                .map(|c| (c.held_weights()[1], c.point_weights().is_some()))
+        };
         let surface = |w: Interval| {
             let mut ws = vec![pt(1.0); 9];
             ws[4] = w;
-            NurbsSurface::new(knots(3), knots(3), net(9), ws).map(|_| ())
+            NurbsSurface::new(knots(3), knots(3), net(9), ws)
+                .map(|s| (s.held_weights()[4], s.point_weights().is_some()))
         };
-        for (door, at, got) in [
-            ("curve", 1, curve(Interval::from_bounds(0.5, 2.0))),
-            ("surface", 4, surface(Interval::from_bounds(0.5, 2.0))),
+        for (door, got) in [
+            ("curve", curve(Interval::from_bounds(0.5, 2.0))),
+            ("surface", surface(Interval::from_bounds(0.5, 2.0))),
         ] {
-            match got {
-                Err(SplineError::CarrierWeightNotAPoint { index }) => {
-                    assert_eq!(index, at, "{door}")
-                }
-                other => panic!("{door}: a wide weight: {other:?}"),
-            }
+            let (held, numbers) = got.unwrap_or_else(|e| panic!("{door}: a wide weight: {e:?}"));
+            assert_eq!((held.lo(), held.hi(), numbers), (0.5, 2.0, false), "{door}");
         }
         for (door, at, got) in [
             ("curve", 1, curve(Interval::from_bounds(-0.5, 2.0))),
@@ -3114,8 +3105,12 @@ mod tests {
                 other => panic!("{door}: a straddling weight: {other:?}"),
             }
         }
-        assert!(curve(pt(2.0)).is_ok(), "a point weight builds");
-        assert!(surface(pt(2.0)).is_ok(), "a point weight builds");
+        for (door, got) in [("curve", curve(pt(2.0))), ("surface", surface(pt(2.0)))] {
+            assert!(
+                got.unwrap().1,
+                "{door}: a point weight builds, and is a number"
+            );
+        }
     }
 
     /// **A carrier's breakpoints are points (C6 S1).** The held knots

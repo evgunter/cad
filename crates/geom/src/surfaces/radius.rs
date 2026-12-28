@@ -282,6 +282,12 @@ impl<T: Real> Radius<T> {
         Self(self.0.greater(other.0))
     }
 
+    /// The smaller of two radii, told by the value they read.
+    #[must_use]
+    pub fn lesser(self, other: Self) -> Self {
+        Self(self.0.lesser(other.0))
+    }
+
     /// The radius, in meters.
     #[must_use]
     pub fn get(self) -> T {

@@ -467,9 +467,13 @@ impl ClosedIn {
     #[must_use]
     pub fn of<T: Decide>(chart: &NurbsSurface<T>, band: Band) -> Self {
         let weights = chart.held_weights();
-        // Alike as numbers: two equal brackets may hold two weights, under
-        // which the two ends are two curves, so the wall is read as open.
-        let alike = |a: T, b: T| a.point_value().is_some_and(|a| b.point_value() == Some(a));
+        // Alike as numbers, or as one symbol: two equal brackets may hold two
+        // weights, under which the two ends are two curves, so the wall is
+        // read as open.
+        let alike = |a: T, b: T| {
+            let numbers = a.point_value().zip(b.point_value());
+            numbers.map_or_else(|| a.same_in_every_channel(b), |(a, b)| a == b)
+        };
         Self([ChartAxis::U, ChartAxis::V].map(|channel| {
             spline_net_closes(chart, channel, band)
                 && seam_rows(chart, channel)
@@ -715,8 +719,8 @@ fn sheet<T: Decide>(carrier: &Curve3<T>) -> Option<NurbsSurface<T>> {
     let twice = NonZeroUsize::new(2)?;
     let across = Knots::new(vec![(T::zero(), twice), (T::one(), twice)], 1).ok()?;
     let control = net.control().iter().flat_map(|&p| [p, p]).collect();
-    let weights = net.held_weights().iter().flat_map(|&w| [w, w]).collect();
-    NurbsSurface::new(net.knot_values().clone(), across, control, weights).ok()
+    let knots = net.knot_values().clone();
+    NurbsSurface::over_one_column(knots, across, control, net.held_weights()).ok()
 }
 
 /// **A span's carrier as [`isolate`] reads it**: the carrier, and a NURBS
