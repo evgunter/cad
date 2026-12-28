@@ -185,6 +185,12 @@ impl Pair {
         let mut arc = harmonic_rim(11, ends, image, span);
         arc.uses[0].plus = self.walls[0].edges[0].uses[0].plus;
         self.walls[0].edges[1] = arc;
+        // The far ends, whose chords a corner of two curves is read over.
+        let (u, w) = (self.to[0], -self.to[0]);
+        let at_w = slope * w.sin() + bend * (1.0 - w.cos());
+        for (key, p) in [(10, on_cyl(u, M * u.sin())), (11, on_cyl(w, at_w))] {
+            self.walls[0].vertices.insert(vertex(key), p);
+        }
         self.arcs = true;
         self
     }
@@ -384,9 +390,9 @@ fn the_region_read_from_a_rim_holds_the_walls_part_of_the_cell() {
     }
 }
 
-/// The first wall's second arc's slope where it leaves the vertex onto the
-/// wall's side of the rim run on, and where it leaves it off that side: the
-/// wall stands over the higher of the two arcs, or round the lower.
+/// The slopes of a second arc that leaves the vertex onto the first wall's
+/// side of the rim run on, and of one that leaves it off that side: the wall
+/// stands above the rim.
 fn slopes(along: f64) -> (f64, f64) {
     // On the rim's other side `u` has the sign of `-along`, and over the rim
     // run on is over `M*sin(u)`.
