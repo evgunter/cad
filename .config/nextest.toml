@@ -2382,7 +2382,7 @@ failure-output = "immediate-final"
 # Rows of the edge along a cylinder's ruling, timed beside other runs:
 #    9.3 s   topo record_ties::an_edge_along_a_ruling_is_a_slit_of_the_wall
 #    0.65 s  topo record_ties::a_slit_leaning_off_its_ruling_is_read_within_eps_alone
-#    3.2 s   topo record_ties::a_slit_beside_a_straight_rim_is_not_embedded
+#    1.6 s   topo record_ties::a_slit_beside_a_straight_rim_is_not_embedded
 #   16.4 s   topo record_ties::a_slit_is_read_on_a_turned_rod_and_in_a_bore
 # A wall on both sides of a ruling it shares (this box, ci profile, alone):
 #    1.2 s  topo record_ties::a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each
