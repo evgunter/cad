@@ -2735,3 +2735,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 10:40Z PR 12004's first review is in and held until its second is.
 
 2026-12-28 10:43Z **PR 12004 reviewed twice: approve with fixes both, no MAJOR**, coded blind (4 findings shared, 3 and 4 alone; no contradiction), one list sent. No crossing body passed in either. What sits at a cylinder bound gets the census's own reader (`cut_on_boundary`) instead of a second one; two rows were looser than they said. New P2s: a good body refused exactly half a turn from the seam; near-tangent legs that pass in one handedness only.
+
+2026-12-28 10:44Z **PR 10264 (two walls beside one shared edge) goes to main**: on 405b44efc9d a half rod with a rod on its wall embeds with it and is refused without; the other 55 body rows pass either way. Rerunning on a newer merge, then one push; it merges on its hosted kernel run.
