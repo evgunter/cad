@@ -328,17 +328,34 @@ pub(crate) struct AlongFaces<'a, T: Real> {
     span: (T, T),
 }
 
-impl<T: Decide> AlongFaces<'_, T> {
-    /// The faces' arms over `p`'s stretch, from below and from above,
-    /// each the least over the faces it bounds (`None` where no face
-    /// bounds one); `None` where a face's is not read.
-    fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
+impl<'a, T: Decide> AlongFaces<'a, T> {
+    /// What the faces bring to a crossing's lever over `p`'s stretch
+    /// ([`FacesArms`]), and the least of their arms from above, `None` where
+    /// no face bounds one; `None` where a face's is not read.
+    fn over(self, p: &Piece<T>) -> Option<(FacesArms<T>, Option<Lever<T>>)> {
         let (a, b) = (p.param(p.num), p.param(p.num + 1));
+        let stretch = (a.min(b), a.max(b));
         let held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
         // A cone along a spline carrier is held by the piece itself.
         let along_spline = matches!(self.carrier, Curve3::Nurbs(_));
-        let read = self.over_stretch((a.min(b), a.max(b)), along_spline)?;
-        Some(held.fold(read, least_arms))
+        let read = self.over_stretch(stretch, along_spline)?;
+        let (least, above) = held.clone().fold(read, least_arms);
+        let own = self.faces_read(along_spline).filter_map(|face| {
+            crate::curvature_arm::sharpest_bend_along(face, self.carrier, stretch)
+        });
+        let bend = own
+            .chain(held.map(|(lo, _)| T::one() / lo.length()))
+            .reduce(|a, b| a + b);
+        Some((FacesArms { least, bend }, above))
+    }
+
+    /// The faces but a cone the caller holds (`cones_held`) or whose ruling
+    /// the edge is.
+    fn faces_read(self, cones_held: bool) -> impl Iterator<Item = &'a Surface<T>> {
+        let held = cones_held || matches!(self.carrier, Curve3::Line(_));
+        self.faces
+            .into_iter()
+            .filter(move |face| !(held && matches!(face, Surface::Cone(_))))
     }
 
     /// **The dihedral's sine's numerator at a point of the carrier**,
@@ -374,10 +391,7 @@ impl<T: Decide> AlongFaces<'_, T> {
     /// The faces' arms over `piece`, a cone's left out where the caller
     /// holds it (`cones_held`) or it is a ruling's.
     fn over_stretch(self, piece: (T, T), cones_held: bool) -> Option<Bounds<T>> {
-        let held = cones_held || matches!(self.carrier, Curve3::Line(_));
-        self.faces
-            .into_iter()
-            .filter(|face| !(held && matches!(face, Surface::Cone(_))))
+        self.faces_read(cones_held)
             .try_fold((None, None), |bounds: Bounds<T>, face| {
                 // Only a cone's and a spheroid's arm varies along the
                 // carrier; any other face's is one over every stretch,
@@ -417,30 +431,78 @@ impl<T: Real> core::fmt::Debug for AlongFaces<'_, T> {
 #[derive(Clone, Copy)]
 pub(crate) enum LazyArm<'r, T: Real> {
     /// The arm, in hand.
-    Known(Lever<Held<T>>),
+    Known(EdgeLevers<T>),
     /// The arm `read` returns, read into `cell` on first use.
     Deferred {
-        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
-        read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
+        cell: &'r core::cell::OnceCell<Option<EdgeLevers<T>>>,
+        read: &'r dyn Fn() -> Option<EdgeLevers<T>>,
     },
+}
+
+/// **What a crossing is levered over, before a piece's analytic faces are
+/// folded in.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum EdgeLevers<T: Real> {
+    /// The least of the reach and the faces' arms: whether the two surfaces
+    /// determine the curve they cross in.
+    Least(Lever<Held<T>>),
+    /// The run that both faces have and how they bend over it: whether they
+    /// make a crease ([`crate::parting`]).
+    Parting(crate::parting::Shorter<T>),
+}
+
+impl<T: Real> EdgeLevers<T> {
+    /// With a spline face whose curvature arm along the edge is `arm`, from
+    /// below, and which so bends by `1/arm` at most.
+    pub(crate) fn beside_chart(self, arm: Lever<f64>) -> Self {
+        let arm = arm.held_bound();
+        match self {
+            Self::Least(least) => Self::Least(least.min(arm)),
+            Self::Parting(shorter) => {
+                Self::Parting(shorter.bent(Held::read(T::one()) / arm.length()))
+            }
+        }
+    }
+
+    /// The lever over a piece whose analytic faces are `faces`.
+    fn over(self, faces: Option<&FacesArms<T>>) -> Lever<Held<T>> {
+        let bend = faces.and_then(|f| f.bend);
+        match self {
+            Self::Least(arm) => faces
+                .and_then(|f| f.least)
+                .map_or(arm, |f| arm.min(f.held_read())),
+            Self::Parting(shorter) => bend
+                .map_or(shorter, |bend| shorter.bent(Held::read(bend)))
+                .lever(),
+        }
+    }
+}
+
+/// What a piece's analytic faces bring to a crossing's lever.
+#[derive(Clone, Copy, Debug)]
+struct FacesArms<T> {
+    /// The least of their arms, from below; `None` where none is read.
+    least: Option<Lever<T>>,
+    /// Their sharpest bends together, from above; `None` where neither bends.
+    bend: Option<T>,
 }
 
 impl<'r, T: Real> LazyArm<'r, T> {
     /// The arm `read` returns, read into `cell` on first use.
     pub(crate) fn new(
-        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
-        read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
+        cell: &'r core::cell::OnceCell<Option<EdgeLevers<T>>>,
+        read: &'r dyn Fn() -> Option<EdgeLevers<T>>,
     ) -> Self {
         Self::Deferred { cell, read }
     }
 
     /// The arm `arm`, a reading, with nothing left to read.
     pub(crate) fn known(arm: Lever<T>) -> Self {
-        Self::Known(arm.held_read())
+        Self::Known(EdgeLevers::Least(arm.held_read()))
     }
 
     /// The arm, read now if it has not been.
-    pub(crate) fn get(self) -> Option<Lever<Held<T>>> {
+    pub(crate) fn get(self) -> Option<EdgeLevers<T>> {
         match self {
             Self::Known(arm) => Some(arm),
             Self::Deferred { cell, read } => *cell.get_or_init(read),
@@ -1215,17 +1277,14 @@ fn form_bounds<T: Decide>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
 #[derive(Clone, Copy, Debug)]
 enum CrossingArm<'r, T: Real> {
     Unread,
-    Folded(LazyArm<'r, T>, Option<Lever<T>>),
+    Folded(LazyArm<'r, T>, Option<FacesArms<T>>),
 }
 
 impl<T: Real> CrossingArm<'_, T> {
     fn get(self) -> Option<Lever<Held<T>>> {
         match self {
             Self::Unread => None,
-            Self::Folded(arm, fold) => {
-                let arm = arm.get()?;
-                Some(fold.map_or(arm, |f| arm.min(f.held_read())))
-            }
+            Self::Folded(arm, faces) => Some(arm.get()?.over(faces.as_ref())),
         }
     }
 }
@@ -1342,8 +1401,8 @@ fn sine_factor<'r, T: Decide>(
     let (crossing, touching) = match faces.map(|faces| faces.over(p)) {
         None => (CrossingArm::Folded(arms.crossing, None), arms.touching),
         Some(None) => (CrossingArm::Unread, arms.touching),
-        Some(Some((lo, hi))) => (
-            CrossingArm::Folded(arms.crossing, lo),
+        Some(Some((faces, hi))) => (
+            CrossingArm::Folded(arms.crossing, Some(faces)),
             hi.map_or(arms.touching, |hi| arms.touching.folded(hi)),
         ),
     };

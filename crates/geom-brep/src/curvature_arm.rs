@@ -230,13 +230,48 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
+/// **The sharpest that an analytic face bends, any way, at a point of
+/// `carrier` over `span`**, from above: [`arms_along`]'s arm is the face's
+/// own length scale, which a torus bends more sharply than beside its hole.
+/// `None` for a plane, and for a face that no reading here bounds, whose arm
+/// is not read either.
+///
+/// A spindle's parallel closes at its apexes and bends without bound there.
+/// Over a stretch that reaches one its tube's bend alone is said: the edge's
+/// stations read how it bends across the edge.
+#[must_use]
+pub(crate) fn sharpest_bend_along<T: geom_core::Decide>(
+    s: &Surface<T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> Option<T> {
+    let radius = match s {
+        Surface::Plane { .. } => return None,
+        Surface::EllipticCylinder { section, .. } => section.sharpest(),
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major, minor) = s.revolved_radii();
+            let (lo, hi) = crate::contact::parallel_radii_along(
+                (frame.origin(), frame.axis()),
+                carrier,
+                span,
+            )?;
+            if !lo.structure_positive() {
+                return Some(T::one() / minor);
+            }
+            let about = |rho: T| (rho - major).abs() / rho;
+            return Some(T::one().max(about(lo)).max(about(hi)) / minor);
+        }
+        _ => arms_along(s, carrier, span)?.0.length(),
+    };
+    Some(T::one() / radius)
+}
+
 /// An arm over an edge, as one cut of a spline chart's cells bounds it
-/// ([`chart_arm_over`]). `A` is what the arm is: the chart's own is an
-/// `f64` bound, and one folded with readings a [`geom_core::Held`].
+/// ([`chart_arm_over`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct EdgeArm<A> {
+pub(crate) struct EdgeArm {
     /// The bound from below, `None` where the read refuses.
-    pub(crate) arm: Option<Lever<A>>,
+    pub(crate) arm: Option<Lever<f64>>,
     /// The cut that bounds the chart more tightly, where there is one
     /// ([`crate::ChartArmCells::beside_edge`]).
     pub(crate) finer: Option<crate::CellResolution>,
@@ -258,7 +293,7 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     carrier: &Curve3<T>,
     (a, b): (T, T),
     reach: Lever<T>,
-) -> EdgeArm<f64> {
+) -> EdgeArm {
     let Ok((cells, ends)) = read(chart, cut) else {
         return EdgeArm {
             arm: None,

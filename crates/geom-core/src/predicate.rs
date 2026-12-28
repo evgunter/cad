@@ -1260,6 +1260,29 @@ impl<T: Arithmetic> Lever<T> {
     pub fn min(self, other: Self) -> Self {
         Self(Arithmetic::min(self.0, other.0))
     }
+
+    /// **The arm over which a sine off an edge parts two faces that bend**:
+    /// this arm, how far the shorter of them runs from the edge, less what
+    /// `bend` takes, their relative curvature across the edge, bending them
+    /// back toward each other. They part by
+    /// `max over 0 ≤ s ≤ R of (sin θ·s − ½·bend·s²)`, which is `escalate` or
+    /// more exactly where `sin θ` times this arm is (`geom_brep`'s `parting`
+    /// module derives it): with `h = ½·bend·R²/escalate`,
+    ///
+    /// `R / (2·√max(h, 1) + min(h, 1) − 1)`.
+    ///
+    /// It divides by no sine. A longer run makes it no shorter and a greater
+    /// bend no longer, so a run from below and a bend from above bound it from
+    /// below. Held as [`Self::curvature_radius`] is, `geom_brep`'s `parting`
+    /// its home.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn within_bend(self, bend: T, escalate: T) -> Self {
+        let (one, two) = (T::integer(1), T::integer(2));
+        let h = bend * self.0 * self.0 / (two * escalate);
+        let bent = two * Arithmetic::max(h, one).sqrt() + Arithmetic::min(h, one) - one;
+        Self(self.0 / bent)
+    }
 }
 
 /// A Margin is dimensionally a length, minted only through the blessed

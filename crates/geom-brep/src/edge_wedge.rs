@@ -314,7 +314,7 @@ impl<T: Decide> EdgeContact<'_, T> {
     /// its lower orders are conceded at the reach, which reads no arm, and a
     /// piece whose sine at the end is conceded so is no crossing whole at any
     /// arm no longer than the reach. Over a box the arm is no longer than the
-    /// reach's bound from below ([`Self::crossing_arm`] folds it so), and that
+    /// reach's bound from below ([`Self::crossing_arm`] reads it so), and that
     /// than any member's reach, so a box and its members close at the same
     /// ends whichever cuts they stop at. Held by
     /// `a_closing_end_of_a_flat_wall_records_alike_at_a_short_reach`.
@@ -329,9 +329,9 @@ impl<T: Decide> EdgeContact<'_, T> {
         let read_at = |cut: crate::CellResolution| {
             let (cell, finer) = (core::cell::OnceCell::new(), core::cell::Cell::new(None));
             let read_arm = || {
-                let read = self.crossing_arm(reach, cut);
-                finer.set(read.finer);
-                read.arm
+                let (levers, next) = self.crossing_arm(reach, (band, cut));
+                finer.set(next);
+                levers
             };
             let arms = ContactArms {
                 crossing: LazyArm::new(&cell, &read_arm),
@@ -358,38 +358,56 @@ impl<T: Decide> EdgeContact<'_, T> {
         }
     }
 
-    /// **The caller's arm a crossing is decided over**
-    /// ([`crate::contact::ContactArms`]): the reach's bound from below,
-    /// folded with each spline face's curvature arm at `cut` bounded from
-    /// below over the edge's span through the edge's arm reader
-    /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
-    /// the reader folds over each piece of its cover itself. No arm where a
-    /// spline face's is not read.
+    /// **What a crossing is decided over**
+    /// ([`crate::contact::ContactArms`]), each spline face's curvature arm at
+    /// `cut` bounded from below over the edge's span through the edge's arm
+    /// reader ([`crate::curvature_arm::chart_arm_over`]). An analytic face's
+    /// the reader brings over each piece of its cover itself.
+    ///
+    /// Over a reach that holds the shorter face's run the question is whether
+    /// the faces make a crease, and they are read over that run
+    /// ([`crate::parting`]); over one that does not, whether their surfaces
+    /// determine the curve they cross in, at the reach's bound from below
+    /// folded with the arms. Nothing where a spline face's arm is not read.
     fn crossing_arm(
         &self,
         reach: crate::ReachBounds<'_, T>,
-        cut: crate::CellResolution,
-    ) -> crate::curvature_arm::EdgeArm<Held<T>> {
+        (band, cut): (Band, crate::CellResolution),
+    ) -> (
+        Option<crate::contact::EdgeLevers<T>>,
+        Option<crate::CellResolution>,
+    ) {
+        use crate::contact::EdgeLevers;
         let points = reach.below();
         let mut finer = None;
-        let arm = self
-            .faces
-            .into_iter()
-            .try_fold(points.held_read(), |arm, (surface, _)| {
-                let Some(chart) = surface.spline_chart() else {
-                    return Some(arm);
-                };
-                let read = crate::curvature_arm::chart_arm_over(
-                    (self.arm_reader?, cut),
-                    chart,
-                    self.carrier,
-                    self.span,
-                    points,
-                );
-                finer = finer.or(read.finer);
-                read.arm.map(|below| arm.min(below.held_bound()))
-            });
-        crate::curvature_arm::EdgeArm { arm, finer }
+        // An arm is no longer than the length it is read over, and what bends
+        // no more than that says is not flat: a chart's own bend is read over
+        // the whole box.
+        let (over, read_over) = reach.run().map_or_else(
+            || (EdgeLevers::Least(points.held_read()), points),
+            |run| {
+                let shorter = crate::parting::Shorter::flat(run, band);
+                (
+                    EdgeLevers::Parting(shorter),
+                    geom_core::Lever::session_box(),
+                )
+            },
+        );
+        let levers = self.faces.into_iter().try_fold(over, |over, (surface, _)| {
+            let Some(chart) = surface.spline_chart() else {
+                return Some(over);
+            };
+            let read = crate::curvature_arm::chart_arm_over(
+                (self.arm_reader?, cut),
+                chart,
+                self.carrier,
+                self.span,
+                read_over,
+            );
+            finer = finer.or(read.finer);
+            read.arm.map(|below| over.beside_chart(below))
+        });
+        (levers, finer)
     }
 }
 
@@ -1309,7 +1327,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             stations
                 .iter()
                 .filter(|&&(i, ..)| i == sample)
-                .map(|&(_, station, faces)| sine_reading(&station, faces, reach))
+                .map(|&(_, station, faces)| sine_reading(&station, faces, (reach, band)))
                 .reduce(SineReading::least)
         };
         let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
@@ -1357,7 +1375,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             geom::carrier_speed::curvature_hi_over(self.carrier, (ta.min(tb), ta.max(tb))) * length;
         let (held, arm) = match reads {
             [Some(r), None] | [None, Some(r)] => ([r, r], r.arm),
-            [Some(r), Some(s)] => ([r, s], r.arm.least(s.arm)),
+            [Some(r), Some(s)] => ([r, s], r.arm.min(s.arm)),
             [None, None] => return Err(WedgeEscalation::at(WedgeRung::Span, unread())),
         };
         let kept = |r: SineReading<T>| kept_across(r.x, r.off, carrier_turn);
@@ -1392,11 +1410,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                         // below zero too, is open: the sine may lose less.
                         match crate::dihedral::decide_positive(
                             WedgeChartRead::Span,
-                            Margin::held_levered(
-                                Held::read(carried) - turn,
-                                arm.below().held_read(),
-                            )
-                            .lower_bound(),
+                            Margin::held_levered(Held::read(carried) - turn, arm).lower_bound(),
                             band,
                         ) {
                             Ok(()) => Rung::Answers(()),
@@ -1430,7 +1444,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
             let carriable = !cause.margin.is_invalid()
                 && geom_core::k_stats::one_sided(
                     WedgeChartRead::Span,
-                    Margin::levered(still(held[0]).max(still(held[1])), arm.below()),
+                    Margin::held_levered(Held::read(still(held[0]).max(still(held[1]))), arm)
+                        .lower_bound(),
                     band,
                     "a proof: the span is refused either way, and this picks which end is said",
                 )
@@ -1482,12 +1497,16 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .map_err(|stop| stop.escalation(band))?;
         let read = faces
             .into_iter()
-            .map(|faces| sine_reading(&middle, faces, reach))
+            .map(|faces| sine_reading(&middle, faces, (reach, band)))
             .reduce(SineReading::least)
             .unwrap_or_else(|| unreachable!("a station's faces are read in one pair at least"));
         crate::dihedral::decide_positive(
             WedgeChartRead::Span,
-            Margin::levered(read.about * reference / reference.abs(), read.arm.below()),
+            Margin::held_levered(
+                Held::read(read.about * reference / reference.abs()),
+                read.arm,
+            )
+            .lower_bound(),
             band,
         )
         .map_err(|cause| WedgeEscalation::at(WedgeRung::Span, cause.erased()))?;
@@ -1699,16 +1718,17 @@ pub(crate) const SPAN_STATIONS: Cap = Cap::new(
 /// class is read from; the sine `x = (n₊ × n₋)·τ̂` in the faces' stored
 /// chart normals, which the bound carries, in `about`'s sign, so below zero
 /// where the two are of opposite signs; the part `off` of that `n₊ × n₋`
-/// square to `τ̂`; and the arm.
+/// square to `τ̂`; and the arm that the class is levered at there
+/// ([`crate::parting::station_lever`]).
 #[derive(Clone, Copy)]
-struct SineReading<'r, T: Real> {
+struct SineReading<T: Real> {
     about: T,
     x: T,
     off: T,
-    arm: crate::ReachBounds<'r, T>,
+    arm: geom_core::Lever<Held<T>>,
 }
 
-impl<T: Decide> SineReading<'_, T> {
+impl<T: Decide> SineReading<T> {
     /// The weaker of two readings at one point: the smaller sine, the
     /// larger part off the tangent, the lesser arm.
     fn least(self, other: Self) -> Self {
@@ -1716,7 +1736,7 @@ impl<T: Decide> SineReading<'_, T> {
             about: (self.about.abs() - other.about.abs()).select_le_zero(self.about, other.about),
             x: self.x.min(other.x),
             off: self.off.max(other.off),
-            arm: self.arm.least(other.arm),
+            arm: self.arm.min(other.arm),
         }
     }
 }
@@ -1724,11 +1744,11 @@ impl<T: Decide> SineReading<'_, T> {
 /// The reading at `station` of its two faces, as they are stored: the turn
 /// bound it is carried by is of the stored charts' normals, held against the
 /// sign their class is read in.
-fn sine_reading<'r, T: Decide>(
+fn sine_reading<T: Decide>(
     station: &Station<T>,
     [f1, f2]: [FaceJet<'_, T>; 2],
-    reach: crate::ReachBounds<'r, T>,
-) -> SineReading<'r, T> {
+    (reach, band): (crate::ReachBounds<'_, T>, Band),
+) -> SineReading<T> {
     let p = station.point();
     let tangent = station.tangent().normalize();
     let w = f1
@@ -1752,7 +1772,19 @@ fn sine_reading<'r, T: Decide>(
         about,
         x,
         off,
-        arm: reach.folded(f1.arm(p)).folded(f2.arm(p)),
+        arm: reach.run().map_or_else(
+            || {
+                reach
+                    .folded(f1.arm(p))
+                    .folded(f2.arm(p))
+                    .below()
+                    .held_read()
+            },
+            |run| {
+                let sin = about.abs();
+                crate::parting::station_lever([f1, f2], p, station.tangent(), sin, (run, band))
+            },
+        ),
     }
 }
 

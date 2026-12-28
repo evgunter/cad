@@ -217,6 +217,9 @@ geom_core::decisions! {
         Wedge,
         /// The wedge's readings at the reach's two bounds disagree.
         WedgeStraddle,
+        /// The two faces part past the band over the shorter one's run,
+        /// however they bend.
+        Parting,
         /// Two smoothly meeting faces part at second order.
         SecondOrder,
         /// The second order's readings at the reach's two bounds
@@ -523,6 +526,12 @@ fn read_dihedral<T: Decide>(
 /// which is the whole-edge fold's class reading too: each face's chart
 /// normal, levered over the reach folded with both faces' curvature arms
 /// ([`folded_lever_arm`]'s fold).
+///
+/// **At a station of an edge** (`tangent`, over a reach that holds the
+/// shorter face's run) a corner is one only where the faces part past the
+/// band over that run ([`crate::parting`]); one whose tangent planes differ
+/// over the reach and that does not is undecided. A tangency is its
+/// certificate's to say, and is read over the reach.
 pub(crate) fn read_faces<T: Decide>(
     f1: FaceJet<'_, T>,
     f2: FaceJet<'_, T>,
@@ -534,6 +543,13 @@ pub(crate) fn read_faces<T: Decide>(
     let [g1, g2] = FaceJet::normals_about([f1, f2], p, tangent);
     let arm = reach.folded(f1.arm(p)).folded(f2.arm(p));
     let (class, margin) = wedge_of(g1, g2, arm, band)?;
+    if class == DihedralClass::Transverse
+        && let (Some(tangent), Some(run)) = (tangent, reach.run())
+    {
+        let sin = g1.cross(g2).norm() / (g1.norm() * g2.norm());
+        crate::parting::parts([f1, f2], p, tangent, sin, (run, band))
+            .map_err(|diag| FirstOrderEscalation::Lever(LeverEscalation::reading(diag)))?;
+    }
     let reading = Reading {
         gradients: [g1, g2],
         arm: arm.below(),

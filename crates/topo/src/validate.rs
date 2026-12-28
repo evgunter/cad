@@ -10045,11 +10045,13 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        let reach = wedges.reach(
-            [sides.plus.face, sides.minus.face],
-            curve.carrier(),
-            (t0, t1),
-        );
+        let reach = wedges
+            .reach(
+                [sides.plus.face, sides.minus.face],
+                curve.carrier(),
+                (t0, t1),
+            )
+            .of_edge(edge_key);
         reaches.insert(edge_key, reach);
         match crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,

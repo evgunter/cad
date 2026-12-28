@@ -2592,6 +2592,18 @@ pub fn oval_clearance<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Opti
         .map(Lever::of_consumed_extent)
 }
 
+/// **How far a face that meets the centre line of the closed curve
+/// `carrier` lies on runs from that curve**, from below: the line's distance
+/// from it ([`centre_line`], which argues it), a circle's radius, an
+/// ellipse's smaller half-axis. `None` for a carrier with no centre.
+#[must_use]
+pub fn oval_run<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Lever<T>> {
+    if let Curve3::Circle(circle) = carrier {
+        return Some(Lever::of_consumed_extent(circle.radius()));
+    }
+    oval_clearance(carrier, centre_line(carrier)?)
+}
+
 /// **Whether a carrier is a closed planar curve its points at `0` and
 /// `π` are the ends of an axis of symmetry of**, with its tangent at `0`
 /// square to that axis, closing over one turn of its parameter: a

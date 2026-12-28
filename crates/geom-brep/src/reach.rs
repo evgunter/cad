@@ -58,14 +58,24 @@ pub trait ReadAbove<T: Real> {
     fn above(&self) -> Option<Lever<T>>;
 }
 
+/// **Reads how far the shorter of an edge's two faces runs from it**
+/// ([`ReachBounds::with_run`]), from below, on first ask.
+pub trait ReadRun<T: Real> {
+    /// The run, off the faces' boundaries.
+    fn run(&self) -> Lever<T>;
+}
+
 /// **A reach** (module docs): the bound from below its points read, the
 /// curvature arm a fold caps it with, and how its bound from above is
-/// read.
+/// read. Where it is a stored edge's it holds the shorter face's run too,
+/// which the edge's class and thickness are read over
+/// (`crate::parting`); the reach is the farther face's.
 #[derive(Clone, Copy)]
 pub struct ReachBounds<'r, T: Real> {
     points: Lever<T>,
     cap: Option<Lever<T>>,
     above: Above<'r, T>,
+    run: Option<&'r dyn ReadRun<T>>,
 }
 
 #[derive(Clone, Copy)]
@@ -77,7 +87,12 @@ enum Above<'r, T: Real> {
 
 impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { points, cap, above } = self;
+        let Self {
+            points,
+            cap,
+            above,
+            run,
+        } = self;
         let above = match above {
             Above::Exact => "exact",
             Above::Lazy(_) => "lazy",
@@ -87,6 +102,7 @@ impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
             .field("points", points)
             .field("cap", cap)
             .field("above", &above)
+            .field("run", &run.is_some())
             .finish()
     }
 }
@@ -100,6 +116,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: length,
             cap: None,
             above: Above::Exact,
+            run: None,
         }
     }
 
@@ -110,6 +127,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: below,
             cap: None,
             above: Above::Lazy(read),
+            run: None,
         }
     }
 
@@ -121,7 +139,36 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: below,
             cap: None,
             above: Above::Missing,
+            run: None,
         }
+    }
+
+    /// The reach of an edge whose faces' boundaries hold it, with what reads
+    /// the shorter face's run from it.
+    #[must_use]
+    pub fn with_run(self, run: &'r dyn ReadRun<T>) -> Self {
+        Self {
+            run: Some(run),
+            ..self
+        }
+    }
+
+    /// The reach alone, for a reader that asks neither the edge's class nor
+    /// its thickness: whether the two surfaces determine the curve they cross
+    /// in.
+    #[must_use]
+    pub(crate) fn alone(self) -> Self {
+        Self { run: None, ..self }
+    }
+
+    /// **How far the shorter of the edge's two faces runs from it**, from
+    /// below, and no farther than the reach is read from below: a face runs
+    /// from an edge no farther than it reaches from a point of it, and what is
+    /// conceded at the reach is not then decided at the run. `None` where the
+    /// faces' boundaries do not hold the edge.
+    #[must_use]
+    pub(crate) fn run(self) -> Option<Lever<T>> {
+        Some(self.run?.run().min(self.points))
     }
 
     /// The reach folded with an arm the reading also levers at (a
@@ -197,7 +244,17 @@ impl<'r, T: Real> TangentFree<'r, T> {
                 Above::Lazy(_) => Above::Lazy(self),
                 Above::Missing => Above::Missing,
             },
+            run: self.reach.run.is_some().then_some(self),
         }
+    }
+}
+
+impl<T: Real> ReadRun<T::Value> for TangentFree<'_, T> {
+    fn run(&self) -> Lever<T::Value> {
+        self.reach
+            .run
+            .map_or(self.reach.points, ReadRun::run)
+            .projected()
     }
 }
 
