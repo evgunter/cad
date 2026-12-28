@@ -1389,9 +1389,9 @@ fn review_pose_list(zero: f64) -> Vec<(String, Box<dyn Fn() -> Pose>)> {
                 let d = move |z: f64| 1.6 - theta * z;
                 Pose {
                     label: format!("P4 long rod × dumbbell ({kind}), tip {k}·zero"),
-                    a: placed(&moved(&rod(1.0, (0.0, 0.0), (-10.0, 10.0)), &tip)),
+                    a: placed(&moved(&rod(1.0, (0.0, 0.0), (-12.0, 12.0)), &tip)),
                     b: placed(&bell),
-                    va: 20.0 * PI,
+                    va: 24.0 * PI,
                     vb: 5.0 * PI,
                     shared: review_shared(d, (1.0, 1.0), (-10.0, -8.0))
                         + review_shared(d, (1.0, 1.0), (8.0, 10.0)),
@@ -1435,6 +1435,35 @@ fn review_poses() {
             {
                 let cut: String = line.chars().take(420).collect();
                 println!("{cut}");
+            }
+        }
+    }
+    panic!("the report is above");
+}
+
+/// The seams pose tipped about each axis over a range of tips: which
+/// reading each run ends at.
+#[test]
+fn review_seams_scan() {
+    let tol = Tol::witness();
+    let zero = geom_core::Band::linear(tol).unwrap().zero();
+    for (which, axis) in [
+        ("x", Vec3::new(1.0, 0.0, 0.0)),
+        ("y", Vec3::new(0.0, 1.0, 0.0)),
+    ] {
+        for k in [
+            0.6, 0.8, 0.9375, 2.0, 5.0, 6.5, 7.3, 7.8, 8.3, 8.8, 9.5, 12.0,
+        ] {
+            let pose = seams_on_the_walls(axis, k * zero);
+            for (op, r, want) in pose.runs() {
+                let axes_angle = matches!(
+                    r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
+                    Some((_, (topo::BooleanDecision::CylinderAxes, _)))
+                );
+                let line: String = outcome(r, want, tol).chars().take(260).collect();
+                println!(
+                    "REVIEWSEAM about {which} tip {k}·zero | {op} | axes {axes_angle} | {line}"
+                );
             }
         }
     }
