@@ -507,3 +507,9 @@ nothing against it. Still its author's: about ten sweep rows, and the bench of
 fillets with and without the rule. Its author holds that the arm 9cb6f23da7c
 took out never served a fillet's band, so the cause of the carve's slow rows is
 open. The carve tries this head on a throwaway merge.
+
+14:03Z. PR 10369 (coaxial) is ready at ad9aae6cd4b with growth and main
+e9e0ec42f40, all of it read, and is in its gate. Its room decision is now
+`ChamferRoom`, beside growth's `SetbackRoom`. PR 10641's bench on today's
+main: a 1 mm fillet's volume and area 12.4 s to 0.63 s (release). Main did not
+get slower on that face, so 9cb6f23da7c is cleared of the carve's slow rows.
