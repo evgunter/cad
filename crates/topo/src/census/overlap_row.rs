@@ -2,8 +2,7 @@
 //! not pass** ([`super::run_sheets::keep_apart`]).
 //!
 //! One shell: a C whose jaws rest on each other along a keel in the plane
-//! `z = 0`, a pocket open at both ends between them. The union makes it and
-//! records the touch. Each jaw's wall is a spline face rising from the keel,
+//! `z = 0`, a pocket open at both ends between them, the touch on record. Each jaw's wall is a spline face rising from the keel,
 //! `y = bow(x)·(1 − z) ± W·z`, and one bulges into the other's by
 //! `C·hump(x)·z·(1 − z)`: past it over a stretch of the keel that holds
 //! neither the keel's middle nor its ends, which are where the sides are read.
@@ -155,37 +154,55 @@ fn keel(rippled: bool) -> (Curve3<f64>, NurbsCurve2<f64>) {
     )
 }
 
-fn prism(profile: &[(f64, f64)]) -> crate::AtRestBody<f64> {
-    let mut body = Body::<f64>::new();
-    let place = |y, z, x| P::new(x, y, z);
-    let over = (x(-U), x(U));
-    prism_ops(
-        &mut body,
-        profile,
-        over,
-        place,
-        FaceGeometry::Certified,
-        tol(),
-    );
-    describe_as_intersections(&mut body, tol());
-    crate::test_support::finished("a jaw", body, tol())
-}
-
-fn body(rippled: bool) -> (Body<f64>, crate::ContactRecords) {
-    let jaw = prism(&[(0.0, 0.0), (-W, 1.0), (-0.8, 1.0), (-0.8, 0.0)]);
-    let rest = [
+/// The C over the outline that touches itself at the keel, and the records of
+/// the two keels on each other.
+fn touching() -> (Body<f64>, crate::ContactRecords) {
+    let outline = [
         (0.0, 0.0),
         (1.0, 0.0),
         (1.0, 2.0),
         (-1.0, 2.0),
-        (-1.0, 1.0),
+        (-1.0, 0.0),
+        (0.0, 0.0),
+        (-W, 1.0),
         (W, 1.0),
     ];
-    let Ok(crate::BooleanResult::Body(made)) = crate::union(&jaw, &prism(&rest), tol()) else {
-        panic!("the two jaws unite")
-    };
-    let records = crate::FinishedBody::records(&made.body).clone();
-    let mut body = made.body.into_body();
+    let mut body = Body::<f64>::new();
+    prism_ops(
+        &mut body,
+        &outline,
+        (x(-U), x(U)),
+        |y, z, x| P::new(x, y, z),
+        FaceGeometry::Certified,
+        tol(),
+    );
+    describe_as_intersections(&mut body, tol());
+    let at = |v| body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let on_axis = |v: &VertexKey| at(*v).y == 0.0 && at(*v).z == 0.0;
+    let tips: Vec<_> = body.vertices().map(|(v, _)| v).filter(on_axis).collect();
+    let keels: Vec<_> = body
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            on_axis(&a) && on_axis(&b)
+        })
+        .collect();
+    let mut pairs = vec![(crate::Cell::Edge(keels[0]), crate::Cell::Edge(keels[1]))];
+    for (i, &a) in tips.iter().enumerate() {
+        for &b in &tips[i + 1..] {
+            if at(a).x == at(b).x {
+                pairs.push((crate::Cell::Vertex(a), crate::Cell::Vertex(b)));
+            }
+        }
+    }
+    assert_eq!((keels.len(), pairs.len()), (2, 3));
+    let records = crate::test_support::records(&body, pairs);
+    (body, records)
+}
+
+fn body(rippled: bool) -> (Body<f64>, crate::ContactRecords) {
+    let (mut body, records) = touching();
     assert_eq!((body.solids().count(), body.shells().count()), (1, 1));
     let normal = |body: &Body<f64>, f| {
         crate::face_normal::face_outward_normal(body, f)
