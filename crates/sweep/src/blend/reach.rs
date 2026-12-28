@@ -2070,7 +2070,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             r: chord,
             inside: true,
         };
-        let main = window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1));
+        let main = window(ends[0].0.min(ends[1].0), ends[0].0.max(ends[1].0));
         let _ = &within;
         let mut b: Vec<Bound<T>> = main
             .iter()
