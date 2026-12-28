@@ -6914,67 +6914,77 @@ mod piece_rung_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod lone_rim_rows {
     use super::*;
-    use crate::test_support_fixtures::{plant_disc_face, plant_ring_face, prism_z};
+    use crate::test_support_fixtures::{plant_ring_face, seamless_cone_band};
 
-    /// **A circle alone in its loop on both its faces is parted whole**: a disc
-    /// planted in a block's top, its rim a ring of the top and the disc's whole
-    /// outline, parted into another face that lies on the same plane. Each of the two
+    /// **A circle alone in its loop on both its faces is parted whole**: a rim of a
+    /// cone's band that has no seam, a loop of the band and the whole outline of the
+    /// disc that caps it, parted into a third face on the disc's plane. Each of the two
     /// circles bounds one side with one half-edge: the face divided holds one as a
-    /// ring, the disc parted off it holds the other, and the rim's own two faces
-    /// keep their keys, each with one of the two where the rim was. Whichever
-    /// half of the rim is its plus half.
+    /// ring and the disc parted off it the other, and the rim's own two faces keep
+    /// their keys, each with one of the two where the rim was.
     ///
     /// *Breaks if* the two-edge face is taken from a run that leaves the rim out,
     /// where the parting's ring holds one half-edge and does not part.
     #[test]
     fn a_circle_alone_in_its_loops_is_parted_into_two() {
         let tol = Tol::witness();
-        let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
-        let block = prism_z::<f64>(&square, 0.0, 1.0, tol);
-        let (mut body, top) = (block.body, block.top_face);
-        let first = |body: &Body<f64>, l| body.loop_halves(l).unwrap()[0];
-        let at = first(&body, body.get_face(top).unwrap().outer);
-        let centre = Point3::new(0.0, 0.0, 1.0);
-        // A face beside the disc, on a chart of its own of the top's plane, which
-        // the rim lies in.
-        let beside = [(0.5, 0.5), (0.9, 0.5), (0.9, 0.9), (0.5, 0.9)];
-        let beside = beside.map(|(x, y)| Point3::new(x, y, 1.0));
-        let floor = plant_ring_face(&mut body, at, &beside, tol).membrane.face;
-        let old = body.get_face(top).unwrap().clone();
-        let surface = body.get_surface(old.surface).unwrap().clone();
-        let own = FaceSurface::New {
-            surface,
-            sense: old.sense,
+        let (mut body, band) = seamless_cone_band(1.0, 2.0, tol);
+        let one = |body: &Body<f64>, l| match body.loop_halves(l).unwrap()[..] {
+            [he] => he,
+            ref more => panic!("{more:?}: one circle"),
         };
-        body.set_face_surface(floor, own).unwrap();
-        let disc = plant_disc_face(&mut body, at, centre, 0.3, tol);
+        let loops = |body: &Body<f64>, f| {
+            let face = body.get_face(f).unwrap();
+            core::iter::once(face.outer)
+                .chain(face.rings.iter().copied())
+                .collect::<Vec<_>>()
+        };
+        // The band's rim whose plus half runs in the band, and its cap.
+        let (at_loop, rim) = loops(&body, band)
+            .into_iter()
+            .map(|l| (l, body.get_half_edge(one(&body, l)).unwrap().edge))
+            .find(|&(l, e)| body.get_edge(e).unwrap().he_plus == one(&body, l))
+            .unwrap();
+        let minus = body.get_edge(rim).unwrap().he_minus;
+        let cap = body.face_of_half_edge(minus).unwrap();
+        // The third face, a square of the cap, counterclockwise about its outward
+        // normal.
+        let z = body.half_edge_start_point(minus).unwrap().z;
+        let mut square = [(0.1, 0.1), (0.4, 0.1), (0.4, 0.4), (0.1, 0.4)];
+        if z < 1.5 {
+            square.reverse();
+        }
+        let square = square.map(|(x, y)| Point3::new(x, y, z));
+        let floor = plant_ring_face(&mut body, minus, &square, tol)
+            .membrane
+            .face;
         let vertices = body.vertices().count();
-        let band = Band::linear(tol).unwrap();
-        let made = part(&mut body, disc.edge, floor, &[], band, tol)
+        let made = part(&mut body, rim, floor, &[], Band::linear(tol).unwrap(), tol)
             .unwrap()
             .parted;
         let piece = made.divided.unwrap();
-        // Which of the two circles a loop is, where it is one half-edge.
-        let circle = |l| match body.loop_halves(l).unwrap()[..] {
-            [he] => body.get_half_edge(he).unwrap().edge,
-            ref more => panic!("{more:?}: one circle"),
-        };
-        let rings = |f| body.get_face(f).unwrap().rings.clone();
-        let outline = |f| body.get_face(f).unwrap().outer;
+        let circle = |l| body.get_half_edge(one(&body, l)).unwrap().edge;
         let both = |mut two: [EdgeKey; 2]| {
             two.sort();
             two
         };
         let want = both([made.kept, made.minted]);
+        let (rings, outline) = (
+            |f| body.get_face(f).unwrap().rings.clone(),
+            |f| body.get_face(f).unwrap().outer,
+        );
         assert_eq!(rings(floor).len(), 1, "the divided face's one ring");
         assert_eq!(
             both([circle(rings(floor)[0]), circle(outline(piece))]),
             want,
             "the two sides of the divided face"
         );
-        assert_eq!(rings(top).len(), 2, "the rim is still a ring of the top");
+        assert!(
+            loops(&body, band).contains(&at_loop),
+            "the band keeps its loop"
+        );
         assert_eq!(
-            both([circle(rings(top)[1]), circle(outline(disc.face))]),
+            both([circle(at_loop), circle(outline(cap))]),
             want,
             "the rim's own two faces"
         );
