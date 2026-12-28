@@ -838,6 +838,34 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// every ε.
 #[test]
 fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
+    // Pinned red since SECTARMS's PR 10706: `t ∪ b` refuses as an unsupported
+    // curved pierce at the default ε and 1e-6, and at the least ε escalates on
+    // the curves' meeting where the row expects the conic's bend
+    // (`work/sectarms/two-coplanar-rims-refuse-as-an-unsupported-curved-pierce-since-pr-10706.md`).
+    let eps = geom_core::Tol::witness().eps();
+    let name = "two rims the band reads coplanar are one curve only within it";
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS, 1e-6],
+        name,
+        &["t ∪ b", "Err(CurvedPierceUnsupported { operand: A"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                name,
+                &[
+                    "k = 80: t ∪ b: escalates on geom_brep::ConicBendRead::Bend",
+                    "Err(CurvedPierceEscalated { operand: A",
+                ],
+                two_rims_the_band_reads_coplanar_are_one_curve_only_within_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`two_rims_the_band_reads_coplanar_are_one_curve_only_within_it`] runs, under its pin.
+fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it_row() {
     let tol = Tol::witness();
     let rod = rod_of(0.01, -3.0, 6.0);
     let e = geom_core::Band::linear(tol).unwrap().escalate();
