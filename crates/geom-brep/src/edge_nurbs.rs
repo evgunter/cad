@@ -3379,6 +3379,10 @@ fn free_residual<T: Decide>(
 ///
 /// It is asked off the record (ledger row F104): a scalar that cannot prove
 /// it asks nothing, and the two records would part.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "readings off the log (ledger row F104): no scalar but the symbolic one can prove the identity, so a logged question would part a box's record from its members'"
+)]
 pub fn image_is_on<T: Decide>(
     image: &crate::Pcurve<T>,
     chart: &Surface<T>,

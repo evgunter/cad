@@ -323,7 +323,7 @@ fn a_box_that_holds_a_member_out_of_bounds_is_not_embedded() {
         let inside = VoidContainment::Carried {
             sign: geom_core::Sign::Positive,
         };
-        let shells = void.shells().map(|(shell, _)| (shell, inside.clone()));
+        let shells = void.shells().map(|(shell, _)| (shell, inside));
         let shells = shells.collect();
         insert_void(&mut rod, solid, void, &VoidEvidence { shells }).unwrap();
         topo::geometric(&rod, tol())
