@@ -4,7 +4,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use super::{Cone, Dir, Fan, Material, Sector};
+use super::{Cone, Dir, Fan, Material, Sector, Sign};
 use geom_brep::LeverBounds;
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::{RawEnds as _, fixture};
@@ -157,6 +157,33 @@ fn a_thin_corner_with_a_short_edge_is_read() {
     for first in 0..3 {
         let (got, _) = read(&[&corner], first, v(-1.0, 0.5, 0.5));
         assert_eq!(got, Some(Material::Out), "from {first}");
+    }
+}
+
+/// **A sheet a few ε across reads by the ray that cuts it**, though every
+/// direction inside its wedges stands in band of the wall it leaves. A cap
+/// 12 ε deep, half as wide as its wall is long, and a direction in the wall's
+/// plane above it. Red where a reference is drawn inside a wedge alone: the
+/// farthest of those stands 8 ε off the wall.
+#[test]
+fn a_cap_a_few_eps_across_reads_by_the_ray_that_cuts_it() {
+    let zero = band().zero();
+    let ray = |v: Vec3<f64>| super::point_ray(Point3::origin(), Point3::origin() + v * zero);
+    let v = Vec3::new;
+    let face = |outward, rays: [Vec3<f64>; 3]| Fan {
+        outward,
+        apex: Point3::origin(),
+        rays: rays.map(ray).to_vec(),
+    };
+    let (on, back) = (v(0.0, 2400.0, 0.0), v(0.0, -2400.0, 0.0));
+    let wall = [back, v(0.0, 0.0, -1200.0), on];
+    let cap = [on, v(-12.0, -1200.0, 0.0), back];
+    let faces = vec![face(v(1.0, 0.0, 0.0), wall), face(v(0.0, 0.0, 1.0), cap)];
+    let cone = Cone::gathered(Point3::origin(), faces, Vec::new()).expect("a cone of faces");
+    for y in [-0.7, 0.0, 0.7] {
+        let above = super::point_ray(Point3::origin(), Point3::origin() + v(0.0, y, 0.7));
+        let got = cone.reads_tied(above, &[(0, Sign::Zero)], band());
+        assert_eq!(got.ok(), Some(Material::Out), "{y}");
     }
 }
 
