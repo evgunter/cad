@@ -2,11 +2,13 @@
 id: a-plane-horn-of-two-arcs-is-read-by-no-corner
 kind: issue
 title: A plane face's horn of two arcs (curves leaving a vertex along one ray, one inside the other) is refused Structural by curve_onward; tier 3's tie is not read for it
-status: dispatched
+status: closed
 opened: 2026-12-17
 priority: P1
 cost: M
 branch: embedcorner/two-arc-horn
+closed: 2026-12-27
+pr: 11444
 ---
 
 
@@ -69,3 +71,11 @@ plane against plane at a vertex with both faces presented.
 
 Corners: `probes/landing-census/raw/capcorners.tsv` on
 `embedgate/landing-census`, logged on the gate with main and PR 9827 merged.
+
+## Closed (2026-12-27)
+
+PR 11444 merged as `5e4db1abc30`: a plane's horn of two arcs shared along one is read from tier 3's tie and the
+other's bend from the vertex (`horn_tied`, `bends_onto_face`, `smaller_cell_reads`). The vertex-alone half is
+EMBEDGATE's gate prototype (`HornRay`) and reaches main with the gate; the PR body says what that merge must keep
+in `leaves_curve`. Two guards no row can red (a tied piece with no decided advance; `smaller_cell_reads` asking no
+depth) are named in the PR body.

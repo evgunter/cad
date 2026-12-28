@@ -355,7 +355,7 @@ fn mint_band(
     let ls = usize::from(rim[0].0 != sense);
     let le = 1 - ls;
     let (v_s, v_e) = (rim[ls].1, rim[le].1);
-    if matches!(surface, Surface::Cone { .. }) && v_s * v_e <= 0.0 {
+    if matches!(surface, Surface::Cone(_)) && v_s * v_e <= 0.0 {
         return Err(StepImportError::Topology {
             id: face_id,
             what: "a seamless cone band whose two rims lie on either side of the apex: \
@@ -381,7 +381,7 @@ fn mint_band(
         }
     }
     // A cone's chart azimuth on its negative nappe is the one opposite.
-    let nappe = if matches!(surface, Surface::Cone { .. }) {
+    let nappe = if matches!(surface, Surface::Cone(_)) {
         v_s.signum()
     } else {
         1.0
@@ -408,8 +408,8 @@ fn mint_band(
     let gen_id = mint();
     let turned = seam_frame(frame, u_seam);
     let carrier = match surface {
-        Surface::Cone { slope, .. } => crate::signed_zero::plus_zero_curve(
-            geom::pole_form::cone_generator(turned.motion(), slope),
+        Surface::Cone(cone) => crate::signed_zero::plus_zero_curve(
+            geom::pole_form::cone_generator(turned.motion(), cone.slope()),
         ),
         // The meridian's parameter starts at the pole its axis points to, so
         // about the axis run back it grows with `v`, as every other arm's
@@ -525,9 +525,9 @@ fn mint_band(
 fn band_frame(surface: &Surface<f64>) -> Option<geom::Frame<f64>> {
     match *surface {
         Surface::Cylinder { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Sphere { frame, .. }
         | Surface::Torus { frame, .. } => Some(frame),
+        Surface::Cone(cone) => Some(cone.held_frame()),
         _ => None,
     }
 }
@@ -538,7 +538,7 @@ fn seam_frame(frame: geom::Frame<f64>, u: f64) -> geom::Frame<f64> {
     if u == 0.0 {
         frame
     } else {
-        frame.turned_onto(frame.radial(u))
+        frame.turned_onto(frame.radial(u).get())
     }
 }
 
@@ -636,7 +636,7 @@ fn seam_vertex_on_loop(
         let vid = use_start(solid, *u);
         let p = solid.vertices[&vid];
         if let Some(uv) = crate::chart::uv_of(&surface, p, Some(file.band())) {
-            if matches!(surface, Surface::Cone { .. }) {
+            if matches!(surface, Surface::Cone(_)) {
                 nappe = uv.y.signum();
             }
             let gap = (surface.eval(u_seam, uv.y) - p).norm();
@@ -733,12 +733,11 @@ fn wall_inversion(
     chart_band: Option<geom_core::Band>,
 ) -> Result<(), StepImportError> {
     for face in &solid.faces {
-        let (Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. }) =
-            *solid.surface_of(face)
-        else {
-            continue;
+        let axis = match solid.surface_of(face) {
+            Surface::Cylinder { frame, .. } => frame.axis(),
+            Surface::Cone(cone) => cone.axis(),
+            _ => continue,
         };
-        let axis = frame.axis();
         // A ring says nothing of which way the wall between the rims faces.
         let Some(lp) = face.outer() else {
             continue;
@@ -951,14 +950,10 @@ mod tests {
             vertices,
             surfaces: crate::entities::records_of([(
                 900,
-                Surface::Cone {
-                    frame: geom::Frame::new(
-                        apex,
-                        Vec3::new(0.0, 0.0, -1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(apex, Vec3::new(0.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)),
+                    geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+                )),
             )]),
             made: crate::origin::Made::default(),
         };

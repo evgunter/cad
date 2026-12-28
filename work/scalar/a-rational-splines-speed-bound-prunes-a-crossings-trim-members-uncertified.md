@@ -36,3 +36,9 @@ Every other bisection that steps by the same bound has the same gap
 the first that drops a member by it. No body is known to reach it. What would close it is
 an outward-rounded bound at `f64`, or a prune that reads the member against
 the run's own points.
+
+- 2026-12-26 — from `importgate/conic-cut-cones` (IMPORTGATE): the bound this
+  asks for exists, `geom::carrier_speed::ProvedSpeed`: proved at every
+  scalar, one number a knot span, held with the curve. The chart-singularity
+  reading takes it. `boundary_near`, `carrier_touch::Walk` and
+  `carrier_distance` do not yet.
