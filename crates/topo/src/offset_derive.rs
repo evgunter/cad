@@ -1713,8 +1713,7 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
         let read = match way() {
             Ok(Ok(None)) => continue,
             Ok(Ok(Some(back))) => Ok(Ok((component, back))),
-            Ok(Err(verdict)) => Ok(Err(verdict)),
-            Err(diag) => Err(diag),
+            Ok(Err(_)) | Err(_) => continue,
         };
         let branch = (c.carrier().curve().clone(), Some(c.span()));
         passing.push(((branch, gap), read));
