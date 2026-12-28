@@ -88,7 +88,8 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
-use crate::carrier_image::WallFoot;
+use crate::carrier_image::{Proposed, WallFoot};
+use crate::chart_cover::laps::NetClosure;
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
 use crate::ssi::certify::SectionLimbRead;
@@ -510,7 +511,6 @@ impl CarrierDomainRefusal {
             | SplineError::NonFiniteWeight { .. }
             | SplineError::ControlCountMismatch { .. }
             | SplineError::WeightCountMismatch { .. }
-            | SplineError::CarrierWeightNotAPoint { .. }
             | SplineError::WeightSignUndecided { .. }
             | SplineError::KnotIsPoison { .. }
             | SplineError::KnotRunsUndecided { .. }
@@ -1392,20 +1392,23 @@ pub(crate) fn spline_door<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // An image that misses past its cap reads the partner's limbs
         // first, by the one rule.
         SplinePair::Residual { partner, wall } => {
-            vec![chart_image(carrier, params, (wall, Some(partner)), band)?]
+            chart_image(carrier, params, (wall, Some(partner)), band)?.map(|image| vec![image])
         }
         // On one list of spans, which the two-chart tube pairs.
         SplinePair::Charts { a, b } => {
-            let (a, b) = crate::carrier_image::carrier_images(carrier, params, (a, b), band)
-                .map_err(crate::carrier_image::ImageRefusal::into_lane)?;
-            vec![a, b]
+            crate::carrier_image::carrier_images(carrier, params, (a, b), band)
+                .map_err(crate::carrier_image::ImageRefusal::into_lane)?
+                .map(|(a, b)| vec![a, b])
         }
     };
-    through(&images)?;
-    let (limbs, recorded) = geom_core::k_stats::run_replayable(|| {
-        limbs_on(&sides, carrier, params, pair, &images, extent, band)
-    });
-    Ok(((images, recorded), limbs?))
+    let (images, (recorded, limbs)) = images.settle(|images| {
+        through(images)?;
+        let (limbs, recorded) = geom_core::k_stats::run_replayable(|| {
+            limbs_on(&sides, carrier, params, pair, images, extent, band)
+        });
+        Ok((recorded, limbs?))
+    })?;
+    Ok(((images, recorded), limbs))
 }
 
 /// **C2's three limbs of `carrier` on a spline pair, read through
@@ -2231,8 +2234,8 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     }
     // The carrier's fitted chart image alone: the wall's grid and chart
     // speeds are the tube's, which incidence does not ask.
-    let fitted = chart_image(carrier, params, (chart, Some(plane)), band).and_then(|pcurve| {
-        geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+    let limbs = |pcurve: &NurbsCurve2<f64>| {
+        geom_core::solved::admit_net(pcurve, enter::<T, _>, |held| {
             let pcurve = T::admitted(held);
             #[cfg(test)]
             if crate::pcurve_cache::mutants::net_entry_unchecked() {
@@ -2246,7 +2249,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
                 params,
                 &[
                     IncidenceOperand::Analytic(plane),
-                    IncidenceOperand::Chart(chart, pcurve),
+                    IncidenceOperand::Chart(chart, NetClosure::of(chart, band), pcurve),
                 ],
                 band,
                 &mut crate::ssi::certify::Refused::default(),
@@ -2258,7 +2261,10 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
             .map_err(refusal)
         })
         .map(|admitted| *admitted.bound())
-    });
+    };
+    let fitted = chart_image(carrier, params, (chart, Some(plane)), band)
+        .and_then(|proposed| proposed.settle(limbs))
+        .map(|(_, incidence)| incidence);
     fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))
 }
 
@@ -2420,7 +2426,11 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
                 _ => crate::ssi::certify::incidence_limbs(
                     carrier,
                     params,
-                    &[crate::ssi::certify::IncidenceOperand::Chart(chart, fitted)],
+                    &[crate::ssi::certify::IncidenceOperand::Chart(
+                        chart,
+                        NetClosure::of(chart, band),
+                        fitted,
+                    )],
                     band,
                     &mut crate::ssi::certify::Refused::default(),
                 )
@@ -2688,31 +2698,24 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). It does not say that a lane reads the kind: that
-/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane ×
+/// ([`analytic_rung3`]). It does not say that a general carrier has an
+/// image on its chart: that is [`unprojected`]'s question. A spline operand's pair is the plane ×
 /// NURBS lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
 }
 
-/// **The analytic kind whose closed forms are not built, where `surface`
-/// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
-/// no edge certificate, chart image or wedge is written on it. A measure
-/// may be, and answers for itself ([`crate::props`]).
-/// A door that reads any of those asks this before it reads a margin, so
-/// its refusal names the kind and not a reading that nothing took. `None`
-/// for a spline, which the spline lanes read.
+/// **Whether `kind` is an analytic kind on whose chart no general carrier
+/// has an image yet**: its parallels and its meridians are imaged in closed
+/// form, and the projected lane, which any other carrier needs, is not
+/// written on it. The lane's doors ask this before they read a margin, so
+/// their refusal names the kind. `false` for a spline, which the spline
+/// lanes read, and for an elliptic cylinder, whose images are the round
+/// cylinder's that it is the stretch of (`pcurve_cache::projected`'s
+/// `lane_of`). Matched exhaustively so a new kind decides here.
 #[must_use]
-pub fn unbuilt_kind<T: Real>(surface: &Surface<T>) -> Option<geom::SurfaceKind> {
-    let kind = surface.kind();
-    kind_unbuilt(kind).then_some(kind)
-}
-
-/// [`unbuilt_kind`]'s question of a kind alone, for a refusal that carries
-/// one. Matched exhaustively so a new kind decides here.
-#[must_use]
-pub const fn kind_unbuilt(kind: geom::SurfaceKind) -> bool {
+pub const fn unprojected(kind: geom::SurfaceKind) -> bool {
     match kind {
         geom::SurfaceKind::Spheroid => true,
         geom::SurfaceKind::Plane
@@ -4012,7 +4015,7 @@ pub(crate) fn chart_image<T>(
     params: (T, T),
     (wall, partner): (&NurbsSurface<T>, Option<&Surface<T>>),
     band: Band,
-) -> Result<NurbsCurve2<f64>, PlaneNurbsRefusal>
+) -> Result<Proposed<NurbsCurve2<f64>>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {

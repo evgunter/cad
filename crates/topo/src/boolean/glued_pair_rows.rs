@@ -599,8 +599,8 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
 /// ruling `x = 1, y = 0` from outside and from inside: each with the
 /// faces overlapping along the ruling, and stacked so they meet on it at
 /// one point (the rounded stack's corner). Two parallel walls tilted off
-/// z, one inside the other, whose extents along the ruling are disjoint
-/// while their boxes still meet, glue it too.
+/// z, one inside the other, whose extents along the ruling are 0.05 apart
+/// while their boxes still meet, stand apart: the pair is glued to nothing.
 #[test]
 fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     use crate::Operand;
@@ -702,12 +702,9 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         )),
         "the tilted walls' boxes meet"
     );
-    cases.push((
-        "tilted cylinders, disjoint along the ruling".into(),
-        a,
-        wall,
-        b,
-    ));
+    let none = Glue::none();
+    let apart = glue::decided_glue(&indexed(&a), &indexed(&b), &none, band()).unwrap();
+    assert!(apart.pairs.is_empty(), "walls apart: {:?}", apart.pairs);
     for (what, a, wall, b) in &cases {
         let none = Glue::none();
         let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
@@ -969,7 +966,7 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         .map(|(_, f)| f.surface)
         .find(|&k| k != wall_record)
         .unwrap();
-    let mut graft = super::combine::GraftMap::default();
+    let mut graft = crate::graft::GraftMap::default();
     graft
         .surfaces
         .insert(brick.get_face(face).unwrap().surface, elsewhere);

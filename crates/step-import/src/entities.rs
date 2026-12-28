@@ -449,11 +449,13 @@ struct Kept {
     /// Each surface entity as interpretation reads it, keyed by entity
     /// id: recognition acts on the record, once, whichever faces cite it.
     interpreted: std::cell::RefCell<BTreeMap<u64, Interpreted>>,
-    /// The surface entities whose reading is reported, once, against the
-    /// first face citing it: its healed sides
-    /// ([`NormalizationKind::CollapsedSideMadeOne`]) and its promotion
-    /// ([`NormalizationKind::SurfacePromotion`]).
+    /// The surface entities whose promotion
+    /// ([`NormalizationKind::SurfacePromotion`]) is reported, once, against
+    /// the first face that wears it.
     promotions_reported: std::cell::RefCell<std::collections::BTreeSet<u64>>,
+    /// The surface entities whose healed sides
+    /// ([`NormalizationKind::CollapsedSideMadeOne`]) are reported, likewise.
+    healings_reported: std::cell::RefCell<std::collections::BTreeSet<u64>>,
 }
 
 /// One surface entity as interpretation reads it: the kernel surface,
@@ -473,6 +475,22 @@ struct Interpreted {
     promoted: Option<(recognize::PromotedKind, f64, bool)>,
     /// The kind whose estimator declined, and its margin.
     ill_conditioned: Option<(recognize::PromotedKind, f64)>,
+    /// The spline a promotion was read from, which a shell whose faces run
+    /// past the kind's one period wears instead ([`Citing`]).
+    spline: Option<Surface<f64>>,
+}
+
+/// **The faces of one shell by the surface entity they cite**, and what
+/// their edges say of its promotion. A shell's faces wear one record of an
+/// entity, so they decide together: it is its kind where every edge of
+/// every one of them has an image on the kind's chart, and stays the spline
+/// the file states for all of them where one has none
+/// ([`recognize::runs_past_a_period`]).
+#[derive(Debug, Default)]
+struct Citing {
+    faces: BTreeMap<u64, Vec<u64>>,
+    /// Whether an edge runs past a period, by surface entity, once asked.
+    past: BTreeMap<u64, bool>,
 }
 
 impl<'a> Resolver<'a> {
@@ -1052,7 +1070,7 @@ impl Within<'_, '_> {
             }
             // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V. A conic
             // sweeps the cylinder over its shadow square to the vector,
-            // circular or elliptic by the kernel's one door for the form,
+            // circular or elliptic by the kernel's door for the wall,
             // at any lean; the vector's length is a parameter's and no
             // parameter crosses the wire. Any other swept curve refuses,
             // named with the surface.
@@ -1705,6 +1723,7 @@ impl Within<'_, '_> {
             healed: healed.clone(),
             promoted: None,
             ill_conditioned: None,
+            spline: None,
         };
         if let Surface::Nurbs(ref patch) = read.surface {
             match recognize::recognize(patch.as_ref(), self.budget()) {
@@ -1720,6 +1739,7 @@ impl Within<'_, '_> {
                         healed,
                         promoted: Some((kind, residual, flipped)),
                         ill_conditioned: None,
+                        spline: Some(read.surface),
                     };
                 }
                 recognize::Recognition::StaysNurbs => {}
@@ -1733,6 +1753,51 @@ impl Within<'_, '_> {
             .borrow_mut()
             .insert(surface_id, read.clone());
         Ok(read)
+    }
+
+    /// Whether an edge of a face citing `surface_id` runs past a period of
+    /// `kind` ([`Citing`]). The faces' edges are read into the shell's own
+    /// tables, where each face finds them; one that refuses is passed over
+    /// here, and refuses again when its face is read.
+    fn runs_past(
+        &self,
+        surface_id: u64,
+        kind: &Surface<f64>,
+        citing: &mut Citing,
+        (edges, vertices): (
+            &mut BTreeMap<u64, EdgeSpec>,
+            &mut BTreeMap<u64, Point3<f64>>,
+        ),
+    ) -> bool {
+        if let Some(&known) = citing.past.get(&surface_id) {
+            return known;
+        }
+        let mut bounds = Vec::new();
+        for &face in citing.faces.get(&surface_id).into_iter().flatten() {
+            let stated = self.simple(face, face, "ADVANCED_FACE");
+            let Ok([_, Value::List(refs), ..]) = stated else {
+                continue;
+            };
+            bounds.extend(refs.iter().filter_map(|r| {
+                let id = as_ref(face, r, "a bound").ok()?;
+                self.bound(face, id, edges, vertices).ok()
+            }));
+        }
+        let mut asked = std::collections::BTreeSet::new();
+        let past = bounds.iter().flat_map(|b| &b.uses).any(|u| {
+            asked.insert(u.edge)
+                && edges.get(&u.edge).is_some_and(|e| {
+                    let ends = vertices.get(&e.start).zip(vertices.get(&e.end));
+                    let trim = ends.map_or((e.t0, e.t1), |(&start, &end)| {
+                        let trim = (e.t0, e.t1);
+                        let ends = (start, end, e.start == e.end);
+                        geometry::taken(&e.carrier, trim, ends, self.budget())
+                    });
+                    recognize::runs_past_a_period(kind, &e.carrier, trim, self.budget())
+                })
+        });
+        citing.past.insert(surface_id, past);
+        past
     }
 
     /// One `ADVANCED_FACE`, its bounds and their loops, accumulating
@@ -1755,6 +1820,7 @@ impl Within<'_, '_> {
         id: u64,
         (edges, vertices, made): Cells<'_>,
         surfaces: &mut BTreeMap<u64, SurfaceRecord>,
+        citing: &mut Citing,
     ) -> Result<Vec<FaceSpec>, StepImportError> {
         let args = self.simple(from, id, "ADVANCED_FACE")?;
         let expected = "ADVANCED_FACE(name, (bounds), #surface, same_sense)";
@@ -1762,13 +1828,22 @@ impl Within<'_, '_> {
             return Err(StepImportError::MalformedRecord { id, expected });
         };
         let surface_id = as_ref(id, surface_ref, expected)?;
+        let mut read = self.interpreted(id, surface_id)?;
+        let mut past = None;
+        if let Some(spline) = read.spline.take()
+            && self.runs_past(surface_id, &read.surface, citing, (edges, vertices))
+        {
+            read.surface = spline;
+            past = read.promoted.take().map(|(kind, ..)| kind);
+        }
         let Interpreted {
             surface,
             opposed,
             healed,
             promoted,
             ill_conditioned,
-        } = self.interpreted(id, surface_id)?;
+            spline: _,
+        } = read;
         let mut sense = as_bool(id, same_sense, expected)?;
         let mut bound_specs = Vec::new();
         for bound in as_list(id, bounds, expected)? {
@@ -1802,29 +1877,27 @@ impl Within<'_, '_> {
             sense = !sense;
         }
         let moved = promoted.is_some_and(|(_, residual, _)| self.budget().moves(residual));
-        if self
-            .kept
-            .promotions_reported
-            .borrow_mut()
-            .insert(surface_id)
-        {
-            let census = bounds_census(&bound_specs, edges);
-            let healings = healed
-                .iter()
-                .map(|&moved_by| NormalizationKind::CollapsedSideMadeOne { moved_by });
-            let promotion = promoted.map(|(kind, residual, _)| {
-                NormalizationKind::SurfacePromotion { to: kind, residual }
-            });
-            for kind in healings.chain(promotion) {
-                self.normalizations
-                    .borrow_mut()
-                    .push(StructureNormalization {
-                        face: id,
-                        kind,
-                        file_census: census,
-                        kernel_census: census,
-                    });
-            }
+        let first = |reported: &std::cell::RefCell<std::collections::BTreeSet<u64>>| {
+            reported.borrow_mut().insert(surface_id)
+        };
+        let healings = first(&self.kept.healings_reported).then_some(healed);
+        let promotion = promoted.filter(|_| first(&self.kept.promotions_reported));
+        let census = bounds_census(&bound_specs, edges);
+        let healings = healings
+            .into_iter()
+            .flatten()
+            .map(|moved_by| NormalizationKind::CollapsedSideMadeOne { moved_by });
+        let promotion = promotion
+            .map(|(kind, residual, _)| NormalizationKind::SurfacePromotion { to: kind, residual });
+        for kind in healings.chain(promotion) {
+            self.normalizations
+                .borrow_mut()
+                .push(StructureNormalization {
+                    face: id,
+                    kind,
+                    file_census: census,
+                    kernel_census: census,
+                });
         }
         if let std::collections::btree_map::Entry::Vacant(slot) = surfaces.entry(surface_id) {
             let position = self.instance(id, surface_id)?.position;
@@ -1851,7 +1924,14 @@ impl Within<'_, '_> {
         let bounds = if bound_specs.len() > 1 && curved {
             // A spline patch whose bounds only a promotion could read, and
             // whose promotion the recognizer could not decide at ε_in, is
-            // the recognizer's ambiguity.
+            // the recognizer's ambiguity. One whose promotion its own edges
+            // rule out is said to be that.
+            if let Some(kind) = past {
+                return Err(StepImportError::Topology {
+                    id,
+                    what: goes_round_again(kind),
+                });
+            }
             if let Some((kind, margin)) = ill_conditioned {
                 return Err(StepImportError::RecognitionAmbiguous {
                     id,
@@ -2445,6 +2525,15 @@ impl Within<'_, '_> {
         let mut surfaces = BTreeMap::new();
         let mut faces = Vec::new();
         let mut made = Made::past(self.first_minted);
+        let mut citing = Citing::default();
+        for face_ref in as_list(shell_id, face_list, sexpected)? {
+            let face = as_ref(shell_id, face_ref, sexpected)?;
+            if let Ok([_, _, surface, _]) = self.simple(shell_id, face, "ADVANCED_FACE")
+                && let Ok(surface) = as_ref(face, surface, "a surface")
+            {
+                citing.faces.entry(surface).or_default().push(face);
+            }
+        }
         for face_ref in as_list(shell_id, face_list, sexpected)? {
             let face_id = as_ref(shell_id, face_ref, sexpected)?;
             faces.extend(self.face(
@@ -2452,6 +2541,7 @@ impl Within<'_, '_> {
                 face_id,
                 (&mut edges, &mut vertices, &mut made),
                 &mut surfaces,
+                &mut citing,
             )?);
         }
         if reversed {
@@ -2671,6 +2761,33 @@ pub(crate) fn ring_samples(
         }
     }
     Ok(out)
+}
+
+/// Why a face with several bounds is refused on a spline that lies on
+/// `kind`, where an edge of it goes round further than the kind's chart.
+fn goes_round_again(kind: recognize::PromotedKind) -> &'static str {
+    use recognize::PromotedKind as K;
+    macro_rules! of {
+        ($kind:literal) => {
+            concat!(
+                "a face with more than one bound on a spline surface that lies on a ",
+                $kind,
+                ", where an edge of a face on that surface goes round it more than once: \
+                 the surface is not read as the ",
+                $kind,
+                ", whose chart is one turn, and which bound is outer is not read on a \
+                 spline's chart"
+            )
+        };
+    }
+    match kind {
+        // A plane has no period to run past.
+        K::Plane => of!("plane"),
+        K::Cylinder => of!("cylinder"),
+        K::Cone => of!("cone"),
+        K::Sphere => of!("sphere"),
+        K::Torus => of!("torus"),
+    }
 }
 
 /// What a curved face's several bounds are to one another
@@ -4640,6 +4757,7 @@ mod part_bands {
                             &mut crate::origin::Made::default(),
                         ),
                         &mut BTreeMap::new(),
+                        &mut super::Citing::default(),
                     )
                     .unwrap();
             }

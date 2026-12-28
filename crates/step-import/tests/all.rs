@@ -73,6 +73,8 @@ mod a_files_solids_are_the_operands_of_an_assemble;
 mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_leaning_round_body_crosses_the_wire.rs"]
+mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
@@ -101,8 +103,14 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_round_section_is_read_by_how_the_file_writes_it.rs"]
+mod a_round_section_is_read_by_how_the_file_writes_it;
+#[path = "a_rounded_rim_is_told_how_far_it_is_off.rs"]
+mod a_rounded_rim_is_told_how_far_it_is_off;
 #[path = "a_ruled_vase_comes_back.rs"]
 mod a_ruled_vase_comes_back;
+#[path = "a_screw_round_trips.rs"]
+mod a_screw_round_trips;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -121,12 +129,16 @@ mod a_straight_seam_on_a_retimed_column_imports;
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_swept_bar_round_trips.rs"]
 mod a_swept_bar_round_trips;
+#[path = "a_threads_flank_is_stated_in_patches.rs"]
+mod a_threads_flank_is_stated_in_patches;
 #[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
 mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_is_stated_longer_than_its_face.rs"]
+mod a_wall_is_stated_longer_than_its_face;
 #[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
 mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]

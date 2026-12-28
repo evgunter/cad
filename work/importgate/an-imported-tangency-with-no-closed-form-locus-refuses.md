@@ -19,7 +19,9 @@ curves that its two walls share, which `geom_brep::curve_kinds` lists for
 each pair of kinds. Two parallel cylinders of which one is elliptic are read
 where they touch along one line. Where they touch along two, as the two
 halves of an egg do (a half circle and a half ellipse on one axis), the edge
-refuses, and its refusal names the row of the missing section. A tangency of
+refuses as a tangency along a line that may not be the only one: the section lists both
+lines (`CcStance::Abreast`), and `elliptic_walls_locus`
+(`crates/geom-brep/src/locus.rs`) answers for one alone. A tangency of
 any other pose or pair, and a tangency
 against a spline wall (which the file band reads from the section's
 `Tangent` verdict), has no construction, and refuses

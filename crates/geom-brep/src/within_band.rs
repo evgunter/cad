@@ -533,9 +533,21 @@ pub(crate) fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t
 /// one decided past the band ([`MissMeter::decide`]) is a miss of the
 /// carrier, and one in the band proves nothing. The reader's stage 2 and
 /// the search's limb 1 read and decide it here alike.
+///
+/// An elliptic cylinder's floor is its own form's
+/// ([`crate::elliptic_wall::Wall::point_floor`]), read off the wall as it is
+/// stored: it has no composite chart.
 pub(crate) struct MissMeter<T> {
-    chart: crate::curve_face::composite::Chart<Interval>,
+    form: MissForm,
     scalar: core::marker::PhantomData<fn(T)>,
+}
+
+/// What a [`MissMeter`] reads.
+enum MissForm {
+    /// The surface's canonical form in its chart frame.
+    Canonical(crate::curve_face::composite::Chart<Interval>),
+    /// An elliptic cylinder's wall.
+    Elliptic(crate::elliptic_wall::Wall<Interval>),
 }
 
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
@@ -547,13 +559,23 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         if !crate::edge_nurbs::is_analytic(surface) {
             return None;
         }
-        let twin = crate::pcurve_cache::limb2_twin(surface);
-        let chart = crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
-            x.is_certified()
-        })
-        .ok()?;
+        let form = if let Surface::EllipticCylinder { frame, section } = surface {
+            MissForm::Elliptic(crate::elliptic_wall::Wall::of(
+                frame,
+                [section.semi_u(), section.semi_v()],
+                Interval::from_certified,
+            ))
+        } else {
+            let twin = crate::pcurve_cache::limb2_twin(surface);
+            MissForm::Canonical(
+                crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
+                    x.is_certified()
+                })
+                .ok()?,
+            )
+        };
         Some(Self {
-            chart,
+            form,
             scalar: core::marker::PhantomData,
         })
     }
@@ -561,12 +583,18 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// The floor on `p`'s distance from the surface, in metres, or
     /// `None` where the form's rows do not read there.
     pub(crate) fn floor(&self, p: geom_core::Point3<T>) -> Option<f64> {
-        let chart = &self.chart;
-        let at = geom_core::Point3::new(
+        let p = geom_core::Point3::new(
             Interval::from_certified(p.x),
             Interval::from_certified(p.y),
             Interval::from_certified(p.z),
-        ) - chart.origin;
+        );
+        let chart = match &self.form {
+            MissForm::Canonical(chart) => chart,
+            MissForm::Elliptic(wall) => {
+                return wall.point_floor(p).ends().map(|e| e.lo().max(0.0));
+            }
+        };
+        let at = p - chart.origin;
         let q = geom_core::Vec3::new(
             at.dot(chart.axes[0]),
             at.dot(chart.axes[1]),
@@ -680,13 +708,16 @@ pub trait ValueLanes:
 
     /// **A spline chart's certified arm at `p` over `reach`, on this
     /// scalar's value channel** ([`crate::NurbsLane::chart_arm`]): an
-    /// `f64` bound (`geom-core` README, DL5.2's bound row).
+    /// `f64` bound (`geom-core` README, DL5.2's bound row). Where the chart
+    /// is a screw's wall, `screw` is its net's reading, and the arm is the
+    /// whole wall's (`crate::offset_meters`' `screw_arm`).
     ///
     /// # Errors
     ///
     /// [`crate::ChartArmRefusal`], the lane's own.
     fn chart_arm(
         chart: &geom::NurbsSurface<Self::Value>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
@@ -706,6 +737,20 @@ pub trait ValueLanes:
     /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
     /// class is read there as a build at that scalar reads it.
     fn arm_reader() -> crate::ArmReader<Self::Value>;
+}
+
+/// [`ValueLanes::chart_arm`]'s reading: a screw's wall by its net,
+/// and any other chart by `read`.
+// sole-bounds: payload — the reach's two ends, a run of offsets that the arm is bounded over whole
+fn arm_of<T: geom_core::Bounds>(
+    screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
+    reach: T,
+    read: impl FnOnce() -> Result<f64, crate::ChartArmRefusal>,
+) -> Result<f64, crate::ChartArmRefusal> {
+    match screw {
+        Some(net) => crate::offset_meters::screw_arm(net, reach.ends()),
+        None => read(),
+    }
 }
 
 /// **A scalar whose value channel reads through the lanes too**: what code
@@ -783,7 +828,8 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 ///   over it outside;
 /// - **torus**: the same in the distance from the core circle, at the tube
 ///   radius. (A meridian's deviation is a distance.)
-/// - **spindle**: no closed form reads it, so the enclosure alone.
+/// - **spheroid, spindle**: no closed form reads it, so the enclosure
+///   alone.
 ///
 /// The answer does not say which stage gave it, so the wider is returned:
 /// the metres a residual within `zero` allows
@@ -852,10 +898,13 @@ macro_rules! the_reader {
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<Self>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<Self>,
                 reach: Self,
             ) -> Result<f64, crate::ChartArmRefusal> {
-                crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+                arm_of(screw, reach, || {
+                    crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+                })
             }
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {
@@ -900,10 +949,13 @@ where
 
     fn chart_arm(
         chart: &geom::NurbsSurface<Self>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self>,
         reach: Self,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+        arm_of(screw, reach, || {
+            crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+        })
     }
 
     fn arm_reader() -> crate::ArmReader<Self::Value> {
@@ -941,10 +993,11 @@ macro_rules! the_base {
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<$base>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<$base>,
                 reach: $base,
             ) -> Result<f64, crate::ChartArmRefusal> {
-                <$base as ValueLanes>::chart_arm(chart, p, reach)
+                <$base as ValueLanes>::chart_arm(chart, screw, p, reach)
             }
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {

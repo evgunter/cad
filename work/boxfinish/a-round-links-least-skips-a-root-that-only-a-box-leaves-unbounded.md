@@ -2,11 +2,13 @@
 id: a-round-links-least-skips-a-root-that-only-a-box-leaves-unbounded
 kind: issue
 title: A link's least offset along a segment skips a root that only a box leaves unbounded, and says nothing of it
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P0
 branch: boxfinish/a-lost-root-is-bounded
+pr: 11849
 cost: M
+closed: 2026-12-27
 ---
 
 **By reading, 2026-12-25** (poses and a document that reach it: last section). `Link::lowest_on`
@@ -73,3 +75,14 @@ part those.
 
 **The cure**: what a lost root can be worth is bounded, and the answer is widened by it. No new point is read, and no
 new question asked. Being built on `boxfinish/a-lost-root-is-bounded`.
+
+**What hides the fault.** Where both ends move, the end `t = 1` is read as `x0 + (x1 - x0)`, which widens `x1` by `x0`'s
+own width and covers the lost root. The point nearest the block's edge covers others.
+
+## Closed (2026-12-27)
+
+`past_lost_roots` (`crates/topo/src/link.rs`) takes the answer's low end down by what the roots without a place can
+hide, and holds the proof. Nothing new is read, and nothing refuses. Rows:
+`a_links_least_covers_a_root_its_box_gives_no_place` in `topo`, and
+`an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it` in `editor-core`. The document's drive
+certifies 19 leaves of 64, as before.

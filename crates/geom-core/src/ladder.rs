@@ -596,7 +596,7 @@ pub enum Answering {
     ///   cell holding a point, `CarrierLoop::place_off`'s edge; the cut
     ///   that rotates a pairing, `splitting::join::conic_pairs`; the end
     ///   whose spread is read next, `boolean::reduce`'s line-cone apex end;
-    ///   the surface carrying an iso, `boolean::edge_join::joinable`). A
+    ///   the surface carrying an iso, `edge_join::joinable`). A
     ///   kept rung ahead may be the answer itself, so no later rung
     ///   answers past it: the site refuses at its first kept rung, which
     ///   is the plain `?`, not a climb.
@@ -833,17 +833,23 @@ fn next_rung<I, A, E>(
 }
 
 /// **Where the first-refusal mutant fires** (`scripts/any-first-mutant.sh`):
-/// everywhere, unless the mutant build was given a plan (`AFM_PLAN`, read
-/// at compile time: `<pin>=<file>:<lo>-<hi>,…;…`). Then only at a climb
-/// whose caller lies in a range the running test's own entry lists, the
-/// test named by its thread (libtest names it after the test), so a pin
-/// is run against its own site's ladders alone. A climb on another thread
-/// does not fire, which reads as a pin that does not pin: loud, not silent.
+/// at a climb whose caller lies in a range that the running test's own entry
+/// of the plan lists, the test named by its thread (libtest names it after the
+/// test), so a pin is run against its own site's ladders alone. A climb on
+/// another thread does not fire, which reads as a pin that does not pin: loud,
+/// not silent.
+///
+/// The plan (`<pin>=<file>:<lo>-<hi>,…;…`) is a file whose path is compiled in
+/// (`AFM_PLAN_FILE`) and whose text is read once a process, so one build serves
+/// both of the script's runs: with an empty plan nothing fires, and that is its
+/// control. A plan that cannot be read fires nowhere either, so the mutant's run
+/// finds every pin green and fails; a panic would read as the red it looks for.
+/// The cfg without the variable does not compile.
 #[cfg(any_first_mutant)]
 fn mutant_fires(caller: &std::panic::Location<'_>) -> bool {
-    let Some(plan) = option_env!("AFM_PLAN") else {
-        return true;
-    };
+    static PLAN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let plan =
+        PLAN.get_or_init(|| std::fs::read_to_string(env!("AFM_PLAN_FILE")).unwrap_or_default());
     let thread = std::thread::current();
     let Some(test) = thread.name().and_then(|name| name.rsplit("::").next()) else {
         return false;
@@ -1013,7 +1019,7 @@ impl<E> Held<E> {
                 run.log.a_split_may_decide();
             }
             // A rung left open with nothing to say so is named, at a point
-            // too, so that a box and its witness that both leave it so agree.
+            // too: a drive splits a leaf that holds the name.
             if run.log.recorded().escalations.is_empty() {
                 read_candidate(AGREEING_RUNGS, [run.at, 0], || {
                     splice(run.log);
@@ -1088,10 +1094,9 @@ pub struct Disagree<A> {
 /// leaf outright at a reading that no smaller box decides
 /// (`editor_core::drive`). A rung open on no margin is named on the record as
 /// a search's candidate left unread ([`CandidateRead::Unread`]), and the
-/// driver splits where the witness has not the same name. *Not yet* where it
-/// has: a caller that goes on to another ladder then answers over a member
-/// that decides this one otherwise
-/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// driver splits a leaf that holds the name, whatever its witness holds. So a
+/// caller that goes on to another ladder certifies over no member that decides
+/// this one otherwise.
 ///
 /// # Errors
 ///

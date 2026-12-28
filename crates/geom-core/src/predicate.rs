@@ -1019,6 +1019,14 @@ impl Band {
         BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
     }
 
+    /// **The run's rounding reach** at this band's `(ε, K)`
+    /// ([`crate::tolerance::rounding_reach`], the one formula): for a door
+    /// that is handed its band and no [`Tol`].
+    #[must_use]
+    pub fn rounding_reach(self) -> crate::RoundingReach {
+        crate::RoundingReach::of_band(self)
+    }
+
     /// **The band read about a point known only within `pad` metres** of
     /// the one the reading is about: both thresholds moved out by `pad`,
     /// so a length that moves by at most `pad` with the point decides
@@ -3242,8 +3250,9 @@ impl MarginDiag {
 
     /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
     /// enclosure, exactly as classified; `None` where it was poisoned.
-    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
-    #[cfg(feature = "test-support")]
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]) and by
+    /// the K samples ([`crate::k_stats::search_step`]).
+    #[cfg(any(feature = "test-support", feature = "probe"))]
     pub(crate) fn bounds(self) -> Option<(f64, f64)> {
         match self.0 {
             Reading::Value(x, ..) => Some((x, x)),

@@ -59,6 +59,8 @@ mod fixture;
 // one is not, because its subject is `serde_json`.
 mod wire;
 
+#[path = "a_ball_sunk_in_a_block_certifies_over_its_height_interval.rs"]
+mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
 #[path = "a_bell_on_a_rod_interval.rs"]
 mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
@@ -91,6 +93,8 @@ mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 mod a_corner_divided_by_a_line_that_ends_at_it;
 #[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
 mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
+#[path = "a_cut_by_an_assembly_names_each_box_where_it_cut.rs"]
+mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_a_screw.rs"]
@@ -117,6 +121,8 @@ mod a_flared_rod_certifies_over_a_box_on_its_radius;
 mod a_flush_pair_unions_over_a_box_interval;
 #[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
 mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
+#[path = "a_gap_of_two_edges_covers_every_member_of_its_box.rs"]
+mod a_gap_of_two_edges_covers_every_member_of_its_box;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -129,6 +135,8 @@ mod a_keel_on_the_floor_names_its_two_edges;
 mod a_node_failure_carries_its_site;
 #[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
 mod a_node_starts_once_what_it_reads_has_settled;
+#[path = "a_part_is_built_at_its_own_values_whatever_the_box.rs"]
+mod a_part_is_built_at_its_own_values_whatever_the_box;
 #[path = "a_parted_merge_names_each_half.rs"]
 mod a_parted_merge_names_each_half;
 #[path = "a_path_node.rs"]
@@ -147,6 +155,8 @@ mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 mod a_round_ellipses_circle_answers_for_its_zero;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_shell_certifies_over_a_box.rs"]
+mod a_shell_certifies_over_a_box;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
 mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_sweep_follows_a_path_whose_joints_are_checked.rs"]
@@ -163,6 +173,8 @@ mod a_tilted_cut_with_a_pocket_parts_nowhere;
 mod a_touch_beside_a_glued_ruling_certifies_interval;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
+#[path = "a_vertexs_gap_from_an_edge_covers_every_member_of_its_box.rs"]
+mod a_vertexs_gap_from_an_edge_covers_every_member_of_its_box;
 #[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
 mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
 #[path = "a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval.rs"]
@@ -483,6 +495,8 @@ mod a_groove_that_moves_parts_a_merged_face_over_its_box;
 mod a_hole_beside_a_rounding_leaves_no_pair_unread;
 #[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
 mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
+#[path = "a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius.rs"]
+mod a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
@@ -1032,6 +1046,8 @@ mod a_faces_loop_reads_each_joint_off_the_body;
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_finding_names_an_edit_it_checked.rs"]
 mod a_finding_names_an_edit_it_checked;
+#[path = "a_fit_is_shown_apart_by_its_depth_over_a_box.rs"]
+mod a_fit_is_shown_apart_by_its_depth_over_a_box;
 #[path = "a_host_reports_as_many_findings_as_its_part.rs"]
 mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
@@ -1245,6 +1261,8 @@ mod vessel_cavity_interval;
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
 #[path = "a_held_marched_section_is_the_one_derived_again.rs"]
 mod a_held_marched_section_is_the_one_derived_again;
+#[path = "a_kept_edge_laid_along_its_face_is_read_over_a_box.rs"]
+mod a_kept_edge_laid_along_its_face_is_read_over_a_box;
 #[path = "a_leaning_extrude.rs"]
 mod a_leaning_extrude;
 #[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
@@ -1295,3 +1313,9 @@ mod review_10701_b;
 mod review_10701_b_time;
 #[path = "two_bodies_on_one_plane_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
+#[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
+mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+#[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
+mod two_solids_are_read_for_an_overlap_over_a_box_interval;
+#[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
+mod two_walls_of_one_tool_that_meet_are_named_as_a_seam;

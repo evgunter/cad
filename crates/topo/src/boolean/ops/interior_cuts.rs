@@ -14,7 +14,7 @@
 //! output stage closes the cut ([`super::super::slit`], closing a cut).
 //!
 //! Against a plane or a sphere the loop is the carriers' one circle.
-//! Against a torus, a cylinder or a cone it is the march's one loop, and
+//! Against a torus, a cylinder of either section or a cone it is the march's one loop, and
 //! the cut runs along the meridian through the sum of its carrier's net's
 //! points about the sphere's centre, where the cut-in reads the loop off
 //! its tube ([`super::CutSection::Loop`]). A pair with no
@@ -39,7 +39,7 @@ use super::super::refusal_routes::AskedReading;
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
 use super::super::{BooleanDecision, SphereQuestion};
-use super::{CutSection, PairVerdict, SphereCutIn};
+use super::{CutSection, PairOutcome, SphereCutIn};
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::props::AtRestPolicy;
@@ -104,7 +104,7 @@ type Undecided = Escalation<InteriorCutRead>;
 pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
-    pairs: &[PairVerdict],
+    pairs: &[PairOutcome],
     sections: &SectionTable<T>,
     band: Band,
 ) -> Result<Option<Vec<SphereCutIn<T>>>, BooleanError> {
@@ -160,19 +160,21 @@ fn cut_in<T: Decide + AtRestPolicy>(
         }
         geom::Surface::Sphere { .. } => Some(super::sphere_pair_cut((operand, face), x, y, band)?),
         // The sphere face is the one cut, and the partner's face is not, so
-        // its topology does not matter: a cone partner takes the cut-in as a
-        // torus or a cylinder does, its loop read off its march
-        // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
-        geom::Surface::Torus { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
-            loop_cut_in(
-                (operand, face),
-                (center, radius.size()),
-                x,
-                (y_face, y),
-                sections,
-                band,
-            )?
-        }
+        // its topology does not matter: a cone or an elliptic cylinder takes
+        // the cut-in as a torus or a cylinder does, its loop read off its
+        // march (`a_cone_with_a_ball_or_a_cone_in_every_order`,
+        // `a_ball_and_a_ring_cross_a_leaned_post`).
+        geom::Surface::Torus { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Cone(_) => loop_cut_in(
+            (operand, face),
+            (center, radius.size()),
+            x,
+            (y_face, y),
+            sections,
+            band,
+        )?,
         _ => None,
     })
 }

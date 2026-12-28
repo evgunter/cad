@@ -1,13 +1,13 @@
-//! **Plane × sphere, sphere × sphere and a plane × a cylinder of either
-//! kind on the section value**: the pairs whose section is a conic or a pair of lines in
+//! **Plane × sphere, plane × spheroid, sphere × sphere and a plane × a
+//! cylinder of either kind on the section value**: the pairs whose section is a conic or a pair of lines in
 //! closed form, each pose read once through the pair's own door
-//! ([`crate::plane_sphere_section`], [`crate::sphere_sphere_section`],
-//! [`crate::plane_cylinder_section`], [`crate::plane_elliptic_section`]) and
-//! its components listed from it.
+//! ([`crate::plane_sphere_section`], [`crate::plane_spheroid_section`],
+//! [`crate::sphere_sphere_section`], [`crate::plane_cylinder_section`],
+//! [`crate::plane_elliptic_section`]) and its components listed from it.
 //!
 //! A circle or a tilted ellipse is one loop, the whole of its closed
-//! curve ([`ClassCarrier::Closed`]). A sphere side bounds its pair, so
-//! the two sphere pairs are read over a sphere's own ball and never the
+//! curve ([`ClassCarrier::Closed`]). A sphere or a spheroid side
+//! bounds its pair, so those pairs are read over that side's own ball and never the
 //! region. A plane has no bounded side, so plane × cylinder is read over
 //! the operation's region alone (C3): its tilt row is levered across the
 //! region ([`Reach::Ball`]), a loop clear of the region is not listed,
@@ -22,7 +22,7 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Real};
 
-use super::cylinders::{RegionPlacement, placement, region_span};
+use super::cylinders::region_span;
 use super::{
     ClassCarrier, ComponentEnds, ComponentShape, Components, NoCarrier, PairPose, PairSection,
     SectionComponent, SectionDecision, ZeroVerdict,
@@ -31,8 +31,9 @@ use crate::ExtentBall;
 use crate::elliptic_wall::{PlaneEllipticSection, plane_elliptic_classified};
 use crate::extent::Reach;
 use crate::intersect::{
-    PlaneCylinderSection, PlaneSphereSection, SectionError, SphereSphereSection,
-    plane_cylinder_classified, plane_sphere_section_read, sphere_sphere_section_read,
+    PlaneCylinderSection, PlaneSphereSection, PlaneSpheroidSection, SectionError,
+    SphereSphereSection, plane_cylinder_classified, plane_sphere_section_read,
+    plane_spheroid_section_read, sphere_sphere_section_read,
 };
 
 /// **The tangency a pose's row decided**, where it read `Zero`.
@@ -126,6 +127,65 @@ impl<T: Decide> PlaneSpherePose<T> {
 
     /// The section as the door classified it.
     pub fn section(&self) -> &PlaneSphereSection<T> {
+        &self.section
+    }
+}
+
+/// **A plane and a spheroid, their pose decided** by
+/// `SectionPoseRead::PlaneSpheroidGap`.
+#[derive(Clone, Debug)]
+pub struct PlaneSpheroidPose<T: Real> {
+    plane: Surface<T>,
+    spheroid: Surface<T>,
+    radii: geom::SpheroidRadii<T>,
+    plane_first: bool,
+    section: PlaneSpheroidSection<T>,
+    row: (geom_core::Predicate, Decided),
+}
+
+impl<T: Decide> PlaneSpheroidPose<T> {
+    /// **Decides the pose of `a` and `b`**, a plane and a spheroid in
+    /// either order ([`crate::plane_spheroid_section`]). `None` for any
+    /// other pair.
+    ///
+    /// # Errors
+    ///
+    /// The door's: the gap in band, or a section with no size.
+    pub fn decide(
+        a: &Surface<T>,
+        b: &Surface<T>,
+        band: Band,
+    ) -> Option<Result<Self, SectionError>> {
+        let (plane, spheroid, radii, plane_first) = match (a, b) {
+            (Surface::Plane { .. }, &Surface::Spheroid { radii, .. }) => (a, b, radii, true),
+            (&Surface::Spheroid { radii, .. }, Surface::Plane { .. }) => (b, a, radii, false),
+            _ => return None,
+        };
+        Some(
+            plane_spheroid_section_read(plane, spheroid, band).map(|(section, row)| Self {
+                plane: plane.clone(),
+                spheroid: spheroid.clone(),
+                radii,
+                plane_first,
+                section,
+                row,
+            }),
+        )
+    }
+
+    /// The two surfaces in the order the pose was asked of.
+    pub fn operands(&self) -> (&Surface<T>, &Surface<T>) {
+        let [a, b] = ordered(self.plane_first, [&self.plane, &self.spheroid]);
+        (a, b)
+    }
+
+    /// The spheroid's ball, which holds the section.
+    pub fn ball(&self) -> ExtentBall<T> {
+        super::side_ball(&self.spheroid)
+    }
+
+    /// The section as the door classified it.
+    pub fn section(&self) -> &PlaneSpheroidSection<T> {
         &self.section
     }
 }
@@ -329,6 +389,28 @@ pub(super) fn plane_sphere<T: Decide>(pose: PlaneSpherePose<T>) -> PairSection<T
     }
 }
 
+/// The plane × spheroid arm over its decided pose.
+pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSection<T> {
+    let (components, decided) = match &pose.section {
+        PlaneSpheroidSection::Parallel(c) | PlaneSpheroidSection::Aslant(c) => {
+            (vec![ring(c.clone(), [false, false], true)], None)
+        }
+        &PlaneSpheroidSection::TangentPoint(at) => (
+            vec![touch(at)],
+            Some(tangency(pose.row.0, pose.row.1.margin)),
+        ),
+        PlaneSpheroidSection::Empty => (Vec::new(), None),
+    };
+    PairSection {
+        lever: crate::curvature_arm::least_spheroid_arm(pose.radii),
+        pose: PairPose::PlaneSpheroid(pose),
+        decided: decided.into_iter().collect(),
+        components: Components::Counted(components),
+        nodes: Vec::new(),
+        node_sets: Vec::new(),
+    }
+}
+
 /// The sphere × sphere arm over its decided pose.
 pub(super) fn sphere_sphere<T: Decide>(pose: SphereSpherePose<T>) -> PairSection<T> {
     let (row, read) = pose.row;
@@ -448,14 +530,12 @@ impl<T: Decide> WallCut<'_, T> {
             })
         };
         match *self {
-            Self::Loop(c) => (placement(
-                super::cylinders::Occupant::ball(super::cylinders::closed_form_ball(c)),
-                region,
-                band,
-            ) != RegionPlacement::Outside)
-                .then(|| ring(c.clone(), ordered(plane_first, [false, true]), false))
-                .into_iter()
-                .collect(),
+            Self::Loop(c) => {
+                super::locus_listed(Some(region), super::cylinders::closed_form_ball(c), band)
+                    .then(|| ring(c.clone(), ordered(plane_first, [false, true]), false))
+                    .into_iter()
+                    .collect()
+            }
             Self::Rulings(lines) => lines
                 .into_iter()
                 .filter_map(|l| ruling(l, &|curve, span| ClassCarrier::Span { curve, span }))

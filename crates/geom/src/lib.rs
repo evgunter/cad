@@ -208,13 +208,13 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, Cone, ConeHold, ConeSlope,
-    ConeSlopeRefusal, CylinderForm, DescribedKind, HalfAngleRefusal, INVERT_FLOOR,
+    ConeSlopeRefusal, ConstantAlong, CylinderForm, DescribedKind, HalfAngleRefusal, INVERT_FLOOR,
     INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus, NotASheet, NotASpheroid, NurbsSurface,
     OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus,
     RunSide, Screw, ScrewCertificate, SectionAxes, SheetApex, SheetSide, SpanBeside, SpheroidEnd,
     SpheroidMiss, SpheroidRadii, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular,
     Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion,
     SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, SweptByScrew,
+    SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, SweptByScrew, ToSphere,
     meridian_side, sheet_apex, sheet_distance,
 };

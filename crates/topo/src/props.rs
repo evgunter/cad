@@ -56,8 +56,8 @@ use geom_core::{
 use quantity::Length;
 use slotmap::Key;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
@@ -3467,11 +3467,14 @@ pub(crate) struct EnteredFace<T: Real> {
 }
 
 /// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
-/// the chart's origin, and the closed-form edges' vector area about the
-/// face's corner, enclosed.
+/// the chart's origin, the direction the surface could store it elsewhere
+/// along, and the closed-form edges' vector area about the face's corner,
+/// enclosed.
 #[derive(Clone, Copy, Debug)]
 struct ChartArea<T: Real> {
     origin: Point3<T>,
+    /// A cylinder's axis; `None` where the origin is part of the surface.
+    slides: Option<geom_core::Vec3<T>>,
     va: geom_core::Vec3<Interval>,
 }
 
@@ -5341,6 +5344,39 @@ pub fn mass_properties_with_face_terms(
     tol: Tol,
     question: Question<f64>,
 ) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
+    measured_by_face(body, tol, question, |run| {
+        let told = run.terms().told();
+        (run.face, told.flux, told.flux_pad)
+    })
+}
+
+/// [`mass_properties`] with each face's area and its half-width, keyed by the
+/// face as a [`FaceTerm`] is.
+///
+/// # Errors
+///
+/// As [`mass_properties`].
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn mass_properties_with_face_areas(
+    body: &Body<f64>,
+    tol: Tol,
+    question: Question<f64>,
+) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
+    measured_by_face(body, tol, question, |run| {
+        let told = run.terms().told();
+        (run.face, told.area, told.area_pad)
+    })
+}
+
+/// [`mass_properties`] and what `read` takes of each face's run.
+#[cfg(any(test, feature = "test-support"))]
+fn measured_by_face(
+    body: &Body<f64>,
+    tol: Tol,
+    question: Question<f64>,
+    read: impl Fn(&FaceRun<f64>) -> FaceTerm,
+) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let (stop, certificate) = measure_to(body, &faces, band, tol, question)?;
@@ -5348,14 +5384,7 @@ pub fn mass_properties_with_face_terms(
         enclosure: certificate.props(),
         stop,
     };
-    let terms = certificate
-        .runs
-        .iter()
-        .map(|run| {
-            let told = run.terms().told();
-            (run.face, told.flux, told.flux_pad)
-        })
-        .collect();
+    let terms = certificate.runs.iter().map(read).collect();
     Ok((props, terms))
 }
 
@@ -6779,7 +6808,7 @@ fn joined_faces<T: Decide>(
         .collect();
     // Over the faces' indices in stored order: a class is rooted at its
     // least index, so each group's first face is its root.
-    let mut roots = crate::boolean::zip::Roots::new();
+    let mut roots = crate::union_find::Roots::new();
     for (i, (_, loops)) in faces.iter().enumerate() {
         let edges = loops.iter().flat_map(|(edges, hes)| edges.iter().zip(hes));
         for (e, &he) in edges {
@@ -6791,7 +6820,7 @@ fn joined_faces<T: Decide>(
                 .and_then(|m| body.face_of_half_edge(m))
                 .and_then(|mate| index.get(&mate))
             {
-                roots.union(i, j);
+                roots.join(i, j);
             }
         }
     }
@@ -8052,11 +8081,13 @@ pub(crate) fn seam_region<T: Decide>(
 /// area enclosed), an elliptic cylinder likewise, whose closed form reads
 /// its rulings and every plane section of it, any other curved face
 /// trimmed by an ellipse, a spiric or a spline ([`trims`]), and a described
-/// spline face whatever bounds it. A spheroid's never is: its meridians are
-/// ellipses that its closed form reads, and no quadrature reads its chart.
-/// Structural, on the surface and carrier kinds,
-/// never a runtime fallback: [`face_flux_about`] dispatches on it and
-/// [`shell_reference`] reads it.
+/// spline face whatever bounds it. A spheroid's is not by its carriers'
+/// kinds, since its meridians are ellipses that its closed form reads:
+/// [`face_flux_about`] asks its edges' places besides
+/// ([`geom_brep::props::reads_by_quadrature`]), and [`shell_reference`]
+/// reads it about its shell's vertex by either method. Never a runtime
+/// fallback: this is structural, on the surface and carrier kinds, and a
+/// spheroid's edges' places are decided before either is run.
 fn takes_quadrature<'a, T: Decide + 'a>(
     surface: &Surface<T>,
     carriers: impl Iterator<Item = &'a geom::Curve3<T>> + Clone,
@@ -8285,7 +8316,8 @@ fn face_flux_about<T: Decide>(
                 | Surface::EllipticCylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
-                // A spheroid is read by its closed form alone.
+                // A spheroid's closed form and its quadrature both sum over
+                // its loops.
                 | Surface::Spheroid { .. }
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)
@@ -8309,6 +8341,10 @@ fn face_flux_about<T: Decide>(
                     .iter()
                     .flat_map(|(edges, _)| edges)
                     .map(|e| &e.carrier),
+            ) || geom_brep::props::reads_by_quadrature(
+                surface,
+                loops.iter().flat_map(|(edges, _)| edges),
+                band,
             ) {
                 quad(
                     body,
@@ -12780,8 +12816,8 @@ mod at_rest_policy_tests {
 
     use super::AtRestPolicy;
     use crate::AtRestBody;
+    use crate::ContactRecords;
     use crate::body::Body;
-    use crate::boolean::ContactRecords;
     use crate::test_support_fixtures::identity_map;
     use geom_core::{Decide, Point3, Tol};
 

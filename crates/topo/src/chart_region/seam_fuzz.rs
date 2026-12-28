@@ -14,7 +14,8 @@
 //! apart by hairs. A hair is under a third of ε at the chart's greatest arm,
 //! so the two together are under ε, and a pair that touches by them is read
 //! as one that touches exactly. A rectangle is any width up to the period,
-//! the whole wall included.
+//! and one in four is the whole wall, half of those drawn from a whole
+//! period, so that two walls share their sides along the channel.
 //!
 //! An area answered for a pair that shares none, or `Empty` for one that is
 //! not apart, is wrong; a refusal never is. Of the pairs drawn across a seam
@@ -106,11 +107,17 @@ fn draw(r: &mut Rng, channel: Channel) -> Cells {
         lo + i64::try_from(r.next_u64() % span).unwrap()
     };
     match channel {
-        // Any first cell, any width up to the period, and a branch of its
-        // own.
+        // A whole wall one time in four, its seam on a whole period one
+        // wall in two, where two walls share their sides along the
+        // channel. Otherwise any first cell and any width up to the period.
+        // Each on a branch of its own.
         Channel::Closed(_) => {
-            let width = pick(1, CELLS);
-            (pick(0, CELLS - 1) + CELLS * pick(-1, 2), width)
+            let branch = CELLS * pick(-1, 2);
+            match pick(0, 7) {
+                0 => (branch, CELLS),
+                1 => (pick(0, CELLS - 1) + branch, CELLS),
+                _ => (pick(0, CELLS - 1) + branch, pick(1, CELLS)),
+            }
         }
         Channel::Open(..) => {
             let first = pick(0, CELLS - 2);
@@ -214,6 +221,9 @@ struct Tally {
     across: usize,
     across_sharing: usize,
     across_answered: usize,
+    /// Readings of two whole walls of one channel that closes, and of them
+    /// those answered.
+    walls: [usize; 2],
     /// Across a seam, as drawn: an area where one is shared, and none where
     /// the two are apart.
     drawn: [usize; 2],
@@ -232,7 +242,7 @@ struct Tally {
 fn read_pair<T: Decide + Bounds>(
     surface: &Surface<T>,
     (a, b): (&FaceUv<T>, &FaceUv<T>),
-    (shares, apart, across): (bool, bool, bool),
+    (shares, apart, across, walls): (bool, bool, bool, bool),
     band: Band,
     tally: &mut Tally,
 ) -> Vec<String> {
@@ -243,6 +253,10 @@ fn read_pair<T: Decide + Bounds>(
         let read = overlap_of_uv(&body_a, key, &body_b, key, surface, x, y, None, band);
         tally.readings += 1;
         tally.sharing += usize::from(shares);
+        if walls {
+            tally.walls[0] += 1;
+            tally.walls[1] += usize::from(read.is_ok());
+        }
         if let Err(why) = &read {
             let name = format!("{why:?}");
             let kind = name.split([' ', '(', '{']).next().unwrap_or_default();
@@ -312,7 +326,10 @@ fn answers_right_on_its_copies(name: &str) {
             let ((a, wa), (b, wb)) = (a[c], b[c]);
             matches!(channels[c], Channel::Closed(_)) && (a + wa).max(b + wb) - a.min(b) > CELLS
         });
-        let truth = (shares, apart, across);
+        let walls = (0..2).any(|c| {
+            matches!(channels[c], Channel::Closed(_)) && a[c].1 == CELLS && b[c].1 == CELLS
+        });
+        let truth = (shares, apart, across, walls);
         for band in bands {
             let hair = arms.map(|arm| band.zero() / 3.5 / arm);
             let (fa, fb) = (
@@ -338,6 +355,7 @@ fn answers_right_on_its_copies(name: &str) {
     println!(
         "{name}: {} readings, {} sharing; {} across a seam, {} of them sharing, {} answered; \
          as drawn, {} areas and {} apart right ({:?} of them answered here); \
+         two whole walls {}, {} answered; \
          refused {:?}, of them sharing a cell or a cell apart {:?} (across a seam, not)",
         tally.readings,
         tally.sharing,
@@ -347,6 +365,8 @@ fn answers_right_on_its_copies(name: &str) {
         tally.drawn[0],
         tally.drawn[1],
         tally.kept,
+        tally.walls[0],
+        tally.walls[1],
         tally.refused,
         tally.refused_clear,
     );

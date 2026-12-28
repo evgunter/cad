@@ -2,10 +2,11 @@
 id: a-candidate-that-witness-and-leaf-both-leave-unread-is-certified-over
 kind: issue
 title: A candidate that witness and leaf both leave unread is certified over
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
 ---
 
 **By reading, from the review of PR 11155 (2026-12-25). No pose of a whole

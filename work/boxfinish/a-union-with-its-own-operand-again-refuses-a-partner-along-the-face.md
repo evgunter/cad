@@ -1,7 +1,7 @@
 ---
 id: a-union-with-its-own-operand-again-refuses-a-partner-along-the-face
 kind: issue
-title: A union taken again with one of its own operands refuses PartnerAlongFace
+title: A solid whose edge ends part way up another's wall refuses PartnerAlongFace when it meets their union again
 status: open
 opened: 2026-12-26
 priority: P1
@@ -28,3 +28,33 @@ earlier join, as
 does, is not read.
 
 **Done when** the six operations build, or the refusal is shown to be owed.
+
+## Read (2026-12-27)
+
+**No order of a join does it, and two prisms are enough.** One prism's upright edge lies in the taller one's wall and
+ends part way up it: a square `[0, 1]²` of height 1, and beside it the diamond about `(1.5, 0.5)` from 0.5 up to 1.
+Their union touches itself along that edge. The operand's corner at the edge's end then touches the union's wall and
+pairs with its own copy in the union. Of the 1,296 pairs of
+`a-difference-taken-in-another-order-meets-its-own-operand-as-a-coincident-shell`, 32 are of this shape, and each
+refuses all six operations of the union with that operand: 192 of 34,944.
+
+**The side is read, and a guard after it refuses.** `vtxfac::partner_side` reads which side of the wall the partner
+lies on. The reduction then refuses (`boolean/mod.rs`, `along`) where any pair of the two corners' sectors reads all
+four bounds on, as the two copies' faces do.
+
+**With the guard lifted, in a throwaway build, all 192 build and no volume is wrong.** Names were not compared.
+On drawn documents lifting it is not enough. On main 1,368 of 43,476 operations of lumps of small prisms with their own
+operands refuse so (`corners`, 1,500 documents), and 691 of 40,944 of plates with holes (`holes`). Of the 1,368:
+
+| with the guard lifted | |
+|---|---|
+| build, or are empty, with no volume wrong | 650 |
+| refuse `PartnerAlongFace` still, by `partner_side`'s own arms | 618 |
+| refuse as a broken invariant (`ClassificationInvariant`) | 54 |
+| refuse `LineWedges`, `ResultInvalid` or `SharedVertexCrossings` | 46 |
+
+`corners/171`, this row's pose, stops at `LineWedges` in one of its six operations. So the guard does hold something back.
+
+**It waits.** The pair that the guard asks of comes from `sectors::pair_search`, which is to be read on a point's true
+arcs (step 2 of `probe/briefs/design/what-a-point-holds-decision.md` on `boxfinish/briefs`). What the guard is
+owed for is to be asked again on that.

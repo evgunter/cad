@@ -179,6 +179,14 @@ pub enum CanonicalSurface<S = Interval> {
         /// The radius `r`.
         radius: S,
     },
+    /// `f = x² + y² + (a/c)²·z² − a²` (metres²): the sphere of radius `a`,
+    /// read with its heights scaled by `a/c`.
+    Spheroid {
+        /// The equatorial radius `a`.
+        equatorial: S,
+        /// The polar radius `c`.
+        polar: S,
+    },
     /// `f = cos²α·(x² + y²) − sin²α·z²` (metres²): the double cone of
     /// half-angle `α` about the third axis, apex at the origin.
     Cone {
@@ -323,9 +331,11 @@ impl<S: Real> CanonicalSurface<S> {
     pub fn pose(&self, g: [&[f64]; 3], w: &[f64], value: impl Fn(S) -> f64) -> TorusPose {
         match *self {
             Self::Torus { major, minor } => TorusPose::of(g, w, (value(major), value(minor))),
-            Self::Plane | Self::Cylinder { .. } | Self::Sphere { .. } | Self::Cone { .. } => {
-                TorusPose::Centre
-            }
+            Self::Plane
+            | Self::Cylinder { .. }
+            | Self::Sphere { .. }
+            | Self::Spheroid { .. }
+            | Self::Cone { .. } => TorusPose::Centre,
         }
     }
 
@@ -341,6 +351,11 @@ impl<S: Real> CanonicalSurface<S> {
             Self::Plane => Vec3::new(S::zero(), S::zero(), S::one()),
             Self::Cylinder { .. } => Vec3::new(two * q.x, two * q.y, S::zero()),
             Self::Sphere { .. } => Vec3::new(two * q.x, two * q.y, two * q.z),
+            Self::Spheroid { equatorial, polar } => Vec3::new(
+                two * q.x,
+                two * q.y,
+                two * (equatorial / polar).powi(2) * q.z,
+            ),
             Self::Cone { cos2, sin2 } => {
                 let (across, along) = (two * cos2, two * sin2);
                 Vec3::new(across * q.x, across * q.y, -(along * q.z))
@@ -372,6 +387,11 @@ impl<S: Real> CanonicalSurface<S> {
             Self::Plane => return (z.clone(), w.clone()),
             Self::Cylinder { radius } => round(radius.powi(2), &radial(), &w2),
             Self::Sphere { radius } => round(radius.powi(2), &radial().plus(&z.squared()), &w2),
+            Self::Spheroid { equatorial, polar } => round(
+                equatorial.powi(2),
+                &radial().plus(&z.squared().scaled((equatorial / polar).powi(2))),
+                &w2,
+            ),
             Self::Cone { cos2, sin2 } => cone((cos2, sin2), &radial(), &z.squared()),
             Self::Torus { major, minor } => {
                 let radii = (major, minor);
@@ -550,6 +570,10 @@ mod tests {
             CanonicalSurface::Plane,
             CanonicalSurface::Cylinder { radius: 0.6 },
             CanonicalSurface::Sphere { radius: 0.9 },
+            CanonicalSurface::Spheroid {
+                equatorial: 0.9,
+                polar: 1.7,
+            },
             CanonicalSurface::Cone {
                 cos2: 0.75,
                 sin2: 0.25,
