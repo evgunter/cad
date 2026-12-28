@@ -224,15 +224,41 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
     let clear_as =
         |row: CellRegionRead, distance: Interval| clear_at_band(row, distance, ball.reach, band);
-    let past_the_band = clear_of_singular(surface, station, &clear_as);
-    if !((past_the_band || off_the_apex(surface, ball)) && clear_of_boundary(boundary, ball, band))
-    {
+    let side = if clear_of_singular(surface, station, &clear_as) {
+        Sides::Both
+    } else if off_the_apex(surface, ball, band) {
+        Sides::OutsideAlone
+    } else {
+        return CellRegion::Undecided;
+    };
+    if !clear_of_boundary(boundary, ball, band) {
         return CellRegion::Undecided;
     }
-    match witness(body, face, (stored, boundary), (mu, mv), band) {
-        CellRegion::Inside if !past_the_band => CellRegion::Undecided,
-        side => side,
+    match (
+        witness(body, face, (stored, boundary), (mu, mv), band),
+        side,
+    ) {
+        // It would be as right, but `Inside` is asked for something else.
+        // `Outside` says that the face is not there, and its readers drop
+        // the cell or its station by it. `Inside` is a proof: that two faces
+        // cross (`injective::shown_to_cross`), or that a face stands within
+        // the band of another there. Two faces that share an apex are
+        // conceded to touch within the band of it, and a crossing shown
+        // inside that concession is a question that nothing has asked for
+        // yet. So the two bars differ on purpose.
+        (CellRegion::Inside, Sides::OutsideAlone) => CellRegion::Undecided,
+        (region, _) => region,
     }
+}
+
+/// **Which sides a cell may be read on**, by how far it stands from its
+/// carrier's singular points.
+#[derive(Clone, Copy, Debug)]
+enum Sides {
+    /// Past the band of each ([`clear_of_singular`]).
+    Both,
+    /// Nearer a cone's apex, and off it ([`off_the_apex`]).
+    OutsideAlone,
 }
 
 /// **Step 2, the witness**: the station at `(u, v)` of the face's stored
@@ -537,10 +563,10 @@ fn place<T: geom_brep::ScalarLanes>(
 ///
 /// A chart's singular point is no reason for `band` on a sphere, whose
 /// region is read in space, a ring torus, which stays off its axis, or a
-/// cone. A cone's door reads which nappe the centre is on, by the sign of
-/// its height over the apex, and refuses where that height is within the
-/// band returned. The centre lies on the carrier, so past any rounding that
-/// sign is the nappe, and the band's bottom is half an edge's certified
+/// cone. A cone's door reads which nappe the centre is on once, by the sign
+/// of its own height over the apex, and refuses where that height is within
+/// the band returned ([`crate::ruled_region`]). The centre lies on the carrier,
+/// so past any rounding that sign is the nappe, and the band's bottom is half an edge's certified
 /// error, never under half the `ε` it was certified at. An edge's nappe is
 /// read past the band's top, no less than the edge's own distance from the
 /// carrier. So the apex is not asked to be far:
@@ -702,16 +728,15 @@ fn clear_of_singular(
 
 /// **Whether a cell's ball holds no point of a cone's apex**, by certified
 /// distance and no band: what a cell nearer the apex than
-/// [`clear_of_singular`] asks is read `Outside` by, and never `Inside`.
+/// [`clear_of_singular`] asks is read `Outside` by, and never `Inside`
+/// ([`cell_region_lifted`] says why).
 ///
 /// **Why `Outside` is then right.** The patch is connected, and with the
-/// apex out of its ball it lies on one nappe less the apex. The face ends in
-/// its double cone at its trim, and at the apex where it holds that. So the
-/// patch, clear of every stop, is in the face whole or off it whole, however
-/// near the apex is: how far off it stands is no part of the argument. Which
-/// of the two the station says. Its nappe is read by the sign of its height
-/// over the apex at the trim's own error ([`placement_band`]), and a height
-/// that does not decide there places nothing.
+/// apex out of its ball it lies on one nappe. The face ends in its double cone
+/// at its trim, so the patch, clear of every stop, is in the face whole or off
+/// it whole, however near the apex is. Which of the two the station says. Its
+/// nappe is read once, by its own height over the apex, at the trim's error
+/// ([`placement_band`]), and a height that does not decide places nothing.
 ///
 /// - **An edge that ends at the apex, and the apex where it is a vertex, are
 ///   stops**, so a cell nearer either than its error is undecided. The vertex
@@ -720,24 +745,13 @@ fn clear_of_singular(
 /// - **A cap that holds the apex with no vertex there** has none for a stop:
 ///   the ball alone keeps a cell off it.
 ///
-/// **Why not `Inside` as well.** It would be as right, but it is asked for
-/// something else. `Outside` drops a cell, and no reader takes more from it
-/// than that the face is not there. `Inside` is a proof: that two faces cross
-/// (`injective::shown_to_cross`), or that a face stands within the band
-/// of another there. Two faces that share an apex are conceded to touch within
-/// the band of it, and a crossing shown inside that concession is a question
-/// that nothing has asked for yet. So the two bars differ on purpose.
-///
 /// **A cone alone.** A sphere's poles are no singular point of the sphere, and
 /// a ring torus never comes near its axis. A spindle sheet's apexes and a spline's
 /// collapsed side are kept at the band: their faces' stations are
 /// placed at the band as well, so a finer reading here would place nothing.
-fn off_the_apex(surface: &Surface<Interval>, ball: Ball) -> bool {
-    surface.cone().is_some_and(|cone| {
-        let distance = (cone.apex() - ball.centre).norm();
-        geom_core::CertifiedEnclosure::certified_bracket(distance - ball.reach)
-            .is_some_and(|clear| clear.lo() > 0.0)
-    })
+fn off_the_apex(surface: &Surface<Interval>, ball: Ball, band: Band) -> bool {
+    let apex = surface.cone().map(geom::Cone::apex);
+    apex.is_some_and(|apex| ball.clear_of_point(apex, StopError::Certified(0.0), band))
 }
 
 /// The brackets of an edge's carrier, its spline spans' pieces kept as they

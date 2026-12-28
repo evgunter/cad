@@ -264,66 +264,7 @@ impl Patch {
         &self,
         sides: &[Side],
     ) -> (Body<T>, [FaceKey; 2]) {
-        let f = T::from_f64;
-        let mut body = Body::<T>::new();
-        let seed = body
-            .mvfs(sides[0].ends[0].map(f), FaceSense::ALONG)
-            .unwrap();
-        let carrier = body.add_surface(self.surface());
-        body.set_face_surface(
-            seed.face,
-            FaceSurface::Shared {
-                key: carrier,
-                sense: FaceSense::ALONG,
-            },
-        )
-        .unwrap();
-        // A side's plane is minted beside the op that uses it: a surface
-        // nothing uses yet is an orphan to every op between.
-        let spec = |body: &mut Body<T>, s: &Side| {
-            let (o, n, u) = s.plane;
-            let plane = body.add_surface(Surface::Plane {
-                frame: geom::Frame::new(o.map(f), n.map(f), u.map(f)),
-            });
-            s.spec(SurfacePair::new(carrier, plane))
-        };
-        let (last, open) = sides.split_last().unwrap();
-        let (mut first, mut site) = (
-            None,
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-        );
-        let mut end = None;
-        for s in open {
-            let spec = spec(&mut body, s);
-            let e = body.mev(site, s.ends[1].map(f), spec, tol()).unwrap();
-            first.get_or_insert(e.he_plus);
-            end = Some(e.he_minus);
-            site = MevSite::Fan {
-                he1: e.he_minus,
-                he2: e.he_minus,
-            };
-        }
-        let last = spec(&mut body, last);
-        let rest = body
-            .lifting_rechart_refusals_for_tests(|body| {
-                body.mef(
-                    MefSite::Chords {
-                        he1: end.unwrap(),
-                        he2: first.unwrap(),
-                    },
-                    last,
-                    FaceSurface::Shared {
-                        key: carrier,
-                        sense: FaceSense::ALONG,
-                    },
-                    tol(),
-                )
-            })
-            .unwrap()
-            .face;
-        (body, [seed.face, rest])
+        bounded_on(self.surface(), sides)
     }
 
     /// The circle of radius `r` or the line (`None`) from the chart's
@@ -1075,8 +1016,8 @@ fn cell_about(u: f64, s: f64, wide: f64) -> ((f64, f64), (f64, f64)) {
 /// A cell that holds part of the sector within the band is `Undecided`: across
 /// one of the rulings that end at the apex, within `ε` of it, or about it.
 ///
-/// Red if the apex is held off at the band, if `Inside` is read as `Outside`
-/// is, or if a ruling is passed over.
+/// Red if the apex is held off at the band, or if `Inside` is read as `Outside`
+/// is.
 #[test]
 fn a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe() {
     let eps = band().zero();
@@ -1245,71 +1186,186 @@ fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_napp
 /// **No cell that holds part of a face is placed off it, however near the
 /// apex**: random cells within 20 `ε` of the apex of random cones, on both
 /// nappes, against the sector and against the rest of its nappe. The other
-/// nappe is in neither face, as it is past the band of the apex. The cell's
-/// points are read against the sector by its closed form, one within `ε` of
-/// the trim said nothing of. Most cells placed are within the band
-/// of the apex. Red if the ball or a ruling is not asked.
+/// nappe is in neither face, as it is past the band of the apex. The cone is
+/// stored with the sector on its opening nappe and on its mirror one, held at its
+/// apex and at a circle, in the room and near a kilometre off.
+///
+/// Whether a cell holds part of a face is read on the chart, with no margin:
+/// the sector is a rectangle of it. Red if a ruling that ends at the apex is not
+/// asked, or the station is read on the wrong nappe. The ball is
+/// [`a_cell_over_a_cones_apex_is_placed_nowhere`]'s to hold, and that cells here
+/// are placed at all is
+/// [`a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe`]'s.
 #[test]
 fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
     let eps = band().zero();
     let mut rng = test_utils::fuzz::start("beside_a_cones_apex");
-    let mut near = 0;
-    for _ in 0..24 {
+    // Whether two spans of azimuth overlap, and whether the second holds the
+    // first, a turn apart or not.
+    let turned = |(a, b): (f64, f64)| {
+        (-2..=2).map(move |k| (a + TAU * f64::from(k), b + TAU * f64::from(k)))
+    };
+    let meets = |a, b: (f64, f64)| turned(a).any(|a| a.0 < b.1 && b.0 < a.1);
+    let within = |a, b: (f64, f64)| turned(a).any(|a| b.0 <= a.0 && a.1 <= b.1);
+    for case in 0..24 {
+        let far = if case % 3 == 0 { 900.0 } else { 1.0 };
         let patch = Patch {
-            kind: Kind::Cone(rng.range(0.2, 1.4)),
-            pose: if rng.range(0.0, 1.0) < 0.5 {
-                Pose::as_built()
-            } else {
-                Pose::turned()
+            kind: Kind::Cone(rng.range(0.2, 1.5)),
+            pose: Pose {
+                o: Point3::new(
+                    rng.range(-far, far),
+                    rng.range(-far, far),
+                    rng.range(-far, far),
+                ),
+                ..[Pose::as_built(), Pose::turned()][case / 2 % 2]
             },
             u: (-rng.range(0.1, 3.0), rng.range(0.1, 3.0)),
             v: (0.0, 1.0),
         };
-        let (body, [sector, rest]) = patch.body::<f64>();
+        let stored = Stored {
+            mirror: case % 2 == 0,
+            held: (case % 4 > 1).then(|| rng.log_uniform(1e-2, 2.0)),
+        };
+        let (body, [sector, rest]) = bounded_on(stored.surface::<f64>(&patch), &patch.sides());
+        let read = |face, us, vs| {
+            let (u, v) = stored.cell(&patch, us, vs);
+            cell_region(&body, face, u, v, band())
+        };
         for face in [sector, rest] {
             let (u, v) = cell_about(rng.range(-PI, PI), -1e4 * eps, 1e-3);
             assert_eq!(
-                cell_region(&body, face, u, v, band()),
+                read(face, u, v),
                 CellRegion::Outside,
-                "{patch:?}: the other nappe, past the band"
+                "{patch:?}, {stored:?}: the other nappe, past the band"
             );
         }
         for _ in 0..40 {
             let (u, s) = (rng.range(-PI, PI), rng.range(-20.0, 20.0) * eps);
             let (du, ds) = (rng.range(0.0, 0.6), rng.range(0.0, 1.2) * s.abs());
             let (us, vs) = ((u - du, u + du), (s - ds, s + ds));
-            // Whether some point of the cell lies in the sector, and some off
-            // it, by more than `ε` from the sector's rulings and apex.
-            let (mut held, mut free) = (false, false);
-            for i in 0..=12 {
-                for j in 0..=12 {
-                    let at = us.0 + (us.1 - us.0) * f64::from(i) / 12.0;
-                    let v = vs.0 + (vs.1 - vs.0) * f64::from(j) / 12.0;
-                    let p = patch.jet(at, v).0;
-                    let trim = [patch.u.0, patch.u.1].map(|w| {
-                        let ruling = patch.jet(w, 1.0).0 - patch.pose.o;
-                        let along = (p - patch.pose.o).dot(ruling).max(0.0);
-                        (p - patch.pose.o - ruling * along).norm()
-                    });
-                    if trim[0].min(trim[1]) > 1.1 * eps {
-                        let on = patch.holds(p);
-                        held |= on;
-                        free |= !on && v > 0.0;
-                    }
-                }
-            }
+            let held = vs.1 > 0.0 && meets(us, patch.u);
+            let free = vs.1 > 0.0 && !within(us, patch.u);
             for (face, part, what) in [(sector, held, "the sector"), (rest, free, "the rest")] {
-                let got = cell_region(&body, face, us, vs, band());
                 assert!(
-                    got != CellRegion::Outside || !part,
-                    "{patch:?}: the cell {us:?} × {vs:?} holds part of {what} and is placed off it, {}",
+                    read(face, us, vs) != CellRegion::Outside || !part,
+                    "{patch:?}, {stored:?}: the cell {us:?} × {vs:?} holds part of {what} and is \
+                     placed off it, {}",
                     test_utils::fuzz::replay()
                 );
-                near += u32::from(got == CellRegion::Outside && s.abs() < 10.0 * eps);
             }
         }
     }
-    assert!(near > 50, "{near} cells placed within the band of the apex");
+}
+
+/// The face of `surface` bounded by `sides` in turn, and the rest of it, every
+/// edge the surface's intersection with its side's plane.
+fn bounded_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    surface: Surface<T>,
+    sides: &[Side],
+) -> (Body<T>, [FaceKey; 2]) {
+    let f = T::from_f64;
+    let mut body = Body::<T>::new();
+    let seed = body
+        .mvfs(sides[0].ends[0].map(f), FaceSense::ALONG)
+        .unwrap();
+    let carrier = body.add_surface(surface);
+    body.set_face_surface(
+        seed.face,
+        FaceSurface::Shared {
+            key: carrier,
+            sense: FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    // A side's plane is minted beside the op that uses it: a surface
+    // nothing uses yet is an orphan to every op between.
+    let spec = |body: &mut Body<T>, s: &Side| {
+        let (o, n, u) = s.plane;
+        let plane = body.add_surface(Surface::Plane {
+            frame: geom::Frame::new(o.map(f), n.map(f), u.map(f)),
+        });
+        s.spec(SurfacePair::new(carrier, plane))
+    };
+    let (last, open) = sides.split_last().unwrap();
+    let (mut first, mut site) = (
+        None,
+        MevSite::Lone {
+            r#loop: seed.r#loop,
+        },
+    );
+    let mut end = None;
+    for s in open {
+        let spec = spec(&mut body, s);
+        let e = body.mev(site, s.ends[1].map(f), spec, tol()).unwrap();
+        first.get_or_insert(e.he_plus);
+        end = Some(e.he_minus);
+        site = MevSite::Fan {
+            he1: e.he_minus,
+            he2: e.he_minus,
+        };
+    }
+    let last = spec(&mut body, last);
+    let rest = body
+        .lifting_rechart_refusals_for_tests(|body| {
+            body.mef(
+                MefSite::Chords {
+                    he1: end.unwrap(),
+                    he2: first.unwrap(),
+                },
+                last,
+                FaceSurface::Shared {
+                    key: carrier,
+                    sense: FaceSense::ALONG,
+                },
+                tol(),
+            )
+        })
+        .unwrap()
+        .face;
+    (body, [seed.face, rest])
+}
+
+/// **How a row stores a cone's patch**: its axis up the patch's nappe or down
+/// the other, so that the patch is on the mirror nappe, and held at the apex or
+/// at a circle this wide.
+#[derive(Clone, Copy, Debug)]
+struct Stored {
+    mirror: bool,
+    held: Option<f64>,
+}
+
+impl Stored {
+    fn surface<T: geom_core::Decide + crate::props::AtRestPolicy>(self, of: &Patch) -> Surface<T> {
+        let Kind::Cone(angle) = of.kind else {
+            unreachable!("a cone's patch")
+        };
+        let f = T::from_f64;
+        let up = if self.mirror { -of.pose.z } else { of.pose.z };
+        let about = |o: Point3<f64>| geom::Frame::new(o.map(f), up.map(f), of.pose.x.map(f));
+        let slope = geom::ConeSlope::fixture_half_angle(f(angle));
+        Surface::Cone(match self.held {
+            None => geom::Cone::at_apex(about(of.pose.o), slope),
+            Some(r) => geom::Cone::at_circle(
+                about(of.pose.o + up * (r / angle.tan())),
+                geom::Radius::fixture(f(r), tol()),
+                slope,
+            ),
+        })
+    }
+
+    /// The stored chart's cell at the patch's `us` by `vs`.
+    fn cell(self, of: &Patch, us: (f64, f64), vs: (f64, f64)) -> ((f64, f64), (f64, f64)) {
+        let Kind::Cone(angle) = of.kind else {
+            unreachable!("a cone's patch")
+        };
+        let from = self.held.map_or(0.0, |r| r / angle.sin());
+        let (us, vs) = if self.mirror {
+            ((PI - us.1, PI - us.0), (-vs.1, -vs.0))
+        } else {
+            (us, vs)
+        };
+        (us, (vs.0 - from, vs.1 - from))
+    }
 }
 
 /// A set of a carrier read about a piece, and the face it is asked of.

@@ -552,10 +552,10 @@ fn foot(region: &RuledFaceRegion<f64>, p: Point3<f64>) -> QueryFoot<f64> {
 #[test]
 fn a_generator_through_the_apex_reaches_both_nappes() {
     let region = cone(vec![segment(1, on_cone(0.0, -1.0), on_cone(0.0, 2.0))], 2.0);
-    assert_eq!(region.reaches_nappe(on_cone(1.0, -0.5), b()), Ok(true));
-    assert_eq!(region.reaches_nappe(on_cone(1.0, 0.5), b()), Ok(true));
+    assert_eq!(region.reaches_nappe(false, b()), Ok(true));
+    assert_eq!(region.reaches_nappe(true, b()), Ok(true));
     let opening = cone(vec![segment(1, on_cone(0.0, 0.5), on_cone(0.0, 2.0))], 2.0);
-    assert_eq!(opening.reaches_nappe(on_cone(1.0, -0.5), b()), Ok(false));
+    assert_eq!(opening.reaches_nappe(false, b()), Ok(false));
 }
 
 /// **A generator meets a conic only on its own nappe.** The meridian
@@ -667,7 +667,7 @@ fn a_generator_from_the_apex_keeps_its_nappe() {
         ],
         2.0,
     );
-    assert_eq!(quarter.reaches_nappe(on_cone(0.7, -1.0), b()), Ok(false));
+    assert_eq!(quarter.reaches_nappe(false, b()), Ok(false));
     assert_eq!(quarter.contains(on_cone(0.7, -1.0), b()), Ok(Some(false)));
     assert_eq!(quarter.contains(on_cone(0.7, 1.0), b()), Ok(Some(true)));
 }
@@ -877,30 +877,32 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
     agree("cone window", &cones, &cone_edge_queries(us, &ZERO_OFFSETS));
 }
 
-/// **Within the band of a cone's apex plane, the query's foot is the
-/// chart's**: a point beside the apex plane is as near one nappe as the
-/// other, and the chart names the nappe there (the opening one, the
-/// axis's), so the boundary pre-pass reads the chart's foot rather than
-/// the closed form's, which takes the nappe by the raw sign of the
-/// height. A point at `ρ = 3` beside the cone window, at heights
-/// `−5e-10`, `−1e-10`, `0` and `1e-10`, reads inside the window on every
-/// frame that charts the cone about `+z`; the closed form had read the
-/// two below the plane on the mirror nappe, outside. On the frame that
-/// flips the axis, the chart names the other nappe, and the same points
-/// read outside: the reading within that band is the chart's, by its
-/// axis.
+/// **A query whose height does not say its nappe is placed on neither**: a
+/// point beside a cone's apex plane is as near one nappe as the other, and
+/// the chart names one there by convention, the one its axis opens. Points at
+/// `ρ = 3` beside the cone window, at heights `−5e-10`, `−1e-10`, `0` and
+/// `1e-10`, are refused on every frame that charts the cone, whichever way its
+/// axis runs, and at `±2e-8` the height says the nappe and every frame answers
+/// alike: over the window inside it, and under the plane outside. Red if
+/// the nappe is read off the chart's foot.
 #[test]
-fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
+fn a_query_beside_a_cones_apex_plane_is_placed_by_its_own_height_alone() {
     let (us, vs) = ((0.4, 2.9), (1.0, 2.0));
     for (k, surface) in charts(&cone_z()).iter().enumerate() {
         let region = cone_window(surface, us, vs);
-        let opening = !geom::test_support::CHART_FRAMES[k].1;
         for u in [0.5f64, 1.65, 2.8] {
+            let read = |h| region.contains(Point3::new(3.0 * u.cos(), 3.0 * u.sin(), h), b());
             for h in [-5e-10, -1e-10, 0.0, 1e-10] {
-                let p = Point3::new(3.0 * u.cos(), 3.0 * u.sin(), h);
+                assert!(
+                    matches!(read(h), Err(RegionRefusal::Escalated(_))),
+                    "frame {k}, azimuth {u}, height {h:e}: {:?}",
+                    read(h)
+                );
+            }
+            for (h, inside) in [(2e-8, true), (-2e-8, false)] {
                 assert_eq!(
-                    region.contains(p, b()),
-                    Ok(Some(opening)),
+                    read(h),
+                    Ok(Some(inside)),
                     "frame {k}, azimuth {u}, height {h:e}"
                 );
             }
@@ -2373,11 +2375,11 @@ fn a_spline_ending_at_the_apex_keeps_its_nappe_and_one_through_it_does_not() {
             Ok(Some(true)),
             "{band:?}: in the face"
         );
-        for v in [1.0, -0.3] {
+        for opening in [true, false] {
             assert_eq!(
-                through.reaches_nappe(on_cone(0.3, v), band),
+                through.reaches_nappe(opening, band),
                 Ok(true),
-                "{band:?}: the nappe of {v}"
+                "{band:?}: the opening nappe {opening}"
             );
         }
     }

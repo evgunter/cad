@@ -308,3 +308,55 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
         }
     }
 }
+
+/// **A station on a cone's mirror nappe is never read on its opening one**: a
+/// sector of the mirror nappe, on flat cones up to a kilometre off, held at the
+/// apex and at a circle, and stations over it whose height over the apex is
+/// within a few roundings of the band's top, read at the least trim error that a
+/// run may have, whatever this run's is. In the band the height does not say the nappe, and
+/// the chart's own foot is on the opening one by convention, a rounding from
+/// where the band ends. None is off the face; one a hundred bands up is in it.
+/// Red if the nappe is read off that foot.
+#[test]
+fn a_station_on_a_cones_mirror_nappe_is_never_read_on_its_opening_one() {
+    let mut rng = test_utils::fuzz::start("a_cones_mirror_nappe");
+    let worst = 1.37e-12;
+    let least = Band::new(0.5 * worst, worst).unwrap();
+    for case in 0..48 {
+        let angle = [1.4, 1.45, 1.5, 1.54][case % 4];
+        let mut o = || rng.range(-900.0, 900.0);
+        let patch = Patch {
+            kind: Kind::Cone(angle),
+            pose: Pose {
+                o: Point3::new(o(), o(), o()),
+                ..Pose::turned()
+            },
+            u: (-1.3, 1.3),
+            v: (0.0, 1.0),
+        };
+        let stored = super::Stored {
+            mirror: true,
+            held: (case % 3 == 0).then(|| rng.log_uniform(1e-2, 1.0)),
+        };
+        let surface = stored.surface::<f64>(&patch);
+        let (body, [face, _]) = super::bounded_on(surface.clone(), &patch.sides());
+        let up = |height: f64, u: f64| {
+            let s = height / angle.cos();
+            let ((u, _), (v, _)) = stored.cell(&patch, (u, u), (s, s));
+            door(&body, face, surface.eval(u, v), least)
+        };
+        assert_eq!(up(100.0 * worst, 0.0), Some(true), "{patch:?}, {stored:?}");
+        // A few units in the last place of the origin's coordinates.
+        let few = 1e-15 * (patch.pose.o - Point3::origin()).norm();
+        for _ in 0..60 {
+            let (h, u) = (worst + rng.range(-1.0, 1.0) * few, rng.range(-0.3, 0.3));
+            assert_ne!(
+                up(h, u),
+                Some(false),
+                "{patch:?}, {stored:?}: at azimuth {u}, {} of the band's top high, {}",
+                h / worst,
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+}
