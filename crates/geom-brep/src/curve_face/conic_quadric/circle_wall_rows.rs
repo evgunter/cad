@@ -509,11 +509,10 @@ where
     (got.unwrap_or(Err(Unsettled::Tangency)), log)
 }
 
-/// The shift's readings on a record, decided.
-fn shifts(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Sign> {
-    let row = ConicQuadricRead::HarmonicShift.erased();
-    let read = log.verdicts.iter().filter(|v| v.predicate == row);
-    read.map(|v| v.sign).collect()
+/// Whether the record holds a root placed by a search on the residual.
+fn searched(log: &geom_core::k_stats::Recorded) -> bool {
+    let row = ConicQuadricRead::SubSide.erased();
+    log.verdicts.iter().any(|v| v.predicate == row)
 }
 
 /// **A circle square to the wall has its crossings in closed form, over a box as at
@@ -545,7 +544,7 @@ fn a_square_circles_crossings_over_a_box_enclose_each_members() {
             panic!("{at}: {got:?}")
         };
         assert!(said.escalations.is_empty(), "{at}: {:?}", said.escalations);
-        assert_eq!(shifts(&said), [geom_core::Sign::Zero], "{at}");
+        assert!(!searched(&said), "{at}");
         for x in [1.2 - half, 1.2 - 0.3 * half, 1.2, 1.2 + half] {
             let (got, log) = beside(x, how, middle);
             let Ok(CircleRoots::Certified(own)) = got else {
@@ -581,16 +580,13 @@ fn a_circle_nearly_square_is_searched_where_it_is_shallow() {
     // The farthest centre at which the two cross, less a depth.
     let reach = (4.0 - 0.17f64 * 0.17).sqrt();
     let how = (1.0, 0.3, tilt);
-    for (x, want) in [
-        (reach - 30.0 * eps, geom_core::Sign::Positive),
-        (1.2, geom_core::Sign::Zero),
-    ] {
+    for (x, want) in [(reach - 30.0 * eps, true), (1.2, false)] {
         let (got, log) = beside(x, how, 0.0);
         let Ok(CircleRoots::Certified(found)) = got else {
             panic!("{x}: {got:?}")
         };
         assert_eq!(found.count(), 2, "{x}");
-        assert_eq!(shifts(&log), [want], "{x}");
+        assert_eq!(searched(&log), want, "{x}");
         assert!(log.escalations.is_empty(), "{x}: {:?}", log.escalations);
     }
     let (_, log) = beside(Interval::from_bounds(1.2, reach - 30.0 * eps), how, 0.0);
@@ -638,7 +634,7 @@ fn a_closed_root_is_within_the_band_as_shallow_as_the_pose_reads() {
         let Ok(Ok(CircleRoots::Certified(found))) = got else {
             panic!("radius {rho}: {got:?}")
         };
-        assert_eq!(shifts(&log), [geom_core::Sign::Zero], "radius {rho}");
+        assert!(!searched(&log), "radius {rho}");
         let truth = exact::truth(&circle, &wall(0.0, 0.0, 1.0));
         assert_eq!((found.count(), truth.roots.len()), (2, 2), "radius {rho}");
         for &t in found.roots() {
@@ -655,6 +651,6 @@ fn a_closed_root_is_within_the_band_as_shallow_as_the_pose_reads() {
             !matches!(got, Ok(Ok(CircleRoots::Certified(_)))),
             "radius {rho}: {got:?}"
         );
-        assert!(shifts(&log).is_empty(), "radius {rho}: no root to ask of");
+        assert!(!searched(&log), "radius {rho}: no root to ask of");
     }
 }

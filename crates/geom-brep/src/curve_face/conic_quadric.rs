@@ -186,7 +186,7 @@ geom_core::decisions! {
         /// The other root stands clear of the apex.
         ConeDeflatedClear,
         /// What a circle's first harmonic leaves out of its residual on a wall
-        /// moves a root along the arc by the band or more.
+        /// moves a root along the arc.
         HarmonicShift,
         /// The ladder's pole is off the surface.
         Pole,
@@ -447,8 +447,9 @@ pub(super) fn conic_quadric_method<T: Decide>(
 /// **Whether a conic's residual is its first harmonic**, so that the harmonic's
 /// roots are the residual's (`super::circle_roots`' module docs): on a circle
 /// against a sphere by kind, and on a circle against a wall where what the harmonic
-/// leaves out moves a root by less than the band along the arc. That is decided and
-/// on the record, and a box that holds members of both kinds is left open.
+/// leaves out is shown to move a root within the band's zero along the arc, so that
+/// every reader of the crossing finds it in the one place. Not shown, the root is
+/// searched for. Where the members of a box part on it, the box is left open.
 ///
 /// An ellipse is always searched: one held at its arc has a far centre, about which
 /// a closed root loses the digits that its placement keeps. So is any conic against
@@ -462,14 +463,14 @@ fn is_its_harmonic<T: Decide>(
         (geom::Curve3::Circle(..), geom::Surface::Sphere { .. }) => true,
         (geom::Curve3::Circle(circle), geom::Surface::Cylinder { .. }) => {
             let shift = super::circle_roots::root_shift(h, circle.radius());
-            matches!(
-                geom_core::k_stats::decide_past(
-                    ConicQuadricRead::HarmonicShift,
-                    Margin::of(shift),
-                    band,
-                ),
-                Ok(geom_core::k_stats::BandSide::Within(_))
+            geom_core::k_stats::one_sided(
+                ConicQuadricRead::HarmonicShift,
+                Margin::of(shift),
+                band,
+                "a root not shown to be the harmonic's is searched for on the residual",
             )
+            .answers(geom_core::SizedPass::NonPositive)
+            .is_some()
         }
         _ => false,
     }

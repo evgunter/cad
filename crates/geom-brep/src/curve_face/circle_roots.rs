@@ -53,11 +53,10 @@
 //!   band, `|A₂| ≤ ε`, which vanishes where the circle is square to the axis. What
 //!   was dropped moves the closed root along the arc by up to `2·speed·noise/|R′|`:
 //!   next to nothing for a square rim, and thousands of bands on a shallow crossing
-//!   of a circle that is square within the band alone. That length is decided
-//!   (`ConicQuadricRead::HarmonicShift`): short of the band the root is the closed
-//!   one, and past it the root is searched for, as below. The pick is on the
-//!   record, the same at a member and over a box, and a box that holds both kinds
-//!   of member is left open.
+//!   of a circle that is square within the band alone. Where that length is shown
+//!   within the band's zero (`ConicQuadricRead::HarmonicShift`) the root is the
+//!   closed one, and else it is searched for, as below. A box whose members part on
+//!   it is left open.
 //!
 //! **Every other crossing is placed on its own residual, between the
 //! extremes the pose decided** ([`roots_between_extremes`]). There the
@@ -224,12 +223,12 @@ pub fn closed_roots<T: Decide>(h: &FirstHarmonic<T>, (t0, t1): (T, T)) -> [T; 2]
 /// wherever `s² ≥ 4·A₁·n`, and past the root on the other side sooner. There the
 /// residual has changed sign, and its root is inside: the arc is `2·speed·n/s`.
 ///
-/// `s² ≥ 4·A₁·n` holds of every shift short of the band:
+/// `s² ≥ 4·A₁·n` holds of every shift within the band's zero:
 ///
 /// - `s²` is the product of the two extremes, the farther `A₁` or more. The pose
 ///   decided the nearer past `Kε`, the noise beyond it. So it holds where `n` is a
 ///   quarter of `Kε` or less, however shallow the crossing.
-/// - Where `n` is more, a shift short of `Kε` has `s` past half the radius, and so
+/// - Where `n` is more, a shift within `ε` has `s` past half the radius, and so
 ///   the wall's axis stands at half its radius `R` or more from the circle's. There
 ///   it holds of an `n` up to a thirty-second of the lesser radius, which `Kε` is
 ///   under for any two radii of some hundreds of `ε`.
