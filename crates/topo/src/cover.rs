@@ -1804,10 +1804,12 @@ impl<T: Real> WindowLoop<T> {
 ///
 /// - **One nappe.** The ruling of the other nappe that comes nearest a
 ///   ruling makes the angle `π − 2α` with it, so a point `n` along one
-///   nappe from the apex stands `n·min(1, sin 2α)` or more off the other. Where
-///   `n·min(1, sin 2α) > 2a` is decided, `q` is on its image's own nappe,
+///   nappe from the apex stands `n·sin 2α` or more off the other. Where
+///   `n·sin 2α > 2a` is decided, `q` is on its image's own nappe,
 ///   where the azimuth is the chart's `u`. On the mirror one it would be
-///   `u + π`.
+///   `u + π`. This asks more than the radius does only on a flat cone: a
+///   radius that passes has `n·sin α ≥ 4a`, and so `n·sin 2α ≥ 8a·cos α`,
+///   past `2a` wherever `cos α > 1/4`, `α` under about 75.5°.
 /// - **A radius for both.** `q` stands `ρ = n·sin α − 2a` or more off the
 ///   axis, and so does its image. Projected on a plane square to the axis
 ///   they are `2a` or less apart at radii of `ρ` or more, so
@@ -1999,11 +2001,10 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return None;
         };
         let two = T::from_f64(2.0);
-        let (sin, cos) = (cone.slope().sin(), cone.slope().cos());
-        // At a radius `ρ` the slant from the apex is `ρ/sin α`: the nappes'
-        // guard times `sin α`.
-        let apart = nearest * (sin * cos * two).min(T::one()) - a * two * sin;
-        if !apart.structure_positive() {
+        let cos = cone.slope().cos();
+        // At a radius `ρ` the slant from the apex is `ρ/sin α`, so the nappes'
+        // guard `n·sin 2α > 2a` is `ρ·cos α > a`.
+        if !(nearest * cos - a).structure_positive() {
             return None;
         }
         let radius = nearest - a * two;
@@ -3903,7 +3904,7 @@ mod chart_window_slack_rows {
                 };
                 // The nappes' guard, and the radius's: `a ≤ ρ/2` at
                 // `ρ = n·sin α − 2a`, so `a ≤ n·sin α/4`.
-                let nappes = 0.5 * n * (2.0 * sin * cos).min(1.0);
+                let nappes = n * sin * cos;
                 let last = nappes.min(0.25 * n * sin);
                 for v in [(n, 1.0), (-1.0, -n)] {
                     for a in [0.0, 1e-9, 0.5 * last, 0.99 * last] {

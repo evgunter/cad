@@ -84,7 +84,8 @@ nothing parts them at any size.
 
 **The arm** is `cover::ChartChannels::of`'s, with both guards, on the radius
 the cone itself gives at a slant, so it does not matter where the cone is held.
-The argument is at `PeriodicChartWindow`, "a cone". The face's side is read as
+The nappe guard is `n·sin 2α > 2a`: the `min(1, …)` above
+never clamps. The argument is at `PeriodicChartWindow`, "a cone". The face's side is read as
 the cylinder's is, which
 `the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
 will change for both.

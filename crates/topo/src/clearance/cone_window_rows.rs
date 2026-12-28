@@ -2,8 +2,10 @@
 //! a wall patch on one nappe, its bottom rim a circle or an ellipse, whole,
 //! slit or with a hole in it, takes its loop's span in azimuth where the
 //! face is its loop's bounded side, and every point of the face lies in it.
-//! The complement, a face with a spline rim, one the apex is on or in, and
-//! one whose loops wind take the whole turn.
+//! The complement, a face with a spline rim, one with the apex for a corner or
+//! inside, and one whose loops wind take the whole turn. Each is built and
+//! read at `f64` and at `Interval`, but for the band about the axis and
+//! the second reader's row, which say why.
 
 use super::{Budgets, ClearanceBound, Side, Sweep, Which, window_of};
 use crate::euler::{FaceSurface, MefSite, MevCreated, MevSite};
@@ -14,7 +16,9 @@ use geom::{Curve3, Surface};
 use geom_brep::{
     CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve, StatedCurve, SurfacePair,
 };
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
+
+use crate::props::AtRestPolicy;
 
 /// What is cut in a wall's face besides its rim.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,6 +47,12 @@ struct Wall {
     vs: (f64, f64),
     tilt: f64,
     within: Within,
+}
+
+/// The frame of three stated vectors, at `T`.
+fn frame<T: Decide>(o: Point3<f64>, z: Vec3<f64>, x: Vec3<f64>) -> geom::Frame<T> {
+    let f = T::from_f64;
+    geom::Frame::new(o.map(f), z.map(f), x.map(f))
 }
 
 impl Wall {
@@ -92,25 +102,26 @@ impl Wall {
         self.vs.0 * (1.0 + self.e() * half.cos()) / (1.0 + self.e() * (u - mid).cos())
     }
 
-    fn surface(&self) -> Surface<f64> {
+    fn surface<T: Decide + AtRestPolicy>(&self) -> Surface<T> {
         Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(self.apex, self.axis, self.u_ref),
-            geom::ConeSlope::fixture_half_angle(self.alpha),
+            frame(self.apex, self.axis, self.u_ref),
+            geom::ConeSlope::fixture_half_angle(T::from_f64(self.alpha)),
         ))
     }
 
     /// The arc of the parallel at slant `v` from azimuth `from` to `to`.
-    fn parallel(
+    fn parallel<T: Decide + AtRestPolicy>(
         &self,
-        body: &mut Body<f64>,
+        body: &mut Body<T>,
         cone: crate::geometry::SurfaceKey,
         v: f64,
         (from, to): (f64, f64),
-    ) -> EdgeCurveSpec<f64> {
+    ) -> EdgeCurveSpec<T> {
+        let f = T::from_f64;
         let (sin, cos) = self.alpha.sin_cos();
         let centre = self.apex + self.axis * (v * cos);
         let plane = body.add_surface(Surface::Plane {
-            frame: geom::Frame::new(centre, self.axis, self.u_ref),
+            frame: frame(centre, self.axis, self.u_ref),
         });
         let axis = if to > from { self.axis } else { -self.axis };
         // On the lower nappe the azimuth `u` is the ray `−radial(u)`.
@@ -118,21 +129,26 @@ impl Wall {
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(cone, plane),
-                selector: CurveSelector::Witness(self.at(0.5 * (from + to), v)),
+                selector: CurveSelector::Witness(self.at(0.5 * (from + to), v).map(f)),
             },
             carrier: StatedCurve::new(Curve3::circle(
-                centre,
-                axis,
-                geom_core::Size::fixture(v.abs() * sin),
-                seam,
+                centre.map(f),
+                axis.map(f),
+                geom_core::Size::fixture(f(v.abs() * sin)),
+                seam.map(f),
             )),
-            param_start: 0.0,
-            param_end: (to - from).abs(),
+            param_start: f(0.0),
+            param_end: f((to - from).abs()),
         }
     }
 
     /// The bottom rim, from `us.0` to `us.1`.
-    fn rim(&self, body: &mut Body<f64>, cone: crate::geometry::SurfaceKey) -> EdgeCurveSpec<f64> {
+    fn rim<T: Decide + AtRestPolicy>(
+        &self,
+        body: &mut Body<T>,
+        cone: crate::geometry::SurfaceKey,
+    ) -> EdgeCurveSpec<T> {
+        let f = T::from_f64;
         if self.tilt == 0.0 {
             return self.parallel(body, cone, self.vs.0, self.us);
         }
@@ -158,25 +174,25 @@ impl Wall {
         let end = self.at(self.us.1, self.vs.0) - centre;
         let t = (end.dot(normal.cross(toward)) / minor).atan2(end.dot(toward) / major.norm());
         let plane = body.add_surface(Surface::Plane {
-            frame: geom::Frame::new(centre, normal, toward),
+            frame: frame(centre, normal, toward),
         });
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(cone, plane),
-                selector: CurveSelector::Witness(near),
+                selector: CurveSelector::Witness(near.map(f)),
             },
             carrier: StatedCurve::new(
                 Curve3::ellipse(
-                    centre,
-                    normal,
-                    geom_core::Size::fixture(major.norm()),
-                    geom_core::Size::fixture(minor),
-                    toward,
+                    centre.map(f),
+                    normal.map(f),
+                    geom_core::Size::fixture(f(major.norm())),
+                    geom_core::Size::fixture(f(minor)),
+                    toward.map(f),
                 )
                 .expect("the rim's section"),
             ),
-            param_start: -t,
-            param_end: t,
+            param_start: f(-t),
+            param_end: f(t),
         }
     }
 
@@ -185,12 +201,13 @@ impl Wall {
     /// Its middle control point is where the ends' tangents meet, on the line
     /// from the chord's middle through the arc's, since the arc is its own
     /// mirror image; its middle weight puts the arc's middle on the curve.
-    fn hyperbola(
+    fn hyperbola<T: Decide + AtRestPolicy>(
         &self,
-        body: &mut Body<f64>,
+        body: &mut Body<T>,
         cone: crate::geometry::SurfaceKey,
         normal: Vec3<f64>,
-    ) -> EdgeCurveSpec<f64> {
+    ) -> EdgeCurveSpec<T> {
+        let f = T::from_f64;
         let (half, mid) = (0.5 * (self.us.1 - self.us.0), 0.5 * (self.us.0 + self.us.1));
         let (from, to) = (self.at(self.us.0, self.vs.0), self.at(self.us.1, self.vs.0));
         let vertex = self.at(mid, self.bottom(mid));
@@ -212,26 +229,29 @@ impl Wall {
             vec![1.0, weight, 1.0],
         );
         let plane = body.add_surface(Surface::Plane {
-            frame: geom::Frame::new(vertex, normal, across.normalize()),
+            frame: frame(vertex, normal, across.normalize()),
         });
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(cone, plane),
-                selector: CurveSelector::Witness(vertex),
+                selector: CurveSelector::Witness(vertex.map(f)),
             },
-            carrier: StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(arc.unwrap()))),
-            param_start: 0.0,
-            param_end: 1.0,
+            carrier: StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(arc.unwrap().fixture_at(f)))),
+            param_start: f(0.0),
+            param_end: f(1.0),
         }
     }
 
     /// The wall as a sheet, its face the patch where `patch` and the rest of
-    /// the cone where not, its sense turned with its loop where `revert`.
-    fn build(&self, patch: bool, revert: bool) -> (Body<f64>, FaceKey) {
+    /// the cone where not, its sense turned with its loop where `revert`. A
+    /// wall whose rim is at the apex (`vs.0` zero) has the apex for a corner,
+    /// and no rim.
+    fn build<T: Decide + AtRestPolicy>(&self, patch: bool, revert: bool) -> (Body<T>, FaceKey) {
         let tol = Tol::witness();
+        let at = |u, v| self.at(u, v).map(T::from_f64);
         let ((u0, u1), (_, v1)) = (self.us, self.vs);
-        let mut body = Body::<f64>::new();
-        let seed = body.mvfs(self.at(u0, self.vs.0), FaceSense::ALONG).unwrap();
+        let mut body = Body::<T>::new();
+        let seed = body.mvfs(at(u0, self.vs.0), FaceSense::ALONG).unwrap();
         let cone = body
             .set_face_surface(
                 seed.face,
@@ -242,17 +262,20 @@ impl Wall {
             )
             .unwrap();
         let fan = |he| MevSite::Fan { he1: he, he2: he };
-        let rim = self.rim(&mut body, cone);
         let site = MevSite::Lone {
             r#loop: seed.r#loop,
         };
-        let bottom = body.mev(site, self.at(u1, self.vs.0), rim, tol).unwrap();
-        let up = body.mev_line(fan(bottom.he_minus), self.at(u1, v1), tol);
-        let up = up.unwrap();
+        let (first, up) = if self.vs.0 == 0.0 {
+            let up = body.mev_line(site, at(u1, v1), tol).unwrap();
+            (up.he_plus, up)
+        } else {
+            let rim = self.rim(&mut body, cone);
+            let bottom = body.mev(site, at(u1, self.vs.0), rim, tol).unwrap();
+            let up = body.mev_line(fan(bottom.he_minus), at(u1, v1), tol);
+            (bottom.he_plus, up.unwrap())
+        };
         let top = self.parallel(&mut body, cone, v1, (u1, u0));
-        let top = body
-            .mev(fan(up.he_minus), self.at(u0, v1), top, tol)
-            .unwrap();
+        let top = body.mev(fan(up.he_minus), at(u0, v1), top, tol).unwrap();
         let he = body
             .find_half_edge(seed.face, top.vertex, up.vertex)
             .unwrap();
@@ -260,9 +283,9 @@ impl Wall {
             .mef(
                 MefSite::Chords {
                     he1: he,
-                    he2: bottom.he_plus,
+                    he2: first,
                 },
-                EdgeCurveSpec::line_between(self.at(u0, v1), self.at(u0, self.vs.0)),
+                EdgeCurveSpec::line_between(at(u0, v1), at(u0, self.vs.0)),
                 FaceSurface::Shared {
                     key: cone,
                     sense: FaceSense::ALONG,
@@ -290,17 +313,18 @@ impl Wall {
 
     /// An edge into the wall from its far ruling's top, and, for a hole, the
     /// four-sided loop at that edge's end with the edge taken away.
-    fn cut_within(
+    fn cut_within<T: Decide + AtRestPolicy>(
         &self,
-        body: &mut Body<f64>,
+        body: &mut Body<T>,
         face: FaceKey,
         cone: crate::geometry::SurfaceKey,
         up: MevCreated,
     ) {
         let tol = Tol::witness();
+        let place = |u, v| self.at(u, v).map(T::from_f64);
         let along = |f: f64, (a, b): (f64, f64)| a + (b - a) * f;
         let (ua, ub) = (along(0.4, self.us), along(0.6, self.us));
-        let leaving = |body: &Body<f64>, v| {
+        let leaving = |body: &Body<T>, v| {
             let outer = body.get_face(face).unwrap().outer;
             let first = match body.get_loop(outer).unwrap().boundary {
                 crate::LoopBoundary::Cycle { first } => first,
@@ -327,20 +351,23 @@ impl Wall {
             })
             .expect("the top rim");
         // The top rim runs from `us.1` down to `us.0`.
-        let m = body.split_edge(rim, self.us.1 - ub, tol).unwrap().vertex;
+        let m = body
+            .split_edge(rim, T::from_f64(self.us.1 - ub), tol)
+            .unwrap()
+            .vertex;
         let v = |f: f64| along(f, (self.bottom(ub).max(self.bottom(ua)), self.vs.1));
         let (inner, outer) = (v(0.4), v(0.7));
         let he = leaving(body, m);
-        let drop = body.mev_line(fan(he), self.at(ub, outer), tol).unwrap();
+        let drop = body.mev_line(fan(he), place(ub, outer), tol).unwrap();
         if self.within == Within::Slit {
             crate::pcurves::mint_pcurves(body, tol).unwrap();
             return;
         }
         let mut at = drop.vertex;
         for (to, spec) in [
-            (self.at(ua, outer), Some((outer, (ub, ua)))),
-            (self.at(ua, inner), None),
-            (self.at(ub, inner), Some((inner, (ua, ub)))),
+            (place(ua, outer), Some((outer, (ub, ua)))),
+            (place(ua, inner), None),
+            (place(ub, inner), Some((inner, (ua, ub)))),
         ] {
             let he = leaving(body, at);
             let made = match spec {
@@ -357,7 +384,7 @@ impl Wall {
                 he1: leaving(body, drop.vertex),
                 he2: leaving(body, at),
             },
-            EdgeCurveSpec::line_between(self.at(ub, outer), self.at(ub, inner)),
+            EdgeCurveSpec::line_between(place(ub, outer), place(ub, inner)),
             FaceSurface::Shared {
                 key: cone,
                 sense: body.proven_face(face).sense(),
@@ -403,16 +430,42 @@ fn whole(u: (f64, f64)) -> bool {
     u.1 - u.0 >= TURN
 }
 
-/// Whether one of the face's images is as `of` asks, every step of its loops
-/// having one.
-fn imaged(body: &Body<f64>, face: FaceKey, of: impl Fn(&Pcurve<f64>) -> bool) -> bool {
+/// The kinds of image a rim may have.
+#[derive(Clone, Copy, Debug)]
+enum Rim {
+    Ellipse,
+    Spline,
+}
+
+/// Whether one of the face's images is a `rim`'s, every step of its loops
+/// having one: a missing image leaves a window with nothing to say.
+fn imaged<T: Decide>(body: &Body<T>, face: FaceKey, rim: Rim) -> bool {
     let steps = crate::cover::face_window_steps(body, face);
     let images = steps.iter().flat_map(|l| &l.steps).map(|step| {
         let (_, image, _) = step.as_ref().expect("every step has an image");
-        of(image)
+        match rim {
+            Rim::Ellipse => matches!(image, Pcurve::FocalSection(_)),
+            Rim::Spline => matches!(image, Pcurve::Projected(_)),
+        }
     });
-    // Every step is read: a missing image leaves a window with nothing to say.
     images.fold(false, |any, is| any | is)
+}
+
+/// A wall's window in `u` and whether its loop has a `rim` image, at `f64` and
+/// at `Interval`. A macro over the two: a function would carry the window
+/// door's bound on its scalar.
+macro_rules! windows {
+    ($wall:expr, $patch:expr, $revert:expr, $rim:expr) => {
+        [
+            ("f64", windows!(@ f64, $wall, $patch, $revert, $rim)),
+            ("Interval", windows!(@ Interval, $wall, $patch, $revert, $rim)),
+        ]
+    };
+    (@ $t:ty, $wall:expr, $patch:expr, $revert:expr, $rim:expr) => {{
+        let (body, face) = $wall.build::<$t>($patch, $revert);
+        let w = window_of(&body, face, Which::First, None).unwrap();
+        (imaged(&body, face, $rim), w.u)
+    }};
 }
 
 /// Every sampled point of the patch lies in the window `u`, its azimuth read
@@ -452,45 +505,43 @@ fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64)) {
 fn a_cone_window_holds_its_face_and_ends_where_it_does() {
     for wall in walls() {
         for revert in [false, true] {
-            let what = format!("{wall:?} reverted {revert}");
-            let (body, face) = wall.build(true, revert);
-            let ellipse = |image: &_| matches!(image, Pcurve::FocalSection(_));
-            let curved = wall.tilt != 0.0;
-            assert_eq!(imaged(&body, face, ellipse), curved, "{what}: the rim");
-            let w = window_of(&body, face, Which::First, None).unwrap();
-            holds_the_patch(&what, &wall, w.u);
-            let (body, face) = wall.build(false, revert);
-            assert_eq!(imaged(&body, face, ellipse), curved, "{what}: the rim");
-            let w = window_of(&body, face, Which::First, None).unwrap();
-            assert!(whole(w.u), "{what}: the patch's complement: {:?}", w.u);
+            for (lane, (ellipse, u)) in windows!(wall, true, revert, Rim::Ellipse) {
+                let what = format!("{lane} {wall:?} reverted {revert}");
+                assert_eq!(ellipse, wall.tilt != 0.0, "{what}: the rim");
+                holds_the_patch(&what, &wall, u);
+            }
+            for (lane, (ellipse, u)) in windows!(wall, false, revert, Rim::Ellipse) {
+                let what = format!("{lane} {wall:?} reverted {revert}");
+                assert_eq!(ellipse, wall.tilt != 0.0, "{what}: the rim");
+                assert!(whole(u), "{what}: the patch's complement: {u:?}");
+            }
         }
     }
 }
 
 /// **A face with a spline rim takes the whole turn**, on either side of its
 /// loop: the patch cut by a plane steeper than the cone, along a hyperbola,
-/// on one nappe, and on the other across the seam. A spline's image is not read by its
-/// rate, so the loop's side is not decided
+/// on one nappe, and on the other across the seam. A spline's image is not
+/// read by its rate, so the loop's side is not decided
 /// (`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
 /// is the reading that would decide it). Red if a side that was not decided
 /// is taken for the bounded one.
 #[test]
 fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
-    for (alpha, us, vs) in [
-        (0.4_f64, (0.3, 1.9), (0.5, 1.4)),
-        (1.0, (5.8, 6.9), (-0.5, -1.4)),
+    for (alpha, us, vs, revert) in [
+        (0.4_f64, (0.3, 1.9), (0.5, 1.4), false),
+        (1.0, (5.8, 6.9), (-0.5, -1.4), true),
     ] {
         let wall = Wall {
             tilt: (1.6 / alpha.tan()).atan(),
             ..Wall::upright(alpha, us, vs)
         };
-        for (patch, revert) in [(true, false), (true, true), (false, false), (false, true)] {
-            let what = format!("{wall:?} patch {patch} reverted {revert}");
-            let (body, face) = wall.build(patch, revert);
-            let spline = |image: &_| matches!(image, Pcurve::Projected(_));
-            assert!(imaged(&body, face, spline), "{what}: a spline's image");
-            let w = window_of(&body, face, Which::First, None).unwrap();
-            assert!(whole(w.u), "{what}: {:?}", w.u);
+        for patch in [true, false] {
+            for (lane, (spline, u)) in windows!(wall, patch, revert, Rim::Spline) {
+                let what = format!("{lane} {wall:?} patch {patch}");
+                assert!(spline, "{what}: a spline's image");
+                assert!(whole(u), "{what}: {u:?}");
+            }
         }
     }
 }
@@ -500,96 +551,200 @@ fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
 /// ways, turns the loop's side, or a ring abandons the window.
 #[test]
 fn a_cone_window_reads_past_a_slit_and_a_hole() {
-    for within in [Within::Slit, Within::Hole] {
-        for (us, revert) in [((0.3, 1.9), false), ((5.8, 6.9), true)] {
-            let wall = Wall {
-                within,
-                ..Wall::upright(0.6, us, (0.5, 1.4))
-            };
-            let what = format!("{within:?} {us:?} reverted {revert}");
-            let (body, face) = wall.build(true, revert);
-            let f = body.get_face(face).unwrap();
-            let edges = crate::cover::face_window_steps(&body, face)[0].steps.len();
-            assert_eq!(
-                (f.rings.len(), edges),
-                if within == Within::Hole {
-                    (1, 5)
-                } else {
-                    (0, 7)
-                },
-                "{what}: the loops"
-            );
-            let w = window_of(&body, face, Which::First, None).unwrap();
-            holds_the_patch(&what, &wall, w.u);
+    for (within, us, revert, loops) in [
+        (Within::Slit, (0.3, 1.9), false, (0, 7)),
+        (Within::Hole, (5.8, 6.9), true, (1, 5)),
+    ] {
+        let wall = Wall {
+            within,
+            ..Wall::upright(0.6, us, (0.5, 1.4))
+        };
+        let (body, face) = wall.build::<f64>(true, revert);
+        let edges = crate::cover::face_window_steps(&body, face)[0].steps.len();
+        let rings = body.get_face(face).unwrap().rings.len();
+        assert_eq!((rings, edges), loops, "{within:?}: the loops");
+        for (lane, (_, u)) in windows!(wall, true, revert, Rim::Ellipse) {
+            holds_the_patch(&format!("{lane} {within:?} {us:?}"), &wall, u);
         }
     }
 }
 
-/// **A face the apex is in, and one whose loops wind, take the whole turn**:
-/// a cap bounded by one circle about the apex, and a band between two.
+/// **A face with the apex for a corner, one the apex is in, and one whose
+/// loops wind take the whole turn**: a sector from the apex on either nappe, a
+/// cap bounded by one circle about it, and a band between two. The band's
+/// fixture is built at `f64` alone.
 #[test]
-fn a_cone_face_about_its_axis_takes_the_whole_turn() {
+fn a_cone_face_at_its_apex_or_about_its_axis_takes_the_whole_turn() {
     let tol = Tol::witness();
+    for v in [1.4, -1.4] {
+        let wall = Wall::upright(0.6, (0.3, 1.9), (0.0, v));
+        for (lane, (_, u)) in windows!(wall, true, false, Rim::Ellipse) {
+            assert!(whole(u), "{lane}: a sector from the apex, {v} long: {u:?}");
+        }
+    }
     let (cap, cap_face) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol);
+    let (at, at_face) = crate::test_support_fixtures::cone_cap_in::<Interval>(0.5, 1.0, tol);
     let (mut band, band_face) = crate::test_support_fixtures::seamless_cone_band(0.5, 1.0, tol);
     crate::pcurves::mint_pcurves(&mut band, tol).unwrap();
-    for (what, body, face) in [("a cap", cap, cap_face), ("a band", band, band_face)] {
-        let w = window_of(&body, face, Which::First, None).unwrap();
-        assert!(whole(w.u), "{what}: {:?}", w.u);
+    for (what, u) in [
+        (
+            "a cap",
+            window_of(&cap, cap_face, Which::First, None).unwrap().u,
+        ),
+        (
+            "a cap at Interval",
+            window_of(&at, at_face, Which::First, None).unwrap().u,
+        ),
+        (
+            "a band",
+            window_of(&band, band_face, Which::First, None).unwrap().u,
+        ),
+    ] {
+        assert!(whole(u), "{what}: {u:?}");
     }
 }
 
-/// **A brick beside a cone's patch is read at either end of its window.** The
-/// patch's azimuths `[5.8, 6.9]` wrap the seam. A brick through its wall just
-/// inside either end, and one `0.05` off it, are never read to stand `0.2`
-/// off; one past the far end is. The verifier confirms nothing, so only a
-/// walk that read every cell pair clear says it holds. Red if the window
-/// stops short of the face at either end: the brick there then holds.
+/// What a sweep at 0.01 says of a wall and of a brick `2 mm` wide at the
+/// azimuth `u`, on the parallel at slant 1.2: whether it reads them clear.
+macro_rules! reads_clear {
+    ($t:ty, $wall:expr, $revert:expr, $at:expr) => {{
+        let tol = Tol::witness();
+        let (patch, face) = $wall.build::<$t>(true, $revert);
+        let own = Side {
+            body: &patch,
+            faces: vec![face],
+        };
+        let own = own.windows(Which::First).unwrap();
+        let sweep = Sweep {
+            bound: ClearanceBound::at_least(0.01),
+            band: Band::linear(tol).unwrap(),
+            budgets: Budgets {
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 256,
+            },
+        };
+        $at.map(|u| {
+            let at = $wall.at(u, 1.2 * $wall.vs.0.signum());
+            let about = |x: f64| (x - 1e-3, x + 1e-3);
+            let near: Body<$t> = brick(about(at.x), about(at.y), about(at.z), tol);
+            let other = Side {
+                body: &near,
+                faces: near.faces().map(|(k, _)| k).collect(),
+            };
+            let other = other.windows(Which::Second).unwrap();
+            let report = sweep.run(&own, &other, false, |_| {
+                Err::<(), _>("no witness".to_owned())
+            });
+            matches!(report.verdict, super::BoundVerdict::Holds)
+        })
+    }};
+}
+
+/// The azimuths [`reads_clear`] is asked at: `0.003` inside each end of the
+/// wall, and across the axis from its middle.
+fn ends_and_across(wall: &Wall) -> [f64; 3] {
+    let (u0, u1) = wall.us;
+    let across = 0.5 * (u0 + u1) + core::f64::consts::PI;
+    [u0 + 0.003, u1 - 0.003, across]
+}
+
+/// **A brick through a cone's wall just inside either end of its window is
+/// never read clear of it**, and one across the axis is: on three slopes, three
+/// spans, either nappe, a circle and an ellipse for a rim, both senses. The
+/// verifier confirms nothing, so only a walk that read every cell pair clear
+/// says so. Red if the window stops 0.02 short of the face at either end.
 #[test]
 fn a_brick_at_either_end_of_a_cones_window_is_never_read_clear() {
-    let tol = Tol::witness();
+    for alpha in [0.2_f64, 0.6, 1.2] {
+        for us in [(5.8, 6.9), (0.3, 1.9), (-3.0, 3.0)] {
+            for vs in [(0.5, 2.0), (-0.5, -2.0)] {
+                for tilt in [0.0, 0.4_f64] {
+                    let wall = Wall {
+                        tilt: (tilt / alpha.tan()).atan(),
+                        ..Wall::upright(alpha, us, vs)
+                    };
+                    let at = ends_and_across(&wall);
+                    for revert in [false, true] {
+                        for (lane, got) in [
+                            ("f64", reads_clear!(f64, wall, revert, at)),
+                            ("Interval", reads_clear!(Interval, wall, revert, at)),
+                        ] {
+                            assert_eq!(
+                                got,
+                                [false, false, true],
+                                "{lane} {wall:?} reverted {revert}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// [`a_brick_at_either_end_of_a_cones_window_is_never_read_clear`] on one wall
+/// across the seam, its fast witness.
+#[test]
+fn a_brick_at_either_end_of_a_window_across_the_seam_is_never_read_clear() {
     let wall = Wall::upright(0.6, (5.8, 6.9), (0.5, 2.0));
-    let (patch, face) = wall.build(true, false);
-    let own = Side {
-        body: &patch,
-        faces: vec![face],
-    };
-    let own = own.windows(Which::First).unwrap();
-    let sweep = Sweep {
-        bound: ClearanceBound::at_least(0.2),
-        band: Band::linear(tol).unwrap(),
-        budgets: Budgets {
-            max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 64,
-        },
-    };
-    for (azimuth, out, holds) in [
-        (5.801_f64, 0.0, false),
-        (6.899, 0.0, false),
-        (5.81, 0.05, false),
-        (6.89, 0.05, false),
-        (7.7, 0.0, true),
+    let at = ends_and_across(&wall);
+    assert_eq!(reads_clear!(f64, wall, false, at), [false, false, true]);
+}
+
+/// **A ball through a cone's wall beside either end of its window is never
+/// cleared of it, and one off the wall is** (`cover::implicit_face`, the
+/// boolean's first question of two implicit faces, which reads the wall over
+/// this window). Balls a fortieth of the wall's slant across, against a wall
+/// on one nappe and one on the other across the seam, asked in either order.
+/// Red if the rectangle that holds the wall is `0.1` short of it at either end.
+/// The question's patches are `f64`'s alone.
+#[test]
+fn a_ball_through_a_cones_wall_beside_its_windows_end_is_never_cleared() {
+    use geom_brep::{FaceChart, FaceEnds, FacesRead, ImplicitFace, SsiLane, SsiLaneOf};
+    let band = Band::linear(Tol::witness()).unwrap();
+    let lane = SsiLane::<f64>::marched();
+    for (us, vs, revert) in [
+        ((0.3, 1.9), (0.5, 2.0), false),
+        ((5.8, 6.9), (-0.5, -2.0), true),
     ] {
-        let at = wall.at(azimuth, 1.2) + wall.radial(azimuth) * out;
-        let near: Body<f64> = brick(
-            (at.x - 0.005, at.x + 0.005),
-            (at.y - 0.005, at.y + 0.005),
-            (at.z - 0.005, at.z + 0.005),
-            tol,
-        );
-        let other = Side {
-            body: &near,
-            faces: near.faces().map(|(k, _)| k).collect(),
-        };
-        let other = other.windows(Which::Second).unwrap();
-        let report = sweep.run(&own, &other, false, |_| {
-            Err::<(), _>("no witness".to_owned())
-        });
-        assert_eq!(
-            matches!(report.verdict, super::BoundVerdict::Holds),
-            holds,
-            "a brick at azimuth {azimuth}, {out} out: {:?}",
-            report.verdict
-        );
+        let wall = Wall::upright(0.6, us, vs).turned();
+        let (body, face) = wall.build::<f64>(true, revert);
+        let cover = crate::cover::face_cover(&body, face, band);
+        let held = crate::cover::implicit_face(&body, face, &cover, band).unwrap();
+        let (cone, r) = (wall.surface(), 0.03 * wall.alpha.sin());
+        // How far round the axis a ball of `r` at slant 1.2 reaches.
+        let reach = 0.03 / 1.2;
+        let mid = 0.5 * (us.0 + us.1);
+        for (u, through) in [
+            (us.0 + reach, true),
+            (mid, true),
+            (us.1 - reach, true),
+            (us.0 - 0.6, false),
+            (us.1 + 0.6, false),
+            (mid + core::f64::consts::PI, false),
+        ] {
+            let ball = Surface::Sphere {
+                frame: frame(
+                    wall.at(u, 1.2 * vs.0.signum()),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                radius: geom::Radius::fixture(r, Tol::witness()),
+            };
+            let whole = ImplicitFace {
+                ends: FaceEnds::Axial((-r, r)),
+                chart: FaceChart {
+                    turn: (0.0, TURN),
+                    along: (-r, r),
+                },
+            };
+            for pair in [
+                [(&cone, &held), (&ball, &whole)],
+                [(&ball, &whole), (&cone, &held)],
+            ] {
+                let clear = matches!(lane.implicit_faces(pair, band), FacesRead::Clear(_));
+                assert_eq!(clear, !through, "{wall:?}: a ball at azimuth {u}");
+            }
+        }
     }
 }
