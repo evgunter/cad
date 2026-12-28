@@ -190,7 +190,9 @@ pub(crate) enum About<T: Real> {
 /// ([`holding`]).
 ///
 /// Off the verdict log as the census's meetings are (ledger row F54), its escalations on it where
-/// nothing was decided.
+/// nothing was decided. A question that ended there on no margin goes with the
+/// run: the caller that is handed [`About::Undecided`] and rests on the pair
+/// refuses, or leaves an open question of its own.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; its escalations are the node's cue only where no reading decided the point"
