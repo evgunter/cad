@@ -2854,3 +2854,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 12:55Z **The cover's slack is P1** (pole lane): beside the cell that certifies the planted crossing, its neighbour splits at all 288 poses asked, so no whole body is known to pass. With the slack out, sweep's fast set is whole and topo loses its own 8-ulp fixture; the real bodies in the strip are poles (64 answers) and one loft's joint (6), and no test's outcome moves. The mend covers each end by what it is; H, dual at its freeze.
 
 2026-12-28 13:00Z **PR 12030 merged into main** (tracker: the gate's answers for eight programs' bodies, and the five causes).
+
+2026-12-28 13:08Z **The tilted drum's three bigger sides build on the gate** at all three ε, volumes against a closed form (b8ae9aee7e3): off the list of known losses. **Boxed conic** (main, in work): five pin families embedded with no split at ±1e-9, 1e-6 and 1e-4, where four of the five refuse at 1e-6 today; a bend's cap against its torus still refuses and is being traced.
