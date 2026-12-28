@@ -67,6 +67,8 @@ mod stand;
 use core::num::NonZeroUsize;
 use std::sync::OnceLock;
 
+use geom_core::work::{Content, Held};
+
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
 pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
@@ -977,16 +979,51 @@ pub struct ScrewNet {
     /// the product's: two poles' differences, over a span.
     slack: (f64, f64),
     /// [`Self::stretch`]'s answer.
-    stretch: OnceLock<Option<WallStretch>>,
+    stretch: OnceLock<Held<Option<WallStretch>>>,
     /// [`Self::radii`]'s answer.
-    radii: OnceLock<Option<WallRadii>>,
+    radii: OnceLock<Held<Option<WallRadii>>>,
     /// [`Self::bend`]'s answer.
-    bend: OnceLock<Option<f64>>,
+    bend: OnceLock<Held<Option<f64>>>,
     /// The section's spans as a line is read against them ([`line`](mod@line)).
-    parts: OnceLock<Option<Vec<line::Part>>>,
+    parts: OnceLock<Held<Option<Vec<line::Part>>>>,
+}
+
+/// Writes the motion that `s` sweeps by, and how far: what a wall's net is
+/// read against. The curve that it moves is not read there.
+pub(super) fn write_motion<T: Real>(s: &SweptByScrew<T>, to: &mut Content) {
+    let frame = &s.screw.frame;
+    let (o, a, u, v) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
+    let turned = [a.x, a.y, a.z, u.x, u.y, u.z, v.x, v.y, v.z];
+    ([o.x, o.y, o.z, s.screw.climb, s.rise].into_iter())
+        .chain(turned)
+        .for_each(|x| x.write_content(to));
 }
 
 impl ScrewNet {
+    /// `read`, held in `cell` as `what` and known by all that the net is.
+    fn held<'c, V>(
+        &self,
+        cell: &'c OnceLock<Held<V>>,
+        what: &'static str,
+        read: impl FnOnce() -> V,
+    ) -> &'c V {
+        let of = |to: &mut Content| {
+            let (a, b) = self.slack;
+            write_motion(&self.of, to);
+            to.scalars(
+                self.section
+                    .iter()
+                    .flat_map(|&(x, y)| [x, y])
+                    .collect::<Vec<_>>()
+                    .into_iter(),
+            );
+            to.word(self.spans as u64);
+            to.scalars([self.theta, self.centre].into_iter());
+            to.scalars([self.net_sup, self.skew, a, b].into_iter());
+        };
+        cell.get_or_init(|| Held::of(what, of, read)).read()
+    }
+
     /// `fit` read against the screw that `stated` is.
     ///
     /// # Errors

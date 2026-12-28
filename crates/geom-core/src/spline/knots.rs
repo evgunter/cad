@@ -495,7 +495,7 @@ pub struct KnotVector {
 ///
 /// The clamped contract is [`KnotVector`]'s: degree ≥ 1, end runs of
 /// exactly `degree + 1`, interior runs of at most `degree`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct KnotStructure {
     degree: usize,
     /// For each knot index, the index of its run.

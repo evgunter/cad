@@ -500,7 +500,9 @@ fn carrier_walk<T: Decide<Value = T>>(
     let (mut leaf, mut foot, mut open) = (false, false, false);
     let mut visits = 0usize;
     let mut pending: Option<Indeterminate> = None;
+    let search = geom_core::work::Search::open();
     while let Some((cell, known, depth)) = queue.pop_front() {
+        search.round();
         match decide(SplineRegionRead::Carrier, cell.floor(q), band) {
             Ok(Sign::Positive) => continue,
             Ok(_) => {}
@@ -604,7 +606,9 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
     let mut wanting = Wanting::default();
+    let search = geom_core::work::Search::open();
     while let Some(cell) = open.pop() {
+        search.round();
         visits += 1;
         if visits > BALL_VISITS {
             wanting.rests();

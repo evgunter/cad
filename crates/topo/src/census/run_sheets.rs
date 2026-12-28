@@ -106,7 +106,9 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
             (eb.params, eb.over(eb.params)),
         )];
         let mut read = 0_usize;
+        let search = geom_core::work::Search::open();
         while let Some(((ta, pa), (tb, pb))) = stack.pop() {
+            search.round();
             if pa.elsewhere(&pb, band) {
                 continue;
             }

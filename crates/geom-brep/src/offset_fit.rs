@@ -1318,7 +1318,9 @@ fn refine_rounds_at<S>(
             grid: (us.len(), vs.len()),
         });
     }
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         let (fit, report) = round_at(&us, &vs)?;
         let achieved = report.hull_sup;
         let grid = (us.len(), vs.len());

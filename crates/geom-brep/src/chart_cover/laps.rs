@@ -455,7 +455,9 @@ pub(crate) fn between_seams<T: Decide + CertifiedBounds, const N: usize>(
     }
     let mut left = vec![(whole, 0_u32)];
     let mut out: Vec<Laid<T, N>> = Vec::new();
+    let search = geom_core::work::Search::open();
     while let Some((piece, rounds)) = left.pop() {
+        search.round();
         if out.len() + left.len() >= LAY_PIECES {
             return Err(refused());
         }

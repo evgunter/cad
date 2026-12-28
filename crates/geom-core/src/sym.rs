@@ -6038,6 +6038,16 @@ impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F
 }
 
 impl<T: Real> Real for Sym<T> {
+    /// The number carried, then the expression, by its node's id.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "content key: the value's bits beside its node; it reads no sign"
+    )]
+    fn write_content(self, to: &mut crate::work::Content) {
+        self.value().write_content(to);
+        core::hash::Hasher::write_u128(to, self.node().bits());
+    }
+
     /// **Never the same: no certificate is read by its support at the
     /// symbolic tier.** A derivation here mints fresh unknowns (a hull
     /// bound enters as [`Sym::opaque`]), so deriving again on the same

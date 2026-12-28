@@ -587,7 +587,9 @@ fn by_feet(
         trim: trim_low,
         off: None,
     };
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         let next = stack.pop();
         if let Some(t) = next {
             read += 1;
@@ -1067,7 +1069,9 @@ fn on_the_face(
     band: Band,
 ) -> OnFace {
     let mut stack = vec![t];
+    let search = geom_core::work::Search::open();
     while let Some(t) = stack.pop() {
+        search.round();
         if paid > 0 {
             paid -= 1;
         } else {
@@ -1328,7 +1332,10 @@ fn distance_to_trim(
     } else {
         whole
     };
-    while run.cuts() < RUN_CUTS / 4 && !past_the_band(lo(run.low()), band) && run.step() {}
+    let search = geom_core::work::Search::open();
+    while run.cuts() < RUN_CUTS / 4 && !past_the_band(lo(run.low()), band) && run.step() {
+        search.round();
+    }
     let (until, twice) = (run.cuts() + CLOSER_CUTS, 2.0 * band.escalate());
     if past_the_band(lo(run.low()), band) {
         while run.cuts() < until
@@ -1384,7 +1391,9 @@ pub(super) fn read_to_face<'a>(
         // The face's boundary, read to where its own bracket decides: a
         // point of it within the band of the part, or its low end past
         // the band (the boundary is clear, and the surface decides).
+        let search = geom_core::work::Search::open();
         while run.cuts() < RUN_CUTS / 4 {
+            search.round();
             let near = run.high().is_some_and(|(h, _)| !past_the_band(hi(h), band));
             if near || past_the_band(lo(run.low()), band) || !run.step() {
                 break;
@@ -1515,7 +1524,9 @@ pub(super) fn read_to_face<'a>(
     let mut cuts = 0u32;
     // The idle cuts in a row ([`STALL_CUTS`]).
     let mut idle = 0u32;
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
@@ -2041,7 +2052,9 @@ fn head_to(
     let rest = |from: f64| Way { from, ..way };
     let mut reached = way.from;
     let mut cuts = 0u32;
+    let search = geom_core::work::Search::open();
     let by = loop {
+        search.round();
         let Some(piece) = stack.pop() else {
             if reached == way.to {
                 return Within {
@@ -3651,12 +3664,14 @@ fn a_point_clear_of(
     let mut read = 0;
     let mut tally = Tally::start();
     let budget = Tally::budget();
+    let search = geom_core::work::Search::open();
     while let Some(k) = live
         .iter()
         .enumerate()
         .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)))
         .map(|(k, _)| k)
     {
+        search.round();
         tally.live(live.len());
         if read >= budget {
             tally.stop("budget", read, live.len());

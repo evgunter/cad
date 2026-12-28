@@ -500,7 +500,9 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         // The surviving leaves: each one's chart rectangle, and whether
         // it is settled.
         let mut leaves: Vec<([f64; 4], bool)> = Vec::new();
+        let search = geom_core::work::Search::open();
         while let Some(held) = stack.pop() {
+            search.round();
             let (cu, cv, depth) = match held {
                 Held::Block(iu, iv) => {
                     // The control points active over the block's knot

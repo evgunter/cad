@@ -1486,7 +1486,9 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
     members: &mut [&mut SignCertificate<'b, T>],
     mut settle: impl FnMut(&[Round<'_, 'b, T>]) -> Ask<V>,
 ) -> Walked<V> {
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         let wants = {
             let rounds: Vec<Round<'_, 'b, T>> = members
                 .iter()

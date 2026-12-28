@@ -573,7 +573,9 @@ fn part_stretches(
     let mut stretches = Vec::new();
     let mut open = vec![(part, 0_u32)];
     let mut read = 0_usize;
+    let search = geom_core::work::Search::open();
     while let Some((part, depth)) = open.pop() {
+        search.round();
         read += 1;
         let levers = hull_levers(&piece_controls(inet, part))?;
         let (a, b) = (part.start(), part.end());

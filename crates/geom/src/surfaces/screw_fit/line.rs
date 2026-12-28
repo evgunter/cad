@@ -115,7 +115,8 @@ impl Line {
 impl ScrewNet {
     /// The section's spans ([`Part`]), or `None` where one has no size.
     fn parts(&self) -> Option<&[Part]> {
-        self.parts.get_or_init(|| self.parts_read()).as_deref()
+        self.held(&self.parts, "parts", || self.parts_read())
+            .as_deref()
     }
 
     /// What [`Self::parts`] holds.

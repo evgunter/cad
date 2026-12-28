@@ -450,9 +450,15 @@ where
 {
     use rayon::prelude::*;
     let spawner = Spawner::here();
-    items
+    let done: Vec<(R, crate::work::Job)> = items
         .into_par_iter()
-        .map(|item| spawner.run(|| run(item)))
+        .map(|item| spawner.job(|| run(item)))
+        .collect();
+    done.into_iter()
+        .map(|(out, work)| {
+            work.settle();
+            out
+        })
         .collect()
 }
 
@@ -466,6 +472,7 @@ where
 pub struct Spawner {
     role: Role,
     attempts: usize,
+    asker: crate::work::Asker,
     #[cfg(feature = "test-support")]
     watches: Watches,
 }
@@ -477,14 +484,22 @@ impl Spawner {
         Self {
             role: current_role(),
             attempts: ATTEMPTS.with(Cell::get),
+            asker: crate::work::Asker::here(),
             #[cfg(feature = "test-support")]
             watches: Watches::current(),
         }
     }
 
+    /// `work` as a job of [`par_map`]: [`Self::run`], with what it cost on
+    /// an account of its own, which the thread that asked settles in the
+    /// items' order ([`crate::work`]).
+    fn job<R>(&self, work: impl FnOnce() -> R) -> (R, crate::work::Job) {
+        self.asker.job(|| self.run(work))
+    }
+
     /// `work`, as the spawner's: the running thread's own role, attempts
     /// and watches are set aside for the call and restored after it, on
-    /// an unwind too.
+    /// an unwind too. What it costs is counted on the thread that runs it.
     pub fn run<R>(&self, work: impl FnOnce() -> R) -> R {
         #[cfg(feature = "test-support")]
         let _carried = self.watches.carry();
@@ -714,6 +729,7 @@ fn classify_saying(
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
+    crate::work::tested();
     let outcome = {
         let _named = Named(CURRENT.with(|c| c.replace(name)));
         read()
@@ -5852,6 +5868,10 @@ impl crate::sym::LaneBox for Probe {
 
 #[cfg(feature = "probe")]
 impl Real for Probe {
+    fn write_content(self, to: &mut crate::work::Content) {
+        self.0.write_content(to);
+    }
+
     /// **Never the same**: the recording scalar's K samples are its
     /// purpose, so no certificate is read by its support here; each is
     /// derived where it is asked, and records its margins.

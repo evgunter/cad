@@ -71,6 +71,7 @@ impl DInterval {
 
     /// Enclosure of `asin` over `self ∩ [-1, 1]` (monotone increasing).
     pub fn asin(self) -> Self {
+        crate::work::one();
         let (a, b, dec) = match self.clamp_to_unit() {
             ControlFlow::Continue(v) => v,
             ControlFlow::Break(early) => return early,
@@ -84,6 +85,7 @@ impl DInterval {
     /// Enclosure of `acos` over `self ∩ [-1, 1]` (monotone DECREASING —
     /// the lower bound comes from the upper endpoint).
     pub fn acos(self) -> Self {
+        crate::work::one();
         let (a, b, dec) = match self.clamp_to_unit() {
             ControlFlow::Continue(v) => v,
             ControlFlow::Break(early) => return early,
@@ -96,6 +98,7 @@ impl DInterval {
 
     /// Enclosure of `atan` (total on ℝ, monotone increasing, bounded).
     pub fn atan(self) -> Self {
+        crate::work::one();
         if let Some(p) = Self::propagate1(&self) {
             return p;
         }
@@ -123,6 +126,7 @@ impl DInterval {
     /// function is continuous on the box and edge-monotone: padded corner
     /// evaluation, `Com`/`Dac`.
     pub fn atan2(self, x: Self) -> Self {
+        crate::work::one();
         if let Some(p) = Self::propagate2(&self, &x) {
             return p;
         }

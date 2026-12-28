@@ -822,6 +822,12 @@ impl<T: Real, D: Tangent<T>> Neg for Dual<T, D> {
 /// poisons alongside through its arithmetic (division by a poisoned or
 /// zero denominator, multiplication by a poisoned factor).
 impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
+    /// The value, then every slot of the tangent in slot order.
+    fn write_content(self, to: &mut crate::work::Content) {
+        self.value.write_content(to);
+        self.deriv.each(|slot| slot.write_content(to));
+    }
+
     /// **`T`'s.** The dual's value channel is bit-identical to the
     /// plain-`T` computation of the same recipe (the module-level
     /// contract), so what a comparison here proves is exactly what one

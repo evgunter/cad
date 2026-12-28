@@ -504,7 +504,9 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
     ) -> Option<f64> {
         let mut least = f64::MAX;
         let mut pairs = vec![(a.clone(), b.clone())];
+        let search = geom_core::work::Search::open();
         while let Some((a, b)) = pairs.pop() {
+            search.round();
             visits = visits.checked_sub(1)?;
             let way = self.way(need, &a, &b, (&mut visits, &mut early));
             if way > need {

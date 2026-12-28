@@ -2293,6 +2293,8 @@ struct Sweeper<'a, T: Real, R> {
     band: Band,
     /// The cells read, under [`CELLS`].
     work: Counter,
+    /// The search that reads them, open as long as this is.
+    search: geom_core::work::Search,
     touches: Vec<Touch<T>>,
     /// The angles of the crossing tangencies the ball holds, each a node
     /// every walk through it passes.
@@ -2311,6 +2313,7 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
             ball,
             band,
             work: Counter::new(Allowed::fixed(CELLS)),
+            search: geom_core::work::Search::open(),
             touches: Vec::new(),
             crossings: Vec::new(),
             about,
@@ -2411,6 +2414,7 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
 
     /// Counts a cell read.
     fn spend(&mut self) {
+        self.search.round();
         self.work.spend(1);
     }
 
@@ -2730,7 +2734,9 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
     /// `want`, within the floor and the budget.
     fn monotone_over(&mut self, lo: f64, hi: f64, want: Reads) -> bool {
         let mut open = vec![(lo, hi)];
+        let search = geom_core::work::Search::open();
         while let Some((lo, hi)) = open.pop() {
+            search.round();
             if hi <= lo {
                 continue;
             }

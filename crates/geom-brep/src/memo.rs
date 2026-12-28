@@ -21,6 +21,9 @@
 //! value. Entries read in turn that are together past the room are
 //! computed at each read.
 //!
+//! **What a hit is charged**: what the entry cost from nothing, once in a
+//! question ([`geom_core::work::Held`]).
+//!
 //! **One spelling of a key made of records and lists** ([`Words`]).
 
 use core::cell::RefCell;
@@ -29,6 +32,7 @@ use std::hash::Hash;
 use std::thread::LocalKey;
 
 use geom_core::CertifiedBounds;
+use geom_core::work::Held;
 
 /// The entries a memo with no other room holds.
 // work-bound: unspendable — no loop: the size of a memo, past which an entry is worked out again
@@ -37,7 +41,9 @@ pub(crate) const CAPACITY: usize = 4096;
 /// A memo's entries, the room they are held to, and its hit and miss
 /// counts.
 pub(crate) struct Memo<K, V> {
-    map: HashMap<K, V>,
+    /// The function whose values it holds, as a count of work names it.
+    what: &'static str,
+    map: HashMap<K, Held<V>>,
     /// What the entries weigh together, never past `room` but where one
     /// alone is.
     weight: usize,
@@ -47,14 +53,17 @@ pub(crate) struct Memo<K, V> {
 }
 
 impl<K, V> Memo<K, V> {
-    /// An empty memo of at most [`CAPACITY`] entries.
-    pub(crate) fn new() -> Self {
-        Self::weighing(CAPACITY, |_, _| 1)
+    /// An empty memo of the function `what`, of at most [`CAPACITY`]
+    /// entries.
+    pub(crate) fn new(what: &'static str) -> Self {
+        Self::weighing(what, CAPACITY, |_, _| 1)
     }
 
-    /// An empty memo held to `room`, an entry's share what `weigh` says.
-    pub(crate) fn weighing(room: usize, weigh: fn(&K, &V) -> usize) -> Self {
+    /// An empty memo of the function `what`, held to `room`, an entry's
+    /// share what `weigh` says.
+    pub(crate) fn weighing(what: &'static str, room: usize, weigh: fn(&K, &V) -> usize) -> Self {
         Self {
+            what,
             map: HashMap::new(),
             weight: 0,
             room,
@@ -144,7 +153,7 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
 ) -> V {
     let hit = memo.with(|m| {
         let mut m = m.borrow_mut();
-        let hit = m.map.get(&key).cloned();
+        let hit = m.map.get(&key).map(|held| held.read().clone());
         if hit.is_some() {
             m.counts.0 += 1;
         } else {
@@ -155,7 +164,9 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
     if let Some(hit) = hit {
         return hit;
     }
-    let value = compute();
+    let what = memo.with(|m| m.borrow().what);
+    let held = Held::of(what, |to| key.hash(to), compute);
+    let value = held.read().clone();
     memo.with(|m| {
         let mut m = m.borrow_mut();
         let weight = (m.weigh)(&key, &value);
@@ -164,7 +175,7 @@ pub(crate) fn read<K: Eq + Hash, V: Clone>(
             m.weight = 0;
         }
         m.weight = m.weight.saturating_add(weight);
-        m.map.insert(key, value.clone());
+        m.map.insert(key, held);
     });
     value
 }
@@ -204,7 +215,7 @@ mod tests {
     fn a_memo_is_cleared_where_it_has_no_room() {
         std::thread_local! {
             static MEMO: core::cell::RefCell<Memo<u8, usize>> =
-                core::cell::RefCell::new(Memo::weighing(10, |_, &w| w));
+                core::cell::RefCell::new(Memo::weighing("a test", 10, |_, &w| w));
         }
         let misses = |keys: &[(u8, usize)]| {
             let before = counts(&MEMO).1;

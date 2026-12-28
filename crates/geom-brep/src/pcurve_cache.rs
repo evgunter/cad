@@ -4853,7 +4853,7 @@ mod span_memo {
 
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<Words, Spans>> =
-            core::cell::RefCell::new(crate::memo::Memo::new());
+            core::cell::RefCell::new(crate::memo::Memo::new("first_spans"));
     }
 
     /// What [`super::spans_of`] reads besides its knots' value channel
@@ -5354,7 +5354,7 @@ mod limb2_memo {
 
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<Words, Round>> =
-            core::cell::RefCell::new(crate::memo::Memo::new());
+            core::cell::RefCell::new(crate::memo::Memo::new("round"));
     }
 
     /// The inputs every round of one reading shares: the operands
@@ -5585,7 +5585,7 @@ mod limb2_quick {
 
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<Key, Option<Part>>> =
-            core::cell::RefCell::new(crate::memo::Memo::new());
+            core::cell::RefCell::new(crate::memo::Memo::new("part"));
     }
 
     #[cfg(test)]
@@ -5781,7 +5781,9 @@ mod limb2_quick {
             .map(|dk| (dk, f64::INFINITY, false))
             .collect();
         let (mut cleared, mut work) = (Vec::new(), 0usize);
+        let search = geom_core::work::Search::open();
         while let Some(((d, k), parent, clipped)) = pending.pop() {
+            search.round();
             work += 1;
             if work > WORK {
                 return None;

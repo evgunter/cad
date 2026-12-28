@@ -3795,6 +3795,7 @@ fn walk<T: Real, Q: Question<T>>(
         over_pairs: false,
     };
     let mut deepest = 0;
+    let search = geom_core::work::Search::open();
     while !frontier.is_empty() {
         // The whole-frontier budget check, the driver's own: every task
         // on it becomes at least one leaf, so when they cannot fit none
@@ -3806,6 +3807,7 @@ fn walk<T: Real, Q: Question<T>>(
         }
         let mut tasks = frontier.into_iter();
         while let Some(task) = tasks.next() {
+            search.round();
             w.left = tasks.len();
             let (Some(x), Some(y)) = (wa.get(task.i), wb.get(task.j)) else {
                 // Unreachable: the frontier was built from these very
@@ -10478,6 +10480,8 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    // One question of the whole body, its windows and first pairs included.
+    let _search = geom_core::work::Search::open();
     let lane = ClearanceLane::<T>::certified();
     let side = Side {
         body: of.body(),

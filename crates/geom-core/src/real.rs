@@ -625,6 +625,12 @@ pub trait Real:
         false
     }
 
+    /// **Writes all that this value is**, by its bits: what tells a kept
+    /// result's input from another in a count of work
+    /// ([`crate::work::Content`]). It is an identity and no comparison: no
+    /// decision reads it.
+    fn write_content(self, to: &mut crate::work::Content);
+
     /// **What a certifying door's record is held as at this scalar**:
     /// the record itself where the scalar certifies, and
     /// [`Uncertified`] where it never does (a dual, DL1). An edge a
@@ -3607,6 +3613,10 @@ pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
 impl Real for f64 {
     fn same_value(self, other: Self) -> bool {
         self.to_bits() == other.to_bits()
+    }
+
+    fn write_content(self, to: &mut crate::work::Content) {
+        to.word(self.to_bits());
     }
 
     fn same_number(self, other: Self) -> bool {

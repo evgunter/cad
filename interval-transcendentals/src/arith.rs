@@ -12,6 +12,7 @@ use crate::round::{add_hi, add_lo, div_hi, div_lo, mul_hi, mul_lo, sub_hi, sub_l
 impl Add for DInterval {
     type Output = Self;
     fn add(self, rhs: Self) -> Self {
+        crate::work::one();
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }
@@ -23,6 +24,7 @@ impl Add for DInterval {
 impl Sub for DInterval {
     type Output = Self;
     fn sub(self, rhs: Self) -> Self {
+        crate::work::one();
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }
@@ -50,6 +52,7 @@ impl Mul for DInterval {
     /// either operand is a one-signed non-point interval
     /// ([`DInterval::signed_corners`]), bit for bit the fold.
     fn mul(self, rhs: Self) -> Self {
+        crate::work::one();
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }
@@ -215,6 +218,7 @@ impl DInterval {
         {
             return self * w;
         }
+        crate::work::one();
         self.nonneg_corners(w)
             .unwrap_or_else(|| self.corner_product(w))
     }
@@ -316,6 +320,7 @@ impl Div for DInterval {
     /// A divisor touching zero is a domain violation: decoration drops to
     /// `Trv`; a divisor identically `[0,0]` yields Empty.
     fn div(self, rhs: Self) -> Self {
+        crate::work::one();
         if let Some(p) = Self::propagate2(&self, &rhs) {
             return p;
         }

@@ -1239,7 +1239,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 .reduce(SineReading::least)
         };
         let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
+        let search = geom_core::work::Search::open();
         for span in &self.spans() {
+            search.round();
             let reads = span.read.map(|i| i.and_then(at));
             let Some(sample) = span.read.iter().flatten().next().copied() else {
                 return Err(WedgeEscalation::at(

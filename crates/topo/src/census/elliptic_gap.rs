@@ -491,7 +491,9 @@ fn in_slabs<T: Decide>(
     let deep = Allowed::fixed(HALVINGS).limit();
     let mut open = vec![(run, 0)];
     let mut read = 0;
+    let search = geom_core::work::Search::open();
     while let Some(((lo, hi), halved)) = open.pop() {
+        search.round();
         read += 1;
         if read > allowed {
             return false;

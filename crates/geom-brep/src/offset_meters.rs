@@ -1414,14 +1414,14 @@ fn cells_weight(key: &Vec<u64>, cells: &std::rc::Rc<Vec<PatchCell>>) -> usize {
 std::thread_local! {
     /// A chart's cells: one that refuses weighs its numbers.
     static ARM_CELLS: CellMemo<HeldCells> =
-        core::cell::RefCell::new(crate::memo::Memo::weighing(CELLS_ROOM, |key, cells| {
+        core::cell::RefCell::new(crate::memo::Memo::weighing("arm_cells", CELLS_ROOM, |key, cells| {
             cells.as_ref().map_or_else(
                 || size_of::<(Vec<u64>, HeldCells)>() + key.capacity() * size_of::<u64>(),
                 |cells| cells_weight(key, cells),
             )
         }));
     static SPAN_CELL_CELLS: CellMemo<std::rc::Rc<Vec<PatchCell>>> =
-        core::cell::RefCell::new(crate::memo::Memo::weighing(CELLS_ROOM, cells_weight));
+        core::cell::RefCell::new(crate::memo::Memo::weighing("span_cell_cells", CELLS_ROOM, cells_weight));
 }
 
 /// How often this thread bounded a chart's cells whole

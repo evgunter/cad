@@ -48,7 +48,10 @@
 //! surgery is the face-replacement problem, and it lives with the
 //! consumer that performs it.
 
+use std::hash::Hasher as _;
 use std::sync::{Arc, OnceLock};
+
+use geom_core::work::{Content, Held};
 
 use geom_core::Real;
 
@@ -272,7 +275,7 @@ pub struct ApproxSurface<T: Real> {
     window: ApproxWindow,
     /// [`Self::screw_net`]'s answer, once it is asked: a function of the
     /// three above.
-    screw_net: OnceLock<Option<Arc<super::screw_fit::ScrewNet>>>,
+    screw_net: OnceLock<Held<Option<Arc<super::screw_fit::ScrewNet>>>>,
 }
 
 impl<T: Real> ApproxSurface<T> {
@@ -375,11 +378,20 @@ impl<T: geom_core::SpanLocate> ApproxSurface<T> {
     pub fn screw_net(&self) -> Option<Arc<super::screw_fit::ScrewNet>> {
         self.screw_net
             .get_or_init(|| {
-                let stated = self.screw()?;
-                super::screw_fit::ScrewNet::read(stated, &self.fit)
-                    .ok()
-                    .map(Arc::new)
+                let of = |to: &mut Content| {
+                    to.write_u128(self.fit.content());
+                    self.screw()
+                        .into_iter()
+                        .for_each(|s| super::screw_fit::write_motion(s, to));
+                };
+                Held::of("screw_net", of, || {
+                    let stated = self.screw()?;
+                    super::screw_fit::ScrewNet::read(stated, &self.fit)
+                        .ok()
+                        .map(Arc::new)
+                })
             })
+            .read()
             .clone()
     }
 }

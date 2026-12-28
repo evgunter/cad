@@ -3154,6 +3154,7 @@ fn decomposition_witness<T: Decide + Bounds>(
     }
     let mut spent = 0usize;
     let abscissae = event_abscissae(&segments);
+    let search = geom_core::work::Search::open();
     for slab in abscissae.windows(2) {
         let x = geom::mid_param(slab[0], slab[1]);
         // An adjacent-float slab has no interior to sample.
@@ -3163,6 +3164,7 @@ fn decomposition_witness<T: Decide + Bounds>(
         let mut ys: Vec<f64> = segments.iter().filter_map(|s| s.at_abscissa(x)).collect();
         ys.sort_by(f64::total_cmp);
         for cell in ys.windows(2) {
+            search.round();
             let y = geom::mid_param(cell[0], cell[1]);
             if !(y > cell[0] && y < cell[1]) {
                 continue;

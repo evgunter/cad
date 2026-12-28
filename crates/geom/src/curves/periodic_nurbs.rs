@@ -73,6 +73,9 @@ use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{Interval, Point3, Real, Vec3};
 use std::sync::{Arc, OnceLock};
 
+use crate::memo::by_digest;
+use geom_core::work::{Content, Held};
+
 use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
 use super::nurbs::cut::{End, one_quantity, touches};
@@ -205,8 +208,8 @@ pub struct PeriodicNurbs3<T: Real> {
 /// ([`crate::memo::session_memo`]), so what one remembers of itself lasts
 /// as long as the data.
 struct Turned<T: Real> {
-    base: OnceLock<NurbsCurve3<T>>,
-    two_turns: OnceLock<NurbsCurve3<T>>,
+    base: OnceLock<Held<NurbsCurve3<T>>>,
+    two_turns: OnceLock<Held<NurbsCurve3<T>>>,
 }
 
 impl<T: Real> Default for Turned<T> {
@@ -224,11 +227,11 @@ impl<T: Real> Default for Turned<T> {
 /// acceleration bounds are its base opening's.
 struct Memo<T: Real> {
     /// [`PeriodicNurbs3::held_scale`].
-    scale: OnceLock<f64>,
+    scale: OnceLock<Held<f64>>,
     /// [`PeriodicNurbs3::held_projection`].
-    projection: OnceLock<Arc<PeriodicNurbs3<T::Value>>>,
+    projection: OnceLock<Held<Arc<PeriodicNurbs3<T::Value>>>>,
     /// [`HoldsBrackets::held_brackets`].
-    brackets: OnceLock<HeldBrackets<PeriodicNurbs3<Interval>>>,
+    brackets: OnceLock<Held<HeldBrackets<PeriodicNurbs3<Interval>>>>,
 }
 
 impl<T: Real> Default for Memo<T> {
@@ -494,15 +497,33 @@ impl<T: Real> HoldsBrackets<T> for PeriodicNurbs3<T> {
     where
         T: geom_core::CertifiedEnclosure,
     {
-        crate::memo::session_memo(&self.memo.brackets, || HeldBrackets::of(self))
+        crate::memo::session_memo(&self.memo.brackets, "brackets", self.writes(), || {
+            HeldBrackets::of(self)
+        })
     }
 }
 
 impl<T: Real> PeriodicNurbs3<T> {
+    /// Writes the loop's own numbers: the two openings are made from them.
+    fn writes(&self) -> impl FnOnce(&mut Content) {
+        |to| {
+            to.scalars(self.knots.iter().copied());
+            to.scalars(
+                self.control
+                    .iter()
+                    .flat_map(|p| [p.x, p.y, p.z])
+                    .collect::<Vec<_>>()
+                    .into_iter(),
+            );
+            self.period.write_content(to);
+            to.word(u64::from(self.flipped));
+        }
+    }
+
     /// The loop without its tangent, held with it
     /// ([`NurbsCurve3::held_projection`]).
     pub(crate) fn held_projection(&self) -> Arc<PeriodicNurbs3<T::Value>> {
-        crate::memo::session_memo(&self.memo.projection, || {
+        crate::memo::session_memo(&self.memo.projection, "projection", self.writes(), || {
             Arc::new(geom_core::scalar_map::MapScalar::projected(self))
         })
     }
@@ -684,10 +705,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     fn held_oriented(
         &self,
         opening: &NurbsCurve3<T>,
-        back: &OnceLock<NurbsCurve3<T>>,
+        back: &OnceLock<Held<NurbsCurve3<T>>>,
     ) -> NurbsCurve3<T> {
         if self.flipped {
-            crate::memo::session_memo(back, || opening.reversed())
+            crate::memo::session_memo(back, "reversed", by_digest(|| opening.content()), || {
+                opening.reversed()
+            })
         } else {
             opening.clone()
         }
@@ -930,7 +953,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// The loop's rounding scale, held with it
     /// ([`NurbsCurve3::held_scale`]).
     pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
-        crate::memo::session_memo(&self.memo.scale, read)
+        crate::memo::session_memo(&self.memo.scale, "scale", self.writes(), read)
     }
 
     /// The first derivative at `t`.

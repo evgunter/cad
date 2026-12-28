@@ -336,7 +336,9 @@ pub(super) fn search<const N: usize>(
     if read(a, b)?.is_some() {
         pairs.push((a.clone(), b.clone()));
     }
+    let search = geom_core::work::Search::open();
     while let Some((a, b)) = pairs.pop() {
+        search.round();
         let split_a = match (a.piece().is_none(), b.piece().is_none()) {
             (true, false) => true,
             (false, true) => false,

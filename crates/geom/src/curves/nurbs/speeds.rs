@@ -10,6 +10,7 @@
 //! brackets, its projection), hold cells of their own.
 
 use geom_core::SpanLocate;
+use geom_core::work::Held;
 use std::sync::{Arc, OnceLock};
 
 use super::{NurbsCurve3, proved_below, spans_met};
@@ -29,7 +30,7 @@ pub(super) struct SpanSpeeds<T> {
 /// span's own window of knots, control points and weights and of the arm
 /// (rational or not), so curves that agree on those bit for bit may hold
 /// one cell ([`NurbsCurve3::sharing_speeds`]).
-pub(super) type SpeedCell<T> = Arc<OnceLock<Option<SpanSpeeds<T>>>>;
+pub(super) type SpeedCell<T> = Arc<OnceLock<Held<Option<SpanSpeeds<T>>>>>;
 
 /// **A spline's speeds by span**, each cell filled on its own first read,
 /// so a reader of a few spans of a long net costs those spans.
@@ -253,29 +254,6 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     fn same_window(&self, i: usize, other: &Self, j: usize) -> Option<bool> {
         let (ours, theirs) = (self.window_values(i)?, other.window_values(j)?);
         Some(ours.zip(theirs).all(|(x, y)| x.same_value(y)))
-    }
-
-    /// All that span `k`'s speeds are cut from but the arm: the `2p` knots
-    /// of the derivative there, and the window of weights and control
-    /// points.
-    ///
-    /// Every field that states the curve is named, as in
-    /// [`NurbsCurve3::same_values`]: one added to the curve does not
-    /// compile in either until it is read there or passed over.
-    fn window_values(&self, k: usize) -> Option<impl Iterator<Item = T> + '_> {
-        let Self {
-            knots,
-            control,
-            weights,
-            memo: _,
-            spans: _,
-        } = self;
-        let p = knots.degree();
-        let window = k.checked_sub(p)?..=k;
-        let knots = knots.values().get(k + 1 - p..=k + p)?.iter();
-        let weights = weights.values().get(window.clone())?.iter();
-        let points = control.get(window)?.iter();
-        Some((knots.chain(weights).copied()).chain(points.flat_map(|q| [q.x, q.y, q.z])))
     }
 }
 

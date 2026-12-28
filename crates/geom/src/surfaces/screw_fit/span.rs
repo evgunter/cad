@@ -110,7 +110,7 @@ impl ScrewNet {
     /// length, so the partials at every height are bounded by one read.
     #[must_use]
     pub fn stretch(&self) -> Option<WallStretch> {
-        *self.stretch.get_or_init(|| {
+        *self.held(&self.stretch, "stretch", || {
             let mut read: Option<WallStretch> = None;
             for (s_u, s_s) in self.partials() {
                 let s_v = s_s / point(self.spans().1);

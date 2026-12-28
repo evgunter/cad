@@ -291,7 +291,9 @@ fn parts_excess(
     let (mut tilt, mut rest, mut steepest) = (zero, zero, zero);
     // First in, first read, so that a budget that runs out has read the
     // chart evenly.
+    let search = geom_core::work::Search::open();
     while let Some(part) = open.pop_front() {
+        search.round();
         read += 1;
         let cell = parts.read(part);
         let normal = cell.s_u.cross(&cell.s_v);

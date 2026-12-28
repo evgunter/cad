@@ -179,7 +179,9 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             knot_cells(self.knot_values_v()),
         ];
         let mut stack = vec![Piece::Block(0..cells[0].len(), 0..cells[1].len())];
+        let search = geom_core::work::Search::open();
         while let Some(piece) = stack.pop() {
+            search.round();
             read += 1;
             let square = way(&run);
             if read > most {

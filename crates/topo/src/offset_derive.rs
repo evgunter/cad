@@ -3354,7 +3354,9 @@ fn stays_off_the_old_plane(
     let mut in_band = None;
     let mut pieces = vec![walk];
     let mut work = geom_core::work::Counter::new(most);
+    let search = geom_core::work::Search::open();
     while let Some(piece) = pieces.pop() {
+        search.round();
         if !work.admits(1) {
             return Ok(Err(CornerVerdict::ReturnUnread {
                 spent: work.ran_out(),

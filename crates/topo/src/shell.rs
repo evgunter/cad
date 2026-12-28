@@ -6060,7 +6060,9 @@ impl<T: Decide> MovedWall<T> {
                     key(edge.end),
                 )]);
                 let mut splits = 0;
+                let search = geom_core::work::Search::open();
                 while let Some((piece, a, b)) = work.pop_front() {
+                    search.round();
                     let (c, rho) = piece.ball();
                     // The offset off `L` as its own distance, not
                     // `|w|² − along²`, which cancels to noise when a small

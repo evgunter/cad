@@ -33,7 +33,7 @@ impl ScrewNet {
     /// is not finite.
     #[must_use]
     pub fn radii(&self) -> Option<WallRadii> {
-        *self.radii.get_or_init(|| self.read_radii())
+        *self.held(&self.radii, "radii", || self.read_radii())
     }
 
     /// [`Self::radii`]'s answer, read off the section.
@@ -311,9 +311,11 @@ impl ScrewNet {
         // falling all along.
         let mut parts: Vec<(Part, bool, Against)> = Vec::new();
         let mut left = PARTS_READ + PARTS_READ_A_SPAN * spans.len();
+        let search = geom_core::work::Search::open();
         for (span, of) in spans.iter().enumerate() {
             let mut open = vec![(of.over, 0)];
             while let Some((over, depth)) = open.pop() {
+                search.round();
                 let read = against(span, over);
                 left = left.checked_sub(1).ok_or_else(|| ends_at(&read))?;
                 if sign(read.off, room).is_some() {

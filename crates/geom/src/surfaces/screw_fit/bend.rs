@@ -42,7 +42,7 @@ impl ScrewNet {
     /// singular somewhere, or a number that it needs is not finite.
     #[must_use]
     pub fn bend(&self) -> Option<f64> {
-        *self.bend.get_or_init(|| self.read_bend())
+        *self.held(&self.bend, "bend", || self.read_bend())
     }
 
     /// [`Self::bend`]'s answer, read off the section.

@@ -147,6 +147,8 @@ mod invtrig;
 mod ops;
 mod round;
 mod trig;
+mod work;
 
 pub use consts::{frac_pi_2, pi, tau};
 pub use interval::{DInterval, Decoration};
+pub use work::operations;

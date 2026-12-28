@@ -1267,7 +1267,9 @@ fn run_clears(
     band: Band,
 ) -> bool {
     let clear = |distance| stop_clear(CellRegionRead::NearGap, distance, reach, error, band);
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         if clear(run.low()) {
             return true;
         }

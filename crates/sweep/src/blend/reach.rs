@@ -257,7 +257,9 @@ fn leads_to_floor<T: Bounds, P>(
     let mut left: Vec<(f64, P)> = left.into_iter().map(keyed).collect();
     // The lowest last, to be opened first.
     left.sort_by(|p, q| q.0.total_cmp(&p.0));
+    let search = geom_core::work::Search::open();
     for _ in 0..FLOOR_READS {
+        search.round();
         let Some((_, piece)) = left.pop() else {
             return false;
         };
@@ -2980,7 +2982,9 @@ fn clearance<'a, T: Bounds, P: 'a>(
     // The cells left uncleared with the budget spent, and whether one too
     // fine to halve was.
     let (mut left, mut floor) = (Vec::new(), false);
+    let search = geom_core::work::Search::open();
     while let Some(cell) = queue.pop_front() {
+        search.round();
         let reading = read(&cell);
         let small = fine(site, reading.width, band);
         let given = if sure(CELL_CLEAR, reading.clear, band) {
@@ -3120,7 +3124,9 @@ fn inside_bound<'a, T: Bounds>(
     let mut queue = VecDeque::from([bounds]);
     let mut most: Option<T> = None;
     let mut work = Counter::new(cells);
+    let search = geom_core::work::Search::open();
     while let Some(cell) = queue.pop_front() {
+        search.round();
         let Reading {
             inner,
             off,
@@ -3527,7 +3533,9 @@ fn curve_in_core<T: Bounds>(
     let mut queue = VecDeque::from([(t0, t1)]);
     let mut pieces: Vec<(T, T, T, f64)> = Vec::new();
     let mut work = Counter::new(allowed);
+    let search = geom_core::work::Search::open();
     while let Some(piece @ (a, b)) = queue.pop_front() {
+        search.round();
         let reading = read(&piece);
         if sure(EDGE_INSIDE, reading.clear, band) {
             pieces.push((a, b, reading.inner, reading.width));

@@ -1595,7 +1595,9 @@ fn walk<T: Decide>(
     let mut claims: Vec<[f64; 4]> = Vec::new();
     let (mut found, mut unread) = (Vec::new(), Vec::new());
     let mut visits = 0usize;
+    let search = geom_core::work::Search::open();
     while let Some((cell, before)) = stack.pop() {
+        search.round();
         visits += 1;
         measure.visits += 1;
         measure.depth = measure.depth.max(cell.depth);

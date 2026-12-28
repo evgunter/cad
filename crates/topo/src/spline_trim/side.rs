@@ -927,7 +927,9 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
             let straight = edge.carrier.as_line().is_some();
             let at = |i: u64, n: u64| S::station(t0, t1, i, n);
             let mut pieces = vec![((0_u64, 1_u64), first, last)];
+            let search = geom_core::work::Search::open();
             while let Some(((i, n), a, b)) = pieces.pop() {
+                search.round();
                 let (length, d) = if straight {
                     ((b - a).norm(), off_line(a, b))
                 } else {
@@ -993,7 +995,9 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
             |x: S| steer(CurvedSideRead::Piece, Margin::sign_of(x), "F74") == Pick::Positive;
         let mut least: Option<S> = None;
         let mut pieces = vec![(1_u64, piece.clone())];
+        let search = geom_core::work::Search::open();
         while let Some((n, piece)) = pieces.pop() {
+            search.round();
             let points = self.hull_over(piece.bbox().ok_or(SideUnread::NoBox)?)?;
             let Some(&first) = points.first() else {
                 return Ok(None);

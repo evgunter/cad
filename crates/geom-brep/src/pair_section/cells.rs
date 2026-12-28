@@ -1217,7 +1217,9 @@ pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<
         REFINE_FLOOR.max(REFINE_PER_CELL.saturating_mul(first)),
     )));
     let mut descent: Option<Descent<()>> = None;
+    let search = geom_core::work::Search::open();
     for round in 0u32.. {
+        search.round();
         let scan = Scan::of(arcs, &active, by);
         if scan.worst.iter().all(Option::is_none) {
             break;

@@ -437,7 +437,7 @@ fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
 fn span_basis(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<[u64; 10], SpanBasis>> =
-            core::cell::RefCell::new(crate::memo::Memo::new());
+            core::cell::RefCell::new(crate::memo::Memo::new("span_basis"));
     }
     crate::memo::read(&MEMO, basis_key(alpha, a, b, n), || {
         span_basis_of(alpha, a, b, n)
@@ -857,7 +857,7 @@ fn factored_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> FactoredBasis {
 fn factored_basis(alpha: &Alpha, a: f64, b: f64, n: usize) -> FactoredBasis {
     std::thread_local! {
         static MEMO: core::cell::RefCell<crate::memo::Memo<[u64; 10], FactoredBasis>> =
-            core::cell::RefCell::new(crate::memo::Memo::new());
+            core::cell::RefCell::new(crate::memo::Memo::new("factored_basis"));
     }
     crate::memo::read(&MEMO, basis_key(alpha, a, b, n), || {
         factored_basis_of(alpha, a, b, n)

@@ -182,11 +182,13 @@ use geom_core::spline::{
 };
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::collections::BTreeMap;
+use std::hash::{Hash as _, Hasher as _};
 use std::sync::{Arc, OnceLock};
 
 use crate::cover::{ParamWindow, Pieced};
-use crate::memo::{Table, kept, session_memo};
+use crate::memo::{Table, by_digest, kept, session_memo};
 use crate::net;
+use geom_core::work::{Content, Held};
 
 pub(in crate::curves) mod cut;
 mod speeds;
@@ -218,7 +220,7 @@ struct SpanAccel<T> {
     /// Each piece's bound on `‖C″‖`, in piece order.
     pieces: Vec<T>,
     /// Its bound on the curvature, once read (`span_curvature`).
-    curvature: OnceLock<T>,
+    curvature: OnceLock<Held<T>>,
 }
 
 /// **The entries of a table of knot spans that `run` is not proved clear
@@ -262,24 +264,29 @@ const END_ROUNDINGS: f64 = 64.0;
 /// scale, and its two images at another scalar, each filled on its first
 /// read outside a symbolic session ([`session_memo`]).
 struct Memo<T: Real> {
+    /// The curve's own digest (`content`), which the cells below are known
+    /// by.
+    // kept: free — a digest, which counts nothing
+    content: OnceLock<u128>,
     /// `speed_lower_bound`.
-    speed: OnceLock<geom_core::InfSpeed<T>>,
+    speed: OnceLock<Held<geom_core::InfSpeed<T>>>,
     /// `speed_upper_bound`.
-    speed_sup: OnceLock<geom_core::SupSpeed<T>>,
+    speed_sup: OnceLock<Held<geom_core::SupSpeed<T>>>,
     /// Each span's speed pieces, read ([`SpeedSpans`]).
+    // kept: free — the table's rows, whose cells are charged as they are read
     speed_spans: OnceLock<SpeedSpans<T>>,
     /// `accel_upper_bound`.
-    accel: OnceLock<T>,
+    accel: OnceLock<Held<T>>,
     /// `accel_upper_bound_over`'s table.
-    accel_spans: OnceLock<Arc<AccelSpans<T>>>,
+    accel_spans: OnceLock<Held<Arc<AccelSpans<T>>>>,
     /// [`NurbsCurve3::held_scale`]; a 2-D curve's is never read.
-    scale: OnceLock<f64>,
+    scale: OnceLock<Held<f64>>,
     /// [`NurbsCurve3::held_projection`]; a 2-D curve's is never read.
-    projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
+    projection: OnceLock<Held<Arc<NurbsCurve3<T::Value>>>>,
     /// [`HoldsBrackets::held_brackets`]; a 2-D curve's is never read.
-    brackets: OnceLock<HeldBrackets<NurbsCurve3<Interval>>>,
+    brackets: OnceLock<Held<HeldBrackets<NurbsCurve3<Interval>>>>,
     /// [`NurbsCurve3::proved_speeds`]; a 2-D curve's is never read.
-    proved_speeds: OnceLock<Option<Arc<[PieceSpeed]>>>,
+    proved_speeds: OnceLock<Held<Option<Arc<[PieceSpeed]>>>>,
 }
 
 /// The speed bound of one piece of a knot span, proved
@@ -295,6 +302,7 @@ pub(crate) struct PieceSpeed {
 impl<T: Real> Default for Memo<T> {
     fn default() -> Self {
         Self {
+            content: OnceLock::new(),
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
             speed_spans: OnceLock::new(),
@@ -314,6 +322,7 @@ impl<T: Real> Memo<T> {
     /// as one entry a span, so a table filled in part reads as neither.
     fn filled(&self) -> Vec<(&'static str, bool)> {
         let Self {
+            content: _,
             speed,
             speed_sup,
             speed_spans,
@@ -716,6 +725,22 @@ macro_rules! nurbs_curve {
         }
 
         impl<T: Real> $Curve<T> {
+            /// **The curve's own numbers, digested** ([`Content`]), once
+            /// for each value: its knots with their runs, its control
+            /// points and its weights.
+            pub(crate) fn content(&self) -> u128 {
+                *self.memo.content.get_or_init(|| {
+                    Content::digest::<Self>("a spline", |to| {
+                        self.knots.structure().hash(to);
+                        to.scalars(self.knots.values().iter().copied());
+                        to.scalars(self.weights.values().iter().copied());
+                        for p in &self.control {
+                            $(p.$c.write_content(to);)+
+                        }
+                    })
+                })
+            }
+
             /// **C6's interim**: the `f64` knot vector, where every held
             /// knot is a point ([`Knots::structure_f64_interim`], which
             /// refuses loud, by the reader's location, on a carrier with
@@ -1425,7 +1450,9 @@ macro_rules! nurbs_curve {
             /// one the meter is computed afresh and nothing it mints is
             /// kept.
             pub fn speed_lower_bound(&self) -> geom_core::InfSpeed<T> {
-                session_memo(&self.memo.speed, || self.speed_lower_bound_uncached())
+                session_memo(&self.memo.speed, "speed", by_digest(|| self.content()), || {
+                    self.speed_lower_bound_uncached()
+                })
             }
 
             /// A certified **upper** bound on `‖C′(t)‖` over the whole
@@ -1442,7 +1469,7 @@ macro_rules! nurbs_curve {
             ///
             /// Memoised on the same terms as [`Self::speed_lower_bound`].
             pub fn speed_upper_bound(&self) -> geom_core::SupSpeed<T> {
-                session_memo(&self.memo.speed_sup, || {
+                session_memo(&self.memo.speed_sup, "speed_sup", by_digest(|| self.content()), || {
                     geom_core::SupSpeed::new(
                         self.speed_spans()
                             .cells
@@ -1565,6 +1592,23 @@ macro_rules! nurbs_curve {
                 })
             }
 
+            /// All that span `k`'s speeds are cut from but the arm: the
+            /// `2p` knots of the derivative there, and the window of
+            /// weights and control points.
+            ///
+            /// Every field that states the curve is named, as in
+            /// [`Self::same_values`]: one added to the curve does not
+            /// compile in either until it is read there or passed over.
+            fn window_values(&self, k: usize) -> Option<impl Iterator<Item = T> + '_> {
+                let Self { knots, control, weights, memo: _, $($spans: _,)? } = self;
+                let p = knots.degree();
+                let window = k.checked_sub(p)?..=k;
+                let knots = knots.values().get(k + 1 - p..=k + p)?.iter();
+                let weights = weights.values().get(window.clone())?.iter();
+                let points = control.get(window)?.iter();
+                Some((knots.chain(weights).copied()).chain(points.flat_map(|q| [$(q.$c),+])))
+            }
+
             /// The knot indices of the nonempty spans, ascending.
             fn nonempty_spans(&self) -> impl Iterator<Item = usize> + '_ {
                 let kv = self.knots.structure();
@@ -1599,7 +1643,11 @@ macro_rules! nurbs_curve {
             /// reader of one half cuts for itself there
             /// ([`Self::span_sups`], [`Self::span_infs`]).
             fn span_speeds(&self, (index, cell): &(usize, SpeedCell<T>)) -> Option<SpanSpeeds<T>> {
-                session_memo(cell, || {
+                let of = |to: &mut Content| {
+                    to.word(u64::from(self.speed_spans().rational));
+                    self.window_values(*index).into_iter().flatten().for_each(|x| x.write_content(to));
+                };
+                session_memo(cell, "span_speeds", of, || {
                     let pieces = self.cut_span(*index)?;
                     Some(SpanSpeeds {
                         sups: pieces.iter().map(spline::QuotientPiece::sup_norm).collect(),
@@ -1661,7 +1709,9 @@ macro_rules! nurbs_curve {
             /// (`carrier_speed::accel_hi`, `curvature_hi`) asks it of the
             /// whole curve, once per meeting a walk reads.
             pub fn accel_upper_bound(&self) -> T {
-                session_memo(&self.memo.accel, || self.accel_upper_bound_uncached())
+                session_memo(&self.memo.accel, "accel", by_digest(|| self.content()), || {
+                    self.accel_upper_bound_uncached()
+                })
             }
 
             /// [`Self::accel_upper_bound`]'s computation: once per curve
@@ -1711,7 +1761,9 @@ macro_rules! nurbs_curve {
             /// [`Self::accel_upper_bound_over`]'s table: memoised on the
             /// same terms as [`Self::speed_lower_bound`].
             fn accel_spans(&self) -> Arc<AccelSpans<T>> {
-                session_memo(&self.memo.accel_spans, || Arc::new(self.accel_spans_uncached()))
+                session_memo(&self.memo.accel_spans, "accel_spans", by_digest(|| self.content()), || {
+                    Arc::new(self.accel_spans_uncached())
+                })
             }
 
             /// Each nonempty span's second-order bound (the max of the
@@ -2399,9 +2451,12 @@ impl<T: Real> NurbsCurve3<T> {
     /// every scalar: [`crate::Curve3::value_view`] reads it only where the
     /// scalar carries a tangent, and borrows the curve elsewhere.
     pub(crate) fn held_projection(&self) -> Arc<NurbsCurve3<T::Value>> {
-        session_memo(&self.memo.projection, || {
-            Arc::new(geom_core::scalar_map::MapScalar::projected(self))
-        })
+        session_memo(
+            &self.memo.projection,
+            "projection",
+            by_digest(|| self.content()),
+            || Arc::new(geom_core::scalar_map::MapScalar::projected(self)),
+        )
     }
 }
 
@@ -2412,7 +2467,12 @@ impl<T: Real> HoldsBrackets<T> for NurbsCurve3<T> {
     where
         T: geom_core::CertifiedEnclosure,
     {
-        session_memo(&self.memo.brackets, || HeldBrackets::of(self))
+        session_memo(
+            &self.memo.brackets,
+            "brackets",
+            by_digest(|| self.content()),
+            || HeldBrackets::of(self),
+        )
     }
 }
 
@@ -2484,28 +2544,33 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     /// error grows with the spread of the weights. `None` where a number of
     /// the curve does not certify, or a span has no finite bound.
     pub(crate) fn proved_speeds(&self) -> Option<Arc<[PieceSpeed]>> {
-        session_memo(&self.memo.proved_speeds, || {
-            use geom_core::scalar_map::Reads as _;
-            let c = self.structure_brackets()?;
-            let held = c.knots.values();
-            let mut pieces = Vec::new();
-            for span in c.speed_spans().cells.iter() {
-                let (a, b) = (held[span.0], held[span.0 + 1]);
-                let (lo, hi) = (a.structure_ends()?.lo(), b.structure_ends()?.hi());
-                let sups = c.span_sups(span)?;
-                for (j, sup) in sups.iter().enumerate() {
-                    let at = |j| Interval::station(a, b, j, sups.len()).structure_ends();
-                    let sup = sup.structure_ends()?.hi();
-                    // Held within the span's own ends, so that the pieces
-                    // ascend from one span to the next.
-                    pieces.push(sup.is_finite().then_some(PieceSpeed {
-                        ends: (at(j)?.lo().max(lo), at(j + 1)?.hi().min(hi)),
-                        sup,
-                    })?);
+        session_memo(
+            &self.memo.proved_speeds,
+            "proved_speeds",
+            by_digest(|| self.content()),
+            || {
+                use geom_core::scalar_map::Reads as _;
+                let c = self.structure_brackets()?;
+                let held = c.knots.values();
+                let mut pieces = Vec::new();
+                for span in c.speed_spans().cells.iter() {
+                    let (a, b) = (held[span.0], held[span.0 + 1]);
+                    let (lo, hi) = (a.structure_ends()?.lo(), b.structure_ends()?.hi());
+                    let sups = c.span_sups(span)?;
+                    for (j, sup) in sups.iter().enumerate() {
+                        let at = |j| Interval::station(a, b, j, sups.len()).structure_ends();
+                        let sup = sup.structure_ends()?.hi();
+                        // Held within the span's own ends, so that the pieces
+                        // ascend from one span to the next.
+                        pieces.push(sup.is_finite().then_some(PieceSpeed {
+                            ends: (at(j)?.lo().max(lo), at(j + 1)?.hi().min(hi)),
+                            sup,
+                        })?);
+                    }
                 }
-            }
-            Some(pieces.into())
-        })
+                Some(pieces.into())
+            },
+        )
     }
 
     /// **A bound from below on `‖C′‖` over `run`**
@@ -2591,7 +2656,11 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     /// second-order bounds on their terms; poison where either order's
     /// statement refuses.
     fn span_curvature(&self, accel: &SpanAccel<T>) -> T {
-        session_memo(&accel.curvature, || {
+        let of = |to: &mut Content| {
+            to.write_u128(self.content());
+            to.word(accel.span as u64);
+        };
+        session_memo(&accel.curvature, "curvature", of, || {
             let cells = &self.speed_spans().cells;
             (cells.binary_search_by_key(&accel.span, |(i, _)| *i).ok())
                 .and_then(|at| self.span_infs(&cells[at]))
@@ -2611,7 +2680,12 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     /// caller reads its cover over its whole domain
     /// ([`crate::one_foot::with_reads`]).
     pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
-        session_memo(&self.memo.scale, read)
+        session_memo(
+            &self.memo.scale,
+            "scale",
+            by_digest(|| self.content()),
+            read,
+        )
     }
 }
 
@@ -2670,6 +2744,7 @@ impl NurbsCurve3<Interval> {
         kept(
             self.spans.as_deref(),
             |m| &m.enclosures,
+            ("span_enclosure", || self.content()),
             [lo.to_bits(), hi.to_bits()],
             || self.read_span_enclosure(lo, hi),
         )
@@ -2697,6 +2772,7 @@ impl NurbsCurve3<Interval> {
         kept(
             self.spans.as_deref(),
             |m| &m.covers,
+            ("cover", || self.content()),
             [window.lo, window.hi].map(key),
             || Arc::new(read()),
         )
@@ -2741,6 +2817,7 @@ impl NurbsCurve3<Interval> {
         kept(
             self.spans.as_deref(),
             |m| &m.derivs,
+            ("span_deriv", || self.content()),
             [lo.to_bits(), hi.to_bits()],
             || self.read_span_deriv(lo, hi),
         )

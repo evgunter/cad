@@ -747,7 +747,9 @@ fn rises<T: Decide<Value = T>>(
         return None;
     }
     let mut lows = vec![ends];
+    let search = geom_core::work::Search::open();
     while let Some(cell) = open.pop() {
+        search.round();
         visits += 1;
         if visits > MOST_CELLS {
             wanting.rests();

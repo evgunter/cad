@@ -809,7 +809,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             // span's ends make it however often the edge is cut.
             let at = |i: u64, n: u64| T::station(t0, t1, i, n);
             let mut pieces = vec![((0, 1), first, last)];
+            let search = geom_core::work::Search::open();
             while let Some(((i, n), a, b)) = pieces.pop() {
+                search.round();
                 let length = carried_length(&carrier, (at(i, n), at(i + 1, n)));
                 let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
                 let off = off_piece(ends, length);

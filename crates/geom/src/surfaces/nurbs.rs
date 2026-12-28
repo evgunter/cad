@@ -44,10 +44,12 @@ use geom_core::spline::{
     self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanLocate, SplineError, Weights,
 };
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use std::hash::Hash as _;
 use std::sync::{Arc, OnceLock};
 
-use crate::memo::{Table, kept, session_memo};
+use crate::memo::{Table, by_digest, kept, session_memo};
 use crate::net;
+use geom_core::work::{Content, Held};
 
 /// The surface bounds' piece schedule per direction (D9: structure,
 /// never a decision): [`NurbsSurface::stretch_sup`],
@@ -531,13 +533,17 @@ pub struct NurbsSurface<T: Real> {
     /// [`NurbsSurface::stretch_sup`], filled on first read outside a
     /// symbolic session; on the same terms as the curve's speed memos
     /// (nothing mutates the fields above after construction).
-    stretch: OnceLock<(geom_core::SupSpeed<T>, geom_core::SupSpeed<T>)>,
+    stretch: OnceLock<Held<(geom_core::SupSpeed<T>, geom_core::SupSpeed<T>)>>,
     /// [`NurbsSurface::stretch_floor`] along `u` and `v`, memoised as
     /// `stretch` is.
-    axis_floors: OnceLock<(T, T)>,
+    axis_floors: OnceLock<Held<(T, T)>>,
     /// [`NurbsSurface::area_floor`], memoised apart: its pieces cost
     /// more than the per-axis floors', which most readers stop at.
-    area_floor: OnceLock<T>,
+    area_floor: OnceLock<Held<T>>,
+    /// The surface's own digest (`content`), which what it keeps is known
+    /// by.
+    // kept: free — a digest, which counts nothing
+    content: OnceLock<u128>,
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.
     rects: Option<Arc<RectMemo>>,
@@ -620,6 +626,7 @@ impl<T: Real> core::fmt::Debug for NurbsSurface<T> {
             stretch: _,
             axis_floors: _,
             area_floor: _,
+            content: _,
             rects: _,
         } = self;
         f.debug_struct("NurbsSurface")
@@ -665,6 +672,7 @@ impl<T: SpanLocate> NurbsSurface<T> {
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
+            content: OnceLock::new(),
             rects: None,
         })
     }
@@ -713,6 +721,27 @@ impl NurbsSurface<f64> {
 }
 
 impl<T: Real> NurbsSurface<T> {
+    /// **The surface's own numbers, digested** ([`Content`]), once for each
+    /// value: its knots with their runs, its control points and its
+    /// weights.
+    pub(crate) fn content(&self) -> u128 {
+        *self.content.get_or_init(|| {
+            Content::digest::<Self>("a spline surface", |to| {
+                for knots in [&self.knots_u, &self.knots_v] {
+                    knots.structure().hash(to);
+                    to.scalars(knots.values().iter().copied());
+                }
+                to.scalars(self.weights.values().iter().copied());
+                [self.written.u, self.written.v].hash(to);
+                for p in &self.control {
+                    [p.x, p.y, p.z]
+                        .into_iter()
+                        .for_each(|x| x.write_content(to));
+                }
+            })
+        })
+    }
+
     /// Certified **upper** bounds on `‖S_u‖` and `‖S_v‖` over the whole
     /// domain, in m/param: the max over the [`STRETCH_PIECE_SPLITS`]²
     /// pieces of each nonempty cell of
@@ -724,18 +753,23 @@ impl<T: Real> NurbsSurface<T> {
     /// symbolic session only, as
     /// [`crate::curves::NurbsCurve3::speed_upper_bound`] is.
     pub fn stretch_sup(&self) -> (geom_core::SupSpeed<T>, geom_core::SupSpeed<T>) {
-        session_memo(&self.stretch, || {
-            let pieces = self.pieces(false);
-            let side = |read: fn(&geom_core::spline::CellQuotients<T>) -> T| {
-                geom_core::SupSpeed::new(
-                    pieces
-                        .as_ref()
-                        .and_then(|ps| ps.iter().map(read).reduce(T::max))
-                        .unwrap_or_else(|| T::from_f64(f64::NAN)),
-                )
-            };
-            (side(|c| c.u.sup_norm()), side(|c| c.v.sup_norm()))
-        })
+        session_memo(
+            &self.stretch,
+            "stretch",
+            by_digest(|| self.content()),
+            || {
+                let pieces = self.pieces(false);
+                let side = |read: fn(&geom_core::spline::CellQuotients<T>) -> T| {
+                    geom_core::SupSpeed::new(
+                        pieces
+                            .as_ref()
+                            .and_then(|ps| ps.iter().map(read).reduce(T::max))
+                            .unwrap_or_else(|| T::from_f64(f64::NAN)),
+                    )
+                };
+                (side(|c| c.u.sup_norm()), side(|c| c.v.sup_norm()))
+            },
+        )
     }
 
     /// A lower bound on `‖S_u‖` (`along_u`) or `‖S_v‖` over the whole
@@ -746,13 +780,18 @@ impl<T: Real> NurbsSurface<T> {
     /// floors the norm; poison where a piece's numerator sums to zero
     /// or the statement refuses. Memoised as [`Self::stretch_sup`] is.
     pub fn stretch_floor(&self, along_u: bool) -> T {
-        let (u, v) = session_memo(&self.axis_floors, || {
-            let pieces = self.pieces(false);
-            let least = |read: fn(&geom_core::spline::CellQuotients<T>) -> T| {
-                least_of(pieces.as_deref(), read)
-            };
-            (least(|c| c.u.inf_norm()), least(|c| c.v.inf_norm()))
-        });
+        let (u, v) = session_memo(
+            &self.axis_floors,
+            "axis_floors",
+            by_digest(|| self.content()),
+            || {
+                let pieces = self.pieces(false);
+                let least = |read: fn(&geom_core::spline::CellQuotients<T>) -> T| {
+                    least_of(pieces.as_deref(), read)
+                };
+                (least(|c| c.u.inf_norm()), least(|c| c.v.inf_norm()))
+            },
+        );
         if along_u { u } else { v }
     }
 
@@ -761,13 +800,18 @@ impl<T: Real> NurbsSurface<T> {
     /// `S_u × S_v = M̃/W³`; poison as there. Memoised as
     /// [`Self::stretch_sup`] is.
     pub fn area_floor(&self) -> T {
-        session_memo(&self.area_floor, || {
-            least_of(self.pieces(true).as_deref(), |c| {
-                c.area
-                    .as_ref()
-                    .map_or_else(|| T::from_f64(f64::NAN), |a| a.inf_norm())
-            })
-        })
+        session_memo(
+            &self.area_floor,
+            "area_floor",
+            by_digest(|| self.content()),
+            || {
+                least_of(self.pieces(true).as_deref(), |c| {
+                    c.area
+                        .as_ref()
+                        .map_or_else(|| T::from_f64(f64::NAN), |a| a.inf_norm())
+                })
+            },
+        )
     }
 
     /// The first-order quotients on every piece
@@ -926,6 +970,7 @@ impl<T: Real> NurbsSurface<T> {
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
+            content: OnceLock::new(),
             rects: None,
         }
     }
@@ -1774,6 +1819,7 @@ impl NurbsSurface<Interval> {
         kept(
             self.rects.as_deref(),
             |m| &m.ders,
+            ("point_ders", || self.content()),
             [u.to_bits(), v.to_bits()],
             || self.ders(Interval::from_bounds(u, u), Interval::from_bounds(v, v)),
         )
@@ -1785,6 +1831,7 @@ impl NurbsSurface<Interval> {
         kept(
             self.rects.as_deref(),
             |m| &m.evals,
+            ("point_eval", || self.content()),
             [u.to_bits(), v.to_bits()],
             || self.eval(Interval::from_bounds(u, u), Interval::from_bounds(v, v)),
         )
@@ -1832,6 +1879,7 @@ impl NurbsSurface<Interval> {
         kept(
             self.rects.as_deref(),
             |m| &m.nets,
+            ("rect_net", || self.content()),
             rect_key(u, v),
             || self.read_rect_net(u, v),
         )
@@ -1918,6 +1966,7 @@ impl NurbsSurface<Interval> {
         kept(
             self.rects.as_deref(),
             |m| &m.jets,
+            ("rect_jet", || self.content()),
             rect_key(u, v),
             || self.read_rect_jet(u, v),
         )

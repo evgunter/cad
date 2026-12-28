@@ -1089,7 +1089,9 @@ where
         let mut missed: Option<f64> = None;
         let stalled =
             |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_floor(worst, band));
+        let search = geom_core::work::Search::open();
         loop {
+            search.round();
             let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| stalled(missed))?;
             // The chain on the carrier's own span, before any foot is read
             // at its parameters: knots that collide there are the span's

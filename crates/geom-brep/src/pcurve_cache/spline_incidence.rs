@@ -515,7 +515,9 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         #[cfg(test)]
         let mut cut_short = 0usize;
         let least = |acc: Option<T>, x: T| Some(acc.map_or(x, |a| a.min(x)));
+        let search = geom_core::work::Search::open();
         while let Some(Queued { cell, .. }) = queue.pop() {
+            search.round();
             let gap = self.floor(&cell, moved);
             match decide(SplineChartRead::Hull, Margin::of(gap), band) {
                 Ok(Sign::Positive) => {

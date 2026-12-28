@@ -3777,7 +3777,9 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     };
     let mut pieces = vec![span];
     let mut read = 0;
+    let search = geom_core::work::Search::open();
     while let Some(t) = pieces.pop() {
+        search.round();
         read += 1;
         if read > CONTACT_PIECES {
             return Depth::Split;
@@ -8055,9 +8057,11 @@ impl SphereChain {
         };
         let mut read: Vec<(Beside, ChartRect)> = Vec::with_capacity(self.links.len());
         let mut visits = 0usize;
+        let search = geom_core::work::Search::open();
         for &link in &self.links {
             let mut stack = vec![(link, 0u32)];
             while let Some((l, depth)) = stack.pop() {
+                search.round();
                 visits += 1;
                 if visits > CHAIN_VISITS {
                     return None;
@@ -11451,9 +11455,11 @@ fn wall_told(
         .map(|&pq| [Axis::U, Axis::V].map(|axis| h.unmoved(axis, pq)))
         .collect();
     let mut budget = WITHIN;
+    let search = geom_core::work::Search::open();
     for k in copies {
         let mut todo: Vec<_> = pieces.iter().copied().zip(read.iter().map(Some)).collect();
         while let Some(((p, q), known)) = todo.pop() {
+            search.round();
             let boxed = [Axis::U, Axis::V].map(|axis| {
                 let unmoved = known.map_or_else(|| h.unmoved(axis, (p, q)), |r| r[axis.index()]);
                 moved(unmoved, turns(k[axis.index()]))
@@ -21178,7 +21184,9 @@ fn copy_misses(
         .iter()
         .map(|&(pq, image)| (pq, 0_u32, Some(image)))
         .collect();
+    let search = geom_core::work::Search::open();
     while let Some(((p, q), depth, image)) = todo.pop() {
+        search.round();
         let image = image.unwrap_or_else(|| h.at(Interval::from_bounds(p, q)));
         if !meets_rect(shifted(image, c), r) {
             continue;
@@ -22050,7 +22058,9 @@ fn walk_from_vertex(
             todo.reverse();
         }
         let mut gone = false;
+        let search = geom_core::work::Search::open();
         while let Some(((a, z), depth)) = todo.pop() {
+            search.round();
             let t = Interval::from_bounds(a, z);
             if !meets_rect(shifted(h.at(t), c), r) {
                 gone = true;
@@ -25855,7 +25865,9 @@ fn met_from(
     let width = |v: Interval| certified_hi(v) - certified_lo(v);
     // The parts not read, the nearest to `end` last.
     let mut ahead = vec![(0.0, 1.0)];
+    let search = geom_core::work::Search::open();
     for _ in 0..END_READINGS {
+        search.round();
         let Some(s) = ahead.pop() else {
             return Ok(None);
         };

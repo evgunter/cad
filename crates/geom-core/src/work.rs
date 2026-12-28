@@ -11,6 +11,10 @@
 //!   same spent round by round.
 //! - [`WorkNeed`] is the least factor at which a question that answered
 //!   would have, which goes back beside its answer.
+//! - [`Search`] and [`Held`] count what a question's work comes to in one
+//!   unit, wherever it is done, a kept result as if it had not been kept
+//!   (`count.rs`). The caps here do not read that count: each is in its
+//!   search's own steps.
 //! - [`RanOut`] is the token left when it runs dry. It is a payload and
 //!   no standing: when a loop may say that more work might have answered
 //!   is [`crate::descent`]'s ("A cap reached").
@@ -29,6 +33,13 @@
 //! here can be read for a value, and the allowance enters no key.
 
 use core::num::NonZeroU32;
+
+mod content;
+mod count;
+
+pub use content::Content;
+pub use count::{Asked, Held, Search, questions_in, work_of};
+pub(crate) use count::{Asker, Job, tested};
 
 /// **What a call allows its questions to spend**: a whole factor, at
 /// least 1, times each question's own constant. 1 is every cap as its

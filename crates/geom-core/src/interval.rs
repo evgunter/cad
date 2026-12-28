@@ -532,6 +532,14 @@ impl Neg for Interval {
 /// deterministic per D9 (bit-identical enclosures across platforms at
 /// pinned dependency versions).
 impl Real for Interval {
+    /// The two ends' bits and the decoration: all an enclosure is.
+    fn write_content(self, to: &mut crate::work::Content) {
+        let (lo, hi, dec) = self.repr_bits();
+        for word in [lo, hi, u64::from(dec)] {
+            to.word(word);
+        }
+    }
+
     fn same_value(self, other: Self) -> bool {
         self.same_enclosure(other)
     }

@@ -199,7 +199,9 @@ pub(super) fn settled<P: Copy>(
 ) -> Option<Interval> {
     let mut total = Interval::zero();
     let mut left = most;
+    let search = geom_core::work::Search::open();
     while let Some(at) = open.pop() {
+        search.round();
         if left == 0 {
             return None;
         }

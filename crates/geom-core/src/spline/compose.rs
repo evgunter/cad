@@ -62,6 +62,7 @@ use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::linalg::Vec3;
 use crate::readable::Readable;
+use crate::work::Held;
 use std::sync::Arc;
 
 pub mod patch;
@@ -644,7 +645,7 @@ const LARGE_WEIGHTS_MAX: usize = 1 << 22;
 /// A degree pair's weights as [`bern_weights`] hands them out.
 enum HeldWeights {
     Kept(&'static BernWeights),
-    Shared(Arc<BernWeights>),
+    Shared(Arc<Held<BernWeights>>),
 }
 
 impl core::ops::Deref for HeldWeights {
@@ -652,7 +653,7 @@ impl core::ops::Deref for HeldWeights {
     fn deref(&self) -> &BernWeights {
         match self {
             Self::Kept(w) => w,
-            Self::Shared(w) => w,
+            Self::Shared(w) => w.read(),
         }
     }
 }
@@ -660,6 +661,9 @@ impl core::ops::Deref for HeldWeights {
 /// [`build_bern_weights`], memoized on the degree pair: the table is
 /// built on first ask and shared thereafter, since a patch asks for one
 /// pair on every product of every cell.
+///
+/// Every ask is charged what the table cost ([`Held`]), so a product costs
+/// the same whether or not an earlier one built its table.
 ///
 /// The slots reach degree [`MEMO_DEGREE_MAX`] on each side; a pair with
 /// a degree past it is in a store of bounded size. That bounds what is
@@ -677,17 +681,33 @@ fn bern_weights(da: usize, db: usize) -> HeldWeights {
     if da >= N || db >= N {
         return HeldWeights::Shared(large_weights(da, db));
     }
-    static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<BernWeights>>> =
+    static GRID: std::sync::OnceLock<Vec<std::sync::OnceLock<Held<BernWeights>>>> =
         std::sync::OnceLock::new();
     let grid = GRID.get_or_init(|| (0..N * N).map(|_| std::sync::OnceLock::new()).collect());
-    HeldWeights::Kept(grid[da * N + db].get_or_init(|| build_bern_weights(da, db)))
+    HeldWeights::Kept(
+        grid[da * N + db]
+            .get_or_init(|| held_bern_weights(da, db))
+            .read(),
+    )
+}
+
+/// [`build_bern_weights`], with what it cost.
+fn held_bern_weights(da: usize, db: usize) -> Held<BernWeights> {
+    Held::of(
+        "bern_weights",
+        |to| {
+            to.word(da as u64);
+            to.word(db as u64);
+        },
+        || build_bern_weights(da, db),
+    )
 }
 
 /// [`bern_weights`] past the slots, through the bounded store.
-fn large_weights(da: usize, db: usize) -> Arc<BernWeights> {
+fn large_weights(da: usize, db: usize) -> Arc<Held<BernWeights>> {
     type Store = (
         usize,
-        std::collections::BTreeMap<(usize, usize), Arc<BernWeights>>,
+        std::collections::BTreeMap<(usize, usize), Arc<Held<BernWeights>>>,
     );
     static STORE: std::sync::Mutex<Store> =
         std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
@@ -703,7 +723,7 @@ fn large_weights(da: usize, db: usize) -> Arc<BernWeights> {
     }
     // Built with the store open to other threads; two that build one pair
     // build one table.
-    let table = Arc::new(build_bern_weights(da, db));
+    let table = Arc::new(held_bern_weights(da, db));
     let size = (da + 1) * (db + 1);
     let mut store = lock();
     if store.0 + size > LARGE_WEIGHTS_MAX {

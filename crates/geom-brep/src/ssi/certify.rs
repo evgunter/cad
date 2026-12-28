@@ -1393,7 +1393,9 @@ pub(crate) fn subdivide<P, E>(
         },
         SSI_HULL_WORK,
     )));
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
             return Ok(Subdivided::Bound(h, BoundStop::Cleared));
@@ -2238,7 +2240,9 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
             COVER_FLOOR.max(COVER_PER_BOX.saturating_mul(links.len())),
         )));
         let mut descent: Option<Descent<()>> = None;
+        let search = geom_core::work::Search::open();
         let stop = loop {
+            search.round();
             let clearance = least_clearance(links.iter().map(|l| l.clearance));
             if clearance.is_none_or(|c| c.clear().is_some()) {
                 let links = links.into_iter().map(|l| (l.link, l.clearance)).collect();

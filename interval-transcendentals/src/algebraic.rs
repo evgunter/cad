@@ -15,6 +15,7 @@ impl DInterval {
     /// suffices (Lemma P1); endpoints that are provably exact squares
     /// (FMA witness, or zero) take no pad at all.
     pub fn sqrt(self) -> Self {
+        crate::work::one();
         if let Some(p) = Self::propagate1(&self) {
             return p;
         }
@@ -45,16 +46,20 @@ impl DInterval {
     ///   pole semantics: `Trv` + unbounded when 0 is inside).
     pub fn powi(self, n: i32) -> Self {
         if let Some(p) = Self::propagate1(&self) {
+            crate::work::one();
             return p;
         }
         if n == 0 {
+            crate::work::one();
             return Self::make(1.0, 1.0, self.dec);
         }
         let m = (i64::from(n)).unsigned_abs();
         let pos = self.pow_pos(m);
         if n > 0 {
+            crate::work::one();
             pos
         } else {
+            // The quotient is the one operation counted.
             Self::make(1.0, 1.0, self.dec) / pos
         }
     }
