@@ -472,3 +472,147 @@ fn the_interval_lane_encloses_the_oracle_roots() {
         }
     }
 }
+
+/// The door's answer over the whole turn about `middle`, at `T`, and its record:
+/// a circle of radius `rho` about `(x, 0.17)`, its seam at the angle `seam` and its
+/// plane tilted by `tilt` about the x axis, against the unit wall.
+fn beside<T: Real + Decide>(
+    x: T,
+    (rho, seam, tilt): (f64, f64, f64),
+    middle: f64,
+) -> (
+    Result<CircleRoots<T>, Unsettled>,
+    geom_core::k_stats::Recorded,
+)
+where
+    T: crate::ScalarLanes,
+{
+    let k = T::from_f64;
+    let v = |a: [f64; 3]| Vec3::new(k(a[0]), k(a[1]), k(a[2]));
+    let ((st, ct), (ss, cs)) = (tilt.sin_cos(), seam.sin_cos());
+    let circle = geom::Curve3::circle(
+        Point3::new(x, k(0.17), k(0.0)),
+        v([0.0, -st, ct]),
+        geom_core::Size::fixture(k(rho)),
+        v([cs, ss * ct, ss * st]),
+    );
+    let pi = core::f64::consts::PI;
+    let log = geom_core::k_stats::Bracket::open();
+    let got = conic_quadric_roots(
+        &circle,
+        k(middle - pi),
+        k(middle + pi),
+        &wall(0.0, 0.0, 1.0),
+        band(),
+    );
+    let log = log.finish();
+    (got.unwrap_or(Err(Unsettled::Tangency)), log)
+}
+
+/// The shift's readings on a record, decided.
+fn shifts(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Sign> {
+    let row = ConicQuadricRead::HarmonicShift.erased();
+    let read = log.verdicts.iter().filter(|v| v.predicate == row);
+    read.map(|v| v.sign).collect()
+}
+
+/// **A circle square to the wall has its crossings in closed form, over a box as at
+/// a member.** Its centre moves by `1e-3` either way, a million bands, and the box
+/// encloses each member's own roots and leaves their record. The seam stands where
+/// a root falls beside `±π`, and at a turn far from zero. Red where the roots are
+/// searched for, since one number is no member's root but its own.
+#[test]
+fn a_square_circles_crossings_over_a_box_enclose_each_members() {
+    let half = 1e-3;
+    // The seam opposite a crossing: that root is half a turn from it.
+    let crossing = {
+        let (got, _) = beside(1.2, (1.0, 0.0, 0.0), 0.0);
+        let Ok(CircleRoots::Certified(found)) = got else {
+            panic!("the member crosses")
+        };
+        found.roots()[0]
+    };
+    for (seam, middle) in [
+        (0.0, 0.0),
+        (0.3, 0.0),
+        (crossing + core::f64::consts::PI, 0.0),
+        (crossing + core::f64::consts::PI, 40.0),
+    ] {
+        let how = (1.0, seam, 0.0);
+        let at = format!("seam {seam}, about {middle}");
+        let (got, said) = beside(Interval::from_bounds(1.2 - half, 1.2 + half), how, middle);
+        let Ok(CircleRoots::Certified(boxed)) = got else {
+            panic!("{at}: {got:?}")
+        };
+        assert!(said.escalations.is_empty(), "{at}: {:?}", said.escalations);
+        assert_eq!(shifts(&said), [geom_core::Sign::Zero], "{at}");
+        for x in [1.2 - half, 1.2 - 0.3 * half, 1.2, 1.2 + half] {
+            let (got, log) = beside(x, how, middle);
+            let Ok(CircleRoots::Certified(own)) = got else {
+                panic!("{at}, {x}: {got:?}")
+            };
+            assert_eq!(own.count(), boxed.count(), "{at}, {x}");
+            // A root beside the cut may be named a turn away: the point is one.
+            for &t in own.roots() {
+                let held = boxed.roots().iter().any(|b| {
+                    [-TAU, 0.0, TAU]
+                        .iter()
+                        .any(|turn| b.lo() - 1e-14 <= t + turn && t + turn <= b.hi() + 1e-14)
+                });
+                assert!(held, "{at}, {x}: {t} is in none of {:?}", boxed.roots());
+            }
+            assert_eq!(log.verdicts, said.verdicts, "{at}, {x}");
+            assert!(log.escalations.is_empty(), "{at}, {x}");
+        }
+    }
+}
+
+/// **A circle square within the band alone is searched where it crosses shallowly.**
+/// Tilted so that its second harmonic is most of `ε`, and `30ε` deep, the harmonic's
+/// own roots stand hundreds of bands along the arc from the circle's: the shift says
+/// so, and the roots hold the settled standard. Deep, the same circle's are the
+/// harmonic's to within the band. A box that holds both is left open, and a split may
+/// decide it. Red where the pick is made by the second harmonic alone.
+#[test]
+fn a_circle_nearly_square_is_searched_where_it_is_shallow() {
+    let eps = band().zero();
+    // `A₂ = (ρ·sin α)²/4r`.
+    let tilt = (4.0 * 0.8 * eps).sqrt().asin();
+    // The farthest centre at which the two cross, less a depth.
+    let reach = (4.0 - 0.17f64 * 0.17).sqrt();
+    let how = (1.0, 0.3, tilt);
+    for (x, want) in [
+        (reach - 30.0 * eps, geom_core::Sign::Positive),
+        (1.2, geom_core::Sign::Zero),
+    ] {
+        let (got, log) = beside(x, how, 0.0);
+        let Ok(CircleRoots::Certified(found)) = got else {
+            panic!("{x}: {got:?}")
+        };
+        assert_eq!(found.count(), 2, "{x}");
+        assert_eq!(shifts(&log), [want], "{x}");
+        assert!(log.escalations.is_empty(), "{x}: {:?}", log.escalations);
+    }
+    let (_, log) = beside(Interval::from_bounds(1.2, reach - 30.0 * eps), how, 0.0);
+    let row = ConicQuadricRead::HarmonicShift.erased();
+    let open = log.escalations.iter().find(|e| e.predicate() == row);
+    assert!(
+        open.is_some_and(|e| !e.source.terminal_sliver),
+        "{:?}",
+        log.escalations
+    );
+}
+
+/// **A box that holds a graze is left open**, and no root is certified of it: some
+/// members cross and some miss. Red where a half-chord clamped at the graze is read
+/// for a root.
+#[test]
+fn a_box_that_holds_a_graze_certifies_no_root() {
+    let reach = (4.0 - 0.17f64 * 0.17).sqrt();
+    for half in [1e-6, 1e-3] {
+        let x = Interval::from_bounds(reach - half, reach + half);
+        let (got, log) = beside(x, (1.0, 0.3, 0.0), 0.0);
+        assert!(got.is_err(), "{half:e}: {got:?}");
+        assert!(!log.escalations.is_empty(), "{half:e}: nothing is open");
+    }
+}

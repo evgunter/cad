@@ -34,7 +34,9 @@
 //!   of degree one to within its second harmonic, whose bound over the
 //!   turn is charged to both extremes' noise, and the pose decides it on
 //!   its exact extremes (the
-//!   `curve_face_pose_*` rows), and its roots are placed between them (the
+//!   `curve_face_pose_*` rows), and its roots are the harmonic's own in closed
+//!   form where the residual is that harmonic
+//!   (`ConicQuadricRead::HarmonicShift`), else placed between the extremes (the
 //!   circle root cores' module docs). The arm is
 //!   REQUIRED, for two poses the ladder cannot answer truthfully: a
 //!   CONSTANT residual (`F·(1 + t²)²`, which the ladder cannot read; the
@@ -183,6 +185,9 @@ geom_core::decisions! {
         ConeDeflatedSide,
         /// The other root stands clear of the apex.
         ConeDeflatedClear,
+        /// What a circle's first harmonic leaves out of its residual on a wall
+        /// moves a root along the arc by the band or more.
+        HarmonicShift,
         /// The ladder's pole is off the surface.
         Pole,
         /// The ladder's pole is well conditioned.
@@ -362,11 +367,10 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
 }
 
 /// **The conic × quadric door's method**: the roots of an isolated
-/// conic from what its pose computed. On the first-harmonic lane a
-/// circle against a sphere in closed form
-/// ([`super::circle_roots::sphere_roots`]), and any other conic placed
-/// between its two extremes
-/// ([`super::circle_roots::roots_between_extremes`]); on the ladder lane,
+/// conic from what its pose computed. On the first-harmonic lane in closed
+/// form ([`super::circle_roots::closed_roots`]) where the residual is that
+/// harmonic ([`is_its_harmonic`]), and placed between its two extremes
+/// ([`super::circle_roots::roots_between_extremes`]) elsewhere; on the ladder lane,
 /// on a sphere or a wall, the walk on the conic's distance read past its
 /// refusals ([`crate::conic_distance`]),
 /// and on a cone its own ladder. On a cone every root's
@@ -388,19 +392,17 @@ pub(super) fn conic_quadric_method<T: Decide>(
     let (t0, t1) = span.params();
     let conic = carrier.conic().ok_or(DESYNC)?;
     let walked = match form {
-        Formed::FirstHarmonic(h) => match (carrier, surface) {
-            (geom::Curve3::Circle(..), geom::Surface::Sphere { .. }) => {
-                Walked::closed(super::circle_roots::sphere_roots(&h, (t0, t1)).to_vec())
-            }
-            _ => super::circle_roots::roots_between_extremes(
-                &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
-                &h,
-                (t0, t1),
-                conic.speed_hi(),
-                ConicQuadricRead::SubSide,
-                band,
-            )?,
-        },
+        Formed::FirstHarmonic(h) if is_its_harmonic((carrier, surface), &h, band) => {
+            Walked::closed(super::circle_roots::closed_roots(&h, (t0, t1)).to_vec())
+        }
+        Formed::FirstHarmonic(h) => super::circle_roots::roots_between_extremes(
+            &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+            &h,
+            (t0, t1),
+            conic.speed_hi(),
+            ConicQuadricRead::SubSide,
+            band,
+        )?,
         Formed::Ladder => match *surface {
             geom::Surface::Cone(cone) => {
                 let (apex, axis) = (cone.apex(), cone.axis_unit());
@@ -440,6 +442,37 @@ pub(super) fn conic_quadric_method<T: Decide>(
         }
         _ => walked,
     })
+}
+
+/// **Whether a conic's residual is its first harmonic**, so that the harmonic's
+/// roots are the residual's (`super::circle_roots`' module docs): on a circle
+/// against a sphere by kind, and on a circle against a wall where what the harmonic
+/// leaves out moves a root by less than the band along the arc. That is decided and
+/// on the record, and a box that holds members of both kinds is left open.
+///
+/// An ellipse is always searched: one held at its arc has a far centre, about which
+/// a closed root loses the digits that its placement keeps. So is any conic against
+/// a cone, whose form is not its residual.
+fn is_its_harmonic<T: Decide>(
+    (carrier, surface): (&geom::Curve3<T>, &geom::Surface<T>),
+    h: &super::circle_roots::FirstHarmonic<T>,
+    band: Band,
+) -> bool {
+    match (carrier, surface) {
+        (geom::Curve3::Circle(..), geom::Surface::Sphere { .. }) => true,
+        (geom::Curve3::Circle(circle), geom::Surface::Cylinder { .. }) => {
+            let shift = super::circle_roots::root_shift(h, circle.radius());
+            matches!(
+                geom_core::k_stats::decide_past(
+                    ConicQuadricRead::HarmonicShift,
+                    Margin::of(shift),
+                    band,
+                ),
+                Ok(geom_core::k_stats::BandSide::Within(_))
+            )
+        }
+        _ => false,
+    }
 }
 
 /// A conic against a sphere or a wall, read for the pose: its form along

@@ -41,20 +41,29 @@
 //!
 //! # The roots of a crossing the pose read
 //!
-//! **A circle against a sphere has its roots in closed form**
-//! ([`sphere_roots`]): its residual is a first harmonic exactly. The
-//! half-chord is measured from the extreme nearer zero,
-//! `2·asin(√(|near|/(hi − lo)))` past it, which reads the near extreme
-//! to its own relative precision: `acos(−c₀/A₁)`, or the same `asin`
-//! read from the far extreme, near a tangency amplifies its argument's
-//! rounding by `1/√(1 − (c₀/A₁)²)`.
+//! **A residual that is a first harmonic has its roots in closed form**
+//! ([`closed_roots`]): the phase and, on either side of it, the half-chord
+//! ([`geom::crest_roots`]). The caller writes how far each extreme has crossed
+//! zero as a signed number, since the pose has decided it, and no magnitude
+//! stands between the root and the surface at a symbolic scalar. So over a box a
+//! root is an expression of each member's own, and lies on the surface for each.
+//!
+//! - **A circle against a sphere** is one by its kind.
+//! - **A circle against a wall** is one to within a second harmonic in the zero
+//!   band, `|A₂| ≤ ε`, which vanishes where the circle is square to the axis. What
+//!   was dropped moves the closed root along the arc by up to `2·speed·noise/|R′|`:
+//!   next to nothing for a square rim, and thousands of bands on a shallow crossing
+//!   of a circle that is square within the band alone. That length is decided
+//!   (`ConicQuadricRead::HarmonicShift`): short of the band the root is the closed
+//!   one, and past it the root is searched for, as below. The pick is on the
+//!   record, the same at a member and over a box, and a box that holds both kinds
+//!   of member is left open.
 //!
 //! **Every other crossing is placed on its own residual, between the
 //! extremes the pose decided** ([`roots_between_extremes`]). There the
 //! harmonic is the residual less a second harmonic in the zero band,
-//! `|A₂| ≤ ε`, so its roots are another curve's: on a shallow crossing
-//! they stand `ε/|R′|` along the arc from the residual's, thousands of
-//! bands. The two extremes stand past `Kε`, and past the second harmonic's
+//! `|A₂| ≤ ε`, so its roots are another curve's. The two extremes stand
+//! past `Kε`, and past the second harmonic's
 //! bound beyond that, on either side of zero, so each half turn between
 //! them holds a root of the residual, and one only: at a root the harmonic
 //! `R₁` is at most `|A₂|` from zero, so its slope
@@ -186,22 +195,36 @@ impl<T: Decide> FirstHarmonic<T> {
     }
 }
 
-/// **The two roots of a circle against a sphere the pose read crossing**
+/// **The two roots of a first harmonic the pose read crossing**
 /// (`super::pose`: its extremes definitely on either side of zero), in
 /// closed form (module docs), each within `π` of the midpoint of
-/// `(t0, t1)` ([`Period::near`]): the half-chord from the extreme nearer
-/// zero, about the phase.
-pub fn sphere_roots<T: Decide>(h: &FirstHarmonic<T>, (t0, t1): (T, T)) -> [T; 2] {
+/// `(t0, t1)` ([`Period::near`]): the half-chord about the phase, by the one
+/// home of the rule ([`geom::crest_roots`]).
+pub fn closed_roots<T: Decide>(h: &FirstHarmonic<T>, (t0, t1): (T, T)) -> [T; 2] {
     let (lo, hi) = (h.lo.value, h.hi.value);
-    let past = |near: T| crate::roots::arc_past(near.abs() / (hi - lo));
-    let half_chord = (lo + hi).select_le_zero(past(hi), T::pi() - past(lo));
+    let swing = hi - lo;
     // The roots within half a turn of the span's middle, by
     // `Period::near`'s span argument. Its readers read an end of a
     // whole-turn span alike.
     let middle = geom::mid_param(t0, t1);
     let phi = geom::Azimuth::of(h.sin_part, h.cos_part).near(middle);
     let turn = Period::angle();
-    [phi - half_chord, phi + half_chord].map(|root| turn.near(root, middle))
+    let [past, before] = geom::crest_roots(phi, ((T::zero() - lo) / swing, hi / swing));
+    [before, past].map(|root| turn.near(root, middle))
+}
+
+/// **How far along a conic at most `speed_hi` fast a root of the residual may
+/// stand from the harmonic's** ([`closed_roots`]), in metres: the harmonic is
+/// off the residual by `noise` at most ([`FirstHarmonic::noise`]), over its slope
+/// at its root, `√(−lo·hi)` per radian. Doubled for the slope's own fall on the
+/// way: with `A₁` the swing's half, the residual has moved by `noise` within
+/// `2·noise/|R′|` where `4·A₁·noise ≤ |R′|²`. `|R′|²` is the product of two extremes,
+/// the farther `A₁` or more and the nearer past `Kε` and the noise beyond it. So it
+/// holds where the noise is under a third of `Kε`, as the zero band's second
+/// harmonic leaves it.
+pub(super) fn root_shift<T: Decide>(h: &FirstHarmonic<T>, speed_hi: T) -> T {
+    let slope = (T::zero() - h.lo.value * h.hi.value).sqrt();
+    T::from_f64(2.0) * speed_hi * h.noise() / slope
 }
 
 /// **The two roots of a conic whose first harmonic the pose read
