@@ -3236,3 +3236,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:52Z **PR 12071:** its author takes all nine points in one push; the two tongue rows pass, no slower than on main (4,270 and 4,312 s against 4,323 and 4,374). **The wider `wall_row`** has lost its headline body: today's main embeds it without the change at 1e-9. The table is taken again; with no body gained at the three ε, no PR.
 
 2026-12-28 23:52Z **PR 12063 merged into main** (the half of a cone its face lies on, read at the apex). Next there: the boolean's half, on today's main.
+
+2026-12-28 23:53Z **The gate at 04990b3bc3b (12004) is clean at 1e-9:** record-tie, census-tie and tied-vertex rows 115 of 115; topo fast 3 red of 6,437, the known three. Asked for: a whole body with the tied edge on a drum's wall, and its sunk twin.
