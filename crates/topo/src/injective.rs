@@ -18512,25 +18512,30 @@ fn next_edges_columns<'a>(
 /// # Errors
 ///
 /// [`Declined`]: whether a smaller cell at `V` is read. That is asked, and not
-/// guessed: a corner this cell does not read is read once more in the finest
-/// cell the walk cuts about `V`, [`crate::clearance::FINE_CELL`] ε across, and
-/// where that does not read it either it is refused.
+/// guessed: a corner this cell does not read is read once more in a **fine cell**
+/// about `V`, [`crate::clearance::FINE_CELL`] ε along each axis with `V` in its
+/// middle, and where that does not read it either it is refused.
 ///
-/// **Why the finest cell answers for the others.** The edges, their forms, their
+/// **What the fine cell answers for.** The edges, their forms, their
 /// angle and the gap at `V` are one value of the corner. All that is left is
 /// asked of `R`, and asks that nothing but the two edges, once each, is in its
 /// reach. `R` is the cell's hull in the frame, so it is smaller in a smaller
 /// cell, and what is out of its reach stays out: a corner read in one cell is
-/// read in the cells about `V` within it, but for rounding, and one that the
-/// finest does not read is read in no cell that holds it. A cell with `V` near
-/// its rim may hold less of the corner than the finest one about `V` does, and be
-/// read where that is not; its own reading comes first, and this is asked only
-/// where it declines.
+/// read in the cells about `V` within it, but for rounding. So one that the fine
+/// cell does not read is read in no cell that holds the fine cell.
+///
+/// **What it does not.** The walk's own finest cells are not this one: they are
+/// as wide as that by their diameter, and lie where the halving puts them. One
+/// with `V` near its rim may hold less of the corner, and be read where the fine
+/// cell is not. Its own reading comes first; but the larger cell that holds both
+/// is refused, and the walk does not come to it. That refuses a corner that could
+/// be read, as where something else lies within some 16 ε of `V`, and
+/// certifies nothing.
 ///
 /// Two arcs tangent to rounding are refused so, whose tangents' cross product
 /// has a sign and no more, and so is a corner that opens by less over its edges'
 /// reach than such a cell can tell. This only chooses between two refusals: it
-/// certifies nothing, and adds no length to what a certificate concedes.
+/// adds no length to what a certificate concedes.
 fn along_the_next_edge<'a>(
     piece: &Piece<'a>,
     ei: usize,
@@ -47633,7 +47638,7 @@ mod presentation_rows {
     }
 
     /// **A shared curve that never leaves the band of the next edge is refused at
-    /// once** ([`along_the_next_edge`]'s finest cell): it leaves the corner `0.04` rad
+    /// once** ([`along_the_next_edge`]'s fine cell): it leaves the corner `0.04` rad
     /// off the next edge's own line and is back on the line a hundred bands on, no
     /// farther off it than half of one. A shared edge read there passes the far
     /// column of a cell eight bands either side of the vertex, so it stands as far
@@ -47738,11 +47743,11 @@ mod presentation_rows {
         along_the_next_edge(&piece, 0, 1, vertex(1), band()).map(|_| ())
     }
 
-    /// **A corner is split for a smaller cell only where the finest cell the
-    /// walk cuts reads it** ([`along_the_next_edge`], [`Declined`]): plane
+    /// **A corner is split for a smaller cell only where the fine cell
+    /// about its vertex reads it** ([`along_the_next_edge`], [`Declined`]): plane
     /// corners from 1e-2 rad to 1e-12 off nothing and off a straight angle,
     /// a metre and a hundred long, in cells from a tenth of a metre down. Each
-    /// is read, refused at once, or split where the finest cell reads it; and
+    /// is read, refused at once, or split where the fine cell reads it; and
     /// both ends of the range are among them, the widest split and then
     /// read, the narrowest refused at once. Red if a corner no cell reads is
     /// split, which would run to the depth floor, or if one that a smaller
