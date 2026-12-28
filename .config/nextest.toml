@@ -132,6 +132,7 @@ failure-output = "immediate-final"
 # A bent loft whose legs touch, tuned to its gap by building it, and slotted (this
 # box, opt 0, beside each other; the slotted one is 793 s at 1.37e-12):
 #   37 s    sweep::all a_lofts_wall_that_comes_back_on_itself::a_bar_whose_legs_touch_passes_at_rest
+#   73 s    sweep::all a_lofts_wall_that_comes_back_on_itself::a_bar_is_embedded_once_its_legs_stand_clear
 #  140 s    sweep::all a_lofts_wall_that_comes_back_on_itself::two_rings_that_touch_in_space_pass_at_rest
 # A brick whose edges meet the part of a loft's wall that a cut took away, both
 # orders, each volume read and each body's points placed (this box, opt 0, four
