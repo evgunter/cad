@@ -103,3 +103,14 @@ every ε, the plate's moving hole at 1e-6), each citing a P2 row on ONEROUND:
 `oneround/a-torus-lens-refuses-its-ring-winding-after-a-direction-became-unit`
 and `oneround/a-plate-whose-round-hole-moves-and-grows-splits-into-four-leaves-at-1e-6`.
 The other ten are being bisected together on main's first parents.
+
+**Four of the ten were not in the 12-26 nightly**: they came after it, so
+"not failing on 12-26" means only that they did not exist. Each came with:
+the leaning piece and the hair-off wall, BYPIECE's PR 11151 (`9143c6a0ed1`);
+the near-half-turn heading, LEVER's PR 11210 (`45947713a43`); the loft-cut
+brick, SECTARMS' PR 10867 (`6a3334e939f`); the bored triangle, BOXFINISH's
+PR 11263 (`9ed4fcc26fc`). So the bored triangle's pass on `44d334ab7a0`
+above was its absence, and it is bisected from its own merge. The others'
+brackets stand: the leaning piece, the hair-off wall and the heading are red
+at index 187 (`6f26857f97b`); the clipped belly and the tipped rod are red at
+281 (`cc5614bd7e9`) and pass at 187; the cone pair's lobes pass at 281.
