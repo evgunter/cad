@@ -149,8 +149,11 @@ impl Part {
 enum Held<T: Real> {
     /// A spline face's part of its wall.
     Part(Part),
-    /// Any other face's cover ([`crate::cover::face_cover`]).
-    Cover(geom::cover::Cover<T>),
+    /// Any other face's cover ([`crate::cover::face_cover`]), and how far the
+    /// face may stand past what is read off it: its own error
+    /// ([`super::face_pair::face_own_error`]), or the sweep's pad for a kind
+    /// of which that is not derived.
+    Cover(geom::cover::Cover<T>, f64),
 }
 
 impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
@@ -161,18 +164,17 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
             return Part::of(body, face, band).map(Self::Part);
         }
         // cover-reader: refuses — the cover's range along a direction is taken from the gap to a spline face's net: a looser cover leaves the two faces not shown apart
-        (crate::cover::face_cover(body, face, band).ok()).map(Self::Cover)
+        let cover = crate::cover::face_cover(body, face, band).ok()?;
+        let own = super::face_pair::face_own_error(body, face, band);
+        let pad = own.map_or_else(|| crate::boxes::sweep_pad(band), geom_core::BandWidth::get);
+        Some(Self::Cover(cover, pad))
     }
 
-    /// How far the face may lie off what holds it. A cover's range is
-    /// rounded, which the pad every cover's box takes is far past.
-    fn allowance(&self, band: Band) -> Interval {
+    /// How far the face may lie off what holds it.
+    fn allowance(&self) -> Interval {
         match self {
             Self::Part(part) => part.allowance,
-            Self::Cover(_) => {
-                let pad = crate::boxes::sweep_pad(band);
-                Interval::from_bounds(pad, pad)
-            }
+            &Self::Cover(_, pad) => Interval::from_bounds(pad, pad),
         }
     }
 
@@ -185,7 +187,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
                 Point3::new(at(from.x), at(from.y), at(from.z)),
                 Vec3::new(at(n.x), at(n.y), at(n.z)),
             ),
-            Self::Cover(cover) => {
+            Self::Cover(cover, _) => {
                 let at = T::from_f64;
                 let (lo, hi) = cover.range_along(
                     Point3::new(at(from.x), at(from.y), at(from.z)),
@@ -201,7 +203,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Held<T> {
     fn centre(&self) -> Option<Point3<f64>> {
         let part = match self {
             Self::Part(part) => return Some(part.centre),
-            Self::Cover(_) => self,
+            Self::Cover(..) => self,
         };
         let along = |x, y, z| {
             let (lo, hi) = part.range(Point3::origin(), Vec3::new(x, y, z))?;
@@ -277,14 +279,14 @@ fn normals<T: geom_brep::ScalarLanes + CertifiedBounds>(
 
 /// **Whether two faces, one or both on a spline, are shown apart**: what
 /// holds each ([`Held`]) is parted along a direction, by a gap decided
-/// positive once both allowances are taken off it. Two faces with no spline
-/// between them are other readings', and are not shown so here. That is past the band's
+/// positive once both allowances are taken off it. That is past the band's
 /// escalation width, as every gap that parts two faces is
-/// ([`crate::separating`]).
+/// ([`crate::separating`]). Two faces with no spline between them are other
+/// readings', and are not shown so here.
 ///
 /// A direction is a candidate alone, and which are tried decides only what
-/// is shown: the normals of up to [`PLANES`] planes on and beside each face, and the
-/// line between the two middles. They are one question, tried in turn.
+/// is shown: the normals of up to [`PLANES`] planes on and beside each face,
+/// and the line between the two middles. They are one question, tried in turn.
 pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + CertifiedBounds>(
     a: &Body<T>,
     fa: FaceKey,
@@ -312,7 +314,7 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + CertifiedBounds>(
         let n = Vec3::new(at(direction.x), at(direction.y), at(direction.z));
         let ((p_lo, p_hi), (q_lo, q_hi)) = (p.range(from, direction)?, q.range(from, direction)?);
         let between = (at(q_lo) - at(p_hi)).max(at(p_lo) - at(q_hi));
-        let gap = between / n.norm() - p.allowance(band) - q.allowance(band);
+        let gap = between / n.norm() - p.allowance() - q.allowance();
         gap.ends().map(|_| gap)
     };
     let read = read_in_turn(OneCarrierRead::NetsApart, directions, |direction| {
