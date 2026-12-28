@@ -1091,3 +1091,45 @@ fn a_tipped_rod_reads_alike_in_both_operand_orders() {
         );
     }
 }
+
+/// Review probe (PR 12050's review, never merged): what each op of
+/// [`seams_on_the_walls`] returns about `x` and about `y` over a scan of
+/// tips around the in-band pin, under the head and with two cylinders
+/// read over their cover's ball. Always red, so its report prints.
+#[test]
+fn review_12050_seams_scan() {
+    use core::sync::atomic::Ordering;
+    let tol = Tol::witness();
+    let zero = geom_core::Band::linear(tol).unwrap().zero();
+    let axes = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)];
+    let mut report = Vec::new();
+    for (name, axis) in ["x", "y"].into_iter().zip(axes) {
+        for k in [2.15, 2.4, 2.6, 2.8, 3.0, 3.4] {
+            for mode in [0u8, 2] {
+                geom_brep::pair_section::REVIEW_PROBE_MODE.store(mode, Ordering::Relaxed);
+                let tipped = seams_on_the_walls(axis, k * zero / 3.2);
+                for (op, r, _) in tipped.runs() {
+                    let what = match &r {
+                        Ok(_) => "a body".to_string(),
+                        Err(e) => {
+                            let axes_angle = matches!(
+                                e.escalated(),
+                                Some((topo::BooleanDecision::CylinderAxes, diag))
+                                    if diag.predicate == geom_brep::CcDecision::Parallel.erased()
+                            );
+                            let s: String = e
+                                .render(geom_brep::recourse::Reading::Build)
+                                .chars()
+                                .take(140)
+                                .collect();
+                            format!("axes_angle={axes_angle} {s}")
+                        }
+                    };
+                    report.push(format!("about {name} k {k} mode {mode} {op}: {what}"));
+                }
+            }
+        }
+    }
+    geom_brep::pair_section::REVIEW_PROBE_MODE.store(0, Ordering::Relaxed);
+    panic!("review probe\n{}", report.join("\n"));
+}
