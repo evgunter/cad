@@ -45,8 +45,9 @@
 //!   one value are one atom.
 //! - A symbolic angle's sign is normalised: of `ω` and `−ω` the one
 //!   with the smaller digest is the argument, by `sin(−ω) = −sin ω` and
-//!   `cos(−ω) = cos ω`. Rule D's closed form of `q · atan X` is asked
-//!   of `ω` before its atom is minted, as at a node.
+//!   `cos(−ω) = cos ω`. Rule D's closed form (`trig`) is asked of `ω`
+//!   before its atom is minted, as at a node, and of a sum's own terms
+//!   where one is an arcsine's or a direction's.
 //!
 //! An argument with a polynomial denominator is its own `ω`, its sign
 //! normalised the same way: its rational-turn part is not read.
@@ -65,11 +66,17 @@
 //! each new atom minted through the canonical argument above, until no
 //! term carries two atoms of one class. A pair of one constant and one
 //! symbolic atom is the split above and is left as it is, so the
-//! rewrite cannot undo the split. It terminates: a step lowers the
+//! rewrite cannot undo the split.
+//!
+//! It terminates. Where the new atoms are atoms, a step lowers the
 //! symbolic atoms' degree in a term by one (a sum of two `ω`s carries
 //! no rational-turn part, so its atom is one symbolic atom), or keeps
-//! it and lowers the constant atoms' degree by one; a step cap and the
-//! size budget stand behind that argument. Rule B's `sin² = 1 − cos²`
+//! it and lowers the constant atoms' degree by one. Where rule D folds the sum
+//! of two that it folds neither of (a third of an arcsine and two thirds), a
+//! closed form that is a polynomial takes the pair's place, and one that is a
+//! quotient does not. It may hold more symbolic atoms, an operand's own, which
+//! stand deeper in the expression than the ones they replace. A step cap
+//! (`STEPS`) and the size budget stand behind both. Rule B's `sin² = 1 − cos²`
 //! is this rewrite's square case and meets it: both reach `½ − ½ cos 2A`.
 //!
 //! A product of `m` atoms of one class becomes up to `2^(m−1)` terms.
@@ -108,6 +115,7 @@ use super::{AtomInfo, INDET_PI, Session, SymOp, indet_atom, mint_atom, unary_at_
 
 /// The most pair rewrites one node's form takes before it is left as it
 /// was.
+// work-bound: construction — the node keeps the form it had before its pairs were rewritten; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const STEPS: usize = 4096;
 
 /// A rational as the integer fraction `p / s`, `s > 0`, where both fit a
@@ -248,6 +256,34 @@ pub(super) fn settle(f: &Form, sess: &Session) -> Option<Form> {
     )
 }
 
+/// `sin` or `cos` of a sum of two angles, each given by its `(sin, cos)`.
+fn added(op: SymOp, one: &(Form, Form), other: &(Form, Form), sess: &Session) -> Option<Form> {
+    let cx = sess.cx(true);
+    let ((s, c), (sn, cn)) = (one, other);
+    match op {
+        SymOp::Sin => s.mul(cn, cx)?.add(&c.mul(sn, cx)?, cx),
+        _ => c.mul(cn, cx)?.add(&s.mul(sn, cx)?.neg()?, cx),
+    }
+}
+
+/// `sin`/`cos` of a symbolic angle with an arcsine's multiple or a
+/// direction's among its terms ([`split`](super::trig::split)), by angle
+/// addition: that part in closed form, the rest asked as an angle of its own.
+/// `None` where it has no such term or the sum does not fit the budget.
+///
+/// It ends, since the rest has a term fewer. What it makes may hold pairs
+/// that the product rewrite takes, for an operand may hold a `sin` or a `cos`
+/// itself: that rewrite's own end is argued in the module docs.
+fn by_parts(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
+    let (rest, part) = super::trig::split(omega, sess)?;
+    let rest = (
+        symbolic(sess, SymOp::Sin, &rest)?,
+        symbolic(sess, SymOp::Cos, &rest)?,
+    );
+    let sum = added(op, &rest, &part, sess)?;
+    super::form::within(sess.budget, &sum).then_some(sum)
+}
+
 /// `sin`/`cos` of a symbolic angle `ω` (no rational-turn part), its
 /// sign normalised, rule D's closed form asked first.
 fn symbolic(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
@@ -262,6 +298,11 @@ fn symbolic(sess: &mut Session, op: SymOp, omega: &Form) -> Option<Form> {
     };
     let f = if sess.rules.trig_of_atan
         && let Some(f) = super::trig::fold(op, &arg, sess)
+    {
+        f
+    } else if sess.rules.trig_of_atan
+        && sess.rules.root_angles
+        && let Some(f) = by_parts(sess, op, &arg)
     {
         f
     } else {
@@ -301,19 +342,15 @@ pub(super) fn mint(op: SymOp, arg: &Form, sess: &mut Session) -> Option<Form> {
     if omega.is_zero() {
         return constant(sess, op, p, s);
     }
-    let (c, sn) = (
-        constant(sess, SymOp::Cos, p, s)?,
+    let turn = (
         constant(sess, SymOp::Sin, p, s)?,
+        constant(sess, SymOp::Cos, p, s)?,
     );
-    let (so, co) = (
+    let rest = (
         symbolic(sess, SymOp::Sin, &omega)?,
         symbolic(sess, SymOp::Cos, &omega)?,
     );
-    let cx = sess.cx(true);
-    match op {
-        SymOp::Sin => so.mul(&c, cx)?.add(&co.mul(&sn, cx)?, cx),
-        _ => co.mul(&c, cx)?.add(&so.mul(&sn, cx)?.neg()?, cx),
-    }
+    added(op, &rest, &turn, sess)
 }
 
 /// The class of a `sin`/`cos` atom: `Some(true)` for a constant one (its

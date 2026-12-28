@@ -61,3 +61,11 @@ second pass (`x = x.max(…)` accumulators; reviewer 2's hits on PR 7170):
 What would close it: read each decided gap as a sup (a hull or
 composite, as the recognizers do), or state at each site why the
 stations bound it; fold with a NaN-propagating max.
+
+## Done and left (2026-12-24)
+
+`exch/printed-on-built` closes `on_description`, `cap_row`,
+`rebuilt_in_surface`, `held_gap` and `deferred_carrier`, each now a
+certified bound over the trim (`on_built::printed_on`), and `snap.rs`'s
+tangency gap, which now reads an axis's crossing of the plane. Left: the
+NaN half, in `entities.rs`, `one_record.rs` and `recognize.rs`.

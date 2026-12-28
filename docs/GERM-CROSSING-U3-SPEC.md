@@ -83,7 +83,8 @@ is named for the module that decides it. The door keeps only its method.
 
 | | |
 |---|---|
-| Axis-parallel | For a wall, or a line parallel to a plane, decided like `curve_pair_pose_parallel`. `r(mid)` is the residual at the span's middle, and `drift = \|slope\|·(t1 − t0)` is the drift the rung decided over the span. `Lies` where `\|r(mid)\| + drift/2` is Zero; `Apart` where `\|r(mid)\| − drift/2` is definite past the band; otherwise `InBand(AxisParallel)`. The span is the reading's own, so the trace's `on_carrier` and the sweep's `Constant` become this one predicate. |
+| Against a plane | One question, whether the run lies along the plane (`EdgeFacePose::PlaneRun`), asked in turn of the line's heights at the run's two ends, then of `drift = \|slope\|·(t1 − t0)`. Both ends past the band on one side is `Apart`; both in its zero is `Lies`; otherwise a drift past the band is one root, and any other is `InBand(AxisParallel)`. |
+| Axis-parallel | For a wall, decided like `curve_pair_pose_parallel`. `r(mid)` is the residual at the span's middle, and `drift = \|slope\|·(t1 − t0)` is the drift the rung decided over the span. `Lies` where `\|r(mid)\| + drift/2` is Zero; `Apart` where `\|r(mid)\| − drift/2` is definite past the band; otherwise `InBand(AxisParallel)`. The span is the reading's own, so the trace's `on_carrier` and the sweep's `Constant` become this one predicate. |
 | Discriminant | Wall and sphere: Zero goes on to `Kappa`, Negative is `Apart`. |
 | Cone | The apex foot Zero with the lead Zero is `Lies` (a generator). The apex Zero with the lead definite is `Through`, its spread `_cone_apex_spread`. In band is `Apex`. The lead Zero off the apex stays the method's `Degenerate`, a whole-span window (`a-line-parallel-to-a-cone-generator-has-no-root-lane`). |
 | Lies by kind | A line never lies on a sphere or a torus. |

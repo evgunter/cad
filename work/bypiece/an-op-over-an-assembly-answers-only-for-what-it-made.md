@@ -2,11 +2,12 @@
 id: an-op-over-an-assembly-answers-only-for-what-it-made
 kind: issue
 title: After an op over an assembly, cells carried unchanged between two pieces keep their meeting unread, the op reads what it made once (a touch recorded, an overlap from added material reported), and nothing but records rides the body (Ev, PR 7068, decision 3)
-status: open
+status: parked
 opened: 2026-11-18
 priority: P1
-cost: H
+cost: M
 refs: [the-at-rest-gate-certifies-embedding, a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool, the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean, a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census]
+blocked_on: [the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean, the-at-rest-gate-certifies-embedding]
 ---
 
 
@@ -60,9 +61,9 @@ Nothing rides the finished body for this but its contact records.
   `editor_core`'s `distribute::assembled`, which sets a fresh
   `product::Census` over the cut pieces: every pair is decided again.
   That is the measured defect of
-  `work/tally/a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool.md`
+  `work/bypiece/a-cut-distributed-over-a-seat-re-decides-the-seat-and-reports-its-split-tool.md`
   (P1: `(bolt ⊔ plate) − pin` raises one finding to six), and
-  `work/tally/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
+  `work/bypiece/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
   retires the distribution for the kernel's whole-body op.
   `work/heldrecords/a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census.md`
   is the same subject. This row's rule is their "done when".
@@ -115,7 +116,7 @@ Read from code, not run. PR 7124 put records on the finished body; "waits on `em
    - **Editor `wire_subtract` → `distribute::assembled`**: pieces are known by construction (`Assembled::arrival_of`), but the reassembly's fresh `product::Census` decides every pair again (the 1 → 6 findings defect), and the ⊔'s cross-piece records are dropped (`Operand::units` takes no doc).
 2. **Touch or overlap on curved pieces: partly.** Planar `link::rest::judge`; a planar link against a sphere or cylinder face interior via `rest::by_round`. Two round faces, a curved face at a corner, cone, torus and spline faces read `TouchUnread::Curved(..)`, which the census renders `Undecided`; curved edge–edge meetings are found (`census/curved.rs`) but not sided. So the fillet case and curved crossed bars read unread today.
 3. **"Did these pieces already meet here" for a part-old face: no.** Touches re-land through the records carry (`ContactRecords::carried_through`, `landings`); overlaps are recorded nowhere (`Censused.findings` is dropped; the editor's census keeps them at the ⊔ node), `AtRestBody` keeps no arrival map, and no code asks the operand whether a new cell lay inside another piece (`solid_contain` is the nearest machinery).
-4. **Records through each door** exist (Boolean `Ledger::carried` with `minted_meeting` deciding a meeting of minted cells only where a record already sat; shell `carried_through`; split `Sides::carried_across`; blend `carry_contacts`; ⊔ `graft_finished`). The gate confirms records (`census::confirm_only`) and searches for no meeting. So at the whole-assembly doors (shell, split, blend) "carried, not read again" holds by absence, and **what the op made is read by nothing**: a fillet reaching the neighbour builds with no finding, and the crossed-bar stubs get no record.
+4. **Records through each door** exist (Boolean `Ledger::carried` with `minted_meeting` deciding a meeting of minted cells only where a record already sat; shell `carried_through`; split `Sides::carried_across`; blend `carry_contacts`; ⊔ `graft_finished`). The gate confirms records (`census::confirm_only`) and searches for no meeting. The gates of the whole-assembly doors (shell, split, blend) do not read a carried pair again, but the product's census did: their results did not say that a door had decided their pieces, so it read each as one arrival and reported every meeting inside it (run at `1002ace14b`: 36 could-not-look findings for the shell of the crossed bars, five for its split across x = 0.25, 14 for its far fillet). Split and shell now say which pairs of solids they decided and read the cells they made; the blend does neither yet, so a fillet's added material is read by nothing.
 5. **Coupled work, live 2026-12-06:** HELDRECORDS `nested-cut` (`a-cut-of-a-nested-assemble-piece-reads-its-own-records-not-its-census`, same `distribute.rs`), `records-on-operand` (`BooleanInputs`), `zip-stale`, PRs 7421 and 7481, and its held gate flip (`the-gate-raises-no-unbacked-meeting-…`), which needs the carried-pair exemption in place before finishes search for meetings. TALLY's distribution retirement needs the Boolean's solid descent.
 6. **Lane C** is needed only for pin 4 (a `∪` fusing overlapping pieces refuses).
 
@@ -142,7 +143,7 @@ was found**.
 | centre cut out | 4 stubs, 6.0; 4 edge–edge records + 8 vertex–edge at their ends, each citing the cut's own decided rows; the `⊔`'s 1 finding | four edge records citing the cut | holds at the editor door: the distribution's census reads the made cells (the "read by nothing" of fact 4 is refuted here; it holds at the whole-body doors) |
 | shell of the `⊔` | f64 builds, 2 hollows, 1 finding; **Interval refuses `CavityCrosses`** (each bar alone builds there) | builds | SHELL `a-shell-of-an-overlapping-assemble-refuses-cavity-crosses-at-interval` (P1) |
 | fillet of `x`'s far edge | builds, 2 solids, 1 finding | same | holds |
-| fillet of an L's concave edge reaching a neighbouring piece | refuses `FaceClearance` at both; the L alone builds | builds, a new finding at the fillet | BAND `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` (P1) |
+| fillet of an L's concave edge reaching a neighbouring piece | builds at both, a new finding at the fillet | same | holds |
 | kernel Boolean of a split side holding both crossed pieces | `−`/`∪`/`∩` t refuse `JoinDesync`; a slab through `x`'s piece alone refuses `SectionLoopMixed`; through `y`'s builds; the same slab builds against an apart side or one bar | the cut and the meet by piece | `a-boolean-of-a-body-whose-solids-overlap-refuses` (P1) |
 
 What this settles for the cut: fact (F)'s suspicion holds for a tee and
@@ -178,3 +179,10 @@ in `crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`, which
 build two solids a side. To reproduce the shell the gate passes, revert
 `section_loops::may_hold` to `Ok(true)`: no tier-3 check reads a shell
 whose faces cross each other (no embedding certificate is built).
+
+## What is left (2026-12-26)
+
+Pieces A, B and D are built, or in review (PRs 11130, 11327, 11330). Left:
+piece C, `the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean`,
+and piece E (pin 4), which waits for the gate of
+`work/embedgate/the-at-rest-gate-certifies-embedding.md`.

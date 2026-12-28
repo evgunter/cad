@@ -46,3 +46,21 @@ builds all six ops at 1e-12, valid to tier 3 and at their volumes, and
 both tori build all six at 1e-6 and at the default ε. Both rows stand
 down on exactly this refusal on the `(1, 0.6)` torus below 1e-10, by
 this row's name.
+
+## 2026-12-25: the 45° rows and the lever answer
+
+The cause at those was `a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query`'s, fixed on `sectarms/guard-two-implicit-faces`:
+both `germ_plane_torus_frame` rows at 45° and `section_end_poses`' lever pass
+at 1.37e-12 and no longer stand down or are pinned. The 45° rows are slow
+there (1 142 s and 2 078 s on a loaded 4-core box).
+
+**Not read:** the 10° and 20° tilts under *Measured*, which no row holds.
+
+## Read 2026-12-26 (nothing run)
+
+Question: does no row hold the 10° and 20° tilts? One holds the 20° tilt.
+- `a_general_pose_builds_to_its_volume` (`crates/sweep/tests/germ_plane_torus_frame.rs`) has the pose as its O1: the donut against a half-space whose normal is 20° off the axis, through `(0, 0.1, 0)`, in all six ops. It has no arm for `Join(BooleanJoin(RingHoming(Uncrossable)))` and no stand-down for this row, so at ε 1e-12 it panics if the refusal is still there. The 10° tilt is in none of that test's poses.
+- So the 20° half is answered by that test's result at 1e-12, from a nightly after 2026-12-25 if one ran it. That was not looked up here.
+- The fixed cause (`a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query`, closed) is a budget and not a geometry: a spline edge of more than 4 096 spans was `Uncrossable` to nearly every point. That fits a refusal at 1e-12 alone, in every op, so it likely covers both tilts.
+
+Next step: read that one result, then run the 10° pose once.

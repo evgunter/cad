@@ -168,7 +168,8 @@ fn each_script_is_shaped_by_its_own_rules() {
     // `α` has a rule for Greek alone, after a Latin letter too.
     let both = line("aα");
     assert_eq!(both.glyphs[1].glyph, line("α").glyphs[0].glyph);
-    assert_ne!(both.glyphs[1].glyph, line("α").glyphs[0].glyph + 1);
+    // The glyph that the rule gives, and not the one the font's map has.
+    assert_eq!(both.glyphs[1].glyph, 62);
     // Two scripts that both run leftwards: the last stands first.
     assert_eq!(drawn(&line("אא")), [(2, 4, 1), (0, 2, 1)]);
     assert_eq!(drawn(&line("אا")), [(2, 4, 1), (0, 2, 1)]);

@@ -52,7 +52,7 @@ fn certify_pose(r: f64, s: f64, reversed: bool) -> (SurfaceKey, Result<(), Certi
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, len)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: len,
     };

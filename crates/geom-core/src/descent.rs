@@ -81,6 +81,7 @@ use core::num::NonZeroU32;
 /// evidence that refinement has stopped paying: stopping on one would
 /// refuse loops that are still converging, and waiting for more pays a
 /// whole round each time for what the lowest bound already reports.
+// work-bound: floor — idle rounds in a row are the evidence that more rounds lower the bound no further
 pub const PATIENCE: usize = 2;
 
 /// **How far one round got**: the share of the question that has no

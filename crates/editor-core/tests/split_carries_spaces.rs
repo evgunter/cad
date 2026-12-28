@@ -36,6 +36,7 @@ fn block(doc: ProfileDoc, x: f64) -> (ProfileDoc, [RecipeNodeId; 2]) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, [profile, extrude])

@@ -190,9 +190,9 @@ pub enum BlendFitError {
         /// The last point it was followed to, in metres.
         at: [f64; 3],
     },
-    /// The certificate reads nothing of the fit at one place, with the
-    /// sections there already closer together than the tolerance. A band
-    /// that folds over itself does this.
+    /// Two rounds running, the certificate read nothing of the fit at one
+    /// place, with the sections there closer together than the tolerance.
+    /// A band that folds over itself can do this.
     Unreadable {
         /// A point of the spine at that place, in metres.
         at: [f64; 3],
@@ -279,7 +279,7 @@ impl core::fmt::Display for BlendFitError {
             Self::Unreadable { at } => write!(
                 f,
                 "the blend could not be checked near ({}, {}, {}), however closely it was fitted \
-                 there, which happens where a blend folds over itself. Recourse: use a smaller \
+                 there, which can happen where a blend folds over itself. Recourse: use a smaller \
                  blend",
                 at[0], at[1], at[2]
             ),
@@ -446,8 +446,9 @@ pub const BLEND_FIT_WORK: Cap = Cap::new(
 /// to no weight between its sections, or a stretch of it with no spine
 /// beside it) is halved there, and one within the tolerance that leaves a
 /// claim unproved is halved everywhere: none of these is an answer while
-/// a finer round is to be had. A place that cannot be read ends the fit
-/// once its stations are within the tolerance of each other.
+/// a finer round is to be had. A place that two rounds running cannot
+/// read, with its stations within the tolerance of each other in both,
+/// ends the fit.
 ///
 /// # Errors
 ///
@@ -493,6 +494,9 @@ fn fit_to(
         .collect();
     let mut work = Counter::new(Allowed::fixed(BLEND_FIT_WORK));
     let mut descent = None;
+    // The cells that the last round could not read, and whose two sections
+    // stand within the tolerance of each other.
+    let mut close_before: Vec<(f64, f64)> = Vec::new();
     loop {
         // question-mark: not-a-search — a station of the guide with no section has none
         // in any later round, whose stations hold this one's.
@@ -519,16 +523,24 @@ fn fit_to(
             geom::BlendForm::Ball => 3,
             geom::BlendForm::Chamfer => 2,
         };
-        // Sections stand at the stations and are exact, so where they are
-        // within the tolerance of each other more of them change nothing.
-        let hopeless = params
+        // A round is unread for want of stations as well, which the next one
+        // cures. So a place is given up only where a finer round has failed
+        // there too, with its sections within the tolerance of each other
+        // both times.
+        let close: Vec<(f64, f64)> = params
             .windows(2)
             .zip(mark(&params, unread.iter().copied()))
-            .map(|(w, unread)| (unread, guide.at(w[0]).0, guide.at(w[1]).0))
-            .find(|&(unread, a, b)| unread && (b - a).norm() <= tolerance);
-        if let Some((_, at, _)) = hopeless {
-            return Err(BlendFitError::Unreadable { at: at.to_array() });
+            .filter(|&(w, unread)| {
+                unread && (guide.at(w[1]).0 - guide.at(w[0]).0).norm() <= tolerance
+            })
+            .map(|(w, _)| (w[0], w[1]))
+            .collect();
+        let again = |&&(a, b): &&(f64, f64)| close_before.iter().any(|&(c, d)| c <= a && b <= d);
+        if let Some(&(u, _)) = close.iter().find(again) {
+            let at = guide.at(u).0.to_array();
+            return Err(BlendFitError::Unreadable { at });
         }
+        close_before = close;
         // A round with no bound says nothing of whether refining pays.
         let rounds = match descent.take() {
             Some(rounds) if !unread.is_empty() => rounds,

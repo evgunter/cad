@@ -18,6 +18,8 @@
 //!    carrier point whose distance from the surface is decided past the
 //!    band's escalation `Kε` disproves "every point is within the band".
 //!    It answers *off* alone.
+//!    An elliptic cylinder has its own two stages
+//!    ([`crate::elliptic_wall`]), and no third.
 //! 3. **The enclosure**: limb 2's rounds
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
@@ -28,13 +30,13 @@
 //! The reader returns no scalar: *within* carries only the margin the
 //! deciding stage read, for the row a caller mints of it. A scalar
 //! reaches the reader through its value channel, by
-//! [`ScalarLanes::within_band`]. The same per-scalar trait carries a
-//! spline chart's certified arm ([`ScalarLanes::chart_arm`]), which
+//! [`ValueLanes::within_band`]. The same per-scalar trait carries a
+//! spline chart's certified arm ([`ValueLanes::chart_arm`]), which
 //! does come back as a number of the value scalar.
 
 use geom::{Curve3, Surface};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::decide_reported;
+use geom_core::k_stats::{Apart, decide_apart, decide_reported};
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Ends, Indeterminate, Interval, Margin, MarginDiag,
     Point3, Real, Sign, SpanLocate, Vec3,
@@ -44,6 +46,7 @@ use crate::AnalyticRung3Refusal;
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
+use crate::wall_touch::WallTouch;
 
 geom_core::decisions! {
     /// Whether an edge's span lies on a surface within the band.
@@ -75,6 +78,9 @@ geom_core::decisions! {
         ConeOnSurface,
         /// A measured point stands off the surface.
         Miss,
+        /// A line's or a conic's whole range of distances from an
+        /// elliptic cylinder.
+        EllipticRange,
         /// A line's end lies on the plane, by its height over it.
         LineEnd,
     }
@@ -153,19 +159,18 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     // included, since those are its cause. The symbolic scalar's own
     // decision tables (`Sym`'s session counts) are not this log: they
     // count every decision each stage took, answering or not.
-    let (answer, recorded) = match (carrier, surface) {
+    let reading = match (carrier, surface) {
         (Curve3::Line(line), Surface::Plane { frame }) => line_on_plane(line, params, frame, band),
         _ => {
-            let (answer, recorded) =
-                geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
-            (answer, Some(recorded))
+            let answer =
+                geom_core::k_stats::sealed(|| stages(carrier, params, surface, locus, band));
+            if answer.look().is_err() {
+                answer.splice()
+            } else {
+                answer.dropped_under("F85")
+            }
         }
-    };
-    let reading = answer.inspect_err(|_| {
-        if let Some(its_recording) = recorded {
-            geom_core::k_stats::splice(its_recording);
-        }
-    })?;
+    }?;
     geom_core::k_stats::answered(
         WithinBandRead::Within,
         match reading {
@@ -202,6 +207,16 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
         T::from_f64(0.75),
     ]
     .map(|k| t0 + (t1 - t0) * k);
+    if let Some((frame, section)) = crate::elliptic_wall::elliptic_section(surface) {
+        use crate::elliptic_wall::{WallReading, wall_reading};
+        let points = shares.map(|t| carrier.eval(t));
+        match wall_reading(carrier, params, points, (&frame, section), band) {
+            Ok(Some(WallReading::Within(margin))) => return Ok(BandReading::Within { margin }),
+            Ok(Some(WallReading::Off(margin))) => return Ok(BandReading::Off { margin }),
+            Err(cause) => return Err(BandRefusal::Gap(cause)),
+            Ok(None) => {}
+        }
+    }
     let miss =
         MissMeter::of(surface).and_then(|m| m.first_miss(shares.map(|t| carrier.eval(t)), band));
     if let Some(margin) = miss {
@@ -309,9 +324,7 @@ fn closed_form_lies<T: Decide>(
         // circular edges there at the kernel limit that this constant
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
-        geom::Surface::Sphere { .. }
-        | geom::Surface::Cylinder { .. }
-        | geom::Surface::Cone { .. } => {
+        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {
@@ -362,12 +375,9 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
     (t0, t1): (T, T),
     frame: &geom::Frame<T>,
     band: Band,
-) -> (
-    Result<BandReading, BandRefusal>,
-    Option<geom_core::k_stats::Detached>,
-) {
-    let [(start, at_start), (stop, at_stop)] = [t0, t1].map(|t| {
-        geom_core::k_stats::detached(|| match T::WITNESS {
+) -> Result<BandReading, BandRefusal> {
+    let [start, stop] = [t0, t1].map(|t| {
+        geom_core::k_stats::sealed(|| match T::WITNESS {
             geom_core::Witness::Exact => {
                 let at = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
                 End::read(line_height(at, t), band)
@@ -404,11 +414,16 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
             BandRefusal::Gap(cause)
         }
     };
-    match rests_on([start, stop]) {
-        RestsOn::Answer(reading) => (Ok(reading), None),
-        RestsOn::Start(cause) => (Err(refuse(cause)), Some(at_start)),
-        RestsOn::Stop(cause) => (Err(refuse(cause)), Some(at_stop)),
-    }
+    let (cause, by, other) = match rests_on([*start.look(), *stop.look()]) {
+        RestsOn::Answer(reading) => {
+            let _ends = (start.dropped_under("F85"), stop.dropped_under("F85"));
+            return Ok(reading);
+        }
+        RestsOn::Start(cause) => (cause, start, stop),
+        RestsOn::Stop(cause) => (cause, stop, start),
+    };
+    let _ends = (by.splice(), other.dropped_under("F85"));
+    Err(refuse(cause))
 }
 
 /// **What one end of a line reads against a plane** ([`line_on_plane`]).
@@ -502,7 +517,7 @@ fn rests_on(ends: [Result<End, Indeterminate>; 2]) -> RestsOn {
 ///
 /// Both subtract the two near points before anything else, so neither
 /// rounds at the size of the coordinates (`[simple.conditioned]`).
-fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t: T) -> T {
+pub(crate) fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t: T) -> T {
     let split = start.dot(normal) + along.dot(normal) * t;
     T::meet_readings(split, || (start + along * t).dot(normal))
 }
@@ -518,9 +533,21 @@ fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t: T) -> T {
 /// one decided past the band ([`MissMeter::decide`]) is a miss of the
 /// carrier, and one in the band proves nothing. The reader's stage 2 and
 /// the search's limb 1 read and decide it here alike.
+///
+/// An elliptic cylinder's floor is its own form's
+/// ([`crate::elliptic_wall::Wall::point_floor`]), read off the wall as it is
+/// stored: it has no composite chart.
 pub(crate) struct MissMeter<T> {
-    chart: crate::curve_face::composite::Chart<Interval>,
+    form: MissForm,
     scalar: core::marker::PhantomData<fn(T)>,
+}
+
+/// What a [`MissMeter`] reads.
+enum MissForm {
+    /// The surface's canonical form in its chart frame.
+    Canonical(crate::curve_face::composite::Chart<Interval>),
+    /// An elliptic cylinder's wall.
+    Elliptic(crate::elliptic_wall::Wall<Interval>),
 }
 
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
@@ -532,13 +559,23 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         if !crate::edge_nurbs::is_analytic(surface) {
             return None;
         }
-        let twin = crate::pcurve_cache::limb2_twin(surface);
-        let chart = crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
-            x.is_certified()
-        })
-        .ok()?;
+        let form = if let Surface::EllipticCylinder { frame, section } = surface {
+            MissForm::Elliptic(crate::elliptic_wall::Wall::of(
+                frame,
+                [section.semi_u(), section.semi_v()],
+                Interval::from_certified,
+            ))
+        } else {
+            let twin = crate::pcurve_cache::limb2_twin(surface);
+            MissForm::Canonical(
+                crate::curve_face::composite::chart(&twin, Interval::from_certified, |x| {
+                    x.is_certified()
+                })
+                .ok()?,
+            )
+        };
         Some(Self {
-            chart,
+            form,
             scalar: core::marker::PhantomData,
         })
     }
@@ -546,12 +583,18 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// The floor on `p`'s distance from the surface, in metres, or
     /// `None` where the form's rows do not read there.
     pub(crate) fn floor(&self, p: geom_core::Point3<T>) -> Option<f64> {
-        let chart = &self.chart;
-        let at = geom_core::Point3::new(
+        let p = geom_core::Point3::new(
             Interval::from_certified(p.x),
             Interval::from_certified(p.y),
             Interval::from_certified(p.z),
-        ) - chart.origin;
+        );
+        let chart = match &self.form {
+            MissForm::Canonical(chart) => chart,
+            MissForm::Elliptic(wall) => {
+                return wall.point_floor(p).ends().map(|e| e.lo().max(0.0));
+            }
+        };
+        let at = p - chart.origin;
         let q = geom_core::Vec3::new(
             at.dot(chart.axes[0]),
             at.dot(chart.axes[1]),
@@ -572,17 +615,17 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         ))
     }
 
-    /// A floor decided against `band` under `predicate`: at the
-    /// enclosure scalar, whatever `T` is, so every scalar that measures
-    /// one floor records one verdict.
+    /// Whether a floor shows a miss against `band`, decided under
+    /// `predicate` at the enclosure scalar, whatever `T` is, so every scalar
+    /// that measures one floor records one verdict.
     pub(crate) fn decide<N: geom_core::decision::Names>(
         predicate: N,
         floor: f64,
         band: Band,
-    ) -> Result<geom_core::Decided, N::Escalation> {
-        decide_reported(
+    ) -> Result<Apart, N::Escalation> {
+        decide_apart(
             predicate,
-            Margin::of(Interval::from_bounds(floor, floor)),
+            geom_core::DistanceFloor::of(Interval::from_bounds(floor, floor)),
             band,
         )
     }
@@ -596,8 +639,8 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     ) -> Option<MarginDiag> {
         points.into_iter().find_map(|p| {
             match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
-                Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
-                Ok(_) | Err(_) => None,
+                Ok(Apart::Shown(margin)) => Some(margin),
+                Ok(Apart::NotShown(_)) | Err(_) => None,
             }
         })
     }
@@ -608,9 +651,8 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 /// scalars; a lane a scalar holds is read off the scalar, and code
 /// generic over a deciding scalar reaches a certified reading through
 /// its methods, typed at the scalar's value channel ([`Real::Value`]).
-/// What comes back is a reading, except [`ScalarLanes::chart_arm`]'s
-/// arm, a bound held at the value scalar: its entry there is owed
-/// (`work/scalar/lever-arms-read-as-f64-bounds-still-enter-lever-t.md`).
+/// What comes back is a reading, except [`ValueLanes::chart_arm`]'s
+/// arm, an `f64` bound.
 ///
 /// At `f64`, `Interval`, the probe and `Sym` over them a method is the
 /// certified reading; at `Dual<T>` it forwards to `T`'s, on the dual's
@@ -620,7 +662,23 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
-pub trait ScalarLanes:
+///
+/// **It hands out no bracket.** Code over it alone reads neither its
+/// scalar's bracket nor the value channel's, which
+/// [`Bounds::on_value`] gives to code that holds `Bounds` already:
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ValueLanes>(x: T::Value) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ValueLanes, H: geom_core::BracketHalf<T::Value>>(half: H) -> H::Out {
+///     <T as geom_core::Bounds>::on_value(half)
+/// }
+/// ```
+pub trait ValueLanes:
     Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
 {
     /// **Whether this scalar's signs are rounded readings**: `true` where
@@ -628,9 +686,9 @@ pub trait ScalarLanes:
     /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,
     /// and `Sym` and a dual over them, on their value channel. `false`
     /// where a sign is proved over an enclosure, which holds its own
-    /// rounding: `Interval`, and `Sym` and a dual over it. A pose that
-    /// governs a rounded sign (the ring composite's, `curve_face::composite`)
-    /// reads this; an enclosure's proved sign needs none.
+    /// rounding: `Interval`, and `Sym` and a dual over it. A question
+    /// whose answer a decision turns on is asked at both alike (the ring
+    /// composite's pose, `curve_face::composite`).
     const ROUNDED: bool;
 
     /// **The within-band reader** on this scalar's value channel, as
@@ -649,22 +707,81 @@ pub trait ScalarLanes:
     ) -> Result<BandReading, BandRefusal>;
 
     /// **A spline chart's certified arm at `p` over `reach`, on this
-    /// scalar's value channel** ([`crate::NurbsLane::chart_arm`]): a
-    /// bound to decide against (`geom-core` README, DL5.2's bound row),
-    /// held at the value scalar, which carries no tangent.
+    /// scalar's value channel** ([`crate::NurbsLane::chart_arm`]): an
+    /// `f64` bound (`geom-core` README, DL5.2's bound row). Where the chart
+    /// is a screw's wall, `screw` is its net's reading, and the arm is the
+    /// whole wall's (`crate::offset_meters`' `screw_arm`).
     ///
     /// # Errors
     ///
     /// [`crate::ChartArmRefusal`], the lane's own.
     fn chart_arm(
         chart: &geom::NurbsSurface<Self::Value>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
-    ) -> Result<Self::Value, crate::ChartArmRefusal>;
+    ) -> Result<f64, crate::ChartArmRefusal>;
+
+    /// **The one point a spline wall stands on a plane at, on this
+    /// scalar's value channel** ([`crate::wall_touch::wall_touch`]), the
+    /// wall and the plane read on their brackets, which hold every pose
+    /// the scalar stands for.
+    fn wall_touch(
+        wall: (&geom::NurbsSurface<Self::Value>, bool),
+        origin: geom_core::Point3<Self::Value>,
+        outward: geom_core::Vec3<Self::Value>,
+        band: Band,
+    ) -> Option<WallTouch>;
+
+    /// **The reader of a spline chart's curvature arm on this scalar's
+    /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
+    /// class is read there as a build at that scalar reads it.
+    fn arm_reader() -> crate::ArmReader<Self::Value>;
 }
 
+/// [`ValueLanes::chart_arm`]'s reading: a screw's wall by its net,
+/// and any other chart by `read`.
+// sole-bounds: payload — the reach's two ends, a run of offsets that the arm is bounded over whole
+fn arm_of<T: geom_core::Bounds>(
+    screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
+    reach: T,
+    read: impl FnOnce() -> Result<f64, crate::ChartArmRefusal>,
+) -> Result<f64, crate::ChartArmRefusal> {
+    match screw {
+        Some(net) => crate::offset_meters::screw_arm(net, reach.ends()),
+        None => read(),
+    }
+}
+
+/// **A scalar whose value channel reads through the lanes too**: what code
+/// generic over a deciding scalar asks of it. Its methods are
+/// [`ValueLanes`]', and [`Real::Value`] has them as well, so a reading that
+/// gathers at `T` can decide on the values by the same code
+/// (`geom-core` README, DL5.3: a selection is taken on the value alone).
+///
+/// Every scalar with the lanes has it: a scalar that carries no tangent is
+/// its own value, and a dual's value is its base scalar.
+///
+/// It hands out no bracket, of the scalar or of its value, as
+/// [`ValueLanes`] hands out none:
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T::Value) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+pub trait ScalarLanes: ValueLanes + Decide<Value: ValueLanes> {}
+
+impl<T: ValueLanes + Decide<Value: ValueLanes>> ScalarLanes for T {}
+
 /// **Which reading of the within-band reader** ([`read`]) a
-/// [`ScalarLanes::within_band`] call takes.
+/// [`ValueLanes::within_band`] call takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reader {
     /// Against the surface's whole carrier (a cone's double cone), as a
@@ -711,7 +828,8 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 ///   over it outside;
 /// - **torus**: the same in the distance from the core circle, at the tube
 ///   radius. (A meridian's deviation is a distance.)
-/// - **spindle**: no closed form reads it, so the enclosure alone.
+/// - **spheroid, spindle**: no closed form reads it, so the enclosure
+///   alone.
 ///
 /// The answer does not say which stage gave it, so the wider is returned:
 /// the metres a residual within `zero` allows
@@ -724,6 +842,10 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 #[must_use]
 pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
     use crate::pcurve_cache::projected::{Locus, Meters};
+    // Its stage decides distances.
+    if surface.kind() == geom::SurfaceKind::EllipticCylinder {
+        return Some(zero);
+    }
     Meters::of(surface, Locus::Carrier, |x| x)?
         .of_residual(Interval::from_bounds(zero, zero))
         .certified_bracket()
@@ -741,10 +863,27 @@ impl Reader {
     }
 }
 
+/// [`crate::wall_touch::wall_touch`] on the brackets of a certifying
+/// scalar's numbers.
+fn wall_touch_on_brackets<T: CertifiedEnclosure>(
+    (wall, same_sense): (&geom::NurbsSurface<T>, bool),
+    origin: geom_core::Point3<T>,
+    outward: geom_core::Vec3<T>,
+    band: Band,
+) -> Option<WallTouch> {
+    use geom_core::scalar_map::Reads;
+    crate::wall_touch::wall_touch(
+        (&wall.read_brackets_whole()?, same_sense),
+        origin.read_brackets_whole()?,
+        outward.read_brackets_whole()?,
+        band,
+    )
+}
+
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
-    ($($scalar:ty, $rounded:expr => $embed:expr),*) => {$(
-        impl ScalarLanes for $scalar {
+    ($($scalar:ty, $rounded:expr),*) => {$(
+        impl ValueLanes for $scalar {
             const ROUNDED: bool = $rounded;
 
             fn within_band(
@@ -759,29 +898,39 @@ macro_rules! the_reader {
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<Self>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<Self>,
                 reach: Self,
-            ) -> Result<Self, crate::ChartArmRefusal> {
-                crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach).map($embed)
+            ) -> Result<f64, crate::ChartArmRefusal> {
+                arm_of(screw, reach, || {
+                    crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+                })
+            }
+
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+            }
+
+            fn wall_touch(
+                (wall, same_sense): (&geom::NurbsSurface<Self>, bool),
+                origin: geom_core::Point3<Self>,
+                outward: geom_core::Vec3<Self>,
+                band: Band,
+            ) -> Option<WallTouch> {
+                wall_touch_on_brackets((wall, same_sense), origin, outward, band)
             }
         }
     )*};
 }
 
-the_reader!(f64, true => |arm| arm);
-the_reader!(geom_core::Interval, false =>
-    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
-    //   the arm, an f64 bound, entered as the scalar the sector charges compute in
-    <geom_core::Interval as Real>::from_computed);
+the_reader!(f64, true);
+the_reader!(geom_core::Interval, false);
 #[cfg(feature = "probe")]
-the_reader!(geom_core::Probe, true =>
-    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
-    //   the arm, an f64 bound, entered as the scalar the sector charges compute in
-    <geom_core::Probe as Real>::from_computed);
+the_reader!(geom_core::Probe, true);
 
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
 // certifying scalars with both bracket doors; necessity in geom-core real.rs
-impl<T: ScalarLanes> ScalarLanes for geom_core::Sym<T>
+impl<T: ValueLanes> ValueLanes for geom_core::Sym<T>
 where
     geom_core::Sym<T>:
         Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure + geom_core::Certifies,
@@ -800,25 +949,37 @@ where
 
     fn chart_arm(
         chart: &geom::NurbsSurface<Self>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self>,
         reach: Self,
-    ) -> Result<Self, crate::ChartArmRefusal> {
-        crate::NurbsLane::<Self>::certified()
-            .chart_arm(chart, p, reach)
-            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
-            //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
-            .map(<Self as Real>::from_computed)
+    ) -> Result<f64, crate::ChartArmRefusal> {
+        arm_of(screw, reach, || {
+            crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+        })
+    }
+
+    fn arm_reader() -> crate::ArmReader<Self::Value> {
+        crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+    }
+
+    fn wall_touch(
+        (wall, same_sense): (&geom::NurbsSurface<Self>, bool),
+        origin: geom_core::Point3<Self>,
+        outward: geom_core::Vec3<Self>,
+        band: Band,
+    ) -> Option<WallTouch> {
+        wall_touch_on_brackets((wall, same_sense), origin, outward, band)
     }
 }
 
 /// A dual's method is its base scalar's, on its value part.
 macro_rules! the_base {
     ($($base:ty),*) => {$(
-        impl<D: geom_core::Tangent<$base>> ScalarLanes for geom_core::Dual<$base, D>
+        impl<D: geom_core::Tangent<$base>> ValueLanes for geom_core::Dual<$base, D>
         where
             Self: Decide<Value = $base>,
         {
-            const ROUNDED: bool = <$base as ScalarLanes>::ROUNDED;
+            const ROUNDED: bool = <$base as ValueLanes>::ROUNDED;
 
             fn within_band(
                 reader: Reader,
@@ -827,15 +988,29 @@ macro_rules! the_base {
                 surface: &Surface<$base>,
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
-                <$base as ScalarLanes>::within_band(reader, carrier, params, surface, band)
+                <$base as ValueLanes>::within_band(reader, carrier, params, surface, band)
             }
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<$base>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<$base>,
                 reach: $base,
-            ) -> Result<$base, crate::ChartArmRefusal> {
-                <$base as ScalarLanes>::chart_arm(chart, p, reach)
+            ) -> Result<f64, crate::ChartArmRefusal> {
+                <$base as ValueLanes>::chart_arm(chart, screw, p, reach)
+            }
+
+            fn arm_reader() -> crate::ArmReader<Self::Value> {
+                <$base as ValueLanes>::arm_reader()
+            }
+
+            fn wall_touch(
+                (wall, same_sense): (&geom::NurbsSurface<$base>, bool),
+                origin: geom_core::Point3<$base>,
+                outward: geom_core::Vec3<$base>,
+                band: Band,
+            ) -> Option<WallTouch> {
+                <$base as ValueLanes>::wall_touch((wall, same_sense), origin, outward, band)
             }
         }
     )*};

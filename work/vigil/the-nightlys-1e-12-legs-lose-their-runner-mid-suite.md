@@ -2,12 +2,13 @@
 id: the-nightlys-1e-12-legs-lose-their-runner-mid-suite
 kind: issue
 title: A full-suite leg of the nightly loses its runner when one test outgrows it, at every eps
-status: review
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 branch: vigil/nightly-1e-12
 pr: 9865
+closed: 2026-12-25
 ---
 
 A test that holds more memory than the hosted runner has (16 GB, and what
@@ -130,3 +131,26 @@ ran on to its end:
 
 Three more legs paged 15 to 20 GB and finished with no kill (default 1of3, 1e-6
 2of2, 1e-12 2of5). The other four used only the image's own 2 GB of swap.
+
+## Night 2 of 3: 2026-12-24 (run 51517239357, main `b5f71c32d3`)
+
+Confirms, and no longer tests the cap much. All ten legs reported all 27,068
+tests, none was killed, and none used swap. Two legs met the 12 GB cap and gave
+back page cache (default 3of3, 1e-6 2of2). The rows that grew past it on night 1
+are fixed or gone.
+
+## Night 3 of 3: 2026-12-25 (run 51731502766, main `977a256b55`)
+
+Confirms, and tested the cap again. All ten legs reported, and each row's legs
+add up to the 29,784 tests listed. No test was killed for memory. Four legs met
+the 12 GB cap; the largest paged 11.8 and 12.9 GB (1e-6 2of2, default 3of3) and
+ended in 80 and 84 minutes. Rows of `vessel` and `die_composed_tour` that had
+passed in 1 to 22 minutes ran to their 30-minute end beside the paging, but they
+did so too in legs that used no swap, so the cap is not the cause (GREEN holds
+`vessel`'s: `main-red-the-vessels-lane-parity-does-not-end-since-a-path-reads-each-edge-clear`).
+Closed.
+
+`full suite coverage` was red that night for two reasons that are not legs: the
+least-eps artifacts had a new name that the list it was told did not carry
+(mended on main since), and nextest's setup script, new on 12-24, is a
+`testcase` in every leg's report. PR 11196 passes over it.

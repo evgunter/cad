@@ -2,10 +2,12 @@
 id: a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval
 kind: issue
 title: A split of an operand of two solids by a turned plane refuses Split(Join(OrderEscalated)) at Interval, where the one solid alone builds
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: M
+closed: 2026-12-24
+pr: 10682
 branch: boxfinish/a-second-cuts-ties-are-ties
 ---
 
@@ -52,3 +54,30 @@ rod clear of it.
 Find the two points the order compares, and say whether they are one
 point of two solids (then the order should not compare them, or should
 decide them equal) or a reading the rounded plane makes in band.
+
+## One leaned solid refuses it too (LATHE, 2026-12-25)
+
+A prism of one solid, extruded at a lean and cut level, refuses the same
+`OrderEscalated { decision: Points }` at `Interval`, its margin about zero by
+1e-15 to 1e-14. Each shape was cut in ten poses (five leans, two heights) at ε
+1e-9, and so was the upright prism that it shears to:
+
+| profile | leaned, built | upright, built |
+|---|---|---|
+| a square, all lines | 0 of 10 | 10 of 10 |
+| an L, all lines | 0 of 10 | 9 of 10 |
+| obround | 0 of 10 | 10 of 10 |
+| a plate with a side drawn in, a bored rounded rectangle, a wavy plate | 0 of 10 each | 9 of 10 each |
+| a disc, a ring, a lune | 10 of 10 each | 10 of 10 each |
+
+So it is not two solids, nor a turned plane, nor a curved wall: a crossing of
+a leaned strut has its coordinates enclosed, and two crossings that share one
+(the ends of a side along an axis) are not ordered. At `f64` all build. The
+probe is mode `level` of `crates/step-import/examples/review_10910.rs` on
+`lathe/review-10910`.
+
+## Closed by PR 10682
+
+The order compared points of different faces, and is gone. The row's test,
+`a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own`,
+now holds the answer at `Interval`: two solids to a side, as at `f64`.

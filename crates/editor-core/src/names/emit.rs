@@ -22,7 +22,7 @@ use topo::{
 };
 
 use super::role::{EntityKind, StableName};
-use super::table::{EntityKey, EntityRef, NameTable, SeatingRefusal};
+use super::table::{EntityKey, EntityRef, Fate, NameTable, SeatingRefusal};
 use crate::node::RecipeNodeId;
 
 /// Typed failure of name emission (spec D4's loud assertions, as
@@ -35,16 +35,19 @@ use crate::node::RecipeNodeId;
 ///    [`Self::KindMismatch`], [`Self::ShortTie`], [`Self::Unnamed`],
 ///    [`Self::MissingUpstream`], [`Self::Emission`],
 ///    [`Self::SplitLineage`], [`Self::Settle`].
-/// 2. An honest in-band escalation: [`Self::Escalated`].
+/// 2. An honest in-band escalation: [`Self::Escalated`], and
+///    [`Self::HoldingsUnread`] and [`Self::LostRegionsUnread`] where a
+///    reading in band is what left them unread.
 /// 3. An ambient tolerance no discriminator can be built from:
 ///    [`Self::Band`], whose own doc draws the line the category below
 ///    stands on — *nothing about the result body is wrong here*.
 /// 4. A MISSING RULE: [`Self::UnsupportedSeamVertex`],
 ///    [`Self::UnsupportedCrossingSenses`], [`Self::UnsupportedSeamSides`],
 ///    [`Self::UnsupportedJoin`], [`Self::UnsupportedUnionName`],
-///    [`Self::HoldingsUnread`], [`Self::SeamVertexPartners`], [`Self::SharedRim`],
-///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`],
-///    [`Self::ClosedCarrierUnread`] and
+///    [`Self::HoldingsUnread`] and [`Self::LostRegionsUnread`] for any
+///    other reason,
+///    [`Self::SeamVertexPartners`], [`Self::SharedRim`],
+///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`] and
 ///    [`Self::CarrierUnplaced`], reached from recipes nothing is wrong
 ///    with,
 ///    where the emitter has no rule for a construction the recipe
@@ -53,7 +56,7 @@ use crate::node::RecipeNodeId;
 ///    legal document fails in the expensive direction. A variant that
 ///    several constructions reach carries a shape naming which.
 /// 5. A PRECISION LIMIT the model controls: [`Self::WayInZeroBand`],
-///    [`Self::JoinedPieceOffRoot`], [`Self::BandVerdictsDisagree`] and
+///    [`Self::BandVerdictsDisagree`] and
 ///    [`Self::PartnerUnread`], a verdict the tolerance band cannot give
 ///    on a sound result. Each ends in the model's lever alone.
 /// 6. An INPUT past the width a name or a record numbers it within:
@@ -63,7 +66,7 @@ use crate::node::RecipeNodeId;
 /// words.** Three framings are written once each —
 /// [`EMISSION_FRAMING`], [`UNRULED_FRAMING`] and [`LIMIT_FRAMING`] —
 /// and each opens every refusal of its category. Categories 2, 3 and 6
-/// have one variant each, with a sentence of its own, and borrow no
+/// speak a sentence of their own for each variant, and borrow no
 /// framing. So a reader tells a kernel bug from a MISSING RULE from a
 /// precision limit from everything else by the clause a refusal opens
 /// with: the first clause of this type's `Display`, which the
@@ -274,18 +277,6 @@ pub enum NamingError {
         /// That face, in the operand's body.
         face: FaceKey,
     },
-    /// A **closed joined edge on a carrier with no period**: the flush
-    /// rule reads a closed edge over its carrier's whole period
-    /// (`names/README.md`, "Flush edges"), and a carrier with none (a
-    /// spline closed on itself) gives it no span to read. The join
-    /// refuses to close one (`topo::BooleanError::JoinCarrierUnsupported`),
-    /// so no body reaches here today.
-    ClosedCarrierUnread {
-        /// The joined edge.
-        edge: EdgeKey,
-        /// Its carrier's kind.
-        carrier: geom::CurveKind,
-    },
     /// A **point the flush reading cannot place along a curved edge**:
     /// whether edge `edge` holds a point is read at the point's
     /// parameter on the edge's certified carrier (`names/README.md`,
@@ -342,6 +333,11 @@ pub enum NamingError {
         /// The kernel's reason.
         refusal: topo::HeldRefusal,
     },
+    /// Whether two regions a boolean lost from one face touch, which the
+    /// kernel could not read (`topo::region_meeting`) and which decides the walls
+    /// a piece of the face borders (`names/README.md`, N2: `Borders`). An
+    /// unread touch that decides no wall refuses nothing.
+    LostRegionsUnread(topo::OverlapRefusal),
     /// A boolean crossing whose senses no rule reads: the edge piece
     /// classes at the vertex fit no one sense per edge name
     /// ([`CrossingSensesShape`]). The boolean's classes are its own
@@ -399,14 +395,6 @@ pub enum NamingError {
         /// Which comparison decided zero.
         shape: WayShape,
     },
-    /// A split's joined set piece that the cover read as lying along an
-    /// operand edge and the way-along reading finds off it: the cover
-    /// read the piece over its own length, the way along reads it over
-    /// the root's. The lever is the geometry.
-    JoinedPieceOffRoot {
-        /// The joined piece, in the split's half.
-        edge: EdgeKey,
-    },
     /// Two band verdicts about one vertex, made over different lengths,
     /// disagree ([`DisagreeShape`]): edges flush only within the band
     /// read as on one another by one decision and off by the other. The
@@ -461,6 +449,11 @@ const EMISSION_FRAMING: &str =
 const UNRULED_FRAMING: &str =
     "no naming rule covers this construction; the recipe and its result are sound";
 
+/// The way round a cut that keeps a point or an edge where its tool's own
+/// parts meet ([`SeamVertexShape::FusedToolPoint`],
+/// [`SeamSidesShape::FusedToolEdge`]): a union names it.
+const FUSED_TOOL_LEVER: &str = "unite the tool's parts first, and cut with the union";
+
 /// **The one sentence every precision-limit refusal opens with**: the
 /// result may be sound, and the band the tolerance gives could not
 /// decide what its name rests on. Neither a bug report nor a missing
@@ -504,14 +497,21 @@ shapes! {
     /// Which shape a seam vertex's incident edges met
     /// ([`NamingError::UnsupportedSeamVertex`]).
     SeamVertexShape {
-        /// A seam between two faces of one operand: it lies along the
-        /// other operand's edge that filled the gap, and has no A and B
-        /// side to cross.
+        /// A seam between two faces of one operand along none of its edges
+        /// that the boolean classified there: it lies along the other
+        /// operand's edge that filled the gap, and has no A and B side to
+        /// cross.
         OneOperandSeam => "lies on a seam between two faces of one operand, which has no side of \
                            each operand to cross",
+        /// A point where parts of a cut's tool meet: the cut fused them,
+        /// and nothing says how a line of the point runs there. The fusing
+        /// made the point, or an edge through it that is neither the
+        /// tool's nor a seam between two of the parts.
+        FusedToolPoint => "stands where parts of the cutting tool meet",
         /// One edge line meeting several faces across it and no seam.
-        /// With planar faces no manifold result reaches this; curved
-        /// faces are outside that argument.
+        /// With planar faces a result reaches this only where parts of an
+        /// operand touch along the line; curved faces are outside that
+        /// argument.
         LineAcrossSeveralFaces => "lies on one edge line meeting several faces across it and no \
                                    seam",
         /// Any other parentage: one operand's edge with no single face
@@ -553,6 +553,10 @@ shapes! {
         /// merged: along an operand rim beside one merged face.
         WithinOneOperand => "is a zipped seam between faces of one operand that are not both \
                              merged",
+        /// An edge that a cut made as it fused its tool: a join ran an
+        /// edge of one part and a seam between two parts together, and it
+        /// is told as neither.
+        FusedToolEdge => "runs where parts of the cutting tool meet",
         /// A union seam whose two faces hold exactly the same member
         /// faces (N2): one parent the fold holds as two faces meeting
         /// along an edge off every member edge, which no rule names.
@@ -563,14 +567,6 @@ shapes! {
 shapes! {
     /// What a joined edge's cover holds ([`NamingError::UnsupportedJoin`]).
     JoinShape {
-        /// A split joined a section chord to a piece of an operand edge.
-        ChordWithPiece => "joins a section chord to a piece of an operand edge, which no input \
-                           cell reads",
-        /// A split joined a section chord beside a merged operand face to
-        /// whole operand edges: the seam rule reads the case where the
-        /// merged face holds the section, not this mirror.
-        ChordBesideMergedFace => "joins a section chord beside a merged operand face to whole \
-                                  operand edges",
         /// A door joined an edge it minted outright (an end arc, a mitre,
         /// a slit, a remnant), which is the image of no input edge.
         Outright => "takes an edge its door minted outright, which no input cell reads",
@@ -658,12 +654,6 @@ impl DisagreeShape {
 /// factor K widens the escalate band against the zero band, so a
 /// certified edge spans more zero bands.
 const AMBIGUITY_FACTOR_LEVER: &str = "raise the tolerance's ambiguity factor K";
-
-/// The lever of [`NamingError::JoinedPieceOffRoot`].
-const JOINED_PIECE_LEVER: &str = concat!(
-    geom_core::coincidence_move_arm!(),
-    " so the joined piece lies clearly on or clearly off that operand edge"
-);
 
 /// The lever of [`NamingError::PartnerUnread`].
 const PARTNER_UNREAD_LEVER: &str = concat!(
@@ -828,11 +818,6 @@ impl crate::spoken::Say for NamingError {
             Self::WayInZeroBand { edge, shape } => {
                 write!(f, "{LIMIT_FRAMING}: edge {edge} {shape}")
             }
-            Self::JoinedPieceOffRoot { edge } => write!(
-                f,
-                "{LIMIT_FRAMING}: a split's joined piece {edge} lies off an operand edge its \
-                 cover holds"
-            ),
             Self::BandVerdictsDisagree { vertex, shape } => {
                 write!(f, "{LIMIT_FRAMING}: vertex {vertex} {shape}")
             }
@@ -879,12 +864,6 @@ impl crate::spoken::Say for NamingError {
                 ),
                 "), and no rule chooses which one names it"
             ),
-            Self::ClosedCarrierUnread { edge, carrier } => write!(
-                f,
-                "{UNRULED_FRAMING}: joined edge {edge} is closed on its {} carrier, which has \
-                 no period to read the operand edges it lies along over",
-                carrier.name()
-            ),
             Self::CarrierUnplaced { edge, carrier } => write!(
                 f,
                 "{UNRULED_FRAMING}: edge {edge} runs on a {} carrier, which gives no \
@@ -917,16 +896,46 @@ impl crate::spoken::Say for NamingError {
                  to place a vertex on it or read its faces, but the member ties that name to \
                  several edges"
             ),
-            Self::HoldingsUnread { face, refusal } => write!(
-                f,
-                "{UNRULED_FRAMING}: which member faces {} holds area of could not be read \
-                 ({})",
-                match face {
+            Self::HoldingsUnread { face, refusal } => {
+                let held = match face {
                     Some(_) => "a face of the boolean",
                     None => "a region the boolean discarded",
-                },
-                held_refusal_text(refusal)
-            ),
+                };
+                // reads-at: build — the reading is the Boolean's, at the build that names it
+                let build = geom_brep::recourse::Reading::Build;
+                match refusal.in_band().and_then(|read| read.undecided(build)) {
+                    Some(undecided) => write!(
+                        f,
+                        "{held} is named for the member faces that it meets in area, and \
+                         {undecided}"
+                    ),
+                    None => write!(
+                        f,
+                        "{UNRULED_FRAMING}: which member faces {held} holds area of could not be \
+                         read ({})",
+                        held_refusal_text(refusal)
+                    ),
+                }
+            }
+            Self::LostRegionsUnread(refusal) => {
+                // reads-at: build — the regions are the Boolean's, read at the build that names it
+                let build = geom_brep::recourse::Reading::Build;
+                match refusal.undecided(build) {
+                    Some(undecided) => write!(
+                        f,
+                        "a piece of a face is named by whether two discarded regions beside it \
+                         touch, and {undecided}"
+                    ),
+                    None => write!(
+                        f,
+                        "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
+                         touch could not be read, and it decides which walls a piece of the face is \
+                         named by ({})",
+                        // reads-at: build — the regions are the Boolean's, read at the build that names it
+                        refusal.render(geom_brep::recourse::Reading::Build)
+                    ),
+                }
+            }
             Self::Band(error) => write!(
                 f,
                 "the naming band could not be built from the ambient tolerance, so no \
@@ -1025,16 +1034,17 @@ impl NamingError {
             | Self::SeamVertexPartners { .. }
             | Self::SharedRim { .. }
             | Self::ChordOffRim { .. }
-            | Self::ClosedCarrierUnread { .. }
             | Self::CarrierUnplaced { .. }
             | Self::MemberEdgeTied { .. }
             | Self::UnsupportedCrossingSenses { .. }
             | Self::UnsupportedSeamSides { .. }
             | Self::UnsupportedJoin { .. }
-            | Self::UnsupportedUnionName { .. }
-            | Self::HoldingsUnread { .. } => Some(Category::Unruled),
+            | Self::UnsupportedUnionName { .. } => Some(Category::Unruled),
+            Self::LostRegionsUnread(refusal) => (!refusal.in_band()).then_some(Category::Unruled),
+            Self::HoldingsUnread { refusal, .. } => {
+                refusal.in_band().is_none().then_some(Category::Unruled)
+            }
             Self::WayInZeroBand { .. }
-            | Self::JoinedPieceOffRoot { .. }
             | Self::BandVerdictsDisagree { .. }
             | Self::PartnerUnread { .. } => Some(Category::Limit),
             Self::Band(_) | Self::Escalated { .. } | Self::PastWidth { .. } => None,
@@ -1048,7 +1058,17 @@ impl NamingError {
     pub(crate) fn ending(&self) -> Option<String> {
         Some(match self.category()? {
             Category::Emission => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
-            Category::Unruled => geom_core::NOT_YET_ENDING.to_owned(),
+            Category::Unruled => match self {
+                Self::UnsupportedSeamVertex {
+                    shape: SeamVertexShape::FusedToolPoint,
+                    ..
+                }
+                | Self::UnsupportedSeamSides {
+                    shape: SeamSidesShape::FusedToolEdge,
+                    ..
+                } => geom_core::lever_recourse(FUSED_TOOL_LEVER, None),
+                _ => geom_core::NOT_YET_ENDING.to_owned(),
+            },
             Category::Limit => geom_core::lever_recourse(self.lever(), None),
         })
     }
@@ -1057,11 +1077,10 @@ impl NamingError {
     fn lever(&self) -> &'static str {
         match self {
             Self::WayInZeroBand { .. } => AMBIGUITY_FACTOR_LEVER,
-            Self::JoinedPieceOffRoot { .. } => JOINED_PIECE_LEVER,
             Self::BandVerdictsDisagree { shape, .. } => shape.lever(),
             Self::PartnerUnread { .. } => PARTNER_UNREAD_LEVER,
             other => unreachable!(
-                "{other:?} has no lever: `NamingError::category` puts exactly the four \
+                "{other:?} has no lever: `NamingError::category` puts exactly the three \
                  precision-limit variants in `Category::Limit`, and only those ask for one"
             ),
         }
@@ -1088,7 +1107,7 @@ pub(crate) fn read_held(
 }
 
 /// The kernel's reason a face's holdings went unread, in words.
-fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
+pub(crate) fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
     match refusal {
         topo::HeldRefusal::Overlap { refusal, .. }
         | topo::HeldRefusal::Accumulation { refusal, .. } => {
@@ -1284,13 +1303,13 @@ pub(crate) fn name_family<T: geom_core::Real>(
             narrow(at_body, Numbered::OutputBody)?,
         )?;
     }
+    let mut finishing = Vec::with_capacity(bodies.len());
     for (i, body) in bodies.iter().enumerate() {
         if let Some(body) = body {
-            let ix = narrow(i, Numbered::OutputBody)?;
-            t = finish(t, body, ix)?;
+            finishing.push((*body, narrow(i, Numbered::OutputBody)?));
         }
     }
-    Ok(Arc::new(t))
+    finish_each(t, &finishing).map(Arc::new)
 }
 
 /// **One member of a family, named alone** (D10 `[repetition]`): its
@@ -1338,15 +1357,21 @@ fn member_rows(
         }
         ent(body, e.key)
     };
+    let wrap = |name: &super::role::NameRef| StableName {
+        kind: name.kind,
+        node,
+        path: vec![super::role::RoleSeg::Member {
+            at: at.clone(),
+            of: name.clone(),
+        }],
+    };
+    t.carry_left(
+        member,
+        |n| super::role::NameRef::new(wrap(n)),
+        |e| Fate::Here(place(e)),
+    );
     for (name, entry) in member.iter_refs() {
-        let wrapped = StableName {
-            kind: name.kind,
-            node,
-            path: vec![super::role::RoleSeg::Member {
-                at: at.clone(),
-                of: name.clone(),
-            }],
-        };
+        let wrapped = wrap(name);
         match entry {
             super::table::Entry::Unique(e) => t.insert(wrapped, place(e))?,
             super::table::Entry::Tied(es) => {
@@ -1364,15 +1389,18 @@ fn member_rows(
 /// body rows included, pass through whole.
 ///
 /// Keys hold verbatim, because a copy is its source's body under its
-/// frame.
+/// frame. `bare` is whose names they are, where they are a placed part's.
 pub(crate) fn name_copy<T: geom_core::Real>(
     node: RecipeNodeId,
     source: &NameTable,
+    bare: Option<super::Bare>,
     placed: &[&Body<T>],
 ) -> Result<Arc<NameTable>, NamingError> {
     source.seal_order();
     let one = placed.len() == 1;
-    let mut t = NameTable::new();
+    let mut t = NameTable::made_from(source, bare, super::role::NameRef::clone, |e| {
+        Fate::Here(*e)
+    });
     if one {
         t.insert(
             name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
@@ -1401,14 +1429,17 @@ pub(crate) fn name_copy<T: geom_core::Real>(
 pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>);
 
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
-/// name of each member, keyed by the member's read
-/// ([`super::role::RoleSeg::From`], as a union keys its members),
+/// name of each member, keyed by the member's read where `keyed`
+/// ([`super::role::RoleSeg::From`], as a union keys its members), and
+/// for a cut `⊔`'s pieces as their tables spell it
+/// ([`super::cut_piece_view`]),
 /// re-keyed onto the grafted body through that member's graft bridges
 /// (`members[m].2[i]` is the bridge of the member's body `i`, `None`
 /// where that place is ∅ and its table names nothing). The body row is
 /// the node's own; a member's body rows have nothing left to point at.
 pub(crate) fn name_assemble<T: geom_core::Real>(
     node: RecipeNodeId,
+    keyed: bool,
     members: &[AssembledMember],
     fused: &Body<T>,
 ) -> Result<Arc<NameTable>, NamingError> {
@@ -1417,9 +1448,28 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
         name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
+    let mut by_name: BTreeMap<super::role::NameRef, Vec<EntityRef>> = BTreeMap::new();
     for (read, table, bridges) in members {
         table.seal_order();
+        let spelled = |name: &super::role::NameRef| {
+            if !keyed {
+                return name.clone();
+            }
+            super::role::NameRef::new(StableName {
+                kind: name.kind,
+                node,
+                path: vec![super::role::RoleSeg::From {
+                    read: *read,
+                    of: name.clone(),
+                }],
+            })
+        };
+        t.carry_left(table, spelled, |e| {
+            usize::try_from(e.body)
+                .ok()
+                .and_then(|body| bridges.get(body)?.as_ref()?.edge(e.key.edge()?))
+                .map_or(Fate::Unfollowed, |k| Fate::Here(ent(0, EntityKey::Edge(k))))
+        });
         for (name, entry) in table.iter_refs() {
             if name.kind == EntityKind::Body {
                 continue;
@@ -1460,23 +1510,15 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
                 };
                 ent(0, key)
             });
-            let keyed = StableName {
-                kind: name.kind,
-                node,
-                path: vec![super::role::RoleSeg::From {
-                    read: *read,
-                    of: name.clone(),
-                }],
-            };
-            by_name.entry(keyed).or_default().extend(moved);
+            by_name.entry(spelled(name)).or_default().extend(moved);
         }
     }
     // A read assembled twice keys its two pieces' entities alike: each
     // such name is a tie of both, whose candidates keep their identity.
-    for (keyed, moved) in by_name {
+    for (name, moved) in by_name {
         match moved.as_slice() {
-            [one] => t.insert(keyed, *one)?,
-            _ => t.insert_tied(keyed, moved)?,
+            [one] => t.insert_ref(name, *one)?,
+            _ => t.insert_tied_ref(name, moved)?,
         }
     }
     let t = finish(t, fused, 0)?;
@@ -1828,13 +1870,33 @@ pub(crate) fn finish<T: geom_core::Real>(
     body: &Body<T>,
     ix: u32,
 ) -> Result<NameTable, NamingError> {
-    let renamed = conventional_renames(&table, body, ix)?;
+    finish_each(table, &[(body, ix)])
+}
+
+/// [`finish`] over every output body of `bodies`, each with its index:
+/// one table renamed once, however many bodies it names. No two bodies
+/// share a name (a family's are each wrapped in their member's index), so
+/// the renames of one leave the names that another's are read off.
+///
+/// # Errors
+///
+/// [`finish`]'s.
+fn finish_each<T: geom_core::Real>(
+    table: NameTable,
+    bodies: &[(&Body<T>, u32)],
+) -> Result<NameTable, NamingError> {
+    let mut renamed = BTreeMap::new();
+    for &(body, ix) in bodies {
+        renamed.extend(conventional_renames(&table, body, ix)?);
+    }
     let table = if renamed.is_empty() {
         table
     } else {
         renamed_table(&table, &renamed)?
     };
-    check_total(&table, body, ix)?;
+    for &(body, ix) in bodies {
+        check_total(&table, body, ix)?;
+    }
     Ok(table)
 }
 
@@ -1901,7 +1963,12 @@ fn renamed_table(
     table: &NameTable,
     renamed: &BTreeMap<EntityRef, StableName>,
 ) -> Result<NameTable, NamingError> {
-    let mut out = NameTable::new();
+    let mut out = NameTable::made_from(
+        table,
+        table.bare().cloned(),
+        super::role::NameRef::clone,
+        |e| Fate::Here(*e),
+    );
     let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
     for (e, name) in renamed {
         by_name.entry(name.clone()).or_default().push(*e);
@@ -1933,20 +2000,18 @@ fn check_total<T: geom_core::Real>(
 ) -> Result<(), NamingError> {
     let miss = |kind| NamingError::Unnamed { kind, body: ix };
     #[cfg(debug_assertions)]
-    for (name, row) in table.rows() {
-        for (_, e) in row.pairs().filter(|(_, e)| e.body == ix) {
-            let live = match e.key {
-                EntityKey::Body => name.kind == EntityKind::Body,
-                EntityKey::Face(f) => body.get_face(f).is_some(),
-                EntityKey::Edge(k) => body.get_edge(k).is_some(),
-                EntityKey::Vertex(v) => body.get_vertex(v).is_some(),
-            };
-            assert!(
-                live,
-                "a {:?} name's row at body {ix} names {:?}, which is not a live entity of it",
-                name.kind, e.key
-            );
-        }
+    for (e, name) in table.of_body(ix) {
+        let live = match e.key {
+            EntityKey::Body => name.kind == EntityKind::Body,
+            EntityKey::Face(f) => body.get_face(f).is_some(),
+            EntityKey::Edge(k) => body.get_edge(k).is_some(),
+            EntityKey::Vertex(v) => body.get_vertex(v).is_some(),
+        };
+        assert!(
+            live,
+            "a {:?} name's row at body {ix} names {:?}, which is not a live entity of it",
+            name.kind, e.key
+        );
     }
     if table.name_of(&ent(ix, EntityKey::Body)).is_none() {
         return Err(miss(EntityKind::Body));
@@ -2002,7 +2067,7 @@ mod display_tests {
         Indeterminate {
             margin: MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-6).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -2111,15 +2176,16 @@ mod display_tests {
             "node category kept: {sa}"
         );
 
-        // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose` on
-        // every raise, live under release, and its fingerprint is the
-        // field brace. A payload rendered through a derived `Debug` is
-        // how that assertion gets broken, and this refusal carries one.
+        // This sentence spells no braced call, so a brace in it is a
+        // payload rendered through a derived `Debug`, and it carries one.
+        // A brace with a field after it fails `reads_as_prose`, which
+        // `crate::py::typed_err` (pncad-py) asserts on every raise, live
+        // under release.
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }
@@ -2196,7 +2262,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::NameRead::OnMemberEdge.erased()),
+                        predicate: crate::names::NameRead::OnMemberEdge.erased(),
                         ..escalation()
                     },
                 },
@@ -2251,14 +2317,6 @@ mod display_tests {
                 vec![edge0.as_str(), "runs neither way", "ambiguity factor K"],
             ),
             (
-                NamingError::JoinedPieceOffRoot { edge: edges.1 },
-                vec![
-                    edge1.as_str(),
-                    "lies off an operand edge",
-                    "that operand edge",
-                ],
-            ),
-            (
                 NamingError::BandVerdictsDisagree {
                     vertex: vtx,
                     shape: DisagreeShape::FlushSensesDisagree,
@@ -2296,13 +2354,6 @@ mod display_tests {
                     "of node 000000000003",
                     "of node 000000000004",
                 ],
-            ),
-            (
-                NamingError::ClosedCarrierUnread {
-                    edge: EdgeKey::default(),
-                    carrier: geom::CurveKind::Nurbs,
-                },
-                vec!["closed on its", "no period"],
             ),
             (
                 NamingError::CarrierUnplaced {
@@ -2431,6 +2482,14 @@ mod display_tests {
                     "lost outside its kept faces",
                 ],
             ),
+            (
+                NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
+                vec![
+                    "whether two regions the boolean discarded from one face touch",
+                    "could not be read",
+                    "the two faces face opposite ways",
+                ],
+            ),
         ];
         // The category is `NamingError::category`'s, which also chooses
         // the ending. Which framing each arm's `Display` interpolates is
@@ -2456,7 +2515,6 @@ mod display_tests {
                 NamingError::SeamVertexPartners { .. } => 8,
                 NamingError::Band(_) => 9,
                 NamingError::MemberEdgeTied { .. } => 10,
-                NamingError::ClosedCarrierUnread { .. } => 11,
                 NamingError::Settle(_) => 12,
                 NamingError::CarrierUnplaced { .. } => 13,
                 NamingError::PartnerUnread { .. } => 14,
@@ -2470,9 +2528,9 @@ mod display_tests {
                 NamingError::UnsupportedUnionName { .. } => 22,
                 NamingError::WayInZeroBand { .. } => 23,
                 NamingError::BandVerdictsDisagree { .. } => 24,
-                NamingError::JoinedPieceOffRoot { .. } => 25,
-                NamingError::PastWidth { .. } => 26,
-                NamingError::HoldingsUnread { .. } => 27,
+                NamingError::PastWidth { .. } => 25,
+                NamingError::HoldingsUnread { .. } => 11,
+                NamingError::LostRegionsUnread(_) => 26,
             }
         };
         let covered: std::collections::BTreeSet<usize> =
@@ -2530,6 +2588,33 @@ mod display_tests {
             let err = NamingError::BandVerdictsDisagree { vertex: vtx, shape };
             every_shape.push((err, format!("{shape}. Recourse: {}", shape.lever())));
         }
+        // What the Boolean could not read is a missing rule for most reasons,
+        // whose rows are above, and an undecided pose where a margin in band
+        // is the reason.
+        let in_band = || {
+            topo::OverlapRefusal::Meeting(geom_brep::curve_face::BoundaryRefusal::Escalated(
+                escalation(),
+            ))
+        };
+        let refusal = topo::HeldRefusal::Overlap {
+            member_face: (1, pair.0),
+            refusal: in_band(),
+        };
+        every_shape.extend([
+            (
+                NamingError::HoldingsUnread {
+                    face: Some(pair.0),
+                    refusal,
+                },
+                "a face of the boolean is named for the member faces that it meets in area, and \
+                 whether a corner of the one lies on an edge of the other is undecided"
+                    .to_owned(),
+            ),
+            (
+                NamingError::LostRegionsUnread(in_band()),
+                "two discarded regions beside it touch, and whether a corner".to_owned(),
+            ),
+        ]);
         for (err, _) in &every_shape {
             let shown = err.to_string();
             assert!(
@@ -2597,17 +2682,17 @@ mod display_tests {
                     "{err:?} ends in another category's ending: {shown}"
                 );
             }
-            // `crate::py::typed_err` (pncad-py) asserts `reads_as_prose`
-            // on every raise, live under release, and its fingerprint is
-            // the field brace. A payload rendered through a derived
-            // `Debug` is how that assertion gets broken, and several of
-            // these refusals carry one. Asserted here for EVERY variant
-            // rather than hand-spelled per row, which is how the rewrite
-            // of one row dropped it.
+            // No sentence here spells a braced call, so a brace is a
+            // payload rendered through a derived `Debug`, and several of
+            // these refusals carry one. A brace with a field after it
+            // fails `reads_as_prose`, which `crate::py::typed_err`
+            // (pncad-py) asserts on every raise, live under release.
+            // Asserted here for EVERY variant rather than hand-spelled
+            // per row, which is how the rewrite of one row dropped it.
             assert!(
                 !shown.contains(" { "),
-                "{err:?} renders a braced payload — that panics the Python \
-                 binding at the arm meant to refuse gracefully: {shown}"
+                "{err:?} renders a payload through `Debug`, which panics the \
+                 Python binding once a field follows the brace: {shown}"
             );
             // The defect a `contains(CONST)` cannot see: a literal that
             // a line continuation padded. Every sentence here is prose
@@ -2702,8 +2787,8 @@ mod display_tests {
         for s in [&sa, &sb] {
             assert!(
                 !s.contains(" { "),
-                "a braced payload panics the Python binding at the arm \
-                 meant to refuse gracefully: {s}"
+                "a payload rendered through `Debug` panics the Python \
+                 binding once a field follows its brace: {s}"
             );
         }
     }
@@ -2744,7 +2829,7 @@ mod walk_tests {
     use std::collections::BTreeSet;
 
     use topo::EntityId;
-    use topo::splitting::PlaneSide;
+    use topo::PlaneSide;
 
     use super::*;
     use crate::names::emit_topo::chord_faces;
@@ -2766,10 +2851,7 @@ mod walk_tests {
             .expect("a unit square validates");
         let cube = sweep::extrude(
             &prof,
-            sweep::Extrusion::Distance {
-                depth: 1.0_f64,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(1.0_f64, sweep::ExtrudeSide::Along),
             geom_core::Tol::witness(),
         )
         .expect("a unit cube extrudes");
@@ -3024,7 +3106,7 @@ mod walk_tests {
 /// only edge is one closed edge, at both ends, has no identity of its
 /// own, so a table naming it refuses typed — unless the name is a
 /// construction's own rim self-loop vertex. Hand-assembled: no document
-/// reaches a closed join yet (`work/borders/a-conventional-vertex-mints-no-edge-derived-name`).
+/// reaches a closed join yet (`work/orbit/a-conventional-vertex-mints-no-edge-derived-name`).
 #[cfg(test)]
 mod conventional_vertex_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -3148,7 +3230,7 @@ mod conventional_vertex_tests {
             &mut pieces,
             &t,
             false,
-            &base,
+            &crate::names::NameRef::new(base),
             (&body, 0),
             &[closed],
             Lone::Piece,

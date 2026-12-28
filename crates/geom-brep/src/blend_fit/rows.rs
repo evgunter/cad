@@ -1081,12 +1081,14 @@ fn reach_to_the_bends_centre(band: &Band, guide: &Guide) -> f64 {
 
 /// **A hole beside its shaft's axis has its chamfer**: 12.2 mm through
 /// 31 mm in radius, 9.2 mm off the axis and 65.6 degrees to it. *Breaks
-/// if* a hole that is well off square, and off its shaft's axis, does not
-/// fit and certify.
+/// if* a solve that has come down to rounding is not known to have
+/// finished, which loses the edge partway round. The numbers are whole
+/// because the solve only creeps so at these: rounded ones pass.
 #[test]
 fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
-    let (shaft, hole, off) = (0.031_035_786_9_f64, 0.012_183_938_9, 0.009_198_828_7);
-    let axis = X * 65.560_745_f64.to_radians().sin() + Z * 65.560_745_f64.to_radians().cos();
+    let (shaft, hole) = (0.031_035_786_914_705_852_f64, 0.012_183_938_877_174_552);
+    let (off, degrees) = (0.009_198_828_651_076_766, 65.560_745_142_456_07_f64);
+    let axis = X * degrees.to_radians().sin() + Z * degrees.to_radians().cos();
     // Where the plane through the hole's axis, square to `y`, meets both.
     let x = (shaft * shaft - off * off).sqrt();
     let start = Point3::new(x, off, (hole + x * axis.z) / axis.x);
@@ -1106,7 +1108,7 @@ fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
                 side: NormalSide::Along,
             },
         ],
-        length: 0.000_649_08,
+        length: 0.000_649_079_872_837_147_8,
         witness: start,
     };
     let stretch = SpineStretch {
@@ -1116,6 +1118,42 @@ fn a_hole_beside_its_shafts_axis_has_its_chamfer() {
     };
     let fit = fit_to(&d, &stretch, 1e-6).unwrap();
     certifies(&d, &fit, 1e-6).unwrap();
+}
+
+/// **A part no larger than some tens of tolerances has its blend**, where
+/// it does not fold: crossings of 1 mm at a tolerance of 0.1 mm, and one
+/// of 30 and 15 µm at 1 µm. *Breaks if* a place that a round cannot read
+/// is given up before a finer round has failed there too, since a round
+/// this coarse is unread for want of sections alone.
+#[test]
+fn a_part_of_a_few_tolerances_has_its_blend() {
+    use NormalSide::{Against, Along};
+    let fits = |degrees: f64, form, radii: (f64, f64), sides, length, eps| {
+        let (d, s) = crossing_at(degrees, form, radii, sides, length);
+        let band = Band::of(&d).unwrap();
+        let guide = Guide::follow(&band, &s, eps).unwrap();
+        if reach_to_the_bends_centre(&band, &guide) >= 1.0 {
+            return false;
+        }
+        let case = format!("{form:?} {sides:?} {radii:?} {degrees}");
+        let fit = fit_to(&d, &s, eps).unwrap_or_else(|e| panic!("{case}: {e}"));
+        certifies(&d, &fit, eps).unwrap_or_else(|e| panic!("{case}: {e}"));
+        true
+    };
+    let ball = BlendForm::Ball;
+    assert!(fits(6.0, ball, (3e-5, 1.5e-5), [Along, Along], 6e-6, 1e-6));
+    let mut sound = 0;
+    for ratio in [0.4, 0.8] {
+        for degrees in [90.0, 20.0, 6.0] {
+            for form in [ball, BlendForm::Chamfer] {
+                for sides in [[Along, Along], [Against, Along]] {
+                    let radii = (1e-3, 1e-3 * ratio);
+                    sound += usize::from(fits(degrees, form, radii, sides, 5e-5, 1e-4));
+                }
+            }
+        }
+    }
+    assert!(sound >= 12, "{sound}");
 }
 
 /// **A band that folds where it cannot be read is refused by that place,
