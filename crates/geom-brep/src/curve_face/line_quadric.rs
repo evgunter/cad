@@ -766,6 +766,13 @@ impl<T: Decide> ConeCharge<T> {
         .toward_zero()
     }
 
+    /// The rounding of the quadratic itself at `s` from the shift.
+    fn residual_error(&self, s: T) -> T {
+        let run = self.speed * s;
+        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
+        geom_core::rounding_charge((self.far + run) * (self.near + run))
+    }
+
     /// The rounding of `A s + B` over a run of `length`: `B`'s, and `A`'s over
     /// the run.
     fn slope_error(&self, length: T) -> T {
@@ -783,9 +790,7 @@ impl<T: Decide> ConeCharge<T> {
     /// `(far + |d||s|)(near + |d||s|)`, over the residual's slope
     /// `2√disc`, and the moving back by the shift.
     fn slack_at(&self, shift: T, s: T, disc: T) -> T {
-        let run = self.speed * s.abs();
-        // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
-        let residual = geom_core::rounding_charge((self.far + run) * (self.near + run));
+        let residual = self.residual_error(s.abs());
         // bare-rounding: re-pose — the cone's quadratic formed at the apex's distance (work/oneround/a-line-against-a-cone-forms-its-quadratic-from-the-apex.md).
         residual / (T::from_f64(2.0) * disc.sqrt())
             + geom_core::rounding_charge(shift.abs() + s.abs())
@@ -1101,8 +1106,10 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// - **`EdgeFacePose::ConeOneWay`** — whether the run goes one way across
 ///   the cone ([`one_way`]). Shown, it has one root on the run at most, read
 ///   without the lead's sign ([`ConeRoots::One`]), so a line parallel to a
-///   generator is answered wherever it crosses the cone. Not shown, the
-///   rungs below read it.
+///   generator is answered wherever it crosses the cone.
+/// - **`EdgeFacePose::Clearance`** — how far the run stands off the cone at
+///   the least ([`cone_stand_off`]). Shown, a miss: a line beside a
+///   generator. Neither shown, the rungs below read the run.
 /// - **`EdgeFacePose::ConeLead`** — `A/|dir|²` levered by the run's
 ///   reach from the apex's foot, about which the quadratic is centred:
 ///   how far the line turns off a generator over the run. Zero:
@@ -1273,6 +1280,24 @@ fn root_held<T: Decide>(
     (t, slack, held)
 }
 
+/// **The most that the quadratic exceeds the residual by over a run**
+/// ([`line_cone_quadratic`]): `G = res·(ρ cos α + |h| sin α)` in magnitude, and
+/// the factor is convex along the line, so its greatest is at an end. By the
+/// apex's distance alone a needle's would be as far off as its apex.
+pub(super) fn cone_factor<T: Decide>(
+    line: geom::Line<T>,
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
+    (lo, hi): (T, T),
+) -> T {
+    let (sin, cos) = slope.sin_cos();
+    let factor = |t: T| {
+        let p = line.at(t);
+        let height = (p - cone.origin).dot(cone.dir.get());
+        cone.offset(p).norm() * cos + height.abs() * sin
+    };
+    factor(lo).max(factor(hi))
+}
+
 /// **A run that goes one way across a cone** ([`one_way`]).
 pub(super) struct OneWay<T> {
     /// The least of half the quadratic's slope over the run, positive where
@@ -1282,41 +1307,70 @@ pub(super) struct OneWay<T> {
     pub(super) clear: T,
 }
 
+/// The least magnitude of what reads `ends` at a run's two ends and is linear
+/// between: negative where they differ in sign.
+fn least_between<T: Decide>([x, y]: [T; 2]) -> T {
+    x.min(y).max(T::zero() - x.max(y))
+}
+
 /// **Whether a line's run goes one way across a cone**, off the apex: the
 /// quadratic `G = A s² + 2B s + C` ([`line_cone_quadratic`]) is monotone over
 /// the run where its slope `2(A s + B)` keeps one sign, and has then one root
 /// there at most.
 ///
-/// - The slope is linear, so its least over the run is at an end: `m`, half of
-///   it, is `max(min(e₀, e₁), −max(e₀, e₁))` for the two ends' `A s + B`,
-///   negative where they differ in sign. It is held to its rounding from the
-///   apex's distance ([`ConeCharge`]).
-/// - `G` is the residual times a factor of at most `reach`, the run's farthest
-///   from the apex, so over the length `ℓ` of the run the residual moves by at
-///   least `m·ℓ/reach`.
+/// - The slope is linear, so half its least over the run, `m`, is read at the
+///   ends ([`least_between`]), and held to its rounding from the apex's distance
+///   ([`ConeCharge`]).
+/// - At a root the residual's own slope is `G`'s over the factor between them,
+///   at most `factor` over the run ([`cone_factor`]): at least `2m/factor`. The
+///   margin is that slope over the run's length `ℓ`, by half, a length: a run
+///   that clears it crosses the cone at a root, and grazes it nowhere.
 /// - The margin takes off `|A|·ℓ`, what `A s + B` changes by over the run:
-///   `(m − |A|ℓ)·ℓ/reach`. Where it is positive `m > |A|ℓ`, so where the run
-///   has a root the depth that the two-root rung reads there,
-///   `disc/(|A|·reach) ≥ m²/(|A|·reach)`, is greater than it: a run shown to
-///   go one way is a crossing by that rung's reading too, and never a graze.
+///   `(m − |A|ℓ)·ℓ/factor`. So the line's other root, where it has one, is
+///   farther past the run than the run is long.
 ///
-/// `A` is taken in magnitude and divides nothing. At `A = 0`, where that rung
-/// has no reading, the margin is the residual's own fall over the run.
+/// `A` is taken in magnitude and divides nothing. At `A = 0`, a line parallel to
+/// a generator, the slope is one over the whole line.
 pub(super) fn one_way<T: Decide>(
     centred: &Centred<T>,
     charge: &ConeCharge<T>,
     (lo, hi): (T, T),
-    reach: T,
+    factor: T,
 ) -> OneWay<T> {
     let [a, b, _] = centred.coeffs;
-    let [e0, e1] = [lo, hi].map(|t| a * (t - centred.shift) + b);
-    let least = e0.min(e1).max(T::zero() - e0.max(e1));
+    let least = least_between([lo, hi].map(|t| a * (t - centred.shift) + b));
     let length = hi - lo;
     let held = least - charge.slope_error(length) - a.abs() * length;
     OneWay {
         least,
-        clear: held * length / reach,
+        clear: held * length / factor,
     }
+}
+
+/// **How far a line's run stands off a cone at the least**, a bound under it:
+/// the quadratic's least magnitude over the run, on the factor between it and
+/// the residual ([`cone_factor`]). Over the run `G` leaves the chord between its
+/// ends by at most `|A|ℓ²/4`, so where the two have one sign it is no less than
+/// the lesser of them less that; it is held to its rounding as a root's residual
+/// is ([`ConeCharge::slack_at`]). Negative where the ends stand on two sides.
+///
+/// A line parallel to a generator beside its own nappe stands off the cone by
+/// one distance all along, and no other rung reads it.
+pub(super) fn cone_stand_off<T: Decide>(
+    centred: &Centred<T>,
+    charge: &ConeCharge<T>,
+    (lo, hi): (T, T),
+    factor: T,
+) -> T {
+    let [a, b, c] = centred.coeffs;
+    let two = T::from_f64(2.0);
+    let ends = [lo, hi].map(|t| {
+        let s = t - centred.shift;
+        (a * s + two * b) * s + c
+    });
+    let length = hi - lo;
+    let bow = a.abs() * length.powi(2) / T::from_f64(4.0);
+    (least_between(ends) - bow - charge.residual_error(length)) / factor
 }
 
 /// **The one root of a run shown to go one way across the cone**
@@ -2079,9 +2133,9 @@ mod line_cone_rows {
     /// passing within the band of it: the cone's form is homogeneous about
     /// the apex, so the caller places the root on the face's apex vertex.
     /// The apex rung reads the edge's segment, not its line: a segment
-    /// ending half a metre short of the apex is not read there (its line's
-    /// quadratic has its double root at the apex, which the depth rung
-    /// reads as a tangency). A line through the band of the apex whose
+    /// ending half a metre short of the apex is not read there, and misses
+    /// the cone, as its line stands outside it everywhere else. A line
+    /// through the band of the apex whose
     /// roots spread past the band along it, or into the band's gap,
     /// refuses [`Unsettled::AtApex`] at the foot (the spread rung).
     #[test]
@@ -2106,7 +2160,7 @@ mod line_cone_rows {
         let (dir, span, _) = unit_segment([1.0, 0.0, -0.3], (0.0, 0.5));
         let short = roots([-1.0, 0.0, 0.3], dir, span);
         assert!(
-            matches!(short, Err(Unsettled::Tangency)),
+            matches!(short, Ok(CircleRoots::Miss)),
             "a segment ending half a metre short of the apex, got {short:?}"
         );
         // The foot's spread rung refuses, as the end's does: a line beside
@@ -2305,8 +2359,10 @@ mod line_cone_rows {
 
     /// **The lead is levered at the run's reach from the apex's foot**,
     /// where the quadratic is centred, not at the run's length. A line a
-    /// metre off the apex, tilted `δ = 0.8·10⁻⁹` off a generator of the
-    /// right cone in its own plane, so its lead `A/|d|²` is about `δ`.
+    /// tenth of a millimetre off the apex, so that a metre on it stands off
+    /// the cone by less than the band's edge and is not read clear of it,
+    /// tilted `δ = 0.8·10⁻⁹` off a generator of the right cone in its own
+    /// plane, so its lead `A/|d|²` is about `δ`.
     /// Read over two metres about its foot, the run reaches a metre from
     /// it and the lead reads `δ·1` in the zero band of `(10⁻⁹, 10⁻⁸)`: a
     /// line parallel to a generator, which the method does not answer.
@@ -2319,7 +2375,7 @@ mod line_cone_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let theta = core::f64::consts::FRAC_PI_4 - 0.8e-9;
         let line = geom::Line {
-            origin: Point3::new(0.0, 1.0, 0.0),
+            origin: Point3::new(0.0, 1e-4, 0.0),
             dir: geom::stated_direction(Vec3::new(theta.sin(), 0.0, theta.cos())),
         };
         let cone = upright(core::f64::consts::FRAC_PI_4);

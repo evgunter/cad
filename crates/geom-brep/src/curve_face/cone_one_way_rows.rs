@@ -9,7 +9,7 @@ use geom_core::test_support::RawEnds;
 use geom_core::test_support::members::{Tally, trial};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
-use super::line_quadric::{ConeRoots, line_cone_quadratic, line_cone_roots, one_way};
+use super::line_quadric::{ConeRoots, cone_factor, line_cone_quadratic, line_cone_roots, one_way};
 use crate::exact_q::Q;
 use crate::roots::Unsettled;
 
@@ -101,14 +101,14 @@ fn across(
 /// kilometres, on either nappe, by lines whose lead runs from nothing past the
 /// band's edge to either side, at the three ε. The form changes sign within the
 /// slack that the root is read with, and an end of the run that the root is past
-/// has the sign of the other end.
+/// has the sign of the other end. A miss has one sign wherever it is read.
 ///
 /// Mutants: the root read off the far arm; the root divided by the lead; the
 /// slack a hundredth of its own.
 #[test]
 fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
     let mut r = test_utils::fuzz::start("the one root of a line across a cone");
-    let (mut one, mut on_the_run, mut past, mut parallel) = (0, 0, 0, 0);
+    let (mut one, mut on_the_run, mut past, mut parallel, mut missed) = (0, 0, 0, 0, 0);
     for n in 0..test_utils::fuzz::scaled(6000) {
         let eps = [1e-6, 1e-9, 1.37e-12][n % 3];
         let size = r.log_uniform(1e-3, 1e6);
@@ -140,8 +140,16 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
             slope,
             run: (from, from + length),
         };
-        let Some(Ok(ConeRoots::One((t, slack)))) = asked.read(band(eps)) else {
-            continue;
+        let (t, slack) = match asked.read(band(eps)) {
+            Some(Ok(ConeRoots::One(root))) => root,
+            Some(Ok(ConeRoots::Miss)) => {
+                missed += 1;
+                let (lo, hi) = asked.run;
+                let at = |k: u32| asked.inside(lo + (hi - lo) * f64::from(k) / 8.0);
+                assert!((1..=8).all(|k| at(k) == at(0)), "{asked:?} ε {eps}: a miss");
+                continue;
+            }
+            _ => continue,
         };
         one += 1;
         parallel += usize::from(off == 0.0);
@@ -163,7 +171,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
     assert!(
         one > 8 * floor && on_the_run > 4 * floor && past > floor && parallel > floor,
         "{one} one-way runs, {on_the_run} with the root on them, {past} past an end, {parallel} \
-         parallel to a generator"
+         parallel to a generator, and {missed} misses"
     );
 }
 
@@ -200,8 +208,8 @@ fn a_slope_of_rounding_is_not_read_to_go_one_way() {
         let (lo, hi) = asked.run;
         let held = geom::ConeSlope::fixture(slope);
         let (centred, charge) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
-        let reach = [lo, hi].map(|t| (asked.line.at(t) - apex).norm());
-        let read = one_way(&centred, &charge, asked.run, reach[0].max(reach[1]));
+        let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
+        let read = one_way(&centred, &charge, asked.run, factor);
         if read.clear > 1.37e-11 {
             assert_eq!(
                 asked.inward(lo),
@@ -243,9 +251,10 @@ fn segment(origin: [f64; 3], dir: [f64; 3], run: (f64, f64), slope: f64) -> Aske
 ///   the reader's to ask of the point;
 /// - over the runs beside it, the root is past the run's end, by as far as it is;
 /// - over a run from the place on, it is at the run's end;
-/// - a parallel line in the generator's own tangent plane, off the cone, goes no
-///   way across it, and is not answered;
-/// - a generator itself is not answered either.
+/// - a parallel line in the generator's own tangent plane goes no way across it,
+///   and misses it, as one beside its own nappe does by the same distance all
+///   along;
+/// - a generator itself is not answered.
 #[test]
 fn a_line_parallel_to_a_generator_crosses_the_double_cone_once() {
     let b = Band::linear(Tol::witness()).unwrap();
@@ -265,15 +274,47 @@ fn a_line_parallel_to_a_generator_crosses_the_double_cone_once() {
         };
         assert!((t - at).abs() < 1e-12, "over {run:?}: {t}, not {at}");
     }
-    for (what, from) in [
-        ("beside its generator", [0.0, 0.5, 0.0]),
-        ("a generator", [1.0, 0.0, 1.0]),
-    ] {
-        let got = segment(from, [1.0, 0.0, 1.0], (0.0, 2.0), RIGHT).read(b);
-        assert!(
-            matches!(got, Some(Err(Unsettled::Degenerate))),
-            "{what}: {got:?}"
-        );
+    let along = |from| segment(from, [1.0, 0.0, 1.0], (0.0, 2.0), RIGHT).read(b);
+    let got = along([0.0, 0.5, 0.0]);
+    assert!(
+        matches!(got, Some(Ok(ConeRoots::Miss))),
+        "in the tangent plane: {got:?}"
+    );
+    let got = along([1.0, 0.0, 1.0]);
+    assert!(
+        matches!(got, Some(Err(Unsettled::Degenerate))),
+        "a generator: {got:?}"
+    );
+}
+
+/// **A line beside a needle's generator is read off it**: a tapered tube's two
+/// walls, a tenth of a metre apart and all but upright, their cones' apexes tens
+/// of metres to hundreds of kilometres away, at the coarsest ε. The bore's
+/// ruling crosses the outside's double cone far past the run, if the taper lets
+/// that be told, and misses it on the run. Red where the readings are taken on
+/// the apex's distance.
+#[test]
+fn a_ruling_beside_a_needles_wall_does_not_meet_it() {
+    let b = band(1e-6);
+    for taper in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6] {
+        let (bore, outside, height) = (0.3, 0.4, 0.5);
+        let asked = Asked {
+            line: geom::Line {
+                origin: Point3::new(bore, 0.0, 0.0),
+                dir: UnitVec3::along(Vec3::new(taper, 0.0, 1.0)),
+            },
+            cone: geom::Line {
+                origin: Point3::new(0.0, 0.0, -outside / taper),
+                dir: UnitVec3::exact_z(),
+            },
+            slope: taper,
+            run: (0.0, height),
+        };
+        match asked.read(b) {
+            Some(Ok(ConeRoots::Miss)) => {}
+            Some(Ok(ConeRoots::One((t, _)))) => assert!(!(-0.1..=0.6).contains(&t), "{taper}: {t}"),
+            got => panic!("{taper}: {got:?}"),
+        }
     }
 }
 

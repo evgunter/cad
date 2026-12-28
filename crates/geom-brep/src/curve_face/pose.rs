@@ -2390,8 +2390,8 @@ pub(super) enum ConeRead<T: Real> {
     /// one nearer the foot. The line may be parallel to a generator, or not
     /// told from one that is.
     OneWay,
-    /// Off the apex, parallel to a generator and not shown to go one way: the
-    /// method's own degenerate form.
+    /// Off the apex, parallel to a generator, and shown neither to go one way
+    /// nor to stand clear: the method's own degenerate form.
     Parallel,
     /// Through the apex at `at`, the line's roots within `reach` of it
     /// along the line's parameter.
@@ -2416,7 +2416,7 @@ pub(super) enum ConeRead<T: Real> {
         /// The rung in band.
         why: PoseRefusal,
     },
-    /// A definitely negative depth.
+    /// Off the cone: clear of it by a bound, or a definitely negative depth.
     Apart,
     /// A definitely positive depth: two roots, the method's.
     Two,
@@ -2452,12 +2452,15 @@ pub(super) enum ConeRead<T: Real> {
 ///   within the spread (`EdgeFacePose::ConeApexSpread`, which must be
 ///   in the zero band: past it, a meter that refused);
 /// - **one way** off the apex (`EdgeFacePose::ConeOneWay`,
-///   `super::line_quadric`'s `one_way`): how far the residual falls or rises
-///   over the run at the least slope it has there, less what the slope
-///   changes by. Shown, the run crosses the cone once at most, whichever way
-///   the lead's sign falls, so a line parallel to a generator that crosses
-///   the cone is read like any other. Not shown, the rungs below read the
-///   run, and an undecided one leaves this reading too;
+///   `super::line_quadric`'s `one_way`): the least slope that the residual has
+///   at a root on the run, over the run, less what the slope changes by. Shown,
+///   the run crosses the cone once at most, whichever way the lead's sign falls,
+///   so a line parallel to a generator that crosses the cone is read like any
+///   other;
+/// - **clear of it** (`EdgeFacePose::Clearance`, `cone_stand_off`): how far the
+///   run stands off at the least, which reads a line beside a generator. Neither
+///   shown, the rungs below read the run, and an undecided one leaves these
+///   readings too;
 /// - **the lead** off the apex, `A/|d|²` levered by the run's reach
 ///   from the apex's foot, where the quadratic is centred: Zero, a
 ///   generator's segment off the apex lies on the cone (its reach through
@@ -2612,9 +2615,8 @@ pub(super) fn line_cone_read<T: Decide>(
             }),
         };
     }
-    let one_way = super::line_quadric::one_way(&centred, &charge, (lo, hi), {
-        at(lo).norm().max(at(hi).norm())
-    });
+    let factor = super::line_quadric::cone_factor(line, (cone, slope), (lo, hi));
+    let one_way = super::line_quadric::one_way(&centred, &charge, (lo, hi), factor);
     let one_way = geom_core::k_stats::one_sided(
         EdgeFacePose::ConeOneWay,
         Margin::of(one_way.clear),
@@ -2625,6 +2627,12 @@ pub(super) fn line_cone_read<T: Decide>(
     if one_way.prunes(SizedPass::Positive).is_some() {
         let _ = one_way.rests();
         return Ok(ConeRead::OneWay);
+    }
+    let by = super::line_quadric::cone_stand_off(&centred, &charge, (lo, hi), factor);
+    let clear = stands_off(by, band);
+    if clear.prunes(SizedPass::Positive).is_some() {
+        let _ = clear.rests();
+        return Ok(ConeRead::Apart);
     }
     let past = || {
         if lead()? == Sign::Zero {
@@ -2685,9 +2693,13 @@ pub(super) fn line_cone_read<T: Decide>(
         }
     };
     let read = past();
-    // A member may go one way where the box is not shown to.
-    if matches!(read, Err(_) | Ok(ConeRead::Parallel)) && one_way.undecided().is_some() {
-        let _ = one_way.rests();
+    // A member may go one way, or stand clear, where the box is not shown to.
+    if matches!(read, Err(_) | Ok(ConeRead::Parallel)) {
+        for asked in [one_way, clear] {
+            if asked.undecided().is_some() {
+                let _ = asked.rests();
+            }
+        }
     }
     read
 }
