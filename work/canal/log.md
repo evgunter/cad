@@ -486,3 +486,10 @@ is (steps are shares of the edge's length). **It lands before PR 10369
 (coaxial)**, which overlaps it in seven files and in meaning: the lantern lip's
 chamfer, which growth judges for want of an arm, has one there. Coaxial merges
 growth before its own gate. PR 10488 (reach) merges growth and main now.
+
+13:09Z. **PR 10456 (growth) merged** as 0f3f0bca3af. Its gate's two reds are
+main's (the large turned ball at the least ε, the Python row of an unmet
+resolution); its slow set was green. Main had moved by five code PRs: the merge
+passed the gates and compiled with the tests of six crates, and the tests were
+not run again on it. PR 10488 (reach) has main as its base. Reach, coaxial and
+the carve are told to merge main.
