@@ -493,3 +493,10 @@ resolution); its slow set was green. Main had moved by five code PRs: the merge
 passed the gates and compiled with the tests of six crates, and the tests were
 not run again on it. PR 10488 (reach) has main as its base. Reach, coaxial and
 the carve are told to merge main.
+
+13:11Z. The carve is pushed at 0acec5522d4 with contact and main 88a65a074db.
+Its tee and shaft rows went from 18 s and 9 s to 368 s and 507 s (dev, two at a
+time), the time in `rational_patch` and its area pass. Not shown which commit;
+main's 9cb6f23da7c is the suspect. **PR 10641 (measure) now lands before the
+carve's review**, and is asked to time the fillet on today's main with and
+without its rule.
