@@ -8774,3 +8774,11 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
 - **PRs 11971 and 11975**: fix passes read whole, taken. 11971 has one reader now for both partings of lines.
 - **Ledger numbers**: F104 is 11970's, F105 11971's, F106 11992's.
 - The barrier form for an offset round edge's corner bounds the move by the faces' fold distance; two crossings between the barriers refuse.
+
+## 2026-12-28 07:15Z — two questions settled
+
+- **PR 11981 is closed unmerged**, its findings are rows (PR 11993).
+- **The folds stay on in the wide ring's attempt** (row closed): 2.2 s on one document against eleven margins proved on another.
+- **PR 11992 serves round walls whose axis is the plane's normal to the bit.** A wall turned by a typed angle is off by a rounding, and is as on main. A P1 row for BOXWIDTH comes with the PR, with an untried lead. Nothing more is begun here.
+- **The offset round edge's corners** that missed by a groove's width: the fitted section was followed to the groove's other crossing. The closed forms are read first now.
+- PR 11970 is ready, with its row in the experiment's log.
