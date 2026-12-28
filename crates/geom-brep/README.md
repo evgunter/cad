@@ -1610,12 +1610,17 @@ and shell is its caller. Any other operation that thickens faces calls the
 same one. The result is as closed as any body. What opens is the shape, and
 not the topology.
 
-*Not yet*: the choice, and every end but the flat one
+The mode and the faces are one value (`topo::Opening`), which no opening is
+without and no closed shell has.
+
+*Not yet*: every end but the flat one
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat, and a
-wall that rises from the opened face's edge ends in that face's surface too,
-facing down into the cavity. An opening of several faces that share an edge
-refuses
+`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
+written, and refuse by name before any geometry is read (`ModeNotBuilt`).
+Where flat has no place to end, the refusal says that a square end would
+have one and is not built (`NoFlatEnd`). A flat wall that rises from the
+opened face's edge ends in that face's surface too, facing down into the
+cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so does one on a curved surface where three outlines run into each other
 (`work/shell/an-opening-on-a-curved-face-refuses-where-three-outlines-cross.md`).
