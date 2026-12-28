@@ -94,3 +94,19 @@ is held on `v`, the loop goes on, and an overshoot past `±π/2` stays in the hu
   The assert on `lines` stops the row before it gets there.
 - The pin at 1e-6 in the same row matches on the printed extents, so it moves
   with any mend of the reader.
+
+## 2026-12-28: the second row stops later, at ε 1e-9 too (EMBEDGATE)
+
+At ε 1e-9 `a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`
+now stops at `crates/sweep/tests/germ_sphere_torus_placements.rs:583`,
+`assert_eq!(past, [2, 2])`, with `[0, 0]`: no bound of a torus face is read at a
+line, on `u` or on `v`. It is what SECT read at 1e-6 above. Two heads were run
+and stop alike: main `82e48cc9ed`, and `2dd297381a`, PR 12037's head. The nightly
+of 2026-12-28 at `2d867c8eb8` stopped before it, at :575, on `FaceKey(2v3)`'s `v`.
+
+Between the two, PR 11224 (`2db5e2c2fe`, a fitted section on fewer spans) is the
+likely cause, by what SECT says of it above. Not bisected.
+
+**The torus faces' pairs go unasked meanwhile**: the row asks whether each is
+embedded only after this assertion, so no change to the embedding question is
+read against them.
