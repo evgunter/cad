@@ -49,7 +49,7 @@ pub struct HeldRow {
 /// ones held. A reading is some hundred bytes, so a row holds a few megabytes
 /// at most.
 // work-bound: cap — a reading not held is taken again, to the same bits
-const ROOM: usize = 1 << 14;
+pub(super) const ROOM: usize = 1 << 14;
 
 /// Readings of one kind, by their range's exact bits.
 struct Readings<V>(Mutex<HashMap<[u64; 2], V>>);

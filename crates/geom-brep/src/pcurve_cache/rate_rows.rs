@@ -1457,6 +1457,55 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_range_once() {
     }
 }
 
+/// **A row asked more ranges than it has room for answers each as the row
+/// does, and holds the ones asked last** ([`HeldRow`]): one range more than
+/// the room, each read against the row's own answer; the last then restricts
+/// nothing and the first is taken again. A range from `-0.0` is not the one
+/// from `0.0`: each is taken, and the two read alike. Red where a full table
+/// drops the answer it could not hold, where it never makes room, and where
+/// it grows past its room.
+#[test]
+fn a_held_row_with_no_room_left_reads_afresh() {
+    use super::held_row::ROOM;
+    use geom_core::spline::restrictions;
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let pts = [(0.0, 0.0), (2.0, 0.3)].map(|(u, v)| Point2::new(u, v));
+    let net = geom::NurbsCurve2::new(kv, pts.to_vec(), vec![1.0; 2]).unwrap();
+    let row = Pcurve::General(Arc::new(net.included::<Interval>()));
+    let bits = |w: ChartWindow<Interval>| {
+        [w.u_min, w.u_max, w.v_min, w.v_max].map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+    };
+    let own = |(a, b): (f64, f64)| {
+        bits(row.chart_box(Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
+    };
+    let held = HeldRow::new(row.clone(), (0.0, 1.0));
+    let taken = |t| restrictions::taken_by(|| bits(held.box_over(t)));
+
+    let (positive, negative) = (taken((0.0, 0.5)), taken((-0.0, 0.5)));
+    assert!(
+        positive.0 > 0 && negative.0 > 0,
+        "each zero is its own range"
+    );
+    assert_eq!(positive.1, negative.1, "and reads alike");
+
+    // The two above are held already: the last of these is one past the room.
+    #[allow(clippy::cast_precision_loss)] // a count far below 2^53
+    let range = |i: usize| (0.25, 0.5 + i as f64 / (1 << 20) as f64);
+    let last = ROOM - 2;
+    for i in 0..=last {
+        assert_eq!(taken(range(i)).1, own(range(i)), "range {i}");
+    }
+    let again = taken(range(last));
+    assert_eq!(
+        (again.0, again.1),
+        (0, own(range(last))),
+        "the last is held"
+    );
+    let first = taken(range(0));
+    assert!(first.0 > 0, "the first gave up its room");
+    assert_eq!(first.1, own(range(0)), "and is read to the same bits");
+}
+
 /// **A straight channel's box reads each parameter's own tangent.** The
 /// channel `0.3 + 2·t` over `[0.1, 0.9]`: a parameter that moves its
 /// constant, its rate or an end moves the box's ends as the linear part
