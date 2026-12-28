@@ -1,0 +1,40 @@
+diff --git a/crates/sweep/tests/a_cut_loft_unites_again.rs b/crates/sweep/tests/a_cut_loft_unites_again.rs
+index a1e4a3b8352..0d4cdbf9655 100644
+--- a/crates/sweep/tests/a_cut_loft_unites_again.rs
++++ b/crates/sweep/tests/a_cut_loft_unites_again.rs
+@@ -114,7 +114,9 @@ fn a_cut_half_against_a_brick_flush_with_its_cut() {
+     // Half the barrel, and the slab `0 ≤ y ≤ 0.13` of it, `0.26·∫w dz`.
+     let in_half = 0.5 * barrel_below(2.0) + 0.26 * (2.4 - 0.4 / 3.0);
+     holds(&half, in_half, tol);
++    census_ask("the half", &half);
+     let united = built(topo::union(&half, &other, tol));
++    census_ask("half u other", &united);
+     holds(&united, 4.87 * 100.0 + in_half, tol);
+     for refused in [
+         topo::subtract(&half, &other, tol),
+@@ -134,3 +136,13 @@ fn a_cut_half_against_a_brick_flush_with_its_cut() {
+         );
+     }
+ }
++
++/// MEASUREMENT ONLY (landing census): main's own embedding question.
++pub(crate) fn census_ask(what: &str, body: &AtRestBody<f64>) {
++    let band = geom_core::Band::linear(Tol::witness()).unwrap();
++    let t = std::time::Instant::now();
++    let v = topo::clearance::embedded(&body.geometric(), body.faces().map(|(k, _)| k).collect(), band,
++        topo::clearance::Budgets { max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65536 }).verdict;
++    let kinds: Vec<_> = body.faces().map(|(k, _)| (k, body.face_surface(k).unwrap().kind())).collect();
++    println!("CENSUS {what}: {v:?} in {:?} {kinds:?}", t.elapsed());
++}
+diff --git a/crates/sweep/tests/encl_curved_loft_shell.rs b/crates/sweep/tests/encl_curved_loft_shell.rs
+index a4934592bc7..64149c105dc 100644
+--- a/crates/sweep/tests/encl_curved_loft_shell.rs
++++ b/crates/sweep/tests/encl_curved_loft_shell.rs
+@@ -1262,6 +1262,7 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
+                 "eps {eps:e}, d = {d}: the moved body's volume is {v}"
+             );
+         }
++        crate::a_cut_loft_unites_again::census_ask(&format!("the moved cap, d = {d}"), &topo::test_support::finished("the moved cap", body.clone(), Tol::witness()));
+         let rigid = geom_core::Affine3::rotation_about_axis(
+             geom_core::Point3::new(0.3, -0.2, 0.1),
+             Vec3::new(0.0, 0.0, 1.0),
