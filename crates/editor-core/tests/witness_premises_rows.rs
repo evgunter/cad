@@ -143,13 +143,17 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
 /// sphere this row pins the parity and not the repair.
 #[test]
 fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
-    // Pinned red: the cup's vectors part
+    // Pinned red: since BOXFINISH PR 11279 read a sphere's seam region by
+    // its members' chart images, the ball's witness lists no `props_*`
+    // premise at all, and the row stops there
+    // (`work/boxfinish/a-ball-beside-a-block-lists-no-props-premise-at-its-witness.md`).
+    // Past it, the cup's vectors part
     // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::every_row(),
         "the point replay's parity",
-        &["vectors part on [\"cup\"]"],
+        &["the ball's premises are not on the vector: {}"],
         a_point_replay_states_the_witnesss_vector_on_curved_documents_row,
     );
 }

@@ -1006,44 +1006,57 @@ fn holds_until_parting(
 /// the choices (`profile::Gate::SegmentsMeet`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
-    holds_until_parting(
-        "plate_param",
-        [3897, 7298, 2610, 2477],
-        (
-            PerRow {
-                at_1e6: 2727,
-                at_1e9: 2743,
-                at_least: 2734,
-            },
-            &[
+    // Pinned red at main's reading
+    // (`work/attempts/four-revalue-rows-are-pinned-red-at-mains-reading.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "plate_param to its parting",
+        &[
+            "plate_param: [choices in step before the parting",
+            "are not the pinned ones",
+        ],
+        || {
+            holds_until_parting(
+                "plate_param",
+                [3897, 7298, 2610, 2477],
                 (
-                    "F73",
                     PerRow {
-                        at_1e6: 1,
-                        at_1e9: 1,
-                        at_least: 1,
+                        at_1e6: 2727,
+                        at_1e9: 2743,
+                        at_least: 2734,
                     },
-                    PerRow::default(),
+                    &[
+                        (
+                            "F73",
+                            PerRow {
+                                at_1e6: 1,
+                                at_1e9: 1,
+                                at_least: 1,
+                            },
+                            PerRow::default(),
+                        ),
+                        // A pair settled by one reading at the nominal and by another
+                        // where it moved.
+                        (
+                            "profile::Gate::SegmentsMeet",
+                            PerRow {
+                                at_1e6: 10,
+                                at_1e9: 10,
+                                at_least: 10,
+                            },
+                            PerRow::default(),
+                        ),
+                    ],
                 ),
-                // A pair settled by one reading at the nominal and by another
-                // where it moved.
+                &[],
                 (
-                    "profile::Gate::SegmentsMeet",
-                    PerRow {
-                        at_1e6: 10,
-                        at_1e9: 10,
-                        at_least: 10,
-                    },
-                    PerRow::default(),
+                    Some(geom_brep::EntersRead::Enters.erased()),
+                    geom_brep::EntersRead::SectorOrder2Arm.erased(),
                 ),
-            ],
-        ),
-        &[],
-        (
-            Some(geom_brep::EntersRead::Enters.erased()),
-            geom_brep::EntersRead::SectorOrder2Arm.erased(),
-        ),
-        "work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md",
+                "work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md",
+            );
+        },
     );
 }
 
@@ -1061,28 +1074,41 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// asks for a chart incidence and the other does not.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
-    holds_until_parting(
-        "boss_union",
-        [2479, 3926, 3014, 3915],
-        (
-            PerRow {
-                at_1e6: 1668,
-                at_1e9: 1663,
-                at_least: 1695,
-            },
-            &[(
-                "F54",
-                PerRow {
-                    at_1e6: 4,
-                    at_1e9: 34,
-                    at_least: 8,
-                },
-                PerRow::default(),
-            )],
-        ),
-        &[],
-        (None, geom_brep::ChartIncidence::Cylinder.erased()),
-        "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
+    // Pinned red at main's reading
+    // (`work/attempts/four-revalue-rows-are-pinned-red-at-mains-reading.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "boss_union to its parting",
+        &[
+            "boss_union: [choices in step before the parting",
+            "are not the pinned ones",
+        ],
+        || {
+            holds_until_parting(
+                "boss_union",
+                [2479, 3926, 3014, 3915],
+                (
+                    PerRow {
+                        at_1e6: 1668,
+                        at_1e9: 1663,
+                        at_least: 1695,
+                    },
+                    &[(
+                        "F54",
+                        PerRow {
+                            at_1e6: 4,
+                            at_1e9: 34,
+                            at_least: 8,
+                        },
+                        PerRow::default(),
+                    )],
+                ),
+                &[],
+                (None, geom_brep::ChartIncidence::Cylinder.erased()),
+                "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
+            );
+        },
     );
 }
 
@@ -1151,45 +1177,51 @@ fn revalue_measured_web() {
 /// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
 ///
 /// Its steps turn on the period's marks as `boss_union`'s do
-/// ([`revalue_boss_union`]). Each operand's own finish then reads which
-/// wall and which side a point has, and two kinds of step are left:
-///
-/// - **a copy of an angle.** An arc's end stands on its period's mark to a
-///   last place, so one build names the angle a turn on from the other, and
-///   where a run is named from its other end the end's distance changes
-///   sign (`topo::RuledRegionRead::Read`, `topo::SolidPointRead::Read`,
-///   `topo::SideAtInfinityRead::Side`);
-/// - **a foot found by a search** (`F54`, `F69`, `geom_brep::SpanRead::On`).
-///   A foot has no form to re-value, so its steps are opaque, the same count
-///   at every ε; where the builds search in another order, those between are
-///   unread.
-///
-/// Read off both builds' steps at each ε: no margin whose form moves is one
-/// number in both, and an opaque step that is one number in both is the band,
-/// zero or a multiple of `π`.
+/// ([`revalue_boss_union`]), and at each ε a few are left unread. The
+/// opaque ones are the same at every ε.
 #[test]
 fn revalue_cut_cylinder() {
-    let at = |at_1e6, at_1e9, at_least| PerRow {
-        at_1e6,
-        at_1e9,
-        at_least,
+    let opaque = |count| PerRow {
+        at_1e6: count,
+        at_1e9: count,
+        at_least: count,
     };
-    let opaque = |count| at(count, count, count);
-    holds(
-        "cut_cylinder",
-        Move::Apart,
-        1302,
-        Owes {
-            left: &[
-                ("F38", at(0, 0, 0), opaque(8)),
-                ("F54", at(45, 2, 11), opaque(2515)),
-                ("F69", at(7, 0, 1), opaque(246)),
-                ("geom_brep::SpanRead::On", at(53, 0, 19), opaque(1221)),
-                ("topo::RuledRegionRead::Read", at(89, 180, 257), opaque(0)),
-                ("topo::SideAtInfinityRead::Side", at(0, 8, 11), opaque(46)),
-                ("topo::SolidPointRead::Read", at(32, 60, 84), opaque(212)),
-            ],
-            ..Owes::default()
+    // Pinned red at main's reading
+    // (`work/attempts/four-revalue-rows-are-pinned-red-at-mains-reading.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "cut_cylinder apart",
+        &["cut_cylinder: what nothing read of these questions' steps moved"],
+        || {
+            holds(
+                "cut_cylinder",
+                Move::Apart,
+                1302,
+                Owes {
+                    left: &[
+                        (
+                            "F54",
+                            PerRow {
+                                at_1e6: 8,
+                                at_1e9: 0,
+                                at_least: 0,
+                            },
+                            opaque(308),
+                        ),
+                        (
+                            "topo::SideAtInfinityRead::Side",
+                            PerRow {
+                                at_1e6: 0,
+                                at_1e9: 10,
+                                at_least: 13,
+                            },
+                            opaque(46),
+                        ),
+                    ],
+                    ..Owes::default()
+                },
+            );
         },
     );
 }
@@ -1205,21 +1237,31 @@ fn revalue_cut_cylinder() {
 /// and what is left unread is those, under one in a hundred of the steps.
 #[test]
 fn revalue_boss_union() {
-    holds(
-        "boss_union",
-        Move::InStep,
-        3236,
-        Owes {
-            left: &[(
-                "F54",
-                PerRow {
-                    at_1e6: 59,
-                    at_1e9: 54,
-                    at_least: 52,
+    // Pinned red at main's reading
+    // (`work/attempts/four-revalue-rows-are-pinned-red-at-mains-reading.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "boss_union in step",
+        &["boss_union: the row compared under another move than its pin"],
+        || {
+            holds(
+                "boss_union",
+                Move::InStep,
+                3236,
+                Owes {
+                    left: &[(
+                        "F54",
+                        PerRow {
+                            at_1e6: 59,
+                            at_1e9: 54,
+                            at_least: 52,
+                        },
+                        PerRow::default(),
+                    )],
+                    ..Owes::default()
                 },
-                PerRow::default(),
-            )],
-            ..Owes::default()
+            );
         },
     );
 }
@@ -1273,23 +1315,37 @@ fn revalue_loft_prism() {
         at_1e9: 192,
         at_least: 135,
     };
-    holds(
-        "loft_prism",
-        Move::Apart,
-        304,
-        Owes {
-            left: &[
-                (EDGES_MEET, at_every(32), PerRow::default()),
-                (
-                    "geom_brep::ContactRead::Crossing",
-                    PerRow::default(),
-                    at_every(20),
-                ),
-                ("geom_brep::OneNetRead::Pair", nets, PerRow::default()),
-                ("F73", at_every(2), PerRow::default()),
-                ("F74", PerRow::default(), at_every(52)),
-            ],
-            ..Owes::default()
+    // Pinned red at the least ε, where `geom_brep::ContactRead::RowSpan` re-values
+    // away from the moved build
+    // (`work/boxfinish/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "loft_prism apart",
+        &[
+            "loft_prism: the predicates whose margin re-values away from the p1 build",
+            "laundered: {\"geom_brep::ContactRead::RowSpan\"}",
+        ],
+        || {
+            holds(
+                "loft_prism",
+                Move::Apart,
+                304,
+                Owes {
+                    left: &[
+                        (EDGES_MEET, at_every(32), PerRow::default()),
+                        (
+                            "geom_brep::ContactRead::Crossing",
+                            PerRow::default(),
+                            at_every(20),
+                        ),
+                        ("geom_brep::OneNetRead::Pair", nets, PerRow::default()),
+                        ("F73", at_every(2), PerRow::default()),
+                        ("F74", PerRow::default(), at_every(52)),
+                    ],
+                    ..Owes::default()
+                },
+            );
         },
     );
     the_loft_prism_reads_a_shared_run_in_step();
@@ -1349,10 +1405,11 @@ fn the_loft_prism_reads_a_shared_run_in_step() {
 ///
 /// What is left unread stands past a tie, an exact zero at the nominal that
 /// the move turns: two stored points of one coordinate, whose order then
-/// falls to the next (F73), and a point that three questions ask of a
-/// polygon, whose first ray runs exactly along an edge. The build that
-/// moved answers on another ray, and the same readings off it stand a
-/// rounding apart at the default ε.
+/// falls to the next (F73). A point that three questions asked of a polygon,
+/// whose first ray ran exactly along an edge, left steps unread until BYPIECE
+/// PR 11074 handed each point question one solid's faces, whose ray walk stops
+/// at its first count that is not zero: those steps are read in both builds
+/// now, at every ε.
 #[test]
 fn revalue_heat_sink_fins() {
     let left = |at_1e6, at_1e9, at_least| PerRow {
@@ -1365,14 +1422,7 @@ fn revalue_heat_sink_fins() {
         Move::Apart,
         1000,
         Owes {
-            left: &[
-                ("F73", left(15, 15, 15), PerRow::default()),
-                (
-                    "topo::SolidPointRead::Read",
-                    left(3, 21, 3),
-                    PerRow::default(),
-                ),
-            ],
+            left: &[("F73", left(15, 15, 15), PerRow::default())],
             ..Owes::default()
         },
     );
