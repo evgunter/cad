@@ -352,10 +352,7 @@ fn d_prism_with_split_keys() -> (
         .unwrap();
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -713,7 +710,7 @@ fn halved(
         },
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(key),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -781,7 +778,7 @@ fn sphere_torus_and_cone_pairs_record_their_period_closure() {
         SurfaceKind::Cone,
         |a, b| {
             (
-                geom::Curve3::line(a, geom_core::UnitVec3::squared(b - a)),
+                geom::Curve3::line(a, geom_core::UnitVec3::along(b - a)),
                 0.0,
                 (b - a).norm(),
             )

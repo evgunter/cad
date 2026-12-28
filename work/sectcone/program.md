@@ -7,7 +7,7 @@ opened: 2026-11-03
 group: kernel/boolean/join
 prefix: sectcone/
 tag: (SECTCONE orchestrator)
-paths: [crates/geom-brep/src/pair_section.rs, crates/geom-brep/src/ssi/residual.rs, crates/topo/src/boolean/join.rs]
+paths: [crates/geom-brep/src/pair_section/cones.rs, crates/geom-brep/src/pair_section.rs, crates/geom-brep/src/ssi/residual.rs, crates/topo/src/boolean/join.rs]
 keep_out: [cut 2026-11-03 from SECT and SECTARMS on Ev's request in chat (both were over budget) - the rows moved by git mv with ids and bodies unchanged, SECTARMS keeps the NURBS x implicit arm and the cylinder pairs and builds the NURBS x cone stage on this track's cone enclosure, SECTTORUS holds the torus thread, the section object's shape (geom_brep::pair_section, the carried lane, PairSection node listing per C5) is shared and an arm built here is an instance of it and never a per-pair frame or lane beside it, the ruling sweep (pair_section::ruling) is SECTARMS-built and shared with the cone by design, crates/geom-brep/src/ssi* is SSIARITH SSIEDGE SSIMARCH ground, GERM holds the cone's operand root lanes (line x cone, the apex refusal zone), crates/topo/src/boolean/* is shared ground - run scripts/work.py territory on your branch and announce the seam in the PR]
 ---
 **The cone on the section value.** Every rung-3 pair with a cone

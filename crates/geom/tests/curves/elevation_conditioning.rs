@@ -254,7 +254,7 @@ fn past_ten_knots(rng: &mut fuzz::Rng, spacing: &str) -> Vec<f64> {
 /// is about 3× the worst. A margin of 1 reads alike and no row tells it
 /// apart here (`uniform_knots_keep_the_midpoint_split_at_every_pass`
 /// does). No bound is surfaced
-/// (`work/nurbs/elevation-past-degree-ten-agrees-to-1e-11-with-no-bound`).
+/// (`work/curve/elevation-past-degree-ten-agrees-to-1e-11-with-no-bound`).
 #[test]
 fn degree_eleven_elevates_within_its_measured_envelope() {
     const ELEVEN: f64 = 2.5e-11;

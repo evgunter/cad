@@ -255,7 +255,8 @@ fn distributed_plate() -> ProfileDoc {
                 (4.0e-3, 2.0e-3),
                 (-4.0e-3, 2.0e-3),
             ])
-            .expect("finite plate corners"),
+            .expect("finite plate corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -263,38 +264,47 @@ fn distributed_plate() -> ProfileDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hs = Formula::named(name("half_spacing"), Dimension::Length);
     let hole_a_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [
-                Formula::neg(hs.clone()).expect("a shallow negation"),
-                len(0.0),
-            ],
-            radius: Formula::named(name("hole_a_r"), Dimension::Length),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [
+                    Formula::neg(hs.clone()).expect("a shallow negation"),
+                    len(0.0),
+                ],
+                radius: Formula::named(name("hole_a_r"), Dimension::Length),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     let hole_a = r.insert(Node::Extrude {
         profile: hole_a_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     let hole_b_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [hs, len(0.0)],
-            radius: Formula::named(name("hole_b_r"), Dimension::Length),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [hs, len(0.0)],
+                radius: Formula::named(name("hole_b_r"), Dimension::Length),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     let hole_b = r.insert(Node::Extrude {
         profile: hole_b_p.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     // Each hole joins the plate's space where it is drawn.
-    let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
-    let hole_b = r.against(plate, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_a = r.against(plate, hole_a, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(plate, hole_b, &geom_core::RigidMotion::identity());
     let ev = evaluate::<f64>(
         &r.doc,
         None,
@@ -417,7 +427,8 @@ fn neck_with(distribution: Distribution) -> (ProfileDoc, RecipeNodeId) {
                 (2.0, 2.0),
                 (0.0, 2.0),
             ])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -425,6 +436,7 @@ fn neck_with(distribution: Distribution) -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     let placed = crate::m10_5_clearance_interval::slid_by(
         &mut r,
@@ -888,11 +900,33 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// 9538 renamed geom-core's rows, so the neck's keys moved, its
 /// placement being checked rigid; `plain_distance` decides none of them.
 ///
+/// All four keys moved, and not the filter (`dropped=1` held on both),
+/// when searches came to name the candidates that stand and to leave
+/// nothing of a clear one (`geom_core::k_stats::read_candidate`), a
+/// Boolean's with them: the key hashes the names, and a clear pair's rows
+/// left the vector.
+///
 /// All four keys hold the asks of each stored carrier's extent against
 /// the rounding reach (`geom_brep::SessionBoxRead::StoredReach`), 122
 /// rows on the neck and 24 on `plain_distance`, every one of them kept by
 /// the filter: the vectors less those rows alone key as they did before
 /// the ask was made.
+///
+/// All four keys moved, and neither the filter nor a verdict (`dropped=1`
+/// held), when a node's row came to hold the candidates its searches name
+/// (`VerdictRow::named`, PR 10267): the key hashes how many there are, and no
+/// node of either document names one. Without that count the keys are the ones
+/// they were.
+///
+/// All four keys moved, and not the filter (`dropped=1` held on both), when a
+/// profile's record came to hold each pair of segments' answer
+/// (`profile::Gate::SegmentsMeet`) in place of the readings that settled it.
+///
+/// All four keys hold a profile's joint rows ahead of its pair rows, since
+/// the form of a nearly round ellipse arc is chosen between the two
+/// (`profile::validate`, step 2b). The key hashes the rows in order, and
+/// the joints asked after the pairs put back the keys before: no row or
+/// verdict differs, and not the filter (`dropped=1` held on both).
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
@@ -953,7 +987,8 @@ fn plain_distance_doc() -> ProfileDoc {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -961,6 +996,7 @@ fn plain_distance_doc() -> ProfileDoc {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let measured = r.measure(
         &[MeasurePrimitive::Distance { a: 0, b: 1 }],

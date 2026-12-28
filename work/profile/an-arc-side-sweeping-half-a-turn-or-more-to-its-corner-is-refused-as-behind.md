@@ -49,3 +49,22 @@ gates refuse is one on the anchor.
 Moved from `work/paths/` to PROFILEREST (`work/profilerest/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST merged into PROFILE: PROFILEREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## A side with a written point ahead of its tip (2026-12-25)
+
+A fused side whose mode writes a point (`End`, `Sweep`, `ArcLen`, `Bulge`,
+`Via`, `Center`) is anchored at that point, a leg on from the tip its run
+leaves. So it has a second condition: the trimmed run passes the point and
+ends before the tip comes round again. The corner does not decide that. A
+corner just past the tip, trimmed back past it, leaves a run that holds
+the point, and one the same distance past the tip with a shorter setback
+does not.
+
+`path::arc_fillet::resolve` decides it on the fillet that the ladder
+picks, where the setback is known (`IncomingSide::run_short_of_full`,
+`Gate::PathFilletRunFull`), and refuses with
+`CornerReason::PointOffTrimmedRun`. The advance gate has no part in it, so
+the ruled repair stands as worded: the gate refuses only a corner on the
+anchor. `run_short_of_full` reads how far the corner is past the point
+through `signed_swept`, as the gate does, so the two readings change
+together.

@@ -40,6 +40,7 @@ fn boxed(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -171,6 +172,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -193,10 +195,6 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
             .find(|name| {
                 face_carrier_kind(ev, chamfer, name).is_ok_and(|kind| kind == SurfaceKind::Plane)
                     && attribute(name).minted_by() == Some(cube)
-                    && name
-                        .path
-                        .iter()
-                        .any(|seg| matches!(seg, RoleSeg::From { .. }))
             })
             .expect("a flat of the box, shrunk by the chamfer")
     };
@@ -597,6 +595,7 @@ fn unplaced_box(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(HEIGHT),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -617,7 +616,7 @@ fn drawn_on_cap(
     doc: &Doc<ProfileProgram>,
     body: RecipeNodeId,
     end: CapEnd,
-    loops: Vec<pncad::document::LoopProgram<pncad::document::Formula>>,
+    loops: Vec<pncad::document::LoopEntry<pncad::document::Formula>>,
     on: editor_core::OnFace,
     tol: Tol,
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
@@ -665,9 +664,9 @@ fn bits(f: &pncad::geom_core::RigidMotion<f64>) -> Vec<u64> {
     let o = f.origin();
     let xyz = |v: pncad::geom_core::Vec3<f64>| [v.x, v.y, v.z];
     [
-        xyz(f.u().get()),
-        xyz(f.v().get()),
-        xyz(f.w().get()),
+        xyz(f.linear().c0),
+        xyz(f.linear().c1),
+        xyz(f.linear().c2),
         [o.x, o.y, o.z],
     ]
     .concat()
@@ -687,7 +686,7 @@ fn an_empty_profile_stands_where_a_drawn_one_does() {
     let nearest = editor_core::OnFace::nearest;
     for end in [CapEnd::Start, CapEnd::End] {
         let (d0, empty) = drawn_on_cap(&doc, body, end, Vec::new(), nearest(), tol);
-        let disc = vec![common::circle_at([0.0, 0.0], 0.003)];
+        let disc = vec![common::circle_at([0.0, 0.0], 0.003).into()];
         let (d1, full) = drawn_on_cap(&doc, body, end, disc, nearest(), tol);
         let e = chart_of(&d0, empty, tol).unwrap_or_else(|e| panic!("{end:?}: empty charts: {e}"));
         let f = chart_of(&d1, full, tol).unwrap_or_else(|e| panic!("{end:?}: disc charts: {e}"));

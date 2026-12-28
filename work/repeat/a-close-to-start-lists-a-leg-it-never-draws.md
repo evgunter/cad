@@ -2,10 +2,11 @@
 id: a-close-to-start-lists-a-leg-it-never-draws
 kind: issue
 title: The close to Start lists a Leg role, but the schedule never fills one
-status: open
+status: parked
 opened: 2026-12-07
 priority: P2
 cost: E
+blocked_on: [the-four-fillet-verbs-and-their-arrival-states-retire]
 ---
 
 Found by the implementer of `no-test-compares-two-namers` (PR 8696).

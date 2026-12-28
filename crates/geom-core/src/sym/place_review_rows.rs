@@ -1,5 +1,5 @@
 //! Reviewer rows for the place node ([`Numbered::Place`](super::Numbered::Place),
-//! [`Real::from_place`]): each of the read door's two methods alone, a
+//! [`Real::from_place`]): each of the read door's first two methods alone, a
 //! place the session did not mint, a `select` whose decision is a place,
 //! the point reading, each scalar's own step, and the door's sign against
 //! members' own.
@@ -143,7 +143,7 @@ fn a_select_on_a_place_takes_no_arm_in_the_identity_test() {
     assert!(!proved, "no theorem through the number");
     let d = decided.expect("the door reads the arm the value took");
     assert_eq!(d.sign, Sign::Zero);
-    assert!(!d.margin.proven(), "a read is no theorem");
+    assert!(!d.margin.marked_proven(), "a read is no theorem");
 }
 
 /// **The point reading reads a place as its number**, so a margin that
@@ -207,6 +207,22 @@ fn every_scalars_place_is_its_number_and_moves_with_nothing() {
         (s.lo().to_bits(), s.hi().to_bits()),
         (x.to_bits(), x.to_bits())
     );
+}
+
+/// **A computed number at a dual is its base scalar's**, and at `Sym` over
+/// a dual an unknown over that: the number's own bits, and no tangent for
+/// either to hold. Red where an impl answers another number, or `Sym`'s
+/// answers a literal.
+#[test]
+fn a_computed_number_at_a_dual_is_its_base_scalars() {
+    let x = 0.1_f64 + 0.2;
+    let d: f64 = <crate::Dual64 as Real>::from_computed(x);
+    assert_eq!(d.to_bits(), x.to_bits());
+    shipped(|| {
+        let s: Sym<f64> = <Sym<crate::Dual64> as Real>::from_computed(x);
+        assert_eq!(s.value().to_bits(), x.to_bits());
+        assert_ne!(s.node(), <Sym<f64> as Real>::from_f64(x).node());
+    });
 }
 
 /// **The door's sign through a place is each member's own at that

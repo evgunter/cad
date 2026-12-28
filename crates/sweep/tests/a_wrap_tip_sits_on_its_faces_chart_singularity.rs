@@ -75,7 +75,8 @@ fn spur(
         Vec3::new(x, 0.0, 0.0),
     );
     let tip = carrier.eval(top);
-    let mut spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, top).unwrap();
+    let mut spec =
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, top).unwrap();
     spec.description = description;
     let made = body
         .mev(MevSite::Fan { he1: he, he2: he }, tip, spec, tol())
@@ -764,10 +765,7 @@ fn the_two_tip_readings_agree_on_every_wrap_bearing_body() {
     )]);
     let cylinder = sweep::extrude(
         &validated(vec![one_segment]),
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, sweep::ExtrudeSide::Along),
         tol(),
     )
     .unwrap()

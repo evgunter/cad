@@ -65,9 +65,9 @@
 //! the map is not keyed on — and writes on each joint it makes
 //! the element it sums from the joints it bridges (a kill) or
 //! carries across a null edge's point (`mev_null`), keys-only
-//! and exact (module docs). What this bucket rests on is
+//! and exact (`crate::pcurves`). What this bucket rests on is
 //! the tier-3 pcurve pass, and only as far as that pass looks
-//! (module docs): it reports a face missing any of its rows,
+//! (`crate::pcurves`): it reports a face missing any of its rows,
 //! and a stored row that no longer certifies; it is silent about a complete
 //! face whose rows were stated in another chart and certify
 //! against this one, and about any face on a chart
@@ -75,10 +75,9 @@
 //!
 //! # `Completes`
 //!
-//! Re-mints through the site mint ([`super::site_rows`]) every
-//! face its description moves the rows of, and keeps the rows it
-//! finds on every other face, as `Neither` does, resting on the
-//! same tier-3 pass for what its write stales in them. Those
+//! Leaves no row of the edge it describes stale: re-mints through
+//! the site mint ([`super::site_rows`]) every face its
+//! description moves the rows of, where that mint reaches. Those
 //! faces are the ones a null edge's halves are on where the door
 //! installs its first carrier, which no door before it could
 //! give a row; the ones a certified edge's halves are on where
@@ -91,8 +90,19 @@
 //! loop no other null edge holds open — every loop of it,
 //! whatever it missed, once no null edge is left on it. Those
 //! loops leave complete, or the face rowless where the
-//! closed-form lane cannot mint it. A certified edge's face on a
-//! spline chart is left as found, for the tier-3 pass.
+//! closed-form lane cannot mint it.
+//!
+//! **Where the site mint writes nothing, the described edge's own
+//! rows go**: on a certified edge's face on a spline chart, a face
+//! half-minted any other way, or a loop another null edge holds
+//! open, the image of each of its halves is dropped, with the
+//! elements of the joints into and out of it, and every other row
+//! stands, for the finish to complete the face around them. A door
+//! that reads the carrier and interval off the edge
+//! (`restate_stored_edge`, `describe_at_rest`) keeps the edge's
+//! rows there: what they are stated over did not move. This is the
+//! one statement of that rule, which `crate::attach`'s
+//! `swap_edge_curve` carries out; the doors' docs name it.
 
 #![allow(clippy::expect_used)]
 

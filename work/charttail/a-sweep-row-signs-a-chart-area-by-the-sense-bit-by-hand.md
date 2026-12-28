@@ -2,10 +2,13 @@
 id: a-sweep-row-signs-a-chart-area-by-the-sense-bit-by-hand
 kind: issue
 title: sweep's a_loops_lift_runs_through_its_poles signs a chart area by the sense bit by hand; the rule's home is geom_brep::PolygonOrientation
-status: open
+status: closed
 opened: 2026-11-14
 priority: P4
 cost: C
+branch: embedsmooth/quick-embedbudget
+closed: 2026-12-26
+pr: 11453
 ---
 
 
@@ -29,3 +32,10 @@ neither's charter is a rule's home.
 
 Assert the polygon's orientation against `geom_brep::PolygonOrientation::of_face` and the
 area's magnitude separately, as the mesh row does.
+
+## Closed
+
+The row asserts the polygon's orientation
+(`PolygonOrientation::of_polygon`) against `PolygonOrientation::of_face`
+of the face's sense, and the size of its area on its own, as the mesh row
+does.

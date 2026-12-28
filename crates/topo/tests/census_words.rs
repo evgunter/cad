@@ -59,8 +59,8 @@ fn block_on_block(z: (f64, f64)) -> Body<f64> {
 ///
 /// Red where the census logs a predicate `decision_words` has no words
 /// for, or (the anti-vacuity half) where it no longer logs one of those
-/// named here, the edge–face residual and the parallel read the gate's
-/// flip moved diagnoses onto among them.
+/// named here, the edge–face residual the gate's flip moved diagnoses onto
+/// among them.
 #[test]
 fn every_census_predicate_on_the_log_has_words() {
     let tol = Tol::witness();
@@ -85,15 +85,10 @@ fn every_census_predicate_on_the_log_has_words() {
     for p in [
         CensusRead::ConfinedCarrier,
         CensusRead::EdgeFace,
-        CensusRead::EdgesGap,
-        CensusRead::EdgesParallel,
-        CensusRead::EdgesSpan,
-        CensusRead::OverlapCornerAfterLeaving,
-        CensusRead::OverlapCornerBeforeArriving,
-        CensusRead::OverlapCornerStraddle,
-        CensusRead::OverlapCornerStraight,
-        CensusRead::OverlapCornerTurn,
+        CensusRead::EdgesMeet,
         CensusRead::PierceLever,
+        CensusRead::RaysNear,
+        CensusRead::RaysRound,
     ]
     .map(|read| read.erased())
     {
