@@ -19633,7 +19633,7 @@ mod one_chart_rows {
     };
     use crate::FaceContainment;
     use crate::boxes::sphere_rect_rows::sphere_lune_sheet_on;
-    use crate::injective::{Axis, Iso};
+    use crate::injective::{Axis, Iso, floats};
 
     /// Whether [`one_sphere`] reads the pair `(a of x, b of y)` as
     /// meeting only on what the faces share, the stations placed by
@@ -19745,6 +19745,66 @@ mod one_chart_rows {
             read(&x, &y, pole_cells(&x, &y), &mut place),
             "the pair at the shared pole"
         );
+    }
+
+    /// The window with its row of the meridian `u = 1.9`, whichever turn it
+    /// is stored in, held at the one azimuth `at`, and its sphere's radius
+    /// put at `radius`.
+    fn meridian_held<'a>(w: &Window<'a, f64>, at: f64, radius: f64) -> Window<'a, f64> {
+        let mut w = w.clone();
+        let Surface::Sphere { radius: r, .. } = &mut w.surface else {
+            panic!("a sphere's window holds a sphere: {:?}", w.surface);
+        };
+        *r = geom::Radius::fixture_at(radius, Tol::witness());
+        let mut moved = 0;
+        for us in w.boundary.edges.iter_mut().flat_map(|e| &mut e.uses) {
+            if let Some(Iso {
+                held: Axis::U,
+                at: row,
+                ..
+            }) = &mut us.iso
+                && (0.5 * (row.hi() - 1.9)).sin().abs() < 1e-12
+            {
+                *row = Interval::from_bounds(at, at);
+                moved += 1;
+            }
+        }
+        assert_eq!(moved, 1, "each face runs once along the meridian");
+        w
+    }
+
+    /// **A meridian's two rows are conceded at the sphere's own radius.**
+    /// The meridian pair, each face's row of the shared meridian `u = 1.9`
+    /// held at one azimuth, the two 12 floats apart or 30, on the sphere
+    /// where 20 floats are the tolerance: 0.6 of it is read, and 1.5 of it
+    /// is not. On the unit sphere both are read.
+    ///
+    /// *Breaks if* the reading is given the radius 1, where 30 floats are
+    /// far within the tolerance, or concedes a cluster by its angle alone,
+    /// or concedes no width.
+    #[test]
+    fn a_meridians_rows_are_conceded_at_the_spheres_own_radius() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| door(&body, if b { other } else { face }, p);
+        let large = Tol::witness().eps() / (floats(1.9, 20) - 1.9);
+        for (gap, radius, whole) in [
+            (12, large, true),
+            (30, large, false),
+            (12, 1.0, true),
+            (30, 1.0, true),
+        ] {
+            for (at_x, at_y) in [(0, gap), (gap, 0)] {
+                let x = meridian_held(&x, floats(1.9, at_x), radius);
+                let y = meridian_held(&y, floats(1.9, at_y), radius);
+                assert_eq!(
+                    read(&x, &y, meridian_cells(&x, &y), &mut place),
+                    whole,
+                    "rows {at_x} and {at_y} floats past 1.9, at the radius {radius:e}"
+                );
+            }
+        }
     }
 
     /// **One record is read whatever its lift**, on the meridian pair:
