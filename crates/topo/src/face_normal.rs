@@ -78,6 +78,7 @@
 //!
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
+use geom::cover::to_spheroid;
 use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc};
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -286,16 +287,18 @@ pub(crate) fn carrier_desc_on<T: Decide>(
             ring: *ring,
             outward: outward.same_sense(),
         }),
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        geom::Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             Some(CarrierDesc::Cone {
                 apex,
                 axis,
-                slope: *slope,
+                slope,
                 outward: outward.same_sense(),
             })
         }
-        geom::Surface::Spheroid { .. }
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -486,7 +489,7 @@ pub enum NormalDecision {
 /// [`NormalAtError`] — an in-band margin, a point definitely off the
 /// surface, or a cone's apex. A
 /// face with no normal to read is `Ok(Err(_))`, by why ([`NoNormalAt`]):
-/// a spline, an approximating surface, a spheroid or a spindle sheet, or
+/// a spline, an approximating surface or a spindle sheet, or
 /// a key that no longer resolves to a face on a surface.
 ///
 /// # Panics
@@ -530,18 +533,48 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 }),
             }
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let axis = frame.axis_line();
+        // Its gradient off the surface is no measure of the way to it, so its
+        // distance is asked, from above.
+        &geom::Surface::Spheroid { frame, radii } => {
+            let off = Margin::of(to_spheroid(frame, radii, p));
+            match decide(FaceNormalRead::OnChart, off, band) {
+                Ok(Sign::Zero) => Ok(Ok(geom_brep::implicit_outward_normal(
+                    surface,
+                    f.sense(),
+                    p,
+                ))),
+                Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
+                Err(diag) => Err(NormalAtError::Escalated {
+                    decision: NormalDecision::OnSurface,
+                    diag: diag.erased(),
+                }),
+            }
+        }
+        geom::Surface::EllipticCylinder { .. } => {
+            // Its form's level sets are not its parallel surfaces, so the
+            // gradient is the normal on the wall alone: the elevation is
+            // read as itself, a distance to first order.
+            let elevation = geom_brep::implicit_residual(surface, p);
+            match decide(FaceNormalRead::OnChart, Margin::of(elevation), band) {
+                Ok(Sign::Zero) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
+                Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
+                Err(diag) => Err(NormalAtError::Escalated {
+                    decision: NormalDecision::OnSurface,
+                    diag: diag.erased(),
+                }),
+            }
+        }
+        geom::Surface::Cone(cone) => {
             let nappe = face_nappe_or_double(body, face, band);
-            let elevation = geom_brep::cone_elevation(axis, *slope, nappe, p);
+            let elevation = geom_brep::cone_elevation(cone, nappe, p);
             let on = decide(FaceNormalRead::OnCone, Margin::of(elevation), band);
             if let Ok(Sign::Positive | Sign::Negative) = on {
                 return Err(NormalAtError::OffSurface);
             }
-            cone_axis_clearance(axis, p, band)?;
+            cone_axis_clearance(cone, p, band)?;
             match on {
                 Ok(_) => Ok(Ok(OutwardNormal::from_chart(
-                    geom_brep::cone_gradient(axis, *slope, nappe, p),
+                    geom_brep::cone_gradient(cone, nappe, p),
                     f.sense(),
                 ))),
                 Err(diag) => Err(NormalAtError::Escalated {
@@ -554,12 +587,10 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         // form to differentiate, and a foot of `p` can land on another
         // sheet: a caller holding the chart point it placed `p` at takes
         // [`spline_outward_normal_at`], and one without names the kind in
-        // its own refusal. A spheroid's and a spindle sheet's arms are not
-        // written yet.
-        geom::Surface::Spheroid { .. }
-        | geom::Surface::Spindle { .. }
-        | geom::Surface::Nurbs(_)
-        | geom::Surface::Approx(_) => Ok(Err(NoNormalAt::UnreadKind(surface.kind()))),
+        // its own refusal. A spindle sheet's arm is not written yet.
+        geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+            Ok(Err(NoNormalAt::UnreadKind(surface.kind())))
+        }
     }
 }
 
@@ -601,7 +632,7 @@ pub(crate) enum NoNormalAt {
 /// the implicit form are the carrier's parallel offsets, so the gradient's
 /// direction at `p` is the carrier's normal at `p`'s foot exactly
 /// ([`geom_brep::implicit_outward_normal`]), wherever that foot is one
-/// point. Nothing about `p` is certified, so it reads the side of a
+/// point. An elliptic cylinder's is read at the foot itself. Nothing about `p` is certified, so it reads the side of a
 /// face at a point the caller places near it by a reading of its own
 /// (an edge read as lying on the face's surface, or within the band of
 /// it, [`crate::boolean`]'s parting). A plane answers as
@@ -636,6 +667,24 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
     let surface = f
         .surface()
         .map_err(|crate::Pending| FootNormalError::Pending)?;
+    // An elliptic cylinder's gradient is the normal on the wall alone, so it
+    // is read at the foot, no farther off than the depth to which that is
+    // found, which is the wall's reach.
+    if surface.kind() == geom::SurfaceKind::EllipticCylinder {
+        use geom_brep::curve_face::carrier_distance::{MedialDistance, foot, reach};
+        let (Some(near), Some(MedialDistance::Bounded(found))) = (foot(surface, p), reach(surface))
+        else {
+            return Err(FootNormalError::Unread);
+        };
+        return match decide(
+            FaceNormalRead::OffLocus,
+            Margin::of(found - near.most),
+            band,
+        ) {
+            Ok(Sign::Positive) => Ok(Some(surface_outward_normal(surface, near.foot, f.sense()))),
+            _ => Err(FootNormalError::NoFoot { band }),
+        };
+    }
     match *surface {
         geom::Surface::Plane { frame, .. } => {
             let normal = frame.axis();
@@ -649,17 +698,9 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             let center = frame.origin();
             clear(Margin::norm3(p - center))?
         }
-        geom::Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_axis_clearance(
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                p,
-                band,
-            )
-            .map_err(|_| FootNormalError::NoFoot { band })?;
+        geom::Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
+            cone_axis_clearance(&cone, p, band).map_err(|_| FootNormalError::NoFoot { band })?;
             clear(Margin::of((p - apex).dot(axis.get())))?;
         }
         geom::Surface::Torus { frame, ring, .. } => {
@@ -676,7 +717,8 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
         }
         // Off a spheroid, its implicit gradient is not the normal at the
         // foot: its level sets are not its parallel surfaces.
-        geom::Surface::Spheroid { .. }
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => {
@@ -889,26 +931,18 @@ pub(crate) enum ConePoint {
 ///
 /// The escalation of either reading.
 pub(crate) fn cone_point<T: Decide>(
-    axis: geom::Line<T>,
+    cone: &geom::Cone<T>,
     p: Point3<T>,
     band: Band,
 ) -> Result<ConePoint, geom_core::Indeterminate> {
-    let geom::Line {
-        origin: apex,
-        dir: axis,
-    } = axis;
-    let radial = geom::Line {
-        origin: apex,
-        dir: axis,
-    }
-    .offset(p);
+    let radial = cone.axis_line().offset(p);
     // An off-axis reading in the band reads on: the apex test below
     // decides whether the point is the apex or only near the axis.
     if let Ok(Sign::Positive) = decide(FaceNormalRead::OffAxis, Margin::norm3(radial), band) {
         return Ok(ConePoint::OffAxis);
     }
     Ok(
-        match decide(FaceNormalRead::AtApex, Margin::norm3(p - apex), band)
+        match decide(FaceNormalRead::AtApex, Margin::norm3(p - cone.apex()), band)
             .map_err(Escalation::erased)?
         {
             Sign::Positive | Sign::Negative => ConePoint::NearAxis,
@@ -921,11 +955,11 @@ pub(crate) fn cone_point<T: Decide>(
 /// tangent plane, definitely or in band, has no normal to answer with
 /// ([`NormalAtError::AtConeApex`]).
 pub(crate) fn cone_axis_clearance<T: Decide>(
-    axis: geom::Line<T>,
+    cone: &geom::Cone<T>,
     p: Point3<T>,
     band: Band,
 ) -> Result<(), NormalAtError> {
-    match cone_point(axis, p, band) {
+    match cone_point(cone, p, band) {
         Ok(ConePoint::OffAxis) => Ok(()),
         Ok(ConePoint::NearAxis | ConePoint::Apex) | Err(_) => {
             Err(NormalAtError::AtConeApex { band })
@@ -1033,6 +1067,41 @@ mod tests {
             ),
             "the decided crease, a limit, outranks the apex read before it"
         );
+    }
+
+    /// **A normal is read on a long or a flat spheroid and refused beside
+    /// it**, from twenty bands off either way: along the surface's own at a
+    /// point of it.
+    ///
+    /// Mutant: the distance asked read as zero, which hands on a gradient.
+    #[test]
+    fn a_normal_is_read_on_a_spheroid_and_refused_beside_it() {
+        for (a, c) in [(1.0, 1.5), (1.0, 100.0), (1.0, 0.01)] {
+            let surface = geom::Surface::Spheroid {
+                frame: geom::Frame::new(
+                    Point3::new(0.1, -0.2, 0.3),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                radii: geom::SpheroidRadii::fixture(a, c, Tol::witness()),
+            };
+            let (body, face) = face_on(surface.clone());
+            for v in [-1.5, -0.4, 0.0, 0.9] {
+                let (p, n) = (surface.eval(0.8, v), surface.normal(0.8, v));
+                let read = |off: f64| {
+                    face_outward_normal_at(&body, face, p + n * (off * band().zero()), band())
+                };
+                let got = read(0.0).unwrap().unwrap().vec();
+                assert!((got - n).norm() < 1e-9, "({a}, {c}) at {v}: {got:?}");
+                for off in [20.0, -20.0, 1e4, -1e4] {
+                    let got = read(off);
+                    assert!(
+                        matches!(got, Err(NormalAtError::OffSurface)),
+                        "({a}, {c}) at {v}, {off} bands off: {got:?}"
+                    );
+                }
+            }
+        }
     }
 
     fn band() -> Band {
@@ -1184,14 +1253,14 @@ mod tests {
         axis_sign: f64,
     ) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
         let (mut body, face) = crate::boxes::tests::cone_wall(alpha, 0.0, 1.0, z.0, z.1);
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 0.0, axis_sign),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
                 vec![crate::construction::Rechart::new(
@@ -1381,10 +1450,10 @@ mod tests {
             .next()
             .map(|(_, p)| p)
             .unwrap();
-        let (body, face) = face_on(geom::Surface::Cone {
-            frame: geom::Frame::new(corner, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-        });
+        let (body, face) = face_on(geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(corner, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(ALPHA),
+        )));
         for z in [0.7, -0.7] {
             let (p, chart) = on_wall(0.4, z);
             let p = p + (corner - Point3::origin());
@@ -1899,5 +1968,64 @@ mod tests {
             read(&stale, face),
             Err(SplineNormalError::StaleFace)
         ));
+    }
+
+    /// **An elliptic wall reads its normal at a point of it and refuses one
+    /// off it**, whichever semi-axis the point stands at the end of.
+    ///
+    /// Mutant: the on-surface reading skipped.
+    #[test]
+    fn an_elliptic_walls_normal_is_read_on_the_wall_alone() {
+        let (a, b) = (3.0, 0.3);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+        };
+        let (body, face) = face_on(wall.clone());
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (p, n) = (wall.eval(u, 0.7), wall.normal(u, 0.7));
+            let read = |p| face_outward_normal_at(&body, face, p, band());
+            let on = read(p).unwrap().unwrap();
+            assert!((on.vec() - n).norm() < 1e-12, "at {u}: {:?}", on.vec());
+            for off in [0.05, -0.05] {
+                let off = read(p + n * off);
+                assert!(
+                    matches!(off, Err(NormalAtError::OffSurface)),
+                    "at {u}: {off:?}"
+                );
+            }
+        }
+    }
+
+    /// **An elliptic wall's normal near it is the normal at the foot**, up to
+    /// half its sharpest radius of curvature off, and past that no foot is found.
+    /// The gradient at the point itself turns from it.
+    ///
+    /// Mutants: the gradient read at the point; the reach left unread.
+    #[test]
+    fn an_elliptic_walls_normal_near_it_is_its_foots() {
+        use crate::face_normal::{FootNormalError, face_outward_normal_at_foot};
+        let (a, b) = (3.0, 1.0);
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+        };
+        let sharpest = b * b / a;
+        let (body, face) = face_on(wall.clone());
+        let read = |p| face_outward_normal_at_foot(&body, face, p, band());
+        for u in [0.0, 0.4, 1.0, core::f64::consts::FRAC_PI_2, 4.0] {
+            let (p, n) = (wall.eval(u, 0.7), wall.normal(u, 0.7));
+            for off in [0.0, 0.49 * sharpest, -0.49 * sharpest] {
+                let got = read(p + n * off).unwrap().unwrap();
+                assert!((got.vec() - n).norm() < 1e-9, "at {u}, {off} off");
+            }
+            for far in [0.51, -0.51, 20.0] {
+                let got = read(p + n * (far * sharpest));
+                assert!(
+                    matches!(got, Err(FootNormalError::NoFoot { .. })),
+                    "at {u}, {far} of the sharpest off: {got:?}"
+                );
+            }
+        }
     }
 }

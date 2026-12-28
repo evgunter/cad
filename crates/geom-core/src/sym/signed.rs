@@ -364,8 +364,9 @@ fn enclose_form_deep(
     q.is_certified().then_some(q)
 }
 
-/// **The normal form's enclosure** over the session's brackets, through
-/// its atoms: the read door's second method (`sym::read`). The same
+/// **A form's enclosure** over the session's brackets, through its atoms:
+/// the read door's methods past its first-order one, which ask it of a
+/// margin's normal form and of its early one (`sym::read`). The same
 /// enclosure the decision read takes of a `select`'s decision, of a
 /// whole form, but that a place reads as its point here (the door
 /// reads over the box that chose it), where the decision read, which

@@ -922,23 +922,23 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     };
     match (f, g) {
         // Served, its coaxial pose read here on the value's pose.
-        (S::Torus { .. }, S::Cone { .. }) | (S::Cone { .. }, S::Torus { .. }) => {
-            cone_torus(f, g, band, marched)
+        (S::Torus { .. }, S::Cone(_)) | (S::Cone(_), S::Torus { .. }) => {
+            cone_torus(f, g, region, band, marched)
         }
         // A pair the section table does not hold (a sweep-only door's,
         // or a row's), read on the certificate's own plane rows; a held
         // one is read on its section (`ops::pair_verdict`).
         (S::Torus { .. }, S::Plane { .. }) => torus_pair(f, g, band),
         (S::Plane { .. }, S::Torus { .. }) => swapped(torus_pair(g, f, band)),
-        (S::Cone { .. }, S::Cylinder { .. } | S::Cone { .. })
-        | (S::Cylinder { .. }, S::Cone { .. }) => cone_ruled(f, g, reach, region, band, marched),
+        (S::Cone(_), S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone(_))
+        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Cone(_)) => {
+            cone_ruled(f, g, reach, region, band, marched)
+        }
         // A cone against a plane or a sphere: the value serves both and
         // the join carries them, and the certificate still reads both on
         // its own classifier (a held plane × cone too, `ops::pair_verdict`).
-        (S::Cone { .. }, S::Plane { .. } | S::Sphere { .. }) => cone_pair(f, g, reach, band),
-        (S::Plane { .. } | S::Sphere { .. }, S::Cone { .. }) => {
-            swapped(cone_pair(g, f, reach, band))
-        }
+        (S::Cone(_), S::Plane { .. } | S::Sphere { .. }) => cone_pair(f, g, reach, band),
+        (S::Plane { .. } | S::Sphere { .. }, S::Cone(_)) => swapped(cone_pair(g, f, reach, band)),
         _ if geom_brep::pair_section::serves(f.kind(), g.kind()) => {
             match geom_brep::pair_section(f, g, region, None::<geom_core::NoLane>, band) {
                 Ok(geom_brep::SectionRead::Built(section)) => {
@@ -950,18 +950,10 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
         }
         (
             S::Nurbs(_) | S::Approx(_),
-            S::Plane { .. }
-            | S::Cylinder { .. }
-            | S::Cone { .. }
-            | S::Sphere { .. }
-            | S::Torus { .. },
+            S::Plane { .. } | S::Cylinder { .. } | S::Cone(_) | S::Sphere { .. } | S::Torus { .. },
         )
         | (
-            S::Plane { .. }
-            | S::Cylinder { .. }
-            | S::Cone { .. }
-            | S::Sphere { .. }
-            | S::Torus { .. },
+            S::Plane { .. } | S::Cylinder { .. } | S::Cone(_) | S::Sphere { .. } | S::Torus { .. },
             S::Nurbs(_) | S::Approx(_),
         ) => spline_implicit(f, g, lane, band),
         (S::Nurbs(_) | S::Approx(_), S::Nurbs(_) | S::Approx(_)) => {
@@ -1048,7 +1040,7 @@ fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band)
     };
     let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (c, axis) = (carrier_frame.origin(), carrier_frame.axis());
-    let a = UnitVec3::squared(axis);
+    let a = UnitVec3::along(axis);
     match *p {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1067,10 +1059,12 @@ fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band)
 
 /// **Cone × torus**, read on the section value's pose
 /// ([`geom_brep::ConeTorusPose`]): the coaxial pose here in closed form,
-/// across the pose's own slack, every other one the section value's.
+/// across the pose's own slack, every other one the section value's,
+/// over `region`.
 fn cone_torus<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
+    region: Option<ExtentBall<T>>,
     band: Band,
     marched: impl FnOnce(&geom_brep::PairSection<T>) -> Section<T>,
 ) -> Section<T> {
@@ -1081,12 +1075,12 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     };
     let geom_brep::KtStance::Coaxial { slack, .. } = pose.stance() else {
         return of_pair_section(
-            &geom_brep::pair_section::cone_torus::cone_torus(pose),
+            &geom_brep::pair_section::cone_torus::cone_torus(pose, region, band),
             band,
             marched,
         );
     };
-    let (&geom::Surface::Cone { frame, slope, .. }, ring) = (pose.cone(), pose.ring()) else {
+    let (&geom::Surface::Cone(cone), ring) = (pose.cone(), pose.ring()) else {
         unreachable!("a cone × torus pose holds its cone as a cone")
     };
     let [big_r, r] = ring.radii();
@@ -1094,8 +1088,8 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     // is a line through it at `α` from the axis; the tube circle, centred
     // `(R, z)`, lies in `ρ > 0`, which only the nappe's own half of the
     // line reaches.
-    let (s, co) = slope.sin_cos();
-    let z = (ring.center() - frame.origin()).dot(frame.axis().normalize());
+    let (s, co) = cone.slope().sin_cos();
+    let z = (ring.center() - cone.apex()).dot(cone.axis().normalize());
     match signs_across(
         [
             (
@@ -1137,7 +1131,7 @@ fn torus_plane<T: Decide>(
 ) -> Section<T> {
     let meridian = geom_brep::PlaneTorusMeridian::new(
         (axis.origin, axis.dir.get(), [big_r, r]),
-        geom_brep::PlaneSite::new(p0, geom_core::UnitVec3::squared(n)),
+        geom_brep::PlaneSite::new(p0, geom_core::UnitVec3::along(n)),
     );
     match meridian.cut(band) {
         Ok(geom_brep::PtCut::AroundAxis | geom_brep::PtCut::AroundTube) => {
@@ -1205,25 +1199,16 @@ fn cone_ruled<T: crate::props::AtRestPolicy>(
 /// go by the apexes' coordinates, so the choice is the pair's, not the
 /// order asked in.
 fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
-    let (
-        &geom::Surface::Cone {
-            frame: one,
-            slope: slope_one,
-        },
-        &geom::Surface::Cone {
-            frame: two,
-            slope: slope_two,
-        },
-    ) = (f, g)
-    else {
+    let (geom::Surface::Cone(one), geom::Surface::Cone(two)) = (f, g) else {
         return false;
     };
     // A selection, not a decision: any order the pair fixes serves, so
     // each value is read as the point it states.
-    let key = |k: T, apex: Point3<T>| {
-        [k, apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
+    let key = |cone: &geom::Cone<T>| {
+        let apex = cone.apex();
+        [cone.slope().get(), apex.x, apex.y, apex.z].map(geom_core::spline::SpanLocate::point_value)
     };
-    key(slope_two.get(), two.origin()) < key(slope_one.get(), one.origin())
+    key(two) < key(one)
 }
 
 /// **The cone arms the section value does not build**: `k` is a cone,
@@ -1238,15 +1223,11 @@ fn cone_pair<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Section<T> {
-    let &geom::Surface::Cone {
-        frame: carrier_frame,
-        slope,
-    } = k
-    else {
+    let &geom::Surface::Cone(held_cone) = k else {
         return Section::Intractable;
     };
-    let apex = carrier_frame.origin();
-    let cone = Cone::new(&carrier_frame, slope);
+    let cone = Cone::new(held_cone);
+    let apex = cone.apex;
     match *p {
         geom::Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1256,11 +1237,8 @@ fn cone_pair<T: Decide>(
             let center = frame.origin();
             cone_sphere(&cone, center, radius.get(), band)
         }
-        geom::Surface::Cone {
-            frame,
-            slope: slope2,
-        } => {
-            let (apex2, d) = (frame.origin(), frame.axis());
+        geom::Surface::Cone(other) => {
+            let (apex2, d) = (other.apex(), other.axis());
             match axis_pose(
                 geom::Line {
                     origin: apex,
@@ -1268,7 +1246,7 @@ fn cone_pair<T: Decide>(
                 },
                 geom::Line {
                     origin: apex2,
-                    dir: UnitVec3::squared(d),
+                    dir: UnitVec3::along(d),
                 },
                 // The apexes' gap is read off `apex2` itself, which the turn
                 // onto the first axis moves along it by its station from the
@@ -1303,13 +1281,13 @@ fn cone_pair<T: Decide>(
                     Err(tan) => tan.into(),
                 },
                 AxisPose::Parallel { .. } => {
-                    let other = Cone::new(&frame, slope2);
+                    let other = Cone::new(other);
                     cone_cone(&cone, &other, true, reach, band)
                 }
                 // The value read the pose elsewhere: only the common apex
                 // or one aperture is claimed here (`cone_cone`).
                 AxisPose::Undecided(_) | AxisPose::Other => {
-                    let other = Cone::new(&frame, slope2);
+                    let other = Cone::new(other);
                     cone_cone(&cone, &other, false, reach, band)
                 }
             }
@@ -1329,15 +1307,15 @@ struct Cone<T: Real> {
 }
 
 impl<T: geom_core::spline::SpanLocate> Cone<T> {
-    /// The cone on `frame` of slope `slope`, read off the cone's own
-    /// frame.
-    fn new(frame: &geom::Frame<T>, slope: geom::ConeSlope<T>) -> Self {
+    /// `cone`, read off its own frame.
+    fn new(cone: geom::Cone<T>) -> Self {
+        let slope = cone.slope();
         Self {
-            apex: frame.origin(),
-            a: frame.axis_unit(),
+            apex: cone.apex(),
+            a: cone.axis_unit(),
             slope,
             sc: slope.sin_cos(),
-            u_ref: frame.u_ref(),
+            u_ref: cone.u_ref(),
         }
     }
 
@@ -1350,7 +1328,7 @@ impl<T: geom_core::spline::SpanLocate> Cone<T> {
 
     /// A point's signed distance from the double carrier, in metres.
     fn elevation(&self, p: Point3<T>) -> T {
-        geom_brep::cone_elevation(
+        geom_brep::implicit::elevation_from_apex(
             geom::Line {
                 origin: self.apex,
                 dir: self.a,
@@ -1904,8 +1882,11 @@ pub(super) fn of_pair_section<T: Decide>(
 /// each of these reads no claim here and stays R-tan.
 ///
 /// On each arm that answers, the section lists exactly that parallel:
-/// the tangency decided `Zero`, no node, one loop. That is asserted in
-/// debug builds, not read.
+/// the tangency decided `Zero`, no node, one loop. Where the operation's
+/// region is decided clear of the parallel, the arm lists nothing and
+/// records no tangency (`geom_brep::PairSection::decided`), which reads
+/// apart and makes no claim here. Both are asserted in debug builds, not
+/// read.
 ///
 /// [`of_pair_section`] refuses such a section R-tan, since its count is
 /// not certified across the poses the margin admits. A rim junction
@@ -1917,19 +1898,23 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
     let Ok(section) = read else {
         return false;
     };
-    let tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
+    let pose_tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
+    let listed = pose_tangent && section.tangency().is_some();
     debug_assert!(
-        !tangent
-            || (section.tangency().is_some()
-                && section.nodes().is_empty()
+        !pose_tangent
+            || (section.nodes().is_empty()
                 && matches!(
                     section.components(),
                     geom_brep::Components::Counted(c)
-                        if matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                        if if listed {
+                            matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                        } else {
+                            c.is_empty()
+                        }
                 )),
-        "a pose tangent along one parallel lists that parallel alone"
+        "a pose tangent along one parallel lists that parallel alone, or nothing past the region"
     );
-    tangent
+    listed
 }
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face
@@ -2145,6 +2130,9 @@ mod section_cert_square_rows;
 #[cfg(test)]
 #[path = "section_cert_tangency_clear_rows.rs"]
 mod section_cert_tangency_clear_rows;
+#[cfg(test)]
+#[path = "section_cert_tangent_circle_clear_rows.rs"]
+mod section_cert_tangent_circle_clear_rows;
 #[cfg(test)]
 #[path = "section_cert_touch_doors_rows.rs"]
 mod section_cert_touch_doors_rows;

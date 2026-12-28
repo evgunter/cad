@@ -504,6 +504,13 @@ mod payloads {
         }
     }
 
+    /// Whether two regions of one carrier meet, open where an edge of the one
+    /// meets the other's boundary: the door's longest sentence in band.
+    pub(super) fn undecided_overlap() -> topo::OverlapRefusal {
+        use geom_brep::{curve_face::BoundaryRefusal, curve_pair::MeetKind};
+        topo::OverlapRefusal::Meeting(BoundaryRefusal::Met(MeetKind::Escalated(diag())))
+    }
+
     /// A loop whose turn is not read, its two edges [`diag`] apart.
     pub(super) fn loop_turn() -> topo::LoopTurnUnread {
         topo::LoopTurnUnread::fixture(diag())
@@ -779,7 +786,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ExtrudeError`'s arms, for the `Extrude/` rows.
         pub(super) const EXTRUDE_ERROR: ExtrudeError = [
-            Band, EmptyProfile, EllipseUnbuilt, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
+            Band, EmptyProfile, EllipseUnbuilt, DegenerateExtrusion, NegativeDepth, WallFlattened,
             ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallInvariant,
             SmoothJoinRefuted, Op, NotFinished,
         ];
@@ -800,7 +807,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ScrewSweepError`'s arms, for the `ScrewSweep/` rows.
         pub(super) const SCREW_SWEEP_ERROR: ScrewSweepError = [
-            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, MeetsAxis,
+            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, NoLength, MeetsAxis,
             OutlineOpen, DegenerateArc, Undecided, TurnsMeet, TurnsUndecided, TurnsFault, Wall,
             Turn, SeamStructure, NotFinished, Op,
         ];
@@ -864,7 +871,7 @@ mod kernel {
         /// `BlendError`'s arms, for the `Blend/` rows.
         pub(super) const BLEND_ERROR: BlendError = [
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-            FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
+            FaceClearance, KnifeEdge, BallDoesNotFit, SetbackDoesNotFit, Ungrown, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, CapTurnUnread, Repeated,
             ContactUnbuilt, Size,
@@ -879,9 +886,10 @@ mod kernel {
         /// `ProfileError`'s arms, for the `Profile/` rows.
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
-            NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipsePairUnbuilt,
-            EllipseContainmentUnbuilt, NonSimple,
+            NearFullArc, ArcPastRoundingReach, InconsistentArc, ArcBelowSceneResolution,
+            InconsistentEllipse,
+            EllipseBelowSceneResolution, MeetingUndecided,
+            MeetingUnread, EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
@@ -1007,7 +1015,8 @@ mod kernel {
     test_utils::f6_variants! {
         /// `DraftError`'s arms, for the `Draft/` rows.
         pub(super) const DRAFT_ERROR: DraftError = [
-            Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourNotPlanar, Angle,
+            Band, NoWalls, WallStale, WallRepeated, NotPlanar, BlendSupport,
+            NeighbourNotPlanar, Angle,
             ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
             Corner, SweptPast, Interfere, Passes, PassEachOther, InterferenceUncertified,
             BoundaryUnread, PassUnread, RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
@@ -1018,7 +1027,7 @@ mod kernel {
         /// `ReplaceFaceError`'s arms, for the `Shell/Face/` and
         /// `Draft/Restate/` rows.
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
-            Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
+            Band, StaleFace, BlendSupport, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
@@ -1301,6 +1310,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | D::WallStale { .. }
                 | D::WallRepeated { .. }
                 | D::NotPlanar { .. }
+                | D::BlendSupport { .. }
                 | D::NeighbourNotPlanar { .. }
                 | D::Angle { .. }
                 | D::ParallelToNeutral { .. }
@@ -2274,7 +2284,15 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 depth: geom_core::MarginDiag::value(-0.25),
             },
         ),
-        ("ObliqueExtrusion", E::ObliqueExtrusion),
+        (
+            "WallFlattened",
+            E::WallFlattened {
+                loop_index: 0,
+                segment_index: 3,
+                leans: sweep::Leaning::Slide,
+                refusal: geom::RadiusRefusal::Band(diag()),
+            },
+        ),
         (
             "ExtrusionEscalated",
             E::ExtrusionEscalated { source: diag() },
@@ -2288,10 +2306,35 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SliverJoin(leaning)",
+            E::SliverJoin {
+                loop_index: 0,
+                vertex_index: 3,
+                leans: Some(sweep::Leaning::Vector),
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Span,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
+            "SliverJoin(slid)",
+            E::SliverJoin {
+                loop_index: 0,
+                vertex_index: 3,
+                leans: Some(sweep::Leaning::Slide),
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Span,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
             "SliverJoin",
             E::SliverJoin {
                 loop_index: 0,
                 vertex_index: 3,
+                leans: None,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
                     named(geom_brep::WedgeRead::Wedge.erased()),
@@ -2303,9 +2346,34 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             E::SliverJoin {
                 loop_index: 0,
                 vertex_index: 3,
+                leans: None,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
                     named(geom_brep::WedgeRead::SecondOrder.erased()),
+                ),
+            },
+        ),
+        (
+            "SliverRim(leaning)",
+            E::SliverRim {
+                loop_index: 0,
+                segment_index: 3,
+                leans: Some(sweep::Leaning::Vector),
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Span,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
+            "SliverRim(slid)",
+            E::SliverRim {
+                loop_index: 0,
+                segment_index: 3,
+                leans: Some(sweep::Leaning::Slide),
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Span,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
                 ),
             },
         ),
@@ -2314,6 +2382,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             E::SliverRim {
                 loop_index: 0,
                 segment_index: 3,
+                leans: None,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
                     named(geom_brep::WedgeRead::Wedge.erased()),
@@ -2333,6 +2402,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
             E::SliverRim {
                 loop_index: 0,
                 segment_index: 3,
+                leans: None,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
                     named(geom_brep::WedgeRead::SecondOrder.erased()),
@@ -2377,6 +2447,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::EllipseUnbuilt {
                 loop_index: 0,
                 segment_index: 3,
+                off: sweep::EllipseOffAxis::Principal,
             },
         ),
         ("NonFiniteAxis", E::NonFiniteAxis),
@@ -2607,6 +2678,7 @@ fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
         ),
         ("NoClimb", E::NoClimb),
         ("NoRise", E::NoRise),
+        ("NoLength", E::NoLength),
         ("MeetsAxis", E::MeetsAxis),
         ("OutlineOpen", E::OutlineOpen),
         ("DegenerateArc", E::DegenerateArc { segment: 1 }),
@@ -4553,7 +4625,10 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
         (
             "Segment/Structure",
             S::Segment(G::Structure(geom_core::spline::Built::new(
-                geom_core::SplineError::CarrierWeightNotAPoint { index: 1 },
+                geom_core::SplineError::WeightSignUndecided {
+                    index: 1,
+                    margin: geom_core::MarginDiag::enclosure(-0.25, 0.5),
+                },
             ))),
         ),
         (
@@ -4843,6 +4918,72 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SetbackDoesNotFit",
+            E::SetbackDoesNotFit {
+                meet: sweep::blend::Meet::Edge(edge),
+                margin: decided(
+                    sweep::blend::BlendDecision::ChamferRoom.erased(),
+                    -0.2,
+                    Sign::Negative,
+                ),
+                setback: 0.6,
+            },
+        ),
+        (
+            "Ungrown/Stops",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.004,
+                at: geom_core::Point3::new(0.0, 0.0065, 0.0),
+                why: sweep::blend::UngrownWhy::Stops {
+                    stop: sweep::blend::GrowthEnd::BallDoesNotFit,
+                    by: geom_core::Told::computed(&0.0035, geom_core::Dimension::Length),
+                    grown: geom_core::Told::at_most(&0.00349, geom_core::Dimension::Length),
+                    first: true,
+                    margin: decided(
+                        sweep::blend::BlendDecision::BallRoom.erased(),
+                        -5e-4,
+                        Sign::Negative,
+                    ),
+                },
+            })),
+        ),
+        (
+            "Ungrown/StopsShortOfACeiling",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.0031,
+                at: geom_core::Point3::new(0.0, 0.01, 0.001),
+                why: sweep::blend::UngrownWhy::Stops {
+                    stop: sweep::blend::GrowthEnd::Headroom {
+                        support: topo::FaceKey::default(),
+                    },
+                    by: geom_core::Told::at_least(&0.003, geom_core::Dimension::Length),
+                    grown: geom_core::Told::at_most(&0.00199, geom_core::Dimension::Length),
+                    first: false,
+                    margin: decided(
+                        sweep::blend::BlendDecision::RadiusHeadroom.erased(),
+                        -1e-4,
+                        Sign::Negative,
+                    ),
+                },
+            })),
+        ),
+        (
+            "Ungrown/Undecided",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.0021,
+                at: geom_core::Point3::new(0.0, 0.01, 0.001),
+                why: sweep::blend::UngrownWhy::Undecided {
+                    proved: geom_core::Told::computed(&0.00199, geom_core::Dimension::Length),
+                },
+            })),
+        ),
+        (
             "SpineIrregular",
             E::SpineIrregular {
                 margin: decided(
@@ -5049,7 +5190,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "ChamferArmUnsupported(NotCoaxial)",
             E::ChamferArmUnsupported {
                 meet: sweep::blend::Meet::Edge(edge),
-                supports: "non-(plane–plane / cylinder–plane)",
+                supports: "non-(plane–plane / coaxial surfaces of revolution)",
                 miss: PairMiss::NotCoaxial(decided(
                     sweep::blend::BlendDecision::SupportCoaxiality.erased(),
                     1e-3,
@@ -5354,6 +5495,18 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
         ),
         ("NearFullArc", E::NearFullArc(a)),
         (
+            "ArcPastRoundingReach",
+            E::ArcPastRoundingReach {
+                at: a,
+                past: geom_brep::session_box::PastReach {
+                    what: geom_brep::session_box::Kept::Radius,
+                    margin: geom_core::MarginDiag::value(-1.0e5),
+                    bound: 7.31e5,
+                    admitted_from: Some(1.14e-9),
+                },
+            },
+        ),
+        (
             "InconsistentEllipse",
             E::InconsistentEllipse {
                 at: a,
@@ -5370,10 +5523,20 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipsePairUnbuilt",
-            E::EllipsePairUnbuilt {
+            "MeetingUndecided",
+            E::MeetingUndecided {
                 first: a,
                 second: b,
+                smooth: true,
+                source: named(geom_brep::EdgePairPose::CoplanarSubSide.erased()),
+            },
+        ),
+        (
+            "MeetingUnread",
+            E::MeetingUnread {
+                first: a,
+                second: b,
+                why: profile::PairUnread::Kind,
             },
         ),
         (
@@ -5665,7 +5828,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 turn: a(0.5),
                 radius: gl(1e-9),
                 scale: l(10.0),
-                resolution: l(1e-8),
                 gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
@@ -5836,7 +5998,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 point: Point2::new(-2.7, 2.7e-4),
                 miss: l(3.4e-8),
                 scale: l(1.36e4),
-                resolution: l(4.8e-11),
                 turn: a(6.2),
                 authored: None,
             },
@@ -5853,7 +6014,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 point: Point2::new(0.0, 2.74e8),
                 miss: l(3.0e-8),
                 scale: l(2.74e8),
-                resolution: l(4.9e-7),
                 turn: a(6.2),
                 authored: None,
             },
@@ -6115,7 +6275,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     turn: a(0.5),
                     radius: gl(1e-9),
                     scale: l(10.0),
-                    resolution: l(1e-8),
                     gate: profile::Gate::PathJunctionTurn,
                     margin: l(1e-12),
                 }),
@@ -6616,6 +6775,22 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             "LostRegionsUnread",
             NamingError::LostRegionsUnread(topo::OverlapRefusal::OppositeSenses),
         ),
+        // Each again where a margin in band is the reason, which speaks its own
+        // sentence.
+        (
+            "HoldingsUnread(InBand)",
+            NamingError::HoldingsUnread {
+                face: None,
+                refusal: topo::HeldRefusal::Overlap {
+                    member_face: (1, topo::FaceKey::default()),
+                    refusal: undecided_overlap(),
+                },
+            },
+        ),
+        (
+            "LostRegionsUnread(InBand)",
+            NamingError::LostRegionsUnread(undecided_overlap()),
+        ),
         (
             "WayInZeroBand",
             NamingError::WayInZeroBand {
@@ -6964,11 +7139,21 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
         ),
         row(
             "MeasureUnsupported",
-            NodeErrorKind::MeasureUnsupported(editor_core::eval::measure::MeasureUnsupported {
-                verb: "distance",
-                a: "cylinder",
-                b: "torus",
-            }),
+            NodeErrorKind::MeasureUnsupported(
+                editor_core::eval::measure::MeasureUnsupported::Pair {
+                    verb: "distance",
+                    a: "cylinder",
+                    b: "torus",
+                },
+            ),
+        ),
+        row(
+            "MeasureUnsupported/Diameter",
+            NodeErrorKind::MeasureUnsupported(
+                editor_core::eval::measure::MeasureUnsupported::Diameter {
+                    of: "an elliptical edge",
+                },
+            ),
         ),
     ];
     for (n, kind) in [
@@ -7555,6 +7740,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     kind: geom::SurfaceKind::Cylinder,
                 },
             ),
+            ("BlendSupport", D::BlendSupport { wall, band: other }),
             (
                 "NeighbourNotPlanar",
                 D::NeighbourNotPlanar {
@@ -7768,6 +7954,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
         offset("ApproxNesting", O::ApproxNesting),
         offset("ScrewWall", O::ScrewWall),
         offset("Spheroid", O::Spheroid),
+        offset("EllipticCylinder", O::EllipticCylinder),
         offset("Escalated", O::Escalated { source: diag() }),
     ];
     rows.extend(
@@ -7786,6 +7973,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     scalar: "interval",
                 },
             ),
+            ("BlendSupport", R::BlendSupport { face, band: other }),
             ("SharedSurfaceKey", R::SharedSurfaceKey { face, other }),
             ("EmptyGroup", R::EmptyGroup),
             ("GroupChartsDiffer", R::GroupChartsDiffer { face, other }),

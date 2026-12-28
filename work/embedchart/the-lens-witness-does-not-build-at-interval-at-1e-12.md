@@ -47,3 +47,11 @@ What this makes the next step: a fix has to narrow 7v1's enclosure by about
 half, not by a rounding. The site is `line_incidence` in
 `crates/geom-brep/src/pcurve_cache.rs`, through `incidence_read_at`; the line
 number above has moved. Reproduce at `CAD_TOLERANCE_EPS=1.37e-12`.
+
+## Run 2026-12-27: the pin is red on main
+
+At `CAD_TOLERANCE_EPS=1.37e-12` on main `e7b0488063c` the row refuses at the
+same edge, `7v1`, by the same predicate, and its enclosure ends at
+2.7167157412651393e-12 where the pin has 2.6558755195153543e-12. LATHE's
+PR 11808 reads the same figure, so it did not move it. Which merge did was not
+looked for.

@@ -178,6 +178,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
     match error {
         R::Band { error } => R::Band { error },
         R::StaleFace { face } => R::StaleFace { face },
+        R::BlendSupport { face, band } => R::BlendSupport { face, band },
         R::Offset { face, error } => R::Offset {
             face,
             error: fold_offset_error(error, end),
@@ -404,6 +405,7 @@ fn fold_offset_error<T: Real>(
         },
         O::NotClosedUnderOffset => O::NotClosedUnderOffset,
         O::ApproxNesting => O::ApproxNesting,
+        O::EllipticCylinder => O::EllipticCylinder,
         O::ScrewWall => O::ScrewWall,
         O::Spheroid => O::Spheroid,
         O::SpindleSheet => O::SpindleSheet,
@@ -433,6 +435,8 @@ fn fold_corner_verdict<T: Real>(
         C::Unread { why } => C::Unread { why },
         C::Unstored { why } => C::Unstored { why },
         C::Undecided { source } => C::Undecided { source },
+        C::PathUnread { why } => C::PathUnread { why },
+        C::ReturnUnread { spent } => C::ReturnUnread { spent },
         C::Fault { what } => C::Fault { what },
         C::Unsupported { what } => C::Unsupported { what },
     }

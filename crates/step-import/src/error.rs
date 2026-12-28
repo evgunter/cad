@@ -102,8 +102,7 @@ pub(crate) const BUILD_READING: SizedDecision = SizedDecision {
 };
 
 /// What [`BuildQuestion::Tangency`] asks.
-pub(crate) const TANGENCY_SUBJECT: &str =
-    "whether an edge's surfaces, tangent at the file's precision, touch along it";
+pub(crate) const TANGENCY_SUBJECT: &str = "whether an edge's surfaces touch along it";
 
 /// **Whether an edge's surfaces touch along it**, read at the run's band:
 /// it passes only where they do, so no tolerance keeps a distance between
@@ -145,8 +144,8 @@ pub enum BuildQuestion {
     /// Where the surfaces meet: a smaller tolerance that calls the
     /// reading answers it.
     Meeting,
-    /// Whether the surfaces of an edge the file's band reads tangent
-    /// touch along it: only their touching answers it.
+    /// Whether an edge's surfaces touch along it: only their touching
+    /// answers it.
     Tangency,
     /// Whether the march of the section of the edge's surfaces has left the
     /// ball it is marched in, which ends at the edge's own ends: another

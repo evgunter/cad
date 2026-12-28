@@ -400,6 +400,7 @@ impl CurveKind {
 pub(crate) enum SurfaceKind {
     Plane,
     Cylinder,
+    EllipticCylinder,
     Cone,
     Sphere,
     Spheroid,
@@ -422,6 +423,7 @@ pub(crate) fn surface_kind(kind: KSurfaceKind) -> SurfaceKind {
         KSurfaceKind::Cylinder => SurfaceKind::Cylinder,
         KSurfaceKind::Cone => SurfaceKind::Cone,
         KSurfaceKind::Sphere => SurfaceKind::Sphere,
+        KSurfaceKind::EllipticCylinder => SurfaceKind::EllipticCylinder,
         KSurfaceKind::Spheroid => SurfaceKind::Spheroid,
         KSurfaceKind::Torus => SurfaceKind::Torus,
         KSurfaceKind::Spindle => SurfaceKind::Spindle,
@@ -437,6 +439,7 @@ impl SurfaceKind {
             Self::Cylinder => KSurfaceKind::Cylinder,
             Self::Cone => KSurfaceKind::Cone,
             Self::Sphere => KSurfaceKind::Sphere,
+            Self::EllipticCylinder => KSurfaceKind::EllipticCylinder,
             Self::Spheroid => KSurfaceKind::Spheroid,
             Self::Torus => KSurfaceKind::Torus,
             Self::Spindle => KSurfaceKind::Spindle,
@@ -1174,7 +1177,7 @@ mod growth_tripwire {
             s::CurveKind::Circle => CurveKind::Circle,
             s::CurveKind::Ellipse => CurveKind::Ellipse,
             s::CurveKind::Spiric => CurveKind::Spiric,
-            // An edge on a periodic cubic reads as its clamped view, a
+            // An edge on a periodic spline reads as its clamped view, a
             // spline: the kind a selection sees.
             s::CurveKind::Nurbs | s::CurveKind::Periodic => CurveKind::Nurbs,
         }

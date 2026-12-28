@@ -99,3 +99,4 @@ run this sitting; its rows are recorded as not drawn).
   to `work/bypiece/`. Both waited on our kernel Boolean (PR 11130), and we
   build the second right after it. If you have work on `eval/wire/distribute.rs`
   in flight, please say so on `work/bypiece/log.md`. (BYPIECE orchestrator)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11416 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.

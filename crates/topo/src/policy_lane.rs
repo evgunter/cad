@@ -59,13 +59,13 @@ pub(crate) enum KernelSite {
     ReDescription,
     /// A re-based run's re-certification of its edges.
     ReBasedRun,
-    /// [`crate::boolean::describe_edges`]' transverse seam, described
+    /// [`crate::describe::describe_edges`]' transverse seam, described
     /// as its pair's `Intersection` on its own curved carrier.
     SeamIntersection,
-    /// [`crate::boolean::describe_edges`]' smooth seam whose surfaces
+    /// [`crate::describe::describe_edges`]' smooth seam whose surfaces
     /// determine it, described as their `TangentIntersection`.
     SeamTangency,
-    /// [`crate::boolean::describe_edges`]' smooth seam whose description
+    /// [`crate::describe::describe_edges`]' smooth seam whose description
     /// went stale, restated where it rests.
     SeamAtRest,
     /// A split's transverse section boundary edge, described as its

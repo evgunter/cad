@@ -2437,8 +2437,8 @@ fn inner_arm_tags_are_stable() {
         ("tube", Some("degenerate_window"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Extrude(ExtrudeError::ObliqueExtrusion)),
-        ("extrude", Some("oblique_extrusion"))
+        pair(&NodeErrorKind::Extrude(ExtrudeError::DegenerateExtrusion)),
+        ("extrude", Some("degenerate_extrusion"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Transform(TransformError::NoCarrier {
@@ -4089,7 +4089,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
                 // The cause is threaded, not read: this crate projects
                 // the SUBJECT and has no word for the cause yet, which is
                 // LIB's row. `what` is production's own string, from
-                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                // `topo::contact_verify`'s Rest-ladder arm.
                 cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                     what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",

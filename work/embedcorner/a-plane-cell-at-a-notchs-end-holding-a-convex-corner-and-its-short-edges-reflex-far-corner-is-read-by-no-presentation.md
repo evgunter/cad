@@ -92,3 +92,41 @@ reads. A cell at `V7` holds no shared cell.
   EMBEDWALK's in-band class (the referring row's `## Traced
   (2026-12-10)`). A body whose notch's end has no grazing neighbour is
   still owed for a measurement of what this reading buys.
+
+## One of at least four pairs the witness stops on at 1e-12 (2026-12-24, `embedgate/flat-wall-by-its-vertices`)
+
+Measured on the at-rest gate (`fa3f767035`, with PRs 10399 and 10464 in). The
+witness passes at ε = 1e-9 and 1e-6 at every pose. At 1e-12 it is refused first
+at this row's own pair, `9v1` against `13v3` across `16v1`. **A reading of it
+certifies one of at least four pairs there and frees nothing alone**: with it
+passed over, the union is refused at the two pairs of
+`the-grooves-end-wall-lies-on-both-sides-of-the-pyramids-faces-at-1e-12`, and then
+at the pair of `two-plane-faces-at-the-lying-pyramids-apex-alone-are-refused-at-1e-12`.
+So it is not built (EMBEDGATE, 2026-12-24).
+
+The pair in this row's last bullet, `9v1` against the groove's end wall, is read:
+`injective.rs`'s `flat_walls_part` parts it at the wall's vertices. It does not
+read this row's pair, whose faces also share the apex `M`, a third vertex on both
+planes.
+
+### The reading that would, on paper
+
+`flat_walls_part`, allowing a vertex on the plane that both faces hold and tier 3
+holds on both planes, where no edge of the wall joins it to the shared edge.
+
+- **A dip holds `M` alone.** With ε of play at `M`, a piece of the signed face
+  past the plane is lowest at a corner below zero: `M`, `top` or `R`, hole corners
+  being signed with the rest. `M`'s two edges run to decided corners, and so do
+  the edges that leave `top`–`R`, so the two are on separate runs of the boundary.
+  Along the line where the function is zero, `M`'s two crossings do not interleave
+  with the other run's, `M` lying past the end of `top`–`R`, and the inside
+  alternates between crossings. So each piece holds one run.
+- **To be decided in code**: that each dip's reach is less than the distance from
+  `M` to `top`–`R`.
+- **The reach** is at most `ε·|MV|`, rounded up, over `ψ(V)`, rounded down, `V` the
+  far corner of an edge at `M` and ε taken once at tier 3's zero width: 0.43 mm at
+  1e-12. The reading answers only where one of the two cells is decided farther
+  than that from `M`.
+- **`M`'s own cells are read already**, by the angle: at 1e-12 the pair is certified
+  in cells 0.13 m across that hold `M` and not the shared edge, its departure
+  1,455ε over the pair's run.

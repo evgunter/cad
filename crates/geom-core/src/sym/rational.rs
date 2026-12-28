@@ -449,6 +449,19 @@ impl Rat {
         if num.is_zero() {
             return Some(Self::zero());
         }
+        let bound = coeff_bound();
+        if bound > COEFF_BITS {
+            // The dear step is the gcd below: a step for some bits of either
+            // half, over the words of the longer.
+            let words = |half: &Int| half.bits().div_ceil(64);
+            let (n, d) = (words(&num), words(&den));
+            let gcd = !den.is_one();
+            super::form::spend(if gcd { (n + d) * n.max(d) } else { 1 });
+            if gcd && super::form::spent_out() {
+                super::form::refused(super::form::Refusal::Budget);
+                return None;
+            }
+        }
         let (num, den) = if den.is_negative() {
             (num.neg(), den.neg())
         } else {
@@ -476,7 +489,6 @@ impl Rat {
             super::form::refused(super::form::Refusal::Ring);
             return None;
         };
-        let bound = coeff_bound();
         if num.bits() > bound || den.bits() > bound {
             #[cfg(feature = "sym-profile-testing")]
             {
@@ -484,6 +496,7 @@ impl Rat {
                 profile::note(profile::FreezeCause::Coefficient);
             }
             super::form::refused(super::form::Refusal::Ring);
+            super::form::ring_stopped();
             return None;
         }
         #[cfg(feature = "sym-profile-testing")]
@@ -545,6 +558,7 @@ impl Rat {
                 #[cfg(feature = "sym-profile-testing")]
                 profile::note(profile::FreezeCause::Coefficient);
                 super::form::refused(super::form::Refusal::Ring);
+                super::form::ring_stopped();
                 return None;
             }
             Some(r.num.shl(k))

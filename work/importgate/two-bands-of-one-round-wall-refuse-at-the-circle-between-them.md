@@ -2,8 +2,11 @@
 id: two-bands-of-one-round-wall-refuse-at-the-circle-between-them
 kind: issue
 title: A round wall of ours that stands as two bands on one cylinder refuses to re-import at the circle between them
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
+pr: 11733
+branch: importgate/two-bands
 priority: P0
 cost: M
 ---
