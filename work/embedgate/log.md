@@ -2733,3 +2733,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 10:37Z **EMBEDCORNER's PR 11495 states a fact the gate has kept since PR 9885** (an edge along a face at one vertex, `EdgeAlongFace`; theirs is `IntoCorner`), with a reader of its own. It doesn't overlap PR 10699. By reading only, the two together would refuse more than either: theirs has a `Cross` that PR 9885 left out because a thin sheet between makes the body valid. The line-and-arc lane runs their rows on the gate's tip and tries the thin sheet, then drafts a note for their log with a proposal; their branch stays theirs.
 
 2026-12-28 10:40Z PR 12004's first review is in and held until its second is.
+
+2026-12-28 10:43Z **PR 12004 reviewed twice: approve with fixes both, no MAJOR**, coded blind (4 findings shared, 3 and 4 alone; no contradiction), one list sent. No crossing body passed in either. What sits at a cylinder bound gets the census's own reader (`cut_on_boundary`) instead of a second one; two rows were looser than they said. New P2s: a good body refused exactly half a turn from the seam; near-tangent legs that pass in one handedness only.
