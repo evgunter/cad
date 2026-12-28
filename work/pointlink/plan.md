@@ -39,6 +39,23 @@ is.**
    - Its count of readers: 46 rows cross planes, 12 read a side, 33 are
      tangent or riding. A corner's record has to carry the ray and the two
      sides at it (`find_on_record`, `twins` and `recl_edges` key by them).
+   - **From the lane that did the split's half** (2026-12-28):
+     - No row has its reading by run yet. What stands is by class: with the
+       pierce's order turned down, which reading each red row asked for. The
+       lists are `probe/pierce/{crossing,tangent-side-read,tangent-riding}.reds`
+       at `08f78639c9c` (branch `boxfinish/probe-whole-corners-body`), counted
+       on 28a61885dc5 over `topo`, `sweep` and `editor-core`. Of the 12 that
+       read a side, 6 are unit rows.
+     - How two bent walls part was built for PR 11970 and taken out of it. When
+       it comes back, take the plain difference of the two forms, since
+       `product / farther` rounds at the square of the bends. Rods of one
+       radius with axes 3e-9 to 1e-8 apart must read as crossing.
+     - An edge is in the plane over its own length alone. Its bearing at a
+       longer reach says too much where the edge is short, and refuses where
+       it runs along the plane's line. Ask first whether its end is on that
+       line, in the face, and ask a curved wall at every such edge.
+     - `arc::line_on` reads side and sweep at one reach, so by reading it can
+       only refuse too much. No pose shows it.
 2. `a-links-least-is-asked-of-an-edge-alone`. Nothing is begun.
 3. Behind the P0: the tilted cut, the edge-face red, and the two boxes.
 4. Step 4, `a-run-between-two-vertices-at-one-point-is-refused`, opens when
