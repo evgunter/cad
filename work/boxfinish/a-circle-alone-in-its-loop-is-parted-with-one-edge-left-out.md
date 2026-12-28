@@ -5,6 +5,7 @@ title: Parting a circle that is alone in its loop leaves one of its two edges ou
 status: closed
 opened: 2026-12-28
 closed: 2026-12-28
+pr: 11987
 priority: P1
 cost: M
 ---

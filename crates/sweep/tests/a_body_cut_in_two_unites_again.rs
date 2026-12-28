@@ -708,7 +708,7 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
 /// rim alone in its loop on the bowl's sphere or not: as many faces, at the closed form.
 ///
 /// Off the axes it refuses otherwise
-/// (`work/boxfinish/a-slab-less-a-bowl-refuses-by-where-its-spheres-have-their-poles.md`).
+/// (`work/nearcopy/a-slab-less-a-bowl-refuses-by-where-its-spheres-have-their-poles.md`).
 ///
 /// Tier 3′ is not asked: it does not read whether the curved faces of two solids
 /// touch
