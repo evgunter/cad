@@ -7484,6 +7484,10 @@ mod wiring {
     /// the rod, where the rod's rulings meet the cone all but twice at one point
     /// and their discriminant is read off its slope.
     ///
+    /// The gap is never under 3e-8. *Not yet*: nearer than that the section's
+    /// own sweep can run out of cells, which is not what this row asks
+    /// (`work/lathe/a-cones-sweep-runs-out-of-cells-beside-a-tangency.md`).
+    ///
     /// Mutants, each red: the discriminant's two terms read by their own hulls
     /// alone, and so on the rod's rulings alone.
     #[test]
@@ -7498,7 +7502,7 @@ mod wiring {
         let generator = Vec3::new(1.0, -2.0, 0.0).normalize();
         let axis = Vec3::unit_z() * 0.6f64.cos() + generator * 0.6f64.sin();
         let r = 0.05;
-        let foot = Point3::new(0.5, 1.0, 0.0) - normal * (r + 30.0 * tol.eps());
+        let foot = Point3::new(0.5, 1.0, 0.0) - normal * (r + (30.0 * tol.eps()).max(3e-8));
         let rod = geom::Surface::Cylinder {
             frame: geom::Frame::new(foot - axis, axis, axis.orthonormal_basis().0),
             radius: geom::Radius::fixture(r, tol),

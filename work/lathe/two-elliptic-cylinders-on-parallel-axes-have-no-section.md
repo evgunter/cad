@@ -29,8 +29,14 @@ one. Nothing in `topo` reads the pair otherwise than a round one: a tangent
 ruling is an open component that the region cuts.
 
 Two leaned posts that touch, from outside and from inside, the second past both
-the first's caps and ending between them, combine in all four ways at each of the
-three tolerances.
+the first's caps and ending between them, combine at each of the three tolerances
+in every way but one, wherever on the first the touch is
+(`two_leaned_posts_that_touch_combine`). **The one is the first less a second that
+touches it from inside.** Off the two walls' seams it refuses by name, as on round
+posts: `CarryRefused` where the second runs past the caps, `CuspEdgesMissing` where
+it ends inside. With the touch on both seams it is built, right in its volume and
+wrong in its topology. Both are
+`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`.
 
 **What is left: a touch beside two crossings.** The pair's section lists the three
 rulings, and the Boolean refuses at its glue door: the door that states the line
@@ -43,7 +49,13 @@ does (`a_rod_that_touches_a_leaned_post_beside_two_crossings_refuses`,
 **What refuses besides, by name:** a touch where the two sections all but
 osculate, since more than one turn can stand in the stretch; and at the enclosure
 scalar, a touch at the least tolerance, where an enclosure of no gap at all is as
-wide as the band.
+wide as the band; and a short rod whose ends lean, at some poses, where the
+section is read and the Boolean's tangent table is not
+(`a-short-rod-with-leaning-ends-that-touches-a-post-refuses-its-tangency`).
+
+**The union of two that touch from outside** is built with its volume, and the
+census leaves it undecided, as it does round posts'
+(`work/censusread/a-line-touch-inside-a-wall-is-refused-and-its-record-is-never-asked-for.md`).
 
 ## Done when
 

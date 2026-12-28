@@ -26,9 +26,13 @@
 //! name. That is the round pair's rule, a gap of nothing within the band, and it
 //! is decided before anything divides by the distance between the two meetings
 //! that a hair's overlap has there. The ruling is listed as a tangent one, beside
-//! whatever crossings there are. The stretch's two ends are cuts, so no touch is
-//! at the end of two stretches, and with the wall touched between them they are
-//! on one side of it: the crossings are even in number, as without the touch.
+//! whatever crossings there are. No touch is
+//! listed by two stretches, for one whose ends are on one side of the wall holds
+//! its own turn: did the section turn past an end instead, every point of the
+//! stretch would stand farther off the wall than that end, which is a cut and so
+//! already decided off, and the walk would have cut there. One whose ends are on
+//! two sides is no touch, and refuses. So the crossings are even in number, as
+//! without the touch.
 //!
 //! A meeting's place is read again at the caller's scalar: one step of the
 //! residual over its slope along the section, from a point of the bracket that

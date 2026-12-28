@@ -139,27 +139,51 @@ fn two_leaned_posts_combine_at_the_enclosure_scalar() {
     }
 }
 
-/// **Two that touch along a ruling combine**, from outside and from inside, the
-/// tool past both the post's caps and ending between them, as two round posts do
-/// that touch so.
+/// **Two that touch along a ruling combine, wherever on the post it is**, from
+/// outside and from inside, the tool past both the post's caps and ending between
+/// them, as two round posts do that touch so.
+///
+/// *Not yet*: the post less a tool that touches it from inside, off the two
+/// walls' seams, refuses by name. The crescents beside the line are material and
+/// owe two cusp edges on it. At the turn of nothing both seams run there and the
+/// body is built, of the volume asked but each wall keeping its own seam
+/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`,
+/// on round posts as on these).
 #[test]
 fn two_leaned_posts_that_touch_combine() {
     let post = leaned::<f64>(&[disc(0.0, 0.0, 1.0)], (0.0, 2.0));
     let (r, of) = (0.5, 2.0 * PI);
-    for (x, heights, inside) in [
-        (1.5, HEIGHTS[0], 0.0),
-        (1.5, HEIGHTS[1], 0.0),
-        (0.5, HEIGHTS[0], 2.0),
-        (0.5, HEIGHTS[1], 0.8),
-    ] {
-        let tool = leaned::<f64>(&[disc(x, 0.0, r)], heights);
-        let area = PI * r * r;
-        let (whole, shared) = (area * (heights.1 - heights.0), area * inside);
-        let want = [of + whole - shared, shared, of - shared, whole - shared];
-        for (op, want) in want.into_iter().enumerate() {
-            let what = format!("at {x} over {heights:?}, {}", OPS[op]);
-            let got = combine(op, &post, &tool).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-            same(&what, held(&what, got).volume, (want, 0.0));
+    for turn in [0.0_f64, 0.3, 1.0, 2.0, 4.0] {
+        for (d, heights, inside) in [
+            (1.5, HEIGHTS[0], 0.0),
+            (1.5, HEIGHTS[1], 0.0),
+            (0.5, HEIGHTS[0], 2.0),
+            (0.5, HEIGHTS[1], 0.8),
+        ] {
+            let tool = leaned::<f64>(&[disc(d * turn.cos(), d * turn.sin(), r)], heights);
+            let area = PI * r * r;
+            let (whole, shared) = (area * (heights.1 - heights.0), area * inside);
+            let want = [of + whole - shared, shared, of - shared, whole - shared];
+            for (op, want) in want.into_iter().enumerate() {
+                let what = format!("{d} off at {turn} over {heights:?}, {}", OPS[op]);
+                let got = combine(op, &post, &tool);
+                if op == 2 && inside > 0.0 && turn != 0.0 {
+                    let named = if heights == HEIGHTS[0] {
+                        matches!(got, Err(BooleanError::CarryRefused { .. }))
+                    } else {
+                        matches!(&got, Err(BooleanError::ResultInvalid { findings })
+                            if matches!(findings.as_slice(),
+                                [topo::ValidationError::CuspEdgesMissing { .. }]))
+                    };
+                    assert!(named, "{what}: {got:?}");
+                    continue;
+                }
+                let got = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                if op == 2 && inside > 0.0 {
+                    eprintln!("PROBE {what} {:?}", got);
+                }
+                same(&what, held(&what, got).volume, (want, 0.0));
+            }
         }
     }
 }

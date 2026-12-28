@@ -75,7 +75,7 @@ pub(crate) struct Held {
 ///
 /// *Not yet*: the census leaves some pairs of a wall and a face near it
 /// undecided, in either twin and seldom in both, so those are let by
-/// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`), and on a body
+/// (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`), and on a body
 /// where two round walls meet ([`cornered`]) a touch there.
 pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
     match got {
