@@ -611,6 +611,10 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 16,
+            cause: geom_brep::ssi::OneArcRefusal::JoinsArms,
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 16,
             cause: geom_brep::ssi::OneArcRefusal::AlongSide { chart: 0 },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
@@ -744,6 +748,18 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Row {
             surface: key,
             refusal: geom_brep::RowRefusal::Singular,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::NoBand,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::NotTheSupport,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
         },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
@@ -2523,6 +2539,20 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
+    for (name, cause) in [
+        ("Cross", crate::IntoCornerRefused::Cross(face)),
+        ("InBand", crate::IntoCornerRefused::InBand(diag())),
+    ] {
+        s.push((
+            format!("EdgeIntoCornerUnparted/{name}"),
+            ValidationError::EdgeIntoCornerUnparted {
+                vertex,
+                edge,
+                face,
+                cause,
+            },
+        ));
+    }
     s.push((
         "LoopSelfMeetingUndecided/Unsided".to_string(),
         ValidationError::LoopSelfMeetingUndecided {
@@ -4123,7 +4153,11 @@ mod tests {
                     | CertifyError::PeriodicView(_)
                     | CertifyError::Band(_)
                     | CertifyError::Row {
-                        refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
+                        refusal: geom_brep::RowRefusal::OffSide
+                            | geom_brep::RowRefusal::Singular
+                            | geom_brep::RowRefusal::NoBand
+                            | geom_brep::RowRefusal::NotTheSupport
+                            | geom_brep::RowRefusal::UnservedSupport(_),
                         ..
                     }
             )
