@@ -11,15 +11,11 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve, StatedCurve};
-use geom_core::ladder::Refusal;
-use geom_core::spline::KnotVector;
+use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Interval, Point3, Tol, UnitVec3, WorkAllowance};
 use sweep::test_support::finished;
 use topo::construction::{Construct, FaceSurface};
-use topo::{
-    AtRestBody, AtRestPolicy, Body, EdgeKey, FaceKey, ReplaceFaceError, SelfMeetingUnread,
-    ShellError,
-};
+use topo::{AtRestBody, AtRestPolicy, Body, EdgeKey, FaceKey, ReplaceFaceError, ShellError};
 
 /// The unit of the solids here, in metres.
 fn unit() -> f64 {
@@ -54,11 +50,12 @@ const FINGER: [(f64, f64); 8] = [
 ];
 
 /// The clamped cubic knots of `n` control points, the inner ones even.
-fn cubic(n: usize) -> KnotVector {
+fn cubic<T: geom_core::Real>(n: usize) -> Knots<T> {
     let spans = n - 3;
     let inner = (1..spans).map(|k| k as f64 / spans as f64);
     let knots = [0.0; 4].into_iter().chain(inner).chain([1.0; 4]);
-    KnotVector::clamped(knots.collect(), 3).unwrap()
+    let knots = KnotVector::clamped(knots.collect(), 3).unwrap();
+    Knots::from(knots).fixture_at(T::from_f64)
 }
 
 /// The prism over the spline of `poles`, `poles`' ends joined to a corner
@@ -90,6 +87,7 @@ fn over_at<T: AtRestPolicy>(poles: &[(f64, f64)]) -> (Body<T>, FaceKey) {
         .flat_map(|&(x, y)| [0.0, tall].map(|z| Point3::new(f(x), f(y), f(z))))
         .collect();
     let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let across = Knots::from(across).fixture_at(f);
     let weights = vec![f(1.0); net.len()];
     let surface = NurbsSurface::new(knots.clone(), across, net, weights).unwrap();
     // The four edges are drawn on it once it stands.
@@ -218,15 +216,6 @@ fn refuses(label: &str, (body, wall): &(AtRestBody<f64>, FaceKey), t: f64, decid
             other => panic!("{label}: {other:?}"),
         };
         assert_eq!(named, wall, "{label}");
-        // It stands as it ends: by the margin that left it open, or by the
-        // lever alone.
-        if let ReplaceFaceError::MovedEdgeItselfUnread { why, .. } = error {
-            let stands = match why {
-                SelfMeetingUnread::Escalated(source) => Refusal::Margin(*source),
-                _ => Refusal::InBand,
-            };
-            assert_eq!(error.refusal(), Ok(stands), "{label}");
-        }
     };
     for faces in [Some(*wall), None] {
         let label = format!("{label}, in by {t}, {faces:?}");

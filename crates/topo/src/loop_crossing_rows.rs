@@ -1471,6 +1471,45 @@ fn a_spline_edge_touching_itself() {
     a_door_finds_it_across_itself("past it", &body, e);
 }
 
+/// **A door's refusal of an edge left open against itself stands as it
+/// ends**: by the margin that left it open and the tolerance that sizes, or
+/// by the door's lever alone.
+#[test]
+fn an_edge_left_open_against_itself_stands_as_it_ends() {
+    use geom_core::ladder::Refusal;
+    let band = Band::linear(tol()).unwrap();
+    let source = geom_core::Indeterminate {
+        margin: geom_core::MarginDiag::value(2.0 * band.zero()),
+        band,
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
+        terminal_sliver: false,
+    };
+    let short = geom_brep::curve_pair::PartsUnread::ShortPart;
+    let lever = "use a smaller offset";
+    for (why, stands, ends) in [
+        (
+            SelfMeetingUnread::Escalated(source),
+            Refusal::Margin(source),
+            source.ending(lever),
+        ),
+        (
+            SelfMeetingUnread::NoParts(short),
+            Refusal::InBand,
+            format!("Recourse: {lever}"),
+        ),
+    ] {
+        let refused = crate::ReplaceFaceError::<f64>::MovedEdgeItselfUnread {
+            wall: crate::FaceKey::default(),
+            face: crate::FaceKey::default(),
+            edge: EdgeKey::default(),
+            why,
+        };
+        assert_eq!(refused.refusal(), Ok(stands), "{why:?}");
+        let said = refused.render(geom_brep::recourse::Reading::Build);
+        assert!(said.ends_with(&ends), "{said}: not {ends}");
+    }
+}
+
 /// **The cut between two parts of an edge is no meeting of them**, where
 /// they are left undecided elsewhere: down one side of a drop and up the
 /// other, a crease at its tip and one where each side leaves the drop's

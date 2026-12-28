@@ -66,7 +66,7 @@ pub(crate) enum Met {
 
 /// What the edges that refuse read as ([`EdgesMeet`]). Of two, the first
 /// moved.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum HowEdgesMeet {
     /// They meet.
     Meet(Met),
@@ -80,12 +80,12 @@ pub(crate) enum HowEdgesMeet {
 
 impl HowEdgesMeet {
     /// Whether the edges are decided to meet.
-    fn met(&self) -> bool {
+    fn met(self) -> bool {
         matches!(self, Self::Meet(_))
     }
 
     /// Where a decision fell in the band, that decision.
-    fn escalated(&mut self) -> Option<&mut Indeterminate> {
+    fn source_mut(&mut self) -> Option<&mut Indeterminate> {
         match self {
             Self::Undecided(source)
             | Self::ItselfUnread(_, SelfMeetingUnread::Escalated(source)) => Some(source),
@@ -93,21 +93,23 @@ impl HowEdgesMeet {
         }
     }
 
+    /// [`Self::source_mut`], read.
+    fn source(mut self) -> Option<Indeterminate> {
+        self.source_mut().copied()
+    }
+
     /// **Whether this undecided reading is the refusal over `kept`**,
     /// whichever was read first: one that a margin left open says how far
     /// it was from deciding, and one that did not finish says no more than
     /// that.
-    fn outranks(&self, kept: &Self) -> bool {
+    fn outranks(self, kept: Self) -> bool {
         self.has_margin() && !kept.has_margin()
     }
 
     /// Whether a margin that could be read left it open.
-    fn has_margin(&self) -> bool {
-        match self {
-            Self::Undecided(source) => !source.margin.is_invalid(),
-            Self::ItselfUnread(_, why) => why.margin().is_some(),
-            Self::Meet(_) | Self::Unread(..) => false,
-        }
+    fn has_margin(self) -> bool {
+        self.source()
+            .is_some_and(|source| !source.margin.is_invalid())
     }
 }
 
@@ -203,13 +205,13 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
             }) => Ok(Answered::bare(EdgesStand::Meet(face, met))),
             Err(open) => Err(open),
         },
-        |open| match open.how.escalated() {
-            Some(source) => AttemptEnd::Undecided(*source),
+        |open| match open.how.source() {
+            Some(source) => AttemptEnd::Undecided(source),
             // No margin to record.
             None => AttemptEnd::Unsettled,
         },
         |mut open| {
-            if let Some(source) = open.how.escalated() {
+            if let Some(source) = open.how.source_mut() {
                 *source = source.a_split_may_decide();
             }
             open
@@ -255,7 +257,7 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
 ) -> Result<(), EdgesMeet> {
     let mut undecided: Option<EdgesMeet> = None;
     let mut keep = |found: EdgesMeet| {
-        let over = |kept: &EdgesMeet| found.how.outranks(&kept.how);
+        let over = |kept: &EdgesMeet| found.how.outranks(kept.how);
         if undecided.as_ref().is_none_or(over) {
             undecided = Some(found);
         }
