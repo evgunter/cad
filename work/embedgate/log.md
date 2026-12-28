@@ -3180,3 +3180,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 22:38Z **PR 10438 answered** at dad0413f21a: 36 bodies freed at 1e-9 (28 at 1e-6), none lost of 33, 15,799 fast tests at each ε. To its second reviewer on the host, with 12059's near-side hole named as a thing to aim at.
 
 2026-12-28 22:46Z **The tube across its wrap edge: the gate's own cost.** Main with 12036 takes 301 splits in 3.3 s, merge 6 the same 301 in 27 to 30 s (other box, debug assertions on). Cost lane profiles that solid on merge 6 next, beside the memo's runs. **The memo** on main so far: 443 to 70 s, 193 to 78 s, 42 to 30 s, same verdicts and splits per solid.
+
+2026-12-28 22:47Z **PR 12045's fix: APPROVE-WITH-FIXES** (0/3/1, 4/4/4). No point beside a cone's apex is placed wrongly in 106,500 asks at 1.37e-12, where main places 81 wrongly. One push (a fourth caller named, the boundary pass's order, a stricter row, the experiment row), my own read, hosted kernel, merge.
