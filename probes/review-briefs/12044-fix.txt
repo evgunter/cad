@@ -1,0 +1,15 @@
+You reviewed evgunter/cad PR 12044 and found it NOT-MERGEABLE-AS-IS. It has been reworked: frozen head 2774c330252bd41a53e239624d53eb7905a31911 (`git fetch origin refs/pull/12044/head`), merge base with `main` a2d5a83cf522dbb3973d5c9f7078ed58bcbf2bd2 (main was merged in between). **Your unit is the PR as it now stands**, `git diff a2d5a83cf522dbb3973d5c9f7078ed58bcbf2bd2 2774c330252bd41a53e239624d53eb7905a31911`: the design changed, so read it afresh and not only against your findings. Same rules as before (build lock, read-only on GitHub, scratch named `r12044-*`, no model named, no `Co-Authored-By`).
+
+The new design, from the PR body (`gh api repos/evgunter/cad/pulls/12044 --jq .body`): a curved edge's fact may certify a pair and never refuses or splits it; it is asked before a straight edge's fact, which reads as on main.
+
+Check:
+1. **Your findings**, one by one: answered, or not.
+2. **Your fixtures** on this head: the 370 lost certificates back, the 54 where a line runs into an arc back, none of the 768 through-or-inside reads certified. The author says your "no lean at all" cells do lean by 3e-5 to 4e-5, which matters at 1.37e-12: is that right?
+3. **The argument** in `into_corner_apart`'s doc: a wrong side can lose a certificate and never makes one. Look for a wrong side that does make one: pieces signed with the opposite sign of the true one while the plane face meets the wall's face off the vertex; a sphere and a torus for the wall as well as a cylinder.
+4. **Two facts at one vertex.** The closure takes the first matching fact of each kind. With two curved edges, both with a fact and only the second right, is the second ever asked? And where the first face of the pair has a fact but its carrier or its partner's isn't of the kinds read, the other order isn't asked: is that main's behaviour, and does it lose anything now?
+5. **What was a refusal and now goes on**: 924 cells split. Does any body spend its budget where main answered at once?
+6. The three rows and the two broken variants; the docs.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+The report is under 900 words, headed "Review report, PR 12044 (fix)": the verdict on the same ladder, what became of each earlier finding, new findings as before, the three ratings again, and what you did not check.
