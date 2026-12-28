@@ -530,8 +530,8 @@ fn a_parts_rims_chamfer_in_one_call() {
 }
 
 /// What each finding of a refusal could not decide, where the readings'
-/// enclosures are all that stops it: every one straddles a threshold of the
-/// band, and none lies in the band whole. `None` for any other refusal.
+/// enclosures are all that stops it: every one starts within the band's
+/// zero threshold and is a few ε wide. `None` for any other refusal.
 fn too_wide(e: &BlendError) -> Option<Vec<Indeterminate>> {
     use geom_brep::chart_singularity::{SideUnread, Undecided};
     use geom_brep::props::PropsError;
@@ -577,17 +577,20 @@ fn too_wide(e: &BlendError) -> Option<Vec<Indeterminate>> {
             .collect(),
         _ => None,
     };
-    causes.filter(|c| {
-        c.iter()
-            .all(|c| !c.terminal_sliver && !c.margin.is_invalid())
-    })
+    let narrow = |c: &Indeterminate| {
+        c.margin
+            .bounds()
+            .is_some_and(|(lo, hi)| lo.abs() <= c.band.zero() && hi - lo <= 4.0 * c.band.zero())
+    };
+    causes.filter(|causes| causes.iter().all(narrow))
 }
 
 /// Every part at `Interval`. Below `ε = 1e-11` an enclosure can be wider
 /// than the band's zero threshold. The blend then refuses, typed, on what
 /// it cannot decide, and that part stands down, named with the enclosures
-/// read. Any part it builds is held to the same closed form.
+/// read. Any part it builds is held to the same closed form, and one does.
 fn each_part_at_interval(verb: Verb) {
+    let mut built = 0;
     for part in parts() {
         let source = body::<Interval>(&part.profile);
         let rims: Vec<EdgeKey> = part
@@ -607,7 +610,9 @@ fn each_part_at_interval(verb: Verb) {
             continue;
         }
         builds::<Interval>(&part, &part.corners, verb, 0.04);
+        built += 1;
     }
+    assert!(built > 0, "{verb:?}: some part's rims build");
 }
 
 #[test]

@@ -2505,9 +2505,11 @@ impl MarginDiag {
 
     /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
     /// enclosure, exactly as classified; `None` where it was poisoned.
-    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]).
+    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]) and
+    /// by a test that says how wide a refusal's enclosure is.
     #[cfg(feature = "test-support")]
-    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
+    #[must_use]
+    pub fn bounds(self) -> Option<(f64, f64)> {
         match self.0 {
             Reading::Value(x, ..) => Some((x, x)),
             Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),
