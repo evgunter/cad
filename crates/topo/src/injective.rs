@@ -4090,24 +4090,6 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
     zero.along(edge) && along.edges.iter().all(of)
 }
 
-/// **Whether the plane face `of` has the edge `e` and presents it as a side of
-/// its corner's rectangle**, which a line is and a curved edge is not: beside a
-/// curved edge the rectangle's axis leans back off the edge's tangent, so that the
-/// rectangle holds the edge ([`LEANS`]). The bend read along such a side is the
-/// leaned line's off `F`'s carrier. It says nothing of the edge's, which is what
-/// tier 3's fact is of, and it leaves the carrier at first order by the lean in
-/// every cell, so no pair could be certified by it and each would be refused.
-/// The fact of a curved edge is then left to an arm that reads the curve.
-///
-/// It is asked of the edge's kind, since a presentation does not say which edge a
-/// side is: a plane's chart is affine, so every side of a rectangle in it is a
-/// line, and no curve is one.
-fn presented_as_itself(of: &Piece<'_>, e: EdgeKey) -> bool {
-    let rim = of.boundary.index(e).and_then(|i| of.boundary.edges.get(i));
-    rim.and_then(|r| r.arc.as_ref())
-        .is_some_and(|arc| arc.parts().0.as_line().is_some())
-}
-
 /// **The arm at a vertex the pair shares alone, where tier 3 kept an edge
 /// of one face leaving it tangent into the other's corner**
 /// ([`crate::IntoCorner`], Ev's ruling in PR 9070): the corner's face `F`
@@ -4131,7 +4113,6 @@ fn presented_as_itself(of: &Piece<'_>, e: EdgeKey) -> bool {
 /// about `F`'s outward normal is `ψ`'s through `F`'s sense alone), and `G`
 /// a plane. `F` a plane is not read: its carrier has no curvature, so the
 /// piece through the vertex could never be read Within here, only refused.
-/// A fact of a curved edge is not read ([`presented_as_itself`]).
 /// Any other pair, and a pair whose pieces [`signed_beside`] does not
 /// read, is not read here: `None`, and the pair goes on to the arms after
 /// this one, as with no fact.
@@ -4140,6 +4121,26 @@ fn presented_as_itself(of: &Piece<'_>, e: EdgeKey) -> bool {
 /// `G` is signed; refused naming the vertex where the reading at the
 /// vertex's own point fails, which every cell holding it fails too; split
 /// where a piece is not signed over this cell, a smaller one may be.
+///
+/// **A curved edge's fact certifies, and nothing else.** A corner of `G`
+/// is presented by a rectangle, and the bend is read along a side of it.
+/// Beside a line that side is the edge ([`line_edge`]). Beside a curve it is
+/// a line of the corner's: the other edge, where that runs straight into the
+/// curve, or an axis leaned back off the curve's tangent so that the rectangle
+/// holds the curve ([`LEANS`], and by far less where the corner is read by its
+/// line).
+///
+/// - Every piece signed off `ψ` proves the two apart whichever it is: the
+///   pieces hold all of `G` in the cell, and the side the fact gives only
+///   says which sign to ask for, each sign being decided from enclosures.
+///   So a wrong side loses a certificate and never makes one.
+/// - A bend that reads against the fact is the side's own and may not be the
+///   edge's: a rim that bends out of `F` can be presented by an axis that
+///   bends into it. That refuses a valid pair for good, so the pair goes on
+///   to the arms after this one, as with no fact.
+///
+/// A curved edge's fact is asked first, so that a line's at the same vertex
+/// is still read where it does not certify.
 fn into_corner_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -4157,52 +4158,60 @@ fn into_corner_apart(
     if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
         return None;
     }
-    for (sep, other, presented) in [(x, y, py), (y, x, px)] {
-        let Some(fact) = sep.boundary.facts.as_ref().and_then(|f| {
-            f.into_corners
-                .get(&v)?
-                .iter()
-                .find(|c| c.face() == sep.face && presented_as_itself(other, c.edge()))
-        }) else {
-            continue;
-        };
-        if !matches!(
-            sep.surface,
-            Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
-        ) || !matches!(other.surface, Surface::Plane { .. })
-        {
-            return None;
+    // What the facts of one kind of edge read: a line's, or a curve's.
+    let read = |line: bool| {
+        for (sep, other, presented) in [(x, y, py), (y, x, px)] {
+            let Some(fact) = sep.boundary.facts.as_ref().and_then(|f| {
+                f.into_corners.get(&v)?.iter().find(|c| {
+                    c.face() == sep.face
+                        && other
+                            .boundary
+                            .index(c.edge())
+                            .and_then(|i| other.boundary.edges.get(i))
+                            .is_some_and(|r| line_edge(r) == line)
+                })
+            }) else {
+                continue;
+            };
+            if !matches!(
+                sep.surface,
+                Surface::Cylinder { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
+            ) || !matches!(other.surface, Surface::Plane { .. })
+            {
+                return None;
+            }
+            // question-mark: not-a-search — the carrier is the premise of the
+            // reading that follows, and a `None` hands the pair on to the arms
+            // after this one, refusing nothing.
+            let psi = Psi::Carrier(implicit_of(sep, band)?);
+            let toward = toward_of(fact.side(), sep.boundary.sense);
+            let at_v = *other.boundary.vertices.get(&v)?;
+            let Ok(presented) = presented else {
+                return None;
+            };
+            return signed_beside(&psi, &presented.pieces(), v, at_v, toward, band);
         }
-        // question-mark: not-a-search — the carrier is the premise of the
-        // reading that follows, and a `None` hands the pair on to the arms
-        // after this one, refusing nothing.
-        let psi = Psi::Carrier(implicit_of(sep, band)?);
-        let toward = toward_of(fact.side(), sep.boundary.sense);
-        let at_v = *other.boundary.vertices.get(&v)?;
-        let Ok(presented) = presented else {
-            return None;
-        };
-        // question-mark: not-a-search — pieces this reading does not read
-        // hand the pair on, refusing nothing.
-        return Some(
-            match signed_beside(&psi, &presented.pieces(), v, at_v, toward, band)? {
-                Depth::Within => Outcome::Certified { corner: true },
-                Depth::Split => Outcome::Split {
-                    arm: CertificateArm::SecondOrder,
-                    shared: SharedCell::Vertex(v),
-                    refine: None,
-                },
-                Depth::Refuse(refused) => Outcome::Refuse(EngineRefusal::TangentContact {
-                    a: x.face,
-                    b: y.face,
-                    shared: SharedCell::Vertex(v),
-                    radius: refused.radius,
-                    failed: refused.failed,
-                }),
-            },
-        );
+        None
+    };
+    let certified = Outcome::Certified { corner: true };
+    if matches!(read(false), Some(Depth::Within)) {
+        return Some(certified);
     }
-    None
+    read(true).map(|depth| match depth {
+        Depth::Within => certified,
+        Depth::Split => Outcome::Split {
+            arm: CertificateArm::SecondOrder,
+            shared: SharedCell::Vertex(v),
+            refine: None,
+        },
+        Depth::Refuse(refused) => Outcome::Refuse(EngineRefusal::TangentContact {
+            a: x.face,
+            b: y.face,
+            shared: SharedCell::Vertex(v),
+            radius: refused.radius,
+            failed: refused.failed,
+        }),
+    })
 }
 
 /// **`G`'s pieces signed off `F`'s carrier `ψ` beside the vertex `v`**
@@ -40508,38 +40517,23 @@ mod presentation_rows {
         }
     }
 
-    /// **A curved edge's fact is not read off the axis its corner is presented
-    /// by** ([`presented_as_itself`]): `F` a cylinder of radius 2, `G` a plane
-    /// quarter disc square to it, its rim leaving vertex 1 along `F` into `F`'s
-    /// corner and its other side a line. On a rim of radius 1 the disc is inside
-    /// `F` and the pair is valid, as a rod's cap beside a wider rod; on one of
-    /// radius 3 the disc goes through `F` beside the vertex. With tier 3's fact of
-    /// the rim, bending to either side, each pair reads in both orders as with no
-    /// fact, in a cell of any of three sizes: no arm after this one parts it, and
-    /// it splits as a departure not read at the vertex. Red if the fact is read: the bend of the
-    /// corner's leaned axis then refuses the valid pair at the vertex for good
-    /// (`AgainstTheParting`), the true fact of its rim notwithstanding.
-    ///
-    /// With a line in the rim's place the fact is read: the disc's quarter is the
-    /// quadrant left of the line, which goes through `F`. Its line bends out of
-    /// `F`, so on a fact that says into it the pair is refused at the vertex, and
-    /// on the true one it is as with none, leaving `F` to the other side across
-    /// the line.
-    #[test]
-    fn a_curved_edges_fact_is_not_read_off_its_corners_axis() {
+    /// A cylinder wall through vertex 1, at `(1, 0, 0)`: its radius `r`, its outward
+    /// normal there `tilt` degrees off `z` toward `x`, and its corner its two rulings,
+    /// over `y < 0`.
+    fn wall_beside_vertex_1(r: f64, tilt: f64) -> (Surface<Interval>, Boundary) {
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
         let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-        let local = both_arcs();
-        let near = Near {
-            edges: vec![],
-            vertices: vec![vertex(1)],
+        let (s, c) = if tilt == 90.0 {
+            (1.0, 0.0)
+        } else {
+            tilt.to_radians().sin_cos()
         };
-        // The cylinder about `(-1, 0)` along `z`, over `y < 0`: its corner at the
-        // vertex is its two rulings there.
+        let (out, axis) = (v3([s, 0.0, c]), v3([-c, 0.0, s]));
+        let end = |up: f64| at_1 + axis * iv0(up);
         let ruling = |key: u64, up: f64| Rim {
             stated: None,
             key: edge(key),
-            arc: Some(run_edge(chord_segment(at_1, at_1 + v3([0.0, 0.0, up])))),
+            arc: Some(run_edge(chord_segment(at_1, end(up)))),
             ends: [vertex(1), vertex(key + 100)],
             uses: vec![Use {
                 plus: up > 0.0,
@@ -40553,7 +40547,6 @@ mod presentation_rows {
             }],
             ..Rim::bare()
         };
-        let end = |up: f64| at_1 + v3([0.0, 0.0, up]);
         let wall = Boundary {
             closes: false,
             unmet: None,
@@ -40572,13 +40565,40 @@ mod presentation_rows {
             posed: false,
         };
         let round = Surface::Cylinder {
-            frame: geom::Frame::new(
-                at_1 - v3([2.0, 0.0, 0.0]),
-                v3([0.0, 0.0, 1.0]),
-                v3([1.0, 0.0, 0.0]),
-            ),
-            radius: geom::Radius::fixture(iv0(2.0), geom_core::Tol::witness()),
+            frame: geom::Frame::new(at_1 - out * iv0(r), axis, out),
+            radius: geom::Radius::fixture(iv0(r), geom_core::Tol::witness()),
         };
+        (round, wall)
+    }
+
+    /// **A curved edge's fact refuses nothing** ([`into_corner_apart`]): `F` a cylinder of radius 2, `G` a plane
+    /// quarter disc square to it, its rim leaving vertex 1 along `F` into `F`'s
+    /// corner and its other side a line. On a rim of radius 1 the disc is inside
+    /// `F` and the pair is valid, as a rod's cap beside a wider rod; on one of
+    /// radius 3 the disc goes through `F` beside the vertex. With tier 3's fact of
+    /// the rim, bending to either side, each pair reads in both orders as with no
+    /// fact, in a cell of any of three sizes: no arm after this one parts it, and
+    /// it splits as a departure not read at the
+    /// vertex. Red if the bend is taken for the rim's where it reads against the
+    /// fact: it is the corner's leaned axis's, and refuses the valid pair at the
+    /// vertex for good (`AgainstTheParting`), the true fact of its rim
+    /// notwithstanding.
+    ///
+    /// With a line in the rim's place the fact is read: the disc's quarter is the
+    /// quadrant left of the line, which goes through `F`. Its line bends out of
+    /// `F`, so on a fact that says into it the pair is refused at the vertex, and
+    /// on the true one it is as with none, leaving `F` to the other side across
+    /// the line.
+    #[test]
+    fn a_curved_edges_fact_refuses_nothing() {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![],
+            vertices: vec![vertex(1)],
+        };
+        let (round, wall) = wall_beside_vertex_1(2.0, 90.0);
         let centre = |r: f64| at_1 - v3([r, 0.0, 0.0]);
         let rim = |r: f64| {
             Curve3::circle(
@@ -40635,6 +40655,122 @@ mod presentation_rows {
                         format!("{got:?}") == format!("{bare:?}")
                     };
                     assert!(expected, "{what}, {side:?}, {h}: {got:?}");
+                }
+            }
+        }
+    }
+
+    /// **A curved edge's fact certifies by whichever line its corner is presented
+    /// along** ([`into_corner_apart`]): `F` a cylinder of radius `R` tilted off the
+    /// plane face `G`, which is outside it with an arc leaving vertex 1 along `F`
+    /// into `F`'s corner. The line `G`'s corner is read along is
+    /// - its own other edge, which runs straight into the arc;
+    /// - or an axis leaned off the arc's tangent, whose depth past `F` is within ε:
+    ///   the lean is slight at a corner of 5 degrees, and at one of 45 the wall is
+    ///   near `G`'s plane.
+    ///
+    /// On the arc's fact each certifies in both orders, and with none each splits.
+    /// Red if a curved edge's fact is not read.
+    ///
+    /// Where the line has a fact as well, listed before the arc's or after it, the
+    /// one that is right certifies and the other hides nothing, and two that are
+    /// wrong read as none.
+    #[test]
+    fn a_curved_edges_fact_certifies_by_the_line_its_corner_is_read_along() {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let local = both_arcs();
+        let near = Near {
+            edges: vec![],
+            vertices: vec![vertex(1)],
+        };
+        let none = FacePoses::default();
+        // The line `degrees` from the arc's tangent, on the side it bends to.
+        let corner = |degrees: f64| {
+            let (s, c) = degrees.to_radians().sin_cos();
+            [s, -c, 0.0]
+        };
+        let small = 2e7 * band().zero();
+        let slight = (2e9 * band().zero()).min(2.0);
+        for (what, r, tilt, rim, line, cells) in [
+            ("run", 2.0, 90.0, 3.0, [0.0, 1.0, 0.0], [0.05, 0.005]),
+            ("run", 2.0, 45.0, 0.5, [0.0, 1.0, 0.0], [0.05, 0.005]),
+            (
+                "slight lean",
+                slight,
+                45.0,
+                4.0 * slight,
+                corner(5.0),
+                [0.1 * slight, 0.03 * slight],
+            ),
+            (
+                "lean",
+                small,
+                0.3,
+                4.0 * small,
+                corner(45.0),
+                [0.01 * small, 0.001 * small],
+            ),
+        ] {
+            let arc = Curve3::circle(
+                at_1 + v3([rim, 0.0, 0.0]),
+                v3([0.0, 0.0, 1.0]),
+                geom_core::Size::fixture(iv0(rim)),
+                v3([-1.0, 0.0, 0.0]),
+            );
+            // `halves` holds the face left of edge 10 then 11: the arc leaves.
+            let mut plate = halves(true, 10, None);
+            plate.edges[0].recut(|side, span| (*side, *span) = (arc, (iv0(0.0), iv0(0.4))));
+            plate.edges[1]
+                .recut(|side, span| (*side, *span) = chord_segment(at_1, at_1 + v3(line)));
+            plate.edges[0].key = edge(11);
+            plate.edges[1].key = edge(10);
+            plate.edges[0].ends = [vertex(1), vertex(2)];
+            plate.edges[1].ends = [vertex(1), vertex(3)];
+            let far = |i: usize| {
+                let (c, s) = plate.edges[i].curve_and_span().unwrap();
+                c.eval(s.1)
+            };
+            plate.vertices =
+                BTreeMap::from([(vertex(1), at_1), (vertex(2), far(0)), (vertex(3), far(1))]);
+            let mut plate = plate.with_tier_3_read();
+            plate.facts.get_or_insert_with(Facts::default);
+            let plate = (floor(), plate);
+            let (round, bare) = wall_beside_vertex_1(r, tilt);
+            let read = |h: f64, facts: &[(u64, Sign)]| {
+                let wall = facts.iter().fold(bare.clone(), |wall, &(of, side)| {
+                    wall.with_into_corner(vertex(1), (edge(of), face(1), side))
+                });
+                let wall = (round.clone(), wall);
+                let (x, y) = (
+                    cell_keyed(1, &wall, &local, (-h / r, 0.1 * h / r), (-h, h)),
+                    cell_keyed(2, &plate, &local, (1.0 - h, 1.0 + h), (-h, h)),
+                );
+                [(&x, &y), (&y, &x)]
+                    .map(|(a, b)| departure(a, b, &near, band(), true, (&none, &none)))
+            };
+            let (out, into) = (Sign::Positive, Sign::Negative);
+            for h in cells {
+                let at = format!("{what}, tilt {tilt}, {h}");
+                let certified = |facts: &[(u64, Sign)]| {
+                    let got = read(h, facts);
+                    let all = got.iter().all(|o| matches!(o, Outcome::Certified { .. }));
+                    assert!(all, "{at}, {facts:?}: {got:?}");
+                };
+                let as_none = |facts: &[(u64, Sign)]| {
+                    let (got, none) = (read(h, facts), read(h, &[]));
+                    let splits = none.iter().all(|o| matches!(o, Outcome::Split { .. }));
+                    assert!(splits, "{at}, no fact: {none:?}");
+                    assert_eq!(format!("{got:?}"), format!("{none:?}"), "{at}, {facts:?}");
+                };
+                certified(&[(11, out)]);
+                as_none(&[(11, into)]);
+                if what == "run" {
+                    for [arc, line] in [[out, out], [out, into], [into, out]] {
+                        certified(&[(11, arc), (10, line)]);
+                        certified(&[(10, line), (11, arc)]);
+                    }
+                    as_none(&[(11, into), (10, into)]);
                 }
             }
         }
