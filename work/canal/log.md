@@ -471,3 +471,11 @@ turned ball (both filed in work/green), and the 0.25 s bar put on
 not touch (the check matches tests to a diff by name). PR 10408 (contact) holds
 that main, has main as its base, and is in its gate at 3e3cc94ea1d. PR 10641
 (measure) and the carve are told to merge.
+
+11:47Z. **PR 10408 (contact) merged** as 88a65a074db. Its gate's reds: three of
+main's (all filed in work/green), and the time bar, for which one row of its own
+went to the slow set. The merge with main 8fcfe1457b7 passed the gates and
+compiled with the tests of topo, geom-brep and sweep; the tests were not run
+again on it. PR 10424 (the carve) has main as its base now. PR 10641 (measure)
+merges by hand onto main's own flux strips (9cb6f23da7c): its rational.rs and
+cells.rs are to be read whole.
