@@ -85,7 +85,7 @@ impl Unparted {
 /// the refusal names another that builds: each that may is built, finished
 /// and all, and the first that does is named. `sections` counts each
 /// section's vertices, `[section][loop]`; empty where the match is not the
-/// caller's to change, as a path sweep's is not.
+/// caller's to change.
 ///
 /// # Errors
 ///

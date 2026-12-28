@@ -17,7 +17,7 @@
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
-use sweep::test_support::{lofted_cylinder, stacked_at, swept_elbow};
+use sweep::test_support::{lofted_cylinder, lofted_elbow, stacked_at};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -110,7 +110,7 @@ fn every_spline_face_reads_its_side_and_a_lone_flip_is_refused_at_it() {
         ("the wavy loft", wavy(), 4),
         ("the saddle", saddle(), 1),
         ("the lofted cylinder", lofted_cylinder(2.0, t), 4),
-        ("the swept elbow", swept_elbow(t), 1),
+        ("the lofted elbow", lofted_elbow(t), 1),
     ];
     for (name, body, at_least) in bodies {
         let faces = spline_faces(&body);

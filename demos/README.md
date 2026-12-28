@@ -70,8 +70,8 @@ says how it is built and what its numbers are held to.
 | `torusvesselcup` | the same vessel, opened at its mouth |
 | `torusvesselquarter` | a quarter turn of the same vessel, hollowed, with a wall behind each flat side |
 | `s_duct` | a square swept along the two arcs of an S |
-| `twisted_duct` | a square swept along a twisted cubic, which no set of revolves can make |
-| `twisted_tube` | the same spine as a loft, whose sections also taper, roll and are hollow |
+| `twisted_duct` | a square lofted along a twisted cubic, which no set of revolves can make |
+| `twisted_tube` | a loft along the same spine, whose sections also taper, roll and are hollow |
 | `die` | 21 pockets cut one after another |
 | `table` | a top and four legs, whose faces touch |
 | `silhouette` | an intersection that looks like an H from one side and a T from another |
@@ -80,7 +80,7 @@ says how it is built and what its numbers are held to.
 | `crosslap` | two notched beams joined where they rest on each other |
 | `crosslap_exploded` | the same joint, taken apart |
 | `twopeg` | two plates joined on two pegs, whose round faces touch |
-| `projectbox` | a box with slots, bosses and bores, cut open to show them, with a spring swept along a helix |
+| `projectbox` | a box with slots, bosses and bores, cut open to show them, with a spring swept along a screw |
 | `lily` | a fairy lantern (*Calochortus pulchellus*): a stem of tubes that run smoothly into each other, a lantern, a bud and leaves |
 | `klein` | a Klein bottle, as a thin wall round the surface |
 | `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document asserts how far its walls lean at least, and that the part is one piece |

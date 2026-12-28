@@ -1,6 +1,6 @@
 //! Sweep operations: solids from validated 2-D profiles —
 //! [`fn@extrude`], [`fn@revolve`], [`loft_body`] and
-//! [`loft_profiles`], [`sweep_body`] (path sweep), [`fn@skin`],
+//! [`loft_profiles`], [`path_sweep()`], [`screw_sweep`], [`fn@skin`],
 //! [`tube_along_arc`], and the blend family ([`mod@fillet`],
 //! [`mod@chamfer`], [`mod@blend`]).
 //!
@@ -162,7 +162,7 @@ pub use extrude::{
 };
 pub use loft::{
     LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,
-    loft_profiles, sweep_body,
+    loft_profiles,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
@@ -189,7 +189,7 @@ pub use profile::{ConstructedLoop, ProfileLoop};
 pub use skin::{
     ArcSweepDecision, LoftGeometry, PathCarryRead, PathDecision, ProfileRefusal, Section,
     SectionLoop, SegmentError, SkinError, loft_geometry, loft_parameters, make_compatible,
-    segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
+    segment_curve, skin, skin_on, skin_parameters, sweep_places,
 };
 
 pub use strut::{

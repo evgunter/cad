@@ -172,16 +172,16 @@ fn the_loft_is_valid_meshes_and_round_trips() {
 
 mod volume_grid {
     //! **The loft's volume over its knots, its degree and its place.**
-    //! The same tube, swept with two semicircles or with eighth arcs a
-    //! wall, at 9 or 17 stations, at v-degree 2 or 3, here or moved
+    //! The same tube, lofted with two semicircles or with eighth arcs a
+    //! wall, through 9 or 17 sections, at v-degree 2 or 3, here or moved
     //! across the world origin: tier 3 decides each one's sign, the
     //! continuation meets the printed precision, and the bracket holds
     //! the body's own volume from an independent quadrature of its
-    //! patches ([`demo_tour::patch_quadrature`]). The sweeps differ between
+    //! patches ([`demo_tour::patch_quadrature`]). The lofts differ between
     //! cells (a coarse skin differs from A·L by up to 1 %), so each
     //! cell is held to its own body's oracle, not to A·L.
 
-    use crate::common::rim_tangent_loft::{exact_spine, swept_loop};
+    use crate::common::rim_tangent_loft::{exact_spine, lofted_loop};
     use core::f64::consts::PI;
     use demo_tour::klein::*;
     use pncad::authoring::p2;
@@ -224,8 +224,8 @@ mod volume_grid {
                     }
                 })
                 .collect();
-            let body = swept_loop::<f64>(&spine, &section, stations, v_degree, tol)
-                .unwrap_or_else(|e| panic!("{cell}: the loft sweeps: {e:?}"));
+            let body = lofted_loop::<f64>(&spine, &section, stations, v_degree, tol)
+                .unwrap_or_else(|e| panic!("{cell}: the loft builds: {e:?}"));
             let body = if moved {
                 let motion = RigidMotion::translation(across).expect("a translation");
                 pncad::topo::transform_rigid(&body, &motion)
@@ -277,7 +277,7 @@ mod volume_grid {
 
 /// **The loft's caps hold against its walls where a wall seam
 /// meets them.** Its section is two circles, each two half turns
-/// the sweep cuts at their sub-arc joints into four quarter walls, so
+/// the loft cuts at their sub-arc joints into four quarter walls, so
 /// each cap is a plane bounded by eight arcs of two circles. A cap cell holding a vertex where two arcs meet is read by
 /// no presentation; the wall's departure from the cap's plane certifies
 /// it, the wall's side on the shared edge read off its own restricted
@@ -308,7 +308,7 @@ mod cap_corner_departure {
 
 /// **The loft's outer walls hold against its inner walls within the
 /// default budget.** Its section is an annulus whose two circles
-/// are each two half turns the sweep cuts at their sub-arc joints, so
+/// are each two half turns the loft cuts at their sub-arc joints, so
 /// its eight walls are four outer quarters and four inner quarters,
 /// about 0.05 apart over a 2.8 body, and an outer wall shares no vertex
 /// with an inner one. The walls of one circle are one ring of shared

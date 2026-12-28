@@ -74,7 +74,7 @@ use geom_core::{
 use profile::{End, Profile, ProfileLoop, RawLoop, SketchPlane, Start, ValidatedProfile, start};
 use std::collections::BTreeSet;
 use sweep::test_support::revolved_about_y_at;
-use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve, sweep_body};
+use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::clearance::{
     BoundReport, BoundVerdict, Budgets, Candidate, CellBudget, CellReceipt, CertificateArm,
     ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, SharedCell, Side, Sweep, Which,
@@ -481,7 +481,7 @@ fn helix(turns: f64, pitch: f64) -> NurbsCurve3<f64> {
     NurbsCurve3::<f64>::interpolate(&pts, 3).unwrap()
 }
 
-/// The wall of a sweep whose centre point is highest.
+/// The wall of a loft whose centre point is highest.
 fn top_wall<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> FaceKey {
     let centre = |f: FaceKey| {
         let s = surface(&lofted.body, f);
@@ -504,7 +504,7 @@ fn top_wall<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> FaceKey {
 
 // ---------------------------------------------------------- the rows
 
-/// **A 370° flat ribbon reads `Violated`.** A thin rectangle swept 370°
+/// **A 370° flat ribbon reads `Violated`.** A thin rectangle lofted 370°
 /// round a planar circle: its top wall is one NURBS face, flat, every
 /// normal the same vector, lying over itself across the last 10°. A
 /// normal-cone rule would discharge that face against itself at the
@@ -513,18 +513,19 @@ fn top_wall<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> FaceKey {
 /// do not touch, and the distance test finds them coincident.
 #[test]
 fn a_370_degree_flat_ribbon_reads_violated() {
-    fn ribbon<T: Scalar>() -> (BoundReport<Witness>, FaceKey) {
+    fn ribbon<T: Scalar + geom_core::PlaneUnitTarget>() -> (BoundReport<Witness>, FaceKey) {
         let path = helix(370.0 / 360.0, 0.0);
-        let place = plane_at(&normal_start_place(&path));
-        let profile = lifted(&quad([
-            (-0.1, -0.02),
-            (0.1, -0.02),
-            (0.1, 0.02),
-            (-0.1, 0.02),
-        ]));
-        let swept =
-            sweep::test_support::sweep_body_construction::<T>(&profile, place, &path, 48, 3, tol())
-                .expect("the ribbon sweeps");
+        let place = normal_start_place(&path);
+        let profile = quad([(-0.1, -0.02), (0.1, -0.02), (0.1, 0.02), (-0.1, 0.02)]);
+        let swept = sweep::test_support::loft_along_held_as_points::<T>(
+            &profile,
+            place,
+            &path,
+            48,
+            3,
+            tol(),
+        )
+        .expect("the ribbon lofts");
         let wall = top_wall(&swept);
         (injective(&swept.body, Some(vec![wall]), BUDGET), wall)
     }
@@ -3413,26 +3414,21 @@ fn a_filleted_corners_ball_holds_against_a_face_at_its_pole() {
     );
 }
 
-/// **A long helical sweep certifies within the default budget**: a
+/// **A long helical loft certifies within the default budget**: a
 /// square tube two turns round a helix of pitch 0.4, its four walls
 /// sharing helical seams. Each wall's enclosure extremes lie in one
 /// half of an axis, so it is admitted by the other half narrowing.
 #[test]
-fn a_long_helical_sweep_certifies_within_the_default_budget() {
-    fn helical<T: Scalar>() -> Body<T> {
+fn a_long_helical_loft_certifies_within_the_default_budget() {
+    fn helical<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
         let path = helix(2.0, 0.4);
-        let place = plane_at(&normal_start_place(&path));
-        let profile = lifted(&quad([
-            (-0.08, -0.08),
-            (0.08, -0.08),
-            (0.08, 0.08),
-            (-0.08, 0.08),
-        ]));
-        sweep::test_support::sweep_body_construction::<T>(&profile, place, &path, 65, 3, tol())
-            .expect("the helix sweeps")
+        let place = normal_start_place(&path);
+        let profile = quad([(-0.08, -0.08), (0.08, -0.08), (0.08, 0.08), (-0.08, 0.08)]);
+        sweep::test_support::loft_along_held_as_points::<T>(&profile, place, &path, 65, 3, tol())
+            .expect("the helix lofts")
             .body
     }
-    holds_at_both("the helical sweep", helical::<f64>(), helical::<Interval>());
+    holds_at_both("the helical loft", helical::<f64>(), helical::<Interval>());
 }
 
 // ------------------------------------- walls one half of an axis spans
@@ -3549,11 +3545,11 @@ fn an_arc_spine_short_of_a_full_turn_holds() {
 }
 
 /// **A closed spine reads `Violated`, top against bottom where its ends
-/// meet**: a 0.5 square swept round a radius-3 circle at 9 stations. The
+/// meet**: a 0.5 square lofted round a radius-3 circle through 9 copies. The
 /// two caps lie on one plane at `(3, 0, 0)`.
 #[test]
 fn a_closed_spine_reads_violated_top_against_bottom() {
-    fn closed<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
+    fn closed<T: Scalar + geom_core::PlaneUnitTarget>() -> sweep::Lofted<T, Body<T>> {
         let pts: Vec<Point3<f64>> = (0..=32)
             .map(|k| {
                 let a = TAU * f64::from(k % 32) / 32.0;
@@ -3561,15 +3557,10 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
             })
             .collect();
         let path = NurbsCurve3::<f64>::interpolate(&pts, 3).unwrap();
-        let place = plane_at(&normal_start_place(&path));
-        let profile = lifted(&quad([
-            (-0.25, -0.25),
-            (0.25, -0.25),
-            (0.25, 0.25),
-            (-0.25, 0.25),
-        ]));
-        sweep::test_support::sweep_body_construction::<T>(&profile, place, &path, 9, 3, tol())
-            .expect("the closed spine sweeps")
+        let place = normal_start_place(&path);
+        let profile = quad([(-0.25, -0.25), (0.25, -0.25), (0.25, 0.25), (-0.25, 0.25)]);
+        sweep::test_support::loft_along_held_as_points::<T>(&profile, place, &path, 9, 3, tol())
+            .expect("the closed spine lofts")
     }
     let lofted = closed::<f64>();
     let report = decided_at_both("the closed spine", &lofted, &closed::<Interval>(), BUDGET);
@@ -3697,13 +3688,13 @@ fn arc_spine_walls_with_knots_ulps_off_their_splits_hold_against_themselves() {
     }
 }
 
-/// **A fitted S-duct's walls hold against themselves**: a square swept
+/// **An S-duct's walls hold against themselves**: a square lofted
 /// along a cubic through 17 points of an S (two quarter arcs of radius
-/// 2) at 13 stations. Not a sliver row: its interior knots are `k/12`
-/// with `½` exact, so none sits ulps off a split point.
+/// 2) through 13 copies. Not a sliver row: its middle knot is `½` exactly,
+/// and no other sits ulps off a split point.
 #[test]
 fn the_s_duct_walls_hold_against_themselves() {
-    fn duct<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
+    fn duct<T: Scalar + geom_core::PlaneUnitTarget>() -> sweep::Lofted<T, Body<T>> {
         let (r, h) = (2.0, 0.25);
         let quarter = core::f64::consts::FRAC_PI_2;
         let points: Vec<Point3<f64>> = (0..=8)
@@ -3717,10 +3708,10 @@ fn the_s_duct_walls_hold_against_themselves() {
             }))
             .collect();
         let path = NurbsCurve3::interpolate(&points, 3).expect("the S path interpolates");
-        let place = plane_at(&normal_start_place(&path));
-        let profile = lifted(&quad([(-h, -h), (h, -h), (h, h), (-h, h)]));
-        sweep::test_support::sweep_body_construction::<T>(&profile, place, &path, 13, 3, tol())
-            .expect("the S path sweeps")
+        let place = normal_start_place(&path);
+        let profile = quad([(-h, -h), (h, -h), (h, h), (-h, h)]);
+        sweep::test_support::loft_along_held_as_points::<T>(&profile, place, &path, 13, 3, tol())
+            .expect("the S path lofts")
     }
     let float = duct::<f64>();
     let walls: Vec<FaceKey> = float
@@ -7485,25 +7476,20 @@ fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
 }
 
 /// **The half-turn helix's caps hold against its walls, at both
-/// scalars.** `m8_14_long_turn_sweep`'s half-turn helix at 33 stations,
-/// a 0.16 square swept along it: CARVE's measurement found two of its
+/// scalars.** `m8_14_long_turn_sweep`'s half-turn helix with 33 copies
+/// of a 0.16 square lofted along it: CARVE's measurement found two of its
 /// top cap's four wall pairs refusing Departure at depth
 /// (`injectivity-departure-refuses-at-depth-on-loft-cap-corners-and-twisted-seams`), on a branch from before the carried frame
 /// and the clip sides' run-on past a corner. Every cap–wall pair now
 /// holds, at a depth far under the budget.
 #[test]
 fn the_half_turn_helixs_caps_hold_against_its_walls_at_both_scalars() {
-    fn helical<T: Scalar>() -> Body<T> {
+    fn helical<T: Scalar + geom_core::PlaneUnitTarget>() -> Body<T> {
         let path = helix(0.5, 0.4);
-        let place = plane_at(&normal_start_place(&path));
-        let profile = lifted(&quad([
-            (-0.08, -0.08),
-            (0.08, -0.08),
-            (0.08, 0.08),
-            (-0.08, 0.08),
-        ]));
-        sweep::test_support::sweep_body_construction::<T>(&profile, place, &path, 33, 3, tol())
-            .expect("the helix sweeps")
+        let place = normal_start_place(&path);
+        let profile = quad([(-0.08, -0.08), (0.08, -0.08), (0.08, 0.08), (-0.08, 0.08)]);
+        sweep::test_support::loft_along_held_as_points::<T>(&profile, place, &path, 33, 3, tol())
+            .expect("the helix lofts")
             .body
     }
     fn holds<T: Scalar>(what: &str, body: &Body<T>) -> usize {
@@ -7816,7 +7802,7 @@ fn a_gap_over_a_metre_is_read_in_metres() {
 }
 
 /// **The walk reads its charts and edges through their memos.** A
-/// half-turn helical sweep's spline walls and spline edges, read into
+/// half-turn helical loft's spline walls and spline edges, read into
 /// windows and asked a few dozen pairs: every spline
 /// chart and spline edge of the windows keeps a memo, and the walk has
 /// filled the charts' and the edges'. Red if a window's chart or a
@@ -7826,20 +7812,15 @@ fn a_gap_over_a_metre_is_read_in_metres() {
 fn the_walk_reads_its_charts_and_edges_through_their_memos() {
     let path = helix(0.5, 0.4);
     let place = normal_start_place(&path);
-    let body = sweep_body::<f64>(
-        &lifted(&quad([
-            (-0.08, -0.08),
-            (0.08, -0.08),
-            (0.08, 0.08),
-            (-0.08, 0.08),
-        ])),
-        plane_at(&place),
+    let body = sweep::test_support::loft_along::<f64>(
+        &quad([(-0.08, -0.08), (0.08, -0.08), (0.08, 0.08), (-0.08, 0.08)]),
+        place,
         &path,
         9,
         3,
         tol(),
     )
-    .expect("the half-turn helix sweeps")
+    .expect("the half-turn helix lofts")
     .body;
     let windows = Side::windows_of(
         &geometric(&body),
@@ -7864,7 +7845,7 @@ fn the_walk_reads_its_charts_and_edges_through_their_memos() {
     let (charts, edges) = windows.spline_memos();
     assert!(
         !charts.is_empty() && !edges.is_empty(),
-        "the sweep has spline walls ({}) and spline edges ({})",
+        "the loft has spline walls ({}) and spline edges ({})",
         charts.len(),
         edges.len()
     );

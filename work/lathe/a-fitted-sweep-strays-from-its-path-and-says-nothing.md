@@ -2,8 +2,9 @@
 id: a-fitted-sweep-strays-from-its-path-and-says-nothing
 kind: issue
 title: A station sweep's walls stray from the path between stations, and leave its ends off the path's direction, with nothing said to the caller
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -69,3 +70,15 @@ an example, the STEP elbow fixture and two scenes of the tour.
   `path_sweep`, and the twisted duct and the spline-wall fixtures lofts.
 - `docs/KERNEL-VERBS.md` lists a sweep along a free curve as an operation
   that the kernel does not have, with that loft as what serves meanwhile.
+
+## Closed (2026-12-28)
+
+`sweep_body` and `sweep_geometry` are gone. Each caller says what it is: the
+tour's spring is a screw, the narration's bend a turn of `path_sweep`, and
+the twisted duct, the elbow of the STEP fixture and the spline-wall fixtures
+are lofts, on the planes of `sweep_places`. `docs/KERNEL-VERBS.md` lists the
+sweep along a free curve.
+
+One part of *Done when* is a row of its own, since it changes what the carry
+refuses: a place's frame still depends on how many places are asked for
+(`a-frame-carried-along-a-curve-rolls-by-how-many-places-are-asked`).

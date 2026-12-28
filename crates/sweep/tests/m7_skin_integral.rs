@@ -8,9 +8,8 @@
 //! derivative of a rational B-spline is not a convex combination of any
 //! control net), so the `geom_brep::CertifyRead::NurbsSpanMeter` margin came back `Invalid`
 //! and the body refused at assembly. The measured blast radius was
-//! everything the uniform lane hid: `sweep_body` with ANY curved path
-//! had zero successful callers in the tree, and `loft_body` refused ANY
-//! non-uniform section spacing.
+//! everything the uniform lane hid: `loft_body` refused ANY
+//! non-uniform section spacing, a loft along a curve among them.
 //!
 //! The pins here are the three halves of that statement: the drift is
 //! gone at the source (`skin_on` interpolates integral sections in
@@ -38,18 +37,18 @@ use profile::test_support::bulge_loop;
 use geom::NurbsCurve3;
 use geom::curves::fit::interpolate_columns;
 use geom_core::{Point2, Point3};
-use sweep::skin::{LoftGeometry, Section, loft_geometry, loft_parameters, sweep_geometry};
+use sweep::loft_body;
+use sweep::skin::{LoftGeometry, Section, loft_geometry, loft_parameters};
 use sweep::test_support::{
-    ELBOW_H, ELBOW_R, ELBOW_STATIONS, ELBOW_V_DEGREE, PRISM_Z, elbow_path, elbow_section,
-    loft_prism_sections, stacked_at,
+    ELBOW_H, ELBOW_R, ELBOW_STATIONS, ELBOW_V_DEGREE, PRISM_Z, elbow_loft, elbow_path,
+    elbow_section, loft_along, loft_prism_sections, stacked_at,
 };
-use sweep::{loft_body, sweep_body};
 
 use crate::common;
 use common::orient::{
     LevelIndex, along_v, assert_caps_face_out, assert_walls_face_out, chart_at, min_roll_turn,
 };
-use common::quad;
+use common::{loft_along_geometry, quad};
 use geom_core::Tol;
 
 /// A closed square section of half-width `h`, centred on the sketch
@@ -453,7 +452,7 @@ fn nonuniform_trapezoid_loft_body_is_tier3_valid() {
 }
 
 // ---------------------------------------------------------------------
-// Pin 1: the first successful `sweep_body` caller in the tree
+// Pin 1: a loft along a curved path
 // ---------------------------------------------------------------------
 
 // The elbow — path, section and constants — is `sweep::test_support`'s:
@@ -462,67 +461,49 @@ fn nonuniform_trapezoid_loft_body_is_tier3_valid() {
 // rows below reuse the PATH under a different section, which is why
 // the halves are named separately there.
 
-/// **Pin 1: a curved-path `sweep_body` builds, passes the tier ladder,
-/// and measures.** This is the first successful `sweep_body` caller in
-/// the tree — before #207 every curved path refused at assembly.
+/// **Pin 1: a loft along a curved path builds, passes the tier ladder,
+/// and measures.** Before #207 it refused at assembly.
 ///
 /// # The measure is a BRACKET, and why it has to be
 ///
 /// The frame `sweep_places` carries along a planar arc turns only
 /// about the arc's own axis (`crates/sweep/README.md` `[sweep.frame]`),
-/// and the path starts at the frame origin, so every station is the
-/// start frame rotated about the arc centre: the STATIONS lie exactly
+/// and the path starts at the frame origin, so every section is the
+/// first rotated about the arc centre: the SECTIONS lie exactly
 /// on the quarter torus of square cross-section whose Pappus volume is
 /// `A·R̄·θ = (2h)²·R·(π/2)`. The WALLS, though, are the degree-3
-/// v-interpolation through nine such stations — a polynomial
+/// v-interpolation through nine such sections — a polynomial
 /// approximation of circular motion, not the torus. So the honest
 /// claim is convergence to Pappus, not equality with it: measured
-/// 8.6e-4 at 5 stations, 1.03e-5 at 9 and −2.1e-7 at 17.
+/// 2.2e-4 at 5 sections, 3.84e-6 at 9 and −3.4e-8 at 17.
 ///
-/// The stations sit at the path's parameter, and this path is a
-/// rational quarter arc, whose parameter is not its arc length, so the
-/// cubic fits the circular motion about 2.7× worse than stations at
-/// their chord lengths did (3.8e-6 at 9). The cap is that measurement
-/// plus a tenth. The certified enclosure `pad` is ~1e-14 relative here,
+/// The cap is the measurement at 9 plus a tenth. The certified enclosure
+/// `pad` is ~1e-14 relative here,
 /// eight orders TIGHTER than that gap — the bracket is a
 /// discretization statement, and the assertion below pins the pad
 /// separately so the tolerance can never be silently absorbed by a
 /// loosening enclosure.
 #[test]
-fn curved_path_sweep_body_builds_validates_and_brackets_pappus() {
-    let path = elbow_path();
-    let profile = elbow_section();
-    let stations = ELBOW_STATIONS;
-    let v_degree = ELBOW_V_DEGREE;
-
-    let geometry = sweep_geometry(
-        &profile,
+fn the_lofted_elbow_builds_validates_and_brackets_pappus() {
+    let geometry = loft_along_geometry(
+        &elbow_section(),
         SketchPlane::xy(),
-        &path,
-        stations,
-        v_degree,
-        Tol::witness(),
+        &elbow_path(),
+        ELBOW_STATIONS,
+        ELBOW_V_DEGREE,
     )
     .expect("the elbow skins");
-    walls_are_integral(&geometry, "curved-path sweep");
+    walls_are_integral(&geometry, "the loft along an arc");
 
-    let swept = sweep_body::<f64>(
-        &profile,
-        SketchPlane::xy(),
-        &path,
-        stations,
-        v_degree,
-        Tol::witness(),
-    )
-    .expect("the curved-path sweep body builds");
-    assert_eq!(topo::validate(&swept.body), Ok(()), "tier 1");
+    let elbow = elbow_loft(Tol::witness());
+    assert_eq!(topo::validate(&elbow.body), Ok(()), "tier 1");
     assert_eq!(
-        topo::validate_closed(&swept.body),
+        topo::validate_closed(&elbow.body),
         Ok(()),
         "tier 2 (watertight)"
     );
     let body = topo::finish(
-        topo::Built::of(topo::Body::clone(&swept.body)),
+        topo::Built::of(topo::Body::clone(&elbow.body)),
         Tol::witness(),
     )
     .expect("tier 3 at rest");
@@ -536,8 +517,8 @@ fn curved_path_sweep_body_builds_validates_and_brackets_pappus() {
     let pappus = (2.0 * ELBOW_H) * (2.0 * ELBOW_H) * ELBOW_R * FRAC_PI_2;
     let rel = ((m.enclosure.volume - pappus) / pappus).abs();
     assert!(
-        rel <= 1.1e-5,
-        "swept volume {} vs Pappus {pappus} (rel {rel}) — the 9-station \
+        rel <= 4.3e-6,
+        "the elbow's volume {} vs Pappus {pappus} (rel {rel}) — the 9-section \
          discretization bracket",
         m.enclosure.volume
     );
@@ -549,22 +530,14 @@ fn curved_path_sweep_body_builds_validates_and_brackets_pappus() {
     );
 }
 
-/// The seam carriers of that swept body are the thing that used to
+/// The seam carriers of that body are the thing that used to
 /// poison: NURBS iso-curves off the wall. Pinned directly — every one
 /// of them yields a POSITIVE speed lower bound, which is exactly the
 /// `geom_brep::CertifyRead::NurbsSpanMeter` input that came back `Invalid` before.
 #[test]
-fn the_swept_bodys_seam_carriers_meter_positively() {
-    let swept = sweep_body::<f64>(
-        &elbow_section(),
-        SketchPlane::xy(),
-        &elbow_path(),
-        ELBOW_STATIONS,
-        ELBOW_V_DEGREE,
-        Tol::witness(),
-    )
-    .expect("the curved-path sweep body builds");
-    let body = &swept.body;
+fn the_elbows_seam_carriers_meter_positively() {
+    let elbow = elbow_loft(Tol::witness());
+    let body = &elbow.body;
     let mut seen = 0usize;
     for (_, edge) in body.edges() {
         let topo::CurveGeom::Certified(curve) =
@@ -602,7 +575,7 @@ fn circle_section(r: f64) -> Section {
     ])]
 }
 
-/// **A rational section swept along a curved path builds, and its seam
+/// **A rational section lofted along a curved path builds, and its seam
 /// carriers meter positively.**
 ///
 /// FLIPPED per this pin's own retirement condition (M7, the rational
@@ -617,7 +590,7 @@ fn circle_section(r: f64) -> Section {
 /// over the HOMOGENEOUS control net, derivation on
 /// `NurbsCurve3::speed_lower_bound`), so the refusal is gone and the
 /// positive statement takes its place, exactly as
-/// [`the_swept_bodys_seam_carriers_meter_positively`] states it for the
+/// [`the_elbows_seam_carriers_meter_positively`] states it for the
 /// integral lane: the body builds, and every NURBS carrier on it
 /// reports a real, positive metre-per-parameter.
 ///
@@ -626,7 +599,7 @@ fn circle_section(r: f64) -> Section {
 /// round budget rather than a missing lane.)
 #[test]
 fn a_rational_section_on_a_curved_path_meters_at_the_span_meter() {
-    let swept = sweep_body::<f64>(
+    let swept = loft_along::<f64>(
         &circle_section(ELBOW_H),
         SketchPlane::xy(),
         &elbow_path(),
@@ -658,7 +631,7 @@ fn a_rational_section_on_a_curved_path_meters_at_the_span_meter() {
     }
     assert!(
         seen > 0,
-        "the rational sweep produced no NURBS carrier at all — the fixture stopped \
+        "the rational loft produced no NURBS carrier at all — the fixture stopped \
          exercising the thing it pins"
     );
 }
@@ -670,12 +643,10 @@ fn a_rational_section_on_a_curved_path_meters_at_the_span_meter() {
 /// enclosure with the stop that says why, at the wall or met — never
 /// the floor, at any ε.
 ///
-/// Its walls interpolate the torus through nine stations rather than
+/// Its walls interpolate the torus through nine sections rather than
 /// being it, so Pappus is not its volume: the two differ by the fit,
-/// measured at 1.03e-5 of Pappus, and the row holds the bracket to
-/// Pappus within 1.1e-5 of it beyond the pad. The fit is the square
-/// elbow's above: stations at the rational arc's parameter, which is
-/// not its arc length (3.9e-6 when they sat at chord lengths). Acceptance 5's exact
+/// measured at 3.84e-6 of Pappus, and the row holds the bracket to
+/// Pappus within 4.3e-6 of it beyond the pad. Acceptance 5's exact
 /// oracle is the conic quarter elliptic tube, whose spline walls ARE its
 /// locus (`step-import`'s
 /// `a_conic_quarter_torus_measures_a_bracket_at_the_wall`).
@@ -685,7 +656,7 @@ fn a_rational_section_on_a_curved_path_meters_at_the_span_meter() {
 #[test]
 fn a_rational_quarter_torus_answers_a_bracket_at_the_wall_not_a_refusal() {
     let tol = Tol::witness();
-    let swept = sweep_body::<f64>(
+    let swept = loft_along::<f64>(
         &circle_section(ELBOW_H),
         SketchPlane::xy(),
         &elbow_path(),
@@ -707,7 +678,7 @@ fn a_rational_quarter_torus_answers_a_bracket_at_the_wall_not_a_refusal() {
     );
     let e = measured.enclosure;
     let pappus = PI * ELBOW_H * ELBOW_H * ELBOW_R * FRAC_PI_2;
-    let gap = 1.1e-5 * pappus;
+    let gap = 4.3e-6 * pappus;
     assert!(
         (e.volume - pappus).abs() <= e.volume_pad + gap,
         "the bracket {} ± {:e} holds Pappus's {pappus} within the fit's {gap:e}",
@@ -730,11 +701,11 @@ fn a_rational_quarter_torus_answers_a_bracket_at_the_wall_not_a_refusal() {
 /// polyline's chord error at 64 samples per half-circle (7.5e-5).
 const PROBE_DELTA: f64 = 0.06;
 
-/// **The rational swept chart's walls face out of the material.**
+/// **The rational turning chart's walls face out of the material.**
 ///
 /// The orientation half of the fixture above. It is here rather than in
 /// the orientation suite next door because this is the tree's only
-/// RATIONAL swept chart, and the alternative to putting the row beside
+/// RATIONAL chart along a curve, and the alternative to putting the row beside
 /// its fixture is typing that fixture a third time.
 ///
 /// `m5_s11_concave_sense`'s elbow row makes this claim for an INTEGRAL
@@ -766,7 +737,7 @@ const PROBE_DELTA: f64 = 0.06;
 /// because there it is free.
 #[test]
 fn a_rational_section_on_a_curved_path_faces_out_along_the_turn() {
-    let swept = sweep_body::<f64>(
+    let swept = loft_along::<f64>(
         &circle_section(ELBOW_H),
         SketchPlane::xy(),
         &elbow_path(),
@@ -774,7 +745,7 @@ fn a_rational_section_on_a_curved_path_faces_out_along_the_turn() {
         ELBOW_V_DEGREE,
         Tol::witness(),
     )
-    .expect("the rational elbow sweeps");
+    .expect("the rational elbow lofts");
     assert_eq!(topo::validate(&swept.body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&swept.body), Ok(()), "tier 2");
 

@@ -1,7 +1,7 @@
 # `sweep` — solids from profiles, and the edge blends
 
 `sweep` turns a `profile::ValidatedProfile` into a closed solid, and
-blends the edges of one. The sweeps are extrude, revolve, loft, station
+blends the edges of one. The sweeps are extrude, revolve, loft, screw
 sweep and path sweep, all driving `topo`'s certified Euler operators
 over one shared lowering. The blends are the constant-radius fillet and
 the equal-setback chamfer: one battery of checks before any surface is
@@ -21,7 +21,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | Extrude: translational sweep along the sketch normal, or leaning off it, by a slide of its far end (`Extrusion::Distance`) or along any vector out of the sketch plane (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
-| Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| Loft bodies: extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`), `crates/sweep/src/skin.rs` (`body_walls`) |
 | The screw sweep: a section moved along a screw, its three stances, whether two turns meet, the walls' assembly (the fit, its certificate and what is read off the section are `crates/geom/src/surfaces/screw_fit.rs`) | `crates/sweep/src/screw.rs` |
 | Surfaces skinned through placed sections, and the frames carried along a curve that place them | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
@@ -353,8 +353,9 @@ decide the body, and nothing else does. How many places a fit reads, and
 its degree, are the kernel's to choose and no argument of a call.
 
 **A surface fitted through copies of a section placed along a curve is a
-loft.** It is written as one. It promises to pass through its sections,
-and nothing about the curve between them.
+loft.** It is written as one (`loft_body`, on the planes of
+`sweep_places`). It promises to pass through its sections, and nothing
+about the curve between them.
 
 Today the legs of a path are lines and arcs, and each wall is exact
 (`path_sweep`). *Not yet*:
@@ -362,10 +363,7 @@ Today the legs of a path are lines and arcs, and each wall is exact
 - a chain that leaves one plane
   (`work/lathe/a-path-sweep-refuses-a-chain-out-of-one-plane.md`);
 - a leg that is a free curve
-  (`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`);
-- a loft through placed sections is still offered as a sweep,
-  `sweep_body`, which takes a number of stations
-  (`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`).
+  (`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`).
 
 ### The frame that is carried
 
@@ -382,7 +380,10 @@ of a loft whose sections are placed along a curve (`sweep_places`).
   something other than its path: it is a screw (`[sweep.screw]`), and
   not this law.
 - **The step is double reflection** (Wang, Jüttler, Zheng and Liu, ACM
-  TOG 2008), fourth order in the step.
+  TOG 2008), fourth order in the step. *Not yet*: the steps are from one
+  place asked for to the next, so the roll that approximates the law
+  depends on how many are asked for
+  (`work/lathe/a-frame-carried-along-a-curve-rolls-by-how-many-places-are-asked.md`).
 - **The roll is chosen at `f64`, and the frame is claimed at every
   lane.** The path is a constant of the model, so each station's roll
   depends on no variable and is a choice (DESIGN `[scalars]`). The carry
@@ -398,7 +399,7 @@ of a loft whose sections are placed along a curve (`sweep_places`).
   back against it (`PathFoldsBack`). More stations cure a smooth fold,
   and only smoothing cures a hairpin corner. A planar U-turn is neither,
   and sweeps.
-- **A section sits at its station's path parameter**, which on a
+- **A station is at a uniform share of the path's parameter**, which on a
   rational path is not arc length. So how the curve is parameterised is
   part of what the loft goes through.
 

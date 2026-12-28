@@ -1,7 +1,7 @@
 ---
 id: sweep-body-makes-every-caller-derive-its-start-frame
 kind: issue
-title: sweep_body takes a start placement every caller derives the same way, from path_start_frame at the path's start
+title: sweep_places takes a start plane that every caller derives the same way, the world frame at the path's start turned onto its tangent
 status: open
 opened: 2026-10-03
 priority: P3
@@ -52,3 +52,7 @@ The door this row asks for should call `RigidMotion::turned_onto` (`crates/geom-
 ## The start point and tangent re-enter the caller's scalar by hand (SCALAR, 2026-12-23)
 
 Found by `the-tour-builds-its-frames-at-its-scalar`. `sweep_body` takes its path as `NurbsCurve3<f64>` and its `place` at `T`, so a caller generic over its scalar reads the start point and tangent off the path at `f64` and lifts them itself. They are constants of the model, as the path is (`crates/geom-core/README.md`, DL5.2), and no constant's door takes one: neither is a number the author wrote, an integer or a share. `demos/tour/src/klein.rs` `swept_loop` and `demos/tour/src/projectbox.rs` `spring` lift them through `Real::from_f64`, each marked `owed` to this row. The door this row asks for reads the path itself, so it would place the start frame at `T` and both lifts would go.
+
+## The door is `sweep_places` (LATHE, 2026-12-28)
+
+`sweep_body` is gone, and a caller who wants one section along a curve lofts it on the planes of `sweep_places`, which takes the same start plane. So the finding stands, on that door. The derivation is written out in `crates/sweep/tests/common/mod.rs` (`start_frame`), `demos/tour/src/scalar.rs` (`frame_across`: `skinned.rs`'s duct and tube, and the tests' `common/rim_tangent_loft.rs` and `common/coil_loft.rs`) and `crates/pncad/examples/sweep_start_frame_and_roll.rs`. The project box's spring is a screw and needs no start frame. The one lift through `Real::from_f64` that is left is `rim_tangent_loft.rs`'s.

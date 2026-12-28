@@ -371,7 +371,7 @@ fn vf_reading(
 /// vertex on the wall's boundary, and the corner of a cube set `δ` in
 /// from the wall past the band's escalation edge read it stale; a cube
 /// set in by half the band confirms it. A record on a spline face (a
-/// swept elbow's NURBS wall) of a vertex off it reads stale too, its trim
+/// lofted elbow's NURBS wall) of a vertex off it reads stale too, its trim
 /// read on its chart (`topo::spline_trim`); the record ties the
 /// vertex to the wall for the self-touch sweep, where a spline face held
 /// inside has no carrier frame for its tangent plane's fan, and the point
@@ -453,7 +453,7 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
             );
         }
     }
-    let elbow = sweep::test_support::swept_elbow(tol);
+    let elbow = sweep::test_support::lofted_elbow(tol);
     let (face, vertex) = elbow
         .faces()
         .filter(|(fk, _)| matches!(elbow.face_surface(*fk), Ok(geom::Surface::Nurbs(_))))

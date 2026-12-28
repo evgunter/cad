@@ -76,7 +76,7 @@ fn own_corpus_promotions_are_exactly_the_enumerated_planar_walls() {
             "loft_prism" | "nonuniform_loft" => {
                 &[(104, PromotedKind::Plane), (142, PromotedKind::Plane)]
             }
-            "swept_elbow" => &[(165, PromotedKind::Plane), (228, PromotedKind::Plane)],
+            "lofted_elbow" => &[(165, PromotedKind::Plane), (228, PromotedKind::Plane)],
             _ => &[],
         };
         let got: Vec<(u64, PromotedKind)> = promos.iter().map(|&(f, k, _)| (f, k)).collect();

@@ -37,7 +37,7 @@
 //! is a `v_degree = 1` section pair whose chart turns hard.) The rows
 //! after them stack shapes that do turn: a pair whose convexity FLIPS
 //! between the sections, a three-section curved-`v` dogleg, and
-//! `sweep_body`'s quarter-turn elbow. None of those has an extruded
+//! the quarter-turn elbow lofted along an arc. None of those has an extruded
 //! twin, so their oracle is the body's own LEVEL SETS — the walls'
 //! iso-curves at one `v`, closed into a planar ring and decided by
 //! crossing parity, which reads positions and no orientation bit at
@@ -66,7 +66,7 @@ use geom_core::Tol;
 use geom_core::{Point2, Point3, RigidMotion, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use revolve_common::{assert_all_tiers, axis_y, validated};
-use sweep::test_support::{finished, swept_elbow_lofted};
+use sweep::test_support::{elbow_loft, finished};
 use sweep::{Extrusion, Lofted, Revolution, Section, extrude, loft_body, revolve};
 use topo::boolean::{SolidContainment, point_in_solid};
 use topo::{Body, FaceKey};
@@ -1069,23 +1069,20 @@ fn the_level_set_oracle_agrees_with_the_extruded_twin() {
     }
 }
 
-/// **The same chart, swept along a curved path.** `sweep_body` is
-/// `loft_body`'s assembly over `sweep_places`' frames, so it mints
-/// wall senses by the same traversal argument, and its charts turn
-/// where a loft's need not: the elbow's stations rotate a quarter turn
-/// about the path's axis, so one wall's `S_v` sweeps 90°. Nothing
-/// anywhere asked whether a swept wall faces out; this row asks it
-/// with the probe and the oracle the loft rows above use.
+/// **The same chart, lofted along a curved path.** The elbow's sections
+/// turn a quarter turn about the path's axis, so one wall's `S_v` sweeps
+/// 90°, where the lofts above hold their charts. This row asks it with the
+/// probe and the oracle the rows above use.
 ///
 /// The fixture is the corpus elbow — a square section of half-width ¼
-/// swept along a quarter circle of radius 3 through nine stations at
+/// lofted along a quarter circle of radius 3 through nine copies at
 /// `v_degree = 3` — taken from `sweep::test_support`, which is where it
 /// is built once for every suite that meters it. This row wants the
 /// wall keys as well as the body, so it takes the whole handoff.
 ///
-/// # This does NOT close the class for `sweep_body`
+/// # This does NOT close the class for lofts along a curve
 ///
-/// The elbow is one curved-path caller of several, and it is the
+/// The elbow is one of several, and it is the
 /// EASIEST. The long-turn sweep suite carries helices at ½, 1 and 2
 /// turns — a non-planar path with genuine frame roll, near-antipodal
 /// by that suite's own header — and those are where "the chart normal
@@ -1099,21 +1096,21 @@ fn the_level_set_oracle_agrees_with_the_extruded_twin() {
 /// nor a helix — an authored roll, an inflection, a torsion-bearing
 /// spine — are pinned in the turning-orientation suite.
 #[test]
-fn a_curved_path_swept_body_faces_out_along_the_whole_turn() {
+fn the_lofted_elbow_faces_out_along_the_whole_turn() {
     // The corpus elbow (`sweep::test_support`), not a local rebuild:
     // this row's subject is the chart normal along the turn, and the
     // solid it turns is the same one the STEP fixture and the
     // tessellation rows meter.
-    let swept = swept_elbow_lofted(Tol::witness());
-    assert_eq!(topo::validate(&swept.body), Ok(()), "tier 1");
-    assert_eq!(topo::validate_closed(&swept.body), Ok(()), "tier 2");
+    let elbow = elbow_loft(Tol::witness());
+    assert_eq!(topo::validate(&elbow.body), Ok(()), "tier 1");
+    assert_eq!(topo::validate_closed(&elbow.body), Ok(()), "tier 2");
 
     // ANTI-VACUITY: the turn has to reach the chart. One wall's normal
     // at the two ends of `v` is a quarter turn apart — a straight path
     // would hold it fixed and this would read cos = 1.
-    let wall = swept.side_faces[0][0][0][0].unwrap();
-    let n0 = wall_outward_at(&swept.body, wall, 0.5, 0.0).1;
-    let n1 = wall_outward_at(&swept.body, wall, 0.5, 1.0).1;
+    let wall = elbow.side_faces[0][0][0][0].unwrap();
+    let n0 = wall_outward_at(&elbow.body, wall, 0.5, 0.0).1;
+    let n1 = wall_outward_at(&elbow.body, wall, 0.5, 1.0).1;
     assert!(
         n0.dot(n1).abs() < 0.05,
         "the elbow must turn the chart normal a quarter turn along v: cos = {}",
@@ -1121,6 +1118,6 @@ fn a_curved_path_swept_body_faces_out_along_the_whole_turn() {
     );
 
     let samples = along_v();
-    let oracle = |q| loft_contains(&swept, q);
-    assert_walls_face_out(&swept, &oracle, &samples, 0.05, 4);
+    let oracle = |q| loft_contains(&elbow, q);
+    assert_walls_face_out(&elbow, &oracle, &samples, 0.05, 4);
 }

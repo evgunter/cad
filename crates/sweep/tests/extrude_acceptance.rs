@@ -869,7 +869,7 @@ fn an_extruded_box_and_an_euler_box_describe_every_edge_alike() {
 /// **A profile with no loops validates, and every sweep refuses it at
 /// its own door**: the empty region sweeps nothing. The extrude, the
 /// revolve refuse `EmptyProfile` in its words; a loft names the first
-/// empty section in the same words, and a path sweep its one profile.
+/// empty section in the same words.
 #[test]
 fn a_profile_with_no_loops_refuses_at_every_sweep() {
     use sweep::{LoftError, ProfileRefusal, Revolution, RevolveAxis, RevolveError, SkinError};
@@ -934,31 +934,5 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
         matches!(&lofted, Err(LoftError::Skin(e)) if *e == in_section_1),
         "loft_body names the empty section: {:?}",
         lofted.map(|_| ())
-    );
-
-    // A path sweep's caller passed one profile: its words, no section.
-    let one_profile = SkinError::Profile(ProfileRefusal::Empty);
-    assert_eq!(
-        one_profile.to_string(),
-        format!("in the path sweep, {WORDS}"),
-        "a path sweep"
-    );
-    let path = sweep::segment_curve(geom_brep::SketchSegment::Line(
-        geom_brep::SketchLine::through(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0))
-            .expect("two distinct points"),
-    ))
-    .expect("a straight path");
-    let no_loops: Vec<ProfileLoop<f64>> = Vec::new();
-    let swept = sweep::sweep_geometry(&no_loops, at(0.0), &path, 3, 1, tol);
-    assert!(
-        matches!(&swept, Err(e) if *e == one_profile),
-        "sweep_geometry: {:?}",
-        swept.map(|_| ())
-    );
-    let swept = sweep::sweep_body(&no_loops, at(0.0), &path, 3, 1, tol);
-    assert!(
-        matches!(&swept, Err(LoftError::Skin(e)) if *e == one_profile),
-        "sweep_body: {:?}",
-        swept.map(|_| ())
     );
 }

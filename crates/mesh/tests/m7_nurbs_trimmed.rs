@@ -18,8 +18,8 @@ use core::f64::consts::FRAC_PI_2;
 
 use geom::Surface;
 use mesh::validate::{check_mesh, signed_volume, triangle_count};
-// The `swept_elbow` corpus body (#212 / #210) — a 0.5 m square carried
-// through a 90° arc of radius 3 at nine stations, v-degree 3, so walls
+// The `lofted_elbow` corpus body (#212 / #210) — a 0.5 m square lofted
+// along a 90° arc of radius 3 through nine copies, v-degree 3, so walls
 // of degree 1×3 — is `sweep::test_support`'s, shared with the suite
 // that derives its Pappus bracket and with the STEP fixture.
 use crate::common;
@@ -43,13 +43,13 @@ fn loft_prism_tessellates_watertight_and_volume_sane() {
 }
 
 #[test]
-fn swept_elbow_tessellates_watertight_and_volume_sane() {
-    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
-    let mesh = mesh::tessellate(&body, 3e-3, Tol::witness()).expect("the swept elbow tessellates");
+fn lofted_elbow_tessellates_watertight_and_volume_sane() {
+    let body = sweep::test_support::elbow_loft(Tol::witness()).body;
+    let mesh = mesh::tessellate(&body, 3e-3, Tol::witness()).expect("the elbow tessellates");
     check_mesh(&mesh).expect("watertight, manifold, outward");
     let v = signed_volume(&mesh);
     let pappus = (2.0 * ELBOW_H) * (2.0 * ELBOW_H) * ELBOW_R * FRAC_PI_2;
-    // The walls interpolate nine stations of circular motion, so the
+    // The walls interpolate nine sections of circular motion, so the
     // exact solid differs from the quarter torus by ~4e-6 relative
     // (m7_skin_integral.rs); the chordal gap dominates here.
     assert!(
@@ -127,7 +127,7 @@ fn delta_pair_measured_deviation_is_dominated_by_the_promise() {
 /// contract, on the new lane.
 #[test]
 fn nurbs_tessellation_is_deterministic() {
-    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
+    let body = sweep::test_support::elbow_loft(Tol::witness()).body;
     let a = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     let b = mesh::tessellate(&body, 1e-2, Tol::witness()).expect("tessellates");
     assert_eq!(a.positions.len(), b.positions.len());

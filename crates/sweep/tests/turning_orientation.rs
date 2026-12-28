@@ -1,6 +1,6 @@
 //! **The turning charts whose orientation nothing pinned**: a lofted
-//! chart carrying an AUTHORED ROLL, a swept path that REVERSES its
-//! curvature, and a swept path with nonzero TORSION.
+//! chart carrying an AUTHORED ROLL, a loft along a path that REVERSES its
+//! curvature, and one along a path with nonzero TORSION.
 //!
 //! The corpus already pins two turning families, and only two: the
 //! quarter-turn arc elbow (integral in the concave-sense suite,
@@ -36,7 +36,7 @@
 //!   both vary continuously and no arc is anywhere in the path.
 //!
 //! One row here is not about a turning chart at all: the START frame
-//! every path-swept fixture in this crate sweeps from is the world
+//! every loft along a path in this crate starts from is the world
 //! frame turned onto the start tangent by the least turn
 //! (`RigidMotion::turned_onto`), and the row pinning that sits beside
 //! the inflecting duct, which departs near `+z`.
@@ -72,17 +72,17 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_6};
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Mat3, Point3, Tol, Vec3};
-use sweep::skin::sweep_geometry;
-use sweep::{Lofted, sweep_body};
+use sweep::Lofted;
 
 use crate::common;
 use common::orient::{
     LevelIndex, along_v, assert_caps_face_out, assert_walls_face_out, loft_contains, ring_centroid,
     wall_outward_at, wall_point_at,
 };
-use common::{normal_start_place, quad};
+use common::{loft_along_geometry, normal_start_place, quad};
+use sweep::test_support::loft_along;
 
-/// Half-width of the swept square section, and the step off a wall the
+/// Half-width of the square section, and the step off a wall the
 /// material-side probe takes: a fifth of the half-width, so an inward
 /// step from a column at `u = 0.25` or `0.75` stays clear of the
 /// neighbouring walls, and an order of magnitude above the level
@@ -216,11 +216,11 @@ fn torsion_path() -> NurbsCurve3<f64> {
     NurbsCurve3::<f64>::interpolate(&pts, 3).expect("the twisted cubic interpolates")
 }
 
-/// A square section swept along `path` at `stations`, tier-1 and
+/// A square section lofted along `path` at `stations`, tier-1 and
 /// tier-2 checked.
 fn swept_square(path: &NurbsCurve3<f64>, stations: usize, what: &str) -> Lofted<f64> {
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
-    let swept = sweep_body::<f64>(
+    let swept = loft_along::<f64>(
         &profile,
         normal_start_place(path),
         path,
@@ -249,7 +249,7 @@ fn spine_chords(lofted: &Lofted<f64>, steps: usize) -> Vec<Vec3<f64>> {
     centres.windows(2).map(|w| w[1] - w[0]).collect()
 }
 
-/// **Every wall of a sweep whose path REVERSES its turn faces out of
+/// **Every wall of a loft whose path REVERSES its turn faces out of
 /// the material — on both sides of the inflection.**
 ///
 /// ANTI-VACUITY, and it is the whole reason this shape is not the
@@ -265,7 +265,7 @@ fn spine_chords(lofted: &Lofted<f64>, steps: usize) -> Vec<Vec3<f64>> {
 /// nothing about it. The containment rows below are what a flip
 /// reddens.
 #[test]
-fn an_inflecting_path_sweep_faces_out_through_the_reversal() {
+fn a_loft_along_an_inflecting_path_faces_out_through_the_reversal() {
     let path = inflecting_path();
     let swept = swept_square(&path, 13, "inflecting duct");
 
@@ -326,12 +326,12 @@ fn an_inflecting_path_sweep_faces_out_through_the_reversal() {
 ///
 /// The two are the start frame and that frame turned by `R_z(−90°)`
 /// about the tangent. A centred
-/// square is invariant under that quarter turn and the sweep carries
+/// square is invariant under that quarter turn and the path carries
 /// the start frame rigidly, so every station's ring is the same set of
 /// world points in both builds; the quarter turn is the exact column
 /// permutation, so they are the same BITS, and only which edge is wall
-/// 0 differs. The sections sit at their stations' path parameters,
-/// which no roll enters, so the walls are bit-identical, shifted by one
+/// 0 differs. The sections sit at the loft's parameters, a function of
+/// the set of the walls' control rows bit for bit, so the walls are bit-identical, shifted by one
 /// edge. A parameterization read off one wall moved the volume in the
 /// fifth digit with the roll, and where `v = 0.5` lands on the spine by
 /// 0.354.
@@ -347,20 +347,15 @@ fn the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll() {
     ));
     let tol = Tol::witness();
     let build = |place| {
-        let geometry = sweep_geometry(&profile, place, &path, 13, 3, tol).expect("the duct skins");
-        let body = sweep_body::<f64>(&profile, place, &path, 13, 3, tol).expect("the duct sweeps");
+        let geometry = loft_along_geometry(&profile, place, &path, 13, 3).expect("the duct skins");
+        let body = loft_along::<f64>(&profile, place, &path, 13, 3, tol).expect("the duct sweeps");
         (geometry, body)
     };
     let (base, base_body) = build(place);
     let (other, other_body) = build(rolled);
 
-    let path_params: Vec<f64> = (0..13).map(|i| f64::from(i) / 12.0).collect();
     assert_eq!(
-        base.section_params, path_params,
-        "a sweep's sections sit at their stations' path parameters"
-    );
-    assert_eq!(
-        base_body.section_params, path_params,
+        base_body.section_params, base.section_params,
         "the body reads back the parameters its walls were skinned at"
     );
     assert_eq!(
@@ -397,7 +392,7 @@ fn the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll() {
     );
 }
 
-/// **Every wall of a sweep along a nowhere-planar path faces out of
+/// **Every wall of a loft along a nowhere-planar path faces out of
 /// the material.**
 ///
 /// ANTI-VACUITY: the frame must genuinely leave a plane, which is what
@@ -407,7 +402,7 @@ fn the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll() {
 /// its sign is the frame's hand. A mirrored spine negates it while
 /// leaving every containment probe in this row green.
 #[test]
-fn a_torsion_bearing_path_sweep_faces_out_along_the_twist() {
+fn a_loft_along_a_torsion_bearing_path_faces_out_along_the_twist() {
     let path = torsion_path();
     let swept = swept_square(&path, 17, "twisted duct");
 

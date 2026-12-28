@@ -433,8 +433,7 @@ pub use sweep::blend::{
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
     Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, Seam, SideWall,
-    TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
-    tube_along_arc_hollow,
+    TubeError, TubeWindow, extrude, loft_body, revolve, tube_along_arc, tube_along_arc_hollow,
 };
 
 // --- 4. Bodies and Booleans -----------------------------------

@@ -1,5 +1,5 @@
-//! **The clearance engine reads an iso-bounded NURBS face.** A loft or
-//! sweep wall is bounded by its chart's own isos, so it is the whole
+//! **The clearance engine reads an iso-bounded NURBS face.** A loft's
+//! wall is bounded by its chart's own isos, so it is the whole
 //! patch and its window is the knot domain (`topo::clearance`'s
 //! `iso_bounded_domain`). These rows run the engine on such walls, each
 //! against a separation the fixture fixes:
@@ -7,7 +7,7 @@
 //! - two facing loft walls `GAP` apart, at `Interval`, hold below the
 //!   gap and are violated above it, with a witness on the two walls,
 //!   and their minimum separation brackets `GAP`;
-//! - a swept wall, at `f64`, against a slab under its rising flank,
+//! - a wall lofted along an arc, at `f64`, against a slab under its rising flank,
 //!   where the root cells overlap and only subdivision answers;
 //! - two pillows' curved rational walls, at `f64`, violated 1 % above
 //!   their separation, which only a sound enclosure of every cell
@@ -26,7 +26,8 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, CertifiedBounds, Decide, Point2, Point3, Real, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
-use sweep::{Lofted, loft_body, sweep_body};
+use sweep::test_support::loft_along;
+use sweep::{Lofted, loft_body};
 use topo::clearance::{
     BoundVerdict, Budgets, Candidate, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
     min_separation,
@@ -255,18 +256,18 @@ fn the_minimum_separation_of_two_loft_walls_brackets_the_gap() {
     );
 }
 
-/// Half-width of the swept square, metres.
+/// Half-width of the bowl's square, metres.
 const H: f64 = 0.25;
 /// Radius of the bowl path, metres.
 const BOWL_R: f64 = 3.0;
 
-/// **The bowl**: a square of half-width `H` swept along the arc of
+/// **The bowl**: a square of half-width `H` lofted along the arc of
 /// radius `BOWL_R` about `(0, 0, BOWL_R)` in the `xz` plane, from `−45°`
 /// to `+45°` through its lowest point, the origin. The path is the
 /// cubic through 17 points of that arc, symmetric about `x = 0`, and
-/// the middle of the 9 stations sits at its lowest point. The wall
-/// facing away from the arc's centre is curved along the sweep, and
-/// its lowest point, at that station, is `(0, 0, −H)` with normal `−z`.
+/// the middle one of its 9 copies sits at its lowest point. The wall
+/// facing away from the arc's centre is curved along the path, and
+/// its lowest point, at that copy, is `(0, 0, −H)` with normal `−z`.
 fn bowl() -> (Lofted<f64>, FaceKey) {
     let pts: Vec<Point3<f64>> = (0..=16)
         .map(|k| {
@@ -278,7 +279,7 @@ fn bowl() -> (Lofted<f64>, FaceKey) {
     let (lo, _) = path.domain();
 
     let start = crate::common::start_frame(path.eval(lo), path.deriv(lo));
-    let swept = sweep_body::<f64>(
+    let swept = loft_along::<f64>(
         &rect(-H, H, -H, H),
         SketchPlane::from_frame(start),
         &path,
@@ -286,13 +287,13 @@ fn bowl() -> (Lofted<f64>, FaceKey) {
         2,
         Tol::witness(),
     )
-    .expect("the bowl sweeps");
+    .expect("the bowl lofts");
     let centre_of_arc = Point3::new(0.0, 0.0, BOWL_R);
     let outer = wall_by(&swept, |p| (p - centre_of_arc).norm());
     (swept, outer)
 }
 
-/// **A sweep wall against a plane.** The plane is the top cap of a slab
+/// **A curved wall against a plane.** The plane is the top cap of a slab
 /// under the bowl's rising flank, `x ∈ [1, 1.5]`, `GAP` below the wall
 /// where it is lowest over the slab, at `x = 1`. The wall's whole box
 /// reaches below that cap, so no answer comes from the root cells.
@@ -303,7 +304,7 @@ fn bowl() -> (Lofted<f64>, FaceKey) {
 /// the interpolated wall stands off the circle by far less than the
 /// margins below.
 #[test]
-fn a_sweep_wall_against_a_plane_holds_above_the_gap_and_violates_below_it() {
+fn a_curved_wall_against_a_plane_holds_above_the_gap_and_violates_below_it() {
     let (swept, outer) = bowl();
     let (x0, x1) = (1.0, 1.25);
     let wall_at = |x: f64| BOWL_R - (BOWL_R + H).mul_add(BOWL_R + H, -x * x).sqrt();

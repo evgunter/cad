@@ -4778,8 +4778,6 @@ fn an_empty_profile_is_one_word_at_every_sweep() {
         source: ProfileRefusal::Empty,
     };
     assert_eq!(word, skin_error_tag(&loft), "a loft's section");
-    let sweep = SkinError::Profile(ProfileRefusal::Empty);
-    assert_eq!(word, skin_error_tag(&sweep), "a path sweep's profile");
 }
 
 #[test]

@@ -9,7 +9,7 @@
 //! - `sweep::test_support` — fixtures the LIBRARY can build, reachable
 //!   from in-crate tests, from here, and (behind the same dev-only
 //!   feature) from another crate's suites, which is where a fixture
-//!   with consumers OUTSIDE this crate has to live: the swept elbow
+//!   with consumers OUTSIDE this crate has to live: the lofted elbow
 //!   the `mesh` and `step-export` suites meter is there for that
 //!   reason;
 //! - this module — section authoring, the profile vocabulary a suite
@@ -412,7 +412,7 @@ pub fn arc_spine_places(curl: f64, stations: usize) -> Vec<SketchPlane<f64>> {
         .collect()
 }
 
-/// **The frame a path sweep starts from at `point`, along `tangent`**:
+/// **The frame normal to a path at `point`, along `tangent`**:
 /// the world frame there turned onto the tangent by the least turn
 /// (`RigidMotion::turned_onto`). Its local +Z is the tangent, so its
 /// local XY plane is the plane the profile is drawn in, and its roll is
@@ -435,14 +435,31 @@ pub fn start_frame(point: Point3<f64>, tangent: Vec3<f64>) -> RigidMotion<f64> {
         .unwrap_or_else(|e| panic!("the start tangent must be off the world -z: {e:?}"))
 }
 
-/// The placement a path sweep starts from, read off the path's start:
-/// [`start_frame`] at its start point and start tangent.
+/// The placement normal to a path at its start: [`start_frame`] at its
+/// start point and start tangent.
 /// `sweep::sweep_places` carries this frame along the path by the
 /// rotation-minimizing frame (`crates/sweep/README.md`
 /// `[sweep.frame]`), so a section placed here stays normal to the path.
 pub fn normal_start_place(path: &NurbsCurve3<f64>) -> SketchPlane<f64> {
     let (lo, _) = path.domain();
     SketchPlane::from_frame(start_frame(path.eval(lo), path.deriv(lo)))
+}
+
+/// The geometry of the loft of one `section` along `path`
+/// (`sweep::test_support::loft_along`), at the loft's own parameters.
+pub fn loft_along_geometry(
+    section: &Section,
+    start: SketchPlane<f64>,
+    path: &NurbsCurve3<f64>,
+    stations: usize,
+    v_degree: usize,
+) -> Result<sweep::LoftGeometry, sweep::SkinError> {
+    let tol = Tol::witness();
+    let places = sweep::sweep_places(start, path, stations, tol)?;
+    let sections = vec![section.clone(); stations];
+    let matching = sweep::LoftMatch::InOrder;
+    let params = sweep::loft_parameters(&sections, &places, &matching, v_degree, tol)?;
+    sweep::loft_geometry(&sections, &places, &matching, v_degree, &params, tol)
 }
 
 /// A closed four-line quad section (one loop, four vertices) — the

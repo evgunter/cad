@@ -528,11 +528,11 @@ pub fn fixture_corpus() -> Vec<(&'static str, Body<f64>)> {
         // The #210 corpus-widening fold: the exportable class the
         // #207 skin-fit fix opened. `nonuniform_loft` is
         // `loft_prism`'s minimal pair (same sections, spacing 1 : 2);
-        // `swept_elbow` is the tree's first curved-path `sweep_body`
+        // `lofted_elbow` is a loft along an arc
         // and the corpus's first body whose walls approximate rather
         // than reproduce a closed-form surface.
         ("nonuniform_loft", nonuniform_loft()),
-        ("swept_elbow", swept_elbow()),
+        ("lofted_elbow", lofted_elbow()),
         // The first hollow body: one solid of an outer shell and a
         // cavity, the writer's BREP_WITH_VOIDS and its reversed void
         // shell under ORIENTED_CLOSED_SHELL(.F.).
@@ -920,12 +920,11 @@ pub fn nonuniform_loft() -> Body<f64> {
 /// `loft_parameters` every time the fixture builds.
 const NONUNIFORM_T: f64 = 0.33876641703757304;
 
-/// **The swept elbow (#210 / #207): the corpus's first CURVED-PATH
-/// sweep.** A square profile of half-width 0.25 swept along a 90° arc
-/// of radius 3 in the world YZ plane, at 9 stations, skinned at
-/// v-degree 3 (`sweep::sweep_body`). `sweep_body` had zero successful
-/// callers anywhere in the tree before #207: every curved path drove
-/// the same synthesized-weight drift the non-uniform loft did.
+/// **The lofted elbow (#210 / #207): the corpus's loft along a
+/// curve.** Nine copies of a square of half-width 0.25 placed along a 90°
+/// arc of radius 3 in the world YZ plane, lofted at v-degree 3. Before #207
+/// its uneven chords drove the same synthesized-weight drift the
+/// non-uniform loft's did.
 ///
 /// The body is `sweep::test_support`'s, not a copy of it: the suite
 /// that derives its Pappus bracket, the tessellation rows one crate
@@ -933,7 +932,7 @@ const NONUNIFORM_T: f64 = 0.33876641703757304;
 /// the elbow moves all of them or none. (Contrast [`loft_prism`],
 /// which is still `sweep/tests/m6_loft_body.rs`'s construction
 /// duplicated across the crate boundary.) The `step-export` twin in
-/// `tests/m7_swept_elbow.rs` pins the wire's non-rationality.
-pub fn swept_elbow() -> Body<f64> {
-    sweep::test_support::swept_elbow(Tol::witness())
+/// `tests/m7_lofted_elbow.rs` pins the wire's non-rationality.
+pub fn lofted_elbow() -> Body<f64> {
+    sweep::test_support::lofted_elbow(Tol::witness())
 }

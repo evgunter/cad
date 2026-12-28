@@ -1,9 +1,9 @@
-//! **Sweeping and rolling through the façade**: a section carried
-//! along a path from a written start frame turned onto the path's
-//! start tangent, then the same section lofted through the frames the
-//! sweep carries, with a roll composed about the tangent — the answer
-//! to "is a caller wanting a different roll owed a second door",
-//! written as a program rather than as prose.
+//! **A loft along a curve, and its roll, through the façade**: one
+//! section lofted through the frames that a path carries from a written
+//! start frame turned onto its start tangent, then the same with a roll
+//! composed about the tangent — the answer to "is a caller wanting a
+//! different roll owed a second door", written as a program rather than as
+//! prose.
 //!
 //! It also walks the turn's refusals, and tangents a few band-widths
 //! off the world +z, where the roll does not jump.
@@ -65,11 +65,19 @@ fn main() {
     let section =
         vec![polygon(&[(-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)], tol).expect("square")];
     for stations in [9usize, 13, 17, 25, 33] {
-        match pncad::sweep::sweep_body::<f64>(&section, place, &path, stations, 3, tol) {
-            Ok(swept) => {
+        let places = pncad::sweep::sweep_places(place, &path, stations, tol)
+            .expect("the path carries its start frame");
+        match pncad::sweep::loft_body::<f64>(
+            &vec![section.clone(); stations],
+            &places,
+            &pncad::sweep::LoftMatch::InOrder,
+            3,
+            tol,
+        ) {
+            Ok(lofted) => {
                 let m = pncad::topo::mass_properties(
                     &pncad::topo::finish(
-                        topo::Built::of(pncad::topo::Body::clone(&swept.body)),
+                        topo::Built::of(pncad::topo::Body::clone(&lofted.body)),
                         tol,
                     )
                     .expect("the measured body passes tier 3"),
@@ -81,10 +89,10 @@ fn main() {
                 .met()
                 .expect("the resolution is met");
                 println!(
-                    "{stations} stations: swept volume {} ± {:.1e}; validate {:?}",
+                    "{stations} stations: volume {} ± {:.1e}; validate {:?}",
                     m.volume,
                     m.volume_pad,
-                    pncad::topo::validate_closed(&swept.body)
+                    pncad::topo::validate_closed(&lofted.body)
                 );
             }
             Err(e) => println!("{stations} stations: refused {e:?}"),
@@ -144,7 +152,7 @@ fn main() {
     }
 
     // 3. Composed roll, the way the narration says: the start frame
-    // carried to each station by the sweep's own carry, then a
+    // carried to each station, then a
     // rotation about the tangent.
     let stations: u32 = 6;
     let carried = pncad::sweep::sweep_places(

@@ -100,3 +100,12 @@ What is left here after that is the spring comparison cell above.
 A document and Python write both: the spring as `SweepMotion.screw` with
 `ScrewStance.beside`, and the square that turns along a straight line
 with `ScrewStance.across`. The spring comparison cell is left.
+
+## The project box's spring is that screw (LATHE, 2026-12-28)
+
+`demos/tour/src/projectbox.rs` (`spring`) sweeps the square wire along a
+screw, so its wire keeps a face to the axis. The spring that rolls against
+its axis came from the fitted sweep, which is gone. The kernel has no sweep
+along a helix that turns about no tangent, only a loft of placed copies
+(`demos/tour/tests/common/coil_loft.rs`), so whether the comparison cell is
+still wanted is this row's to say.

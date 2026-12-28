@@ -1,4 +1,4 @@
-//! **A path sweep's start placement is the plane normal to the path**,
+//! **A loft along a path starts on the plane normal to the path**,
 //! and an identity placement is not that plane on a path that departs
 //! near world +Z without being on it.
 
@@ -9,7 +9,8 @@ use core::f64::consts::FRAC_PI_2;
 use geom::NurbsCurve3;
 use geom_core::{Point3, Tol, Vec3};
 use profile::SketchPlane;
-use sweep::{Lofted, sweep_body};
+use sweep::Lofted;
+use sweep::test_support::loft_along;
 
 use crate::common::{normal_start_place, quad};
 
@@ -38,7 +39,7 @@ fn inflecting_path() -> NurbsCurve3<f64> {
 
 fn swept_square(path: &NurbsCurve3<f64>, place: SketchPlane<f64>, stations: usize) -> Lofted<f64> {
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
-    sweep_body::<f64>(&profile, place, path, stations, 3, Tol::witness()).unwrap()
+    loft_along::<f64>(&profile, place, path, stations, 3, Tol::witness()).unwrap()
 }
 
 fn volume(b: &Lofted<f64>) -> f64 {

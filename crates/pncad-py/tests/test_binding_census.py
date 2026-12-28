@@ -1760,8 +1760,7 @@ GAP = "gap"
 #: scene exercises them — the census's own founding finding, and the
 #: reason the module docstring's id-space section splits the two
 #: spaces the way it does. Where the audit page DOES define an id, an
-#: entry cites that instead and nothing is minted here: `G2` (the
-#: out-of-plane sweep), `G18` (the
+#: entry cites that instead and nothing is minted here: `G18` (the
 #: whole Python assembly series, whose row enumerates `assemble`,
 #: `solve_document`, `product`, `split` and `inline` by name), and
 #: `G1` for the Formula-in-a-profile-step residue its row records.
@@ -2186,7 +2185,7 @@ FAMILIES: dict[str, str] = {
 #: **`gap` — genuinely unbound doors, and each is OWED WORK.** This is
 #: the family that makes the census worth having: these are not
 #: decisions, they are debt, and the id after the colon says what owns
-#: each. Two of the ids are the audit page's, cited (`G1`, `G2`); the
+#: each. One of the ids is the audit page's, cited (`G1`); the
 #: rest are `FAMILIES` keys
 #: this census owns, because the audit's SCENE-driven list does not
 #: reach a door no tour scene exercises — which is exactly why those
@@ -2208,14 +2207,9 @@ FAMILIES: dict[str, str] = {
 #: time at the paragraph that describes the rosters rather than at
 #: the one that describes the mapping rule.
 #:
-#: - **G2 — the out-of-plane sweep.** `sweep_body`. The family used
-#:   to hold five names; the tube half closed at LIB-TUBE (see the
-#:   paragraph below), and a sweep along a planar chain of lines and
-#:   arcs is `Node.path` and `Node.sweep`. `sweep_body` is what is
-#:   left: the kernel's sweep along a NURBS spine, which a document
-#:   path cannot carry, because a path is planar and holds no
-#:   interpolated or 3-D leg.
-#: **G2's TUBE half is CLOSED** (LIB-TUBE). It held
+#: **G2 is CLOSED here.** The kernel's fitted sweep along a curve is
+#: gone, and its sweep along a chain of lines and arcs is `Node.path` and
+#: `Node.sweep`, so no door of it is unbound. Its TUBE half (LIB-TUBE) held
 #: `tube_along_arc`, `tube_along_arc_hollow`, `TubeError` and
 #: `TubeWindow`, and its own row said what would close it: a
 #: `Node::Tube` that does not exist, behind a schema break. That
@@ -3729,12 +3723,6 @@ NOT_BOUND = {
     # produces carries it; cargo's own release defaults are what strip
     # it. Either way it is not a Python door.
     "gathers_on_this_thread": INTERIOR,
-    # --- gap: G2, the out-of-plane sweep ----------------------------
-    # A sweep along a planar chain of lines and arcs is bound
-    # (`Node.path`, `Node.sweep`). `sweep_body` sweeps along a NURBS
-    # spine, and a document path is planar with no interpolated or 3-D
-    # leg (LIBRARY-DESIGN §L7 LQ3(a)), so no node carries its spine.
-    "sweep_body": f"{GAP}: G2 sweep along a NURBS spine, which no document path carries",
     # --- gap: the MC lane's draws ---------------------------------
     # UNLIKE the entry above, this one is not blocked on anything:
     # `mc::sample_offsets` exists, succeeds, and returns a map a

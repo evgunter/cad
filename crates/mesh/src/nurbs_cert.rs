@@ -708,7 +708,7 @@ pub(crate) fn face_cells(
 /// is the whole point of it.** A memo of the coarser fact would make
 /// the finer one unreachable and force the second consumer to
 /// reassemble. It was measured doing exactly that: with a
-/// `NurbsFaceBound` memo, a swept elbow ran `patch_cells` twice per
+/// `NurbsFaceBound` memo, a lofted elbow ran `patch_cells` twice per
 /// described NURBS face — once for the chord pass, once for the trimmed
 /// lane — because [`crate::tessellate()`] runs
 /// [`crate::chords::compute_chords`] BEFORE the per-face dispatch, so

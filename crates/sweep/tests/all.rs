@@ -225,6 +225,8 @@ mod a_line_edges_carrier_ends_at_its_vertices;
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
+#[path = "a_lofted_arcs_walls_do_not_say_their_weights_are_one_yet.rs"]
+mod a_lofted_arcs_walls_do_not_say_their_weights_are_one_yet;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
@@ -435,8 +437,6 @@ mod a_split_through_a_wrap_edges_vertex;
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
 mod a_sweep_keeps_the_frame_it_is_handed;
-#[path = "a_swept_arcs_walls_hold_one_column_of_weights.rs"]
-mod a_swept_arcs_walls_hold_one_column_of_weights;
 #[path = "a_swept_cusp_is_legal_at_rest.rs"]
 mod a_swept_cusp_is_legal_at_rest;
 #[path = "a_tangent_arc_at_other_boolean_vertices.rs"]

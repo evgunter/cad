@@ -1,11 +1,12 @@
 //! `demo_tour::projectbox`'s tests.
 
 mod tests {
+    use crate::common::coil_loft::{WIRE_H, coil_loft};
     use core::f64::consts::PI;
-    use demo_tour::projectbox::*;
+    use demo_tour::projectbox::stop;
     use pncad::authoring::p2;
     use pncad::geom_core::Tol;
-    use pncad::prelude::{ConstructedLoop, circle_split};
+    use pncad::prelude::circle_split;
 
     /// **The bored box, its halves and the spring pass their tiers,
     /// and the above half is three outer shells.** Building the stop
@@ -50,22 +51,17 @@ mod tests {
         assert_eq!(above.body.solids().count(), 3, "one solid per piece");
     }
 
-    /// The round-wire coil BODY's own volume and area, from an
+    /// **A long rational loft's certified volume holds its own**: a round
+    /// wire lofted along six turns ([`coil_loft`]), its bracket against an
     /// independent quadrature of its patches
-    /// ([`demo_tour::patch_quadrature`]), against the [`ROUND_COIL_V`] and
-    /// [`ROUND_COIL_A`] that [`standing_spring`] holds the kernel's
-    /// certified bracket to.
+    /// ([`demo_tour::patch_quadrature`]).
     #[test]
-    fn the_round_coils_own_quadrature_is_the_pinned_oracle() {
+    fn a_round_wires_long_loft_measures_its_own_quadrature() {
         let tol = Tol::witness();
-        let round: Vec<ConstructedLoop<f64>> = vec![
-            circle_split(p2(0.0, 0.0), WIRE_H, 4, 0.0, tol)
-                .expect("a round wire")
-                .into(),
-        ];
-        let body = spring::<f64>(&round, PER_TURN, tol).expect("the round-wire coil builds");
+        let round = circle_split(p2(0.0, 0.0), WIRE_H, 4, 0.0, tol).expect("a round wire");
+        let body = coil_loft(round.into(), tol);
         let cap = |_o: [f64; 3], _n: [f64; 3]| PI * WIRE_H * WIRE_H;
-        let about = [[0.0; 3], [SPRING_AXIS.0, SPRING_AXIS.1, 1.1]];
+        let about = [[0.0; 3], [0.0, 0.0, 0.24]];
         let coarse = demo_tour::patch_quadrature::measure(&body, 24, &about, cap);
         let fine = demo_tour::patch_quadrature::measure(&body, 32, &about, cap);
         println!("round coil oracle: coarse {coarse:?}, fine {fine:?}");
@@ -76,50 +72,25 @@ mod tests {
                 && rel(fine.volume[0], fine.volume[1]) <= 1e-12,
             "the oracle converges and its shell closes: {coarse:?} vs {fine:?}"
         );
+        let measured = pncad::topo::mass_properties(&body, tol, demo_tour::printed())
+            .expect("the coil's volume");
+        assert_eq!(
+            measured.stop,
+            pncad::topo::Stop::Met,
+            "the volume stops short of the printed precision at ε = {:e}",
+            tol.eps()
+        );
+        let props = measured.enclosure;
         assert!(
-            rel(fine.volume[0], ROUND_COIL_V) <= 1e-12 && rel(fine.area, ROUND_COIL_A) <= 1e-12,
-            "the round coil measures V = {:e}, A = {:e} against the pinned {ROUND_COIL_V:e}, \
-             {ROUND_COIL_A:e}",
+            (props.volume - fine.volume[0]).abs() <= props.volume_pad
+                && (props.surface_area - fine.area).abs() <= props.area_pad,
+            "V = {} ± {:.1e} and A = {} ± {:.1e} against the body's own {} and {}",
+            props.volume,
+            props.volume_pad,
+            props.surface_area,
+            props.area_pad,
             fine.volume[0],
             fine.area
         );
     }
-
-    /// **The coil's gap to `A·L` is discretization, not a volume
-    /// error.** The stop caps the gap at [`COIL_GAP`]; a cap alone
-    /// cannot tell a skinning gap from a wrong volume, so this doubles
-    /// the stations a turn up to [`PER_TURN`] and asserts the gap stays
-    /// negative (the slabs fall short of the tube), shrinks at least at
-    /// second order (measured: 13×), and lands under an absolute cap: a
-    /// volume bias of either sign larger than the cap reds it. The
-    /// doubling stops at [`PER_TURN`]: past it the gap meets the
-    /// spine's own 1.8e-6 shortfall, which no station count moves.
-    #[test]
-    fn the_coils_volume_gap_converges_at_least_at_second_order() {
-        let tol = Tol::witness();
-        let want = coil_volume(4.0 * WIRE_H * WIRE_H);
-        let gap = |per_turn| {
-            let body = spring::<f64>(&[square_wire(tol)], per_turn, tol).expect("the coil");
-            let v = pncad::topo::mass_properties(
-                &demo_tour::booleans::at_rest(&body, tol),
-                tol,
-                demo_tour::printed(),
-            )
-            .expect("the coil's volume")
-            .enclosure
-            .volume;
-            (v - want) / want
-        };
-        let (coarse, fine) = (gap(PER_TURN / 2), gap(PER_TURN));
-        assert!(
-            (-COARSE_GAP..0.0).contains(&coarse)
-                && (-COIL_GAP..0.0).contains(&fine)
-                && fine.abs() <= coarse.abs() / 4.0,
-            "the coil's A·L gap went {coarse:.3e} -> {fine:.3e} on doubling the stations"
-        );
-    }
-
-    /// The cap on the gap at half [`PER_TURN`] stations a turn, measured
-    /// 5.4e-5.
-    const COARSE_GAP: f64 = 7e-5;
 }

@@ -1,4 +1,4 @@
-//! **A path sweep's station frame is minted at `Interval` to its floor**:
+//! **A frame carried along a path is minted at `Interval` to its floor**:
 //! each station's tangent is the path's derivative read through its
 //! hodograph (`crates/sweep/README.md` `[sweep.frame]`), so the frame a
 //! lane mints at a point path is about 3.3e-14 wide (75–150 ulps of its

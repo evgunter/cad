@@ -33,7 +33,7 @@ under this row.
 
 Found by `from-f64-is-split-by-where-the-number-comes-from`, which read every `from_f64` site against DL5.2's four sources; each is listed `owed` to this row in `scripts/gates/from-f64-sites.tsv`, where the old list filed it as a constant.
 
-- `sweep::skin` `minted` (two) and `stated_knots`: a path sweep's path (control net, knots, weights) and each station's roll reference, `f64` data mapped into the lane, and the averaged knots of its shares.
+- `sweep::skin` `minted` (two): the path that `sweep_places` carries a frame along (control net, knots, weights) and each station's roll reference, `f64` data mapped into the lane.
 - `geom_core::linalg::rigid_motion` `squared_as_stated`: a frame minted at `f64` from stated points and mapped into the scalar.
 - `geom_core::spline::basis` `Lifted::at` and `spline::knots::knot_difference`: a knot of a bare `KnotVector`, which holds no value in a scalar.
 - `geom_brep::pcurve_cache::own_interval` (`a`, `b`): a net's knot-domain ends read off its bare `KnotVector`.

@@ -3,7 +3,7 @@
 //! (cut_cylinder, boss_union, notched, washer, ball, cone, donut), the
 //! M5 PR 12 die, both halves (filleted_die, die_pips), and the NURBS
 //! set (loft_prism, plus the #210 fold's nonuniform_loft and
-//! swept_elbow) and the three spheroids — the files
+//! lofted_elbow) and the three spheroids — the files
 //! `scripts/check_step.sh` feeds to FreeCAD/OCC for the external-import
 //! acceptance. `tests/export.rs::committed_fixtures_are_byte_golden` keeps
 //! them byte-golden.

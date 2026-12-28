@@ -1,5 +1,5 @@
-//! M8-14 (#222): **long-turn sweeps certify.** `sweep_body` on helix
-//! arc paths of half a turn or more needs the integral speed meter's
+//! M8-14 (#222): **lofts along a long turn certify.** A section lofted
+//! along helix arc paths of half a turn or more needs the integral speed meter's
 //! per-span scan beside its global chord (derivation on
 //! `NurbsCurve3::speed_lower_bound`; corpus + flips in
 //! `geom/tests/curves/m8_14_long_turn_meter.rs`): a wall's seam iso
@@ -20,14 +20,14 @@
 //! helix length `Δθ·√(r² + c²)` brackets the interpolant's from
 //! above.
 //!
-//! The certified volume is the volume of the BODY the kernel built —
-//! a stack of station-to-station skinned slabs — not of the continuum
-//! tube, and the two differ by a measured discretization gap: 3.4e-6
+//! The certified volume is the volume of the BODY the kernel built, a
+//! loft through placed sections, not of the continuum tube, and the two
+//! differ by a measured discretization gap: 3.4e-6
 //! on the whole turn at 33 stations, 1.2e-6 on the half turn at 17.
 //! So the oracle here is a CONVERGENCE pin, which is the stronger
 //! statement: doubling the stations must shrink the A·L gap at least
-//! as a second-order quantity would (measured 5.5× on the half turn's
-//! first doubling and 18× on the whole turn's), on top of an absolute
+//! as a second-order quantity would (measured 5.4× on the half turn's
+//! first doubling and 19× on the whole turn's), on top of an absolute
 //! cap at the measured level and the certified enclosure pad staying
 //! orders tighter than the discretization bracket. A volume bug would
 //! break the order; a meter regression would refuse the build outright.
@@ -36,7 +36,7 @@
 
 use geom::NurbsCurve3;
 use geom_core::Point3;
-use sweep::sweep_body;
+use sweep::test_support::loft_along;
 
 use crate::common;
 use common::orient::{
@@ -87,14 +87,14 @@ fn chordal_length(path: &NurbsCurve3<f64>, samples: usize) -> f64 {
         .sum()
 }
 
-/// Sweep a centered square along a helix of `turns` revolutions at
+/// Loft a centered square along a helix of `turns` revolutions at
 /// `stations` stations; certify; return the relative gap to the
 /// Pappus `A·L` oracle (asserting the pad stays orders tighter).
 fn helix_oracle_gap(turns: f64, stations: usize) -> f64 {
     let path = helix_path(turns);
     let place = normal_start_place(&path);
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
-    let swept = sweep_body::<f64>(&profile, place, &path, stations, 3, Tol::witness())
+    let swept = loft_along::<f64>(&profile, place, &path, stations, 3, Tol::witness())
         .unwrap_or_else(|e| panic!("a {turns}-turn helical sweep must build now: {e:?}"));
     let m = topo::mass_properties(
         &swept.body,
@@ -233,7 +233,7 @@ fn assert_helix_walls_face_out(turns: f64, stations: usize) {
     let path = helix_path(turns);
     let place = normal_start_place(&path);
     let profile = quad([(-H, -H), (H, -H), (H, H), (-H, H)]);
-    let swept = sweep_body::<f64>(&profile, place, &path, stations, 3, Tol::witness())
+    let swept = loft_along::<f64>(&profile, place, &path, stations, 3, Tol::witness())
         .unwrap_or_else(|e| panic!("a {turns}-turn helical sweep must build: {e:?}"));
     assert_eq!(topo::validate(&swept.body), Ok(()), "{turns} turns: tier 1");
     assert_eq!(

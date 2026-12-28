@@ -95,7 +95,7 @@ test-utils = { path = "../test-utils" }
 # trait's docs carry the argument); dev-only, so no shipped build of
 # this crate reaches it.
 profile = { path = "../profile", features = ["test-support"] }
-# `test-support` ON: the corpus swept elbow this crate's rows tessellate
+# `test-support` ON: the corpus lofted elbow this crate's rows tessellate
 # is `sweep::test_support`'s. Five of the body's six constructions now
 # delegate to it; the sixth, a `step-export` review probe, re-derives
 # the constants deliberately and says so at the site. The feature is

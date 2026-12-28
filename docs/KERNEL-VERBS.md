@@ -20,6 +20,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Draft of a curved wall**, or of a plane wall beside a curved face | the cone that a drafted cylinder becomes, and its sections with tilted planes (`docs/DRAFT-DESIGN.md` has the table) | `topo::draft_faces`, and a document's draft, on plane walls among plane neighbours |
 | **Hole features**: counterbore, countersink, tapped hole | the vocabulary only, since each is booleans and patterns | subtract a placed cutter |
 | **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), which a document and Python write (`SweepMotion.screw`), and a boolean cuts its walls by planes square to its axis (a tap through a plate, a die) and by cylinders about it (a crest turned down, a hole drilled out, a shank on its end), but not by a cone or by a cylinder exactly as wide as its crest or root yet | keep the other part's faces at the thread square to its axis, round about it and a little wider or thinner than its crest and root, or clear of it |
+| **Sweep along a free curve**, such as a spline | no surface holds it exactly, so its walls would be fits certified within ε of the solid that the section covers (`crates/sweep/README.md` `[sweep.frame]`), and none is built (`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`). Along lines and arcs in one plane the sweep is exact (`path_sweep`), and along a screw it is a certified fit (`screw_sweep`) | loft copies of the section placed along the curve (`sweep_places`, `loft_body`). That goes through the copies, and may leave the curve between them |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Loft to a point** | a loft's section is a profile, and a point is not one. Two cases need no loft: over a circle it is a cone, over a polygon a pyramid | revolve; planes |
@@ -51,7 +52,7 @@ or meet nearly tangent.
 **Lofts and sweeps.** Consecutive sections must stack. A slab that turns
 by π or more, or whose far section leans back across its own step,
 refuses and names the slab. The second check is conservative, and
-refuses some lofts that would be valid. More stations cure the first.
+refuses some lofts that would be valid. More sections cure the first.
 
 **Spheroids.** An ellipse arc centred on the axis, with one of its own
 axes along it, revolves to a spheroid. The lily's bud is built from one

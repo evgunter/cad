@@ -22,8 +22,8 @@ use geom::NurbsCurve3;
 use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Mat3, Point3, Tol, Vec3};
 use profile::SketchPlane;
-use sweep::test_support::{loft_prism_sections, stacked_at};
-use sweep::{LoftError, Lofted, loft_body, sweep_body};
+use sweep::test_support::{loft_along, loft_prism_sections, stacked_at};
+use sweep::{LoftError, Lofted, loft_body};
 
 use crate::common;
 use common::{band_midpoint, quad};
@@ -546,16 +546,16 @@ fn an_embedded_hood_with_a_downturned_top_is_refused_by_the_far_decide() {
     }
 }
 
-/// **An embedded oblique arc sweep is refused by the far decide — the
+/// **An embedded oblique loft along an arc is refused by the far decide — the
 /// interim's disclosed cost.** A 0.4 square, its plane tilted 70° about
-/// `y` off the path's start normal, swept at three stations along a
+/// `y` off the path's start normal, lofted through three places along a
 /// 120° arc of radius 5. The body is embedded and correctly oriented
 /// (signed volume ≈ 0.553 at the merge base, tier 3 `Ok`); slab 0's far
 /// section leans back across the slab's chord, so the conservative far
 /// decide refuses it. It should BUILD once the loft door's embedding
 /// certificate retires the fold.
 #[test]
-fn an_embedded_oblique_arc_sweep_is_refused_by_the_far_decide() {
+fn an_embedded_oblique_loft_along_an_arc_is_refused_by_the_far_decide() {
     let (s120, c120) = 120f64.to_radians().sin_cos();
     let path = NurbsCurve3::new(
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -573,7 +573,7 @@ fn an_embedded_oblique_arc_sweep_is_refused_by_the_far_decide() {
         70f64.to_radians(),
     ));
     let section = quad([(-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)]);
-    match sweep_body::<f64>(&section, start, &path, 3, 2, Tol::witness()) {
+    match loft_along::<f64>(&section, start, &path, 3, 2, Tol::witness()) {
         Err(LoftError::FarSectionNotForward { slab: 0 }) => {}
         other => panic!("expected the far decide's refusal at slab 0, got {other:?}"),
     }

@@ -1868,9 +1868,7 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
         SkinError::CornerRimDegree { .. } => "corner_rim_degree",
         SkinError::PlacementCount { .. } => "placement_count",
         SkinError::NotCompatible { .. } => "not_compatible",
-        SkinError::Section { source, .. } | SkinError::Profile(source) => {
-            profile_refusal_tag(source)
-        }
+        SkinError::Section { source, .. } => profile_refusal_tag(source),
         SkinError::DomainNotUnit { .. } => "domain_not_unit",
         SkinError::BadDegree { .. } => "bad_degree",
         SkinError::NoParameterStep { .. } => "no_parameter_step",
@@ -1926,11 +1924,9 @@ pub fn strut_fault_tag(fault: &StrutFault) -> &'static str {
     }
 }
 
-/// The stable tag for one profile's refusal in a loft or path sweep —
-/// the inner arm of [`SkinError::Section`] and [`SkinError::Profile`],
-/// which a loft's section and a sweep's profile share. Each word says
-/// what the profile is, never where it sits: the locus is the outer
-/// arm's.
+/// The stable tag for one profile's refusal in a loft — the inner arm of
+/// [`SkinError::Section`]. Each word says what the profile is, never where
+/// it sits: the section is the outer arm's.
 pub fn profile_refusal_tag(err: &ProfileRefusal) -> &'static str {
     match err {
         ProfileRefusal::Invalid(_) => "invalid_profile",

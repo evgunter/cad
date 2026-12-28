@@ -139,8 +139,8 @@ pub use crate::blend::reach::{
     band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
 };
 pub use crate::blend::surgery::ring_clearance_for_tests as ring_clearance;
-use crate::skin::{Section, segment_curve};
-use crate::{Extrusion, Lofted, SketchSegment, extrude, sweep_body};
+use crate::skin::{Section, SectionLoop, segment_curve, sweep_places};
+use crate::{Extrusion, LoftError, LoftMatch, Lofted, SketchSegment, extrude, loft_body};
 use geom_core::{Interval, Tol};
 
 /// The cube side the in-crate pins build on, meters.
@@ -1236,16 +1236,82 @@ pub mod lentil_rims {
 }
 
 // ---------------------------------------------------------------------
-// The swept elbow — the corpus's one curved-path `sweep_body`.
+// Lofts along a curve, and the lofted elbow, the corpus's one of them.
 // ---------------------------------------------------------------------
+
+/// **One section lofted along a curve**: a copy of `section` on each of
+/// `stations` planes that [`sweep_places`] carries `start` to along
+/// `path`, joined in order at v-degree `v_degree`, and nothing else. It is
+/// what a caller writes who wants a spline wall that follows a curve, so
+/// its walls pass through the copies and stray from the curve between them.
+///
+/// At an enclosure scalar a wall whose `v` has an interior knot is refused
+/// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
+/// A row that hands some spline-walled body to a certifier there takes
+/// [`loft_along_held_as_points`].
+///
+/// # Errors
+///
+/// [`sweep_places`]' as [`LoftError::Skin`], and [`loft_body`]'s.
+pub fn loft_along<T: Decide + topo::AtRestPolicy>(
+    section: &[impl SectionLoop<T>],
+    start: SketchPlane<T>,
+    path: &NurbsCurve3<f64>,
+    stations: usize,
+    v_degree: usize,
+    tol: Tol,
+) -> Result<Lofted<T>, LoftError> {
+    let places = sweep_places(start, path, stations, tol).map_err(LoftError::Skin)?;
+    let sections = vec![section.to_vec(); stations];
+    loft_body(&sections, &places, &LoftMatch::InOrder, v_degree, tol)
+}
+
+/// [`loft_along`] before its finish ([`loft_body_construction`]).
+///
+/// # Errors
+///
+/// [`loft_along`]'s, short of its finish.
+pub fn loft_along_construction<T: Decide + topo::AtRestPolicy>(
+    section: &[impl SectionLoop<T>],
+    start: SketchPlane<T>,
+    path: &NurbsCurve3<f64>,
+    stations: usize,
+    v_degree: usize,
+    tol: Tol,
+) -> Result<Lofted<T, Body<T>>, LoftError> {
+    let places = sweep_places(start, path, stations, tol).map_err(LoftError::Skin)?;
+    let sections = vec![section.to_vec(); stations];
+    loft_body_construction(&sections, &places, &LoftMatch::InOrder, v_degree, tol)
+}
+
+/// **[`loft_along`]'s `f64` body at `T`, its carriers held as points**
+/// ([`f64_body_held_as_points_construction`], whose limits it has): for a
+/// row that asks a certifier about one body at `f64` and at `Interval`.
+///
+/// # Errors
+///
+/// [`sweep_places`]' as [`LoftError::Skin`], and
+/// [`f64_body_held_as_points_construction`]'s.
+pub fn loft_along_held_as_points<T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget>(
+    section: &Section,
+    start: SketchPlane<f64>,
+    path: &NurbsCurve3<f64>,
+    stations: usize,
+    v_degree: usize,
+    tol: Tol,
+) -> Result<Lofted<T, Body<T>>, LoftError> {
+    let places = sweep_places(start, path, stations, tol).map_err(LoftError::Skin)?;
+    let sections = vec![section.clone(); stations];
+    f64_body_held_as_points_construction(&sections, &places, v_degree, tol)
+}
 
 /// The elbow path's radius, meters.
 pub const ELBOW_R: f64 = 3.0;
 /// The elbow's square cross-section half-width, meters.
 pub const ELBOW_H: f64 = 0.25;
-/// The station count the elbow is skinned at.
+/// How many copies of its section the elbow is lofted through.
 pub const ELBOW_STATIONS: usize = 9;
-/// The v-degree the elbow's stations are interpolated at.
+/// The v-degree the elbow is lofted at.
 pub const ELBOW_V_DEGREE: usize = 3;
 
 /// The arc from `a` to `b` with `bulge` as a `geom-brep` sketch
@@ -1307,25 +1373,25 @@ pub fn elbow_section() -> Section {
     )]
 }
 
-/// **The swept elbow** — [`elbow_section`] carried along
-/// [`elbow_path`] at [`ELBOW_STATIONS`] stations, v-degree
-/// [`ELBOW_V_DEGREE`]: walls of degree 1×3 whose stations lie exactly
+/// **The lofted elbow** — [`elbow_section`] lofted along [`elbow_path`]
+/// ([`loft_along`]) through [`ELBOW_STATIONS`] copies at v-degree
+/// [`ELBOW_V_DEGREE`]: walls of degree 1×3 whose sections lie exactly
 /// on the quarter torus of square cross-section, so the body's volume
 /// converges to that torus's Pappus volume `(2h)²·R·π/2`.
 ///
-/// This is the tree's ONE curved-path swept body. It is the corpus
-/// constant for the STEP fixture, the tessellation rows and the
-/// skin-integrality bracket alike, and it lives here so those suites
-/// meter the same solid rather than six independent re-derivations of
-/// the same six constants. A suite that needs the halves separately —
-/// the path under a different section, the section under a different
-/// path — takes them from the two functions above.
+/// It is the corpus's spline wall that turns, which is why it is a loft:
+/// the square swept along the same arc has planes and cylinders for walls
+/// ([`crate::path_sweep()`]). The STEP fixture, the tessellation rows and
+/// the skin-integrality bracket all measure this one body. A suite that
+/// needs the halves separately — the path under a different section, the
+/// section under a different path — takes them from the two functions
+/// above.
 ///
 /// Returns the whole [`Lofted`] handoff, because a suite that checks
 /// ORIENTATION needs the wall and cap keys and not only the body;
-/// [`swept_elbow`] is the body alone, for the suites that do not.
-pub fn swept_elbow_lofted(tol: Tol) -> Lofted<f64> {
-    sweep_body::<f64>(
+/// [`lofted_elbow`] is the body alone, for the suites that do not.
+pub fn elbow_loft(tol: Tol) -> Lofted<f64> {
+    loft_along::<f64>(
         &elbow_section(),
         SketchPlane::xy(),
         &elbow_path(),
@@ -1333,12 +1399,12 @@ pub fn swept_elbow_lofted(tol: Tol) -> Lofted<f64> {
         ELBOW_V_DEGREE,
         tol,
     )
-    .expect("the curved-path sweep body builds")
+    .expect("the elbow lofts")
 }
 
-/// [`swept_elbow_lofted`]'s body alone.
-pub fn swept_elbow(tol: Tol) -> Body<f64> {
-    swept_elbow_lofted(tol).body.into_body()
+/// [`elbow_loft`]'s body alone.
+pub fn lofted_elbow(tol: Tol) -> Body<f64> {
+    elbow_loft(tol).body.into_body()
 }
 
 // ---------------------------------------------------------------------
@@ -3168,9 +3234,8 @@ fn turn_readings_of<T: Decide>(
     (reading.gap, reading.chords)
 }
 
-/// **The loft doors before their finish's verdict**: [`crate::loft_body`],
-/// [`crate::loft_profiles`] and [`crate::sweep_body`] with the built
-/// body in construction state, every key kept, its rows completed as the
+/// **The loft doors before their finish's verdict**: [`crate::loft_body`]
+/// and [`crate::loft_profiles`] with the built body in construction state, every key kept, its rows completed as the
 /// finish completes them ([`topo::test_support::completed`]). For the
 /// suites that read a loft's walls at an enclosure scalar whose finish
 /// does not run on them: at `Interval`, check 7's quadrature refuses a
@@ -3364,23 +3429,6 @@ pub fn loft_profiles_construction<T: geom_core::Decide + topo::AtRestPolicy>(
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::loft_profiles_construction(sections, matching, v_degree, tol)
-        .map(|lofted| completed_loft(lofted, tol))
-}
-
-/// [`loft_body_construction`]'s twin for [`crate::sweep_body`].
-///
-/// # Errors
-///
-/// The door's own, short of its finish.
-pub fn sweep_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
-    profile: &[impl crate::skin::SectionLoop<T>],
-    plane: profile::SketchPlane<T>,
-    path: &geom::NurbsCurve3<f64>,
-    stations: usize,
-    v_degree: usize,
-    tol: geom_core::Tol,
-) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::sweep_body_construction(profile, plane, path, stations, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
 }
 

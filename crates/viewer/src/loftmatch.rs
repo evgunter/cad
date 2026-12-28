@@ -446,8 +446,7 @@ impl Blames {
             | SkinError::Fit(_)
             | SkinError::KnotAlgebra(_)
             | SkinError::Structure(_)
-            // A path sweep's, which a loft does not raise.
-            | SkinError::Profile(_)
+            // Of places carried along a path, which a loft does not raise.
             | SkinError::PathTangentVanishes { .. }
             | SkinError::PathStationsCoincide { .. }
             | SkinError::PathFoldsBack { .. }

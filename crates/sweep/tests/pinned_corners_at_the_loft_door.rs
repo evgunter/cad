@@ -15,7 +15,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::{LoftError, LoopSegment, PinnedSite, loft_body, sweep_body};
+use sweep::test_support::loft_along;
+use sweep::{LoftError, LoopSegment, PinnedSite, loft_body};
 
 /// The 2×2 square, corner 0 at (−1, −1), counterclockwise.
 fn square() -> Vec<ProfileLoop<f64>> {
@@ -594,7 +595,7 @@ fn a_tight_bend_tube_sweeps_from_any_start() {
         for shift in [0.0f64, 45.0] {
             let profile = circle(r, toward - shift.to_radians());
             for (stations, v) in [(3usize, 2usize), (5, 2), (3, 1)] {
-                let out = sweep_body::<f64>(&profile, place, &path, stations, v, tol);
+                let out = loft_along::<f64>(&profile, place, &path, stations, v, tol);
                 builds(
                     &out,
                     shift > 0.0 && (stations, v) == (3, 1),
@@ -701,7 +702,7 @@ fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
         at(0.5, 0.3),
         at(0.0, 0.3),
     ])];
-    let swept = sweep_body::<f64>(&profile, place, &path, 3, 2, tol)
+    let swept = loft_along::<f64>(&profile, place, &path, 3, 2, tol)
         .unwrap_or_else(|e| panic!("the swept wedge builds: {e}"));
     assert_eq!(
         swept.side_faces[0]

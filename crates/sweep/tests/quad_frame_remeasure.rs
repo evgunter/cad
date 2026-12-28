@@ -16,7 +16,7 @@ use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point2, Point3, Real, RigidMotion, Tol, UnitVec3};
 use profile::{ProfileLoop, SketchPlane, circle, circle_split};
-use sweep::{loft_body, sweep_body};
+use sweep::loft_body;
 use topo::{Body, ValidationError};
 
 fn tol() -> Tol {
@@ -225,24 +225,6 @@ fn row3_swept_loop() {
             [v[0], v[1], v[2]]
         })
         .collect();
-    if env("ROW3_SWEEP", "0") == "1" {
-        let spine = loop_spine([0.0; 3]);
-        let (t0, _) = spine.domain();
-        let (start, tangent) = spine.ders1(t0);
-        let place = start_frame(start, tangent);
-        let r = sweep_body::<f64>(
-            &annulus(0),
-            SketchPlane::from_frame(place),
-            &spine,
-            9,
-            2,
-            tol(),
-        );
-        println!(
-            "ROW3 sweep_body circle 9/2: {:?}",
-            r.map(|_| "builds").map_err(|e| format!("{e:?}"))
-        );
-    }
     for off in &offs {
         let spine = loop_spine(*off);
         for &sp in &splits {

@@ -3,9 +3,9 @@
 //! refresh, the skin scenes**.
 //!
 //! The narration stays beside the scenes ([`stops`]): it is the
-//! *geometry* layer (`loft_geometry` / `sweep_geometry` — control
-//! nets, weights, the MEASURED interpolation claim, the not-ruled
-//! claim), which no render can show.
+//! *geometry* layer (`loft_geometry` — control nets, weights, the
+//! MEASURED interpolation claim, the not-ruled claim), which no render
+//! can show, and beside it a sweep, whose walls are no fit.
 //!
 //! # The scenes and the corpus (montage-v3 curation)
 //!
@@ -45,12 +45,13 @@
 //!   `LOFT_PAIR_GAP` along +x of its twin by `transform_rigid` on the
 //!   BUILT body — the walls are described NURBS nets, which the rigid
 //!   map carries by their control points.
-//! - `s_duct` — the EXACT sweep, as a document: a square along a path of
+//! - `s_duct` — a SWEEP, as a document: a square along a path of
 //!   two opposed quarter arcs ([`s_duct_stop`]).
-//! - `twisted_duct` — the FITTED sweep (`sweep_body`): the profile is
-//!   carried to stations along a spline and the walls are skinned
-//!   through them, which is what a path that is no chain of lines and
-//!   arcs takes. Its spine is the twisted cubic (At, Bt², Ct³), the
+//! - `twisted_duct` — a LOFT along a curve: copies of the section are
+//!   placed along a spline (`sweep_places`) and the walls are skinned
+//!   through them. A path that is no chain of lines and arcs has no sweep
+//!   yet, and the loft promises its sections and nothing about the curve
+//!   between them. Its spine is the twisted cubic (At, Bt², Ct³), the
 //!   class NO assembly of revolves reaches — its torsion is nowhere zero (τ = 12ABC/|r′×r″|²,
 //!   constant numerator), while a revolve's spine is a planar
 //!   circular arc and gluing revolves only concatenates planar arcs.
@@ -63,19 +64,19 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::PI;
+use core::f64::consts::{FRAC_PI_2, PI};
 
-use pncad::authoring::{p2, polygon};
+use pncad::authoring::{p2, polygon, validated};
 use pncad::document::{
     Doc, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
     SweepMotion,
 };
-use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
-use pncad::prelude::{Bulge, End, Start, Via, start};
+use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec2, Vec3};
+use pncad::prelude::{End, Start, Via, start};
+use pncad::profile::ConstructedLoop;
 use pncad::profile::SketchPlane;
-use pncad::profile::{ConstructedLoop, ConstructedSegment};
-use pncad::sweep::skin::{Section, loft_geometry, loft_parameters, sweep_geometry};
-use pncad::sweep::{SketchSegment, segment_curve, sweep_places};
+use pncad::sweep::skin::{Section, loft_geometry, loft_parameters};
+use pncad::sweep::{PathLeg, RevolveAxis, path_sweep, sweep_places};
 use pncad::topo::readback::euler_counts;
 
 use crate::scalar::frame_across;
@@ -189,61 +190,35 @@ pub fn narration(tol: Tol) {
         mid.distance(ruled)
     );
 
-    // ---- The sweep: the same profile carried along an arc path. ----
-    // The path is the arc from (0, 0) to (3, 3) with bulge 0.4.
-    // GAP (work/pydoor/a-sweep-path-is-borrowed-from-a-closed-loop.md):
-    // `sweep_geometry` takes a curve, and no public door makes one of an
-    // `OpenPath`. `geom::compose_chain` joins curves, so each leg has to be
-    // one first: the caller takes the leg out and converts it
-    // (`segment_curve`).
-    let arc_path = start(Point2::new(0.0, 0.0))
-        .arc_to(
-            Bulge {
-                p: Point2::new(3.0, 3.0),
-                b: 0.4,
-            },
-            tol,
-        )
-        .and_then(|t| t.end(tol))
-        .expect("the arc authors")
-        .chain;
-    let leg = arc_path.legs().next().expect("the chain's one leg");
-    let ConstructedSegment::Arc { arc, .. } = leg.segment else {
-        unreachable!("a bulge of 0.4 lowers to an arc");
+    // ---- The sweep: the same profile carried round a bend. ----
+    // The bend is a quarter turn about a line of the section's plane, 3 m
+    // to its left, so each wall is the surface its segment turns into: a
+    // cylinder, a plane, or a torus for the arc. Nothing is fitted.
+    let profile = validated(SketchPlane::xy(), chain(1.0, tol), tol).expect("the section");
+    let bend = PathLeg::Turn {
+        axis: RevolveAxis {
+            origin: p2(-3.0, 0.0),
+            dir: Vec2::new(0.0, -1.0),
+        },
+        angle: FRAC_PI_2,
     };
-    let (a, b) = (leg.from, leg.to);
-    let path = segment_curve(SketchSegment::Arc { a, b, arc }).expect("the path converts");
-    // The starting placement is the world frame at the path's start,
-    // turned onto its start tangent by the least turn.
-    // `sweep_geometry` carries that frame along the path from there.
-    let (t0, _) = path.domain();
-    let (p, tau) = path.ders1(t0);
-    let place = SketchPlane::from_frame(frame_across(p, tau, tol));
-    let swept =
-        sweep_geometry(&chain(1.0, tol), place, &path, 5, 3, tol).expect("the arc sweep skins");
+    let swept = path_sweep(&profile, &[bend], tol).expect("the bend sweeps");
+    let kinds: Vec<String> = swept.slabs[0].walls[0]
+        .iter()
+        .map(|w| {
+            let surface = swept.body.face_surface(w.face).expect("a wall's surface");
+            format!("{:?}", surface.kind())
+        })
+        .collect();
     println!(
-        "== sweep: 1 profile carried along an arc path at {} stations, v-degree 3 ==",
-        swept.section_params.len()
-    );
-    println!(
-        "   the START placement is the kernel's, not this caller's: \
-         RigidMotion::axes_xy(start point).turned_onto(start tangent) is the world \
-         frame turned by the least turn so its local +Z is that tangent, REFUSING \
-         typed across the band around the world -z, where the least turn is not \
-         decided (at -z itself there is no one least turn). A different \
-         roll is a rotation composed about the tangent, not a second door (the \
-         twisted_tube scene below is that caller)"
-    );
-    println!(
-        "   {} walls; the frame is path-FOLLOWING (the start frame carried station to \
-         station by the rotation-minimizing frame, which turns about no tangent); a \
-         path that turns a half turn between two stations refuses typed, and more \
-         stations sweep it",
-        swept.walls[0].len()
+        "== sweep: the same profile carried a quarter turn round a bend, exactly ==\n   its \
+         walls are what its segments turn into ({}), with no section count, no degree and no \
+         fit to choose",
+        kinds.join(", ")
     );
 
     println!(
-        "   the loft/sweep BODIES are scenes now (frontier fully retired): \
+        "   the loft and sweep BODIES are scenes now (frontier fully retired): \
          lofts (loft_prism + nonuniform_loft + twisted_loft in one cell), \
          twisted_duct — see the stops below"
     );
@@ -317,12 +292,15 @@ const S_R: f64 = 2.0;
 /// notice if one moved.
 const ELBOW_H: f64 = 0.25;
 
+/// How many copies of its section the twisted duct is lofted through.
+const DUCT_STATIONS: usize = 17;
+
 /// The twisted tube's stations. Six is enough for a degree-3 skin to
 /// follow the spine and few enough that every one of them is a
 /// number the note can print.
 pub const TUBE_STATIONS: usize = 6;
 /// The tube's outer half-width at the base: twice the neighbouring
-/// sweep's [`ELBOW_H`], so that at montage scale the HOLE and the
+/// duct's [`ELBOW_H`], so that at montage scale the HOLE and the
 /// taper are both legible on a 4.4 m spine. What the two cells share
 /// is the spine, not the section.
 const TUBE_OUT: f64 = 2.0 * ELBOW_H;
@@ -347,7 +325,7 @@ fn tube_taper(i: usize) -> f64 {
 
 /// The twisted cubic `r(t) = (At, Bt², Ct³)` on `t ∈ [−1, 1]`, the
 /// degree-3 interpolant through 33 exact points — the spine the
-/// `twisted_duct` sweep cell and the `twisted_tube` loft cell share.
+/// `twisted_duct` and `twisted_tube` lofts share.
 /// Its torsion `τ = 12ABC/|r′×r″|²` has a constant numerator, so no
 /// point of it has an osculating plane the curve stays in.
 pub fn cubic_spine() -> pncad::geom::NurbsCurve3<f64> {
@@ -374,8 +352,8 @@ fn square(h: f64, tol: Tol) -> pncad::profile::ConstructedLoop<f64> {
 
 /// The twisted tube's station placements on `path`: the world frame at
 /// its start turned onto its start tangent ([`frame_across`]), carried
-/// to each of [`TUBE_STATIONS`] uniform shares of its parameter by the
-/// sweep's own carry (`sweep_places`), then rolled `roll · u` about
+/// to each of [`TUBE_STATIONS`] uniform shares of its parameter
+/// (`sweep_places`), then rolled `roll · u` about
 /// the tangent at station `u`.
 ///
 /// Roll is a composition, not a second door: it turns the AXES about
@@ -1021,7 +999,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         s_duct_stop(tol),
     ];
 
-    // ---- The twisted duct: the sweep cell (montage-v2) ----------
+    // ---- The twisted duct: a loft along a curve ------------------
     //
     // The twisted cubic r(t) = (At, Bt², Ct³), t ∈ [−1, 1] — THE
     // canonical nonzero-torsion curve. τ = 12ABC/|r′×r″|² has a
@@ -1037,27 +1015,29 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // Profile plane normal to the start tangent — the same door the
     // narration opens with. An interpolant's start tangent is no axis
     // of the world, so an identity placement would draw the square in
-    // another plane than the one the sweep carries.
+    // a plane that is not normal to the spine.
     let (tc_t0, _) = cubic_path.domain();
     let (tc_p, tc_tau) = cubic_path.ders1(tc_t0);
     let place = SketchPlane::from_frame(frame_across(tc_p, tc_tau, tol));
-    let twisted = pncad::sweep::sweep_body::<f64>(
-        &quad(
-            [
-                (-ELBOW_H, -ELBOW_H),
-                (ELBOW_H, -ELBOW_H),
-                (ELBOW_H, ELBOW_H),
-                (-ELBOW_H, ELBOW_H),
-            ],
-            tol,
-        ),
-        place,
-        &cubic_path,
-        17,
+    let duct_section = quad(
+        [
+            (-ELBOW_H, -ELBOW_H),
+            (ELBOW_H, -ELBOW_H),
+            (ELBOW_H, ELBOW_H),
+            (-ELBOW_H, ELBOW_H),
+        ],
+        tol,
+    );
+    let duct_places = sweep_places(place, &cubic_path, DUCT_STATIONS, tol)
+        .expect("the spine carries its start frame");
+    let twisted = pncad::sweep::loft_body::<f64>(
+        &vec![duct_section; DUCT_STATIONS],
+        &duct_places,
+        &pncad::sweep::LoftMatch::InOrder,
         3,
         tol,
     )
-    .expect("the twisted-cubic sweep body builds")
+    .expect("the duct lofts along the twisted cubic")
     .body;
 
     // Continuum volume expectation A·L for ANY normal-section frame
@@ -1109,13 +1089,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         )],
     };
 
-    // ---- The twisted TUBE: the same spine, said as a LOFT --------
+    // ---- The twisted TUBE: the same spine, with the sections varying --
     //
-    // `sweep_body` above takes ONE profile and derives its own frame,
-    // so there is no argument in which a taper or a roll could be
-    // asked for. `loft_body` takes the sections and the placements as
-    // TWO lists, so both are sayable — and a section may carry a HOLE,
-    // which is the third thing this body has and its neighbour cannot.
+    // `loft_body` takes the sections and the placements as TWO lists, so
+    // a taper and a roll are both sayable, where the duct above repeats
+    // one section — and a section may carry a HOLE.
     //
     // Sharing `cubic_path` is the point. The spine's nowhere-zero
     // torsion is asserted next door and is not re-derived here; what
@@ -1218,7 +1196,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     // **The taper, measured on the stored body.** The two end caps'
     // widths are their outer squares' diagonals, and a sweep could
-    // produce neither from the other: one profile goes down the path.
+    // produce neither from the other: it carries one section.
     let (base_w, tip_w) = cap_widths(&twisted_tube);
     let want_base = TUBE_OUT * 2.0 * std::f64::consts::SQRT_2;
     let want_tip = want_base * TUBE_TAPER_END;
@@ -1249,13 +1227,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     stops.push(TourStop {
         name: "twisted_tube",
-        caption: "THE SAME SPINE, HOLLOW AND TAPERING (a loft, not a sweep)".to_string(),
+        caption: "THE SAME SPINE, HOLLOW AND TAPERING (a loft)".to_string(),
         montage: true,
         story: "the twisted cubic again — the spine whose torsion is nowhere zero, so \
-                no assembly of revolves reaches it — but said as a LOFT rather than a \
-                sweep. `sweep_body` takes ONE profile and derives its own frame, so \
-                neither a taper nor a roll is sayable to it; `loft_body` takes the \
-                sections and the placements as two lists, so the square shrinks to \
+                no assembly of revolves reaches it — with the loft's two lists used: \
+                `loft_body` takes the \
+                sections and the placements apart, so the square shrinks to \
                 half its width down the spine and turns 1 rad about it on the way. \
                 And a section may carry a HOLE: this is a capped tube, genus 1, whose \
                 volume is the solid twin's times 1 − (3/5)^2 = 16/25 exactly. Nothing \
@@ -1300,27 +1277,27 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         // Montage cell RETIRED in favour of `twisted_tube` next door,
         // which is this body's spine with three things added that no
         // extrude or revolve reaches either — a taper, a roll and a
-        // hole — and none of which a SWEEP can be asked for. The
+        // hole. The
         // torsion claim is not lost with the cell: it is this scene's,
         // it is asserted here, and `twisted_tube`'s story cites it
         // rather than re-deriving it. Standalone render and both
         // shadow proofs are untouched, which is where the spine's
         // non-planarity is looked at.
         montage: false,
-        story: "a 0.5 m square swept along the TWISTED CUBIC (2.2t, 1.3t², 1.5t³), \
-                17 stations, v-degree 3 — a spine with nowhere-zero TORSION and \
+        story: "a 0.5 m square LOFTED along the TWISTED CUBIC (2.2t, 1.3t², 1.5t³), \
+                17 copies of it, v-degree 3 — a spine with nowhere-zero TORSION and \
                 continuously varying curvature, no arc anywhere. A revolve's spine \
                 is a planar circular arc, and gluing revolves only concatenates \
                 planar arcs, so NO assembly of revolves reaches this body — unlike \
                 the planar S (s_duct), whose path is two arcs and is swept along \
-                them exactly. This spine is no chain of lines and arcs, so the walls \
-                are SKINNED through the stations. The square visibly rolls as the \
-                bend plane turns: the path-following frame carries it through the \
-                spine's torsion (the start frame, carried station to station by the \
-                rotation-minimizing frame, which turns about no tangent)",
-        ops: "sweep::sweep_body(square(h = 0.25), twisted cubic (At, Bt^2, Ct^3), \
+                them exactly. This spine is no chain of lines and arcs, and the kernel \
+                has no sweep along such a one, so the walls are SKINNED through placed \
+                sections and promise those alone. The square visibly rolls as the \
+                bend plane turns: the frame that places it is carried through the \
+                spine's torsion turning about no tangent",
+        ops: "sweep::sweep_places(twisted cubic (At, Bt^2, Ct^3), \
               A/B/C = 2.2/1.3/1.5, degree-3 interpolant through 33 exact points, \
-              17 stations, v_degree 3)",
+              17 places) -> sweep::loft_body(square(h = 0.25) on each, v_degree 3)",
         delta: 5e-3,
         note: Some(format!(
             "torsion tau = 12ABC/|r' x r''|^2 — CONSTANT numerator 12ABC = \
@@ -1332,7 +1309,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              count. Volume expectation A*L = {tc_al:.9} m^3 (L by quadrature over \
              the interpolant; centered symmetric section, so the curvature moment \
              cancels and frame roll drops out), approached through two \
-             discretizations, the 17 stations and the path interpolant, not \
+             discretizations, the 17 sections and the path interpolant, not \
              equalled",
             12.0 * TC_A * TC_B * TC_C
         )),

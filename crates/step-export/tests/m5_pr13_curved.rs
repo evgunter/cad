@@ -330,10 +330,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         // The #210 corpus fold: the same native-NURBS vocabulary on the
         // two bodies #207's skin-fit fix made exportable. Identical rows
         // to `loft_prism`, and that IS the row's content — a
-        // non-uniformly spaced loft and a curved-path sweep have no new
+        // non-uniformly spaced loft and one along a curve have no new
         // entity kinds to offer. What they had until #207 was
         // RATIONAL_B_SPLINE_* records for geometry that is not rational;
-        // that is pinned dead in `m7_swept_elbow.rs`.
+        // that is pinned dead in `m7_lofted_elbow.rs`.
         (
             "nonuniform_loft",
             &[
@@ -344,7 +344,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             ],
         ),
         (
-            "swept_elbow",
+            "lofted_elbow",
             &[
                 "PLANE",
                 "B_SPLINE_SURFACE_WITH_KNOTS",
@@ -474,7 +474,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         // Everyone else: none — a corpus document that acquired one
         // moves this pin deliberately, with its export row.
         let (want_faces, want_carriers) = match name {
-            "loft_prism" | "nonuniform_loft" | "swept_elbow" => (4usize, 4usize),
+            "loft_prism" | "nonuniform_loft" | "lofted_elbow" => (4usize, 4usize),
             _ => (0, 0),
         };
         assert_eq!(

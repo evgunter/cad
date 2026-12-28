@@ -107,3 +107,9 @@ planar S, flipped with it (`TestSDuct`). What this row still holds is
   SweepMotion.screw(ScrewStance.beside(axis), climb, turns))`. Left here:
   `TestProjectbox` building `projectbox`'s spring with it, and the audit's
   row 40.
+
+- 2026-12-28: the tour's own spring is that screw now (`spring`,
+  `demos/tour/src/projectbox.rs`), and the twisted duct is a loft along its
+  curve, so no scene sweeps out of plane. The audit's rows 21 to 23 and 40
+  are YES\*. Left here: `TestProjectbox` building the spring, which makes
+  row 40 YES.

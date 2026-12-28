@@ -1,11 +1,11 @@
 //! **A loft tangent to a cylinder's rim at a point**: the bottle's
-//! annulus fitted through [`STATIONS`] stations of the bottle's spine by
-//! `sweep_body`, standing on the neck's top rim. The scene's own loop is
-//! exact (`demo_tour::klein`); this one keeps the walls a fitted sweep
-//! has, for the rows that need them:
+//! annulus lofted through [`STATIONS`] copies placed along the bottle's
+//! spine, standing on the neck's top rim. The scene's own loop is a sweep,
+//! and exact (`demo_tour::klein`); this one keeps the walls that a loft
+//! along a bent path has, for the rows that need them:
 //!
 //! - they are rational spline walls, cut at their sections' sub-arc joints;
-//! - the fit leaves the rim 1.24° off the neck's axis, so a side of a wall
+//! - the loft leaves the rim 1.24° off the neck's axis, so a side of a wall
 //!   is tangent to the neck's cylinder at one point of the rim, and touches
 //!   the cylinder's surface again about 5 cm up, past the neck's face.
 
@@ -17,7 +17,7 @@ use pncad::geom::NurbsCurve3;
 use pncad::geom_core::{KnotVector, Point3, Tol};
 use pncad::prelude::{ConstructedLoop, circle};
 use pncad::profile::SketchPlane;
-use pncad::sweep::{LoftError, sweep_body};
+use pncad::sweep::{LoftError, LoftMatch, loft_body, sweep_places};
 use pncad::topo::{AtRestBody, Body, LeafBody as _};
 
 /// The stations along the spine, and the skin's degree through them: the
@@ -60,12 +60,12 @@ pub fn exact_spine() -> NurbsCurve3<f64> {
     .expect("the exact spine is a valid NURBS")
 }
 
-/// `section` swept along `spine` by `sweep_body` at `stations`
-/// stations and v-degree `v_degree`, from the world frame at the
+/// `section` lofted along `spine` through `stations` copies at v-degree
+/// `v_degree`, placed from the world frame at the
 /// spine's start turned onto its start tangent ([`frame_across`]). The
 /// spine is `f64` data, so its start point and tangent are constants
 /// and enter `S` as such; the section is drawn at `S`.
-pub fn swept_loop<S: Scalar>(
+pub fn lofted_loop<S: Scalar>(
     spine: &NurbsCurve3<f64>,
     section: &[ConstructedLoop<S>],
     stations: usize,
@@ -77,15 +77,11 @@ pub fn swept_loop<S: Scalar>(
     // from_f64: owed(sweep-body-makes-every-caller-derive-its-start-frame) — the start point and
     //   tangent of an f64 path, constants as the path is
     let place = frame_across(start.map(S::from_f64), tangent.map(S::from_f64), tol);
-    sweep_body::<S>(
-        section,
-        SketchPlane::from_frame(place),
-        spine,
-        stations,
-        v_degree,
-        tol,
-    )
-    .map(|l| l.body.into_body())
+    let places = sweep_places(SketchPlane::from_frame(place), spine, stations, tol)
+        .map_err(LoftError::Skin)?;
+    let sections = vec![section.to_vec(); stations];
+    loft_body::<S>(&sections, &places, &LoftMatch::InOrder, v_degree, tol)
+        .map(|l| l.body.into_body())
 }
 
 /// The loft, finished.
@@ -97,7 +93,7 @@ pub fn rim_tangent_loft<S: Scalar>(tol: Tol) -> AtRestBody<S> {
             .expect("a wall")
             .into()
     });
-    let body = swept_loop::<S>(&exact_spine(), &ring, STATIONS, V_DEGREE, tol)
-        .expect("the annulus sweeps along the spine");
+    let body = lofted_loop::<S>(&exact_spine(), &ring, STATIONS, V_DEGREE, tol)
+        .expect("the annulus lofts along the spine");
     finished("the loft", body, tol)
 }

@@ -31,7 +31,7 @@ import: Ok(Solid) solids=1 shells=1 faces=68 edges=132 vertices=87
 import: Ok(Solid) solids=1 shells=1 faces=6 edges=12 vertices=8
 ## nonuniform_loft
 import: Ok(Solid) solids=1 shells=1 faces=6 edges=12 vertices=8
-## swept_elbow
+## lofted_elbow
 import: Ok(Solid) solids=1 shells=1 faces=6 edges=12 vertices=8
 ## voided
 import: Ok(Solid) solids=1 shells=2 faces=12 edges=24 vertices=16

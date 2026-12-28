@@ -47,3 +47,5 @@ branch changes the spiric's arm alone, so the drift reads as main's, with
 `swept_elbow`'s volume above; it was not run on main itself.
 
 - 2026-12-26 — Read again at `1b4bca6ef4` (OVOID, `ovoid/spheroid-step`, whose diff touches none of these bodies): `cut_cylinder` still at 1405.83, and five more sidecars are stale in their last digits, `boss_union`, `donut`, `loft_prism`, `nonuniform_loft` and `swept_elbow`.
+
+- 2026-12-28 — Read again on LATHE's `lathe/fitted-sweep-goes`, from main `9157d0a93`: `cut_cylinder`, `boss_union`, `donut`, `loft_prism`, `nonuniform_loft` and `spheroid_zone`. The elbow is a loft now (`lofted_elbow`), another body, and its sidecar and its STEP file were taken afresh with it.

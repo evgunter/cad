@@ -2,7 +2,7 @@
 //! #256 ruling.**
 //!
 //! The original row asserted first-re-export byte alignment against
-//! the committed bytes for `nonuniform_loft` and `swept_elbow`, with
+//! the committed bytes for `nonuniform_loft` and `lofted_elbow`, with
 //! two named token-divergence classes (`-0.0` hygiene, the
 //! uncertainty record off-ε). Since D7 stage-1 always-promote, each
 //! fixture's two exactly-planar spline walls (plane residuals ~1e-16,
@@ -54,7 +54,7 @@ const FOLD_PROMOTIONS: [FixturePromotionRow; 2] = [
         1e-15,
     ),
     (
-        "swept_elbow",
+        "lofted_elbow",
         [(165, PromotedKind::Plane), (228, PromotedKind::Plane)],
         1e-15,
     ),

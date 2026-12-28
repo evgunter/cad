@@ -31,10 +31,9 @@ pub fn at_rest(body: &Body<f64>) -> AtRestBody<f64> {
 /// `B_SPLINE_SURFACE_WITH_KNOTS` vocabulary refusal — that unit
 /// retired (the S9 flip recorded in `review_k3_probe.rs`).
 ///
-/// `nonuniform_loft` and `swept_elbow` joined at the #210 corpus fold
+/// `nonuniform_loft` and `lofted_elbow` joined at the #210 corpus fold
 /// (15 → 17): the exportable class #207's skin-fit fix opened — a loft
-/// whose sections are NON-uniformly spaced, and the tree's first
-/// curved-path `sweep_body`. Both are non-rational NURBS-walled, so
+/// whose sections are NON-uniformly spaced, and one along a curve. Both are non-rational NURBS-walled, so
 /// they put M7-3's surface arm, its IsoCurve seam rung and its rim
 /// pcurve re-mint on bodies the writer could not produce until #210.
 ///
@@ -56,7 +55,7 @@ pub const SOLID_FIXTURES: &[&str] = &[
     "composed_die",
     "loft_prism",
     "nonuniform_loft",
-    "swept_elbow",
+    "lofted_elbow",
     "voided",
 ];
 

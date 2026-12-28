@@ -1238,7 +1238,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
     ),
     (
-        "../step-export/tests/fixtures/swept_elbow.step",
+        "../step-export/tests/fixtures/lofted_elbow.step",
         Pass(1, 1, 6, 12, 8),
     ),
     (

@@ -834,7 +834,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
+            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -844,8 +844,7 @@ mod kernel {
     }
 
     test_utils::f6_variants! {
-        /// `ProfileRefusal`'s arms, for the `Skin/Section/` and
-        /// `Skin/Profile/` rows.
+        /// `ProfileRefusal`'s arms, for the `Skin/Section/` rows.
         pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, Segment];
     }
 
@@ -1231,7 +1230,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             use sweep::{ProfileRefusal as S, SkinError as E};
             let mut levels = vec![level("SkinError", &**e)];
             match &**e {
-                E::Section { source, .. } | E::Profile(source) => {
+                E::Section { source, .. } => {
                     levels.push(level("ProfileRefusal", source));
                     match source {
                         S::Segment(segment) => levels.push(level("SegmentError", segment)),
@@ -4636,17 +4635,9 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
     ];
     sources
         .into_iter()
-        .flat_map(|(n, source)| {
-            [
-                (
-                    format!("Section/{n}"),
-                    E::Section {
-                        section: 2,
-                        source: source.clone(),
-                    },
-                ),
-                (format!("Profile/{n}"), E::Profile(source)),
-            ]
+        .map(|(n, source)| {
+            let refused = E::Section { section: 2, source };
+            (format!("Section/{n}"), refused)
         })
         .collect()
 }

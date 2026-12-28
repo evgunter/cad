@@ -17,7 +17,7 @@
 //! assemblies per face:
 //!
 //! ```text
-//! swept_elbow, memo of NurbsFaceBound (the reviewed head f5ab8bab):
+//! lofted_elbow, memo of NurbsFaceBound (the reviewed head f5ab8bab):
 //!   nurbs faces = 4   assemblies = 8  (2.00/face)   patch reads = 0
 //! ```
 //!
@@ -28,7 +28,7 @@
 //! with the finer fact; the chart lane clones it. Re-measured:
 //!
 //! ```text
-//! swept_elbow, memo of NurbsCellGrid (this head):
+//! lofted_elbow, memo of NurbsCellGrid (this head):
 //!   nurbs faces = 4   assemblies = 4  (1.00/face)
 //! ```
 //!
@@ -52,7 +52,7 @@ use mesh::budget::{self, Mode};
 /// that bypasses the memo, which is the regression this row exists for.
 #[test]
 fn cert10r1_one_assembly_per_described_nurbs_face() {
-    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
+    let body = sweep::test_support::elbow_loft(Tol::witness()).body;
     let faces = body
         .faces()
         .filter(|(fk, _)| {
