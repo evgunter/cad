@@ -81,8 +81,8 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
 /// positive and finite); the lip's arm records its overflowed centre as
 /// numbers, and predicate 1 reads the supports' curvature against the
 /// radius first, as it does at any size: `RadiusHeadroom`. The chamfer's
-/// foot runs far off its face, which its clearance reads. On the base this fillet panicked in
-/// `Circle::new: radius NaN`.
+/// foot runs far off its face, which its clearance reads. On the base this
+/// fillet panicked in `Circle::new: radius NaN`.
 ///
 /// Mutant: an arm minting its spine or trims as it computes them refuses
 /// `ComputedSize` at the arm, before predicate 1, and reds the variant.

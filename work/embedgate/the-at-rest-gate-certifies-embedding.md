@@ -1729,3 +1729,41 @@ body passes to 0.13 m. Both walls' seams stood at one azimuth; seams turned
 apart were not run. The probe is `probe_w5_2`,
 `cavity_through_a_wall_at_every_door`, on branch
 `ovoid/review-spheroid-readers-w5-2`.
+
+## 2026-12-28: a body of two solids that overlap finishes, on main and on the gate
+
+**The gate asks each solid alone**, a marked *Not yet* in DESIGN on
+`embedgate/gate` ("The embedding question"), so nothing at the finish places one
+solid outside another. These eight bodies are its rows: each must refuse once the
+question between solids is asked. In each, a square peg 0.1 m across, a second
+solid, runs through a wall of the first.
+
+Asked on main `d07c30b2d78` at ε 1e-9, 1e-6 and 1.37e-12, and on the gate
+`83a80833290` at 1e-9, 1e-6 and 1e-12. The answers are the same at every one:
+
+| the wall that the peg runs through | volume finished | finish: main, gate | tier 3′ with no records, on both | `clearance::embedded` over all the faces, on both |
+|---|---|---|---|---|
+| plane (a chamfer) | 3.763500 | 0.01 s, 0.04 s | 5 `UnrecordedContact`, the first an `EdgeFacePierce` | `Crosses` |
+| cylinder, convex | 3.907199 | 0.02 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| cylinder, concave | 3.620010 | 0.02 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| cone | 11.139974 | 0.03 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| sphere, convex | 16.769520 | 0.02 s, 0.11 s | 5 `CensusUndecidable` | `Crosses` |
+| torus, convex | 11.944327 | 0.07 s, 0.47 s | 5 `CensusUndecidable` | `Crosses` |
+| torus, concave | 10.373478 | 0.02 s, 0.19 s | 5 `CensusUndecidable` | `Crosses` |
+| sphere, concave (a bowl) | 18.078568 | 0.02 s, 0.17 s | 5 `CensusUndecidable` | `Crosses` |
+
+The volume counts the overlap twice. The times are the slowest of the three, in
+a debug build on a busy machine.
+
+**The gate takes nothing back here**, since main finishes all eight too.
+
+**Who is told.** A caller who asks tier 3′ is refused, and `finish_assembled` on
+the same two solids as parts reports 5 findings and still hands the body on. For
+the chamfer the finding is the crossing itself. For the seven curved walls it
+says only that the kernel cannot tell whether the two touch
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`),
+which is also what it says of two parts that stand near each other and are sound.
+
+**The bodies** are the last eight of `crates/sweep/examples/pierced_wall_probe.rs`:
+`cargo run -p sweep --example pierced_wall_probe -- "second solid"`. The gate has
+no copy of the file, and main's needs three small changes to compile there.

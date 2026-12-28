@@ -1734,7 +1734,7 @@ fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) ->
 /// In order, each on its own margin: the two supports' departures from
 /// the circle's axis (`BlendDecision::SupportCoaxiality`, as the
 /// fillet's coaxial rows decide theirs); the room the traces leave the
-/// band (`BlendDecision::SetbackRoom`, [`setback_room`]), before a foot is
+/// band (`BlendDecision::ChamferRoom`, [`setback_room`]), before a foot is
 /// read past where its trace runs; each trim circle off the axis; and
 /// which surface runs through the two circles ([`revolved_form`]). A
 /// support the sheet does not trace is a pair the chamfer's table does
@@ -1781,7 +1781,7 @@ fn chamfer_arm<T: Decide + Bounds>(
     let room = setback_room(p, supports, setback);
     match classify(
         at.site(),
-        BlendDecision::SetbackRoom,
+        BlendDecision::ChamferRoom,
         Margin::of(room),
         band,
     )? {
@@ -1789,7 +1789,7 @@ fn chamfer_arm<T: Decide + Bounds>(
         sign => {
             return Err(BlendError::SetbackDoesNotFit {
                 meet: at.meet,
-                margin: classified(BlendDecision::SetbackRoom, room, band, sign),
+                margin: classified(BlendDecision::ChamferRoom, room, band, sign),
                 setback: certified_lo(setback),
             });
         }
@@ -1816,7 +1816,7 @@ fn chamfer_arm<T: Decide + Bounds>(
 /// neither certainly flat nor certainly a cone, and it escalates.
 ///
 /// Both zero would put the feet at one point, which
-/// `BlendDecision::SetbackRoom` has decided they are not: the room is no
+/// `BlendDecision::ChamferRoom` has decided they are not: the room is no
 /// more than their distance.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
 // through classify; a bracket read only to report a refusal or to pick
@@ -2317,10 +2317,14 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     let mut smooth = Vec::new();
     for meet in &req.meets {
         match *meet {
-            Meet::Edge(edge) => match resolve_link(body, edge, size, band, kind)? {
-                Resolved::Link(link) => links.push(link),
-                Resolved::Smooth(edge, margin) => smooth.push((edge, margin)),
-            },
+            Meet::Edge(edge) => {
+                match resolve_link(body, edge, size, band, kind).map_err(|unbuilt| {
+                    super::grown::told(body, &req.meets, edge, unbuilt, (size, kind, band))
+                })? {
+                    Resolved::Link(link) => links.push(link),
+                    Resolved::Smooth(edge, margin) => smooth.push((edge, margin)),
+                }
+            }
             Meet::Contact(contact) => {
                 // Each crescent's arm: the knife's, between its two
                 // supports, toward the void (`super::contact`). The
@@ -2630,7 +2634,7 @@ fn edge_surfaces<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<(SurfaceKey
 /// do, and more. Anything that narrows it must narrow the recourse with
 /// it; anything that widens the other two must not silently assume this
 /// one already screened it.
-fn is_seam_vertex<T: Decide>(
+pub(super) fn is_seam_vertex<T: Decide>(
     body: &Body<T>,
     edges: &[EdgeKey],
     rim_lists: impl FnOnce(EdgeKey, &[EdgeKey]) -> bool,
@@ -3596,6 +3600,66 @@ fn point_at<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Result<Point3<T>, B
         })
 }
 
+/// Whether `topo::query::rim_of` lists every one of `arcs` from `seed`:
+/// [`is_seam_vertex`]'s question of that door.
+pub(super) fn rim_lists<T: Decide>(body: &Body<T>, seed: EdgeKey, arcs: &[EdgeKey]) -> bool {
+    topo::query::rim_of(body, seed).is_ok_and(|listed| arcs.iter().all(|e| listed.contains(e)))
+}
+
+/// Whether a band along `edge`, between the faces `supports`, would stop at
+/// the trivalent `vertex` where its edge runs on smoothly
+/// ([`UnbuiltEnd::RunOut`]); `edges` are the vertex's.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
+// bracket, and carries the bound to the link resolution that does
+pub(super) fn smooth_run_out<T: topo::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    (vertex, edges): (VertexKey, &[EdgeKey]),
+    (edge, supports): (EdgeKey, [FaceKey; 2]),
+    requested: &[EdgeKey],
+    (size, kind, band): (Size<T>, BlendKind, Band),
+) -> Result<Option<UnbuiltEnd>, BlendError> {
+    // A request that stops where its edge runs on smoothly: a smooth
+    // edge at the end (a tangency seam, which no request carries) meets
+    // one of the link's supports, so the outline runs on past the end,
+    // tangentially, and the band would stop against a face tangent to its
+    // own support. The edge the run goes on into is the vertex's third,
+    // between the link's other support and the tangent face, and that is
+    // the edge the refusal names: the one whose request carries the band
+    // on. That is the end's situation whatever the link's arm, and it is
+    // read before anything a cut-off or a corner would read.
+    for e in edges.iter().filter(|e| !requested.contains(e)) {
+        if let Ok(Resolved::Smooth(..)) = resolve_link(body, *e, size, band, kind) {
+            let sides = topo::readback::edge_sides(body, *e).map_err(|_| {
+                unresolved(
+                    EntityId::Edge(*e),
+                    "a smooth edge's two faces at a chain end",
+                )
+            })?;
+            let (f, g) = sides.faces();
+            if [f, g].iter().any(|&x| supports.contains(&x)) {
+                let Some(&next) = edges.iter().find(|&&x| x != edge && x != *e) else {
+                    return Err(invariant_broken(
+                        EntityId::Vertex(vertex),
+                        "a trivalent chain end carries no third edge beside its link and seam",
+                    ));
+                };
+                if requested.contains(&next) {
+                    return Err(invariant_broken(
+                        EntityId::Edge(next),
+                        "a chain ends where its run goes on smoothly into a requested edge",
+                    ));
+                }
+                return Ok(Some(UnbuiltEnd::RunOut {
+                    vertex,
+                    unrequested: next,
+                    odd: None,
+                }));
+            }
+        }
+    }
+    Ok(None)
+}
+
 /// Predicate 6 at one termination vertex, beside the link that reaches
 /// it and against the `requested` edges: the [`BandEnd`] it classified,
 /// or `None` at the end of a band about a circular rim whose vertex
@@ -3646,10 +3710,7 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     // A chart seam crossing a smooth rim is NOT a corner, so it is
     // recognized before the valence is read as a corner configuration —
     // otherwise the refusal describes a wedge that is not there.
-    let rim_lists = |seed: EdgeKey, arcs: &[EdgeKey]| {
-        topo::query::rim_of(body, seed).is_ok_and(|listed| arcs.iter().all(|e| listed.contains(e)))
-    };
-    if is_seam_vertex(body, &edges, rim_lists) {
+    if is_seam_vertex(body, &edges, |seed, arcs| rim_lists(body, seed, arcs)) {
         return refuse(UnbuiltEnd::Seam { vertex });
     }
     // A ruled band terminates where its supports do, in a cap, not in
@@ -3706,44 +3767,15 @@ fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     if valence != 3 {
         return refuse(UnbuiltEnd::Valence { vertex, valence });
     }
-    // A request that stops where its edge runs on smoothly: a smooth
-    // edge at the end (a tangency seam, which no request carries) meets
-    // one of the link's supports, so the outline runs on past the end,
-    // tangentially, and the band would stop against a face tangent to its
-    // own support. The edge the run goes on into is the vertex's third,
-    // between the link's other support and the tangent face, and that is
-    // the edge the refusal names: the one whose request carries the band
-    // on. That is the end's situation whatever the link's arm, and it is
-    // read before anything a cut-off or a corner would read.
-    for e in edges.iter().filter(|e| !requested.contains(e)) {
-        if let Ok(Resolved::Smooth(..)) = resolve_link(body, *e, size, band, kind) {
-            let sides = topo::readback::edge_sides(body, *e).map_err(|_| {
-                unresolved(
-                    EntityId::Edge(*e),
-                    "a smooth edge's two faces at a chain end",
-                )
-            })?;
-            let (f, g) = sides.faces();
-            if [f, g].iter().any(|&x| x == link.face_a || x == link.face_b) {
-                let Some(&next) = edges.iter().find(|&&x| x != link.edge() && x != *e) else {
-                    return Err(invariant_broken(
-                        EntityId::Vertex(vertex),
-                        "a trivalent chain end carries no third edge beside its link and seam",
-                    ));
-                };
-                if requested.contains(&next) {
-                    return Err(invariant_broken(
-                        EntityId::Edge(next),
-                        "a chain ends where its run goes on smoothly into a requested edge",
-                    ));
-                }
-                return refuse(UnbuiltEnd::RunOut {
-                    vertex,
-                    unrequested: next,
-                    odd: None,
-                });
-            }
-        }
+    let supports = [link.face_a, link.face_b];
+    if let Some(end) = smooth_run_out(
+        body,
+        (vertex, &edges),
+        (link.edge(), supports),
+        requested,
+        (size, kind, band),
+    )? {
+        return refuse(end);
     }
     // Two of the three, one of them a band about a circular rim: the turn,
     // read before the neighbours are resolved, since the third edge is not
