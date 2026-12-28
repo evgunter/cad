@@ -1676,6 +1676,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::SetbackDoesNotFit { .. } => "setback_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",
         BlendError::Unfitted { .. } => "unfitted",
+        BlendError::UnbuiltRun { .. } => "unbuilt_run",
         BlendError::Ungrown(ungrown) => match ungrown.why {
             UngrownWhy::Stops { .. }
             | UngrownWhy::ContactsMeet { .. }

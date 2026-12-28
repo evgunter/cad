@@ -90,11 +90,9 @@
 //! wall too, or a PLANE: a full revolve mints each plane wall as one
 //! face with no seam, a disc or an annulus whose circles are its outer
 //! cycle and its ring. The band is minted as one more wall of the
-//! one-face shape: per crossing, the MATE's seam split plus the HOST's
-//! own foot, one closed-edge `mef` per support carving its strip, one
-//! rim `kef` merging the strips, and the ladder's own closure `kev`
-//! retiring the rim vertex and fan-merging the MATE seam's remnant into
-//! the slit.
+//! one-face shape, by [`super::cycle`]'s carve of a closed run of edges,
+//! which owns the moves; what this shape states of it is the trims, each
+//! the rim's own arc scaled in its own frame, and the feet.
 //!
 //! **The HOST's foot comes one of two ways, and that is where the
 //! annulus shapes part.** Where the host side is walls, a seam meets
@@ -105,10 +103,7 @@
 //! coplanar-face merge leaves of a pole-touching cap — the crossing is
 //! TRIVALENT, there is no host seam, and the foot is minted by the
 //! LADDER's strut instead. On a rim of one edge the host's kind decides
-//! which: a plane carries no seam. Everything after it is the same six
-//! moves, except that a rim of ONE arc has one strut and so no chord
-//! between two feet: its host trim takes [`super::cycle`]'s route
-//! through the host's own cycle.
+//! which: a plane carries no seam.
 //!
 //! # What decides, and what does not
 //!
@@ -5282,8 +5277,8 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
 /// arc between them.
 ///
 /// This is the SEAM side's pick, keyed on the two pieces a split leaves
-/// at a foot. A hostless host has no pieces and is picked by position
-/// instead ([`flank`]); the two are not one because what they
+/// at a foot. A chord between two struts' feet has no pieces and is picked
+/// by position instead ([`flank`]); the two are not one because what they
 /// key on is what differs.
 fn trim_chords<T: Decide>(
     body: &Body<T>,
@@ -5337,13 +5332,13 @@ type Flank = ((HalfEdgeKey, VertexKey), (HalfEdgeKey, VertexKey));
 /// ONE spelling for every chord the carve hangs between two existing
 /// vertices — here, and in the two open bands under `open/` through
 /// [`chord_site`]: the corner arc (`0, 2`, keyed on the half-edge ENDING at
-/// the corner), the hostless host's rim arc (`1, 2`, keyed on the arc's
-/// own half), and the ruled band's cap arc (`0, 2`) and trimlines
+/// the corner), a closed run's arc on either support (`1, 2`, keyed on the
+/// arc's own half, [`super::cycle`] and the mixed rim's host), and the ruled band's cap arc (`0, 2`) and trimlines
 /// (`1, 2`).
 ///
 /// **What is NOT shared is what a foot IS**, and that is deliberately
 /// the caller's: the ladder's mate side asks for a meridian split
-/// point, the hostless host for one of this phase's strut feet, the
+/// point, a closed run for one of its own feet, the
 /// ruled band for the rim split it just made — and each refuses in its
 /// own words. Returning the vertices rather than taking a predicate
 /// keeps each caller's check at its own site, where its refusal
@@ -5826,7 +5821,10 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     let host_feet: Vec<VertexKey> = host_struts.iter().map(|(v, _)| *v).collect();
 
-    // ---- (3)+(4) The trims. ----
+    // ---- (3)+(4) The trims. Not `cycle::trim`'s, though the moves are: a
+    // link here has a trim of its own, drawn between its feet as the body
+    // holds them (`work/canal/a-mixed-rim-cuts-its-trims-by-a-walk-of-its-own.md`).
+    // ----
     let foot_point = |body: &Body<T>, v: VertexKey| {
         point_of(body, v).ok_or_else(|| unresolved(EntityId::Vertex(v), "a mixed rim's foot"))
     };

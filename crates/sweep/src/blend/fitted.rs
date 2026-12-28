@@ -24,11 +24,24 @@
 //!   may lie on the seam.
 //!
 //! The support with no seam at a crossing is cut there only to be joined
-//! again: its trim runs through.
+//! again: its trim runs through. So that cut may stand anywhere between the
+//! seams that do meet the trim, and is spread evenly there ([`places`]).
+//! The closure's may not: the slit is a column of the chart, whose two ends
+//! are the two rows'.
+//!
+//! **Where the slit starts.** The two trims are not the edge: across a band
+//! the seam of one wall can fall on the other side of a seam of the other
+//! wall than it does on the edge. The carve takes the crossings in the
+//! edge's order, so the slit starts at a crossing about which each trim
+//! meets its own support's seams in that order. A crossing that one seam
+//! meets comes first, so the slit's end there is that seam's alone.
 //!
 //! **The witness** of the description, which says which of the crossing
-//! offsets' paths the band is on, is the closure's centre, and is held to
-//! lie in one of the growth's sections.
+//! offsets' paths the band is on, is the closure's centre. A half-plane may
+//! hold several centres, a seam beside the rim's side two close together.
+//! The one taken lies in one of the growth's sections, and so on the edge's
+//! own branch, and touches the support on the seam's own piece
+//! ([`described`]).
 //!
 //! **The order.** Every chain with an arm is carved and described first, on
 //! the same clone, and the reach of the grown bands is read on that body
@@ -43,6 +56,7 @@
 //! vertices, each cut through [`super::surgery::split_fragment`]. So a run
 //! carved after another finds the piece of a seam that is left.
 
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use geom::{BlendForm, BlendSupport, Curve3, NormalSide, NurbsSurface, Surface};
@@ -68,10 +82,9 @@ use super::naming::BlendNaming;
 use super::reach::{GrownBand, grown_reach};
 use super::surgery::{
     ContactCarrier, SourceFaces, attach_contact, disagrees, halves_of, invariant_broken, op,
-    point_of, split_param_in_span, surface_missed, unbuilt_chain, unbuilt_geometry, unresolved,
-    unwalked,
+    point_of, split_param_in_span, surface_missed, unbuilt_geometry, unresolved, unwalked,
 };
-use super::{BlendError, BlendKind, BlendSite, carrier_frame_refused};
+use super::{BlendError, BlendKind, BlendSite, UnbuiltRun, carrier_frame_refused};
 
 /// The feet by the supports' places.
 const FEET: [BlendFoot; 2] = [BlendFoot::First, BlendFoot::Second];
@@ -170,14 +183,16 @@ fn reach<T: Decide + Bounds + topo::AtRestPolicy>(
         // A chain's carve takes a feature wholly inside its band with it,
         // edges and all.
         if let Some(&gone) = edges.iter().find(|&&e| body.get_edge(e).is_none()) {
-            return Err(unbuilt_chain(
-                gone,
-                "another band of the request takes this edge with its material",
-            ));
+            return Err(unbuilt(gone, EntityId::Edge(gone), UnbuiltRun::Taken));
         }
         bands.push(GrownBand::of(body, (edges[0], &edges), &run.growth, band)?);
     }
     grown_reach(body, &bands, band)
+}
+
+/// The run of `edge` meets its supports at `at` in a way not built.
+fn unbuilt(edge: EdgeKey, at: EntityId, why: UnbuiltRun) -> BlendError {
+    BlendError::UnbuiltRun { edge, at, why }
 }
 
 /// The run's crossings, each at the start of the part of its place.
@@ -199,22 +214,25 @@ fn crossings<T: Decide + topo::AtRestPolicy>(
             // The battery grew the run through this vertex over its own two
             // supports, so any third edge there is a cut of one of them.
             let Some(slot) = side.map(|side| &mut seams[side]) else {
-                return Err(unbuilt_chain(
+                return Err(unbuilt(
                     part.edge,
-                    "an edge that is no seam of a support meets a closed run",
+                    EntityId::Vertex(vertex),
+                    UnbuiltRun::OtherEdge,
                 ));
             };
             if slot.replace(e).is_some() {
-                return Err(unbuilt_chain(
+                return Err(unbuilt(
                     part.edge,
-                    "two seams of one support meet a closed run at one vertex",
+                    EntityId::Vertex(vertex),
+                    UnbuiltRun::TwoSeams,
                 ));
             }
         }
         if seams == [None; 2] {
-            return Err(unbuilt_chain(
+            return Err(unbuilt(
                 part.edge,
-                "a closed run has a vertex where neither support has a seam",
+                EntityId::Vertex(vertex),
+                UnbuiltRun::NoSeam,
             ));
         }
         out.push(At { vertex, seams });
@@ -257,36 +275,75 @@ impl<T: Decide + Bounds> HalfPlane<T> {
     }
 }
 
-/// **Plan one run** against `body`: the band's description and its fit from
-/// the closure, each crossing's place along the band, and the trims.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a bracket read
-// only to pick among readings a certificate decides after
+/// The half-planes of a crossing's seams, by support.
+fn planes<T: Decide>(
+    body: &Body<T>,
+    supports: &[Surface<T>; 2],
+    at: &At,
+    named: EdgeKey,
+    band: Band,
+) -> Result<[Option<HalfPlane<T>>; 2], BlendError> {
+    let mut planes = [None, None];
+    for (i, plane) in planes.iter_mut().enumerate() {
+        if let Some(seam) = at.seams[i] {
+            *plane = Some(half_plane(body, &supports[i], seam, named, band)?);
+        }
+    }
+    Ok(planes)
+}
+
+/// **Plan one run** against `body`, from the first crossing that a slit can
+/// start at (module docs, "Where the slit starts").
+///
+/// # Errors
+///
+/// The first crossing's own reason where no crossing serves.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
+// bracket, and carries the bound to the plan that does
 fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &Body<T>,
     run: &GrownRun,
     verdict: &BatteryVerdict<T>,
-    (band, tol): (Band, Tol),
+    at_rest: (Band, Tol),
 ) -> Result<Plan<T>, BlendError> {
-    let size = verdict.size;
-    let footing = run.footing;
     let crossed = crossings(body, run)?;
-    // The closure: a crossing one seam meets, where there is one, so the
-    // slit's end there is that seam's alone.
-    let closure = crossed
-        .iter()
-        .position(|c| c.seams.iter().flatten().count() == 1)
-        .unwrap_or(0);
-    let turned = |i: usize| (i + closure) % crossed.len();
-    let parts: Vec<Part> = (0..crossed.len()).map(|i| run.parts[turned(i)]).collect();
-    let crossed: Vec<At> = (0..crossed.len()).map(|i| crossed[turned(i)]).collect();
-    let (Some(first), Some(start)) = (parts.first().copied(), crossed.first().copied()) else {
+    let mut starts: Vec<usize> = (0..crossed.len()).collect();
+    starts.sort_by_key(|&i| crossed[i].seams.iter().flatten().count());
+    let mut first = None;
+    for closure in starts {
+        let turned = |i: usize| (i + closure) % crossed.len();
+        let parts: Vec<Part> = (0..crossed.len()).map(|i| run.parts[turned(i)]).collect();
+        let at: Vec<At> = (0..crossed.len()).map(|i| crossed[turned(i)]).collect();
+        match plan_from(body, run, (&parts, &at), verdict, at_rest)? {
+            ControlFlow::Break(plan) => return Ok(plan),
+            ControlFlow::Continue(refusal) => first = first.or(Some(refusal)),
+        }
+    }
+    let Some(refusal) = first else {
         unreachable!("a grown run has at least the edge it was grown from")
     };
+    Err(refusal)
+}
+
+/// The plan whose slit starts at the first of the crossings, or why it
+/// cannot start there.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
+// bracket, and carries the bound to the readings that do
+fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
+    body: &Body<T>,
+    run: &GrownRun,
+    (parts, crossed): (&[Part], &[At]),
+    verdict: &BatteryVerdict<T>,
+    (band, tol): (Band, Tol),
+) -> Result<ControlFlow<Plan<T>, BlendError>, BlendError> {
+    let first = parts[0];
     let named = first.edge;
-    let unfitted = |refusal: BlendFitError| BlendError::Unfitted {
-        edge: named,
-        refusal: Box::new(refusal),
+    let support = |i: usize| -> Result<Surface<T>, BlendError> {
+        body.face_surface(first.faces[i])
+            .cloned()
+            .map_err(|m| surface_missed(first.faces[i], "a grown run's support", m))
     };
+    let supports = [support(0)?, support(1)?];
     // The battery hands on a run only where the scalar holds the fit.
     let no_fit = || {
         unbuilt_geometry(
@@ -295,64 +352,9 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
         )
     };
     let lane = T::offset_fit_lane().ok_or_else(no_fit)?;
+    let description = described(body, run, (&first, &crossed[0]), &supports, verdict, band)?;
 
-    // ---- The description, its witness the closure's centre. ----
-    let support = |i: usize| -> Result<Surface<T>, BlendError> {
-        body.face_surface(first.faces[i])
-            .cloned()
-            .map_err(|m| surface_missed(first.faces[i], "a grown run's support", m))
-    };
-    let supports = [support(0)?, support(1)?];
-    let Some(on) = (0..2).find(|&i| start.seams[i].is_some()) else {
-        unreachable!("every crossing has a seam (`crossings`)")
-    };
-    let planes = |at: &At| -> Result<[Option<HalfPlane<T>>; 2], BlendError> {
-        let mut planes = [None, None];
-        for (i, plane) in planes.iter_mut().enumerate() {
-            if let Some(seam) = at.seams[i] {
-                *plane = Some(half_plane(body, &supports[i], seam, named, band)?);
-            }
-        }
-        Ok(planes)
-    };
-    let closing = planes(&start)?;
-    let Some(plane) = &closing[on] else {
-        unreachable!("a half-plane was made for every seam")
-    };
-    let corner = point_of(body, start.vertex)
-        .ok_or_else(|| unresolved(EntityId::Vertex(start.vertex), "a rim vertex"))?;
-    let near = nearest_center(run, corner)
-        .ok_or_else(|| disagrees(EntityId::Edge(named), "a growth holds its own sections"))?;
-    let form = match verdict.kind {
-        BlendKind::Fillet => BlendForm::Ball,
-        BlendKind::Chamfer => BlendForm::Chamfer,
-    };
-    let described = [0, 1].map(|i| BlendSupport {
-        surface: supports[i].clone(),
-        side: match ball_side(footing.convexity, footing.senses[i]) {
-            SurfaceSide::Inner => NormalSide::Against,
-            SurfaceSide::Outer => NormalSide::Along,
-        },
-    });
-    let description = lane
-        .blend_across(
-            form,
-            described,
-            size.get(),
-            near,
-            (plane.frame.origin(), plane.frame.axis()),
-        )
-        .map_err(unfitted)?;
-    let witness = description.witness;
-    // The witness is on the edge's own branch where it lies on the path
-    // through one of the growth's sections.
-    if !in_a_section(run, witness) {
-        return Err(unfitted(BlendFitError::SpineLost {
-            at: near.to_array(),
-        }));
-    }
-
-    // ---- The fit, once round from there. ----
+    // ---- The fit, once round from the witness. ----
     let (carrier, t0, t1) = carrier_of(body, first.edge)?;
     let along = if first.forward {
         carrier.deriv(t0)
@@ -360,13 +362,13 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
         -carrier.deriv(t1)
     };
     let stretch = SpineStretch {
-        start: witness,
+        start: description.witness,
         along,
         end: StretchEnd::Closes,
     };
     let spec = lane
         .fit_blend_spec(Arc::new(description), stretch, tol)
-        .map_err(unfitted)?;
+        .map_err(|refusal| unfitted(named, refusal))?;
     let fit = spec.fit.clone();
     let slot = SurfaceSlot::certify_where_held(spec, Some(lane), tol)
         .ok_or_else(no_fit)?
@@ -382,46 +384,10 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
             .map_err(|_| disagrees(EntityId::Edge(named), "a fitted band's boundary row"))
     };
     let rows = [row(0)?, row(1)?];
-
-    // ---- Where each crossing is along each support's row: at the seam's
-    // half-plane, and on a support with no seam there, beside the other's.
-    // The closure is the row's two ends. ----
-    let mut places: Vec<[T; 2]> = Vec::with_capacity(parts.len() + 1);
-    for (ix, at) in crossed.iter().enumerate() {
-        let planes = planes(at)?;
-        let mut own = [None, None];
-        for i in 0..2 {
-            if let (Some(plane), Some(seam)) = (&planes[i], at.seams[i]) {
-                let named = parts[ix].edge;
-                own[i] = Some(crossing(
-                    body,
-                    &rows[i],
-                    plane,
-                    (seam, named),
-                    ix == 0,
-                    band,
-                )?);
-            }
-        }
-        places.push(match own {
-            [Some(a), Some(b)] => [a, b],
-            [Some(a), None] | [None, Some(a)] => [a, a],
-            [None, None] => unreachable!("every crossing has a seam (`crossings`)"),
-        });
-    }
-    places.push([T::one(); 2]);
-    for (pair, part) in places.windows(2).zip(&parts) {
-        for (from, to) in pair[0].iter().zip(&pair[1]) {
-            // A pick's check: the crossings come in the run's order along
-            // the band, or the reading is another rim's.
-            if certified_lo(*to - *from) <= 0.0 {
-                return Err(disagrees(
-                    EntityId::Edge(part.edge),
-                    "a fitted band's crossings out of the run's order",
-                ));
-            }
-        }
-    }
+    let places = match places(body, (parts, crossed), &supports, &rows, band)? {
+        ControlFlow::Break(places) => places,
+        ControlFlow::Continue(refusal) => return Ok(ControlFlow::Continue(refusal)),
+    };
 
     // ---- The carve. Each trim runs with its support's loop, as the
     // edge's own half there does. ----
@@ -430,10 +396,16 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
     for (ix, part) in parts.iter().enumerate() {
         let (plus, minus) = halves_of(body, part.edge)
             .ok_or_else(|| unresolved(EntityId::Edge(part.edge), "a rim arc"))?;
-        let halves = if body.face_of_half_edge(plus) == Some(part.faces[0]) {
+        let on = [plus, minus].map(|half| body.face_of_half_edge(half));
+        let halves = if on == part.faces.map(Some) {
             [plus, minus]
-        } else {
+        } else if on == [part.faces[1], part.faces[0]].map(Some) {
             [minus, plus]
+        } else {
+            return Err(disagrees(
+                EntityId::Edge(part.edge),
+                "a rim arc's two halves on the run's two supports",
+            ));
         };
         let trim = |i: usize| {
             let back = (halves[i] == plus) != part.forward;
@@ -459,7 +431,7 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
     let planned = crossed
         .iter()
         .zip(&places)
-        .zip(&parts)
+        .zip(parts)
         .map(|((at, places), part)| {
             let foot = |i: usize| {
                 let from =
@@ -476,33 +448,187 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut faces: Vec<FaceKey> = parts.iter().flat_map(|p| p.faces).collect();
     faces.sort_unstable();
     faces.dedup();
-    let sense = sense(body, &fit, first.faces, &rows, named)?;
-    Ok(Plan {
+    let sense = sense(body, first.faces, &rows, along, named)?;
+    Ok(ControlFlow::Break(Plan {
         cycle: Cycle {
             arcs,
             crossings: planned,
             closure: 0,
             supports: faces,
-            size,
+            size: verdict.size,
             ring: None,
         },
         slot,
         sense,
         fit,
         trims,
+    }))
+}
+
+fn unfitted(edge: EdgeKey, refusal: BlendFitError) -> BlendError {
+    BlendError::Unfitted {
+        edge,
+        refusal: Box::new(refusal),
+    }
+}
+
+/// **The band's description, its witness the ball's centre at the closure**
+/// `at` (module docs, "The witness"): solved from the growth's own centres,
+/// the nearest to the vertex first, until one has its foot on the seam.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a bracket read
+// only to pick among readings a certificate decides after
+fn described<T: Decide + Bounds + topo::AtRestPolicy>(
+    body: &Body<T>,
+    run: &GrownRun,
+    (first, at): (&Part, &At),
+    supports: &[Surface<T>; 2],
+    verdict: &BatteryVerdict<T>,
+    band: Band,
+) -> Result<geom::BlendDescription<T>, BlendError> {
+    let named = first.edge;
+    let footing = run.footing;
+    let Some((on, seam)) = (0..2).find_map(|i| at.seams[i].map(|seam| (i, seam))) else {
+        unreachable!("every crossing has a seam (`crossings`)")
+    };
+    let plane = half_plane(body, &supports[on], seam, named, band)?;
+    let corner = point_of(body, at.vertex)
+        .ok_or_else(|| unresolved(EntityId::Vertex(at.vertex), "a rim vertex"))?;
+    let form = match verdict.kind {
+        BlendKind::Fillet => BlendForm::Ball,
+        BlendKind::Chamfer => BlendForm::Chamfer,
+    };
+    let sides = [0, 1].map(|i| ball_side(footing.convexity, footing.senses[i]));
+    let described = [0, 1].map(|i| BlendSupport {
+        surface: supports[i].clone(),
+        side: match sides[i] {
+            SurfaceSide::Inner => NormalSide::Against,
+            SurfaceSide::Outer => NormalSide::Along,
+        },
+    });
+    let lane = T::offset_fit_lane().ok_or_else(|| {
+        unbuilt_geometry(
+            EntityId::Edge(named),
+            "a band with no closed form at a scalar that derives no fit",
+        )
+    })?;
+    let size = verdict.size.get();
+    let (mut unsolved, mut off_the_seam) = (None, false);
+    for near in centers_from(run, corner) {
+        let across = (plane.frame.origin(), plane.frame.axis());
+        let description = match lane.blend_across(form, described.clone(), size, near, across) {
+            Ok(description) => description,
+            Err(refusal) => {
+                unsolved = unsolved.or(Some(refusal));
+                continue;
+            }
+        };
+        let centre = description.witness;
+        if !in_a_section(run, centre) {
+            continue;
+        }
+        let out = outward(body, first.faces[on], centre)
+            .map_err(|m| surface_missed(first.faces[on], "a grown run's support", m))?;
+        let foot = match sides[on] {
+            SurfaceSide::Inner => centre + out * size,
+            SurfaceSide::Outer => centre - out * size,
+        };
+        if plane.holds(foot) && split_param_in_span(body, seam, foot)?.is_some() {
+            return Ok(description);
+        }
+        off_the_seam = true;
+    }
+    Err(match unsolved {
+        Some(refusal) if !off_the_seam => unfitted(named, refusal),
+        _ => unbuilt(named, EntityId::Edge(seam), UnbuiltRun::SeamShort),
     })
 }
 
-/// The middle of the growth's section whose centre is nearest `corner`, a
-/// proposal for the ball's centre beside it.
+/// **Where each crossing is along each support's row**, and the closure
+/// once more at the end: at the seam's half-plane, and on a support with no
+/// seam there between the row's own neighbouring crossings. `Continue`
+/// where a slit cannot start at the closure.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a bracket read
+// only to pick among readings a certificate decides after
+fn places<T: Decide + Bounds + topo::AtRestPolicy>(
+    body: &Body<T>,
+    (parts, crossed): (&[Part], &[At]),
+    supports: &[Surface<T>; 2],
+    rows: &[StatedCurve<T>; 2],
+    band: Band,
+) -> Result<ControlFlow<Vec<[T; 2]>, BlendError>, BlendError> {
+    let n = crossed.len();
+    let mut own = vec![[None, None]; n + 1];
+    own[n] = [Some(T::one()); 2];
+    for (ix, at) in crossed.iter().enumerate() {
+        let named = parts[ix].edge;
+        let planes = planes(body, supports, at, named, band)?;
+        for i in 0..2 {
+            let (Some(plane), Some(seam)) = (&planes[i], at.seams[i]) else {
+                continue;
+            };
+            own[ix][i] = Some(
+                match (ix, crossing(body, &rows[i], plane, (seam, named), band)?) {
+                    (0, None) => T::zero(),
+                    (0, Some(_)) => {
+                        return Ok(ControlFlow::Continue(unbuilt(
+                            named,
+                            EntityId::Vertex(at.vertex),
+                            UnbuiltRun::SeamsPart,
+                        )));
+                    }
+                    (_, Some(t)) => t,
+                    // On the slit's own column.
+                    (_, None) => {
+                        return Ok(ControlFlow::Continue(unbuilt(
+                            named,
+                            EntityId::Edge(seam),
+                            UnbuiltRun::SeamsPass,
+                        )));
+                    }
+                },
+            );
+        }
+    }
+    own[0] = [Some(T::zero()); 2];
+    let mut places = vec![[T::zero(); 2]; n + 1];
+    for i in 0..2 {
+        let (mut from, mut start) = (0, T::zero());
+        for ix in 1..=n {
+            let Some(to) = own[ix][i] else { continue };
+            // A pick's check: a wrong order here is a wrong solid, and not
+            // a refusal.
+            if certified_lo(to - start) <= 0.0 {
+                return Ok(ControlFlow::Continue(unbuilt(
+                    parts[ix - 1].edge,
+                    EntityId::Edge(parts[ix - 1].edge),
+                    UnbuiltRun::SeamsPass,
+                )));
+            }
+            for (k, place) in places[from..=ix].iter_mut().enumerate() {
+                let part = T::from_f64(k as f64 / (ix - from) as f64);
+                place[i] = if from + k == ix {
+                    to
+                } else {
+                    start + (to - start) * part
+                };
+            }
+            (from, start) = (ix, to);
+        }
+    }
+    Ok(ControlFlow::Break(places))
+}
+
+/// The middles of the growth's centres, the nearest to `corner` first: the
+/// proposals for the ball's centre beside it.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a proposal
-fn nearest_center<T: Decide + Bounds>(run: &GrownRun, corner: Point3<T>) -> Option<Point3<f64>> {
+fn centers_from<T: Decide + Bounds>(run: &GrownRun, corner: Point3<T>) -> Vec<Point3<f64>> {
     let corner = [corner.x, corner.y, corner.z].map(middle_of);
     let far = |p: &Point3<f64>| {
         let d = [p.x - corner[0], p.y - corner[1], p.z - corner[2]];
         d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
     };
-    run.growth
+    let mut centers: Vec<_> = run
+        .growth
         .sections()
         .iter()
         .map(|s| {
@@ -512,7 +638,9 @@ fn nearest_center<T: Decide + Bounds>(run: &GrownRun, corner: Point3<T>) -> Opti
                 middle_of(s.center.z),
             )
         })
-        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .collect();
+    centers.sort_by(|a, b| far(a).total_cmp(&far(b)));
+    centers
 }
 
 /// Whether `p` lies in the centre's box of one of the growth's sections.
@@ -530,8 +658,8 @@ fn in_a_section<T: Decide + Bounds>(run: &GrownRun, p: Point3<T>) -> bool {
 }
 
 /// **Where a support's row crosses the half-plane of its `seam`**, on the
-/// seam: the one crossing whose point the seam's own span holds. At the
-/// closure that is the row's two ends, and the answer the first.
+/// seam: the one crossing whose point the seam's own span holds, `None`
+/// where that is the row's two ends.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a bracket read
 // only to pick the crossing on the seam
 fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
@@ -539,35 +667,31 @@ fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
     row: &Curve3<T>,
     plane: &HalfPlane<T>,
     (seam, named): (EdgeKey, EdgeKey),
-    closes: bool,
     band: Band,
-) -> Result<T, BlendError> {
-    let at = EntityId::Edge(seam);
+) -> Result<Option<T>, BlendError> {
+    let refused = |why| unbuilt(named, EntityId::Edge(seam), why);
     let span = Span::new(row, (T::zero(), T::one()));
     let surface = Surface::Plane { frame: plane.frame };
-    let read = cross(&span, &surface, band)
-        .map_err(|_| unbuilt_geometry(at, "where a fitted band's edge crosses a support's seam"))?;
+    let read = cross(&span, &surface, band).map_err(|_| refused(UnbuiltRun::SeamUnread))?;
     if !matches!(read.pose, Pose::Apart | Pose::Isolated(_)) {
-        return Err(unbuilt_geometry(
-            at,
-            "a fitted band's edge that runs along a support's seam",
-        ));
+        return Err(refused(UnbuiltRun::SeamAlong));
     }
-    let (mut inside, mut ends) = (Vec::new(), Vec::new());
+    let (mut inside, mut ends) = (Vec::new(), false);
     for met in &read.meetings {
         let (t, end) = match met.on_span {
             OnSpan::Inside => {
-                let stored = met.place.stored(&span, &surface, band).map_err(|_| {
-                    unbuilt_geometry(at, "where a fitted band's edge crosses a support's seam")
-                })?;
-                (stored.at(), None)
+                let stored = met
+                    .place
+                    .stored(&span, &surface, band)
+                    .map_err(|_| refused(UnbuiltRun::SeamUnread))?;
+                (stored.at(), false)
             }
             OnSpan::End(end) | OnSpan::Joined { end, .. } => (
                 match end {
                     SpanEnd::Start => T::zero(),
                     SpanEnd::Stop => T::one(),
                 },
-                Some(end),
+                true,
             ),
         };
         let p = row.eval(t);
@@ -575,56 +699,56 @@ fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
             continue;
         }
         if matches!(met.kind, MeetingKind::Touch { .. }) {
-            return Err(unbuilt_geometry(
-                at,
-                "a fitted band's edge that touches a support's seam",
-            ));
+            return Err(refused(UnbuiltRun::SeamAlong));
         }
-        match end {
-            Some(end) => ends.push(end),
-            None => inside.push(t),
+        if end {
+            ends = true;
+        } else {
+            inside.push(t);
         }
     }
-    match (closes, &inside[..], &ends[..]) {
-        // The row is closed, so its two ends are one point, which the
-        // reader may tell as either or as both.
-        (true, [], [_, ..]) => Ok(T::zero()),
-        (false, [t], []) => Ok(*t),
-        _ => Err(unbuilt_chain(
-            named,
-            "a support's seam does not cross the band's edge on it exactly once",
-        )),
+    // The row is closed, so its two ends are one point, which the reader may
+    // tell as either or as both.
+    match (&inside[..], ends) {
+        ([], true) => Ok(None),
+        ([t], false) => Ok(Some(*t)),
+        ([], false) => Err(refused(UnbuiltRun::SeamShort)),
+        _ => Err(refused(UnbuiltRun::SeamTwice)),
     }
 }
 
-/// The band face's sense: the fit's chart normal beside the material, read
-/// at the closure's middle, where the two supports' outward normals sum to
-/// a direction out of the solid. The fit's own normal is never far enough
-/// from the band's for the sign to turn.
+/// **The band face's sense**: which side of its chart the material is not
+/// on, read off no normal of the fit. The chart runs across from the first
+/// support's foot to the second's, and round the way that `along` has a
+/// part in, since that is how the fit picks its way round. Out of the solid
+/// is where the supports' outward normals at the feet sum to. That sum and
+/// the feet's chord are both square to the spine, so the sign here is that
+/// of `along` on the spine, whatever its lean.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a pick, refused
 // where it is not certain
 fn sense<T: Decide + Bounds>(
     body: &Body<T>,
-    fit: &NurbsSurface<T>,
     faces: [FaceKey; 2],
     rows: &[StatedCurve<T>; 2],
+    along: Vec3<T>,
     named: EdgeKey,
 ) -> Result<FaceSense, BlendError> {
+    let feet = [0, 1].map(|i| rows[i].eval(T::zero()));
     let out = |i: usize| {
-        outward(body, faces[i], rows[i].eval(T::zero()))
+        outward(body, faces[i], feet[i])
             .map_err(|m| surface_missed(faces[i], "a grown run's support", m))
     };
     let out = out(0)? + out(1)?;
-    let jet = fit.ders(T::zero(), T::from_f64(0.5));
-    let along = jet.du.cross(jet.dv).dot(out);
-    if certified_lo(along) > 0.0 {
+    let looks = along.cross(feet[1] - feet[0]).dot(out);
+    if certified_lo(looks) > 0.0 {
         Ok(FaceSense::ALONG)
-    } else if certified_hi(along) < 0.0 {
+    } else if certified_hi(looks) < 0.0 {
         Ok(!FaceSense::ALONG)
     } else {
-        Err(unbuilt_geometry(
+        // The growth holds the two contacts apart.
+        Err(invariant_broken(
             EntityId::Edge(named),
-            "which way a fitted band's chart looks",
+            "a grown band whose two contacts are one, or opposite",
         ))
     }
 }

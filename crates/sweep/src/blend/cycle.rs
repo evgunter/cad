@@ -68,9 +68,11 @@ pub(super) struct Arc<T: Real> {
     pub(super) edge: EdgeKey,
     /// Its halves on the two supports.
     pub(super) halves: [HalfEdgeKey; 2],
-    /// Each support's trim, run with that support's loop; `None` for one
-    /// whose carrier waits on the band's surface, which is cut along a
-    /// scaffold.
+    /// Each support's trim, run with that support's loop. `None` where the
+    /// trim is a row of the band's own surface: its description names that
+    /// surface's key, which the body gives only once the band has a face to
+    /// wear it. The cut then runs along a scaffold, and the caller states
+    /// the trim after.
     pub(super) trims: [Option<EdgeCurveSpec<T>>; 2],
 }
 
@@ -216,7 +218,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     // ---- (3) The run's edges, each killed from the host strip's side, so
     // the mate strips are the band's sectors. ----
     for arc in &cycle.arcs {
-        sources.kef_minted(body, arc.halves[0], "annulus rim kef", tol)?;
+        sources.kef_minted(body, arc.halves[0], "closed rim edge kef", tol)?;
     }
 
     // ---- (4) The crossings, the closure last, so every sector merge
@@ -229,7 +231,14 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
         let (split, other) = spanning(&anchors[ix], vertex)?;
         let dying = other.near();
         if ix == cycle.closure {
-            junction::retire(body, dying, vertex, split.near, "annulus closure kev", tol)?;
+            junction::retire(
+                body,
+                dying,
+                vertex,
+                split.near,
+                "closed rim closure kev",
+                tol,
+            )?;
         } else {
             junction::carry_through(body, dying, vertex, split.near, sources, tol)?;
         }
@@ -242,7 +251,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     if cycle.supports.contains(&face) {
         return Err(disagrees(
             EntityId::Face(face),
-            "the annulus band merged back into one of its own supports",
+            "a closed rim's band merged back into one of its own supports",
         ));
     }
 
@@ -321,7 +330,7 @@ fn foot<T: Decide + Bounds + topo::AtRestPolicy>(
             target,
             source.map(|source| ExpectedSource { source, chain }),
             rec,
-            ["annulus host seam split", "annulus mate seam split"][side],
+            ["closed rim host seam split", "closed rim mate seam split"][side],
             tol,
         )
         .map(Anchor::Seam),
@@ -347,7 +356,7 @@ fn foot<T: Decide + Bounds + topo::AtRestPolicy>(
                 start,
                 crossing.vertex,
                 target,
-                ["annulus host strut mev", "annulus mate strut mev"][side],
+                ["closed rim host strut mev", "closed rim mate strut mev"][side],
                 tol,
             )?;
             Ok(Anchor::Strut {
@@ -420,7 +429,12 @@ fn trim<T: Decide + topo::AtRestPolicy>(
         FaceSurface::Inherit,
         tol,
     )
-    .map_err(|e| op(["annulus host trim mef", "annulus mate trim mef"][side], e))
+    .map_err(|e| {
+        op(
+            ["closed rim host trim mef", "closed rim mate trim mef"][side],
+            e,
+        )
+    })
 }
 
 /// **The trim of a run's one edge about a strut**: the trim is a closed
@@ -458,10 +472,10 @@ fn lone_trim<T: Decide + topo::AtRestPolicy>(
         (hm, hp)
     };
     let around = loop_of_half(body, out)
-        .ok_or_else(|| unresolved(EntityId::Edge(strut), "a hostless strut's loop"))?;
+        .ok_or_else(|| unresolved(EntityId::Edge(strut), "a lone strut's loop"))?;
     let ring = body
         .kemr(back, out)
-        .map_err(|e| op("annulus lone host strut kemr", e))?
+        .map_err(|e| op("closed rim lone strut kemr", e))?
         .ring;
     let pf = at(body, foot)?;
     let spec = along(arc.trims[side].as_ref(), (pf, pf), true, size, arc.edge)?;
@@ -472,12 +486,12 @@ fn lone_trim<T: Decide + topo::AtRestPolicy>(
             FaceSurface::Inherit,
             tol,
         )
-        .map_err(|e| op("annulus host trim mef", e))?;
+        .map_err(|e| op("closed rim lone trim mef", e))?;
     let strip = body
         .face_of_half_edge(trim.he_minus)
-        .ok_or_else(|| unresolved(EntityId::Edge(trim.edge), "a lone host trim's new face"))?;
+        .ok_or_else(|| unresolved(EntityId::Edge(trim.edge), "a lone trim's new face"))?;
     body.ring_move(ring, strip)
-        .map_err(|e| op("annulus lone host ring move", e))?;
+        .map_err(|e| op("closed rim lone trim ring move", e))?;
     let pv = body
         .get_half_edge(rim_half)
         .and_then(|h| point_of(body, h.start))
@@ -491,6 +505,6 @@ fn lone_trim<T: Decide + topo::AtRestPolicy>(
             EdgeCurveSpec::line_between(pf, pv),
             tol,
         )
-        .map_err(|e| op("annulus lone host strut mekr", e))?;
+        .map_err(|e| op("closed rim lone strut mekr", e))?;
     Ok((trim, joined.edge))
 }

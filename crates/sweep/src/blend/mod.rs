@@ -1779,6 +1779,15 @@ pub const NEARLY_TANGENT_RECOURSE: &str = "make the two edges tangent at the cor
 /// (`work/band/a-round-corner-over-walls-that-lean-refuses.md`). Held to it
 /// by `band_round_turn::walls_that_lean_differently_refuse`.
 pub const WALLS_LEAN_APART_RECOURSE: &str = "stand both walls square to the face the edges share";
+/// The recourse of an [`UnbuiltRun`] that a support's seam makes. A seam
+/// is where a wall's drawing starts, and no part of the solid, so any other
+/// start gives the same solid.
+pub const RUN_SEAM_RECOURSE: &str = "draw one of the two walls with its seam elsewhere round it";
+/// The recourse of an [`UnbuiltRun`] that an edge beside the run makes.
+pub const RUN_CUT_RECOURSE: &str = "make the feature that meets the edge there AFTER the blend \
+     rather than before it";
+/// The recourse of [`UnbuiltRun::Taken`].
+pub const RUN_TAKEN_RECOURSE: &str = "leave that edge out of the request";
 /// The recourse at a corner whose edges round both ways, requested in a
 /// way that does not build ([`UnbuiltEnd::RunOut`] with its odd edge), or
 /// built only square ([`BlendError::ObliqueMixedCorner`]). It names the requests
@@ -2015,6 +2024,90 @@ pub enum BlendSizeRefusal {
     Band(ClassifiedMargin),
 }
 
+/// **How a closed run that grows into a fillet meets its two supports in a
+/// way that is not carved** ([`BlendError::UnbuiltRun`]). The solid does not
+/// change with where a wall's seam is drawn, so of most of these another
+/// drawing of the same solid builds.
+///
+/// Bodies are known for [`Self::SeamsPart`], [`Self::SeamsPass`] and
+/// [`Self::Taken`]. None is for the rest, each of which says at its variant
+/// what refused or built where one was looked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnbuiltRun {
+    /// A vertex of the run where neither support has a seam. A wall drawn
+    /// in several arcs is one face at rest, so its joints are no vertices.
+    NoSeam,
+    /// A vertex of the run met by an edge that is no seam of a support. A
+    /// cut whose corner stands on the edge refuses at the boolean.
+    OtherEdge,
+    /// A vertex of the run where two seams of one support end. A seam that
+    /// touches the edge there refuses at the boolean.
+    TwoSeams,
+    /// A seam of each support ends at one vertex, and they cross the band
+    /// at two places round it, with no crossing elsewhere that one seam
+    /// alone meets: the band's slit has nowhere to start.
+    SeamsPart,
+    /// The supports' seams cross the band in another order than they meet
+    /// the edge, wherever the slit starts.
+    SeamsPass,
+    /// A seam ends before it reaches the band's edge on its support. A cut
+    /// that ends it there is in the band's way, which the reach refuses
+    /// first ([`BlendError::RingClearance`]).
+    SeamShort,
+    /// A seam crosses the band's edge on its support more than once. Over
+    /// 864 pairs of seams round a tee and a shaft every one crosses once.
+    SeamTwice,
+    /// A seam runs along the band's edge on its support, or touches it. A
+    /// seam 0.1 µm short of touching the rim still crosses the band's edge.
+    SeamAlong,
+    /// Where a seam crosses the band's edge on its support is not read at
+    /// this tolerance. The seams of [`Self::SeamAlong`] are all read.
+    SeamUnread,
+    /// Another band of the request takes the edge with its material.
+    Taken,
+}
+
+impl UnbuiltRun {
+    /// The recourse sentence that is true of this shape.
+    #[must_use]
+    pub fn recourse(self) -> &'static str {
+        match self {
+            Self::NoSeam | Self::OtherEdge => RUN_CUT_RECOURSE,
+            Self::TwoSeams
+            | Self::SeamsPart
+            | Self::SeamsPass
+            | Self::SeamShort
+            | Self::SeamTwice
+            | Self::SeamAlong
+            | Self::SeamUnread => RUN_SEAM_RECOURSE,
+            Self::Taken => RUN_TAKEN_RECOURSE,
+        }
+    }
+}
+
+impl fmt::Display for UnbuiltRun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoSeam => "the closed edge has a vertex where neither wall has a seam",
+            Self::OtherEdge => "an edge that is no seam of either wall meets the closed edge",
+            Self::TwoSeams => "two seams of one wall meet the closed edge at one point",
+            Self::SeamsPart => {
+                "the two walls' seams meet the closed edge at one point and cross the band at two"
+            }
+            Self::SeamsPass => {
+                "the two walls' seams cross the band in another order than they meet the edge"
+            }
+            Self::SeamShort => "a wall's seam ends before it reaches the band's edge",
+            Self::SeamTwice => "a wall's seam crosses the band's edge more than once",
+            Self::SeamAlong => "a wall's seam runs along the band's edge, or touches it",
+            Self::SeamUnread => {
+                "where a wall's seam crosses the band's edge is not read at this tolerance"
+            }
+            Self::Taken => "another band of the request takes this edge with its material",
+        })
+    }
+}
+
 /// The shared edge-blend refusal — both verbs' one error vocabulary,
 /// rendered verb-neutral (the door's [`BlendRefusal`] carries the
 /// verb). Closed enum, D3 style. Every variant is one of
@@ -2036,6 +2129,7 @@ pub enum BlendSizeRefusal {
 /// | a stored `Surface`, carrier or trimline | [`BlendError::UnsupportedGeometry`] |
 /// | a band end: its vertex's valence, normals or seam, how many of its edges the request names, the shape of its end face or feet | [`BlendError::UnbuiltEnd`] |
 /// | a corner whose edges round both ways, at the lean of the face the pair shares | [`BlendError::ObliqueMixedCorner`] |
+/// | how a closed run with no closed form meets its supports' seams | [`BlendError::UnbuiltRun`] |
 /// | any other property of the chain or how it sits on its supports | [`BlendError::UnsupportedChain`] |
 #[derive(Clone, Debug)]
 pub enum BlendError {
@@ -2215,6 +2309,16 @@ pub enum BlendError {
         edge: EdgeKey,
         /// The fit's typed refusal, which words its own recourse.
         refusal: Box<geom_brep::BlendFitError>,
+    },
+    /// **A closed run that grows into a fillet is not carved**, for how the
+    /// seams of its two supports, or another edge, meet it ([`fitted`]).
+    UnbuiltRun {
+        /// An edge of the run.
+        edge: EdgeKey,
+        /// The vertex, the seam or the edge that `why` is about.
+        at: EntityId,
+        /// How they meet.
+        why: UnbuiltRun,
     },
     /// **A chamfer of this setback does not fit between a rim's two
     /// supports** (`BlendDecision::ChamferRoom` decided Zero or negative):
@@ -2891,6 +2995,11 @@ impl BlendError {
             | Self::WedgeUnsettled { edge, .. }
             | Self::UnsupportedChain { edge, .. }
             | Self::Unfitted { edge, .. }
+            | Self::UnbuiltRun {
+                edge,
+                why: UnbuiltRun::Taken,
+                ..
+            }
             | Self::UnbuiltEnd(
                 UnbuiltEnd::FeetCross { edge, .. } | UnbuiltEnd::FaceCloses { edge, .. },
             ) => vec![EntityId::Edge(*edge)],
@@ -2939,6 +3048,7 @@ impl BlendError {
                 cited.extend(odd.as_ref().map(|o| EntityId::Edge(o.edge)));
                 cited
             }
+            Self::UnbuiltRun { edge, at, .. } => vec![EntityId::Edge(*edge), *at],
             Self::FaceClearance { at, .. }
             | Self::ReachSpent { at, .. }
             | Self::ComputedSize { at, .. }
@@ -3541,6 +3651,7 @@ impl BlendError {
                 ended(door.map(|door| BlendDecision::BallRoom.recourse(margin.arm(), door)))
             ),
             Self::Unfitted { refusal, .. } => write!(f, "{refusal}"),
+            Self::UnbuiltRun { why, .. } => write!(f, "{why}. Recourse: {}", why.recourse()),
             Self::SetbackDoesNotFit {
                 margin, setback, ..
             } => write!(
@@ -3769,7 +3880,7 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 52] = [
+pub const ALL_RECOURSES: [(&str, &str); 55] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
@@ -3812,6 +3923,9 @@ pub const ALL_RECOURSES: [(&str, &str); 52] = [
     ("walls-lean-apart", WALLS_LEAN_APART_RECOURSE),
     ("seam-vertex", FILLET3_SEAM_VERTEX_RECOURSE),
     ("mixed-corner", FILLET3_MIXED_CORNER_RECOURSE),
+    ("run-seam", RUN_SEAM_RECOURSE),
+    ("run-cut", RUN_CUT_RECOURSE),
+    ("run-taken", RUN_TAKEN_RECOURSE),
     ("assembly", FILLET3_ASSEMBLY_RECOURSE),
     ("geometry", FILLET3_GEOMETRY_RECOURSE),
     ("growth-contacts", GROWTH_CONTACTS_RECOURSE),
@@ -4031,6 +4145,7 @@ mod recourse_tests {
             }
             // The fit's refusal carries its own ending.
             BlendError::Unfitted { .. } => Recourse::None,
+            BlendError::UnbuiltRun { why, .. } => Recourse::Exactly(why.recourse()),
             BlendError::ChainNotG1 { .. } => Recourse::Exactly(FILLET3_CHAIN_RECOURSE),
             BlendError::ConvexitySignFlip { .. } => Recourse::Exactly(FILLET3_CONVEXITY_RECOURSE),
             BlendError::UnbuiltEnd(end) => Recourse::Exactly(end.recourse()),
@@ -4330,6 +4445,21 @@ mod recourse_tests {
                 refusal: Box::new(geom_brep::BlendFitError::SpineLost {
                     at: [0.0, 0.01, 0.0],
                 }),
+            },
+            BlendError::UnbuiltRun {
+                edge: EdgeKey::default(),
+                at: EntityId::Vertex(VertexKey::default()),
+                why: crate::blend::UnbuiltRun::SeamsPart,
+            },
+            BlendError::UnbuiltRun {
+                edge: EdgeKey::default(),
+                at: EntityId::Vertex(VertexKey::default()),
+                why: crate::blend::UnbuiltRun::NoSeam,
+            },
+            BlendError::UnbuiltRun {
+                edge: EdgeKey::default(),
+                at: EntityId::Edge(EdgeKey::default()),
+                why: crate::blend::UnbuiltRun::Taken,
             },
             BlendError::SpineIrregular {
                 margin: decided(

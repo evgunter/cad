@@ -5200,6 +5200,7 @@ impl<T: Decide> EdgeCurveSpec<T> {
                         }
                         _ => Ok(image.clone()),
                     },
+                    |row| row,
                     || refused(pair.keys()[0]),
                 )?;
             }

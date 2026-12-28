@@ -213,12 +213,16 @@ impl<T: Real> CurveSelector<T> {
     }
 
     /// This selector, one of `pair`'s, with each image it states replaced
-    /// by `f`'s, in the pair's key order; a witness states none and stands.
+    /// by `f`'s, in the pair's key order, and the row of a band by `row`'s;
+    /// a witness states neither and stands.
     ///
     /// **The one walk for a selector whose surfaces' charts or whose
     /// carrier's parameter changed**: an image is a function of both, so
     /// a door that changes either restates each image by its rule for the
-    /// change ([`Pcurve::run_back`]).
+    /// change ([`Pcurve::run_back`]). A band's row states no image, since
+    /// the band's own description gives it, and says which way the carrier
+    /// runs along it: a door that runs the carrier back answers
+    /// [`BandRow::run_back`], and one that keeps the parameter the row.
     ///
     /// # Errors
     ///
@@ -228,20 +232,19 @@ impl<T: Real> CurveSelector<T> {
         &self,
         pair: SurfacePair,
         mut f: impl FnMut(SurfaceKey, &Pcurve<T>) -> Result<Pcurve<T>, E>,
+        row: impl FnOnce(BandRow) -> BandRow,
         no_row: impl FnOnce() -> E,
     ) -> Result<Self, E> {
         Ok(match self {
             CurveSelector::Witness(p) => CurveSelector::Witness(*p),
-            CurveSelector::Structural(Structural::SharedRow(row)) => {
-                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
+            CurveSelector::Structural(Structural::SharedRow(shared)) => {
+                let ([lo, hi], [a, b]) = (pair.keys(), shared.images());
                 let (a, b) = (f(lo, a)?, f(hi, b)?);
                 let row = SharedRow::new(pair, (lo, a), (hi, b)).ok_or_else(no_row)?;
                 CurveSelector::Structural(Structural::SharedRow(row))
             }
-            // It names its row by the band's own description, and states no
-            // image.
-            CurveSelector::Structural(Structural::BandRow(row)) => {
-                CurveSelector::Structural(Structural::BandRow(*row))
+            CurveSelector::Structural(Structural::BandRow(on)) => {
+                CurveSelector::Structural(Structural::BandRow(row(*on)))
             }
         })
     }
@@ -846,7 +849,8 @@ impl<T: Real> EdgeDescription<T> {
 
     /// This description with each image [`EdgeDescription::stated_images`]
     /// lists replaced by `f`'s, in that order, and everything else as it
-    /// stands: a form that states no image comes back as it is.
+    /// stands: a form that states no image comes back as it is. So it is
+    /// for a carrier that keeps its parameter: a band's row is kept.
     ///
     /// # Errors
     ///
@@ -860,7 +864,7 @@ impl<T: Real> EdgeDescription<T> {
         Ok(match self {
             EdgeDescription::Intersection { pair, selector } => EdgeDescription::Intersection {
                 pair: *pair,
-                selector: selector.try_map_images(*pair, f, no_row)?,
+                selector: selector.try_map_images(*pair, f, |row| row, no_row)?,
             },
             EdgeDescription::Chart(c) => EdgeDescription::Chart(ChartCurve {
                 surface: c.surface,

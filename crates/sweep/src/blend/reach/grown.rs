@@ -93,13 +93,6 @@ const EDGE_PIECE_FINE: TestSite = TestSite::new(
 
 /// **One band of a request**: a run of edges that go on into each other
 /// over one pair of surfaces, and what the whole of it grows into.
-#[cfg_attr(
-    not(any(test, feature = "test-support")),
-    allow(
-        unreachable_pub,
-        reason = "`pub` for the test support's re-export, which the feature opens"
-    )
-)]
 #[derive(Clone, Debug)]
 pub struct GrownBand<'a> {
     region: &'a Region,
@@ -123,13 +116,6 @@ impl<'a> GrownBand<'a> {
     /// theirs, and for a chamfer's growth, whose region is not kept.
     // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
     // bracket, and carries the bound to the run and the growth that do
-    #[cfg_attr(
-        not(any(test, feature = "test-support")),
-        allow(
-            unreachable_pub,
-            reason = "`pub` for the test support's re-export, which the feature opens"
-        )
-    )]
     pub fn of<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
         body: &Body<T>,
         (named, edges): (EdgeKey, &[EdgeKey]),
@@ -588,13 +574,6 @@ fn settle<T: Decide<Value = T> + Bounds>(
 /// body the reach cannot read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-#[cfg_attr(
-    not(any(test, feature = "test-support")),
-    allow(
-        unreachable_pub,
-        reason = "`pub` for the test support's re-export, which the feature opens"
-    )
-)]
 pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     bands: &[GrownBand<'_>],

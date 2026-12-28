@@ -252,16 +252,17 @@ pub struct BlendNaming {
     /// Rim trim arc ← (the source rim edge it replaces, which support
     /// it lies on).
     pub rim_trims: Vec<(EdgeKey, EdgeKey, RimSide)>,
-    /// Rim foot vertex ← the source rim vertex it retracts from, on
-    /// the HOST support (planar wherever the rim has one, and a rim
-    /// between two curved walls still mints these); at an open band's
-    /// junction, the host foot of the junction vertex.
+    /// Rim foot vertex ← the source rim vertex it retracts from: the end
+    /// of a strut, on the support that has no edge there to split. That is
+    /// the HOST at a rim with an arm and at an open band's junction, and
+    /// either support at a crossing of a run with none.
     pub rim_feet: Vec<(VertexKey, VertexKey)>,
     /// Meridian split vertex ← (the source meridian edge it split, the
-    /// splitting band's identity, which way the edge runs there): where the band's MATE trimline crosses
-    /// a source edge running off the rim — a seam meridian, or a
-    /// junction's edge between two mates (its mate foot), on a mixed rim
-    /// or an open band. Two bands whose rims are the two
+    /// splitting band's identity, which way the edge runs there): where a
+    /// trimline of the band crosses a source edge running off the rim, a
+    /// seam meridian of the support whose trim it is, or a junction's edge
+    /// between two mates (its mate foot), on a mixed rim or an open band.
+    /// Two bands whose rims are the two
     /// ends of one meridian segment each split that segment's seam, so
     /// the band discriminates. One band can also split one edge twice: a
     /// pipe's seam runs into the rim of a hole across the pipe and out of

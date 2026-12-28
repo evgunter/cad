@@ -392,6 +392,7 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::SpineIrregular { .. } => "SpineIrregular",
         BlendError::Ungrown(_) => "Ungrown",
         BlendError::Unfitted { .. } => "Unfitted",
+        BlendError::UnbuiltRun { .. } => "UnbuiltRun(row 2)",
         BlendError::ChainNotG1 { .. } => "ChainNotG1",
         BlendError::ConvexitySignFlip { .. } => "ConvexitySignFlip",
         BlendError::UnbuiltEnd(_) => "UnbuiltEnd",

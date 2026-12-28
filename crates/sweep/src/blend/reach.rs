@@ -207,18 +207,19 @@
 //! the face's whole box: a face whose surface leaves the material
 //! outside its trim is read uncertified, never inside.
 
+#![cfg_attr(
+    not(any(test, feature = "test-support")),
+    allow(
+        unreachable_pub,
+        reason = "each `pub` is for the test support's re-export, which the feature opens"
+    )
+)]
+
 mod beside;
 mod grown;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use grown::region_reach;
-#[cfg_attr(
-    not(any(test, feature = "test-support")),
-    allow(
-        unreachable_pub,
-        reason = "`pub` for the test support's re-export, which the feature opens"
-    )
-)]
 pub use grown::{GrownBand, grown_reach};
 
 use geom_core::UnitVec3;

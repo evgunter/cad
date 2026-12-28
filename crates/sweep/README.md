@@ -555,17 +555,29 @@ into, since a face is maximal and the band is smooth across them.
 - **A wall's seam ends on the band's edge at an intersection**: the
   crossing of that edge with the half-plane of the seam, and never a
   sample. The band's own slit starts at one of these, where the ball's
-  centre is solved in that half-plane and the fit starts from it.
-- **The other wall's edge runs through** there, with no vertex.
+  centre is solved in that half-plane and the fit starts from it. Each
+  trim meets its own wall's seams in the order the edge does from there,
+  so the start is a crossing for which that holds.
+- **The other wall's edge runs through** there, with no vertex. So two
+  walls' seams may stand in one order on the edge and in the other across
+  the band.
 - **It is carved after every band with a closed form**, and its reach is
   read on the body that they leave. So it meets them as faces.
-- **It refuses where no fit lies within the tolerance** (`Unfitted`).
+- **It refuses where no fit lies within the tolerance** (`Unfitted`), and
+  where the seams leave the slit nowhere to start (`UnbuiltRun`), which
+  another drawing of the same solid mends.
 
 The means are `blend/fitted.rs`, on the same moves as a rim's band
 (`blend/cycle.rs`).
 
 *Not yet*: a run that ends
-(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`), a
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`),
+seams that cross the band at two places or in another order at every start
+(`work/canal/a-fitted-band-whose-seams-part-or-pass-refuses.md`), a wall
+whose seam lies beside the edge and does not meet it
+(`work/canal/a-seam-in-a-fitted-bands-strip-refuses.md`), a boolean or a
+split that meets the band
+(`work/canal/a-boolean-that-meets-a-fitted-band-refuses.md`), a
 chamfer (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`),
 and any scalar but `f64`
 (`work/canal/a-fitted-band-is-derived-only-at-f64.md`).

@@ -4385,41 +4385,24 @@ fn run_back<T: Decide>(
             })
         }
         description => Ok(EdgeCurveSpec {
-            description: turned(match chord_description(description, face, chart)? {
+            description: match chord_description(description, face, chart)? {
                 geom_brep::EdgeDescriptionSpec::Intersection { pair, selector } => {
                     geom_brep::EdgeDescriptionSpec::Intersection {
                         pair,
                         selector: selector.try_map_images(
                             pair,
                             |_, image| image.run_back().ok_or(ARC_RIM_BACK).map_err(invariant),
+                            geom_brep::BandRow::run_back,
                             || invariant("a shared row's image, run back, is no row"),
                         )?,
                     }
                 }
                 other => other,
-            }),
+            },
             carrier,
             param_start: t0,
             param_end: t1,
         }),
-    }
-}
-
-/// `description` over a carrier run back: a band's row says which way its
-/// carrier runs along the band, so it turns with it.
-fn turned<T: Real>(
-    description: geom_brep::EdgeDescriptionSpec<T>,
-) -> geom_brep::EdgeDescriptionSpec<T> {
-    use geom_brep::{CurveSelector, EdgeDescriptionSpec, Structural};
-    match description {
-        EdgeDescriptionSpec::Intersection {
-            pair,
-            selector: CurveSelector::Structural(Structural::BandRow(row)),
-        } => EdgeDescriptionSpec::Intersection {
-            pair,
-            selector: CurveSelector::Structural(Structural::BandRow(row.run_back())),
-        },
-        other => other,
     }
 }
 
