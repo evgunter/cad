@@ -11,7 +11,7 @@ use crate::a_plane_splits_a_leaned_wall::{tol, volume};
 use core::f64::consts::{PI, TAU};
 use geom_core::test_support::rigid;
 use geom_core::{Affine3, Arc2, Mat3, Point2, Vec3};
-use profile::{Profile, RawLoop, Segment, SketchPlane};
+use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::test_support::finished;
 use sweep::{Extrusion, extrude};
 use topo::{AtRestBody, ContactRecords, Isometry, SolidSeparation};
@@ -35,7 +35,7 @@ impl Swept {
     }
 
     /// `outline` swept over the shares `from` to `to` of `v`.
-    fn solid(&self, outline: RawLoop<f64>, [from, to]: [f64; 2]) -> AtRestBody<f64> {
+    fn solid(&self, outline: ProfileLoop<f64>, [from, to]: [f64; 2]) -> AtRestBody<f64> {
         let (x, y) = (vec(self.x), vec(self.y));
         let z = x.cross(y);
         let v = vec(self.v) * (to - from);
