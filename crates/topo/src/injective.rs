@@ -18119,26 +18119,33 @@ fn leaner_corner<'a>(
 }
 
 /// **The lean to try a corner's quadrant at against the other face**
-/// ([`leaner_corner`]): a quarter of the least angle, at the vertex `v`,
-/// between an edge of a face read by its corner and the other face, each axis
-/// of either then keeping half the angle clear. `None` where that is no less
-/// than the leans already tried. Read off the middles: it says where to look,
-/// and the reading decides whatever it is.
+/// ([`leaner_corner`]): a quarter of the least angle's sine, at the vertex `v`,
+/// between an edge of a face read by its corner and the other face, so that an
+/// axis of each keeps half the angle clear between them. `None` where that is
+/// no less than the leans already tried. Read off the middles: it says where
+/// to look, and the reading decides whatever it is.
+///
+/// **Nor where the ends' error decides the angle**: an edge ends within the
+/// band's zero of `v`, so two faces that come apart by no more than two of
+/// those over the cell may as well meet all over it. `None` there.
 fn lean_between(
     (x, px): (&Piece<'_>, &Presentation<'_>),
     (y, py): (&Piece<'_>, &Presentation<'_>),
     v: VertexKey,
+    band: Band,
 ) -> Option<f64> {
     let (a, b) = (leaves_vertex(x, px, v)?, leaves_vertex(y, py, v)?);
     let from = |a: &LeavesVertex, b: &LeavesVertex| match a {
         LeavesVertex::Corner(rays) => rays
             .iter()
-            .map(|&d| b.angle_to(d))
+            .map(|&d| b.sine_to(d))
             .fold(f64::INFINITY, f64::min),
         LeavesVertex::Half(..) => f64::INFINITY,
     };
-    let lean = from(&a, &b).min(from(&b, &a)) / 4.0;
-    (lean > 0.0 && lean < LEANS[0]).then_some(lean)
+    let angle = from(&a, &b).min(from(&b, &a));
+    let reach = min_bound(x.ball.reach().ends()?.lo(), y.ball.reach().ends()?.lo());
+    let lean = angle / 4.0;
+    (angle * reach > 2.0 * band.zero() && lean < LEANS[0]).then_some(lean)
 }
 
 /// **The directions a face leaves a vertex in**, unit and at `f64`, for
@@ -18152,29 +18159,31 @@ enum LeavesVertex {
 }
 
 impl LeavesVertex {
-    /// The least angle from the unit direction `d` to one of these.
-    fn angle_to(&self, d: Vec3<f64>) -> f64 {
-        let between = |a: Vec3<f64>, b: Vec3<f64>| a.cross(b).norm().atan2(a.dot(b));
+    /// The sine of the least angle from the unit direction `d` to one of
+    /// these, and one where that is past a right angle.
+    fn sine_to(&self, d: Vec3<f64>) -> f64 {
         match *self {
-            Self::Half(r, h) => {
-                let (a, b, c) = (d.dot(r), d.dot(h), d.dot(r.cross(h)));
-                if b >= 0.0 {
-                    c.abs().atan2(a.hypot(b))
+            Self::Half(along, into) => {
+                if d.dot(into) >= 0.0 {
+                    d.dot(along.cross(into)).abs()
                 } else {
-                    b.hypot(c).atan2(a.abs())
+                    d.cross(along).norm()
                 }
             }
             Self::Corner([p, q]) => {
                 // `d`'s part in the corner's plane, by the two edges.
                 let n = p.cross(q);
-                let nn = n.dot(n);
-                let (s, t) = (d.cross(q).dot(n) / nn, p.cross(d).dot(n) / nn);
-                if nn > 0.0 && s >= 0.0 && t >= 0.0 {
-                    let c = d.dot(n) / nn.sqrt();
-                    c.abs().atan2((1.0 - c * c).max(0.0).sqrt())
-                } else {
-                    between(d, p).min(between(d, q))
+                if d.cross(q).dot(n) >= 0.0 && p.cross(d).dot(n) >= 0.0 {
+                    return d.dot(n).abs() / n.norm();
                 }
+                let from = |e: Vec3<f64>| {
+                    if d.dot(e) > 0.0 {
+                        d.cross(e).norm()
+                    } else {
+                        1.0
+                    }
+                };
+                from(p).min(from(q))
             }
         }
     }
@@ -18208,9 +18217,9 @@ fn leaves_vertex(piece: &Piece<'_>, read: &Presentation<'_>, v: VertexKey) -> Op
 }
 
 /// **Whether a pair is parted with a second reading of either face**
-/// ([`across_the_line`], [`leaner_corner`]): one face's second, `ax` or `ay`, against the
-/// other's first, or both seconds. Each is the face's whole part of the
-/// cell, so every piece of the one is parted from every piece of the other
+/// ([`across_the_line`], [`leaner_corner`]): one face's second, `ax` or `ay`,
+/// against the other's first, or both seconds. Each is the face's whole part
+/// of the cell, so every piece of the one is parted from every piece of the other
 /// ([`pairs_read`]).
 fn second_readings_part(
     qxs: &[&Presented<'_>],
@@ -21148,8 +21157,8 @@ impl LineLean {
 
     /// **Which side of the straight edge `B` is on**, at every lean the
     /// quadrant may take, down to none, read once over the leans' hull:
-    /// `Positive` the face's. A side, the line edge touching the line through `V` along `B`
-    /// at `V` alone, read at order one off `B`'s direction
+    /// `Positive` the face's. A side, the line edge touching the line through
+    /// `V` along `B` at `V` alone, read at order one off `B`'s direction
     /// ([`enclosure_sign_as`]).
     fn side(&self) -> Option<Sign> {
         let b = self.leaned(Interval::from_bounds(0.0, LEANS[LEANS.len() - 1]));
@@ -22348,7 +22357,8 @@ struct Leg {
 ///
 /// **Which quadrant**: `axes` gives `A` and `B` for a lean `λ` off the
 /// legs' tangents, and the first of `leans` the cell reads is taken:
-/// [`LEANS`], narrowest first, or one less than those ([`leaner_corner`]). A narrower quadrant holds the face's sector more closely, so
+/// [`LEANS`], narrowest first, or one less than those ([`leaner_corner`]).
+/// A narrower quadrant holds the face's sector more closely, so
 /// more partners are parted from it; a wider one is read on a larger
 /// cell, where a leg has bent further off its tangent. Each is argued
 /// alike, so which is taken decides nothing about soundness, only what
@@ -28077,7 +28087,7 @@ fn first_order(
     }
     // The same of a corner at a vertex the pair shares alone, leaning less.
     if let Some(v) = vertex_alone(&near.edges, &near.vertices)
-        && let Some(lean) = lean_between((x, px), (y, py), v)
+        && let Some(lean) = lean_between((x, px), (y, py), v, band)
     {
         let (lx, ly) = (
             leaner_corner(x, px, v, lean, band),
