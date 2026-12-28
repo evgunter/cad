@@ -2725,6 +2725,11 @@ failure-output = "immediate-final"
 #   48.8 s   topo tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie
 #   22.8 s   topo tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded
 #    4.8 s   topo tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band
+# Drums overlapping at two and at three vertices on one point key, a pair of
+# faces of each refused on the gate's budgets, and a pinch on one point key
+# asked four ways and finished as two cavities (local, opt 1, each alone):
+#    2.96 s  topo tied_vertex::across_rows::faces_lying_on_one_another_at_one_point_key_are_not_embedded
+#    1.45 s  topo tied_vertex::across_rows::a_pinch_on_one_point_key_is_told_by_its_tie
 # The same with one rim's vertex inside the other rim's edge (local, opt 0, in a
 # run beside another):
 #    13.5 s  topo tied_vertex::across_rows::faces_tangent_at_a_vertex_inside_an_edge_are_embedded_by_their_tie
@@ -3188,7 +3193,7 @@ not (
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & (test(=link::touch_rows::at_interval::a_groove_across_the_open_end_refuses) | test(=link::touch_rows::at_interval::an_edge_across_the_open_end_refuses) | test(=link::touch_rows::at_interval::undersides_on_two_surfaces_refuse))) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
-  (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded) | test(=tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band) | test(=tied_vertex::across_rows::faces_tangent_at_a_vertex_inside_an_edge_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::a_vertex_off_its_foot_is_read_within_the_band) | test(=tied_vertex::across_rows::a_tie_at_a_foot_moves_with_the_body) | test(=tied_vertex::across_rows::a_tie_at_a_foot_names_the_pieces_that_leave) | test(=tied_vertex::across_rows::a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else) | test(=tied_vertex::across_rows::a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more))) |
+  (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded) | test(=tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band) | test(=tied_vertex::across_rows::faces_tangent_at_a_vertex_inside_an_edge_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::a_vertex_off_its_foot_is_read_within_the_band) | test(=tied_vertex::across_rows::a_tie_at_a_foot_moves_with_the_body) | test(=tied_vertex::across_rows::a_tie_at_a_foot_names_the_pieces_that_leave) | test(=tied_vertex::across_rows::a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else) | test(=tied_vertex::across_rows::a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more) | test(=tied_vertex::across_rows::faces_lying_on_one_another_at_one_point_key_are_not_embedded) | test(=tied_vertex::across_rows::a_pinch_on_one_point_key_is_told_by_its_tie))) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |
   (binary_id(sweep::all) & test(=shell_cavity_embedded::the_curved_dumbbell_refuses_its_neck_at_f64)) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |

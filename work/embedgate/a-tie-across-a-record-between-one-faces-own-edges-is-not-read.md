@@ -14,6 +14,8 @@ Tier 3′ keeps the ties between the sides at two vertices a contact record make
 
 It is a narrowing: such a corner is not presented there, so a pair at it refuses or splits. No row reaches one. A face with it holds two of its own vertices on one touch, for example a wall between a parallel and an ellipse tangent to it.
 
+The same holds of two vertices on one point key, whose ties are kept since PR 10500.
+
 ## Fix
 
 Pose such a body. If the lens reader's argument holds with its two edges up to ε apart at the touch, pass the tie on; if not, say what it would need.
