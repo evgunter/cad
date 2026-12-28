@@ -1,8 +1,9 @@
 //! **A cap's corner of a straight edge and a rim tangent to the other face's
 //! wall, read as the rim run on past the corner** ([`rim_read_on`]).
 //!
-//! Every row is of a cylinder and a flat cap that share the vertex
-//! `V = (1, 0, 0)` alone. The cap is a piece of a unit disc: its rim leaves `V`
+//! Every row is of a cylinder and a flat cap whose boundaries share the vertex
+//! `V = (1, 0, 0)` and no edge, and the rows that must refuse are of two that
+//! meet elsewhere too. The cap is a piece of a unit disc: its rim leaves `V`
 //! along `z`, and its straight edge at a chosen angle from the rim, into the
 //! disc. Against the unit cylinder about `z`, whose ruling at `V` is the rim's
 //! tangent, a point of the disc `s` in from that tangent stands at
@@ -16,29 +17,35 @@ use super::*;
 
 const V: [f64; 3] = [1.0, 0.0, 0.0];
 
-/// A cylinder through `V`, its axis' direction, a point of its axis square
-/// across from `V`, and its radius.
+/// A cylinder: its axis' direction, and the point of its axis square across
+/// from `V`. It goes through `V` but for `off`, by which its radius is more.
 #[derive(Clone, Copy, Debug)]
 struct Wall {
     centre: [f64; 3],
     axis: [f64; 3],
+    off: f64,
 }
 
 const UNIT: Wall = Wall {
     centre: [0.0; 3],
     axis: [0.0, 0.0, 1.0],
+    off: 0.0,
 };
 
 fn v3([x, y, z]: [f64; 3]) -> Vec3<f64> {
     Vec3::new(x, y, z)
 }
 
-/// The unit cylinder about `y`: it bends away from the rim's tangent at `V`,
-/// and holds the line through `V` along `y`.
-const ACROSS: Wall = Wall {
-    centre: [0.0; 3],
-    axis: [0.0, 1.0, 0.0],
-};
+/// The cylinder through `V` about the line along `y` through `(x, 0, z)`: with
+/// `z = 0`, it holds the line through `V` along `y` and bends from the rim's
+/// tangent there.
+const fn across(x: f64, z: f64) -> Wall {
+    Wall {
+        centre: [x, 0.0, z],
+        axis: [0.0, 1.0, 0.0],
+        off: 0.0,
+    }
+}
 
 impl Wall {
     /// The chart's axes and the radius: `V` at `u = π`.
@@ -57,7 +64,7 @@ impl Wall {
                 axis.map(at),
                 u.map(at),
             ),
-            radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+            radius: geom::Radius::fixture(iv0(r + self.off), Tol::witness()),
         }
     }
 
@@ -113,8 +120,7 @@ fn pmid_at([x, y, z]: [f64; 3]) -> Point3<Interval> {
 /// straight edge `line` from the rim's way out, its rim `reach` long and
 /// bending `into` the cap or away, and the side of the wall tier 3 keeps of
 /// the rim, and of the straight edge where that is tangent to the wall too.
-/// Its rim is the unit circle, or an ellipse of the half-axes `slant`, along
-/// its tangent at `V` and square to that.
+/// Its rim is the unit circle, or the ellipse `slant`.
 #[derive(Clone, Copy, Debug)]
 struct Cap {
     omega: f64,
@@ -123,7 +129,26 @@ struct Cap {
     into: bool,
     outward: Option<bool>,
     line_outward: Option<bool>,
-    slant: Option<(f64, f64)>,
+    slant: Option<Slant>,
+}
+
+/// An ellipse of the half-axes `a` and `b`, `V` at its parameter `at` from the
+/// end of `a`, that leaves `V` as the parameter grows.
+#[derive(Clone, Copy, Debug)]
+struct Slant {
+    a: f64,
+    b: f64,
+    at: f64,
+}
+
+/// The ellipse whose half-axis along the rim's tangent at `V` is `along`, and
+/// `across` square to it.
+const fn square_on(along: f64, across: f64) -> Option<Slant> {
+    Some(Slant {
+        a: along,
+        b: across,
+        at: -FRAC_PI_2,
+    })
 }
 
 const HALF: Cap = Cap {
@@ -161,9 +186,16 @@ impl Cap {
                 let circle = Curve3::Circle(circle).fixture_at(geom_core::lift::Embed);
                 (circle, 0.0)
             }
-            Some((along, across)) => {
-                let back = back * across;
-                (ellipse(v3(V) - back, up * along, back), -FRAC_PI_2)
+            Some(Slant { a, b, at }) => {
+                // The ellipse's own axes `x` and `y`, by its tangent at `V`
+                // along `up` and its centre on the side it bends to.
+                let (tx, ty) = (-a * at.sin(), b * at.cos());
+                let (l, k) = (tx.hypot(ty), if self.into { -1.0 } else { 1.0 });
+                let x = up * (tx / l) + inward * (k * ty / l);
+                let y = up * (ty / l) - inward * (k * tx / l);
+                let centre = v3(V) - x * (a * at.cos()) - y * (b * at.sin());
+                // The point `−π/2` on is `minor`'s end.
+                (ellipse(centre, y * b, x * a), at - FRAC_PI_2)
             }
         };
         let rim = Rim {
@@ -177,8 +209,7 @@ impl Cap {
             ..Rim::bare()
         };
         let d = up * self.line.cos() + inward * self.line.sin();
-        let d = geom_core::UnitVec3::new(d.map(at), "a cap's edge", band())
-            .unwrap_or_else(|_| panic!("a unit direction"));
+        let d = geom_core::UnitVec3::checked(d.map(at));
         let line = Rim {
             key: edge(6),
             arc: Some(geom_brep::RunEdge::new(
@@ -301,27 +332,28 @@ fn the_half_caps_that_two_rods_leave_are_parted_from_their_walls() {
     let wall = |r: f64, off: f64| Wall {
         centre: [1.0 - r, 0.0, 0.0],
         axis: [0.0, off.sin(), off.cos()],
+        off: 0.0,
     };
     let tilt = 0.5_f64;
-    let across = wall(2.0, FRAC_PI_2);
+    let round = wall(2.0, FRAC_PI_2);
     for (what, wall, cap) in [
         ("capped rods, square", wall(1.0, 0.0), HALF),
         ("capped rods at 60°", wall(1.0, PI / 6.0), HALF),
-        ("tangent rods, flat", across, HALF),
+        ("tangent rods, flat", round, HALF),
         (
             "tangent rods, tilted along the rim",
             wall(2.0, FRAC_PI_2 - tilt),
             Cap {
-                slant: Some((1.0 / tilt.cos(), 1.0)),
+                slant: square_on(1.0 / tilt.cos(), 1.0),
                 ..HALF
             },
         ),
         (
             "tangent rods, tilted over the wall",
-            across,
+            round,
             Cap {
                 omega: FRAC_PI_2 - tilt,
-                slant: Some((1.0, 1.0 / tilt.cos())),
+                slant: square_on(1.0, 1.0 / tilt.cos()),
                 ..HALF
             },
         ),
@@ -337,6 +369,9 @@ fn the_half_caps_that_two_rods_leave_are_parted_from_their_walls() {
 /// - its rim is an ellipse at the end of its short axis, that bends the
 ///   wall's way and less than the wall, so it goes out through it, whichever
 ///   side tier 3 is said to have kept;
+/// - its rim is an ellipse at a point past which, run on, it bends less than
+///   the wall does, and goes out through it inside the cell; the straight edge
+///   lets the cap out after it. The rim's own side of `V` stands clear;
 /// - its straight edge starts 3° to the face's side of the rim run on, comes
 ///   back over it farther out, and there leaves a rod a quarter wider than the
 ///   rim, the rod's wall between the two at `V`;
@@ -347,13 +382,13 @@ fn the_half_caps_that_two_rods_leave_are_parted_from_their_walls() {
 /// - the wall is a narrower one that comes in over the part of the disc the
 ///   cap does not hold, and through the straight edge into the cap.
 ///
-/// Red if the bend is not read, or the straight edge's side is not.
+/// Red if the bend is not read or is read over the rim's own side of `V` alone,
+/// or the straight edge's side is not. Two are red under neither, and pin what
+/// stops them before: past the rim run on, the corner is not read so
+/// ([`Leaves::Face`]), and the narrower rod's surface has no one sine across the
+/// rim over the cell.
 #[test]
 fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
-    let across = |x: f64, z: f64| Wall {
-        centre: [x, 0.0, z],
-        axis: [0.0, 1.0, 0.0],
-    };
     for (what, cap, wall, d) in [
         (
             "a rim bending away",
@@ -385,7 +420,7 @@ fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
         (
             "an ellipse's rim flatter than the wall",
             Cap {
-                slant: Some((2.0, 1.0)),
+                slant: square_on(2.0, 1.0),
                 ..HALF
             },
             across(-1.0, 0.0),
@@ -394,12 +429,26 @@ fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
         (
             "an ellipse's rim flatter than the wall, kept outside it",
             Cap {
-                slant: Some((2.0, 1.0)),
+                slant: square_on(2.0, 1.0),
                 outward: Some(true),
                 ..HALF
             },
             across(-1.0, 0.0),
             0.1,
+        ),
+        (
+            "an ellipse flatter past the vertex",
+            Cap {
+                line: 3.10689,
+                slant: Some(Slant {
+                    a: 1.0,
+                    b: 0.10855,
+                    at: -0.57645,
+                }),
+                ..HALF
+            },
+            across(1.0 - 1.64514, 0.0),
+            0.03885,
         ),
         ("a rod into the cap", HALF, across(0.7, 0.0), 0.1),
         (
@@ -430,8 +479,48 @@ fn a_cap_tangent_to_a_wall_over_its_corner_is_not_parted_from_it() {
         line_outward: Some(true),
         ..HALF
     };
-    assert!(off(5.0_f64.to_radians()).certified(ACROSS, 0.01, true));
-    assert!(!off(0.1 * band().escalate()).certified(ACROSS, 0.01, true));
+    assert!(off(5.0_f64.to_radians()).certified(across(0.0, 0.0), 0.01, true));
+    assert!(!off(0.1 * band().escalate()).certified(across(0.0, 0.0), 0.01, true));
+}
+
+/// **A cap is parted from no wall its vertex is off** ([`curve_bends_to`]): the
+/// wall's radius less by ten of the band's escalations, so the vertex and what
+/// is beside it stand outside the wall and the rest of the cap inside. Beside
+/// the same cap with its vertex on the wall. Red if the vertex is not asked to
+/// be on the surface.
+#[test]
+fn a_cap_whose_vertex_is_off_the_wall_is_not_parted_from_it() {
+    let off = |by: f64| Wall { off: by, ..UNIT };
+    assert!(HALF.certified(off(0.0), 0.01, true));
+    for wall_first in [true, false] {
+        let wall = off(-10.0 * band().escalate());
+        assert!(!HALF.certified(wall, 0.01, wall_first), "{wall:?}");
+    }
+}
+
+/// **The straight edge has to leave the rim run on at order one**
+/// ([`rim_read_on`], [`Through`]'s `strict`): a rim that bends away from the
+/// cap and a straight edge that goes on along its tangent, as a slot's end does
+/// into its side, round a narrower rod. The two stand clear, and what would read
+/// them so concedes a depth at the edge beside the rim's own. Beside the same
+/// edge 1° short of the tangent, which is parted. Red if the edge is read at
+/// order two there.
+#[test]
+fn a_cap_whose_straight_edge_runs_on_along_its_rim_is_not_read_off_the_rim() {
+    let round_a_rod = |line: f64| {
+        let cap = Cap {
+            line: line.to_radians(),
+            into: false,
+            outward: Some(true),
+            line_outward: Some(true),
+            ..HALF
+        };
+        cap.asked(across(1.5, 0.0), 0.01, |_, cap, _| {
+            rim_read_on(cap, vertex(1), band()).is_some()
+        })
+    };
+    assert!(round_a_rod(179.0));
+    assert!(!round_a_rod(180.0));
 }
 
 /// **What no reading of the rim proves is not certified** ([`rim_read_on`]):

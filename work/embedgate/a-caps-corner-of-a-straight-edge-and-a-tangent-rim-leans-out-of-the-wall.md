@@ -20,9 +20,11 @@ Diagnosed on `origin/embedgate/reflex-measure`, `probes/reflex-corners-at-the-ga
 
 Where the quadrant does not part the pair, the rim is read on past the corner along its own form (`injective::rim_read_on`), and at order two by its bend (`tangent_at`), held to tier 3's side of the rim. The straight edge has to be decided onto the face's side of the rim read on, all over the rectangle, so the presentation holds the whole of the face's part of the cell.
 
-Rows: `presentation_rows/rim_read_on_rows.rs`.
+Rows: `presentation_rows/rim_read_on_rows.rs`, and on bodies `crates/sweep/tests/a_cap_is_parted_from_a_wall_its_rim_is_tangent_to.rs`.
 
 ## Not covered
 
 - **A valid partner that comes into the part between the straight edge and the rim read on** is off the face and not off what is presented. It splits, as before.
 - **A corner of two curved edges**, one of them tangent to the wall, and one on a face that is no plane. No body has been traced to either.
+- **A straight edge that goes on along the rim's tangent**, as a slot's end does into its side: `a-slots-end-against-a-wall-that-touches-it-there-is-read-by-no-presentation`.
+- **One pair of the tangent rods' union** at tilts (0.45, 0.5), the plane 1v5 against the cylinder 8v7 at 10v1, is refused with the reading as without it. What its cells read there has not been traced.
