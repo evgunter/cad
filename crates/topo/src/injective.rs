@@ -5406,6 +5406,15 @@ impl Params {
 }
 
 impl Along {
+    /// The one edge this lies along; `None` where it lies along several, or
+    /// at a vertex alone.
+    fn one_edge(&self) -> Option<EdgeKey> {
+        match self.edges.as_slice() {
+            &[key] => Some(key),
+            _ => None,
+        }
+    }
+
     /// The edges `edges` of `b`, along a coordinate line of `surface`'s
     /// chart (a plane's affine one included). On an analytic carrier that
     /// line's image is a line or a circle, or a spheroid's meridian ellipse, so an edge on it whose carrier
@@ -29343,9 +29352,10 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     (lo < hi).then_some((lo, hi))
 }
 
-/// **The shared edge's graphs**: one shared edge, or two that are arcs of
-/// one circle, on the one carrier, projected onto the plane of `t`, and `m`, bisecting the faces' headings about `t`
-/// ([`bisector`]). `t` is a choice, and each choice is a separator of
+/// **The shared edge's graphs**: of one shared edge, of two that are arcs of
+/// one circle, or, of any two, the one that both faces' sides lie along. Each
+/// is the edge's one carrier, projected onto the plane of `t`, and `m`,
+/// bisecting the faces' headings about `t` ([`bisector`]). `t` is a choice, and each choice is a separator of
 /// its own: the edge's direction over the piece both images can reach,
 /// and, at a run, first a direction square to both faces' leaving
 /// directions ([`square_to_both`]), so that neither face's rate across
@@ -29417,21 +29427,18 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// and the graph lists both edges, since `ψ` vanishes on the circle over
 /// the piece.
 ///
-/// **Two shared edges that are not one curve**, as the two rims of a thin
-/// tube's halves, both in the cell's reach: where both faces are read by a
-/// side along one and the same of them ([`one_side_edge`]), the graph is that
-/// edge's, and lists it alone. Nothing is claimed of the other edge, and
-/// nothing need be. The pair is parted ([`read_apart`]) only where each
-/// face's side leaves the graph strictly over its whole rectangle, the two to
-/// opposite sides of it. So a point the two have in common lies on the graph
-/// for both, hence on the side of each, on the edge the graph lists. Were the
-/// other edge in both rectangles, its points would be common to them off
-/// that edge, and one of the two signs would not be decided. So it parts only
-/// what stays near the named rim: a thin tube's cell is signed while it turns
-/// less than a quarter round the tube from that rim, and the other rim is half
-/// a turn off. A wider cell is cut as before. Sides along two different edges
-/// have no graph here: the one off the graph's edge would not be signed
-/// ([`On::holds`]).
+/// **Two shared edges, both faces read by a side along one and the same of
+/// them** ([`one_side_edge`], asked where [`seam_of`] gives none), as a round
+/// tube's two halves along one of the two rims they share: the graph is that
+/// edge's, and lists it alone. The pair is parted ([`read_apart`]) only where
+/// each face's side leaves the graph strictly over its whole rectangle, the two
+/// to opposite sides of it. So a point the two have in common lies on the graph
+/// for both, hence on the side of each, on the listed edge, up to the strip
+/// along it that each face's side is conceded for itself ([`sign_on`]).
+/// Nothing is claimed of the other edge: were it in both rectangles, its
+/// points would be common to them off the listed one, and one of the two signs
+/// would not be decided. On a round tube a cell is signed while it turns less
+/// than a quarter round the tube from the rim, and a wider one is cut as before.
 fn graphs_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -29481,13 +29488,12 @@ fn seam_of(
 }
 
 /// **The one edge both faces' sides lie along**; `None` where either face is
-/// read by anything else, or by a side along another edge or several.
+/// read by anything else, or by a side along another edge or several. That
+/// the two agree is asked for cost alone: under the graph of an edge that a
+/// side does not lie on, that side is not signed ([`On::holds`]).
 fn one_side_edge(px: &Presented<'_>, py: &Presented<'_>) -> Option<EdgeKey> {
     let edge = |p: &Presented<'_>| match &p.zero {
-        Zero::Side(_, a) => match a.edges.as_slice() {
-            &[key] => Some(key),
-            _ => None,
-        },
+        Zero::Side(_, a) => a.one_edge(),
         _ => None,
     };
     edge(px).filter(|&key| edge(py) == Some(key))
@@ -29512,14 +29518,12 @@ fn graph_pieces<'a>(
         // to hold an end's parameter, as below it holds `V`'s.
         ([(i, _)], _) => (x.boundary.edges.get(*i)?, Vec::new()),
         // Two shared edges: the one a curve is read along on the shared
-        // cell, through their common vertex onto the other; else, where the
-        // two are no one circle, the one both faces' sides lie along.
+        // cell, through their common vertex onto the other; else either of
+        // two arcs of one circle that both faces' sides lie along
+        // ([`seam_of`]); else the one edge that both sides lie along.
         ([_, _], _) => {
             let along = |p: &Presented<'_>| match &p.zero {
-                Zero::Curve(_, c) if c.past.is_none() => match c.along.edges.as_slice() {
-                    &[key] => Some(key),
-                    _ => None,
-                },
+                Zero::Curve(_, c) if c.past.is_none() => c.along.one_edge(),
                 _ => None,
             };
             let key = along(px)
@@ -29535,10 +29539,7 @@ fn graph_pieces<'a>(
         }
         (_, Some(v)) => {
             let past = |p: &Presented<'_>| match &p.zero {
-                Zero::Curve(_, c) if c.past == Some(v) => match c.along.edges.as_slice() {
-                    &[key] => Some(key),
-                    _ => None,
-                },
+                Zero::Curve(_, c) if c.past == Some(v) => c.along.one_edge(),
                 _ => None,
             };
             let find = |b: &'a Boundary, key| b.edges.iter().find(|r: &&Rim| r.key == key);

@@ -13116,6 +13116,11 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
 /// edges in reach is offered none: the walk then cuts the tube along its
 /// length until its cells are about as long as the tube is round, 21,587
 /// splits at `1e-3`, and out of pairs at `1e-4`.
+///
+/// **It is the round tube's.** Two shallower arcs on the same two rims, a lens
+/// or a crescent, are cut along their length still and run out of pairs at
+/// `1e-4`
+/// (`work/embedwalk/a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide.md`).
 #[test]
 fn a_thin_tube_in_an_inner_and_an_outer_half_is_embedded_cheaply() {
     use sweep::test_support::{finished, revolved_about_y};
@@ -13190,8 +13195,10 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// Red where they get none: at `1e-4` the walls then spend the pair
 /// budget. Below ε `1e-9`, at `Interval`, that plane parts few cells, and
 /// the walls are parted along one seam by its graph (`topo::injective`'s
-/// `one_side_edge`): red there, `Budget(Pairs)` between the two walls at
-/// `1e-4` and under, where a cell holding both seams is offered no graph.
+/// `one_side_edge`), each in under 100 splits too. Red there where a cell
+/// holding both seams is offered no graph: the 20° sector turned costs 53,994
+/// splits at `1e-4`, and mirrored, as the 100° one either way, it runs out of
+/// pairs.
 ///
 /// The 100° rod of radius `1e-6` a hundred units out is `Embedded` at
 /// both scalars, and it is valid: it is the as-built sector moved by a translation, which keeps every
@@ -13224,7 +13231,6 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                 ("mirrored", sector_rod(r, theta, 0.0)),
             ];
             for (pose, body) in poses {
-                let posed = matches!(pose, "turned" | "mirrored");
                 let body = if pose == "mirrored" {
                     mirrored_across(&body.into_body(), [0.1, -0.2, 0.4], [1.0, 2.0, 3.0])
                 } else {
@@ -13236,7 +13242,7 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     report.verdict, report.receipt
                 );
                 let read = matches!(report.verdict, Embedding::Embedded);
-                if !read || (!posed && report.receipt.splits >= 100) {
+                if !read || report.receipt.splits >= 100 {
                     wrong.push(format!(
                         "{degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                         report.verdict, report.receipt
@@ -13249,6 +13255,34 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     row::<f64>("f64", &mut wrong);
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each pose reads as pinned: {wrong:#?}");
+}
+
+/// **A thin rod a hundred units out is embedded as cheaply as in place**, at
+/// both scalars: of radius `1e-6`, whole ([`thin_rod_at`]) and as a 100° and a
+/// 170° sector with its complement. Out there a coordinate's rounding is about
+/// `1.4e-14`. Red where a cap is not parted from its wall at a rim of a few
+/// roundings (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
+#[test]
+fn a_thin_rod_a_hundred_units_out_is_embedded_whole_and_in_two_sectors() {
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str) {
+        let out = geom_core::Affine3::translation(geom_core::Vec3::new(100.3, -99.7, 100.1));
+        for (what, rod) in [
+            ("whole", thin_rod_at::<T>(1e-6)),
+            ("100°", sector_rod(1e-6, 100f64.to_radians(), 0.0)),
+            ("170°", sector_rod(1e-6, 170f64.to_radians(), 0.0)),
+        ] {
+            let report = embedding_of_finished(&moved(&rod, &out));
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded)
+                    && report.receipt.splits < 100,
+                "{what} at {scalar}: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        }
+    }
+    row::<f64>("f64");
+    row::<Interval>("Interval");
 }
 
 /// [`tube_torus`] at `T`, at rest.
@@ -13303,58 +13337,27 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
 /// axis (`clearance`'s `support_separation`) parts them at the first
 /// halvings. Red for the rod at `Interval` below ε `1e-9` where a cell
 /// holding both seams is offered no graph along one of them
-/// (`injective`'s `one_side_edge`).
-///
-/// **Below ε `1e-9` the torus refuses `Budget(Pairs)`**, or does not finish
-/// (its volume does not decide its orientation, stood down by name): its cost
-/// grows as the tube thins, and a tube a thousand ε round there is past the
-/// budget. Pinned so a move is seen
-/// (`work/embedwalk/a-turned-thin-torus-in-an-upper-and-a-lower-half-runs-out-of-pairs-below-a-tenth-of-a-micrometre.md`).
+/// (`injective`'s `one_side_edge`). There the torus is not embedded, and
+/// [`a_turned_torus_a_thousand_eps_round_below_a_nanometres_band_is_not_embedded_in_few_pairs`]
+/// asks it.
 #[test]
 fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
         let thin = 1e3 * tol().eps();
-        let axis = geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
-        let turn = geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, 0.7);
-        let bodies = [
-            ("the torus", tube_torus_at::<T>(thin)),
-            ("the rod", thin_rod_at::<T>(thin)),
-        ];
-        let rigid = geom_core::test_support::rigid(&turn, tol()).fixture_at(T::from_f64);
+        let mut bodies = vec![("the rod", thin_rod_at::<T>(thin))];
+        if tol().eps() >= 1e-9 {
+            bodies.push(("the torus", tube_torus_at::<T>(thin)));
+        }
         for (what, body) in bodies {
-            let turned = topo::transform_rigid(&body, &rigid).expect("the turn moves the body");
-            let turned = match topo::finish(topo::Built::of(turned), tol()) {
-                Ok(turned) => turned.into_body(),
-                Err(e)
-                    if what == "the torus"
-                        && tol().eps() < 1e-9
-                        && e.as_slice().iter().all(|f| {
-                            matches!(f, topo::ValidationError::OrientationUndecided { .. })
-                        }) =>
-                {
-                    test_utils::vacuity::stood_down(
-                        &format!("{what} at {scalar}, ε {:e}", tol().eps()),
-                        &format!("the turned tube does not finish: {e:?}"),
-                    );
-                    continue;
-                }
-                Err(e) => panic!("{what} at {scalar}: the turned tube does not finish: {e:?}"),
-            };
+            let turned = turned_about_1_2_3(&body).unwrap_or_else(|e| {
+                panic!("{what} at {scalar}: the turned tube does not finish: {e:?}")
+            });
             let report = embedding(&turned);
             println!(
                 "[thintube-turned] {what} of radius {thin:e}, turned, at {scalar}: {:?} {:?}",
                 report.verdict, report.receipt
             );
-            let refuses = what == "the torus" && tol().eps() < 1e-9;
-            let read = match report.verdict {
-                topo::clearance::Embedding::Embedded => !refuses,
-                topo::clearance::Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Pairs { .. },
-                    ..
-                }) => refuses,
-                _ => false,
-            };
-            if !read {
+            if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
                 wrong.push(format!(
                     "{what} at {scalar}: {:?} {:?}",
                     report.verdict, report.receipt
@@ -13366,6 +13369,73 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<f64>("f64", &mut wrong);
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
+}
+
+/// `body` turned about `(1, 2, 3)` by `0.7` and finished, or what the finish
+/// refuses.
+fn turned_about_1_2_3<T: Scalar>(body: &topo::AtRestBody<T>) -> Result<Body<T>, topo::NotFinished> {
+    let axis = geom_core::Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
+    let turn = geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, 0.7);
+    let rigid = geom_core::test_support::rigid(&turn, tol()).fixture_at(T::from_f64);
+    let turned = topo::transform_rigid(body, &rigid).expect("the turn moves the body");
+    topo::finish(topo::Built::of(turned), tol()).map(topo::AtRestBody::into_body)
+}
+
+/// **Below ε `1e-9` the torus of
+/// [`a_thin_tube_turned_off_its_stored_pose_is_embedded`], a thousand ε round,
+/// is not embedded within 4,096 pairs**, at either scalar, or does not finish
+/// (its volume does not decide its orientation, stood down by name). A known
+/// refusal of a valid body, pinned so a move is seen: its cost grows as the
+/// tube thins, and at the default budget it runs out of pairs too, at 65,533
+/// splits
+/// (`work/embedwalk/a-turned-thin-torus-in-an-upper-and-a-lower-half-runs-out-of-pairs-below-a-tenth-of-a-micrometre.md`).
+#[test]
+fn a_turned_torus_a_thousand_eps_round_below_a_nanometres_band_is_not_embedded_in_few_pairs() {
+    fn row<T: Scalar + geom_core::Certifies>(scalar: &str) {
+        let thin = 1e3 * tol().eps();
+        let at = format!("the torus at {scalar}, ε {:e}", tol().eps());
+        let turned = match turned_about_1_2_3(&tube_torus_at::<T>(thin)) {
+            Ok(turned) => turned,
+            Err(e)
+                if e.as_slice()
+                    .iter()
+                    .all(|f| matches!(f, topo::ValidationError::OrientationUndecided { .. })) =>
+            {
+                test_utils::vacuity::stood_down(
+                    &at,
+                    &format!("the turned tube does not finish: {e:?}"),
+                );
+                return;
+            }
+            Err(e) => panic!("{at}: the turned tube does not finish: {e:?}"),
+        };
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 4_096,
+        };
+        let report = embedding_within(&turned, budgets);
+        assert!(
+            matches!(
+                report.verdict,
+                topo::clearance::Embedding::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Pairs { .. },
+                    ..
+                })
+            ),
+            "{at}: {:?} {:?}",
+            report.verdict,
+            report.receipt
+        );
+    }
+    if tol().eps() >= 1e-9 {
+        test_utils::vacuity::stood_down(
+            &format!("ε {:e}", tol().eps()),
+            "the torus a thousand ε round is embedded here, by the row above",
+        );
+        return;
+    }
+    row::<f64>("f64");
+    row::<Interval>("Interval");
 }
 
 // ------------------------------------------- a loft cut across its seams
