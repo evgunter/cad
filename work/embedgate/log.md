@@ -2595,3 +2595,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-28 07:42Z **PR 10210's slow sets at 1.37e-12** (head 5dba79c655, before main went in): topo 213 of 217 pass, sweep 431 of 457; all 30 reds fail on main 0e1ca4527b with the same words. Not run: the ring solid through its section's join (no answer in 2 h 27 min before), the poked crowns, the 1e-9 slow sets.
 
 2026-12-28 07:43Z **The 21 kissing results are all checked** (carry lane, on 053a35e0377): each has two seams on one ruling, one record tying them and no edge between the walls, and none is certified. 12 of them spend the full pair budget, 10 to 26 minutes a test, so the pins ask most at a small budget and the cost gets a row of its own.
+
+2026-12-28 07:44Z **PR 10210 is held, and overrun-strip with it.** PR 9588 (ONEROUND, 2026-12-27) takes away the slacks both rest on: a cell drops no strip any more. The pole lane is putting the crossings that made them necessary to main as a probe; if none is certified there, both close, and PRs 10452 and 10463 are read against 9588 next.
