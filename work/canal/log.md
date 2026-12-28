@@ -599,3 +599,10 @@ ordered against the other wall's seam. Two seams that meet a one-vertex rim at i
 vertex may stay refused if the reason given is true. That nothing reads a band
 against a far part of itself is stated in the PR and does not hold it: it is
 filed as P1, and no body that shows it is known. The fix pass is with the author.
+
+22:24Z. The fit against a cone and a torus is ready as PR 12072
+(bc122930041) and is frozen for review: letter M, dual, so one review first and
+the drawn one after the fix pass if it raises a MAJOR. Its report shows a unit
+that the mug still needs and that no row held: the certificate of the band's
+edges on a cone or a torus. It goes to the same author on
+`canal/band-edge-kinds`, stacked on that head.
