@@ -665,10 +665,11 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         margin,
         discharge: crate::Discharge::of(margin),
     };
-    // The operation's region (C5). A surface pair traced in ℝ³
-    // (`geom_brep::reads_its_own_region`) is read over where its own
-    // faces' covers meet ([`pair_domains`]), or over this one where those
-    // meet only within the band of a point; any other reads no region.
+    // The operation's region (C5). A surface pair that reads its own
+    // (`geom_brep::reads_its_own_region`: every pair traced in ℝ³ but the
+    // cone pairs) is read over where its own faces' covers meet
+    // ([`pair_domains`]); another traced pair over this one, and any other
+    // over none.
     let region = a.boxes().region(b.boxes(), band);
     let mut table = SectionTable::reader(lane, region, band);
     let mut rows = Vec::new();
@@ -684,7 +685,6 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             })
             .collect::<Vec<_>>(),
         boxes::sweep_pad_width(band),
-        band,
     );
     for (place, (fa, fb)) in pairs {
         let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
@@ -695,7 +695,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         // A traced pair the door built no region for is read over the
         // operation's; any other reads none.
         let domain = domains.get(&(ka, kb)).cloned().unwrap_or_else(|| {
-            if geom_brep::reads_its_own_region(sa.kind(), sb.kind()) {
+            if geom_brep::pair_section::traced_in_r3(sa.kind(), sb.kind()) {
                 PairRegion::Operation
             } else {
                 PairRegion::Unread
@@ -738,7 +738,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 /// **The region each surface pair's own faces can share** (C3): for
 /// every surface pair, A's then B's, among the face `pairs` the door
 /// hands it (those that [`geom_brep::reads_its_own_region`], every pair
-/// traced in ℝ³), the hull over those face pairs of where their covers
+/// traced in ℝ³ but the cone pairs), the hull over those face pairs of where their covers
 /// meet ([`crate::cover::covers_meet`]), met with where the two operands'
 /// covers meet, each the hull of its faces' (which holds every face
 /// pair's meet, so the meet narrows no region and only the readings of
@@ -749,20 +749,14 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
 /// frustum's apex, which no face of the pair reaches, stands that
 /// window's near end off.
 ///
-/// Two pairs are read over the operation's region instead
-/// ([`PairRegion::Operation`]): one whose faces meet only within the
-/// band of a point, its region no wider than `tolerance` about it before
-/// it is widened ([`geom_brep::holds_room`]; a cylinder resting on a
-/// cone's apex), where every reading the arm takes at the region's
-/// boundary is in band of the touch, so the touch is read as it is over
-/// the operation's region, which holds the pair's own; and one of whose
-/// face pairs has a cover on neither side, which no hull holds.
+/// A pair one of whose face pairs has a cover on neither side, which no
+/// hull holds, is read over the operation's region instead
+/// ([`PairRegion::Operation`]).
 fn pair_domains<T: geom_brep::ScalarLanes>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     pairs: &[(FaceKey, FaceKey)],
     tolerance: geom_core::BandWidth,
-    band: Band,
 ) -> std::collections::BTreeMap<(SurfaceKey, SurfaceKey), PairRegion<T>> {
     if pairs.is_empty() {
         return std::collections::BTreeMap::new();
@@ -781,22 +775,16 @@ fn pair_domains<T: geom_brep::ScalarLanes>(
             crate::cover::covers_meet(boxes_a.of_face(fa).0, boxes_b.of_face(fb).0),
         )
     });
-    let pad = tolerance.at::<T>();
     hulls_by_key(meets)
         .into_iter()
         .map(|(k, hull)| {
-            let Some(hull) = hull else {
-                return (k, PairRegion::Operation);
-            };
-            let met = match operands.clone() {
-                Some(o) => hull.meet(o),
-                None => hull,
-            };
-            let region = if geom_brep::holds_room(&met, pad, band) {
-                PairRegion::Own(met.within(pad))
-            } else {
-                PairRegion::Operation
-            };
+            let region = hull.map_or(PairRegion::Operation, |hull| {
+                let met = match operands.clone() {
+                    Some(o) => hull.meet(o),
+                    None => hull,
+                };
+                PairRegion::Own(met.within(tolerance.at::<T>()))
+            });
             (k, region)
         })
         .collect()

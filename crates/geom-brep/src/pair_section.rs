@@ -252,9 +252,6 @@ geom_core::decisions! {
         OpenArc,
         /// Whether a cone × cylinder circle is clear of the region.
         CircleReach,
-        /// Whether a pair's own region reaches past the band about a
-        /// point, so the pair is read over it ([`holds_room`]).
-        RegionRoom,
     }
 }
 
@@ -1839,9 +1836,11 @@ pub fn pair_section<T: Decide>(
 ///   and a cylinder, of either kind, the window along the wall's axis.
 ///   Each cuts its components by the cover's ball, as over a ball;
 /// - every other pair that reads a region, the cover's ball
-///   ([`crate::Reach::ball`]): the cone pairs, levered across it from
-///   the apex, and the sphere and torus arms, which read it only to list
-///   a tangent locus.
+///   ([`crate::Reach::ball`]): the sphere and torus arms, which read it
+///   only to list a tangent locus, and a cone and a torus, likewise. The
+///   cone pairs (a cone against a cylinder or a cone) would read its ball
+///   too, levered across it from the apex; the table hands them none yet
+///   ([`reads_its_own_region`]).
 ///
 /// The table hands it to every pair that [`reads_its_own_region`].
 ///
@@ -2188,31 +2187,26 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
     has_implicit_enclosure(a) && has_implicit_enclosure(b)
 }
 
-/// **Whether the region a pair's own faces can share holds room past the
-/// band** (C3): its ball's radius, unpadded, decided past `pad` (the band
-/// a section point of two faces is read within, which the door widens
-/// the region by), so the region is more than the band about one point.
-/// A pair whose faces meet only within the band of a point (a cylinder
-/// resting on a cone's apex) has no room: every reading its arm takes at
-/// the region's boundary is in band of the touch, so its door reads it
-/// over the operation's region, which holds its own, as it reads every
-/// pair the door narrows nothing for. A listing choice
-/// ([`SectionChoice::RegionRoom`]): undecided, the region is read as
-/// having none, and the pair over the wider region.
-#[must_use]
-pub fn holds_room<T: Decide>(region: &geom::cover::Cover<T>, pad: T, band: Band) -> bool {
-    let (_, radius) = region.ball();
-    SectionChoice::RegionRoom.by_length(radius - pad, band) == Pick::Positive
-}
-
 /// **Whether a pair of kinds `a` and `b` is read over the region its own
 /// faces can share** (C3, [`pair_section_over`]): every pair traced in
-/// ℝ³ ([`traced_in_r3`]), each arm reading off that region the bound it
-/// needs ([`pair_section_over`]). A pair with a chart side is bounded by
-/// its knot rectangle instead, and no region cuts it.
+/// ℝ³ ([`traced_in_r3`]) but the cone pairs, a cone against a cylinder of
+/// either kind or another cone ([`ConeRuledPose`]), each arm reading off
+/// that region the bound it needs ([`pair_section_over`]). A pair with a
+/// chart side is bounded by its knot rectangle instead, and no region
+/// cuts it.
+///
+/// The cone pairs are read over the operation's region for now
+/// (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`):
+/// they read a region only as a ball, and the ruling sweep reads the whole
+/// double cone against it, so a section on the nappe no face of the pair
+/// reaches is cut at the ball's sphere. The ball of a pair's region is a
+/// face's own where that is the narrowest, and a cylinder resting on a
+/// cone's apex (45°, the rod's radius 0.5) puts the rod's loop on the
+/// cone's far nappe on that sphere, so the cut there is in band; over the
+/// operation's region, centred at the apex, the loop is well inside.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b)
+    traced_in_r3(a, b) && arm(a, b) != Arm::ConeRuled
 }
 
 impl<T: Decide> CylinderSpherePose<T> {

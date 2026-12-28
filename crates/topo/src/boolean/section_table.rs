@@ -116,9 +116,10 @@ pub(crate) enum PairRegion<T: Real> {
     /// `glue::section_door`'s `pair_domains`, for a pair that
     /// `geom_brep::reads_its_own_region`.
     Own(geom::cover::Cover<T>),
-    /// The operation's region (C5): a traced pair whose faces meet only
-    /// within the band of a point, or one of whose face pairs has a cover
-    /// on neither side (`glue::pair_domains`).
+    /// The operation's region (C5): a traced pair that does not read its
+    /// own yet (the cone pairs, `geom_brep::reads_its_own_region`), or one
+    /// of whose face pairs has a cover on neither side
+    /// (`glue::pair_domains`).
     Operation,
     /// No region: a pair not traced in ℝ³, none of whose arms reads one
     /// (every arm that reads a region is traced,
