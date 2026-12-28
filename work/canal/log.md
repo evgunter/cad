@@ -525,3 +525,8 @@ the merge. It meets coaxial in `.config/nextest.toml` alone.
 `test (kernel)` red on the time bar alone, by the bare module name
 (`work/vigil/a-declared-module-name-marks-unrelated-tests-new.md`), 8,369 rows
 passing. Both said once on their PRs.
+
+14:36Z. **PR 10369 (coaxial) merged** as 57dae86f478. Its gate's reds are
+two of main's, both filed: `test_an_unmet_resolution_answers_its_bracket_inside_the_box`
+and the bearing plate's tight gap (`work/boxfinish`). Main gained no code since
+the main that its gate tested. PR 10488's gate is done, red on the false time bar alone.
