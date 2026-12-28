@@ -464,8 +464,10 @@ pub(super) fn short_side<T: crate::props::AtRestPolicy>(
         }
         let edge = body.proven_edge(half.edge);
         let line = edge.certified()?.carrier().as_line()?.dir.get();
-        let face_of = |he| Some(body.get_loop(body.get_half_edge(he)?.r#loop)?.face);
-        let faces = [face_of(he)?, face_of(body.mate(he)?)?];
+        let faces = [
+            body.face_of_half_edge(he)?,
+            body.face_of_half_edge(body.mate(he)?)?,
+        ];
         if among.is_some_and(|face| !faces.contains(&face)) {
             return None;
         }

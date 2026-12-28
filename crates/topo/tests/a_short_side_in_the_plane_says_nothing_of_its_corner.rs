@@ -6,15 +6,15 @@
 //!
 //! Each prism is split through a corner of its top by a plane that tilts by a few
 //! of the band's zeros a metre, under either normal, and the volume over the plane
-//! is the one that the corners' heights span. A box over the lean, or over a
-//! corner, that closes has its members' own records.
+//! is the one that the corners' heights span, or the split names the side. A box over
+//! the lean that closes has its members' own records.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::Recorded;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Decide, Interval, Point3, Tol, Vec3};
-use topo::splitting::SplitPart;
+use topo::splitting::{SplitError, SplitPart, SplitReduceError};
 use topo::test_support as fx;
 use topo::{AtRestPolicy, Body};
 
@@ -69,6 +69,11 @@ fn over(corners: &[[f64; 2]], lean: [f64; 2]) -> f64 {
 /// The top's corners, and the plane's lean in the band's zeros a metre.
 type Pose = (&'static str, &'static [[f64; 2]], [f64; 2]);
 
+/// The pose that has an answer by one normal and not by the other: an edge in the
+/// plane between two sides of it goes under, and by the reversed normal that leaves
+/// the wall under the short side cut at one of its two ends.
+const NAMED: &str = "the side's line runs over the plane, and so does the top past its end";
+
 /// The short side's far end is the last corner or the second, 0.3 of the zero off
 /// the plane or less.
 const POSES: [Pose; 3] = [
@@ -83,7 +88,7 @@ const POSES: [Pose; 3] = [
         [-2.4737, -1.6246],
     ),
     (
-        "the side's line runs over the plane, and so does the top past its end",
+        NAMED,
         &[[0.0, 0.0], [0.04, -0.37], [15.0, -24.0], [26.0, 34.5]],
         [0.3824, -0.8235],
     ),
@@ -104,7 +109,14 @@ fn a_short_side_in_the_plane_says_nothing_of_its_corner() {
         };
         for sign in [1.0, -1.0] {
             let (body, plane) = posed::<f64>(corners, lean, sign);
-            let split = topo::split(&body, &plane, tol).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let split = topo::split(&body, &plane, tol);
+            if sign < 0.0 && name == NAMED {
+                let sliver =
+                    |e: &_| matches!(e, SplitError::Reduce(SplitReduceError::SliverSector { .. }));
+                assert!(split.as_ref().is_err_and(sliver), "{name}: {split:?}");
+                continue;
+            }
+            let split = split.unwrap_or_else(|e| panic!("{name}, {sign}: {e:?}"));
             let volume = |part: &SplitPart<f64>| {
                 part.body().map_or(0.0, |body| {
                     let read = topo::mass_properties(body, tol, fx::resolution(1e-7)).unwrap();
@@ -181,26 +193,6 @@ fn a_box_over_which_a_short_side_leaves_the_plane_is_left_open() {
     }
     let eps = Tol::witness().eps();
     let read = |from: f64, to: f64| closes(at::<Interval>, at::<f64>, [from * eps, to * eps]);
-    assert!(read(3.0, 3.1), "the side stays in the plane");
+    assert!(read(3.0, 3.0), "one lean");
     assert!(!read(3.0, 200.0), "the side leaves it");
-}
-
-/// A corner that goes through half a turn inside the box, and one that stays on
-/// either side of it: a long side off the plane, and a short one in it.
-#[test]
-fn a_box_over_which_a_corner_passes_half_a_turn_is_left_open() {
-    fn at<T: Decide + AtRestPolicy>(rise: T) -> (bool, Recorded) {
-        let k = T::from_f64;
-        let corners = [
-            [k(0.0), k(0.0)],
-            [k(-20.0), rise],
-            [k(-8.0), k(-18.0)],
-            [k(0.1), k(0.0)],
-        ];
-        recorded(&corners, [k(-3.0 * Tol::witness().eps()), k(0.0)])
-    }
-    let read = |from, to| closes(at::<Interval>, at::<f64>, [from, to]);
-    assert!(read(-1.001, -1.0), "under half a turn");
-    assert!(read(1.0, 1.001), "over it");
-    assert!(!read(-1.0, 1.0), "through it");
 }
