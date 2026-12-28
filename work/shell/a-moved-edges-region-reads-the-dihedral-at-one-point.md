@@ -21,12 +21,11 @@ Filed by SHELL's moved-region unit (`the-offset-lane-asks-the-section-value-over
 **A corner past the ball is served.** Where a corner of the moved edge lands
 outside the ball, the section is read again over one that holds both corners
 (`replace_face::past_its_reading`), so a loop's tip that outruns its middle
-builds. What is left is an edge whose corners are inside the ball and that
-bows out of it between them, and a pair with no root to place a corner by
-before the section is read. A loop's tip bows out so at walls of
-0.1 mm too, and where the march is cut open there the edge refuses
-`MovedCornersPass`: cause 1 of
-`work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`.
+builds. An edge that bows out of
+the ball between two corners inside it is read again over one that holds the
+edge (`replace_face::over_a_wider_ball`). What is left is a pair with no root
+to place a corner by before the section is read, and the cost of the second
+reading.
 
 ## Done when
 
