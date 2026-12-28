@@ -197,7 +197,7 @@ fn asked(
 const INSIDE: [Option<bool>; 2] = [Some(false); 2];
 
 /// A width of cell at which the rim turns too far for its bend to have a sign.
-const WIDE: f64 = 0.6;
+const WIDE: f64 = 0.75;
 
 fn first(of: impl Into<Disc>, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outcome {
     asked(of.into(), sides, (d, d), |x, y, near, f| {

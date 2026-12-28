@@ -27,6 +27,8 @@ No construction mints an arc-held circle today, so each of these reads a stored 
 - topo: `chart_iso.rs` `traversal_kind`°; `contain.rs` `loop_circle`°; `injective.rs` `on_sphere`° (EMBED's second landing, PR 7679: whether a circle lies on a sphere, its centre's offset along and across the circle's axis); `region.rs` `swept`°, `arc`°, `heading`°; `solid_contain.rs` `wall_crosses_by_turn`°; `surface_group.rs` `coaxial_margins`°; `test_support_fixtures.rs` `arc_cap`°; `validate.rs` `ring_outer_meeting`°, `locus_gap`°
 - added by `conic/centre` (PR 9143), each a decision on a circle's stored centre beside a read that `Centre` now takes: `injective.rs` `planes_through`'s sphere through a circle centred on its axis (a separator whose sign is read on the pieces, listed on the circle's zero set unchecked); `offset_axial.rs` `reauthor`'s turn about the centre (`keep_turn`; its `Arc2` centre is `Centre::coordinates`); `ring_path.rs` `path_parity`'s meridian-crest radial and plane (`split_ring_path_crest_radial`, then `plane_roots`); and `sweep` `blend/battery.rs` `frustum_arm` and `curved_arm` above, whose `Meridian` sheet mints the blend surface about the rim's axis (a `Centre::axis_line` caller once separated) and decides the supports' coaxiality on it
 
+- added by the EMBEDGATE rim cylinder: `injective.rs` `rim_cylinder` (the cylinder a plane face's circular rim sweeps about its axis, a separator whose sign is read on both faces and whose zero is read along the rim by value)
+
 `boolean/join.rs` `pt_germ_frame` left this list for `Centre` (PR 9143): a section loop's turning axis, a mint on its closed list.
 
 ### Behind an accessor over a held circle (added by `conic/maps`, PR 9139)
