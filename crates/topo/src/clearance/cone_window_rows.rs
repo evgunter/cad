@@ -3,9 +3,10 @@
 //! slit or with a hole in it, takes its loop's span in azimuth where the
 //! face is its loop's bounded side, and every point of the face lies in it.
 //! The complement, a face with a spline rim, one with the apex for a corner or
-//! inside, and one whose loops wind take the whole turn. Each is built and
-//! read at `f64` and at `Interval`, but for the band about the axis and
-//! the second reader's row, which say why.
+//! inside, and one whose loops wind take the whole turn. Both scalars are
+//! read, `f64` and `Interval`: each wall at both, and the smaller rows a case
+//! at each. The band about the axis and the ball are `f64`'s alone, as their
+//! rows say.
 
 use super::{Budgets, ClearanceBound, Side, Sweep, Which, window_of};
 use crate::euler::{FaceSurface, MefSite, MevCreated, MevSite};
@@ -531,43 +532,53 @@ fn a_cone_window_holds_its_face_and_ends_where_it_does() {
 /// is taken for the bounded one.
 #[test]
 fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
-    for (alpha, us, vs, patch, revert) in [
-        (0.4_f64, (0.3, 1.9), (0.5, 1.4), true, false),
-        (1.0, (5.8, 6.9), (-0.5, -1.4), false, true),
+    let steep = |alpha: f64, us, vs| Wall {
+        tilt: (1.6 / alpha.tan()).atan(),
+        ..Wall::upright(alpha, us, vs)
+    };
+    let patch = steep(0.4, (0.3, 1.9), (0.5, 1.4));
+    let rest = steep(1.0, (5.8, 6.9), (-0.5, -1.4));
+    for (what, (spline, u)) in [
+        ("a patch", windows!(@ f64, patch, true, false, Rim::Spline)),
+        (
+            "the rest, at Interval",
+            windows!(@ Interval, rest, false, true, Rim::Spline),
+        ),
     ] {
-        let wall = Wall {
-            tilt: (1.6 / alpha.tan()).atan(),
-            ..Wall::upright(alpha, us, vs)
-        };
-        for (lane, (spline, u)) in windows!(wall, patch, revert, Rim::Spline) {
-            let what = format!("{lane} {wall:?} patch {patch}");
-            assert!(spline, "{what}: a spline's image");
-            assert!(whole(u), "{what}: {u:?}");
-        }
+        assert!(spline, "{what}: a spline's image");
+        assert!(whole(u), "{what}: {u:?}");
     }
 }
 
-/// **A slit or a hole in the patch leaves its window as it is**: the outer
-/// loop alone bounds the face's azimuths. Red if a slit's edge, walked both
-/// ways, turns the loop's side, or a ring abandons the window.
-#[test]
-fn a_cone_window_reads_past_a_slit_and_a_hole() {
-    macro_rules! read {
-        ($t:ty, $within:expr, $us:expr, $revert:expr, $loops:expr) => {
-            let wall = Wall {
-                within: $within,
-                ..Wall::upright(0.6, $us, (0.5, 1.4))
-            };
-            let (body, face) = wall.build::<$t>(true, $revert);
-            let edges = crate::cover::face_window_steps(&body, face)[0].steps.len();
-            let rings = body.get_face(face).unwrap().rings.len();
-            assert_eq!((rings, edges), $loops, "{wall:?}: the loops");
-            let w = window_of(&body, face, Which::First, None).unwrap();
-            holds_the_patch(&format!("{wall:?}"), &wall, w.u);
+/// Reads the window of a wall with a slit or a hole in it, whose face has so
+/// many rings and so many steps in its outer loop.
+macro_rules! holds_the_patch_within {
+    ($t:ty, $within:expr, $us:expr, $revert:expr, $loops:expr) => {
+        let wall = Wall {
+            within: $within,
+            ..Wall::upright(0.6, $us, (0.5, 1.4))
         };
-    }
-    read!(f64, Within::Slit, (0.3, 1.9), false, (0, 7));
-    read!(Interval, Within::Hole, (5.8, 6.9), true, (1, 5));
+        let (body, face) = wall.build::<$t>(true, $revert);
+        let edges = crate::cover::face_window_steps(&body, face)[0].steps.len();
+        let rings = body.get_face(face).unwrap().rings.len();
+        assert_eq!((rings, edges), $loops, "{wall:?}: the loops");
+        let w = window_of(&body, face, Which::First, None).unwrap();
+        holds_the_patch(&format!("{wall:?}"), &wall, w.u);
+    };
+}
+
+/// **A slit in the patch leaves its window as it is.** Red if its edge, walked
+/// both ways, turns the loop's side.
+#[test]
+fn a_cone_window_reads_past_a_slit() {
+    holds_the_patch_within!(f64, Within::Slit, (0.3, 1.9), false, (0, 7));
+}
+
+/// **A hole in the patch leaves its window as it is**, at `Interval`: the outer
+/// loop alone bounds the face's azimuths. Red if a ring abandons the window.
+#[test]
+fn a_cone_window_reads_past_a_hole() {
+    holds_the_patch_within!(Interval, Within::Hole, (5.8, 6.9), true, (1, 5));
 }
 
 /// **A face with the apex for a corner, one the apex is in, and one whose
