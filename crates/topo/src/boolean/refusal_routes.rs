@@ -153,9 +153,9 @@ pub enum BooleanDecision {
     /// of one face, asked of a kept face's pinch. A coincidence both
     /// verdicts of which pass, and which no face-pair declaration names.
     VertexOnVertex,
-    /// Whether a split point lies on the circle it was placed on: a
+    /// Whether a split point lies on the curve it was placed on: a
     /// residual on a point the kernel placed.
-    SplitPointOnCircle,
+    SplitPointOnCurve,
     /// Which way a loop of a face turns (`crate::loop_winding::turn`), and
     /// why that is not read. An edge it names is one of the body that the
     /// operation was working on, which no caller holds: the keys tell a
@@ -1941,11 +1941,11 @@ impl AskedReading {
         Some(Self::new(BooleanDecision::JunctionEndOnRim, diag))
     }
 
-    /// A split point read in band of the circle it was placed on. `None`
+    /// A split point read in band of the curve it was placed on. `None`
     /// for a walk only a spline takes.
     pub(super) fn of_split_point(refusal: geom::CarrierRefusal) -> Option<Self> {
         let diag = refusal.escalation().ok()?;
-        Some(Self::new(BooleanDecision::SplitPointOnCircle, diag))
+        Some(Self::new(BooleanDecision::SplitPointOnCurve, diag))
     }
 
     /// The wedges along a line, a lower door's margin in band.
@@ -2606,7 +2606,7 @@ impl BooleanDecision {
             Self::Crossing(decision) => decision.subject(),
             Self::EdgeEnd(end) => end.question().subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
-            Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
+            Self::SplitPointOnCurve => "whether a split point lies on the curve it was placed on",
             Self::LoopTurn(why) => why.subject(),
             Self::LeverArm(gate) => gate.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
@@ -2741,7 +2741,7 @@ impl BooleanDecision {
             // Each passes only at zero, and its definite sibling (a
             // point definitely off) is a broken classification
             // invariant.
-            Self::PierceOnFace | Self::SplitPointOnCircle => Ending::Unsized(Unsized::Defect),
+            Self::PierceOnFace | Self::SplitPointOnCurve => Ending::Unsized(Unsized::Defect),
             // The walk's decision ends as it gives itself, the one table
             // every containment refusal reads (`contain::placement_ending`).
             Self::Containment {
@@ -3215,8 +3215,8 @@ pub(in crate::boolean) mod tests {
                         .collect()
                 }
                 BooleanDecisionKind::VertexOnVertex => vec![BooleanDecision::VertexOnVertex],
-                BooleanDecisionKind::SplitPointOnCircle => {
-                    vec![BooleanDecision::SplitPointOnCircle]
+                BooleanDecisionKind::SplitPointOnCurve => {
+                    vec![BooleanDecision::SplitPointOnCurve]
                 }
                 BooleanDecisionKind::LoopTurn => {
                     let edges = [
@@ -3856,8 +3856,8 @@ pub(in crate::boolean) mod tests {
                 ),
                 readable,
             ),
-            BooleanDecision::SplitPointOnCircle => (
-                "whether a split point lies on the circle it was placed on",
+            BooleanDecision::SplitPointOnCurve => (
+                "whether a split point lies on the curve it was placed on",
                 Ending::Defect,
             ),
             BooleanDecision::Census(crate::CensusDecision::Containment {
