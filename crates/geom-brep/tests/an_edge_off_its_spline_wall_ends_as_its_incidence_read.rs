@@ -507,7 +507,7 @@ fn an_analytic_wall_in_band_does_not_hide_the_other_walls_miss() {
 fn undecided_reads<R>(work: impl FnOnce() -> R) -> usize {
     use SplineChartRead as Read;
     use geom_core::decision::Names as _;
-    let names = [Read::Hull, Read::Foot, Read::Straddle].map(|read| Some(read.predicate()));
+    let names = [Read::Hull, Read::Foot, Read::Straddle].map(|read| read.predicate());
     let (_, record) = geom_core::k_stats::detached(work);
     let escalations = &record.recorded().escalations;
     escalations

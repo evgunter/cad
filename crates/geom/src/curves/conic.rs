@@ -1271,7 +1271,8 @@ fn anchored_level<T: Real>((du, dv): (T, T), (c0, s0): (T, T), (a, b): (T, T)) -
 /// which keeps the ratio a bounded enclosure, and the reading is held
 /// under `A + |k|`, which the number never passes and which is small
 /// there.
-fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
+#[must_use]
+pub fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
     let ratio = cross.powi(2) / (amp + k).max(T::from_f64(f64::MIN_POSITIVE));
     k.select_le_zero(amp - k, ratio).min(amp + k.abs())
 }
@@ -2958,7 +2959,8 @@ mod tests {
         for (axis, seam) in directions {
             let at = crate::Frame::new(anchor, axis, seam);
             let m = at.motion();
-            bent |= m.u().get().dot(m.u().get()) != 1.0 || m.w().get().dot(m.u().get()) != 0.0;
+            bent |=
+                m.linear().c0.dot(m.linear().c0) != 1.0 || m.linear().c2.dot(m.linear().c0) != 0.0;
             for x in [
                 super::Ellipse::new(
                     at,
@@ -2983,9 +2985,9 @@ mod tests {
                     let k = r.at.motion();
                     assert!(
                         k.origin().same_bits(m.origin())
-                            && k.u().get().same_bits(negated(m.u().get(), su))
-                            && k.v().get().same_bits(negated(m.v().get(), sv))
-                            && k.w().get().same_bits(negated(m.w().get(), sw)),
+                            && k.linear().c0.same_bits(negated(m.linear().c0, su))
+                            && k.linear().c1.same_bits(negated(m.linear().c1, sv))
+                            && k.linear().c2.same_bits(negated(m.linear().c2, sw)),
                         "{what}: the stored axes of {x:?}: {r:?}"
                     );
                 }

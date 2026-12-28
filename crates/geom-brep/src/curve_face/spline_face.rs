@@ -48,13 +48,13 @@
 //!   the reach its test was read over; the label says where the refusal
 //!   stands, not how far.
 //! - **The span's ends are the end vertices'.** The walk reads the
-//!   carrier a little past each end that no sector holds (below,
-//!   [`END_REACH`]), as far as it runs smoothly (to its domain's end or
-//!   the nearest crease beyond the end), so a meeting at an end is
-//!   isolated like any other; one within the band of an end, or past it,
-//!   is not reported. So a box at the floor wholly past an end, its
-//!   carrier decided past the band of the end's point, holds no answer
-//!   of the span's and settles; one within the band of an end refuses
+//!   carrier a little past each end that no sector holds and that does
+//!   not stand off the chart (below, [`END_REACH`]), as far as it runs
+//!   smoothly (to its domain's end or the nearest crease beyond the end),
+//!   so a meeting at an end is isolated like any other; one within the
+//!   band of an end, or past it, is not reported. So a box at the floor
+//!   wholly past an end, its carrier decided past the band of the end's
+//!   point, holds no answer of the span's and settles; one within the band of an end refuses
 //!   like any other. At every end, of every kind of span, the walk also
 //!   tries an **end's box**: a box it reads, or one of the floor growths
 //!   it tries a proof on, that holds the end's state (the end's parameter
@@ -217,10 +217,19 @@ pub struct ChartMeeting<T: Real> {
 /// the crossing's angle: where the carrier runs no slower near the end
 /// than its pace, the reach covers every crossing steeper than
 /// `zero / (1024·escalate) < 1/1024` rad, and any other is the end's box's
-/// to account for or refuses. No answer but a refusal rests on its size:
-/// the walk reads every box over the span itself whatever the reach, so a
-/// carrier slower than its pace at an end, whose reach is the shorter for
-/// it, refuses more and misses nothing.
+/// to account for or refuses.
+///
+/// Past an end that stands off its foot by more than the band it reads
+/// nothing. A meeting of the carrier further on is not the span's:
+/// isolating it buys nothing, and it may lie where the walk can't, such as
+/// on the chart's edge. Where the foot was not the nearest and the end does
+/// lie on the chart, its meeting is the end's box's to account for or
+/// refuses.
+///
+/// No answer but a refusal rests on how far it reads: the walk reads every
+/// box over the span itself whatever the reach, so a carrier slower than
+/// its pace at an end, whose reach is the shorter for it, refuses more and
+/// misses nothing.
 const END_REACH: f64 = 1024.0;
 
 /// The reaches a sector at an end is tried at ([`Pair::sector`]), as
@@ -466,10 +475,13 @@ impl ClosedIn {
     /// Those of `chart`, decided at `band`.
     #[must_use]
     pub fn of<T: Decide>(chart: &NurbsSurface<T>, band: Band) -> Self {
-        let weights = chart.weights();
+        let weights = chart.held_weights();
+        // Alike as numbers, or as one symbol: two equal brackets may hold two
+        // weights, under which the two ends are two curves, so the wall is
+        // read as open.
         let alike = |a: T, b: T| {
-            let ends = |w: T| w.structure_ends().map(Ends::pair);
-            ends(a).is_some_and(|a| ends(b) == Some(a))
+            let numbers = a.point_value().zip(b.point_value());
+            numbers.map_or_else(|| a.same_in_every_channel(b), |(a, b)| a == b)
         };
         Self([ChartAxis::U, ChartAxis::V].map(|channel| {
             spline_net_closes(chart, channel, band)
@@ -477,6 +489,15 @@ impl ClosedIn {
                     .into_iter()
                     .all(|(a, b)| alike(weights[a], weights[b]))
         }))
+    }
+
+    /// Whether the wall closes in `channel`.
+    pub(crate) fn holds(self, channel: ChartAxis) -> bool {
+        let [u, v] = self.0;
+        match channel {
+            ChartAxis::U => u,
+            ChartAxis::V => v,
+        }
     }
 
     /// `chart` with its last row put on its first in each closed channel:
@@ -504,7 +525,7 @@ impl ClosedIn {
             chart.knot_values_u().clone(),
             chart.knot_values_v().clone(),
             control,
-            chart.weights().to_vec(),
+            chart.held_weights().to_vec(),
         )
         .map(Some)
         .map_err(|_| SplineFaceRefusal::Unread("the chart closed on its seam forms no net"))
@@ -601,7 +622,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                     boxes: Box::new(NurbsBoxes::new(s)),
                 });
             }
-            // A periodic cubic's span is read on its clamped view, a
+            // A periodic spline's span is read on its clamped view, a
             // spline with a sheet; the loop itself has none.
             Curve3::Spiric { .. } | Curve3::Periodic(_) => return None,
         };
@@ -707,8 +728,8 @@ fn sheet<T: Decide>(carrier: &Curve3<T>) -> Option<NurbsSurface<T>> {
     let twice = NonZeroUsize::new(2)?;
     let across = Knots::new(vec![(T::zero(), twice), (T::one(), twice)], 1).ok()?;
     let control = net.control().iter().flat_map(|&p| [p, p]).collect();
-    let weights = net.weights().iter().flat_map(|&w| [w, w]).collect();
-    NurbsSurface::new(net.knot_values().clone(), across, control, weights).ok()
+    let knots = net.knot_values().clone();
+    NurbsSurface::over_one_column(knots, across, control, net.held_weights()).ok()
 }
 
 /// **A span's carrier as [`isolate`] reads it**: the carrier, and a NURBS
@@ -1432,10 +1453,11 @@ fn isolate_asking<T: CertifiedBounds>(
             .as_ref()
             .and_then(|end| pair.sector(end, into, whole, rho, band, &mut lacked))
     });
-    // Past each other end of the span, as far as the carrier runs
-    // smoothly: to its domain's end or its nearest crease beyond the end,
-    // whichever comes first. A crease at an end is then a side of the
-    // walk, not a line through it, so the end's meeting is the end's.
+    // Past each other end of the span that does not stand off the chart
+    // ([`END_REACH`]), as far as the carrier runs smoothly: to its
+    // domain's end or its nearest crease beyond the end, whichever comes
+    // first. A crease at an end is then a side of the walk, not a line
+    // through it, so the end's meeting is the end's.
     let reach = END_REACH * band.escalate() / pace;
     let before = ts
         .iter()
@@ -1447,13 +1469,17 @@ fn isolate_asking<T: CertifiedBounds>(
         .copied()
         .filter(|&k| k >= b)
         .fold(carried.1, f64::min);
+    let stops_at = |i: usize| {
+        let off = |end: &End| certified_lo(norm(end.f)) > band.escalate();
+        sectors[i].is_some() || feet[i].as_ref().is_some_and(off)
+    };
     let t = (
-        if sectors[0].is_some() {
+        if stops_at(0) {
             a
         } else {
             (a - reach).max(before)
         },
-        if sectors[1].is_some() {
+        if stops_at(1) {
             b
         } else {
             (b + reach).min(after)

@@ -92,7 +92,12 @@ impl Copy {
         geom::NurbsCurve3::new(
             chart.knot_values_u().clone(),
             chart.control().iter().step_by(across).copied().collect(),
-            chart.weights().iter().step_by(across).copied().collect(),
+            chart
+                .held_weights()
+                .iter()
+                .step_by(across)
+                .copied()
+                .collect(),
         )
         .unwrap()
     }
@@ -524,7 +529,7 @@ fn two_copies_read_the_class_of_their_leave_directions() {
 /// **Beside a joint where the edge all but stops, neither way along it reads
 /// a class that is not there**, touching or crossing. How far apart a piece
 /// bounds its sine from its value there is
-/// `work/boxfinish/a-smallest-piece-where-an-edge-slows-bounds-its-sine-far-past-its-size.md`.
+/// `work/boxwidth/a-smallest-piece-where-an-edge-slows-bounds-its-sine-far-past-its-size.md`.
 #[test]
 fn an_edge_that_slows_at_a_joint_reads_no_other_class_either_way() {
     for bands in [1e2, 3e2, 1e3, 3e3, 1e4, 1e5] {

@@ -41,7 +41,9 @@ closed-form volume and passes the finish, and `mesh::tessellate` refuses it
 with `TrimLoopOrientation` on the block's face. Less the degree-2 loft of
 half-widths 1, 1.1 and 1.4 at `z` 0, 1 and 2 (the block to `z = 4`), it
 refuses with `Triangulation`. Both at a chord tolerance of 0.01. Less the
-belly, whose edge has a wall alike on each side, it meshes. Whether the
+belly of half-widths 1, 1.4 and 1 it meshes, and that is an accident of its
+pose: turned by 0.7 rad with its block it refuses `Triangulation`, and so do
+uneven bellies (half-widths 0.9 and 1.3, and of four stations). Whether the
 planar lane should read such a ring's orientation at all is this row's too:
 the ring encloses nothing, and what it reads there is the two chains' rounding.
 

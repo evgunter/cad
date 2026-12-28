@@ -222,3 +222,58 @@ fn flare() -> f64 {
         .map(|(k, w)| 4.0 * w * (c / k + 2.0 * d / (k + 1.0)))
         .sum()
 }
+
+/// **A block's face holding a part of a rim that a curved wall runs through**:
+/// the degree-2 waist, half-width `1 + 0.4·(z − 1)²`, whose two walls meet its
+/// rim at the block's face `x = 1.4`. The block holds the rim from its middle to
+/// short of its corner and stands past the loft's end, and what is left of it is
+/// two solids that touch along the rim.
+#[test]
+fn a_block_holding_a_part_of_a_curved_walls_rim() {
+    let what = "the block less the degree-2 waist";
+    let block = block((0.8, 1.4), (0.0, 0.9), (0.9, 3.0));
+    let rest = built(
+        what,
+        topo::subtract(&block, &lofted(&WAIST, 2), Tol::witness()),
+    );
+    // `0.9 · (0.6 · 2.1 − ∫ (0.2 + 0.4·s²) ds)`, `s` from −0.1 to 1.
+    holds(what, &rest, 2, 0.9 * (1.26 - 0.22 - 0.4 * 1.001 / 3.0));
+    meshes(what, &rest);
+}
+
+/// **A wall that keeps to one side of the face refuses where its control
+/// points beside the edge stand on both**
+/// (`work/sectarms/a-wall-that-keeps-to-one-side-refuses-by-its-control-points.md`):
+/// a loft whose side, an arc at each end section, bows out no further than
+/// `x = 1.2` in the block's face at 1.4. At the smaller bow every point stands
+/// inside, and the block less the loft builds.
+///
+/// *Not yet* built at the larger: hold it to a body when it is.
+#[test]
+fn a_wall_that_keeps_to_one_side_by_points_on_both_refuses() {
+    let tol = Tol::witness();
+    let section = |w: f64, bulge: f64| {
+        let chain = [(-w, -w, 0.0), (w, -w, bulge), (w, w, 0.0), (-w, w, 0.0)];
+        let chain = chain.map(|(x, y, k)| (Point2::new(x, y), k)).to_vec();
+        vec![profile::test_support::bulge_loop(chain)]
+    };
+    let rest = |bulge: f64| {
+        let sections = [section(1.0, -bulge), section(1.4, 0.0), section(1.0, bulge)];
+        let heights = stacked_at(&[0.0, 1.0, 2.0]);
+        let loft = sweep::loft_body::<f64>(&sections, &heights, &sweep::LoftMatch::InOrder, 1, tol);
+        let loft = finished("the loft", loft.unwrap().body.into_body(), tol);
+        topo::subtract(&block((-3.0, 1.4), (-3.0, 3.0), (-1.0, 3.0)), &loft, tol)
+    };
+    built("the block less the flatter loft", rest(0.1));
+    let bowed = rest(0.2);
+    assert!(
+        matches!(
+            bowed,
+            Err(BooleanError::EdgeInFace {
+                gap: topo::EdgeInFaceGap::SideTurns,
+                ..
+            })
+        ),
+        "{bowed:?}"
+    );
+}

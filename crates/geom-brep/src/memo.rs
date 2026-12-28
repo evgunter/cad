@@ -128,6 +128,13 @@ impl Words {
     }
 }
 
+/// A bracket in a key that is no [`Words`]: its two ends' bits, NaN at both
+/// where it does not certify, whatever its ends.
+pub(crate) fn ends_bits(x: geom_core::Interval) -> [u64; 2] {
+    let (lo, hi) = geom_core::Bounds::ends(x).map_or((f64::NAN, f64::NAN), geom_core::Ends::pair);
+    [lo.to_bits(), hi.to_bits()]
+}
+
 /// The memo's value at `key`, or `compute`'s, which is then kept, the
 /// memo cleared first where it has no room for it.
 pub(crate) fn read<K: Eq + Hash, V: Clone>(
