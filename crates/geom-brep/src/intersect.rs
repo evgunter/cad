@@ -438,9 +438,11 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    witnesses (geom_brep::ssi::cone_ruled_ssi), both cones read through \
                    their elevations; an arc that ends at a node (one apex on the other \
                    cone, or a crossing tangency) is classified and not marched; two \
-                   cones through one apex are not classified here, and two of one \
-                   aperture on parallel axes are read elsewhere, their plane's conic \
-                   listed through their door for the Boolean (ClosedDoor::on_the_value)",
+                   of two apertures on one axis meet in two circles, listed in closed \
+                   form; two cones through one apex are not classified here, and two \
+                   of one aperture on parallel axes are read elsewhere, their plane's \
+                   conic listed through their door for the Boolean \
+                   (ClosedDoor::on_the_value)",
         },
         (Cone, Sphere) | (Sphere, Cone) => PairRoute {
             rung: Rung::General,
