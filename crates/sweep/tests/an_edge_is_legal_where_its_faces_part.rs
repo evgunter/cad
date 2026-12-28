@@ -21,11 +21,7 @@ fn swept(outline: &[(f64, f64, f64)]) -> Result<AtRestBody<f64>, ExtrudeError> {
     let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
         .validate(tol)
         .expect("the outline is a valid profile");
-    let up = Extrusion::Distance {
-        depth: 1.0,
-        side: ExtrudeSide::Along,
-    };
-    extrude(&profile, up, tol).map(|built| built.body)
+    extrude(&profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol).map(|built| built.body)
 }
 
 /// The class kept of the upright edge over `(x, y)`.
