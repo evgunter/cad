@@ -2962,12 +2962,10 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// a cell and by what of the outer cells the window leaves out, and it
     /// writes no cell's nets in the frame, which over a window of many cells
     /// is most of what a reading costs in time and in what it keeps.
+    /// A refined net's cells are not the control points', and are read.
     pub(crate) fn framed_read(&self, w: UvWindow) -> RectRead<'_, 'a, T> {
         let whole = self.clamped(w);
-        let (ku, kv) = (
-            self.surface.knots_u_f64_interim(),
-            self.surface.knots_v_f64_interim(),
-        );
+        let (ku, kv) = self.cell_knots();
         let reads = |k: &KnotVector, r: ParamRange| {
             let (first, last) = k.span_range(r);
             (
@@ -2976,7 +2974,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             )
         };
         let ((us, rows), (vs, columns)) = (reads(ku, whole.u), reads(kv, whole.v));
-        if us.count() * vs.count() <= FRAMED_CELLS {
+        if self.grid.is_some() || us.count() * vs.count() <= FRAMED_CELLS {
             return self.rect_read(w);
         }
         let across = self.surface.control().len() / ku.control_count().max(1);

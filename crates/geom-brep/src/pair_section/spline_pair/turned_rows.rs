@@ -197,18 +197,19 @@ fn a_wide_windows_box_holds_the_walls_points() {
 }
 
 /// **Where a wall refuses its box, nothing is known**: a wall across the
-/// other, its corners too far off one another for their difference to be a
-/// number.
+/// other, whose weights are so far apart that their products leave the
+/// numbers.
 ///
 /// Red against: a refused box read as one that is not apart.
 #[test]
 fn a_refused_box_is_no_answer() {
     let bulged = net(&wall(1.0));
     let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let control = [-1.5e308, 1.5e308].map(|x| [0.0, 2.0].map(|z| pt(x, 1.1, z)));
-    let endless = NurbsSurface::new(k(), k(), control.concat(), vec![1.0; 4]).unwrap();
+    let control = [-1.0, 1.0].map(|x| [0.0, 2.0].map(|z| pt(x, 1.1, z)));
+    let weights = vec![1e200, 1e-200, 1e200, 1e-200];
+    let refused = NurbsSurface::new(k(), k(), control.concat(), weights).unwrap();
     let whole = UvWindow::new(0.0, 1.0, 0.0, 1.0).unwrap();
-    let own = OwnFrames::of([&bulged, &endless].map(NurbsBoxes::new));
+    let own = OwnFrames::of([&bulged, &refused].map(NurbsBoxes::new));
     assert_eq!(own.apart([whole; 2], 0.0), None);
 }
 
