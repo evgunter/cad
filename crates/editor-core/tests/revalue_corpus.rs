@@ -1362,10 +1362,11 @@ fn the_loft_prism_reads_a_shared_run_in_step() {
 ///
 /// What is left unread stands past a tie, an exact zero at the nominal that
 /// the move turns: two stored points of one coordinate, whose order then
-/// falls to the next (F73), and a point that three questions ask of a
-/// polygon, whose first ray runs exactly along an edge. The build that
-/// moved answers on another ray, and the same readings off it stand a
-/// rounding apart at the default ε.
+/// falls to the next (F73). A point that three questions asked of a polygon,
+/// whose first ray ran exactly along an edge, left steps unread until BYPIECE
+/// PR 11074 handed each point question one solid's faces, whose ray walk stops
+/// at its first count that is not zero: those steps are read in both builds
+/// now, at every ε.
 #[test]
 fn revalue_heat_sink_fins() {
     let left = |at_1e6, at_1e9, at_least| PerRow {
@@ -1378,14 +1379,7 @@ fn revalue_heat_sink_fins() {
         Move::Apart,
         1000,
         Owes {
-            left: &[
-                ("F73", left(19, 19, 19), PerRow::default()),
-                (
-                    "topo::SolidPointRead::Read",
-                    left(3, 21, 3),
-                    PerRow::default(),
-                ),
-            ],
+            left: &[("F73", left(19, 19, 19), PerRow::default())],
             ..Owes::default()
         },
     );
