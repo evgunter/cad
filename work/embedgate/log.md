@@ -2799,3 +2799,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 11:45Z **PR 12019 merged**, hosted run green (tests only, the torus-meridian lane's). Check-in done, next 13:15Z.
 
 2026-12-28 11:45Z **PR 12022 merged** (the cause of the rests beside a cone's apex, in EMBED's rows).
+
+2026-12-28 11:54Z **PR 10264's final head read** (8d7a01b9fb3): topo's fast set 7,413 of 7,413 at three ε, the half rod's body needs it, no body lost. It merges on its hosted run. Three cone rows red on main at 1e-6 or 1.37e-12 are to be put on file for EMBEDCONE where they aren't.
