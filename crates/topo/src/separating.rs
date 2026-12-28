@@ -528,12 +528,12 @@ pub(crate) fn parted_between<T: Decide>(
 ///
 /// `z` runs from a point of `x`'s hull to one of `y`'s, at first between the
 /// anchors. The two supports along it are reached at two points, and the next
-/// `z` is the shortest that the last one, the vector between those two points,
-/// and the one that the step before found make between them ([`shortest`]). It
-/// closes on the line between the hulls' nearest points, along which the gap
-/// is widest. The step before's is kept because two slivers that pass each
-/// other close in a zigzag without it: a step to the segment alone is still
-/// 8 mm short after 64 of them where the gap is 6.
+/// `z` is the shortest that the vectors kept and the one between those two make
+/// ([`shortest`]). It closes on the line between the hulls' nearest points,
+/// along which the gap is widest. The vectors that hold the last `z` are kept
+/// because a step to the segment from it to the new one alone closes in a
+/// zigzag: between two slivers that pass each other 6 mm apart it is still
+/// 8 mm short after 64 steps.
 ///
 /// [`STEPS`] are taken, whatever each comes to: none proves anything, so none
 /// is a place to stop. `None` for two whose anchors are one point, and for a
@@ -544,7 +544,7 @@ fn between<T: Decide>(
 ) -> Option<Vec3<f64>> {
     let mut z = middle(q - p)?;
     let mut widest: Option<(f64, Vec3<f64>)> = None;
-    let mut last = None;
+    let mut held = Vec::new();
     for _ in 0..STEPS {
         let (d, length) = z.direction_and_length();
         if length == 0.0 {
@@ -556,36 +556,62 @@ fn between<T: Decide>(
         if widest.is_none_or(|(most, _)| gap > most) {
             widest = Some((gap, d));
         }
-        z = shortest([z, across, last.unwrap_or(across)]);
-        last = Some(across);
+        held.push(across);
+        (z, held) = shortest(&held);
     }
     widest.map(|(_, d)| d)
 }
 
-/// The shortest vector of the triangle on `a`, `b` and `c`, which may be flat.
-fn shortest([a, b, c]: [Vec3<f64>; 3]) -> Vec3<f64> {
-    let on_side = |[from, to]: [Vec3<f64>; 2]| {
-        let run = to - from;
-        let share = -from.dot(run) / run.dot(run);
-        // A side of no length, whose share is no number, is its one point.
-        let within = share > 0.0;
-        if within {
-            from + run * share.min(1.0)
-        } else {
-            from
-        }
+/// The shortest vector to the hull of `points`, one to four of them, and those
+/// of them whose own hull holds it: three at most, or the four about the origin.
+fn shortest(points: &[Vec3<f64>]) -> (Vec3<f64>, Vec<Vec3<f64>>) {
+    let some_of = |mask: usize| {
+        let of = points.iter().enumerate();
+        let of = of.filter(move |(i, _)| mask >> i & 1 == 1);
+        of.map(|(_, &p)| p).collect::<Vec<_>>()
     };
-    let sides = [[a, b], [b, c], [c, a]].map(on_side);
-    let (u, v) = (b - a, c - a);
-    let (uu, uv, vv) = (u.dot(u), u.dot(v), v.dot(v));
-    let (au, av) = (a.dot(u), a.dot(v));
-    let whole = uu * vv - uv.powi(2);
-    let (s, t) = ((uv * av - vv * au) / whole, (uv * au - uu * av) / whole);
-    // The plane's own nearest point, where the triangle holds it.
-    let inside = (s >= 0.0 && t >= 0.0 && s + t <= 1.0).then(|| a + u * s + v * t);
-    let shorter = |x: Vec3<f64>, y: Vec3<f64>| if y.dot(y) < x.dot(x) { y } else { x };
-    let [first, rest @ ..] = sides;
-    rest.into_iter().chain(inside).fold(first, shorter)
+    let mut least = (points[0], vec![points[0]]);
+    for corners in (1..1 << points.len()).map(some_of) {
+        if let Some(z) = shortest_within(&corners)
+            && z.dot(z) < least.0.dot(least.0)
+        {
+            least = (z, corners);
+        }
+    }
+    least
+}
+
+/// The shortest vector to the line, plane or space that `corners` span, where
+/// their own hull holds it. `None` where it does not, and for corners that lie
+/// in less than they should.
+fn shortest_within(corners: &[Vec3<f64>]) -> Option<Vec3<f64>> {
+    let inside = |shares: &[f64]| {
+        shares.iter().all(|&share| share >= 0.0) && shares.iter().sum::<f64>() <= 1.0
+    };
+    match *corners {
+        [a] => Some(a),
+        [a, b] => {
+            let u = b - a;
+            let share = -a.dot(u) / u.dot(u);
+            inside(&[share]).then(|| a + u * share)
+        }
+        [a, b, c] => {
+            let (u, v) = (b - a, c - a);
+            let (uu, uv, vv) = (u.dot(u), u.dot(v), v.dot(v));
+            let (au, av) = (a.dot(u), a.dot(v));
+            let whole = uu * vv - uv.powi(2);
+            let (s, t) = ((uv * av - vv * au) / whole, (uv * au - uu * av) / whole);
+            inside(&[s, t]).then(|| a + u * s + v * t)
+        }
+        // Four hold the origin or no nearest point that three of them do not.
+        [a, b, c, d] => {
+            let (u, v, w) = (b - a, c - a, d - a);
+            let whole = u.dot(v.cross(w));
+            let sides = [v.cross(w), w.cross(u), u.cross(v)];
+            inside(&sides.map(|side| -a.dot(side) / whole)).then(|| a - a)
+        }
+        _ => None,
+    }
 }
 
 /// The middle of `v`'s box ([`geom_core::SpanLocate::middle`]); `None` for no number.
@@ -1295,7 +1321,7 @@ mod tests {
         let above = wall(Vec3::new(cos, sin, 0.0), 1.0);
         let below = match lies {
             Lies::OnAPlate => {
-                let plate = brick((-1.0, 1.0), (-0.8, 0.7), (-0.2, 0.0), tol);
+                let plate = brick::<T>((-1.0, 1.0), (-0.8, 0.7), (-0.2, 0.0), tol);
                 let up = |f| planar_axis(&plate, f, band).unwrap().get().z;
                 let z = |f| up(f).middle().unwrap();
                 let top = plate.faces().map(|(f, _)| f).find(|&f| z(f) > 0.5);
@@ -1337,7 +1363,8 @@ mod tests {
     /// the touch, a zero of the band either side of it and in the band's
     /// sliver, turned and moved off, in either order. A tenth of a millimetre
     /// clear they are. Red where the gap that the iteration reads for itself
-    /// stands for the one decided.
+    /// stands for the one decided, and, for the clear pairs, where the vectors
+    /// that hold the shortest are not kept.
     #[test]
     fn a_direction_found_parts_no_touching_pair_at_any_pose() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
@@ -1362,8 +1389,8 @@ mod tests {
     /// **One direction serves a whole box**: two faces a millimetre apart, turned
     /// together through a box of a thousandth of a radian, are parted at every
     /// member, and the record holds nothing open. Two that touch are not, and
-    /// the same box says so. Red where the direction is held as wide as the box
-    /// it was read over.
+    /// the same box says so. Red where the iteration reads a support's point only
+    /// where it is no wider than a number.
     #[test]
     fn a_direction_found_over_a_box_parts_every_member() {
         for (gap, apart) in [(5e-3, true), (-5e-3, false)] {

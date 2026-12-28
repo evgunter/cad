@@ -169,6 +169,17 @@ fn distance(s: Point3<Interval>, site: &Site<f64>) -> Interval {
     }
 }
 
+/// Whether the region is a meet's anywhere in its expression.
+fn meets(node: &super::Node<f64>) -> bool {
+    use super::Node;
+    match node {
+        Node::Piece(_) => false,
+        Node::Meet(_) => true,
+        Node::Hull(chain) => chain.iter().any(meets),
+        Node::Convex(inner) => meets(inner),
+    }
+}
+
 /// **The two scalars' obligations** (`[simple.conditioned]`): at
 /// `Interval` every bound encloses every sample, with nothing to spare;
 /// at `f64` every bound is the same real-arithmetic value to rounding,
@@ -203,7 +214,8 @@ fn check(case: &Case) {
     for &e in &case.dirs {
         let (sf, si) = (case.at_f64.support(e), case.at_iv.support(ivec(e)));
         same(sf, si, "support");
-        // The point is where the height is read, and on what is covered.
+        // The point is where the height is read, and on what is covered but
+        // for a meet's, which is a point of one operand.
         let from = Point3::new(0.3 * scale, -0.2 * scale, 0.1 * scale);
         let at = case.at_f64.support_point_from(from, e);
         let high = case.at_f64.support_from(from, e);
@@ -212,7 +224,11 @@ fn check(case: &Case) {
             "{}",
             what(&format!("the point {at:?} stands off {high} along {e:?}"))
         );
-        let off = case.at_f64.nearest_from(&Site::Point(from + at));
+        let off = if meets(&case.at_f64.0) {
+            0.0
+        } else {
+            case.at_f64.nearest_from(&Site::Point(from + at))
+        };
         assert!(
             off <= tol,
             "{}",
