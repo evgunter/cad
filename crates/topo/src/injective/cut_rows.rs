@@ -61,6 +61,21 @@ fn a_turn_just_outside_the_columns_leaves_two_runs() {
     assert_eq!(senses(&cut, all), [Some(true), Some(false)]);
 }
 
+/// **A turn inside the columns is no graph, however fine the pieces.** Red
+/// where the cut drops the piece the curve turns in.
+#[test]
+fn a_turn_inside_the_columns_is_no_graph() {
+    let c = row(&[(0.0, 0.0), (2.0, 0.5), (0.0, 1.0)]);
+    let (columns, surface) = ((0.9990, 1.0001), plane());
+    let p = Pieces::of(&c, Axis::U, SPAN, false);
+    let whole = runs(&p, &surface, columns).expect("runs");
+    let cut = p.cut_to(&whole, columns).expect("pieces past the columns");
+    assert_covers(&cut);
+    let all = runs(&cut, &surface, columns).expect("runs");
+    assert_eq!(all.len(), 1, "one run, through the turn: {all:?}");
+    assert!(monotone_run(&cut, all[0].clone(), columns, None).is_none());
+}
+
 /// **Pieces that fit the columns and are told are left as they are**, and
 /// nothing is cut.
 #[test]
