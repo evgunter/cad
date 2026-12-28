@@ -1,0 +1,448 @@
+//! **Whether two finished walls of one screw meet, or one meets itself**,
+//! off what they share: answered from the flat curves that they are swept
+//! from, for the whole pair at once and at any number of turns.
+//!
+//! The embedding question asks it of a pair of faces before it cuts either
+//! (`clearance`). It says that they stand apart, or nothing: a pair that it
+//! does not answer is searched as any other, and it refuses none itself.
+//!
+//! # What is known of a finished wall
+//!
+//! A wall states its screw and its curve (`geom::Surface::screw`), and a
+//! statement alone proves nothing: a pole may have been moved since. What is
+//! read is the stored net, against them. [`ScrewNet::strays`] bounds how far
+//! the net is from the wall that they sweep, every stored pole read, whichever
+//! tolerance the wall was certified at. So a moved pole is charged by as much as
+//! it moved. All of it is read in enclosures rounded outward, here as there, so
+//! what the arithmetic itself errs by is in the bounds and is charged to nothing
+//! else. The curves are read against the plane that holds the axis and
+//! the first of them, and what they stand off it is charged too: a curve laid
+//! into the plane at its own height sweeps a wall that far from its own.
+//!
+//! # Away from what they share
+//!
+//! [`crate::screw_turns`] says how near the swept walls are where their
+//! curves are some distance apart, one moved along the axis by a whole number
+//! of climbs. Asked for the band and the strays together, "apart" says that the
+//! stored walls stand more than the band apart. Two faces of a body do not
+//! show that their section is connected, so one climb does not answer for
+//! the others here: each climb at which the curves' heights come near is
+//! asked. How many those are is the section's own, and not the turns'.
+//!
+//! # At a strut that they share
+//!
+//! That says nothing beside the strut, where the curves come together: they
+//! may meet at their joint alone, and the stored walls, each a little off,
+//! still cross beside it. There the stored nets answer
+//! ([`ScrewNet::parted_from_strut`]): they hold one column of poles, equal
+//! pole for pole, and over a stretch of each section from the joint they are
+//! shown to meet on that column alone. The rest of each curve is asked against
+//! the other as above, from a place inside the stretch, so no point falls
+//! between the two readings.
+//!
+//! **Equal poles are read only of a body held in points.** Two equal
+//! enclosures do not say that what they hold is equal, so a body held in
+//! ranges is not answered here
+//! (`work/embedgate/a-boxed-threads-walls-are-searched-turn-by-turn.md`).
+//!
+//! # One wall
+//!
+//! Its curve is asked against its own copies, and for its width: a line, or
+//! an arc whose two ends stand apart, comes near itself only a little way
+//! along. Within that way the stored net is one-to-one
+//! ([`ScrewNet::one_to_one_within`]).
+//!
+//! # Faces that a cut has left
+//!
+//! A face is part of its wall, so walls that do not meet have faces that do
+//! not. Walls that meet on a strut alone have faces that meet there alone, and
+//! those faces must hold what they meet in as one edge or vertex. So each edge
+//! of one of them that touches the column is to be shared, or to touch it in a
+//! shared vertex ([`strut_is_shared`]).
+
+use std::sync::Arc;
+
+use geom::Curve3;
+use geom::surfaces::screw_fit::{ScrewNet, SectionEnd};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Band, Bounds as _, Interval, Real, SpanLocate as _};
+
+use crate::body::Body;
+use crate::entity::FaceKey;
+use crate::injective::{Axis, Boundary};
+use crate::screw_turns::{Nearness, Stance, sections_meet};
+
+/// The most climbs that one curve is asked against another at: a section
+/// taller than that against its climb is searched as any wall is.
+// work-bound: cap — the pair is not answered here, and the walk takes it
+const MOST_CLIMBS: i64 = 1 << 10;
+
+/// Where in the stretch that a strut's reading holds, as a share of it, the
+/// reading of the curves takes over: inside it, so the two overlap.
+const HANDED_ON: f64 = 0.75;
+
+/// A face as it is asked about.
+#[derive(Clone, Copy)]
+pub(crate) struct Asked<'a, T: Real> {
+    pub(crate) body: &'a Body<T>,
+    pub(crate) face: FaceKey,
+    pub(crate) boundary: &'a Boundary,
+}
+
+/// A stored wall that states its screw.
+struct Wall<'a, T: Real> {
+    net: Arc<ScrewNet>,
+    fit: &'a geom::NurbsSurface<T>,
+}
+
+/// A curve against the half-plane that starts at the axis.
+struct Laid {
+    /// Its heights over the frame's plane.
+    heights: (f64, f64),
+    /// It is no nearer the axis than this.
+    nearest: f64,
+    /// It is no farther from the half-plane than this.
+    off: f64,
+}
+
+fn point(x: f64) -> Interval {
+    // from_f64: concrete — the f64 is itself what is meant: a proved bound, a setting
+    Interval::from_f64(x)
+}
+
+fn wall<'a, T: geom_brep::ScalarLanes>(of: Asked<'a, T>) -> Option<Wall<'a, T>> {
+    wall_of(of.body.proven_face(of.face).surface().ok()?.approx()?)
+}
+
+fn wall_of<T: geom_brep::ScalarLanes>(approx: &geom::ApproxSurface<T>) -> Option<Wall<'_, T>> {
+    let net = approx.screw_net()?;
+    net.is_stated_in_points().then_some(Wall {
+        net,
+        fit: approx.fit(),
+    })
+}
+
+impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
+    fn curve(&self) -> &Curve3<Interval> {
+        &self.net.stated().curve
+    }
+
+    /// The curve's parameter at the share `u` of its span.
+    fn at(&self, u: f64) -> Interval {
+        let (a, b) = self.net.stated().span;
+        a + (b - a) * point(u)
+    }
+
+    fn over(&self, (from, to): (f64, f64)) -> (Interval, Interval) {
+        (self.at(from), self.at(to))
+    }
+
+    /// The direction from the axis to the curve's start, square to the axis.
+    fn way(&self) -> (Interval, Interval) {
+        let p = self.curve().eval(self.at(0.0));
+        let (x, y, _) = self.net.stated().screw.frame.local(p);
+        let far = (x.powi(2) + y.powi(2)).sqrt();
+        (x / far, y / far)
+    }
+
+    /// The curve against the half-plane from the axis along `way`. `None` for
+    /// a curve of a kind that no wall is fitted to.
+    fn laid(&self, way: (Interval, Interval)) -> Option<Laid> {
+        let frame = &self.net.stated().screw.frame;
+        let along = |x: Interval, y: Interval| x * way.0 + y * way.1;
+        let across = |x: Interval, y: Interval| y * way.0 - x * way.1;
+        match self.curve() {
+            Curve3::Line(_) => {
+                let ends = [0.0, 1.0].map(|u| frame.local(self.curve().eval(self.at(u))));
+                let least = |f: fn(f64, f64) -> f64, x: [f64; 2]| f(x[0], x[1]);
+                Some(Laid {
+                    heights: (
+                        least(f64::min, ends.map(|p| certified_lo(p.2))),
+                        least(f64::max, ends.map(|p| certified_hi(p.2))),
+                    ),
+                    nearest: least(f64::min, ends.map(|p| certified_lo(along(p.0, p.1)))),
+                    off: least(f64::max, ends.map(|p| certified_hi(across(p.0, p.1).abs()))),
+                })
+            }
+            Curve3::Circle(circle) => {
+                let (x, y, z) = frame.local(circle.centre().coordinates());
+                let r = circle.radius();
+                // How far the circle's own plane leans off the half-plane's.
+                let n = circle.axis();
+                let normal = frame.v_ref() * way.0 - frame.u_ref() * way.1;
+                let lean = normal.cross(n).norm();
+                Some(Laid {
+                    heights: (certified_lo(z - r), certified_hi(z + r)),
+                    nearest: certified_lo(along(x, y) - r),
+                    off: certified_hi(across(x, y).abs() + r * lean),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The poles of the column at an end of the section.
+    fn column(&self, end: SectionEnd) -> impl Iterator<Item = geom_core::Point3<T>> {
+        let (along, up) = self.fit.control_counts();
+        let first = match end {
+            SectionEnd::Start => 0,
+            SectionEnd::Stop => (along - 1) * up,
+        };
+        self.fit.control()[first..first + up].iter().copied()
+    }
+
+    /// Whether the column at `mine` is `other`'s at `theirs`, pole for pole.
+    fn holds_column(&self, mine: SectionEnd, other: &Self, theirs: SectionEnd) -> bool {
+        let same = |a: T, b: T| a.point_value().is_some_and(|a| b.point_value() == Some(a));
+        self.fit.control_counts().1 == other.fit.control_counts().1
+            && self
+                .column(mine)
+                .zip(other.column(theirs))
+                .all(|(p, q)| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z))
+    }
+}
+
+/// **Whether the two faces stand apart off what they share**, by more than
+/// `band` allows but beside a strut that they share, where they are shown not
+/// to meet; for a face against itself, whether it is one-to-one (module
+/// docs). `glued` says of such a face that its chart glues it to itself, and it
+/// is not read then. `false` says nothing.
+pub(crate) fn stand_apart<T: geom_brep::ScalarLanes>(
+    x: Asked<'_, T>,
+    y: Asked<'_, T>,
+    glued: bool,
+    band: Band,
+) -> bool {
+    let read = || {
+        let a = wall(x)?;
+        if x.face == y.face {
+            return (!glued && itself(&a, band)?).then_some(());
+        }
+        let b = wall(y)?;
+        let strut = |mine, its| {
+            strut_is_shared(x.boundary, mine, y.boundary)
+                || strut_is_shared(y.boundary, its, x.boundary)
+        };
+        two(&a, &b, strut, band)?.then_some(())
+    };
+    read().is_some()
+}
+
+/// What the curves of two walls are asked for, and where they lie.
+fn asked_for<T: geom_brep::ScalarLanes>(
+    a: &Wall<'_, T>,
+    b: &Wall<'_, T>,
+    band: Band,
+) -> Option<([Laid; 2], Nearness<Interval>)> {
+    let way = a.way();
+    let laid = [a.laid(way)?, b.laid(way)?];
+    let screw = &a.net.stated().screw;
+    // The curves' own distance is off that of the two laid into the plane by
+    // as much as their walls are.
+    let off = point(2.0) * (point(laid[0].off) + point(laid[1].off));
+    let strays = point(a.net.strays().ok()?.hull_sup) + point(b.net.strays().ok()?.hull_sup);
+    let nearest = geom_core::interval::min_bound(laid[0].nearest, laid[1].nearest);
+    if nearest.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+        return None;
+    }
+    let stance = Stance::Along {
+        axis: screw.frame.axis_unit(),
+        nearest: point(nearest),
+    };
+    let near = stance.nearness(screw.climb, certified_hi(strays + off), band)?;
+    Some((laid, near))
+}
+
+/// The climbs, by their count along the axis, that bring the second curve's
+/// heights within what is asked of the first's.
+fn climbs(
+    laid: &[Laid; 2],
+    climb: Interval,
+    near: &Nearness<Interval>,
+) -> Option<core::ops::RangeInclusive<i64>> {
+    let ([x, y], most) = (laid.each_ref().map(|l| l.heights), near.most());
+    let one = certified_lo(climb.abs());
+    let first = ((x.0 - y.1 - most) / one).floor() - 1.0;
+    let last = ((x.1 - y.0 + most) / one).ceil() + 1.0;
+    let whole = |n: f64| {
+        // int-of-f64: a count, checked small and finite here
+        #[allow(clippy::cast_possible_truncation)]
+        let k = n as i64;
+        k
+    };
+    #[allow(clippy::cast_precision_loss)] // far below 2^53
+    let most = MOST_CLIMBS as f64;
+    (first.abs() <= most && last.abs() <= most).then(|| whole(first)..=whole(last))
+}
+
+/// `wall`'s curve moved along the axis by `count` climbs' lengths.
+fn moved<T: geom_brep::ScalarLanes>(wall: &Wall<'_, T>, count: i64) -> Option<Curve3<Interval>> {
+    let screw = &wall.net.stated().screw;
+    let by = screw.frame.axis() * (screw.climb.abs() * Interval::integer(count));
+    wall.curve().translated(by)
+}
+
+/// One wall against itself.
+fn itself<T: geom_brep::ScalarLanes>(a: &Wall<'_, T>, band: Band) -> Option<bool> {
+    let (laid, near) = asked_for(a, a, band)?;
+    // How wide the curve is, and how far along it, as a share of its span,
+    // two of its points stand whose distance is within what is asked.
+    let whole = a.over((0.0, 1.0));
+    let most = point(near.most());
+    let within = match a.curve() {
+        Curve3::Line(_) => most / (whole.1 - whole.0).abs(),
+        Curve3::Circle(circle) => {
+            // A chord over the turn `t`, at most half a turn, is at least
+            // `2rt/π`. Past half a turn chords only shorten, to the ends', as
+            // long as the arc stops short of a whole one.
+            let sweep = (whole.1 - whole.0).abs();
+            if certified_lo(Interval::tau() - sweep) <= 0.0 {
+                return Some(false);
+            }
+            let ends = a.curve().eval(whole.0) - a.curve().eval(whole.1);
+            let wide = Interval::integer(2) * circle.radius();
+            if certified_lo(ends.norm().min(wide) - most) <= 0.0 {
+                return Some(false);
+            }
+            let turn = Interval::pi() * most / (Interval::integer(2) * circle.radius());
+            turn / sweep
+        }
+        _ => return None,
+    };
+    let climb = a.net.stated().screw.climb;
+    // A copy down the axis is one up it, seen from the other.
+    for count in climbs(&laid, climb, &near)?.filter(|&k| k > 0) {
+        let copy = moved(a, count)?;
+        if sections_meet([(a.curve(), whole), (&copy, whole)], |_, _| false, &near).ok()? {
+            return Some(false);
+        }
+    }
+    Some(a.net.one_to_one_within(certified_hi(within)))
+}
+
+/// A strut that two walls share: the end of each section that it is, the
+/// climb at which the curves join there, and how far along each section, from
+/// that end, the stored walls meet on it alone.
+struct Joint {
+    ends: [SectionEnd; 2],
+    climb: i64,
+    alone: [f64; 2],
+}
+
+impl Joint {
+    /// The stretch of section `k` that is held.
+    fn holds(&self, k: usize) -> (f64, f64) {
+        match self.ends[k] {
+            SectionEnd::Start => (0.0, self.alone[k]),
+            SectionEnd::Stop => (1.0 - self.alone[k], 1.0),
+        }
+    }
+
+    /// Where on section `k` the curves are asked from, inside that stretch.
+    fn cut(&self, k: usize) -> Option<f64> {
+        let by = self.alone[k];
+        (by < 1.0).then(|| match self.ends[k] {
+            SectionEnd::Start => HANDED_ON * by,
+            SectionEnd::Stop => 1.0 - HANDED_ON * by,
+        })
+    }
+}
+
+/// Two walls. `strut` answers of a column that both hold, at an end of each,
+/// whether their faces share all that both hold of it.
+fn two<T: geom_brep::ScalarLanes>(
+    a: &Wall<'_, T>,
+    b: &Wall<'_, T>,
+    strut: impl Fn(SectionEnd, SectionEnd) -> bool,
+    band: Band,
+) -> Option<bool> {
+    let same =
+        |a: Interval, b: Interval| a.point_value().is_some_and(|a| b.point_value() == Some(a));
+    let (stated, theirs) = (a.net.stated(), b.net.stated());
+    if !stated.same_motion(theirs, same) {
+        return None;
+    }
+    let (laid, near) = asked_for(a, b, band)?;
+    let climb = stated.screw.climb;
+    let ends = [SectionEnd::Start, SectionEnd::Stop];
+    let mut joints = Vec::new();
+    for mine in ends {
+        for its in ends {
+            if !a.holds_column(mine, b, its) {
+                continue;
+            }
+            let alone = a.net.parted_from_strut(&b.net, (mine, its))?;
+            if !strut(mine, its) {
+                return None;
+            }
+            let height = |wall: &Wall<'_, T>, end| {
+                let u = if end == SectionEnd::Start { 0.0 } else { 1.0 };
+                stated.screw.frame.height(wall.curve().eval(wall.at(u)))
+            };
+            // A wrong count here answers nothing: at the right one the
+            // curves then meet where no joint is held.
+            let count = ((height(a, mine) - height(b, its)) / climb.abs())
+                .middle()?
+                .round();
+            #[allow(clippy::cast_possible_truncation)] // a count, or one that no climb is
+            let climb = count as i64;
+            joints.push(Joint {
+                ends: [mine, its],
+                climb,
+                alone: [alone.0, alone.1],
+            });
+        }
+    }
+    for count in climbs(&laid, climb, &near)? {
+        let copy = moved(b, count)?;
+        let here: Vec<&Joint> = joints.iter().filter(|j| j.climb == count).collect();
+        let parts = |k: usize| {
+            let mut cuts: Vec<f64> = here.iter().filter_map(|j| j.cut(k)).collect();
+            cuts.extend([0.0, 1.0]);
+            cuts.sort_by(f64::total_cmp);
+            cuts.windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()
+        };
+        let inside = |part: (f64, f64), held: (f64, f64)| held.0 <= part.0 && part.1 <= held.1;
+        for one in parts(0) {
+            for other in parts(1) {
+                if here
+                    .iter()
+                    .any(|j| inside(one, j.holds(0)) && inside(other, j.holds(1)))
+                {
+                    continue;
+                }
+                let spans = [(a.curve(), a.over(one)), (&copy, b.over(other))];
+                if sections_meet(spans, |_, _| false, &near).ok()? {
+                    return Some(false);
+                }
+            }
+        }
+    }
+    Some(true)
+}
+
+/// **Whether all that `face` holds of the column at `end` is `other`'s too**:
+/// each of its edges is the other's, or runs clear of the column, or touches it
+/// at a vertex of the other's. An edge that is no row and no column of the
+/// chart is not read. One of the two faces answers for both: a point that both
+/// hold on the column is then on an edge or a vertex that both hold.
+fn strut_is_shared(face: &Boundary, end: SectionEnd, other: &Boundary) -> bool {
+    let at = if end == SectionEnd::Start { 0.0 } else { 1.0 };
+    let clear = |u: Interval| u.ends().is_some_and(|e| at < e.lo() || e.hi() < at);
+    face.edges.iter().all(|rim| {
+        other.edges.iter().any(|e| e.key == rim.key)
+            || !rim.uses.is_empty()
+                && rim.uses.iter().all(|read| match (read.iso, read.image) {
+                    (Some(iso), _) if iso.held == Axis::U => clear(iso.at),
+                    (Some(_), Some(image)) => image
+                        .iter()
+                        .zip(&rim.ends)
+                        .all(|(p, v)| clear(p.x) || other.vertices.contains_key(v)),
+                    _ => false,
+                })
+    })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows;

@@ -103,7 +103,7 @@ impl ScrewNet {
     /// Whether `other` is the same screw's, turned by the same spline: the
     /// walls of one sweep hold one screw, stated once. A `false` costs the
     /// closed form.
-    fn one_turn_with(&self, other: &Self) -> bool {
+    pub(super) fn one_turn_with(&self, other: &Self) -> bool {
         let same = |a: Interval, b: Interval| {
             let ends = |x: Interval| x.ends().map(|e| (e.lo(), e.hi()));
             ends(a).is_some_and(|a| ends(b) == Some(a))

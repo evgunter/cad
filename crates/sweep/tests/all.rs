@@ -463,6 +463,8 @@ mod a_thin_curved_wedge_meets_what_stands_in_its_band;
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_thin_plug_in_a_pipes_wall_is_read.rs"]
 mod a_thin_plug_in_a_pipes_wall_is_read;
+#[path = "a_threads_walls_are_answered_by_their_section.rs"]
+mod a_threads_walls_are_answered_by_their_section;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]

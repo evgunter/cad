@@ -57,6 +57,7 @@
 //! and a Lagrange remainder read over the whole of it. Everything runs in
 //! interval arithmetic, whatever the scalar.
 
+mod apart;
 mod bend;
 mod contact;
 mod line;
@@ -67,6 +68,7 @@ mod stand;
 use core::num::NonZeroUsize;
 use std::sync::OnceLock;
 
+pub use apart::SectionEnd;
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
 pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
@@ -984,6 +986,8 @@ pub struct ScrewNet {
     bend: OnceLock<Option<f64>>,
     /// The section's spans as a line is read against them ([`line`](mod@line)).
     parts: OnceLock<Option<Vec<line::Part>>>,
+    /// [`Self::strays`]'s answer.
+    strays: OnceLock<Result<ScrewCertificate, ScrewFitError>>,
 }
 
 impl ScrewNet {
@@ -1055,6 +1059,7 @@ impl ScrewNet {
             radii: OnceLock::new(),
             bend: OnceLock::new(),
             parts: OnceLock::new(),
+            strays: OnceLock::new(),
             skew: frame_skew(&s.screw.frame),
             slack: (certified_hi(by / point(narrowest(along))), certified_hi(by)),
             of: s,
@@ -1115,6 +1120,54 @@ fn stray_cause(s: &SweptByScrew<Interval>, reach: f64, bound: f64) -> StrayCause
     }
 }
 
+impl ScrewNet {
+    /// **How far the stored net strays from its screw**, over the whole chart
+    /// (module docs), whatever is asked of it: every stored pole is read, so
+    /// one that was moved shows by the distance that it moved.
+    ///
+    /// # Errors
+    ///
+    /// The shape and finiteness refusals.
+    pub fn strays(&self) -> Result<&ScrewCertificate, ScrewFitError> {
+        self.strays
+            .get_or_init(|| self.read_strays())
+            .as_ref()
+            .map_err(|refusal| *refusal)
+    }
+
+    /// [`Self::strays`]'s answer.
+    fn read_strays(&self) -> Result<ScrewCertificate, ScrewFitError> {
+        let net = self;
+        let reach = max_size(&net.section);
+        let turn_sup = up_mul(turn_strays(net.theta, net.centre), reach);
+        let section_sup = section_strays(&net.of, &net.section)?;
+        let net_sup = net.net_sup;
+        // All of that is read in the frame's coordinates. Of `RᵀR = 1 + E`
+        // with `|E|` at most the skew, a point's coordinates are off by
+        // `|E|` of how far it stands from the frame's origin, and a length read
+        // in them is the world's over `√(1 − |E|)`.
+        let far = up(up(reach, section_sup), certified_hi(net.of.rise.abs()));
+        let frame_sup = up_mul(net.skew, far);
+        let told = up(up(up(section_sup, turn_sup), net_sup), frame_sup);
+        let hull_sup = if net.skew <= 0.5 {
+            up_mul(told, up(1.0, net.skew))
+        } else {
+            f64::NAN
+        };
+        if !hull_sup.is_finite() {
+            return Err(ScrewFitError::NotFinite);
+        }
+        Ok(ScrewCertificate {
+            spans: u32::try_from(net.spans).map_err(|_| ScrewFitError::Shape)?,
+            section_sup,
+            turn_sup,
+            net_sup,
+            frame_sup,
+            hull_sup,
+        })
+    }
+}
+
 /// The certificate of `fit` against the screw that `description` states,
 /// over the whole chart, at the run's ε (module docs).
 ///
@@ -1135,40 +1188,15 @@ pub fn certify_screw<T: CertifiedBounds>(
         return Err(ScrewFitError::Window);
     }
     let net = ScrewNet::read(stated, fit)?;
-    let reach = max_size(&net.section);
-    let turn_sup = up_mul(turn_strays(net.theta, net.centre), reach);
-    let section_sup = section_strays(&net.of, &net.section)?;
-    let net_sup = net.net_sup;
-    // All of that is read in the frame's coordinates. Of `RᵀR = 1 + E`
-    // with `|E|` at most the skew, a point's coordinates are off by
-    // `|E|` of how far it stands from the frame's origin, and a length read
-    // in them is the world's over `√(1 − |E|)`.
-    let far = up(up(reach, section_sup), certified_hi(net.of.rise.abs()));
-    let frame_sup = up_mul(net.skew, far);
-    let told = up(up(up(section_sup, turn_sup), net_sup), frame_sup);
-    let hull_sup = if net.skew <= 0.5 {
-        up_mul(told, up(1.0, net.skew))
-    } else {
-        f64::NAN
-    };
-    if !hull_sup.is_finite() {
-        return Err(ScrewFitError::NotFinite);
-    }
-    if hull_sup > tol.eps() {
+    let certificate = *net.strays()?;
+    if certificate.hull_sup > tol.eps() {
         return Err(ScrewFitError::Strays {
-            bound: hull_sup,
+            bound: certificate.hull_sup,
             tolerance: tol.eps(),
-            cause: stray_cause(&net.of, reach, hull_sup),
+            cause: stray_cause(&net.of, max_size(&net.section), certificate.hull_sup),
         });
     }
-    Ok(ScrewCertificate {
-        spans: u32::try_from(net.spans).map_err(|_| ScrewFitError::Shape)?,
-        section_sup,
-        turn_sup,
-        net_sup,
-        frame_sup,
-        hull_sup,
-    })
+    Ok(certificate)
 }
 
 // ------------------------------------------------------------ the lane

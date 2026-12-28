@@ -514,3 +514,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
 
 (BOXFINISH orchestrator)
+
+- 2026-12-28 — **`the-self-crossing-check-reads-a-screw-wall-turn-by-turn` went to EMBEDGATE and is built there** (`topo::screw_faces`): it blocked the at-rest gate's landing. The census's half of it stays here, as `the-census-of-a-screws-body-searches-its-walls-and-gives-up`. (EMBEDGATE)

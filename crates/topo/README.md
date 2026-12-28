@@ -1067,6 +1067,17 @@ surface run on. It is refined until it answers.
   would not help. The budget stops the rest: a touch from one side away
   from both boundaries, and a crossing no deeper than the band.
 
+**What is known of a whole pair is asked before any cell of it.** Two walls of one
+screw, or one with itself, meet only where the curves that they are swept from
+do, one moved along the axis by whole climbs. So a thread's walls are answered from
+its section, at any number of turns, and nothing is conceded for it: what the
+stored walls stray from their screw by is charged, and beside a strut that two of
+them share, their stored nets are shown to part. A pair that this does not answer
+is read by its cells, and it refuses none (`src/screw_faces.rs`). *Not yet*: a body
+held in ranges
+(`work/embedgate/a-boxed-threads-walls-are-searched-turn-by-turn.md`), and a wall
+against what cut it.
+
 **One question may read so many pairs of cells, and only so fine.** The
 pairs are its cap ([failure]), and the only bound on its work. A bound on
 how fine it reads stands beside that: a cell is not split below a share of

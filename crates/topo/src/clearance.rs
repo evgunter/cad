@@ -2634,6 +2634,10 @@ pub struct CellReceipt {
     /// discharged whole as injective by their carrier's kind
     /// ([`CertificateArm::ByKind`]), one per face, never subdivided.
     pub by_kind: usize,
+    /// **A sub-count of `discharged`**: face pairs, a face against itself
+    /// among them, answered whole from the section that a screw sweeps
+    /// ([`crate::screw_faces`]), never subdivided.
+    pub by_section: usize,
     /// Cell pairs the walk never classified: what it still held when the
     /// sweep stopped at its finding, a level that did not fit the pair
     /// budget, and under
@@ -2664,14 +2668,16 @@ impl CellReceipt {
     /// When `outside > discharged`.
     fn check_outside_is_a_sub_count(&self) {
         assert!(
-            self.outside + self.certified + self.by_kind <= self.discharged,
-            "a receipt's `outside`, `certified` and `by_kind` are disjoint SUB-COUNTs of \
-             `discharged` and this one has outside = {}, certified = {}, by_kind = {} \
+            self.outside + self.certified + self.by_kind + self.by_section <= self.discharged,
+            "a receipt's `outside`, `certified`, `by_kind` and `by_section` are disjoint \
+             SUB-COUNTs of `discharged` and this one has outside = {}, certified = {}, \
+             by_kind = {}, by_section = {} \
              against discharged = {}: a pair discharged without being counted a discharge \
              is a bug in the sweep, not a verdict",
             self.outside,
             self.certified,
             self.by_kind,
+            self.by_section,
             self.discharged
         );
     }
@@ -2696,6 +2702,7 @@ impl CellReceipt {
             outside: self.outside + other.outside,
             certified: self.certified + other.certified,
             by_kind: self.by_kind + other.by_kind,
+            by_section: self.by_section + other.by_section,
             abandoned: self.abandoned + other.abandoned,
         }
     }
@@ -3473,6 +3480,20 @@ impl Sweep {
                     // the walk's crossing where it proves one, else the held
                     // refusal, which no certification of the walk's lifts.
                     held = asked;
+                }
+                // **Two walls of one screw, or one against itself, by their
+                // section**: one leaf, where the section answers.
+                if injective
+                    && crate::screw_faces::stand_apart(
+                        x.asked(),
+                        y.asked(),
+                        !sh.is_empty(),
+                        self.band,
+                    )
+                {
+                    receipt.discharged += 1;
+                    receipt.by_section += 1;
+                    continue;
                 }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {
                     // **Injective by its carrier's kind**: one leaf, never
@@ -6428,6 +6449,15 @@ struct ReadThrough<T: Real> {
 }
 
 impl<'b, T: Real> Window<'b, T> {
+    /// The face as its section is asked about it ([`crate::screw_faces`]).
+    fn asked(&self) -> crate::screw_faces::Asked<'_, T> {
+        crate::screw_faces::Asked {
+            body: self.body,
+            face: self.face,
+            boundary: &self.boundary,
+        }
+    }
+
     /// The window's body as the question reads it: through the side's
     /// motion, where it has one.
     fn seat(&self) -> crate::Seat<'b, T> {

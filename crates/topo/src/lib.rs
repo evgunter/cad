@@ -363,6 +363,7 @@ pub(crate) mod ring_path;
 #[cfg(test)]
 mod row_walk_proofs;
 pub mod rows;
+mod screw_faces;
 pub mod screw_turns;
 mod seat;
 pub use seat::Seat;

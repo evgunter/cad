@@ -32,7 +32,7 @@ A reviewer's debug build had not finished the same check in 17 minutes.
 parted them, and the square faces that the cut made say so: each wall's part
 is held between the heights of its own rims. Failing that, two walls of one
 screw meet only where the section meets itself moved
-(`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`),
+(`work/newverbs/the-census-of-a-screws-body-searches-its-walls-and-gives-up.md`),
 which is the same question asked of the parts of one wall. That row's reader
 should be asked here too.
 
