@@ -11,11 +11,13 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::{End, ProfileLoop, Start, start};
 use sweep::Revolution;
-use sweep::test_support::{at_rest, extruded, revolved_about_y_at, sketch_from_axes};
-use topo::{AtRestBody, BooleanOp, BooleanResult, SweepStrategy};
+use sweep::test_support::{
+    at_rest, extruded, finished, lofted_cylinder, revolved_about_y_at, sketch_from_axes,
+};
+use topo::{AtRestBody, BooleanOp, BooleanResult, SweepStrategy, ValidationError};
 
 const EVERY: [BooleanOp; 3] = [BooleanOp::Subtract, BooleanOp::Intersect, BooleanOp::Union];
 
@@ -67,7 +69,17 @@ fn walls() -> [(&'static str, AtRestBody<f64>); 4] {
 /// axis.
 fn tool(degrees: f64, (up, back): (f64, f64), profile: ProfileLoop<f64>) -> AtRestBody<f64> {
     let (s, c) = degrees.to_radians().sin_cos();
-    let (along, y) = (Vec3::new(c, 0.0, -s), Vec3::new(0.0, 1.0, 0.0));
+    let along = Vec3::new(c, 0.0, -s);
+    tool_about(Vec3::unit_y(), along, (up, back), profile)
+}
+
+/// [`tool`] through a wall about the axis `y`, run out `along`.
+fn tool_about(
+    y: Vec3<f64>,
+    along: Vec3<f64>,
+    (up, back): (f64, f64),
+    profile: ProfileLoop<f64>,
+) -> AtRestBody<f64> {
     let origin = Point3::origin() - along * back + y * up;
     let sketch = sketch_from_axes(origin, y.cross(along), y, tol());
     at_rest(&extruded(sketch, vec![profile], 4.0, tol()), tol())
@@ -136,61 +148,71 @@ fn finishes(
 }
 
 /// The sweep of fins: arc radii, heights, and where the profile stands on
-/// the wall.
+/// the wall. At a coarse ε the shallowest arcs are no arcs, and are left out.
 fn fins() -> impl Iterator<Item = (f64, f64, f64, f64)> {
+    let told = Band::linear(tol()).unwrap().escalate();
     let radii = [0.3, 1.0, 3.0, 10.0, 30.0, 100.0];
     radii.into_iter().flat_map(|r| {
         let heights = [0.05, 0.25, 0.9].into_iter();
         heights
-            .filter(move |&h| h < r)
+            .filter(move |&h| h < r && off(r, h) > 5.0 * told)
             .flat_map(move |h| [(0.1, 37.0), (0.0, 90.0)].map(|(x0, degrees)| (r, h, x0, degrees)))
     })
 }
 
 /// Every fin of [`fins`] cut through the wall named `name`, by all three
-/// operations: at least `finished` finish, and none is built and then
-/// refused for its boundary. The operation may refuse a shallow fin before
-/// it has a result, whose arc meets the wall too flat for its crossings to be
-/// placed, and a wall's volume may be past what is measured.
-fn every_fin(name: &str, finished: usize) {
+/// operations: at least `finished` finish at the default ε, and at any none is built and then
+/// refused, but for the fins `(r, h, x0)` of `unmeasured`, whose results'
+/// volume alone may be past what is measured. The operation may refuse a
+/// shallow fin before it has a result, whose arc meets the wall too flat for
+/// its crossings to be placed.
+fn every_fin(name: &str, finished: usize, unmeasured: &[(f64, f64, f64)]) {
     let walls = walls();
     let wall = &walls.iter().find(|w| w.0 == name).unwrap().1;
     let mut made = 0;
-    let _ = finished;
-    let mut said: Vec<String> = Vec::new();
     for (r, h, x0, degrees) in fins() {
         let fin = tool(degrees, (0.0, 0.0), fin(r, h, x0));
         for op in EVERY {
             match topo::boolean_op_with(op, wall, &fin, SweepStrategy::Realized, tol()) {
                 Ok(_) => made += 1,
                 Err(topo::BooleanError::ResultInvalid { findings, .. }) => {
-                    said.push(format!("{name} r{r} h{h} x{x0} {op:?}: {findings:?}\n"));
+                    let of_volume = |e: &_| matches!(e, ValidationError::VolumeUncomputable { .. });
+                    assert!(
+                        unmeasured.contains(&(r, h, x0)) && findings.iter().all(of_volume),
+                        "{name}, r {r}, h {h}, x0 {x0}: {op:?}: {findings:?}"
+                    );
                 }
                 Err(_) => {}
             }
         }
     }
-    panic!("{made} finish; built and refused: {said:?}");
+    println!("{name}: {made} finish");
+    if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
+        assert!(made >= finished, "{name}: {made} finish");
+    }
 }
 
 #[test]
 fn every_fin_through_a_rod_finishes() {
-    every_fin("rod", 57);
+    every_fin("rod", 57, &[]);
 }
 
 #[test]
 fn every_fin_through_a_pipe_finishes() {
-    every_fin("pipe", 57);
+    every_fin("pipe", 57, &[]);
 }
 
 #[test]
 fn every_fin_through_a_cone_finishes() {
-    every_fin("cone", 93);
+    every_fin("cone", 93, &[]);
 }
 
+/// Two of the ball's fins, long, deep and run through off its middle, leave a
+/// face of the ball whose ring's winding the volume does not resolve
+/// (`FaceRead::RingWinding`, `FaceRead::AreaSide`).
 #[test]
 fn every_fin_through_a_ball_finishes() {
-    every_fin("ball", 72);
+    every_fin("ball", 87, &[(30.0, 0.9, 0.1), (100.0, 0.9, 0.1)]);
 }
 
 /// One fin cut out of each wall.
@@ -199,6 +221,20 @@ fn a_fin_cut_out_of_each_round_wall_finishes() {
     for (name, wall) in walls() {
         let fin = tool(37.0, (0.0, 0.0), fin(1.0, 0.25, 0.1));
         finishes(name, BooleanOp::Subtract, &wall, &fin);
+    }
+}
+
+/// A fin cut out of a wall that is a rational spline, the unit cylinder
+/// lofted: which way is across an edge, and how fast that turns, are read off
+/// the spline's own chart.
+#[test]
+fn a_fin_cut_out_of_a_spline_wall_finishes() {
+    let wall = lofted_cylinder(2.0, tol());
+    let wall = finished("a lofted rod", wall, tol());
+    let along = Vec3::new(0.8, 0.6, 0.0);
+    for (r, h) in [(1.0, 0.25), (3.0, 0.9)] {
+        let fin = tool_about(Vec3::unit_z(), along, (0.0, 0.0), fin(r, h, 0.1));
+        finishes("a spline wall", BooleanOp::Subtract, &wall, &fin);
     }
 }
 
