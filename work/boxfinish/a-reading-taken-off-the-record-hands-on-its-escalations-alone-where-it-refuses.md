@@ -39,9 +39,8 @@ No candidate left unread was dropped anywhere.
 - `touch_arc::about`: right. Its caller refuses, or leaves an open question of its own. The site says so.
 - `census::edges_overlap`: not right by reading, in
   `a-refusal-on-no-margin-that-line-overlap-turns-into-none-leaves-nothing-open`.
-- `meet_unlogged_past`: **the one that drops some, and its callers are not all read.** It hands a typed
-  fault back beside the refusal. `meeting_at_an_end` (`census/curved.rs:1023`) takes the refusal as `None`
-  with `.ok()`, so it is the one to read first.
+- `meet_unlogged_past`: the one that drops some, in
+  `a-meeting-refused-on-no-margin-is-taken-as-none-with-nothing-left-open`.
 
 **Done when** the door hands on all that `left_open` reads, as `Undecided::stand` does, or each site says why
 its caller is not left with a refusal and nothing open.
