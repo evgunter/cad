@@ -2625,3 +2625,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 - a wall's chart speed read in closed form where a box over a quarter turn encloses zero (M; the die goes from refused to 1,778 splits);
 - a shared conic held within ε to another shared conic's plane (H; the bushings go from refused to 0 splits). **Ruled local, not a question for Ev**: lines and splines are held so already (`banded_on`), and it is the one distance the README concedes; it goes into the one sum charged at that edge.
 **The thorn fix is still needed** on main 405b44efc9d: two posts with a thorn between them are called a crossing. It freezes when its full check is through.
+
+2026-12-28 08:18Z **A second place on main where a fitted slope can hide a crossing, P1** (`a-run-beside-a-spline-face-is-read-on-the-edges-fitted-slope`): the run beside a spline face. By arithmetic alone, slopes off by δ at all three points read hide an overlap of about δ² radians; no body is built yet. The P0 fix leaves this place open and its PR says so. It is the meetings lane's next unit after the P0.
