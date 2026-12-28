@@ -1635,9 +1635,22 @@ fn a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order() 
     }
 }
 
-/// Whether `e` is an in-band escalation: the boolean's own, or a
-/// carrier's certification at an Euler door it calls.
+/// Whether `e` is an in-band escalation: the boolean's own, a carrier's
+/// certification at an Euler door it calls, or its result's finish, where
+/// the body touches itself at a point beside a face whose corner there is
+/// a few ε wide (7.5 ε at 100 ε's move), so its sides do not read.
 fn escalates(e: &BooleanError) -> bool {
+    if let BooleanError::ResultInvalid { findings } = e {
+        return findings.as_slice().iter().all(|f| {
+            matches!(
+                f,
+                topo::ValidationError::BoundaryCrossesItselfUndecided {
+                    why: topo::TouchUnread::PieceInBand,
+                    ..
+                }
+            )
+        });
+    }
     matches!(
         e,
         BooleanError::Escalated(..)

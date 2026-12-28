@@ -55,7 +55,12 @@ fn stand_at(from: f64, up: f64) -> (Body<f64>, [FaceKey; 2], [[EdgeKey; 2]; 2]) 
     let wall = post
         .iter()
         .copied()
-        .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+        .find(|&f| {
+            matches!(
+                body.proven_face(f).surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
         .unwrap();
     let near = body
         .faces
@@ -321,7 +326,7 @@ fn each_other_touch_refuses_by_its_own_name() {
     let tol = Tol::witness();
     let of = |body: &Body<f64>, kind: geom::SurfaceKind| {
         (body.faces.keys())
-            .find(|&f| body.face_surface(f).unwrap().kind() == kind)
+            .find(|&f| body.proven_face(f).surface().unwrap().kind() == kind)
             .unwrap()
     };
     let moved = |body: &Body<f64>, by: Vec3<f64>| {
@@ -369,7 +374,8 @@ fn each_other_touch_refuses_by_its_own_name() {
     put_in(&mut crossed, &other);
     let theirs = (crossed.faces.keys())
         .find(|&f| {
-            f != own && crossed.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
+            f != own
+                && crossed.proven_face(f).surface().unwrap().kind() == geom::SurfaceKind::Cylinder
         })
         .unwrap();
     assert_eq!(names(&crossed, [own, theirs]), [UnreadTie::FaceFacePoint]);
@@ -401,7 +407,7 @@ fn a_touch_line_ties_a_cylinder_to_a_plane_or_a_cylinder_alone() {
     let rod = geom::Surface::Cylinder { frame, radius };
     let ball = geom::Surface::Sphere { frame, radius };
     let (cone, face) = crate::test_support_fixtures::cone_cap(0.6, 3.0, tol);
-    let cone = cone.face_surface(face).unwrap().clone();
+    let cone = cone.proven_face(face).surface().unwrap().clone();
     let all = [&plane, &rod, &ball, &cone];
     for (i, a) in all.iter().enumerate() {
         for (j, b) in all.iter().enumerate() {
@@ -456,7 +462,10 @@ fn a_rod_nested_in_a_solid_rod_does_not_finish() {
         (body.faces.keys())
             .find(|f| {
                 post.contains(f) == own
-                    && matches!(body.face_surface(*f), Ok(geom::Surface::Cylinder { .. }))
+                    && matches!(
+                        body.proven_face(*f).surface(),
+                        Ok(geom::Surface::Cylinder { .. })
+                    )
             })
             .unwrap()
     };
