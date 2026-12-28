@@ -5,8 +5,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{NurbsSurface, Surface};
+use geom_core::interval::certification::Certification as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Point3, Vec3};
+use geom_core::{Bounds as _, Interval, Point3, Vec3};
 
 use super::carry_rows::Sheet;
 use crate::pair_section::domain_about;
@@ -143,6 +144,55 @@ fn a_wall_that_bends_is_apart_along_a_flat_partners_normal() {
         assert_eq!(apart(a, b, 0.0), [Some(true); 3]);
         assert_eq!(apart(a, b, 0.9 * gap), [Some(true); 3]);
         assert_eq!(apart(a, b, 1.1 * gap), [Some(false); 3]);
+    }
+}
+
+/// **Over a window of many cells the control points' box holds the wall**
+/// ([`NurbsBoxes::framed_read`]), and over one of few the wall's own box is
+/// read: a rippled wall of six cells a side, in its own frame.
+///
+/// Red against: the control points of the window's first cells left out,
+/// or its last.
+#[test]
+fn a_wide_windows_box_holds_the_walls_points() {
+    let k = || {
+        let inner = (1..6).map(|k| f64::from(k) / 6.0);
+        let knots = [0.0; 4].into_iter().chain(inner).chain([1.0; 4]);
+        KnotVector::clamped(knots.collect(), 3).unwrap()
+    };
+    let at = |i: i32, j: i32| {
+        let (x, z) = (f64::from(i) / 4.0, f64::from(j) / 4.0);
+        pt(x, 0.2 * (3.0 * x).sin() * (2.0 * z).cos(), z)
+    };
+    let control = (0..9).flat_map(|i| (0..9).map(move |j| at(i, j))).collect();
+    let weights = (0..81).map(|k| 1.0 + f64::from(k % 3)).collect();
+    let rippled = turned(
+        &NurbsSurface::new(k(), k(), control, weights).unwrap(),
+        PLACED[2],
+        HOME,
+    );
+    let boxes = NurbsBoxes::new(&rippled);
+    let window = |[u0, u1]: [f64; 2], [v0, v1]: [f64; 2]| UvWindow::new(u0, u1, v0, v1).unwrap();
+    for w in [
+        window([0.0, 1.0], [0.0, 1.0]),
+        window([0.2, 0.7], [0.4, 0.95]),
+        window([0.1, 0.12], [0.05, 0.99]),
+        window([0.2, 0.3], [0.4, 0.45]),
+    ] {
+        let seat = boxes.own_seat(boxes.own_station(w));
+        let boxed = boxes.in_seat(seat).framed_read(w).met();
+        for (i, j) in (0..=8).flat_map(|i| (0..=8).map(move |j| (i, j))) {
+            let along = |r: geom_core::spline::ParamRange, k: i32| {
+                let t = r.start() + (r.end() - r.start()) * f64::from(k) / 8.0;
+                t.clamp(r.start(), r.end())
+            };
+            let p = rippled.eval(along(w.u, i), along(w.v, j));
+            let p = seat.point([p.x, p.y, p.z].map(Interval::point));
+            for (axis, (b, p)) in [boxed.x, boxed.y, boxed.z].into_iter().zip(p).enumerate() {
+                let (b, p) = (b.ends().unwrap(), p.ends().unwrap());
+                assert!(b.lo() <= p.hi() && p.lo() <= b.hi(), "{w:?}, axis {axis}");
+            }
+        }
     }
 }
 
