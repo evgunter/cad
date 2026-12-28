@@ -21,7 +21,7 @@ in. `reduce`'s vertex-on-plane section measures its bend there
 glued face lies on its partner's surface by the ratified rule (PR 10347).
 
 A barrel cut through its axis stops at the same predicate
-(`work/splice/a-loft-cut-in-two-does-not-unite-again.md`), probably at the
+(`work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`), probably at the
 same reader: not traced.
 
 Built in part (ii) of the lane for a ball cut by a rod
