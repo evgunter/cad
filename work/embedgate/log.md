@@ -2661,3 +2661,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 09:03Z **Main's P0 fix is frozen: PR 12006** (56ae49ba8bd, merge base 405b44efc9d). **Letter H, dual**: it changes what tier 3 certifies about an edge on its two faces. Drawn after this line; both reviews go to the host at once.
 
 2026-12-28 09:04Z **PR 12006: both reviews sent to the host.** **PR 12007 into main read whole** (single, S: three slow rows for a cap bounded by one fitted section, and a comment put right); merges on its hosted run.
+
+2026-12-28 09:04Z **The slow set on merge 5 (139efb1dead), half 1 complete**: 1,286 tests at the default ε, 1,182 pass, 98 red, 6 without a verdict; 34 of the passes are over a refusal. Against be8ea023f5, 19 are freed and 6 newly don't pass: four with known causes, one new test that meets main's own false crossing (PR 10576 is its cure), and one at the time cap (`d2_no_input_reaches_a_panic`, 803 s before, 95 s on main). Half 2 runs whole on merge 6, and the freed list by name now. Rows: `slow-set-m5-1of2.tsv`, 04a7ad8de84 on the census branch.
