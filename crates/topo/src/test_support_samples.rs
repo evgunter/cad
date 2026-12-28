@@ -745,6 +745,18 @@ fn certify_errors() -> Vec<CertifyError> {
             surface: key,
             refusal: geom_brep::RowRefusal::Singular,
         },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::NoBand,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::NotTheSupport,
+        },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
+        },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
         CertifyError::OutsideSessionBox {
@@ -1278,8 +1290,12 @@ pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
             .map(|error| C::Approx { surface, error }),
     );
     v.extend(
-        [geom::DescribedKind::Offset, geom::DescribedKind::Screw]
-            .map(|of| C::ApproxUnfitted { surface, of }),
+        [
+            geom::DescribedKind::Offset,
+            geom::DescribedKind::Screw,
+            geom::DescribedKind::Blend,
+        ]
+        .map(|of| C::ApproxUnfitted { surface, of }),
     );
     v.extend(band_errors().into_iter().map(C::Band));
     v.push(C::OrphanCurve {
@@ -1540,6 +1556,45 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
     // fieldless, so its compiler-derived roster is the sample list.
     v.extend(PatchBoundError::iter().map(OffsetFitError::PatchBound));
     v.extend(band_errors().into_iter().map(OffsetFitError::Band));
+    v.extend(blend_cert_errors().into_iter().map(OffsetFitError::Blend));
+    v
+}
+
+fn blend_cert_errors() -> Vec<geom_brep::BlendCertError> {
+    use geom_brep::{BlendCertError as B, BlendDescriptionError as D, BlendLimb};
+    let mut v = vec![
+        B::Description(D::Length { length: 0.0 }),
+        B::Description(D::Support {
+            support: 1,
+            kind: geom::SurfaceKind::Torus,
+        }),
+        B::Description(D::NoRoom {
+            support: 0,
+            radius: 1e-3,
+            length: 2e-3,
+        }),
+        B::NotABand,
+        B::SpineUnfound {
+            at: [0.0, 0.01, 0.02],
+        },
+        B::Bound {
+            bound: 3e-6,
+            tolerance: 1e-6,
+        },
+        B::Bound {
+            bound: f64::INFINITY,
+            tolerance: 1e-6,
+        },
+    ];
+    for limb in [
+        BlendLimb::Spine,
+        BlendLimb::Feet,
+        BlendLimb::Cover,
+        BlendLimb::Turn,
+        BlendLimb::Branch,
+    ] {
+        v.push(B::Unproved { limb });
+    }
     v
 }
 
@@ -4080,7 +4135,11 @@ mod tests {
                     | CertifyError::PeriodicView(_)
                     | CertifyError::Band(_)
                     | CertifyError::Row {
-                        refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
+                        refusal: geom_brep::RowRefusal::OffSide
+                            | geom_brep::RowRefusal::Singular
+                            | geom_brep::RowRefusal::NoBand
+                            | geom_brep::RowRefusal::NotTheSupport
+                            | geom_brep::RowRefusal::UnservedSupport(_),
                         ..
                     }
             )

@@ -176,6 +176,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
     match error {
         R::Band { error } => R::Band { error },
         R::StaleFace { face } => R::StaleFace { face },
+        R::BlendSupport { face, band } => R::BlendSupport { face, band },
         R::Offset { face, error } => R::Offset {
             face,
             error: fold_offset_error(error, end),

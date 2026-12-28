@@ -504,7 +504,7 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
 /// A barrel with a spindle wall under a rod of radius `0.5`:
 /// `(0,0) (1,0)[wall] (1,1) (0.5,1) (0.5,1.5) (0,1.5)` revolved fully,
 /// with its base rim (spindle × plane, a pair no arm of either verb
-/// covers) and the rod's top rim (cylinder × plane, radius `0.5`).
+/// covers, and whose growth is not read) and the rod's top rim (cylinder × plane, radius `0.5`).
 fn rodded_barrel() -> (
     <f64 as topo::AtRestPolicy>::Finished,
     Vec<EdgeKey>,
