@@ -549,3 +549,7 @@ turned a row red; so did a spent budget that reads clear (10 of 14 rows). An
 eighth, dropping a support's edge's leftover windows, stayed green: filed as
 `no-row-holds-the-windows-left-when-a-supports-edge-runs-out-of-work`, and does
 not hold the merge.
+
+15:28Z. PR 10488 is pushed at e8d1a7f3a10 (coaxial and the three
+refusals) and in its second gate, which runs its slow rows: here the test build
+of `sweep` at opt 1 was killed for memory beside another build.
