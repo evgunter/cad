@@ -738,6 +738,16 @@ pub trait ValueLanes:
         band: Band,
     ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal>;
 
+    /// Whether a growth's region is of `edge` between `supports`
+    /// ([`crate::growth::Region::went_over`]), read as [`Self::grow`] read
+    /// what it was asked.
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+    ) -> bool;
+
     /// **The one point a spline wall stands on a plane at, on this
     /// scalar's value channel** ([`crate::wall_touch::wall_touch`]), the
     /// wall and the plane read on their brackets, which hold every pose
@@ -946,6 +956,15 @@ macro_rules! the_reader {
             ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
                 crate::growth::grow(supports, sides, edge, extent, ask, band)
             }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+            ) -> bool {
+                region.went_over(supports, sides, edge)
+            }
         }
     )*};
 }
@@ -1008,6 +1027,15 @@ where
     ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
         crate::growth::grow(supports, sides, edge, extent, ask, band)
     }
+
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+    ) -> bool {
+        region.went_over(supports, sides, edge)
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -1060,6 +1088,15 @@ macro_rules! the_base {
                 band: Band,
             ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
                 <$base as ValueLanes>::grow(supports, sides, edge, extent, ask, band)
+            }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+            ) -> bool {
+                <$base as ValueLanes>::went_over(region, supports, sides, edge)
             }
         }
     )*};

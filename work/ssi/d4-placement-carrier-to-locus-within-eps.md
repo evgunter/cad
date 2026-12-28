@@ -126,6 +126,8 @@ state to 1% of ε, where the state may stand at ε today, but refinement still
 stops where limbs 1 and 2 pass, at ε of each surface. The states it tightens
 are the samples, so it may shrink the miss at one, and bounds none.
 
-Pinned as the refusal it is, to be turned over with this row:
+PR 11224 (2026-12-27) halves a branch's samples until their cubic follows
+the section between them, and the pose builds in all six runs at 1e-9:
 `crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`
-`a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order`.
+`a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band`. No
+certificate asks it of a carrier, which is what this row is for.
