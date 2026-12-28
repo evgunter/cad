@@ -806,56 +806,50 @@ fn germs_leave<T: Decide>(
     }
 }
 
-/// **A point inside `seg`, a segment not yet joined, on the solid `on`**,
-/// where its face is planar and the join has divided it into `pieces`
-/// ([`StillToJoin::middle`]). `own` is that solid's body and `other` the
-/// partner's. The one door for every kind of segment: the lane that will join
-/// it ([`bool_connect`]) names the curve that it runs along.
+/// **A point inside `seg`, a segment not yet joined, on the solid `on`**
+/// ([`StillToJoin::inside`]), whose body is `own` and the partner's `other`. The
+/// one door for every kind of segment:
 ///
-/// - Along a carried component, its arc between the two sites.
-/// - Along an edge of either solid, that edge, which it is from end to end
-///   ([`GermLocus::Edge`]).
-/// - Two planes, the chord.
-/// - A plane and a wall, the arc of their section.
+/// - along a carried component, its arc between the two sites
+///   ([`crate::chord_join::point_inside`]);
+/// - along an edge of either solid, that edge, which it is from end to end
+///   ([`GermLocus::Edge`]);
+/// - a section of two planes, the chord.
 ///
-/// `None` for a segment that runs in no plane of this solid, for a pair that no
-/// lane joins, and for a carried component that does not seat: the join of
-/// either of the last two refuses it by what it is.
+/// `None` for a carried component that does not seat, which its own join
+/// refuses, and for a section inside a face of each solid that the join reads
+/// off the pair's kinds ([`KindArm`]): of a plane and a cone within the band of
+/// the plane through its apex ([`held_off_the_value`]), or of two cones through
+/// one apex. *Not yet* read:
+/// `work/boxfinish/a-cone-section-off-its-value-has-no-point-to-place-a-ring-by.md`.
 ///
 /// # Errors
 ///
-/// As the arc is read ([`crate::chord_join::arc_middle`]).
-fn middle_to_come<T: Decide + crate::props::AtRestPolicy>(
+/// As the arc is read.
+fn point_to_come<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (on, own, other): (Operand, &Body<T>, &Body<T>),
     (seg, pair, leave): (&SectionSegment<T>, &SegmentPair<T>, Leave<T>),
     seats: &Seats<T>,
-    pieces: [FaceKey; 2],
     band: Band,
 ) -> Result<Option<Point3<T>>, JoinError> {
-    use crate::chord_join::{ArcToCome, arc_middle};
+    use crate::chord_join::{inside_chord, inside_span, point_inside};
     let germ = &seg.germ;
     let (a, b) = match on {
         Operand::A => (own, other),
         Operand::B => (other, own),
     };
     let halves = leave.at.map(|(he, _)| he);
-    let on_arc =
-        |arc: &ArcToCome<'_, T>| arc_middle(own, band, pieces, halves, arc, leave).map(Some);
     if let Some(k) = pair.carried {
-        let faces = ((a, germ.a_face), (b, germ.b_face));
-        let section = sections.carried(faces.0, faces.1);
+        let (a, b) = ((a, germ.a_face), (b, germ.b_face));
         let seated = seats
             .get(&(pair.a.0, pair.b.0, k))
-            .and_then(|&at| sections.seated(faces.0, faces.1, k, at));
-        return match (section, seated) {
-            (Some(Ok(section)), Some(Ok(component))) => on_arc(&ArcToCome::Carried(
-                component,
-                section.nodes(),
-                section.lever(),
-            )),
-            _ => Ok(None),
+            .and_then(|&at| sections.seated(a, b, k, at));
+        let (Some(Ok(section)), Some(Ok(component))) = (sections.carried(a, b), seated) else {
+            return Ok(None);
         };
+        let carried = (component, section.nodes(), section.lever());
+        return point_inside(own, band, halves, carried, leave).map(Some);
     }
     let along = match (germ.a_locus.edge(), germ.b_locus.edge()) {
         (Some(edge), _) => Some((a, edge)),
@@ -864,37 +858,17 @@ fn middle_to_come<T: Decide + crate::props::AtRestPolicy>(
     };
     if let Some((body, edge)) = along {
         let curve = body.edge(edge).and_then(crate::live::EdgeView::certified);
-        return Ok(curve.map(|curve| {
-            let (t0, t1) = curve.params();
-            curve.carrier().mid_point(t0, t1)
-        }));
+        return Ok(curve.map(|curve| curve.carrier().eval(inside_span(curve.params()))));
     }
-    let ((_, plane), (_, wall), wall_face) = match on {
-        Operand::A => (&pair.a, &pair.b, germ.b_face),
-        Operand::B => (&pair.b, &pair.a, germ.a_face),
+    if !matches!(pair.arm, Some(KindArm::Planar)) {
+        return Ok(None);
+    }
+    let at = |he| {
+        let record = crate::Unresolved::Record(crate::EntityId::HalfEdge(he));
+        own.half_edge_start_point(he)
+            .ok_or(JoinError::Corrupt(record))
     };
-    match pair.arm {
-        Some(KindArm::Planar) => {
-            let at = |he| {
-                own.half_edge_start_point(he)
-                    .ok_or(JoinError::Corrupt(crate::Unresolved::Record(
-                        crate::EntityId::HalfEdge(he),
-                    )))
-            };
-            Ok(Some(at(halves[0])?.mid(at(halves[1])?)))
-        }
-        Some(KindArm::PlaneWall | KindArm::WallPlane)
-            if matches!(plane, geom::Surface::Plane { .. }) =>
-        {
-            let window = cone_window(other, wall_face, wall, band);
-            on_arc(&ArcToCome::Wall {
-                plane,
-                wall,
-                window,
-            })
-        }
-        _ => Ok(None),
-    }
+    Ok(Some(inside_chord((at(halves[0])?, at(halves[1])?))))
 }
 
 /// Whether the two halves of each of `later` lie in one face of `body`, as
@@ -2051,16 +2025,16 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 .collect()
         };
         let (sections, seated_at) = (&red.sections, &seats);
-        let middle = |on, own: &Body<T>, other: &Body<T>, i: usize, pieces| {
+        let inside = |on, own: &Body<T>, other: &Body<T>, i: usize| {
             let (s, pair) = (&coming[i], &their_pairs[i]);
             let segment = (s, pair, germs_leave(&open, s, on));
-            middle_to_come(sections, (on, own, other), segment, seated_at, pieces, band)
+            point_to_come(sections, (on, own, other), segment, seated_at, band)
         };
         let minted = {
             let other = &red.b;
             let later = StillToJoin {
                 halves: &halves_on(Operand::A),
-                middle: &|own, i, pieces| middle(Operand::A, own, other, i, pieces),
+                inside: &|own, i| inside(Operand::A, own, other, i),
             };
             sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, &later, tol)?
         };
@@ -2078,7 +2052,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             let other = &red.a;
             let later = StillToJoin {
                 halves: &halves_on(Operand::B),
-                middle: &|own, i, pieces| middle(Operand::B, own, other, i, pieces),
+                inside: &|own, i| inside(Operand::B, own, other, i),
             };
             sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, &later, tol)?;
         }

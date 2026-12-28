@@ -1428,3 +1428,65 @@ fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
         }
     }
 }
+
+/// **The point that a carried segment not yet joined is asked for is one of the
+/// chord that its own join makes** ([`point_inside`]), whichever site that join
+/// starts the chord at, and whichever of the loop's two arcs the germs name.
+///
+/// Red where the point is the chord's between the sites, or the other arc's.
+#[test]
+fn a_point_inside_a_carried_segment_is_on_the_chord_its_join_makes() {
+    use core::f64::consts::TAU;
+    let circle = geom::Curve3::circle(
+        Point3::new(0.0, 0.0, 0.5),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let partner = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let (a, b) = (3.5, 5.0);
+    let along = |t: f64| Vec3::new(-t.sin(), t.cos(), 0.0);
+    let share = f64::from(INSIDE_A_SEGMENT) / 100.0;
+    // The seat is the first site, as it is one of a loop's sites.
+    let comp = || {
+        closed_form(
+            circle.clone(),
+            (a, a + TAU),
+            geom_brep::ComponentShape::Loop,
+        )
+    };
+    for turn in [b - a, b - a - TAU] {
+        let way = turn.signum();
+        let ends = (at(a, 0.5), at(b, 0.5));
+        let mut body = Body::<f64>::new();
+        let wall = CylFrame::canonical(1.0);
+        let face = cyl_wall_sheet(&mut body, wall, (0.1, 6.0), (0.0, 1.0), tol());
+        ring_at(&mut body, face, ends.0, &[ends.1]);
+        let half = |p| {
+            let v = vertex_at(&body, p);
+            let mut halves = body.half_edges();
+            halves.find(|(_, half)| half.start == v).unwrap().0
+        };
+        let halves = [half(ends.0), half(ends.1)];
+        let leave = Leave {
+            at: [(halves[0], along(a) * way), (halves[1], along(b) * -way)],
+            datum: Datum::Germ,
+        };
+        let lever = geom_core::Lever::curvature_radius(1.0);
+        let early = point_inside(&body, band(), halves, (&comp(), &[], lever), leave).unwrap();
+        let exact = at(a + turn * share, 0.5);
+        assert!(early.distance(exact) < 1e-12, "{turn}: {early:?} {exact:?}");
+        for (ends, dir, share) in [
+            (ends, along(a) * way, share),
+            ((ends.1, ends.0), along(b) * -way, 1.0 - share),
+        ] {
+            let (got, _) = closed_form_chord(comp(), partner.clone(), ends, dir);
+            let spec = got.unwrap_or_else(|e| panic!("{turn}: {e:?}")).spec;
+            let (t0, t1) = (spec.param_start, spec.param_end);
+            let made = spec.carrier.eval(t0 + (t1 - t0) * share);
+            assert!(early.distance(made) < 1e-12, "{turn}: {early:?} {made:?}");
+        }
+    }
+}

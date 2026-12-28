@@ -1,8 +1,8 @@
 //! **A ring whose every corner stands on the run that divides its face goes
 //! to one piece of it**, by the middles of its own edges, or where those lie
 //! on the run as well, by the segments still to be joined to it: the rings that
-//! they connect it to, and where none of those is placed, the segments' own
-//! middles (`topo`'s `ChordJoiner::rehome_rings`).
+//! they connect it to, and where none of those is placed, a point inside each
+//! segment (`topo`'s `ChordJoiner::rehome_rings`).
 //!
 //! Each solid is held to one volume and one count of cells whichever operand
 //! is written first and whichever way the lump was united.
@@ -145,8 +145,8 @@ const FLUSH: [(topo::BooleanOp, f64); 2] = [
 /// four lone struts, all on the run; where the plug is, it is a finished ring
 /// whose every corner is.
 ///
-/// Red where the middles of the plug's segments still to be joined are not
-/// asked, and where those of its own edges are not.
+/// Red where no point of the plug's segments still to be joined is asked, and
+/// where the middles of its own edges are not.
 #[test]
 fn a_plug_in_a_frames_hole_meets_the_plate_they_are_flush_with() {
     let (lumps, plate) = flush();
@@ -190,7 +190,7 @@ fn a_plug_in_a_frames_hole_meets_the_plate_in_every_order() {
 /// it, and between them a side that bends further in: the middle of the chord
 /// between those two is outside the hole, and the arc's inside.
 ///
-/// Red where an arc's middle is not asked, and where its chord's is.
+/// Red where no point of an arc is asked, and where one of its chord is.
 #[test]
 fn a_plug_of_arcs_in_a_frames_hole_meets_the_plate_in_every_order() {
     let corners = [(1.5, 0.0), (0.0, 1.5), (-1.5, 0.0), (0.0, -1.5)];
@@ -244,11 +244,11 @@ fn a_plug_of_arcs_in_a_frames_hole_meets_the_plate_in_every_order() {
     }
 }
 
-/// **The same at an enclosure**, of a plug whose every side is an arc: a middle
-/// is read over a box as at a point, in the list's own order and in that turned
+/// **The same at an enclosure**, of a plug whose every side is an arc: a point
+/// of one is read over a box as at a point, in the list's own order and in that turned
 /// back.
 ///
-/// Red where an arc's middle is not asked.
+/// Red where no point of an arc is asked.
 #[test]
 fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
     use geom_core::Interval;
@@ -282,6 +282,51 @@ fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
             let got = topo::union(&lump, &plate, tol());
             join_segments_in_order(None);
             body(got);
+        }
+    }
+}
+
+/// **A round plug that touches all four sides of a square hole, and the plate
+/// they are flush with**, the plug as high as the frame, or standing out of the
+/// plate's top. Every end of its four arcs is a touch, so every site of its
+/// outline is on the hole's. Each arc is an edge of the plug where it is as high,
+/// and a section of its wall where it stands out.
+///
+/// Red where no point of an arc is asked, on an edge or on a section.
+#[test]
+fn a_round_plug_that_touches_a_square_hole_meets_the_plate_in_every_order() {
+    let square = |half: f64| [(-half, -half), (half, -half), (half, half), (-half, half)];
+    let (hole, reach) = (1.2, 2.5);
+    let disc = core::f64::consts::PI * hole * hole;
+    let frame = topo::subtract(
+        &upright(&square(reach), (1.0, 2.0)),
+        &upright(&square(hole), (0.5, 2.5)),
+        tol(),
+    );
+    let Ok(BooleanResult::Body(frame)) = frame else {
+        panic!("the frame: {frame:?}");
+    };
+    let plate = upright(&square(3.0), (0.0, 2.0));
+    for n in [4] {
+        for high in [2.0, 2.5] {
+            let centre = geom_core::Point2::new(0.0, 0.0);
+            let rod =
+                sweep::test_support::cylinder_of_arcs_at(n, hole, centre, 1.0, high - 1.0, tol());
+            let lump = united(&frame.body, &finished("a rod", rod, tol())).body;
+            for (op, pair, volume) in [
+                (
+                    topo::BooleanOp::Union,
+                    (&lump, &plate),
+                    72.0 + disc * (high - 2.0),
+                ),
+                (
+                    topo::BooleanOp::Intersect,
+                    (&plate, &lump),
+                    4.0 * (reach * reach - hole * hole) + disc,
+                ),
+            ] {
+                assert_ne!(one_body_in_every_order(op, pair, Some(volume)), 0);
+            }
         }
     }
 }

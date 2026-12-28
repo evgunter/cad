@@ -1540,8 +1540,8 @@ fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKe
 struct Owed<T: geom_core::Real> {
     /// The vertices of the dropped face that may hold each end.
     ends: [Vec<VertexKey>; 2],
-    /// A point inside it: the middle of what it runs along.
-    middle: Point3<T>,
+    /// A point inside it ([`crate::chord_join::inside_span`]).
+    inside: Point3<T>,
 }
 
 /// A kept edge [`cut`] runs, or a stretch of one between two places where the
@@ -1577,7 +1577,10 @@ impl<T: Decide> Run<T> {
     fn owed(&self) -> Owed<T> {
         Owed {
             ends: self.ends.clone(),
-            middle: self.curve.carrier().mid_point(self.over.0, self.over.1),
+            inside: self
+                .curve
+                .carrier()
+                .eval(crate::chord_join::inside_span(self.over)),
         }
     }
 
@@ -1951,9 +1954,9 @@ fn lay<T: Decide>(
 /// into it (Mäntylä's `laringmv`): a lone vertex minted for a later cut,
 /// or a cut's dangling run; the division's own `remainder`, where it
 /// split a ring, stays. A ring is read at its
-/// vertices and then at the middles of its own edges
+/// vertices and then at points of its own edges
 /// ([`side_of_a_loop_the_division_does_not_cross`]), and one that is on the
-/// division all along at the middles of the chords the cut has still to draw
+/// division all along at a point inside each chord the cut has still to draw
 /// from it (`owed`), which a lone vertex is there for
 /// ([`side_of_what_is_to_come`]). Two wedges may touch along a line and share no
 /// vertex on it, so that a corner of the one stands inside an edge of the
@@ -2003,8 +2006,8 @@ fn rehome<T: geom_brep::ScalarLanes>(
                     .ok_or_else(|| desync("a ring's vertex has no point"))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let middles = crate::chord_join::ring_middles(body, ring).map_err(BooleanError::from)?;
-        let its = points.into_iter().chain(middles);
+        let edges = crate::chord_join::ring_edge_points(body, ring).map_err(BooleanError::from)?;
+        let its = points.into_iter().chain(edges);
         let inside =
             match side_of_a_loop_the_division_does_not_cross(FateRead::RingSide, its, side)? {
                 DivisionSide::Inside => true,
@@ -2013,7 +2016,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
                     let owed = owed
                         .iter()
                         .filter(|o| o.ends.iter().flatten().any(|w| vertices.contains(w)))
-                        .map(|o| o.middle);
+                        .map(|o| o.inside);
                     let margin = |e: &BooleanError| match e {
                         BooleanError::Escalated(asked) => Some(asked.reading()),
                         _ => None,
@@ -3687,7 +3690,7 @@ mod owed_rows {
                             elsewhere.clone()
                         },
                     ],
-                    middle: Point3::new(x, y, 1.0),
+                    inside: Point3::new(x, y, 1.0),
                 }
             })
             .collect();

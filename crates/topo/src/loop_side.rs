@@ -197,7 +197,7 @@ impl Answer for DivisionSide {
 
 /// **The side of a loop the operation's division does not cross**, read
 /// at the first of its `points` that places: its vertices, and after them, for
-/// a caller that hands them in, the middles of its edges, since a loop's every
+/// a caller that hands them in, points of its edges, since a loop's every
 /// vertex can stand on the division where an edge between two does not. `read`
 /// gives one point's rung (its placement through [`of_reading`] and [`sided`],
 /// answering `Ok(true)` inside). One question, `name`, each caller's own, whose answer
@@ -246,7 +246,7 @@ pub(crate) fn side_of_a_loop_the_division_does_not_cross<P, E>(
     ask(name, read, |_| AttemptEnd::Unread).map(|side| side.answer)
 }
 
-/// What the middles of segments still to be joined say of the loops they end
+/// What the points inside segments still to be joined say of the loops they end
 /// on ([`side_of_what_is_to_come`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ToCome<E> {
