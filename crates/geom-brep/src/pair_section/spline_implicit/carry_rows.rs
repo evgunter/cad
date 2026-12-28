@@ -76,7 +76,10 @@ pub(super) fn listed(a: &Surface<f64>, b: &Surface<f64>) -> PairSection<f64> {
 
 /// [`listed`], or the refusal the pair's reading stops on before any
 /// carry, where the row's scale is past what the run's ε reads.
-pub(super) fn listed_at(a: &Surface<f64>, b: &Surface<f64>) -> Result<PairSection<f64>, SectionError> {
+pub(super) fn listed_at(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+) -> Result<PairSection<f64>, SectionError> {
     let lane = Some(SsiLane::marched());
     match pair_section(a, b, None, lane, band())? {
         SectionRead::Built(s) => s.read_whole(lane, band()),
