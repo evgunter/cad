@@ -64,7 +64,7 @@ fn cut_held(
     } else {
         geom::Cone::at_circle(
             about(apex + axis * (held / alpha.tan())),
-            geom::Radius::fixture(iv0(held), Tol::witness()),
+            geom::Radius::fixture(iv0(held), geom_core::Tol::witness()),
             slope,
         )
     };
@@ -293,7 +293,7 @@ fn a_separators_value_along_the_ellipse_holds_its_value_on_the_face() {
         let axis = lift(Vec3::new(r(&mut rng), r(&mut rng), 1.2).normalize());
         let near = on_face(&cut, &cut.image, r(&mut rng) * 3.0);
         let place = near + lift(Vec3::new(r(&mut rng), r(&mut rng), r(&mut rng)) * cut.size);
-        let along = geom_core::UnitVec3::checked(axis);
+        let along = geom_core::UnitVec3::along(axis);
         let radius = iv0(cut.size * rng.range(0.1, 1.0));
         let carriers = [
             Psi::Linear {
