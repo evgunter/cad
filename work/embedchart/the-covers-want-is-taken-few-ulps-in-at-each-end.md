@@ -5,7 +5,7 @@ title: inward takes the cover's want few_ulps in at each end, a slack the corner
 status: closed
 opened: 2026-12-19
 closed: 2026-12-28
-pr: 0
+pr: 12086
 priority: P1
 cost: M
 ---
@@ -29,7 +29,7 @@ it (`SLACK2`) with the vacuous touch.
 The cover read three ways (an edge's end enclosure against the cell's
 side), with every row the prototype's `SLACK2` turned green still green.
 
-## Closed (PR 0)
+## Closed (PR 12086)
 
 `inward` is gone, and no count of ulps is left at a side's end. An edge covers a
 side's end only where it certainly reaches it, or by name: its own vertex's joint,
