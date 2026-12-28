@@ -521,10 +521,12 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
             }
         };
         let centre = description.witness;
-        // The half-plane of a drill's seam holds a centre at each of the
-        // drill's two mouths, and one seam runs under both, so the foot
-        // alone does not tell the edge's own from the other's. No solve from
-        // a centre of this growth has been seen to land on the other.
+        // Two readings tell the closure's own centre from the others that
+        // the half-plane holds. Its place in the growth tells it from one
+        // at a drill's other mouth, whose foot is on the same seam. Its
+        // foot tells it from another crossing's on the same edge, whose
+        // seam is another piece. On every body tried, either alone was
+        // enough, the nearest centres being tried first.
         if !in_a_section(run, centre) {
             continue;
         }
