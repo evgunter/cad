@@ -66,13 +66,9 @@ fn over(corners: &[[f64; 2]], lean: [f64; 2]) -> f64 {
         .sum()
 }
 
-/// The top's corners, and the plane's lean in the band's zeros a metre.
-type Pose = (&'static str, &'static [[f64; 2]], [f64; 2]);
-
-/// The pose that has an answer by one normal and not by the other: an edge in the
-/// plane between two sides of it goes under, and by the reversed normal that leaves
-/// the wall under the short side cut at one of its two ends.
-const NAMED: &str = "the side's line runs over the plane, and so does the top past its end";
+/// The top's corners, the plane's lean in the band's zeros a metre, and whether the
+/// split answers under the normal and under its reverse.
+type Pose = (&'static str, &'static [[f64; 2]], [f64; 2], [bool; 2]);
 
 /// The short side's far end is the last corner or the second, 0.3 of the zero off
 /// the plane or less.
@@ -81,54 +77,46 @@ const POSES: [Pose; 4] = [
         "the side leaves the line at 79°, and the top is wholly under the plane",
         &[[0.0, 0.0], [-20.0, -4.0], [-8.0, -18.0], [-0.02, -0.1]],
         [0.0, 3.0],
+        [true, true],
     ),
     (
         "the side's line runs over the plane, and the top but for its end under it",
         &[[0.0, 0.0], [0.1, -0.3], [24.0, -15.0]],
         [-2.4737, -1.6246],
+        [true, true],
     ),
     (
-        NAMED,
+        "the side's line runs over the plane, and so does the top past its end",
         &[[0.0, 0.0], [0.04, -0.37], [15.0, -24.0], [26.0, 34.5]],
+        // An edge in the plane between two sides of it goes under. By the reversed
+        // normal that cuts the wall under the short side at one of its two ends.
         [0.3824, -0.8235],
+        [true, false],
     ),
     (
         "both sides are short, and the plane goes between them across the top",
         &[[0.0, 0.0], [0.1, 0.0], [20.0, 1.0], [1.0, 20.0], [0.0, 0.1]],
         [3.0, -3.0],
+        [false, false],
     ),
 ];
 
 #[test]
 fn a_short_side_in_the_plane_says_nothing_of_its_corner() {
     let tol = Tol::witness();
-    for (name, corners, lean) in POSES {
+    for (name, corners, lean, answers) in POSES {
         let lean = lean.map(|l| l * tol.eps());
-        let area = over(corners, [0.0, 0.0]).max(0.0) + {
-            let n = corners.len();
-            let twice = |i: usize| {
-                let (a, b) = (corners[i], corners[(i + 1) % n]);
-                a[0] * b[1] - a[1] * b[0]
-            };
-            (0..n).map(twice).sum::<f64>() / 2.0
-        };
-        for sign in [1.0, -1.0] {
+        let area = area(corners);
+        for (sign, answered) in [1.0, -1.0].into_iter().zip(answers) {
             let (body, plane) = posed::<f64>(corners, lean, sign);
             let split = topo::split(&body, &plane, tol);
-            if sign < 0.0 && name == NAMED {
+            if !answered {
                 let sliver =
                     |e: &_| matches!(e, SplitError::Reduce(SplitReduceError::SliverSector { .. }));
                 assert!(split.as_ref().is_err_and(sliver), "{name}: {split:?}");
                 continue;
             }
             let split = split.unwrap_or_else(|e| panic!("{name}, {sign}: {e:?}"));
-            let volume = |part: &SplitPart<f64>| {
-                part.body().map_or(0.0, |body| {
-                    let read = topo::mass_properties(body, tol, fx::resolution(1e-7)).unwrap();
-                    let bracket = read.met().unwrap().volume_bracket();
-                    (bracket.lo() + bracket.hi()) / 2.0
-                })
-            };
             let (up, down) = if sign > 0.0 {
                 (&split.above, &split.below)
             } else {
@@ -146,6 +134,81 @@ fn a_short_side_in_the_plane_says_nothing_of_its_corner() {
                 (down - area).abs() < 1e-6 * area,
                 "{name}, {sign}: {down} under"
             );
+        }
+    }
+}
+
+/// The volume of a side of a split.
+fn volume(part: &SplitPart<f64>) -> f64 {
+    part.body().map_or(0.0, |body| {
+        let read = topo::mass_properties(body, Tol::witness(), fx::resolution(1e-7)).unwrap();
+        let bracket = read.met().unwrap().volume_bracket();
+        (bracket.lo() + bracket.hi()) / 2.0
+    })
+}
+
+fn area(corners: &[[f64; 2]]) -> f64 {
+    let n = corners.len();
+    let twice = |i: usize| {
+        let (a, b) = (corners[i], corners[(i + 1) % n]);
+        a[0] * b[1] - a[1] * b[0]
+    };
+    (0..n).map(twice).sum::<f64>() / 2.0
+}
+
+/// **The same cut as the first of a chain and as its second.** The other cut is
+/// upright, from the corner to the middle of the side across, so that the one half
+/// of the top keeps the short side at half the corner and the other has none.
+#[test]
+fn a_short_side_reads_alike_on_either_side_of_another_cut() {
+    let tol = Tol::witness();
+    for (name, corners, lean, _) in &POSES[..2] {
+        let lean = lean.map(|l| l * tol.eps());
+        let far = [corners[1], corners[2]];
+        let middle = [0, 1].map(|k| (far[0][k] + far[1][k]) / 2.0);
+        let halves = [
+            vec![corners[0], corners[1], middle],
+            [&[corners[0], middle], &corners[2..]].concat(),
+        ];
+        let upright = fx::split_plane(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(middle[1], -middle[0], 0.0).normalize(),
+            tol,
+        );
+        for sign in [1.0, -1.0] {
+            let (body, plane) = posed::<f64>(corners, lean, sign);
+            let sides = |split: &topo::splitting::SplitResult<f64>| {
+                let read = [volume(&split.above), volume(&split.below)];
+                if sign > 0.0 { read } else { [read[1], read[0]] }
+            };
+            // The first half is on the upright plane's positive side.
+            let cut = topo::split(&body, &upright, tol).unwrap();
+            for (half, part) in halves.iter().zip([&cut.above, &cut.below]) {
+                let part = part.body().unwrap();
+                let split = topo::split(part, &plane, tol);
+                let split = split.unwrap_or_else(|e| panic!("{name}, second, {sign}: {e:?}"));
+                let ([up, down], want) = (sides(&split), over(half, lean));
+                let slack = area(half) * 0.35 * tol.eps() + 1e-12 * area(half);
+                assert!(
+                    (up - want).abs() <= slack && (down - area(half)).abs() < 1e-6 * area(half),
+                    "{name}, second, {sign}: {up:e} over for {want:e}, and {down} under"
+                );
+            }
+            let first = topo::split(&body, &plane, tol).unwrap();
+            let under = if sign > 0.0 {
+                &first.below
+            } else {
+                &first.above
+            };
+            let cut = topo::split(under.body().unwrap(), &upright, tol);
+            let cut = cut.unwrap_or_else(|e| panic!("{name}, first, {sign}: {e:?}"));
+            for (half, part) in halves.iter().zip([&cut.above, &cut.below]) {
+                let (got, want) = (volume(part), area(half));
+                assert!(
+                    (got - want).abs() < 1e-6 * want,
+                    "{name}, first, {sign}: {got} for {want}"
+                );
+            }
         }
     }
 }

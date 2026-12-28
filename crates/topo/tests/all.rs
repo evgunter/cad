@@ -116,6 +116,8 @@ mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
 mod a_run_past_a_slit_of_its_own_operand_takes_the_ties_order;
 #[path = "a_short_side_in_the_plane_says_nothing_of_its_corner.rs"]
 mod a_short_side_in_the_plane_says_nothing_of_its_corner;
+#[path = "a_short_side_whose_far_corner_is_on_the_plane_is_no_line_of_it.rs"]
+mod a_short_side_whose_far_corner_is_on_the_plane_is_no_line_of_it;
 #[path = "a_shown_miss_holds_at_every_corner_of_the_box.rs"]
 mod a_shown_miss_holds_at_every_corner_of_the_box;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
