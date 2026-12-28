@@ -161,9 +161,8 @@ fn home_of<T: Decide>(
 /// spline record takes unread ([`inside_one_record`]); an undecided
 /// reading, or a seam a corner at one station and smooth at another,
 /// refuses typed. `skipped` is the merge stage's record of the groups
-/// it left unglued. The boolean's minted edges and the merge door's
-/// kept boundaries are both described here, and each door words the
-/// refusal as its own.
+/// it left unglued. Every door that mints an edge or keeps one between other
+/// faces describes it here, and words the refusal as its own.
 ///
 /// A worklist edge is a key the caller carries: its miss refuses typed
 /// ([`EdgeDescribeFailure::NotWalkable`]).

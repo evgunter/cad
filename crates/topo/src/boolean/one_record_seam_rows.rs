@@ -452,28 +452,33 @@ fn a_wall_bounded_loosely_whole_answers_at_a_finer_cut() {
 }
 
 /// **An edge of a body beside such a bend refuses with the radius it was read
-/// at**, and not as an edge that nothing is read of. The body is cut 5 ε from a
-/// corner of its wall, and its faces are then on that wall with the corner's
-/// double knot parted, so that it bends there at about 3 ε. On the bend itself
+/// at**, and not as an edge that nothing is read of. The body is cut at a
+/// corner of its wall. Its faces are then on that wall with the corner 5 ε to
+/// one side of the edge and its double knot parted, so that it bends there at
+/// about 3 ε, and the wall is moved to hold the edge still. On the bend itself
 /// the wall is refused a normal before its radius is read.
 #[test]
 fn a_generator_on_a_bend_within_the_band_refuses_with_its_radius() {
     let sharp = cornered(0.1);
+    let eps = band().zero();
+    let off = 5.0 * eps / sharp.ders(0.25 - 1e-6, 0.5).du.norm();
     let parted = |hair: f64| {
         let mut knots = sharp.knot_values_u().values().to_vec();
         let at = knots.iter().rposition(|&k| k == 0.25).unwrap();
-        knots[at] += hair;
-        let control = sharp.control().to_vec();
-        renetted(&sharp, knots, control, sharp.weights().to_vec())
+        knots[at - 1] += off;
+        knots[at] += off + hair;
+        let net = |by: geom_core::Vec3<f64>| {
+            let control = sharp.control().iter().map(|p| *p + by).collect();
+            renetted(&sharp, knots.clone(), control, sharp.weights().to_vec())
+        };
+        let still = net(geom_core::Vec3::new(0.0, 0.0, 0.0));
+        net(sharp.eval(0.25, 0.5) - still.eval(0.25, 0.5))
     };
-    let eps = band().zero();
     let wall = parted(eps * 3.0 * eps / least_radius(&parted(eps), 0.25));
     let least = least_radius(&wall, 0.25) / eps;
     assert!((2.0..4.0).contains(&least), "bends at {least} eps");
 
-    // Beside the bend and not on it, where the wall still has a normal.
-    let beside = 0.25 - 5.0 * eps / sharp.ders(0.25 - 1e-9, 0.5).du.norm();
-    let (mut body, edge, _) = cut_at(&sharp, beside);
+    let (mut body, edge, _) = cut_at(&sharp, 0.25);
     let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
     let rows = [sides.plus, sides.minus].map(|side| (side, body.pcurves[side.half_edge].clone()));
     body.set_face_surface_unvouched_for_tests(

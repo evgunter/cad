@@ -1624,7 +1624,8 @@ pub struct BesideLine<T> {
 /// square to each other: on a skew chart its lines stand nearer than that.) The
 /// strip is widened by that until it meets no
 /// further cell: a path from the line no longer than `within` then never
-/// leaves the cells read.
+/// leaves the cells read across the line. Along it the cells read are the
+/// run's own, and what lies past the run's ends is not bounded.
 ///
 /// The run is cut to the knot domain, as [`window_normal_turn`] cuts a window.
 ///
