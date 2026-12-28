@@ -62,3 +62,12 @@ pub fn run(from: u64, count: u64) {
         println!("{seed} | {} | turned {:?} {:?} mv {:?} o {:?}+{:?}t n {:?}+{:?}t", said.join(" ; "), q.turned, q.l, q.mv, q.o, q.od, q.n, q.nd);
     }
 }
+pub fn slab() {
+    let l: Vec<_> = [(0.0, 0.0), (-20.0, -4.0), (-8.0, -18.0), (-0.02, -0.1)].map(|p| (p, 0.0)).to_vec();
+    for (lo, hi) in [(3e-9, 3e-9), (3e-9, 3.0001e-9), (3e-9, 3.1e-9), (3e-9, 4e-9), (3e-9, 8e-9)] {
+        let q = Pose { turned: None, l: l.clone(), z: (0.0, 1.0), mv: None, o: [0.0, 0.0, 1.0], od: [0.0; 3], n: [0.0, 0.0, 1.0], nd: [0.0, 1.0, 0.0] };
+        match build(&q, Interval::from_bounds(lo, hi)) { None => println!("tilt [{lo:e}, {hi:e}] no body"), Some((b, rec)) => {
+            let same = [lo, 0.5 * (lo + hi), hi].map(|t| build(&q, t).map(|(m, g)| (m == b, g.verdicts == rec.verdicts && g.marks == rec.marks)));
+            println!("tilt [{lo:e}, {hi:e}] {b} shut {} members (outcome, record) {same:?}", shut(&rec)) } }
+    }
+}

@@ -65,3 +65,26 @@ pub fn least() {
         } }
     }
 }
+pub fn coplanar(seed: u64) {
+    let mut r = Rng::new(seed); let d = crate::draws::draw(&mut r);
+    let at = Point3::new(1.0, 1.0, 0.0);
+    for v in d.body.vertices().filter(|(_, v)| (*d.body.get_point(v.point).unwrap() - at).norm() < 1e-9).map(|x| x.0) {
+        for he in d.body.vertex_orbit(d.body.get_vertex(v).unwrap().emanating.unwrap()).unwrap() {
+            let f = d.body.face_of_half_edge(d.body.mate(he).unwrap()).unwrap(); let end = d.body.get_half_edge(d.body.mate(he).unwrap()).unwrap().start;
+            let s = match d.body.get_surface(d.body.get_face(f).unwrap().surface).unwrap() { geom::Surface::Plane { frame, .. } => format!("{:?}", frame.axis()), _ => "curved".into() };
+            println!("{v:?} edge to {:?} face after it {f:?} {s}", d.body.get_point(d.body.get_vertex(end).unwrap().point).unwrap());
+        }
+    }
+}
+pub fn milli() {
+    for deg in [30.0f64, 45.0, 60.0] {
+        let a = deg.to_radians(); let h = 2.0; let rr = h * a.tan();
+        let l = vec![(Point2::new(0.0, 0.0), 0.0), (Point2::new(rr, 0.0), 0.0), (Point2::new(0.0, h), 0.0)];
+        let body = st::at_rest(&st::revolved_about_y(l, sweep::Revolution::Full, tol()), tol());
+        for t in [0.0, 0.3, 2.0, std::f64::consts::PI] { for off in [1e-3, -1e-3] { for s in [1.0, -1.0] {
+            let m = Vec3::new(a.cos() * t.cos(), a.sin(), -a.cos() * t.sin()); let round = Vec3::new(-f64::sin(t), 0.0, -f64::cos(t));
+            let said = match split(&body, Point3::new(0.0, h, 0.0), (m + round * off) * s) { Out::Ok(r) => format!("ok {:.4e} {:.4e} {}", vol(&r.above), vol(&r.below), valid(&r)), Out::Err(e) => format!("err {e}"), Out::Panic(p) => p };
+            println!("{deg} azimuth {t:.2} turned {off:e} normal {s}: {said}");
+        } } }
+    }
+}
