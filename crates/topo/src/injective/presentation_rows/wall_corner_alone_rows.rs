@@ -691,8 +691,8 @@ fn off_its_meridian(c: Corner, size: f64) -> Result<(), Unpresented> {
 /// rad short of the inner equator, the wall at most `3e-15` to `3e-5` m off the
 /// meridian before it turns. Under the band the corner is `Structural`, in a cell
 /// of any size, by the line's walk and by the quadrant at the vertex alone; past it
-/// a cell short of the turn is read. So at ε `1e-9` the first three are refused and
-/// `1e-3` is read. Read, such a corner is the sliver between the two, where the face is all
+/// the line's walk reads a cell short of the turn, and the quadrant is not refused at
+/// once. So at ε `1e-9` the first three are refused and `1e-3` is read. Read, such a corner is the sliver between the two, where the face is all
 /// the rest: the loop as stored crosses itself. Red if the sign at the vertex
 /// is enough.
 #[test]
@@ -715,11 +715,7 @@ fn a_wall_back_over_its_meridian_within_the_band_is_read_on_no_side() {
             } else if gap > 1.1 * escalate {
                 past += 1;
                 assert_eq!(line, Ok(()), "{what}");
-                assert!(
-                    is_quadrant(&quadrant),
-                    "alone, {what}: {:?}",
-                    quadrant.err()
-                );
+                assert_ne!(quadrant.err(), Some(refused.clone()), "alone, {what}");
             }
         }
     }
@@ -727,6 +723,52 @@ fn a_wall_back_over_its_meridian_within_the_band_is_read_on_no_side() {
         under >= 4 && past >= 2,
         "{under} under the band, {past} past it"
     );
+}
+
+/// **Such a corner stops its pair at once** ([`horn`]): read along its next edge
+/// from the shared wall it is declined in every cell ([`along_the_next_edge`]), and
+/// two faces with it at one shared vertex and meridian are refused without a cell
+/// cut. Opening wide, `0.3` rad short, the wall is read along its meridian. Red if a
+/// corner in the band is left to a smaller cell.
+#[test]
+fn a_corner_within_the_band_is_refused_with_no_cell_cut() {
+    let s = ring(2.0);
+    let local = at_the_corner();
+    let mut under = 0;
+    for short in [0.3, 1e-5, 1e-6, 1e-7] {
+        let (c, gap) = (horn(short), off_the_meridian(short));
+        let mut b = c.face();
+        b.sense = geom_brep::FaceSense::of_same_sense(c.turns() < PI);
+        b.facts = Some(notch_facts());
+        let (at, size) = (c.at(), 1e-2 * short);
+        let piece = |n| Piece {
+            toward: None,
+            face: face(n),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (at.0 - size, at.0 + size),
+            v: (at.1 - size, at.1 + size),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let (x, y) = (piece(1), piece(2));
+        let what = format!("{short:e} short, {gap:e} m off");
+        let along = along_the_next_edge(&x, 1, 0, vertex(1), band()).map(|_| ());
+        if gap > band().escalate() {
+            assert!(short < 0.1 || along.is_ok(), "{what}: {along:?}");
+            continue;
+        }
+        under += 1;
+        assert_eq!(along, Err(Declined::Always), "{what}");
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1)],
+        };
+        let got = certify_pair(&x, &y, &near, band());
+        assert!(matches!(got, Outcome::Refuse(_)), "{what}: {got:?}");
+    }
+    assert!(under >= 2, "{under} within the band");
 }
 
 /// **A wall square to its parallel is read however near its turn is**

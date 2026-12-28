@@ -18307,6 +18307,11 @@ fn along_the_next_edge<'a>(
     if enclosure_sign_as(turn, InjectiveRead::CornerDeparts) != Some(Sign::Positive) {
         return Err(Declined::Always);
     }
+    // The two edges part by more than the band before either turns back.
+    let straight_next = straight(surface, o, v).is_some();
+    if !legs_part(surface, vc, (&shared, de), (&next, d), straight_next, band) {
+        return Err(Declined::Always);
+    }
     let read = |cell: &Piece<'a>, axes, straight| {
         in_columns(
             cell,
@@ -18321,7 +18326,7 @@ fn along_the_next_edge<'a>(
         )
     };
     let read_in = |cell: &Piece<'a>| {
-        if straight(surface, o, v).is_some() {
+        if straight_next {
             return read(cell, (de.map(|x| at(mid(x))), d), true);
         }
         let axes = leaned_axes(surface, vc, de, d).ok_or_else(always)?;
@@ -23283,6 +23288,34 @@ fn grows_off_line(
         Walked::Reflex => Err(Unpresented::Structural(Stuck::at(corner))),
         Walked::Unread => Err(Unpresented::Local(None)),
     }
+}
+
+/// **Whether a corner's two edges get clear of each other** ([`stands_clear`]),
+/// each given with its chart tangent away from the vertex `vc`: the first off the
+/// next where that is `straight`, or each off the line halfway between them. Two
+/// decided to leave at more than a right angle run apart and are not asked.
+fn legs_part(
+    surface: &Surface<Interval>,
+    vc: [Interval; 2],
+    (one, d1): (&Leg, [Interval; 2]),
+    (next, d2): (&Leg, [Interval; 2]),
+    straight: bool,
+    band: Band,
+) -> bool {
+    let on_chart = Presented::corner_rect(surface, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
+    let clear = |l: &Leg, line| stands_clear(&on_chart, line, &l.chart, l.span, l.end, band);
+    if straight {
+        return clear(one, d2);
+    }
+    let jet = surface.jet(vc[0], vc[1]);
+    let along = |d: [Interval; 2]| jet.du * d[0] + jet.dv * d[1];
+    let (s1, s2) = (along(d1), along(d2));
+    if enclosure_sign_as(s1.dot(s2), InjectiveRead::CornerStraight) == Some(Sign::Negative) {
+        return true;
+    }
+    let (l1, l2) = (s1.norm(), s2.norm());
+    let halfway = [0, 1].map(|i| d1[i] / l1 + d2[i] / l2);
+    clear(one, halfway) && clear(next, halfway)
 }
 
 /// How many halvings [`stands_clear`] gives a stretch it cannot yet sign, and
