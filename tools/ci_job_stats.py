@@ -15,6 +15,7 @@ for wf in('ci','closure','probe'):
             tot+=run; 
             if j['conclusion']!='cancelled': d[re.sub(r'\d+/\d+','N',j['name'])].append((run,q))
             w.append(q)
+    if not w: continue
     w.sort()
     print(f'== {wf}: runs {nr} job-minutes {tot:.0f} queue med {st.median(w):.1f} p90 {w[int(.9*len(w))]:.1f}')
     for k,v in sorted(d.items(),key=lambda kv:-sum(x[0] for x in kv[1]))[:22]:

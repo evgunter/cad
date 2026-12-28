@@ -85,7 +85,12 @@ with `gh` (set `SINCE=<date four days back>` and `SINCE_JOBS=<UTC time a day bac
 The repo's own bar: 15 minutes at most for a pull request and usually under 10
 (25 for one that touches `geom-core`, `geom`, `geom-brep` or `topo`), and the
 nightly's alarm fires when the day's median passes 20.
-- `ci_steps.py "<job prefix>" [n]`: median minutes of each step of a job.
+- `ci_steps.py "<job prefix>" [n]`: median minutes of each step of a job;
+- `ci_step_trend_fetch.py <first day> <last day>`, then `ci_step_trend.py`: the
+  same by day, which shows a build that grows (2026-12-28);
+- `lint_steps_local.sh <tree> <target with the third-party crates> <scope|all>`:
+  the lint job's clippy and rustdoc steps from the tree's own `ci.yml`, timed on
+  this box; `cargo_timings.py <target> <n>` reads a `--timings` report.
 
 ### Finding where a cost is
 
