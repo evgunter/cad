@@ -29717,33 +29717,65 @@ fn pencil<'p>(
 }
 
 /// **The node of one shared arc the pair holds**, if any ([`arc_pencil`]):
-/// a vertex `v` both cells hold at which each face's loop has two edges,
-/// one of them shared, near the pair and a crease (tier 3's class
-/// along it), the other the face's own. Two shared arcs are a [`lens`].
-/// This reads keys and kinds alone and decides nothing.
+/// a vertex `v` both cells hold, at which each face has a corner of the
+/// shared arc, near the pair and a crease (tier 3's class along it), and an
+/// edge of its own. Two shared arcs are a [`lens`]. This reads keys, kinds and
+/// the loops' order alone and decides nothing.
+///
+/// Where more than two edges of a face end at `v` its loops pass it more than
+/// once, and the corner is the visit the shared arc is on: the arc and the edge
+/// the loop takes beside it ([`Boundary::visits_of`]). **That edge may be the
+/// face's own seam**, which bounds the wall in the chart and not in space: the
+/// face goes on past it, in another visit. [`OneArcNode::whole`] says which
+/// faces have that corner alone.
 fn one_arc_node(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<OneArcNode> {
     near.vertices.iter().copied().find_map(|v| {
         if !(x.local.vertices.contains(&v) && y.local.vertices.contains(&v)) {
             return None;
         }
-        let at_v = |p: &Piece<'_>, near: &[usize]| -> Option<[usize; 2]> {
+        // The corner, the shared arc first, and whether the face has no other.
+        let at_v = |p: &Piece<'_>, near: &[usize]| -> Option<([usize; 2], bool)> {
             let edges = &p.boundary.edges;
             let at: Vec<usize> = (0..edges.len())
                 .filter(|&i| edges[i].ends.contains(&v))
                 .collect();
-            match *at.as_slice() {
-                [i, j] if closed(&edges[i]) || closed(&edges[j]) => None,
-                [i, j] if near.contains(&i) && !near.contains(&j) => Some([i, j]),
-                [i, j] if near.contains(&j) && !near.contains(&i) => Some([j, i]),
-                _ => None,
+            if at.iter().any(|&i| closed(&edges[i])) {
+                return None;
             }
+            let (i, j) = match *at.as_slice() {
+                [i, j] => (i, j),
+                _ => {
+                    let mut shared = at.iter().filter(|&i| near.contains(i));
+                    let (Some(&arc), None) = (shared.next(), shared.next()) else {
+                        return None;
+                    };
+                    let on_arc = |visit: &[Step; 2]| visit.iter().any(|&(i, _)| i == arc);
+                    let visits = p.boundary.visits_of(&at, v)?;
+                    let mut held = visits.into_iter().filter(on_arc);
+                    let (Some([(i, _), (j, _)]), None) = (held.next(), held.next()) else {
+                        return None;
+                    };
+                    (i, j)
+                }
+            };
+            let corner = match (near.contains(&i), near.contains(&j)) {
+                (true, false) => [i, j],
+                (false, true) => [j, i],
+                _ => return None,
+            };
+            Some((corner, at.len() == 2))
         };
-        let (ex, ey) = (at_v(x, &near.side(false))?, at_v(y, &near.side(true))?);
+        let ((ex, whole_x), (ey, whole_y)) =
+            (at_v(x, &near.side(false))?, at_v(y, &near.side(true))?);
         let (arc, own) = (&x.boundary.edges[ex[0]], &x.boundary.edges[ex[1]]);
         (arc.key == y.boundary.edges[ey[0]].key
             && own.key != y.boundary.edges[ey[1]].key
             && matches!(class_of(x, arc.key), Some(crate::EdgeClass::Crease(_))))
-        .then_some(OneArcNode { v, edges: [ex, ey] })
+        .then_some(OneArcNode {
+            v,
+            edges: [ex, ey],
+            whole: [whole_x, whole_y],
+        })
     })
 }
 
@@ -29753,6 +29785,8 @@ struct OneArcNode {
     v: VertexKey,
     /// On each face, the shared arc's index and its own edge's.
     edges: [[usize; 2]; 2],
+    /// Whether each face has that corner alone at `v`, and no other visit.
+    whole: [bool; 2],
 }
 
 /// **The other plane of two quadrics' pencil through a conic they share**:
@@ -29840,11 +29874,20 @@ fn quadrant_is_signed(m: Vec3<Interval>, edges: [Vec3<Interval>; 2], straight: b
 /// `crates/topo/README.md`, "A side is read at the order of contact": a
 /// factor zero only on `e`, and one zero only at `v`. `R` is the rest.
 ///
+/// **A certificate speaks for all of both faces in the cells.** `sep` is
+/// spoken for by its whole carrier, whatever corners it has at `v`; `other`
+/// by its presentations, which hold the one corner read. So `other` is a face
+/// with that corner alone at `v` ([`OneArcNode::whole`]), and where neither
+/// is, nothing is read.
+///
 /// **It rests on tier 3's tie** between the two own edges at `v`
 /// ([`Facts::ties`], [`tie_between`]). Corners that overlap in one tangent
 /// plane are the body's tangency (the same page, "Whose tangency is it?"):
 /// that the walls' curvatures are apart there is tier 3's fact, not decided
-/// again over a cell. The tie puts both own edges on one ray, so the corners
+/// again over a cell. Where `sep`'s own edge is its seam the tie is still the
+/// two faces': the seam is a curve of `sep`'s wall, which runs on past it, so
+/// how the other edge parts from it is how it parts from the wall.
+/// The tie puts both own edges on one ray, so the corners
 /// are on one side of `e` and the walls, holding `e` and that ray, are
 /// tangent at `v`: neither is read again. With no tie both are, and only
 /// walls tangent at `v` ([`tangent_at_the_node`]) with their corners on one
@@ -29900,7 +29943,7 @@ fn arc_pencil<'p>(
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
     poses: (&Poses<'p>, &Poses<'p>),
 ) -> Option<(VertexKey, Pencil)> {
-    let OneArcNode { v, edges } = one_arc_node(x, y, near)?;
+    let OneArcNode { v, edges, whole } = one_arc_node(x, y, near)?;
     let arc = &x.boundary.edges[edges[0][0]];
     let own = [
         &x.boundary.edges[edges[0][1]],
@@ -29917,7 +29960,14 @@ fn arc_pencil<'p>(
     let unposed = Poses::none(&unposed);
     let corners = [x, y].map(|p| present(p, &[], &[v], band, &unposed));
     let tie = tie_between(x.boundary, v, |k| k == own[0].key, |k| k == own[1].key);
+    // Where a face has another corner at `v`, some other arm may part the pair
+    // in a smaller cell, and a refusal would rest on a fact that may be of the
+    // other corner: only a parting is answered.
+    let one_corner_each = whole == [true; 2];
     let Some((tie, toward)) = tie else {
+        if !one_corner_each {
+            return None;
+        }
         // This refuses alone and certifies nothing: a check left out here
         // could only refuse a pair another arm parts in a smaller cell. The
         // check of the two sides below can only withhold a refusal, and no
@@ -29936,6 +29986,11 @@ fn arc_pencil<'p>(
     // Whether a smaller cell holding `v` may part them.
     let mut narrower = crowded_about(x, y, v);
     for (n, ((sep, other), ([qs, qo], carrier, r))) in orders.into_iter().zip(read).enumerate() {
+        // Another corner of `other`'s at `v` is not in what is read of it. A
+        // defence: no cell presents such a wall here, and no row reaches one.
+        if !whole[n] {
+            continue;
+        }
         let Some((lambda, m)) = unit(vmid(plane_e.1)).and_then(|n| quotient_plane(&qs, &qo, n))
         else {
             continue;
@@ -30016,14 +30071,14 @@ fn arc_pencil<'p>(
             Err(Held::Contradicted(edge)) => Pencil::Contradicted(edge),
             Err(Held::Unread) => Pencil::Unread,
         };
-        return Some((v, read));
+        return (one_corner_each || matches!(read, Pencil::Parted { .. })).then_some((v, read));
     }
     let read = if narrower {
         Pencil::Smaller
     } else {
         Pencil::Unread
     };
-    Some((v, read))
+    one_corner_each.then_some((v, read))
 }
 
 /// **The pencil asked of a cell pair, for its rows**: the side it decided
@@ -57534,6 +57589,8 @@ mod presentation_rows {
         class: Option<geom_brep::Convexity>,
         /// Whether tier 3 keeps the tie of the two own edges.
         tied: bool,
+        /// `b`'s edge in that tie, its own (12) unless a row says another.
+        tie_to: u64,
         /// The tie's parting from `a`'s edge to `b`'s, where a row states
         /// it; else the two edges' curvatures give it.
         parting: Option<[f64; 3]>,
@@ -57541,6 +57598,9 @@ mod presentation_rows {
         reflex: bool,
         /// Both faces' normals point one way, `b`'s material on `a`'s side.
         one_way: bool,
+        /// `b`'s own edge is its seam, and its wall goes on round the node to a
+        /// second arc, leaving at `3π/4` ([`NodeWalls::seamed`]).
+        seam: bool,
         h: f64,
     }
 
@@ -57557,15 +57617,90 @@ mod presentation_rows {
                 outside_b: false,
                 class: Some(geom_brep::Convexity::Convex),
                 tied: true,
+                tie_to: 12,
                 parting: None,
                 reflex: false,
                 one_way: false,
+                seam: false,
                 h,
             }
         }
 
+        /// The witness's walls with `b`'s own edge its seam.
+        fn at_the_seam(h: f64) -> Self {
+            Self {
+                seam: true,
+                ..Self::tied(0.0, h)
+            }
+        }
+
+        /// `b`'s face with its own edge its seam: the seam's other half
+        /// (edge 14), leaving the other way along the wall's axis, and the second
+        /// arc (edge 13) after it. The loop passes the node three times, by the
+        /// corner read, by the seam's two halves, and by the second arc.
+        fn seamed(self, mut face: Boundary) -> Boundary {
+            let twice = |r: &mut Rim| {
+                let mut other = r.uses[0].clone();
+                other.plus = !other.plus;
+                let round = |p: Point2<Interval>| Point2::new(p.x + at(TURN), p.y);
+                other.image = other.image.map(|ends| ends.map(round));
+                other.iso = other.iso.map(|iso| Iso {
+                    at: iso.at + at(TURN),
+                    ..iso
+                });
+                r.uses.push(other);
+            };
+            twice(&mut face.edges[1]);
+            let mut down = self.b.arc(14, 6, (core::f64::consts::PI, 0.0));
+            down.uses[0].plus = true;
+            twice(&mut down);
+            let mut second = self.b.arc(13, 5, (3.0 * core::f64::consts::FRAC_PI_4, 0.0));
+            second.uses[0].plus = true;
+            for (key, r) in [(5, &second), (6, &down)] {
+                let (c, (_, t)) = r.over().expect("an arc");
+                face.vertices.insert(vertex(key), c.eval(*t));
+            }
+            face.edges.extend([second, down]);
+            let loop_rows = vec![
+                (0, false),
+                (1, true),
+                (1, false),
+                (3, true),
+                (3, false),
+                (2, true),
+            ];
+            face.walk = Some(Walk::ringless(loop_rows));
+            face
+        }
+
         /// The pair's verdict, one way round and the other alike.
         fn ask(self) -> Outcome {
+            self.pieces(|x, y, near| {
+                let got = certify_pair(x, y, near, band());
+                let other_way = certify_pair(y, x, near, band());
+                assert_eq!(
+                    core::mem::discriminant(&got),
+                    core::mem::discriminant(&other_way),
+                    "{self:?}: either way round: {got:?}, {other_way:?}"
+                );
+                got
+            })
+        }
+
+        /// What the pencil alone reads of the pair, either way round.
+        fn pencil(self) -> [Option<Pencil>; 2] {
+            self.pieces(|x, y, near| {
+                let classes = [(edge(10), class_of(x, edge(10)))];
+                let faces = FacePoses::default();
+                let poses = Poses::of(&faces);
+                [(x, y), (y, x)].map(|(x, y)| {
+                    arc_pencil(x, y, near, band(), &classes, (&poses, &poses)).map(|(_, read)| read)
+                })
+            })
+        }
+
+        /// `f` of the two walls' cells, and what they are near.
+        fn pieces<R>(self, f: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R) -> R {
             let own = [0, 1].map(|i| (self.own[i], self.bends[i]));
             let parting = self.parting.unwrap_or_else(|| {
                 sum(&[
@@ -57583,7 +57718,12 @@ mod presentation_rows {
                     return b;
                 }
                 let ray = v3_at(at_angle(self.own[0]));
-                b.with_tie_between(vertex(1), [edge(11), edge(12)], ray, v3_at(parting))
+                b.with_tie_between(
+                    vertex(1),
+                    [edge(11), edge(self.tie_to)],
+                    ray,
+                    v3_at(parting),
+                )
             };
             let face = |w: NodeWall, n, own, along| {
                 w.face(n, self.arc, own, geom_brep::FaceSense::of_same_sense(along))
@@ -57592,31 +57732,27 @@ mod presentation_rows {
             if self.reflex {
                 fb.sense = geom_brep::FaceSense::of_same_sense(self.outside_b);
             }
+            if self.seam {
+                fb = self.seamed(fb);
+            }
             let (fa, fb) = (facts(face(self.a, 11, own[0], self.outside_b)), facts(fb));
             let (sa, sb) = (self.a.surface(), self.b.surface());
-            let local = Local {
-                edges: vec![0, 1],
+            let [local, local_b] = [&fa, &fb].map(|b| Local {
+                edges: (0..b.edges.len()).collect(),
                 vertices: vec![vertex(1)],
-            };
+            });
             let near = Near {
                 edges: vec![(0, 0)],
                 vertices: vec![vertex(1)],
             };
             let (u, v) = ((1.0 - self.h, 1.0 + self.h), (0.5 - self.h, 0.5 + self.h));
-            let piece = |s, b, n| {
-                let mut p = quadrant_piece(s, b, &local, n, (u, v));
+            let piece = |s, b, local, n| {
+                let mut p = quadrant_piece(s, b, local, n, (u, v));
                 p.ball = Ball::holding(s.point_eval(1.0, 0.5), s.eval(iv(u), iv(v)));
                 p
             };
-            let (x, y) = (piece(&sa, &fa, 1), piece(&sb, &fb, 2));
-            let got = certify_pair(&x, &y, &near, band());
-            let other_way = certify_pair(&y, &x, &near, band());
-            assert_eq!(
-                core::mem::discriminant(&got),
-                core::mem::discriminant(&other_way),
-                "{self:?}: either way round: {got:?}, {other_way:?}"
-            );
-            got
+            let (x, y) = (piece(&sa, &fa, &local, 1), piece(&sb, &fb, &local_b, 2));
+            f(&x, &y, &near)
         }
     }
 
@@ -57668,6 +57804,95 @@ mod presentation_rows {
             ),
             "the side read contradicts a concave crease: {concave:?}"
         );
+    }
+
+    /// **A wall whose seam ends at the node is parted from the other by its
+    /// carrier**: the corner read is the shared arc and the seam, off the loop's
+    /// order, though four edges of the wall end there. Red if the node wants two
+    /// edges of each face.
+    #[test]
+    fn a_node_at_a_walls_seam_is_parted_by_the_walls_carrier() {
+        for h in [0.02, 2e-3] {
+            let got = NodeWalls::at_the_seam(h).pencil();
+            assert!(
+                got.iter().all(|g| matches!(g, Some(Pencil::Parted { .. }))),
+                "{h}: {got:?}"
+            );
+        }
+    }
+
+    /// **The corner read is the shared arc's, off the loop's order**, whichever
+    /// edges the wall has besides: its own edge is the seam, and never the second
+    /// arc or the seam's other half. Not read where the loops are not known, nor
+    /// where the pair is near both arcs, so two corners hold one each. Red if an
+    /// edge is picked by its place in the list, or by the tie.
+    #[test]
+    fn a_walls_corner_at_a_node_is_picked_off_its_loops_order() {
+        let node = |edit: &dyn Fn(&mut Boundary), near_both: bool| {
+            NodeWalls::at_the_seam(0.02).pieces(|x, y, near| {
+                let mut b = y.boundary.clone();
+                edit(&mut b);
+                let mut near = near.clone();
+                if near_both {
+                    near.edges.push((1, 2));
+                }
+                let y = Piece {
+                    boundary: &b,
+                    toward: None,
+                    ..*y
+                };
+                one_arc_node(x, &y, &near).map(|n| (n.edges[1], n.whole))
+            })
+        };
+        let seam_first = Some(([0, 1], [true, false]));
+        assert_eq!(node(&|_| (), false), seam_first, "as built");
+        assert_eq!(node(&|b| b.walk = None, false), None, "no loops known");
+        assert_eq!(node(&|_| (), true), None, "near both arcs");
+    }
+
+    /// **A wall that goes on past its seam is not parted from a face that meets
+    /// it there**, though its corner beside the shared arc is clear: a face whose
+    /// own edge leaves past the walls' second ellipse, on the seam's far side, and
+    /// one that runs round the other way over the second arc. The wall's whole
+    /// carrier is what the face is signed against, so a crossing beyond the seam
+    /// is a crossing of the sign. Nor is it parted with no tie, with the tie kept
+    /// for the wall's other corner, with a tie against the side read, or where the
+    /// arc's turn is the other. Nothing is answered in any of these, no refusal
+    /// either: another arm may read the wall's other corners in a smaller cell.
+    /// The far faces' ties are stated, which tier 3 would not hold. Red if the corner read
+    /// stands for the whole wall, or a fact of the other corner for this one's.
+    #[test]
+    fn a_wall_that_goes_on_past_its_seam_is_not_parted_from_a_face_that_meets_it_there() {
+        let far = |a: f64, h| NodeWalls {
+            own: [a, 0.0],
+            parting: Some([1.0, 0.0, 0.0]),
+            ..NodeWalls::at_the_seam(h)
+        };
+        let with = |h, edit: fn(&mut NodeWalls)| {
+            let mut walls = NodeWalls::at_the_seam(h);
+            edit(&mut walls);
+            walls
+        };
+        for h in [0.02, 2e-3] {
+            for (case, what) in [
+                (far(-1.0, h), "past the seam"),
+                (far(2.6, h), "over the second arc"),
+                (with(h, |w| w.tied = false), "no tie"),
+                (with(h, |w| w.tie_to = 14), "the other corner's tie"),
+                (
+                    with(h, |w| w.parting = Some([-1.0, 0.0, 0.0])),
+                    "a tie against the side",
+                ),
+                (
+                    with(h, |w| {
+                        w.class = Some(geom_brep::Convexity::Concave);
+                    }),
+                    "the other turn",
+                ),
+            ] {
+                assert_eq!(case.pencil(), [None; 2], "{h}, {what}");
+            }
+        }
     }
 
     /// **A node tier 3 holds no tie at refuses at once**, naming it: the
