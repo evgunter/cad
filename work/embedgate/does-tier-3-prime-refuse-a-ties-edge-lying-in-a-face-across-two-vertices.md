@@ -66,4 +66,5 @@ The limits:
 - A vertex tied inside an edge (`tied_vertex::ties_at_feet`) was not asked.
 - What was read is `census::self_ties`, whose sides the gate takes, and not a whole finish: the block is refused for its imprinted circle first.
 - Nothing was run on merge 6's branch.
+
 The row is `tied_vertex::across_rows::an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides`. This closes when merge 6 lifts its refusal with that row beside it.
