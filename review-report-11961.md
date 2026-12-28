@@ -96,8 +96,26 @@ pass, the sign walk's and the budget's among them. The hosted run that the body 
 (52184185653) is still pending, and is on `1481944aae`, one commit under the head. The
 gate has run no test on this draft: its green tick is over skipped jobs.
 
-**Not run:** the slow rows of `topo`; `sweep`'s others, and any of them at 1e-6 or
+**Not run:** `topo`'s other slow rows; `sweep`'s others, and any of them at 1e-6 or
 1.37e-12; the merge with PR 10996; STEP, viewer, Python; the lane at a symbol.
+
+### `topo`'s slow rows, run after the verdict
+
+361 of `topo`'s 1,066 slow rows, those whose own text touches a spline, lofted or fitted
+wall and measures, cuts or validates it. Each alone, on `6d88ec560a`.
+
+| ε | Rows | Result |
+|---|---|---|
+| 1e-9 | 361 | 357 pass, 4 red |
+| 1e-6 | 98, those that read a volume or a trim | 98 pass |
+| 1.37e-12 | the same 98 | 98 pass |
+
+The four red fail on the base with the same words, and each has an open row in
+`work/green`: `every_withdrawn_tolerance_stays_withdrawn`, the two of
+`review_cleave_nurbs_lane` on the unminted M7-8 cube, and
+`a_rigid_map_moves_a_face_minted_near_eps`. Four rows passed only past my limit of 300 s;
+the two on walls of degree 13 and 21 at 1.37e-12 take 361 and 366 s here and 360
+and 362 on the base.
 
 ## Style
 
