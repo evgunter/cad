@@ -582,3 +582,10 @@ leaves: up to 2.0 times slower on 600 random nets, tracked in `work/quad/`.
 ones, and the closure; red on the time bar alone, for a row that the diff slows
 to 0.27 s, now on the slow list. That line is all the merged head has over the
 gate's. Left of the stack: the carve, with its two reviewers.
+
+19:45Z. The fit against a cone and a ring torus is dispatched on
+`canal/cone-torus-fit`, from main, since the carve holds a list of the kinds
+that it takes and does not open to these by itself. Row
+`a-blend-against-a-cone-or-a-torus-is-not-fitted`; the mug's row waits for it
+and for the carve. Difficulty M, review tier **dual**: every later reader
+trusts the certificate, and a bound that is wrong ships a wrong band unseen.

@@ -2,10 +2,11 @@
 id: a-blend-against-a-cone-or-a-torus-is-not-fitted
 kind: issue
 title: A blend with no closed form is not fitted where a support is a cone, a torus or a spline
-status: open
+status: dispatched
 priority: P1
 cost: M
 opened: 2026-12-24
+branch: canal/cone-torus-fit
 ---
 
 
