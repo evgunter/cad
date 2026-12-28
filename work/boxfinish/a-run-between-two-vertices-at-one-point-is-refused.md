@@ -30,3 +30,24 @@ which the two designers' hand traces differ.
 
 **Done when** seed 1 builds in all six operations with its right volume, and
 the typed limit that the first steps leave here is gone.
+
+## Measured (2026-12-27)
+
+Of the 194 drawn documents with a face that touches itself:
+
+- **19 refuse `RunBetweenVertices`** in `b ∪ a`, `a ∩ b` and `a − b`. Seed 1 is
+  the least one kept, as the row
+  `a_boolean_where_a_face_touches_itself::a_run_between_the_two_vertices_is_a_limit`.
+- **21 build `a − b` and are refused at rest**, `PinchCornerCrossed`. Read by
+  hand on seed 212: nothing is recorded wrongly. In `a` the face's edge runs
+  through the point with no vertex there. The cut ends an edge of `b` on it, so
+  the result has a vertex on each of the two, and the face's 297° corner at one
+  holds the edges of the other. The two vertices have to become one at the
+  output, or the face two. The row is
+  `a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray`.
+
+**How the limit is told from a broken invariant.** A run along an edge at each
+vertex leaves each of two pairs an odd count of crossings. The one left at
+either is of the face across the edge, and not of the face that touches itself:
+the two are found by the edges that one of its arcs ends at
+(`Pinches::run`). An odd count with no such arc stays an invariant's error.
