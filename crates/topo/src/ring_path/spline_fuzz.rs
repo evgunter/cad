@@ -521,11 +521,8 @@ fn conic_arcs(
             )
             .unwrap();
             LoopArc::Certified(
-                CertifiedArc::on_by_construction(
-                    &geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-                    (0.0, 1.0),
-                )
-                .unwrap(),
+                CertifiedArc::unproven(&geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+                    .unwrap(),
             )
         })
         .collect()
@@ -540,11 +537,7 @@ fn ruling(p: Point3<f64>, q: Point3<f64>) -> LoopArc<f64> {
     )
     .unwrap();
     LoopArc::Certified(
-        CertifiedArc::on_by_construction(
-            &geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-            (0.0, 1.0),
-        )
-        .unwrap(),
+        CertifiedArc::unproven(&geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0)).unwrap(),
     )
 }
 
@@ -651,7 +644,7 @@ fn a_path_across_a_spline_bounded_cylinder_island_reads_the_membership_parity() 
 }
 
 /// **No spline arc is made without its evidence of lying on the
-/// surface**: [`spline_crossings`] reads meetings in space, which are
+/// surface**: [`certified_crossings`] reads meetings in space, which are
 /// crossings on the surface only for an arc on it, and an arc fifty bands
 /// off a cylinder reads hundreds of wrong parities in a few thousand
 /// paths (the dual review of PR 5894). So a closed-form arc's door makes

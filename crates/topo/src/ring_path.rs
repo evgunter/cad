@@ -148,8 +148,8 @@ geom_core::decisions! {
         RulingsApart,
         /// Two rulings are not one.
         RulingsDistinct,
-        /// A spline piece has a length.
-        SplinePiece,
+        /// A path's piece has a length, asked before the curve-pair table reads it.
+        PieceExtent,
         /// A crossing is within the edge's span.
         InSpan,
         /// A segment stands off the path.
@@ -1115,17 +1115,19 @@ pub(crate) enum LoopArc<T: Real> {
 /// band**: a spline on any of them, and on a spline face an arc of any
 /// carrier.
 ///
-/// [`spline_crossings`] reads such an arc's meetings with a path's
+/// [`certified_crossings`] reads such an arc's meetings with a path's
 /// pieces through the curve-pair table, which finds the points where
 /// two curves meet in space. A path lies on the surface and a crossing of
 /// the arc on the surface is a meeting in space only where the arc lies
 /// on the surface too: an arc standing off it by more than the band
 /// passes near the path instead and is read as missing it, which
 /// miscounts the parity. So an arc is made only where that
-/// distance is certified, by one of two constructors:
+/// distance is certified, by one of three constructors:
 ///
 /// - [`Self::of_side`]: the edge of one side of the face, by what the body
 ///   records of that side;
+/// - [`Self::of_column`]: an edge along a column of a neighbouring screw's wall, by a
+///   decision that the column lies on the surface;
 /// - [`Self::of_section`]: an arc of a component the general rung fitted
 ///   with its three-limb certificate against both surfaces of the
 ///   section, the chord a join is about to mint from it.
@@ -1144,7 +1146,7 @@ pub(crate) enum LoopArc<T: Real> {
 /// tube radius, is off the surface but no longer than the two ends'
 /// offsets from it, within the band: an arc meeting it meets it within
 /// the band of the path's start, which the curve-pair table reads at the
-/// lead's span end, and there the path says nothing ([`spline_crossings`])
+/// lead's span end, and there the path says nothing ([`certified_crossings`])
 /// and the caller asks another.
 #[derive(Clone)]
 pub(crate) struct CertifiedArc<T: Real> {
@@ -1187,11 +1189,7 @@ impl<T: Decide> CertifiedArc<T> {
     }
 
     /// **The arc of `curve`, the edge of a side of a face on `surface`
-    /// whose stored chart row is `row`**; `None` where the body records
-    /// nothing that puts the edge on the face's surface.
-    ///
-    /// The evidence is one fact, that the edge lies on this surface within
-    /// the band, and an edge's own certificate or its side's row states it:
+    /// whose stored chart row is `row`**, by either record that the body holds of it:
     ///
     /// - its description, of a section as the intersection of the surface with
     ///   another, or of a seam as an image in the surface's chart. The edge door
@@ -1206,6 +1204,10 @@ impl<T: Decide> CertifiedArc<T> {
     ///
     /// `row` is this side's own and never its twin's, whose face is another
     /// wherever the edge is no seam.
+    ///
+    /// `None` where the body holds neither, as of a chord a join has just minted
+    /// along a screw's column, described in the screw's chart alone
+    /// ([`Self::of_column`]).
     pub(crate) fn of_side(
         curve: &geom_brep::EdgeCurve<T>,
         surface: crate::geometry::SurfaceKey,
@@ -1276,9 +1278,24 @@ impl<T: Decide> CertifiedArc<T> {
         Self::spline(carrier, params)
     }
 
-    /// A fixture's arc, whose carrier lies on the surface by construction.
+    /// **The arc on the round wall that an elliptic one shrinks to**
+    /// ([`geom_brep::RoundWall::shrunk`]), the arc one of the elliptic wall.
+    /// The map lengthens no distance, so an arc of any carrier within the band
+    /// of the wall has its image within the band of the image, and its evidence
+    /// is the image's. `None` for a carrier with no image
+    /// ([`geom_brep::RoundWall::curve`]). A periodic spline is held as a clamped one
+    /// ([`Self::spline`]) and has its image, and a spiric is no curve of an elliptic
+    /// wall.
+    pub(crate) fn shrunk(&self, wall: &geom_brep::RoundWall<T>, band: Band) -> Option<Self> {
+        Some(Self {
+            carrier: wall.curve(&self.carrier, band)?,
+            span: self.span,
+        })
+    }
+
+    /// A fixture's arc, with no evidence: the row says where it lies.
     #[cfg(test)]
-    pub(crate) fn on_by_construction(carrier: &geom::Curve3<T>, params: (T, T)) -> Option<Self> {
+    pub(crate) fn unproven(carrier: &geom::Curve3<T>, params: (T, T)) -> Option<Self> {
         Self::held(carrier, params)
     }
 }
@@ -2120,9 +2137,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                 // A crest is a torus's, whose paths hold no cylinder ruling.
                 (Piece::Ruling { .. }, LoopArc::Crest { .. }) => return Ok(None),
                 // A certified arc meets a piece where the curve-pair table
-                // says ([`spline_crossings`]).
+                // says ([`certified_crossings`]).
                 (piece, LoopArc::Certified(arc)) => {
-                    return spline_flips(piece.spanned(slack), &arc, arrival, band);
+                    return certified_flips(piece.spanned(slack), &arc, arrival, band);
                 }
             }
             for reading in readings {
@@ -2181,20 +2198,20 @@ fn pairs_parity<'a, P, A>(
 }
 
 /// **Whether a piece's crossings of a certified arc flip a path's parity**
-/// ([`spline_crossings`], odd): `None` where the path says nothing at
-/// the pair. The one reading of a piece against a spline arc, a
+/// ([`certified_crossings`], odd): `None` where the path says nothing at
+/// the pair. The one reading of a piece against a certified arc, a
 /// quadric's piece ([`path_parity`]) and a wall's ([`WallPath::parity`])
 /// alike.
-fn spline_flips<T: geom::StoresFoot>(
+fn certified_flips<T: geom::StoresFoot>(
     piece: PieceSpan<T>,
     arc: &CertifiedArc<T>,
     arrival: bool,
     band: Band,
 ) -> Result<Option<bool>, PathRefusal> {
-    Ok(spline_crossings(piece, arc, arrival, band)?.map(|n| n % 2 == 1))
+    Ok(certified_crossings(piece, arc, arrival, band)?.map(|n| n % 2 == 1))
 }
 
-/// What [`spline_crossings`] reads of a piece: its carrier and span, its
+/// What [`certified_crossings`] reads of a piece: its carrier and span, its
 /// length (the reading that says a piece has none), and the span end it
 /// stops at.
 struct PieceSpan<T: Real> {
@@ -2205,7 +2222,7 @@ struct PieceSpan<T: Real> {
 }
 
 impl<T: Decide> Piece<T> {
-    /// What [`spline_crossings`] reads of the piece, its length charged
+    /// What [`certified_crossings`] reads of the piece, its length charged
     /// `slack`.
     fn spanned(&self, slack: T) -> PieceSpan<T> {
         let stop = geom_brep::curve_pair::SpanEnd::Stop;
@@ -2250,7 +2267,7 @@ impl<T: Decide> Piece<T> {
 /// arc or that no reading decided to cross it, a shared run, or a meeting
 /// the reader could not settle ([`meet_refused`]). An escalation of the
 /// reader escalates.
-fn spline_crossings<T: geom::StoresFoot>(
+fn certified_crossings<T: geom::StoresFoot>(
     PieceSpan {
         curve,
         params,
@@ -2265,8 +2282,8 @@ fn spline_crossings<T: geom::StoresFoot>(
     // A piece of no length (a path's first, from an end already on the
     // turn's height, parallel or iso curve) crosses nothing: the next
     // piece starts at its point and reads a meeting there as its own
-    // start (**`RingPathRead::SplinePiece`**, its length).
-    if decide(RingPathRead::SplinePiece, extent, band).map_err(Escalation::erased)? == Sign::Zero {
+    // start (**`RingPathRead::PieceExtent`**, its length).
+    if decide(RingPathRead::PieceExtent, extent, band).map_err(Escalation::erased)? == Sign::Zero {
         return Ok(Some(0));
     }
     let on_piece = Span::new(&curve, params);
@@ -2282,7 +2299,7 @@ fn spline_crossings<T: geom::StoresFoot>(
 }
 
 /// **How many of `points`, a piece's meetings with an arc, cross it**
-/// ([`spline_crossings`]), the piece's `arrival` end apart. It reads each
+/// ([`certified_crossings`]), the piece's `arrival` end apart. It reads each
 /// meeting's kind and which span end it is at, and no direction there: a
 /// touch's point is arbitrary within its arc, and the count is the same
 /// whichever it is.
@@ -2310,21 +2327,21 @@ fn crossings_of<T: Real>(
     Some(crossings)
 }
 
-/// **What a refused meeting of a piece and a spline arc says of the
+/// **What a refused meeting of a piece and a certified arc says of the
 /// path.** A meeting in band on the path is the path's, which says
 /// nothing there, as a probe ray grazes; so does a limit of the reader
 /// or a pose it has no closed form for. An escalation escalates. A
 /// carrier of a kind its arm does not read, or two readings that
-/// contradict, is the kernel's fault: a piece is a circle, a line or a
-/// spline and the arc a spline, which the table reads, and a
-/// contradiction is ruled out by the readings' definitions.
+/// contradict, is the kernel's fault: the table reads every pair of carrier
+/// kinds ([`geom_brep::curve_pair::method`]), and a contradiction is ruled out by
+/// the readings' definitions.
 fn meet_refused(fault: geom_brep::curve_pair::MeetFault) -> Result<Option<usize>, Indeterminate> {
     use geom_brep::curve_pair::MeetKind;
     match fault.kind() {
         MeetKind::Escalated(diag) => Err(diag),
         MeetKind::Touch(_) | MeetKind::Unread(_) => Ok(None),
         MeetKind::Fault { what } => {
-            unreachable!("the meeting of a path's piece and a spline arc faulted: {what}")
+            unreachable!("the meeting of a path's piece and a certified arc faulted: {what}")
         }
     }
 }
@@ -2875,7 +2892,7 @@ mod tests {
                 )
                 .unwrap();
                 LoopArc::Certified(
-                    CertifiedArc::on_by_construction(
+                    CertifiedArc::unproven(
                         &geom::Curve3::Nurbs(std::sync::Arc::new(net)),
                         (0.0, 1.0),
                     )
@@ -2905,7 +2922,7 @@ mod tests {
                     )
                     .unwrap();
                     LoopArc::Certified(
-                        CertifiedArc::on_by_construction(
+                        CertifiedArc::unproven(
                             &geom::Curve3::Nurbs(std::sync::Arc::new(net)),
                             (0.0, 1.0),
                         )
@@ -4319,11 +4336,11 @@ mod tests {
         let diag = || Indeterminate {
             margin: geom_core::MarginDiag::value(0.5 * band().escalate()),
             band: band(),
-            predicate: RingPathRead::SplinePiece.erased(),
+            predicate: RingPathRead::PieceExtent.erased(),
             terminal_sliver: false,
         };
         assert!(
-            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == RingPathRead::SplinePiece.erased()),
+            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == RingPathRead::PieceExtent.erased()),
             "an escalation of the reader escalates"
         );
         for (fault, what) in [
@@ -4350,7 +4367,7 @@ mod tests {
     /// path's silence.
     #[test]
     #[should_panic(
-        expected = "the meeting of a path's piece and a spline arc faulted: a carrier the meeting table misread"
+        expected = "the meeting of a path's piece and a certified arc faulted: a carrier the meeting table misread"
     )]
     fn a_spline_meeting_that_misreads_a_carrier_is_a_kernel_fault() {
         let _ = meet_refused(geom_brep::curve_pair::MeetFault::Desync);
@@ -4360,7 +4377,7 @@ mod tests {
     /// path's silence.
     #[test]
     #[should_panic(
-        expected = "the meeting of a path's piece and a spline arc faulted: two readings"
+        expected = "the meeting of a path's piece and a certified arc faulted: two readings"
     )]
     fn a_spline_meeting_whose_readings_contradict_is_a_kernel_fault() {
         let _ = meet_refused(geom_brep::curve_pair::MeetFault::Contradiction {

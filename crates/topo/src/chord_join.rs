@@ -4676,9 +4676,9 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// plane, a steep section is off by many ε all along (pinned by
 /// `boolean::join`'s `a_walls_island_is_closed_by_the_chord_on_its_own_plane`).
 ///
-/// A sphere, a cone or a torus face winds without a chart
-/// ([`path_island_winding`]), and so does a cylinder or a spline face a
-/// carried chord closes; any other curved kind refuses typed
+/// An elliptic cylinder, a sphere, a cone or a torus face winds without a
+/// chart ([`path_island_winding`]), and so does a cylinder or a spline face
+/// a carried chord closes; any other curved kind refuses typed
 /// ([`ring_island_unread`]).
 pub(crate) fn chart_island_region<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -4869,12 +4869,15 @@ impl<T: Decide> RingWall<'_, T> {
         self.shrunk.map_or(v, |wall| wall.vector(v))
     }
 
-    /// The loop arc of a curve of the face that is read by its evidence of
-    /// lying there, a spline, or any on a spline wall: `None` on an elliptic wall, whose image the evidence
-    /// says nothing of.
-    fn certified_arc(&self, arc: Option<CertifiedArc<T>>) -> Option<LoopArc<T>> {
-        arc.filter(|_| self.shrunk.is_none())
-            .map(LoopArc::Certified)
+    /// The loop arc of a curve of the face held with its evidence
+    /// ([`CertifiedArc`]): on an elliptic wall its image
+    /// ([`CertifiedArc::shrunk`]).
+    fn certified_arc(&self, arc: Option<CertifiedArc<T>>, band: Band) -> Option<LoopArc<T>> {
+        let arc = match self.shrunk {
+            None => arc,
+            Some(wall) => arc?.shrunk(&wall, band),
+        };
+        arc.map(LoopArc::Certified)
     }
 
     /// The loop arc of a closed-form curve of the face over `params`
@@ -4947,11 +4950,9 @@ fn arc_curve<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<&geom_brep::Edg
 /// contributes none, and an edge on a carrier the surface's loops do
 /// not carry ([`quadric_loop_arc`]) is a ring the lane does not read
 /// ([`JoinError::RingIslandUnread`]). On a spline wall every edge, and on
-/// the rest a spline edge, is read where the body records that it lies on the
-/// face's surface ([`CertifiedArc::of_side`]), and is unread where it
-/// does not. A chord just minted along a screw's column is described in the
-/// screw's chart alone and has no row on the face yet, so it is read by how that
-/// column stands to the face's surface ([`CertifiedArc::of_column`]).
+/// the rest a spline edge, is read with its evidence ([`CertifiedArc`]), by the
+/// side's record ([`CertifiedArc::of_side`]) or else a screw's column
+/// ([`CertifiedArc::of_column`]), and is unread with neither.
 fn run_loop_arcs<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -4978,10 +4979,11 @@ fn run_loop_arcs<T: Decide>(
                     let wall = body.get_surface(row.surface).ok()?;
                     CertifiedArc::of_column(curve, wall, surface, band)
                 });
-                wall.certified_arc(arc)
+                wall.certified_arc(arc, band)
             }
+            // A spline wall, which is no elliptic one's image: only a cylinder is.
             _ if matches!(wall.carrier, Carrier::Wall(_)) => {
-                wall.certified_arc(CertifiedArc::of_side(curve, own, body.pcurve(he)))
+                wall.certified_arc(CertifiedArc::of_side(curve, own, body.pcurve(he)), band)
             }
             closed_form => wall
                 .closed_form_arc(closed_form, curve.params(), band)
@@ -5242,7 +5244,7 @@ impl<T: Decide> IslandReading<T> {
                     // The chord's locus, read in either sense: the arc
                     // its evidence was taken on.
                     geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-                        wall.certified_arc(arc.cloned())
+                        wall.certified_arc(arc.cloned(), band)
                     }
                     closed_form => wall
                         .closed_form_arc(closed_form, (t0, t1), band)

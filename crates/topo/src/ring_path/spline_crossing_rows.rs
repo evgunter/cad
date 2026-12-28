@@ -1,5 +1,5 @@
 //! **A piece's meetings with a spline arc are counted by what each is**
-//! (`spline_crossings`): a crossing flips the path's parity, and a touch,
+//! (`certified_crossings`): a crossing flips the path's parity, and a touch,
 //! or a meeting no reading decided, leaves the path saying nothing.
 //!
 //! The cubic rows cross a straight piece at the origin by a spline whose
@@ -11,7 +11,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3};
 
 use super::spline_wall::IsoPiece;
-use super::{CertifiedArc, Piece, PieceSpan, crossings_of, spline_crossings};
+use super::{CertifiedArc, Piece, PieceSpan, certified_crossings, crossings_of};
 
 /// The steepness of the spline's cubic term: past the band within a few
 /// hundredths of the meeting.
@@ -53,7 +53,7 @@ fn cubic(coeffs: [[f64; 4]; 3]) -> CertifiedArc<f64> {
         vec![1.0; 4],
     )
     .unwrap();
-    CertifiedArc::on_by_construction(&Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0)).unwrap()
+    CertifiedArc::unproven(&Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0)).unwrap()
 }
 
 /// The spline crossing the `x̂` axis at the origin at the sine `s`, in
@@ -62,9 +62,9 @@ fn across_the_axis(s: f64) -> CertifiedArc<f64> {
     cubic([[0.0, 1.0, 0.0, 0.0], [0.0, s, 0.0, K], [0.0; 4]])
 }
 
-/// What `spline_crossings` reads of `piece` against `arc`.
+/// What `certified_crossings` reads of `piece` against `arc`.
 fn crossings(piece: PieceSpan<f64>, arc: &CertifiedArc<f64>) -> String {
-    match spline_crossings(piece, arc, false, band()) {
+    match certified_crossings(piece, arc, false, band()) {
         Ok(n) => format!("Ok({n:?})"),
         Err(d) => format!("Err({:?})", d.predicate),
     }
@@ -130,7 +130,7 @@ fn an_iso_piece_counts_the_crossings_decided() {
 /// **A path that grazes a spline arc gets no count**, wherever along the
 /// piece it does: the ruling `y = 0` and the parabola `y = h + (v − v₀)²`,
 /// its vertex on the line or half the band's zero to either side. The
-/// meeting refuses each, so `spline_crossings` escalates. Clear of the band
+/// meeting refuses each, so `certified_crossings` escalates. Clear of the band
 /// the path crosses nothing. Red where a graze is answered from the
 /// directions at whatever point of it the walk stops at.
 #[test]

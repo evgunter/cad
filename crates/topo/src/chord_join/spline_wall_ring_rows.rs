@@ -275,7 +275,7 @@ fn island(
     let plane = plane_through(&mut body, ends);
     let closing = side((wall, plane), ends);
     let chord = side((wall, plane), (ends.1, ends.0));
-    let arc = CertifiedArc::on_by_construction(&closing.carrier, (0.0, 1.0)).unwrap();
+    let arc = CertifiedArc::unproven(&closing.carrier, (0.0, 1.0)).unwrap();
     let wound = path_island_winding_closed_by(
         &body,
         face,

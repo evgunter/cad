@@ -80,7 +80,7 @@ fn island_in<T: geom_core::Decide>(
     let side = |net: &geom::NurbsSurface<f64>, at: f64, span: (f64, f64)| {
         let iso = geom_brep::interior_iso_u(net, at).unwrap().fixture_at(lift);
         LoopArc::Certified(
-            CertifiedArc::on_by_construction(
+            CertifiedArc::unproven(
                 &geom::Curve3::Nurbs(Arc::new(iso)),
                 (lift(span.0), lift(span.1)),
             )
@@ -218,9 +218,7 @@ fn kv(knots: Vec<f64>, degree: usize) -> KnotVector {
 /// construction.
 fn spline(curve: geom::NurbsCurve3<f64>) -> LoopArc<f64> {
     let span = curve.knot_values().domain();
-    LoopArc::Certified(
-        CertifiedArc::on_by_construction(&geom::Curve3::Nurbs(Arc::new(curve)), span).unwrap(),
-    )
+    LoopArc::Certified(CertifiedArc::unproven(&geom::Curve3::Nurbs(Arc::new(curve)), span).unwrap())
 }
 
 /// **An arc read on its value channel keeps its carrier's own view**: at
@@ -239,7 +237,7 @@ fn an_arcs_value_channel_reads_its_carriers_own_net() {
         unreachable!("the fixture is a spline arc")
     };
     assert!(Arc::ptr_eq(net(&arc), net(&arc.values())), "at f64");
-    let dual = CertifiedArc::on_by_construction(
+    let dual = CertifiedArc::unproven(
         &arc.carrier.fixture_at(geom_core::lift::Embed),
         (
             geom_core::Dual64::constant(0.0),
@@ -449,14 +447,14 @@ fn round_arc<T: geom_core::Decide>(z: T, r: T, (a0, a1): (f64, f64)) -> LoopArc<
     );
     let circle = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
     let span = (T::from_f64(a0), T::from_f64(a1));
-    LoopArc::Certified(CertifiedArc::on_by_construction(&circle, span).unwrap())
+    LoopArc::Certified(CertifiedArc::unproven(&circle, span).unwrap())
 }
 
 /// The straight run from `a` to `b`, on a line carrier.
 fn line_arc<T: geom_core::Decide>(a: Point3<T>, b: Point3<T>) -> LoopArc<T> {
     let (line, length) = geom::Line::chord(a, b);
     let span = (T::zero(), length);
-    LoopArc::Certified(CertifiedArc::on_by_construction(&geom::Curve3::Line(line), span).unwrap())
+    LoopArc::Certified(CertifiedArc::unproven(&geom::Curve3::Line(line), span).unwrap())
 }
 
 /// The patch of [`round_wall`] over azimuths `-0.5..0.9` from the wall's own
