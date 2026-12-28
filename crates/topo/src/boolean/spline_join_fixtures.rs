@@ -76,7 +76,7 @@ pub(super) fn on_splines(
         b,
         decls,
         SweepStrategy::Realized,
-        super::Lines::Whole,
+        super::InFaceLines::Whole,
         tol,
     )?;
     let along = join::edges_of_both(&red)?;

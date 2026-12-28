@@ -8763,7 +8763,7 @@ where
         &Indexed::finished(b_operand, band),
     );
     let decls = &*glue::decided_glue(a, b, &none, band)?;
-    let whole = Lines::Whole;
+    let whole = InFaceLines::Whole;
     boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, whole, tol)
 }
 
@@ -8888,7 +8888,7 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
         strategy,
         [&ab_knobs, &ba_knobs],
         [Some(&mut ab), Some(&mut ba)],
-        Lines::Whole,
+        InFaceLines::Whole,
         tol,
     )?;
     Ok((ab, ba))
@@ -8939,7 +8939,7 @@ pub fn sweep_split(
         SweepStrategy::Realized,
         [&knobs, &knobs],
         [Some(&mut ab), Some(&mut ba)],
-        Lines::Whole,
+        InFaceLines::Whole,
         tol,
     )?;
     Ok((a, b, ab, ba))
@@ -8984,7 +8984,7 @@ pub fn sweep_records(
         strategy,
         [&knobs, &knobs],
         [None, None],
-        Lines::Whole,
+        InFaceLines::Whole,
         tol,
     )?;
     let sizes = [
@@ -9077,7 +9077,7 @@ pub(crate) fn join_refusal(
     let none = Glue::none();
     let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let decls = &*glue::decided_glue(a, b, &none, band)?;
-    let whole = Lines::Whole;
+    let whole = InFaceLines::Whole;
     let mut red =
         boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, whole, tol)?;
     if red.null_pairs.is_empty() {
@@ -9128,7 +9128,7 @@ const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSit
 /// How the reduction takes the edges of one operand that run along each other in
 /// one face of the other ([`ops::Pass`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Lines {
+pub(in crate::boolean) enum InFaceLines {
     /// Each edge whole.
     Whole,
     /// Each parted at the others' ends ([`reduce::part_in_face`]).
@@ -9141,13 +9141,15 @@ pub(crate) enum Lines {
 /// bit-equality. Reached via [`boolean_op_with`] for full ops.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
 // through the certified face boxes the driver reads
-pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn boolean_reduce_declared_strategy<
+    T: Decide + Bounds + crate::props::AtRestPolicy,
+>(
     op: BooleanOp,
     a_indexed: &Indexed<'_, T>,
     b_indexed: &Indexed<'_, T>,
     decls: &Glue<T>,
     strategy: SweepStrategy,
-    lines: Lines,
+    lines: InFaceLines,
     tol: Tol,
 ) -> Result<BooleanReduction<T>, BooleanError> {
     let band = Band::linear(tol)?;

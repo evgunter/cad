@@ -1573,7 +1573,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
         return first;
     }
     let again = Pass {
-        lines: super::Lines::Parted,
+        lines: super::InFaceLines::Parted,
         ..Pass::FIRST
     };
     let parted = geom_core::k_stats::sealed(|| geom_core::k_stats::undecided_in(|| run(again)));
@@ -2371,14 +2371,14 @@ pub(super) struct Pass<'a> {
     /// no crossing are a loud invariant failure rather than a loop.
     pub(super) cuts: Option<&'a CutsPerOperand>,
     /// How the reduction takes the lines that lie in one face.
-    pub(super) lines: super::Lines,
+    pub(super) lines: super::InFaceLines,
 }
 
 impl Pass<'_> {
     /// The op as it is asked first: the caller's operands, their lines whole.
     pub(super) const FIRST: Self = Self {
         cuts: None,
-        lines: super::Lines::Whole,
+        lines: super::InFaceLines::Whole,
     };
 
     /// Each operand's face divisions: the cut-ins', then `join`'s.
@@ -2627,7 +2627,7 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a2, b2): (&Body<T>, &Body<T>),
     decls: &Glue<T>,
     strategy: SweepStrategy,
-    (cuts, lines): (&CutsPerOperand, super::Lines),
+    (cuts, lines): (&CutsPerOperand, super::InFaceLines),
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     // The re-entry's operands are not finished (the cut-ins leave
@@ -4123,7 +4123,7 @@ fn reduced_as_the_op_does(
         b,
         &glued,
         SweepStrategy::Realized,
-        super::Lines::Whole,
+        super::InFaceLines::Whole,
         tol,
     )?;
     Ok((red, glued))

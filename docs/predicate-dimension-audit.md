@@ -4145,7 +4145,7 @@ Notes (verified honest, kept for the design conversation):
   not move.
 - **F104** (added by BOXFINISH's parting of lines that lie in one face)
   `topo/src/boolean/ops.rs` `boolean_door`, the run of an op with its lines
-  parted (`Lines::Parted`), asked where the op's own gate decided that the
+  parted (`InFaceLines::Parted`), asked where the op's own gate decided that the
   sheets on a line of the result pair against the material. Where that run
   builds it is spliced whole after the first. Where it refuses, the op's answer
   is the first run's refusal, a decided one with its verdicts on the record,

@@ -2443,7 +2443,7 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     [ab_knobs, ba_knobs]: [&SweepKnobs<'_>; 2],
     [mut ab_trace, mut ba_trace]: [Option<&mut SweepPairs<(EdgeKey, FaceKey)>>; 2],
-    lines: super::Lines,
+    lines: super::InFaceLines,
     tol: Tol,
 ) -> Result<(), BooleanError> {
     let mut deferred = Vec::new();
@@ -2488,7 +2488,7 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [ab_trace, ba_trace],
         tol,
     )?;
-    if lines == super::Lines::Parted {
+    if lines == super::InFaceLines::Parted {
         part_in_face([&mut *a, &mut *b], contacts, band, tol)?;
     }
     settle_in_face([a, b], contacts, band)
