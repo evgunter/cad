@@ -45,7 +45,10 @@ use crate::entity::FaceKey;
 ///   wall ([`elliptic_gap::apart_from_a_wall`]): the wall goes round the
 ///   other face, or stands off it, whole or in slabs along a rim;
 /// - for two planar faces, a gap where one meets the other's plane
-///   ([`in_plane::apart_in_plane`]).
+///   ([`in_plane::apart_in_plane`]);
+/// - a gap along a direction read off the two faces' own supports
+///   ([`crate::separating::parted_between`]), for two that pass each other
+///   along a way that no face of theirs looks.
 ///
 /// The direction gaps are less `pad` on each face; the depth and
 /// in-plane gaps less each face's [`crate::boxes::sweep_pad`]. Each

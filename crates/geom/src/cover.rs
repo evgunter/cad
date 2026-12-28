@@ -2764,7 +2764,7 @@ impl<T: Real> HeldArc<T> {
         S::reached(self.ellipse.extent_along(&window, from, e).1, || {
             let (p, q) = self.ellipse.along(e);
             let (c, s) = window.crest(p, q);
-            self.ellipse.point_at(s.atan2(c)) - from
+            self.ellipse.point_at(crate::azimuth::of_unit_pair(c, s)) - from
         })
     }
 

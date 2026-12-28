@@ -203,6 +203,21 @@ fn check(case: &Case) {
     for &e in &case.dirs {
         let (sf, si) = (case.at_f64.support(e), case.at_iv.support(ivec(e)));
         same(sf, si, "support");
+        // The point is where the height is read, and on what is covered.
+        let from = Point3::new(0.3 * scale, -0.2 * scale, 0.1 * scale);
+        let at = case.at_f64.support_point_from(from, e);
+        let high = case.at_f64.support_from(from, e);
+        assert!(
+            (at.dot(e) - high).abs() <= tol,
+            "{}",
+            what(&format!("the point {at:?} stands off {high} along {e:?}"))
+        );
+        let off = case.at_f64.nearest_from(&Site::Point(from + at));
+        assert!(
+            off <= tol,
+            "{}",
+            what(&format!("the point along {e:?} is {off} off the cover"))
+        );
         for s in &case.samples {
             let x = (*s - Point3::origin()).dot(ivec(e)).lo();
             assert!(

@@ -2,11 +2,13 @@
 id: a-rod-cut-in-two-by-a-thin-leaned-post-does-not-pass-validation
 kind: issue
 title: A rod cut in two by a thin leaned post comes back as a body that validation can't decide, where its round twin's passes
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-28
 priority: P1
 cost: M
 refs: [an-elliptic-cylinder-face-is-not-read-by-the-embedding-or-clearance]
+branch: lathe/parting-direction
 ---
 
 A rod less a post that runs along it, the post's section six times as wide as it is
@@ -103,3 +105,17 @@ place of `&[]`. The pair of solids is undecided only for its faces
 
 Both poses pass `validate_pseudomanifold`, as a row, and a rod cut in two by a
 slender leaned post is a body that a second Boolean takes.
+
+## Closed
+
+Both poses pass `validate_pseudomanifold` at the three ε, their solids certify apart, and a
+slab across both is taken from each (`crates/sweep/tests/a_rod_cut_in_two_by_a_leaned_post_is_two_solids.rs`).
+A pair of faces that no other reading parts is read once more along a direction found from the
+two faces' own supports (`separating::parted_between`), in the one reading of a face pair
+(`census/face_pair.rs`), so the census, the separation doors and the operand gate all have it.
+
+**The iteration as proposed above did not do.** Stepping to the nearest point of a segment, it
+parted case 29 by the fifth step, and case 6 not after 64: the direction it had was still
+8 mm short of parting a gap of 5.6. It closes in a zigzag between two slivers. With the point of
+the step before kept, so that each step goes to the nearest point of a triangle, case 6 parts at
+the eighth step and is at its widest gap by the eleventh. Sixteen are taken.
