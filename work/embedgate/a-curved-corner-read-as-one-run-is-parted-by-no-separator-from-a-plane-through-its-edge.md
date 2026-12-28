@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-28
 branch: embedgate/corner-folded-where-its-run-is-unsigned
+pr: 12059
 ---
 
 
