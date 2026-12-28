@@ -2763,3 +2763,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 11:18Z **PR 10612 (a station is placed on its own sheet) read whole and accepted** at d8e3ce8f544; the MAJOR is mended (a place on the trim keeps its point's answer). It merges on its hosted run, main's large-balls red alone allowed for. **The corner ball** at the least ε is refused by a reading and not by its budget, so it stays with the tiny-corner lane. PR 10576's kernel run: the same red of main's, and three rows of its own over the 0.25 s bar, mended with the reader's findings.
 
 2026-12-28 11:19Z **PR 10803 (thin round tubes) merged into main** (56f232cf010), by hand past main's large-balls red, with a comment there.
+
+2026-12-28 11:19Z **PR 10463 closed as covered by main** (corrected probe: 20,000 random cone faces, 41,799 cells that hold some of the face, none read empty, no crossing certified). **PR 12018** adds three refused cone unions and differences to EMBED's row; it merges on its lint. The cones lane traces why their brackets stop at 6.6 to 11.7 ε.
