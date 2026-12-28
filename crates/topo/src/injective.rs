@@ -45798,9 +45798,7 @@ mod presentation_rows {
     /// the disc's rim and, of the disc in its hole, one and three. Not a disc a thousandth wider than its
     /// hole, a disc in a disc, or two planes outside their circles, whose parts
     /// meet or lie on one side; nor with no tie kept, where the vertex is no
-    /// touch the reading is for; nor by a cylinder that neither rim lies on, a
-    /// circle between the two. Red if the first rim is not asked to be on its
-    /// own cylinder, either face's side is taken from the
+    /// touch the reading is for. Red if either face's side is taken from the
     /// rim and not read, the two are not asked to be opposite, or the vertex is
     /// not asked to be tied.
     #[test]
@@ -45812,16 +45810,11 @@ mod presentation_rows {
             key,
             turn: 0.0,
         };
-        // The rims' own circles, or with both stored on one of bend `stored`.
-        let read_on = |a: (f64, bool), b: (f64, bool), round_by: f64, tied, stored: Option<f64>| {
+        let read = |a: (f64, bool), b: (f64, bool), round_by: f64, tied: bool| {
             let (a, b) = (round(a, 10), round(b, 20));
             let ties = if tied { a.ties(b) } else { Vec::new() };
             let [f, g] = [a, b].map(|r| {
-                let (s, mut b) = r.face();
-                if let Some(bend) = stored {
-                    let on = Round { bend, ..r }.face().1;
-                    b.edges[0].arc = on.edges[0].arc.clone();
-                }
+                let (s, b) = r.face();
                 (s, tied_at_1(b, &ties))
             });
             // On the first's rim, a circle about `(1/bend, 0)`.
@@ -45848,7 +45841,6 @@ mod presentation_rows {
                 },
             )
         };
-        let read = |a, b, round_by, tied| read_on(a, b, round_by, tied, None);
         let (disc, plane) = (true, false);
         assert!(
             read((1.0, disc), (-1.4, disc), 0.2, true),
@@ -45867,11 +45859,64 @@ mod presentation_rows {
                 !read((1.0, disc), (0.999, plane), round_by, false),
                 "no tie"
             );
-            // Stored on a circle between the two, neither rim is on it.
-            let off = read_on((1.0, disc), (0.98, plane), round_by, true, Some(0.99));
-            assert!(!off, "a rim off its own cylinder, {round_by}");
-            let on = read((1.0, disc), (0.98, plane), round_by, true);
-            assert!(on, "and on it, {round_by}");
+        }
+    }
+
+    /// **A rim that runs on into another edge is not on the cylinder it sweeps**
+    /// ([`beyond_a_rim`]): a unit disc in a hole a fiftieth wider that it touches
+    /// at a vertex, its rim leaving the circle along the tangent line a quarter
+    /// of a radian round and crossing the hole's rim within the cell about the
+    /// arc's end. That cell holds both edges as one side, and is not certified.
+    /// Red if the side is read on the cylinder by its arc alone
+    /// ([`Curved::run_zero`]).
+    #[test]
+    fn a_rim_that_runs_on_along_its_tangent_is_not_read_by_its_cylinder() {
+        let round = |bend, disc, key| Round {
+            bend,
+            disc,
+            closed: true,
+            key,
+            turn: 0.0,
+        };
+        let (disc, hole) = (round(1.0, true, 10), round(0.98, false, 20));
+        let ties: Vec<Tie> = disc
+            .ties(hole)
+            .into_iter()
+            .filter(|t| t.ends[0] == End::Start)
+            .collect();
+        let by = 0.25_f64;
+        let (sin, cos) = by.sin_cos();
+        let end = [1.0 - cos, -sin, 0.0];
+        let (floor, mut leaving) = disc.face();
+        let arc = leaving.edges[0].arc.as_ref().unwrap().carrier().clone();
+        leaving.edges[0].arc = Some(RunEdge::new(arc, (iv0(0.0), iv0(by))));
+        leaving.edges[0].ends = [vertex(1), vertex(2)];
+        let line = line_rim(11, end, [sin, -cos, 0.0], (0.0, 1.0), [2, 3], true);
+        leaving.edges.push(line);
+        let at = |s: f64| pt3(end[0] + s * sin, end[1] - s * cos, 0.0);
+        leaving
+            .vertices
+            .extend([(vertex(2), at(0.0)), (vertex(3), at(1.0))]);
+        let leaving = leaving.with_runs().with_vertex_runs(&[vertex(1)]);
+        let f = (floor, tied_at_1(leaving, &ties));
+        let (s, b) = hole.face();
+        let g = (s, tied_at_1(b, &ties));
+        let half = 0.05;
+        let rect = (
+            (end[0] - half, end[0] + half),
+            (end[1] - half, end[1] + half),
+        );
+        let local = |edges: Vec<usize>, vertices| Local { edges, vertices };
+        let (on_f, on_g) = (
+            local(vec![0, 1], vec![vertex(2)]),
+            local(vec![0], Vec::new()),
+        );
+        let x = cell_keyed(1, &f, &on_f, rect.0, rect.1);
+        let y = cell_keyed(2, &g, &on_g, rect.0, rect.1);
+        let shared = Shared::of(&f.1, &g.1, false);
+        let none = FacePoses::default();
+        for (a, b) in [(&x, &y), (&y, &x)] {
+            assert!(beyond_a_rim(a, b, &shared, band(), (&none, &none)).is_none());
         }
     }
 
