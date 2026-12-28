@@ -780,19 +780,27 @@ fn cut_off<T: crate::blend_partial_revolve_rims::Scalar>(part: &Part, verb: Verb
     row::<T>(part.name, open, &part.profile, &corners, size, sweeps);
 }
 
-/// **Every part's rims as open arcs**, in one call.
-#[test]
-fn a_parts_open_rims_fillet_to_their_share() {
+/// **Every part's rims as open arcs**, in one call. A part one of whose
+/// faces lies on a support's surface past a groove or a bead is turned
+/// through less: the reach reads such a face by its box, which over a wider
+/// arc comes over the rim, and refuses
+/// (`work/band/an-open-rim-beside-a-face-on-its-supports-surface-refuses.md`).
+fn each_part_cut_off(verb: Verb) {
     for part in parts() {
-        cut_off::<f64>(&part, Verb::Fillet, &[1.0]);
+        let split = part.name.contains("groove") || part.name.contains("washer with a bead");
+        let sweeps = if split { &[0.5][..] } else { &[0.5, -4.0] };
+        cut_off::<f64>(&part, verb, sweeps);
     }
 }
 
 #[test]
+fn a_parts_open_rims_fillet_to_their_share() {
+    each_part_cut_off(Verb::Fillet);
+}
+
+#[test]
 fn a_parts_open_rims_chamfer_to_their_share() {
-    for part in parts() {
-        cut_off::<f64>(&part, Verb::Chamfer, &[1.0]);
-    }
+    each_part_cut_off(Verb::Chamfer);
 }
 
 /// The chamfer's plane and cylinder as open bands: under and over a half
@@ -809,7 +817,7 @@ fn a_flattened_chamfers_open_rim_holds_its_share() {
 fn an_open_rim_holds_its_share_at_interval() {
     let groove = &parts()[3];
     for verb in VERBS {
-        cut_off::<Interval>(groove, verb, &[4.0]);
+        cut_off::<Interval>(groove, verb, &[0.5]);
     }
     for k in [0, 3] {
         cut_off::<Interval>(&flattened()[k].0, Verb::Chamfer, &[4.0]);

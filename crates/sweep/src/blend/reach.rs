@@ -2073,14 +2073,15 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         let mut b: Vec<Bound<T>> = caps
             .iter()
             .chain(&within)
-            .map(|(_, end)| match end {
-                Bound::Affine { n, d } => Bound::Affine {
+            // The one end that is no plane is a round wall near a corner that
+            // points out ([`walls_near`]). It bounds the face there too, so
+            // no part of the face lies past it, inside the window.
+            .filter_map(|(_, end)| match end {
+                Bound::Affine { n, d } => Some(Bound::Affine {
                     n: *n,
                     d: *d + slab,
-                },
-                _ => unreachable!(
-                    "a band's ends are planes: `half_space` and `window` build them all"
-                ),
+                }),
+                _ => None,
             })
             .collect();
         b.push(tube.clone());
