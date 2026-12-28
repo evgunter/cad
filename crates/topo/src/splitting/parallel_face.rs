@@ -29,7 +29,7 @@ use geom_core::{
     Band, Decide, Indeterminate, Lever, MarginDiag, Real, SettledSign, Sign, UnitVec3,
 };
 
-use super::PlaneSide;
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::face_reach::{UncoveredFace, face_extent};

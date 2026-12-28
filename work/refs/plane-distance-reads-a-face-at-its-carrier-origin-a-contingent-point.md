@@ -55,3 +55,15 @@ At `122462aba6b`, eps 1e-9, through `pncad-py`:
 - **Round walls.** Two stacked rods, and "walls within 0.5 m of the bottom": 4 or 0, by member order.
 
 Raised to P0: a selection on an everyday part silently holds other faces by the order in which a union was written, and whatever is built on it follows. It answers "which other selectors read `entity_point`": edges and round walls do.
+
+## A split's cut face answers from the world's origin (ONEROUND, 2026-12-26)
+
+From the review of PR 11736, at ε 1e-9. A 10 m block, (5..15, 5..15, 0..10), is cut by the plane `x = 10`, and the cut face is asked where it stands against the block's `y = 5` wall:
+
+| Where the split stores the plane | The cut face's origin | Its answer |
+|---|---|---|
+| main: the plane's point nearest the origin | (10, 0, 0) | outside |
+| the first vertex's foot, the square drawn from its first corner | (10, 5, 0) | on |
+| the same, the square drawn from its third corner | (10, 15, 0) | inside |
+
+The face runs from `y = 5` to `y = 15`, so no row is right, and main's is of a point that is not on the face. The last two were a version of PR 11736 that did not land. Main's answer hangs on where the part stands from the world's origin: the same part, moved, answers otherwise.

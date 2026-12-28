@@ -68,6 +68,8 @@ pub(super) enum Made {
     Surface,
     /// A face, by its own surface and bounds.
     Face,
+    /// One face, by triangles.
+    TriangulatedFace,
     /// By the faces it is a set of.
     OfFaces,
     /// By triangles or facets.
@@ -277,8 +279,8 @@ pub(super) fn item(instance: &Instance) -> Option<Item> {
             "TESSELLATED_FACE"
             | "TRIANGULATED_FACE"
             | "COMPLEX_TRIANGULATED_FACE"
-            | "CUBIC_BEZIER_TRIANGULATED_FACE"
-            | "TESSELLATED_SURFACE_SET"
+            | "CUBIC_BEZIER_TRIANGULATED_FACE" => Shape(Made::TriangulatedFace),
+            "TESSELLATED_SURFACE_SET"
             | "TRIANGULATED_SURFACE_SET"
             | "COMPLEX_TRIANGULATED_SURFACE_SET"
             | "TESSELLATED_STRUCTURED_ITEM"

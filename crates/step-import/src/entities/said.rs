@@ -158,7 +158,10 @@ impl Items<'_, '_> {
             return Again::No;
         };
         let parts = references(instance);
-        let tessellated = kind == Some(Item::Shape(Made::Tessellated));
+        let tessellated = matches!(
+            kind,
+            Some(Item::Shape(Made::Tessellated | Made::TriangulatedFace))
+        );
         let of_parts = tessellated || matches!(kind, Some(Item::Set | Item::Shape(Made::OfFaces)));
         if levels == 0 || !of_parts {
             return Again::No;
@@ -463,6 +466,7 @@ fn unheld<'a>(
         let why = match (made, items.again(id, NESTED)) {
             (Made::Surface | Made::Face, _) => PassedOverWhy::Unheld,
             (_, Again::Yes(why)) => why,
+            (Made::TriangulatedFace, _) => PassedOverWhy::Unheld,
             (_, Again::Unknown) => PassedOverWhy::Unknown,
             (_, Again::No) => {
                 return Err(StepImportError::Structure {

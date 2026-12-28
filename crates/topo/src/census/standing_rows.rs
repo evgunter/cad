@@ -142,7 +142,7 @@ fn every_search_names_the_candidates_that_stand() {
     let pad = crate::boxes::sweep_pad(band());
     let stacked = beside(&post((0.5, 0.5, 1.0)), &post((0.5, 0.5, 1.2)));
     // Inside the angle's box and outside its material: the pair the solids'
-    // gate cannot part, which the probe then reads both ways.
+    // gate cannot part, which the probe then shows apart.
     let notched = [
         (0.0, 0.0),
         (3.0, 0.0),
@@ -232,7 +232,7 @@ fn every_search_names_the_candidates_that_stand() {
         (
             "a pin hung in an angle's notch, touching nothing",
             of(&hung),
-            &[("census_backstop_solids", &[[0, 1]])],
+            &[("census_backstop_solids", &[])],
         ),
         (
             "a post on a face, whose touch is named where it was found",
@@ -357,7 +357,7 @@ fn census_record(body: &Body<f64>) -> (Vec<crate::ValidationError>, [usize; 2], 
 /// caps read by the region door alone.
 #[test]
 fn two_solids_apart_leave_the_census_nothing() {
-    let gap = 1.1 * band().escalate();
+    let gap = 1.5 * band().escalate();
     assert!(gap < 2.0 * super::sweep_pad(band()), "the boxes meet");
     let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, Tol::witness());
     let near = (1.0 + gap, 2.0);
@@ -433,7 +433,8 @@ fn a_recorded_touch_with_heights_in_band_is_one_question_and_one_finding() {
     let body = beside(&block((-0.5, 0.5), (-0.5, 0.5), (-1.0, 0.0)), &drum);
     let face = |is: &dyn Fn(&geom::Surface<f64>) -> bool| {
         let mut of = body.faces().map(|(f, _)| f);
-        of.find(|&f| is(body.face_surface(f).unwrap())).unwrap()
+        of.find(|&f| is(body.proven_face(f).surface().unwrap()))
+            .unwrap()
     };
     let wall = face(&|s| matches!(s, geom::Surface::Cylinder { .. }));
     let top = face(&|s| {

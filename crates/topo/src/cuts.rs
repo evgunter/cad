@@ -633,6 +633,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         trace.faces = self
             .parts_are(body, &walls, &laid)
             .ok_or(Unlaid::PartLost)?;
+        trace.passed = self.passed(body, &trace, &whole, band)?;
         for join in join_freed(body, &self.freed, tol)? {
             trace.joined(join);
         }

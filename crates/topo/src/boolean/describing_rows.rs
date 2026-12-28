@@ -7,8 +7,9 @@
 use geom_core::k_stats::{Recorded, detached};
 use geom_core::{Band, Point3, Tol};
 
-use super::describe_edges;
 use crate::Body;
+use crate::cover::holds_asked::{self, Asked};
+use crate::describe::describe_edges;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::test_support_fixtures::prism;
 use crate::wedge_reach::{Describing, FacePoints, POINTS_WALKED};
@@ -90,41 +91,36 @@ fn a_split_tangent_edge_walks_its_faces_once() {
 /// describing every edge in one pass and in a pass for each logs the
 /// same decisions in the same order, and leaves the same curves. Two
 /// edges of the split wall's middle face each read its cover, so a
-/// cover held for the pass would log its decisions once. The cusp's tangent
+/// cover held for the pass would be asked of its points once. The cusp's tangent
 /// edge is restated as its walls' tangency.
 #[test]
 fn a_pass_logs_what_a_pass_for_each_edge_logs() {
     let cusp = crate::tier3_tests::cusp_prism(Tol::witness()).body;
     for (name, body, covered) in [("split wall", split_wall(), true), ("cusp", cusp, false)] {
         let edges = edges(&body);
-        let logged = |work: &dyn Fn(&mut Body<f64>)| -> (Recorded, String) {
+        let logged = |work: &dyn Fn(&mut Body<f64>)| -> ((Recorded, String), Asked) {
             let mut body = body.clone();
-            let ((), log) = detached(|| work(&mut body));
+            let (((), log), asked) = holds_asked::during(|| detached(|| work(&mut body)));
             let curves: Vec<_> = edges
                 .iter()
                 .map(|&e| body.proven_edge(e).certified().cloned())
                 .collect();
-            (log.recorded().clone(), format!("{curves:?}"))
+            ((log.recorded().clone(), format!("{curves:?}")), asked)
         };
-        let together = logged(&|body| describe(body, &edges));
-        let apart = logged(&|body| {
+        let (together, covers) = logged(&|body| describe(body, &edges));
+        let (apart, covers_apart) = logged(&|body| {
             for &edge in &edges {
                 describe(body, &[edge]);
             }
         });
-        let covers = |log: &Recorded| {
-            let holds = crate::cover::CoverRead::HoldsPoint.erased();
-            let read = log.verdicts.iter().filter(|v| v.predicate == holds);
-            read.count()
-        };
         assert_eq!(
-            covers(&apart.0) > 0,
+            covers_apart.held > 0,
             covered,
             "{name}: whether an edge reads a cover"
         );
         let tangent = apart.1.contains("TangentIntersection");
         assert_eq!(tangent, !covered, "{name}: whether an edge is tangent");
-        assert_eq!(covers(&together.0), covers(&apart.0), "{name}: covers");
+        assert_eq!(covers, covers_apart, "{name}: covers");
         assert!(together == apart, "{name}: the logs or the curves differ");
     }
 }

@@ -80,10 +80,10 @@ fn all_surfaces() -> Vec<(&'static str, Surface<f64>)> {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: geom::Frame::new(c, tilted_axis(), tilted_uref()),
-                slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(c, tilted_axis(), tilted_uref()),
+                geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+            )),
         ),
         (
             "sphere",
@@ -206,10 +206,10 @@ fn tilted_sphere_matches_rodrigues_oracle() {
 /// is finite and equals the documented closed form; v < 0 flips it.
 #[test]
 fn cone_apex_poison_and_near_apex_honesty() {
-    let c = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-    };
+    let c = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
+    ));
     for u in [0.0, 0.9, -3.0, 100.0] {
         let n = c.normal(u, 0.0);
         assert!(

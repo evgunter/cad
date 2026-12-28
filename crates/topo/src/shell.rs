@@ -73,7 +73,7 @@
 //!    surfaces and solves each corner as a root of the moved surfaces
 //!    meeting it. The first two are that door's closed forms;
 //! 2. that body inserted through the shared void-insertion door
-//!    ([`crate::boolean::voids::insert_hollow_voids`]) with carried evidence —
+//!    ([`crate::voids::insert_hollow_voids`]) with carried evidence —
 //!    every shell of it, grafted under the operand solid its own solid
 //!    was cloned from, one destination per cavity solid;
 //! 3. **one thin solid per operand shell.** A hollow operand's clone
@@ -207,7 +207,7 @@
 //! correspondence anyway, so no consumer leans on the identity. Cavity
 //! entities are born in the cavity clone, whose keys are the operand's
 //! for the same reason, and cross into the result through
-//! [`crate::boolean::voids::insert_hollow_voids`]'s graft map — the only
+//! [`crate::voids::insert_hollow_voids`]'s graft map — the only
 //! bridge, read at insertion time. [`ShellNaming::thickened`] says
 //! which result SOLID each operand shell's wall became: the operand's
 //! own solid for its outer shell, a minted one per void. On a
@@ -383,7 +383,6 @@ use geom_core::{
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::boolean::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 use crate::chart_groups::ChartGroups;
 use crate::entity::{
     EdgeKey, EntityId, FaceKey, HalfEdgeKey as HeKey, LoopBoundary, LoopKey, ShellKey, SolidKey,
@@ -395,6 +394,7 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::moved_cells::{EdgeOrigin, MovedCells, VertexOrigin};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
+use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
@@ -719,14 +719,14 @@ pub enum ShellError<T: Real> {
     /// refused on the assembled body.
     Join {
         /// Why the join refused, typed and keyless.
-        refusal: crate::boolean::JoinRefusal,
+        refusal: crate::JoinRefusal,
     },
     /// A contact record of the operand does not carry onto the thin
     /// solid through the shell's lineage
     /// ([`crate::ContactRecords::carried_through`]).
     Carry {
         /// The carry's refusal.
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The assembled result is not a finished body
     /// ([`crate::AtRestPolicy::finish`]), or the moved cavity's rows do
@@ -1149,6 +1149,16 @@ impl<T: Real> AsShelled<'_, T> {
                  {verdict}. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
                  stands clear of the corner"
             ),
+            R::CornerSection {
+                verdict:
+                    verdict @ (crate::offset_derive::CornerVerdict::PathUnread { .. }
+                    | crate::offset_derive::CornerVerdict::ReturnUnread { .. }),
+                ..
+            } => write!(
+                f,
+                "where a wall this thick puts a corner of a face was not settled: {verdict}. \
+                 Recourse: {THINNER_WALL}"
+            ),
             R::ApexWindow { .. } => write!(
                 f,
                 "the wall is thick enough to carry part of the cone face to or past the cone's \
@@ -1315,7 +1325,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
 /// records through.
 fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
     {
-        use crate::boolean::Cell;
+        use crate::Cell;
         use crate::lineage::{Division, Fate};
         let outer: Vec<&RimNaming> = naming
             .rims
@@ -2596,7 +2606,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     naming.edge_joins = out_body
         .join_edges_within(band, tol, &|_| true)
         .map_err(|refusal| ShellError::Join {
-            refusal: crate::boolean::JoinRefusal::of(&refusal),
+            refusal: crate::JoinRefusal::of(&refusal),
         })?;
     #[cfg(debug_assertions)]
     record_rooted(body, &out_body, &naming);
@@ -5002,6 +5012,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
     let face_of_he = |he| Some(body.face_of_linked(he));
     match error {
         ReplaceFaceError::StaleFace { face }
+        | ReplaceFaceError::BlendSupport { face, .. }
         | ReplaceFaceError::TogetherNonPlanar { face, .. }
         | ReplaceFaceError::TogetherPartialSet { face }
         | ReplaceFaceError::TogetherChartMixed { face, .. }
@@ -5095,7 +5106,9 @@ fn loop_rekeyed<T: Decide>(
         };
         descriptions.push((
             edge,
-            crate::replace_face::remap_description(curve.restated_description(), dead, live),
+            crate::attach::rekeyed(curve.restated_description(), |k| {
+                if k == dead { live } else { k }
+            }),
         ));
     }
     descriptions
@@ -5261,6 +5274,14 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// passes a cavity it did not certify. It asks where [`CavityGate::at`]
 /// says it does.
 ///
+/// **A cavity that passes leaves nothing on the record.** A pass builds
+/// nothing and chooses nothing, and it says more of every member than a
+/// scalar that does not ask knows of its own cavity, so the two scalars'
+/// records may not part at it. A cavity refused, or passed while a reading
+/// of the battery is undecided, keeps the whole record: what is open there
+/// is what a smaller box may settle. The door's own cell readings are on no
+/// record either way (audit row F41): what it cannot decide, it refuses.
+///
 /// **A face is never read against another solid's.** The shell of an
 /// assembly is each piece's shell (`shell(p ⊔ q)` is
 /// `shell(p) ⊔ shell(q)`): two pieces whose interiors overlap have
@@ -5281,11 +5302,44 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
     }
+    passing_leaves_nothing(|| cavity_read(cavity, scope, solids, tol, band))
+}
+
+/// `ask`'s answer, whose record goes where it passes with nothing undecided,
+/// and stays whole where it refuses, or passes over a reading left open
+/// ([`cavity_embedded`] says why).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, spliced: the run goes whole to the step round it, which keeps it where a reading is open"
+)]
+fn passing_leaves_nothing<E>(ask: impl FnOnce() -> Result<(), E>) -> Result<(), E> {
+    let (read, _) = geom_core::k_stats::step(
+        "a cavity that passes builds nothing and chooses nothing",
+        || {
+            let asked = geom_core::k_stats::sealed(ask);
+            let open = !asked.recorded().escalations.is_empty();
+            (asked.splice(), open)
+        },
+        |(read, open)| read.is_ok() && !open,
+    );
+    read
+}
+
+/// [`cavity_embedded`]'s question, asked: tier 3's battery over the cavity,
+/// and the door once per solid.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: cavity_embedded's body, at its bound
+fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    cavity: &Body<T>,
+    scope: &mut crate::offset_together::Scope,
+    solids: &[SolidKey],
+    tol: Tol,
+    band: Band,
+) -> Result<(), ShellError<T>> {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
@@ -5311,6 +5365,46 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod passing_rows {
+    use super::{ShellRead, passing_leaves_nothing};
+    use geom_core::k_stats::{Bracket, decide};
+    use geom_core::{Band, Interval, Margin, Tol};
+
+    /// What a question that answers `passes`, after a reading decided and one
+    /// that is undecided where `open`, leaves on the record: how many
+    /// verdicts and how many escalations.
+    fn left(passes: bool, open: bool) -> (usize, usize) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |lo, hi| {
+            let margin = Margin::of(Interval::from_bounds(lo, hi));
+            decide(ShellRead::Thickness, margin, band).is_ok()
+        };
+        let bracket = Bracket::open();
+        let answer = passing_leaves_nothing(|| {
+            assert!(read(1.0, 1.0));
+            assert_eq!(open, !read(if open { -1.0 } else { 1.0 }, 1.0));
+            if passes { Ok(()) } else { Err(()) }
+        });
+        assert_eq!(answer.is_ok(), passes);
+        let recorded = bracket.finish();
+        (recorded.verdicts.len(), recorded.escalations.len())
+    }
+
+    /// A pass with nothing undecided leaves nothing. A refusal leaves what it
+    /// read, and so does a pass over a reading left open, which is what a
+    /// smaller box may settle: red where a pass drops its escalation, and
+    /// the leaf then certifies over a reading that nothing decided.
+    #[test]
+    fn a_pass_leaves_nothing_unless_a_reading_is_open() {
+        assert_eq!(left(true, false), (0, 0));
+        assert_eq!(left(true, true), (1, 1));
+        assert_eq!(left(false, false), (2, 0));
+        assert_eq!(left(false, true), (1, 1));
+    }
 }
 
 /// **Whether the shell asks its cavity the verdict door at a scalar.**
@@ -5673,7 +5767,7 @@ pub(crate) fn walls_cross<T: Decide>(
     }
     // The point of `L` nearest `a`'s box centre, so every side
     // and position below is a short difference.
-    let d = UnitVec3::squared(cross);
+    let d = UnitVec3::along(cross);
     let k = a.normal.dot(b.normal);
     let q = a.lo.mid(a.hi);
     let r_a = a.normal.dot(a.origin - q);

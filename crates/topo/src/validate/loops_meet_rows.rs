@@ -274,7 +274,7 @@ fn two_corners_in_band_from_each_other_are_refused_at_their_gap() {
 fn an_end_in_band_of_a_segments_line_leaves_the_pair_undecided() {
     let band = Band::linear(Tol::witness()).unwrap();
     let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
-    let side = |a: Point3<f64>, b| (a, b, geom_core::UnitVec3::squared(b - a));
+    let side = |a: Point3<f64>, b| (a, b, geom_core::UnitVec3::along(b - a));
     let floor = side(at(0.0, 0.0), at(1.0, 0.0));
     let post = side(at(0.5, 5.0 * band.zero()), at(0.5, 1.0));
     let normal = Vec3::new(0.0, 0.0, 1.0);
@@ -296,7 +296,7 @@ fn an_end_in_band_of_a_segments_line_leaves_the_pair_undecided() {
 fn a_side_left_undecided_is_dropped_where_the_other_segments_ends_part_the_two() {
     let band = Band::linear(Tol::witness()).unwrap();
     let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
-    let side = |a: Point3<f64>, b| (a, b, geom_core::UnitVec3::squared(b - a));
+    let side = |a: Point3<f64>, b| (a, b, geom_core::UnitVec3::along(b - a));
     let floor = side(at(0.0, 0.0), at(1.0, 0.0));
     let ramp = side(at(-0.5, 5.0 * band.zero()), at(0.5, 1.0));
     let normal = Vec3::new(0.0, 0.0, 1.0);
@@ -320,7 +320,7 @@ fn a_point_in_band_past_a_straight_edges_end_is_not_past_it() {
     let edge = MeetSegment::Line {
         a: at(0.0),
         b: at(1.0),
-        dir: geom_core::UnitVec3::squared(at(1.0) - at(0.0)),
+        dir: geom_core::UnitVec3::along(at(1.0) - at(0.0)),
     };
     for x in [-5.0 * band.zero(), 1.0 + 5.0 * band.zero()] {
         let Window::Unsure(source) = window(edge, at(x), band) else {
@@ -388,7 +388,7 @@ fn a_refusal_of_two_level_edges_rests_on_their_gap() {
     fn pair<T: Decide>(s: T, eps: f64, band: Band) -> EdgePair {
         let at = |x: f64, y: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
         let along = Vec3::new(s, T::zero(), T::zero());
-        let side = |a: Point3<T>, b| (a, b, geom_core::UnitVec3::squared(b - a));
+        let side = |a: Point3<T>, b| (a, b, geom_core::UnitVec3::along(b - a));
         let first = side(at(0.0, 0.0), at(1.0, 0.0));
         let start = 1.0 + 6.0 * eps;
         let second = side(

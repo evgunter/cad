@@ -149,7 +149,7 @@ fn an_uncertain_axis_reaches_a_turned_sample_within_its_row_bound() {
             place: Affine3::translation(Vec3::new(iv(0.0), iv(0.0), iv(3.0))),
             axis: geom::Line {
                 origin: Point3::new(w(1.0), w(2.0), w(3.0)),
-                dir: geom_core::UnitVec3::checked(n).fixture_at(iv),
+                dir: geom_core::UnitVec3::along(n).fixture_at(iv),
             },
             angle: iv(angle),
         })
@@ -524,8 +524,8 @@ fn restriction_is_no_wider_than_composing_into_the_placement() {
 
 /// **On an axis through the origin a whole range evaluates as the
 /// composite map's `R·p`, bit for bit**: equal at `f64` and endpoint
-/// for endpoint at `Interval` to
-/// `rotation_about_axis(..).transform_point(p)`, whose translation
+/// for endpoint at `Interval` to the composite map about the axis as
+/// stored, applied to `p`, whose translation
 /// `(I − R)·0` vanishes, at every sample and placement. There the
 /// turned offset changes no stored or built value. The point-anchored
 /// `p − (I − R)·(p − q)` differs here; off the origin every spelling
@@ -536,9 +536,8 @@ fn on_an_origin_axis_a_whole_range_is_the_composite_maps_point_bit_for_bit() {
     for angle in [TAU, -1.0, 1e-8, core::f64::consts::PI] {
         for at in [[0.0, 0.0, 0.0], [1000.0, -700.0, 300.0], [-3.0, 0.5, 2.0]] {
             let n = Vec3::new(0.3, -0.2, 1.0).normalize();
-            // The axis lifted as a direction, its polar enclosure, which
-            // both spellings read.
-            let n_i = geom_core::UnitVec3::checked(n).fixture_at(iv);
+            // The axis lifted as a direction, which both spellings read.
+            let n_i = geom_core::UnitVec3::along(n).fixture_at(iv);
             let c = MappedCurve::whole(MappedSource::RevolvedPoint {
                 point: Point2::new(iv(2.0), iv(-1.5)),
                 place: Affine3::translation(Vec3::new(iv(at[0]), iv(at[1]), iv(at[2]))),
@@ -553,10 +552,10 @@ fn on_an_origin_axis_a_whole_range_is_the_composite_maps_point_bit_for_bit() {
             for i in 0..=16 {
                 let s = iv(f64::from(i) / 16.0);
                 let got = c.eval(s);
-                let want = Affine3::rotation_about_axis(
+                let want = Affine3::rotation_about_unit_axis_by(
                     Point3::new(iv(0.0), iv(0.0), iv(0.0)),
-                    n_i.get(),
-                    s * iv(angle),
+                    n_i,
+                    geom_core::Angle::radians(s * iv(angle)),
                 )
                 .transform_point(p);
                 for (a, b) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {

@@ -42,3 +42,10 @@ same first variant, so one cure may serve both.
 
 Each body of the table unites with its notch, in both orders, to its own
 volume and census at the three ε.
+
+## Native, and not new (2026-12-26)
+
+The smallest case is the bar alone: a circle extruded, a rectangle extruded, and
+the three Booleans, with no STEP and no pipe. Main of today (`8616bfd98a1`) and
+main of 5 December (`59aa1595ad9`) give the same three refusals at ε 1e-9, in
+both operand orders. Older mains were not tried.
