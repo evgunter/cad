@@ -465,6 +465,7 @@ impl Blames {
             // and what their walls then come to. One of it is whether the
             // walls lie flat where the corner between them turns.
             LoftError::NotFinished { .. }
+            | LoftError::SelfIntersecting { .. }
             | LoftError::TurnUndecided { .. }
             | LoftError::SectionRim { .. }
             | LoftError::ReversedStacking { .. }

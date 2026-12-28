@@ -174,3 +174,7 @@ is the body's tangency, kept by tier 3 as a fact holding the side only). Everyth
 after is on main. Lane `embedcorner/line-arc-tangent` re-measures the three box tests on today's main first,
 then builds the fact's producer
 (`a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`, second bullet) against what is left.
+
+## Form 3 on the gate's branch (2026-12-28, EMBEDGATE)
+
+PR 12034 reads form 3 on `embedgate/gate` where the other face lies along the corner's **line**: the corner is cut in two, the line's half is read off the cylinder and held to tier 3's fact of the line, and a plane parts the other. `a_box_along_an_inflection_ruling` builds all of its results there at the three ε. Where the cylinder lies along the **arc** the pair still refuses: `work/embedgate/a-cut-corners-curved-half-is-not-read-off-the-other-faces-carrier.md`, P1, which has a body.
