@@ -27,18 +27,14 @@
 //! rather than a deferral: TwoSum's error term is exactly representable
 //! for ALL finite doubles with no underflow proviso (`derivations.md`
 //! §1 **Lemma P0**), so `add_lo`/`add_hi` have no validity floor to get
-//! wrong. What that buys is **F1** — a witness that cannot lie. It does
-//! NOT buy F2, and F2 for `+ −` is covered only by `pad_contract.rs`'s
-//! upper bound and by the oracle tier's `certify_arith`; mutating
-//! `add_lo`/`add_hi` to bare round-to-nearest leaves the whole cheap
-//! tier green, and only `certify_arith` reds. That is a real asymmetry
-//! with `÷ × sqrt`, it is recorded rather than argued away, and the
-//! reason it is not closed here is that the exact-rational comparator
-//! this file is built on **cannot serve addition**: aligning `2^1023`
-//! with `2^-1074` needs ~2100 bits and a u128 holds 128
-//! (`crates/geom-core/tests/interval_exact_fuzz.rs` reaches the same
-//! conclusion independently and generalises its own comparator to get
-//! past it).
+//! wrong. What that buys is **F1** — a witness that cannot lie. F2 for
+//! `+ −` is held by `round.rs`'s own rows, in whole numbers over 72
+//! binades, and by the oracle tier's `certify_arith` over the rest: the
+//! exact-rational comparator this file is built on **cannot serve
+//! addition**, since aligning `2^1023` with `2^-1074` needs ~2100 bits and
+//! a u128 holds 128 (`crates/geom-core/tests/interval_exact_fuzz.rs`
+//! reaches the same conclusion independently and generalises its own
+//! comparator to get past it).
 //!
 //! Why it earns a place in CI: it needs **no oracle library**, so it runs
 //! in the kernel's own pipeline with no C toolchain (README

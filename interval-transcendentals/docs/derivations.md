@@ -23,15 +23,22 @@ differences). The six operations are each exact by the same argument
 applied to Sterbenz-representable differences. ∎
 
 Consequences used by the code:
-- `round.rs::two_sum_err` decides *exactly* whether `a + b` was exact,
-  so `add_lo`/`add_hi`/`sub_lo`/`sub_hi` pad only when they must;
+- the sign of `round.rs::two_sum_err` says *exactly* which way `a + b`
+  was rounded, so `add_lo`/`add_hi`/`sub_lo`/`sub_hi` step only where the
+  sum was rounded inward: they are the sum rounded down and up, but where
+  it overflows;
+- **so a sum's bounds are monotone in each operand**, as rounding down
+  and rounding up are: `[a] ⊆ [b]` gives `[a] + [t] ⊆ [b] + [t]`. A step
+  at every inexact sum would lose that, one box's end being exact and the
+  other's not. Products, quotients and roots do step at every inexact one,
+  and promise only to enclose;
 - **there is no validity floor for the addition witness.** This is the
   contrast with 2Prod (§3), whose residual can itself underflow below
   `2^-960` and make the witness LIE — which is why the multiplication,
   division and sqrt witnesses are magnitude-gated and addition's is not,
   and why `tests/review_fuzz_exact.rs` fuzzes those three and not
   `+ −`. Non-finite `s` yields a NaN error term, which compares
-  `!= 0.0` and therefore takes the padded path.
+  neither way to `0.0` and therefore takes the padded path.
 
 **Lemma P1 (1 step covers correct rounding).** If `c = RN(t)` then
 `next_down(c) <= t <= next_up(c)`.

@@ -93,10 +93,10 @@ pub(crate) fn sub_hi(a: f64, b: f64) -> f64 {
 }
 
 /// TwoSum (Knuth) rounding-error term of `s = RN(a + b)`; `0.0` iff the
-/// addition was exact, and its sign is that of `a + b − s`. Exact for ALL finite doubles — no non-underflow
-/// proviso, unlike products — by `docs/derivations.md` §1 **Lemma P0**,
-/// which is where that theorem is stated and is the reason this witness
-/// needs no magnitude gate while [`two_prod_witness`] does. Infinite `s`
+/// addition was exact, and its sign is that of `a + b − s`. Exact for ALL
+/// finite doubles — no non-underflow proviso, unlike products — by
+/// `docs/derivations.md` §1 **Lemma P0**, which is where that theorem is
+/// stated and is the reason this witness needs no magnitude gate while [`two_prod_witness`] does. Infinite `s`
 /// (overflow) yields a NaN error term, which compares neither way to `0.0` and
 /// therefore correctly takes the padded path.
 #[inline]
@@ -227,6 +227,90 @@ fn div_exact(a: f64, b: f64, q: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `x` over `2^-200`, where that is a whole number an `i128` holds.
+    fn whole(x: f64) -> i128 {
+        let bits = x.abs().to_bits();
+        let (exp, frac) = ((bits >> 52) as i32, bits & ((1 << 52) - 1));
+        let (m, e) = if exp == 0 {
+            (frac, -1074)
+        } else {
+            (frac | (1 << 52), exp - 1075)
+        };
+        if m == 0 {
+            return 0;
+        }
+        // A sum that cancels lies lower, with as many zeros at its end.
+        let low = (-200 - e).max(0) as u32;
+        assert!(e <= -124 && m.trailing_zeros() >= low, "{x:e} is not whole");
+        let n = i128::from(m >> low) << (e + 200).max(0);
+        if x < 0.0 { -n } else { n }
+    }
+
+    /// Drawn numbers between `2^-148` and `2^-76`, of either sign, and zero.
+    fn drawn() -> impl Iterator<Item = f64> {
+        let mut s = 0x9e37_79b9_7f4a_7c15_u64;
+        core::iter::repeat_with(move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            let exp = 1023 - 148 + (s >> 52) % 72;
+            let x = f64::from_bits(exp << 52 | s & ((1 << 52) - 1));
+            match s >> 60 & 7 {
+                0 => 0.0,
+                1..=3 => -x,
+                _ => x,
+            }
+        })
+    }
+
+    /// **A sum's bounds are the two numbers next to it**, held to whole-number
+    /// arithmetic: the lower is no more than the sum and the next one up is more,
+    /// and the upper mirrored. Red where a step is taken at every inexact sum (the
+    /// bound is then one number too far out in half of them) and where none is.
+    #[test]
+    fn a_sums_bounds_are_the_numbers_next_to_it() {
+        let mut stepped = 0;
+        let mut draws = drawn();
+        for _ in 0..20_000 {
+            let (a, b) = (draws.next().unwrap(), draws.next().unwrap());
+            let t = whole(a) + whole(b);
+            let (lo, hi) = (add_lo(a, b), add_hi(a, b));
+            assert!(whole(lo) <= t && t <= whole(hi), "{a:e} + {b:e}");
+            assert!(
+                lo == hi || hi == lo.next_up(),
+                "{a:e} + {b:e}: {lo:e}, {hi:e}"
+            );
+            assert_eq!(lo == hi, whole(a + b) == t, "{a:e} + {b:e}");
+            stepped += usize::from(lo != hi);
+        }
+        assert!(stepped > 5_000, "sums that round: {stepped}");
+    }
+
+    /// **A box inside another stays inside it when one number is added to both.**
+    /// The case that a chart met is the first: a line at `6.1e-17` in an end that
+    /// holds `[0, 6.1e-17]`, both moved a whole turn on. Red where a step is taken at
+    /// every inexact sum: `0 + t` is exact and takes none.
+    #[test]
+    fn a_shift_keeps_one_box_inside_another() {
+        let turn = core::f64::consts::TAU;
+        let line = 6.123_233_995_736_766e-17;
+        assert!(add_lo(0.0, turn) <= add_lo(line, turn));
+        assert!(add_hi(-line, turn) <= add_hi(0.0, turn));
+        let mut draws = drawn();
+        for _ in 0..20_000 {
+            let (a, b, t) = (
+                draws.next().unwrap(),
+                draws.next().unwrap(),
+                draws.next().unwrap(),
+            );
+            // Half of them a few numbers apart, where the two sums round alike.
+            let near = if a.to_bits() & 1 == 0 { b } else { a.next_up() };
+            let (a, b) = (a.min(near), a.max(near));
+            assert!(add_lo(a, t) <= add_lo(b, t), "{a:e}, {b:e} + {t:e}");
+            assert!(add_hi(a, t) <= add_hi(b, t), "{a:e}, {b:e} + {t:e}");
+        }
+    }
 
     #[test]
     fn div_of_provably_exact_quotients_takes_no_pad() {
