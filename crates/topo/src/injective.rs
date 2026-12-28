@@ -40509,8 +40509,10 @@ mod presentation_rows {
     /// (`AgainstTheParting`), the true fact of its rim notwithstanding.
     ///
     /// With a line in the rim's place the fact is read: the disc's quarter is the
-    /// quadrant left of the line, which goes through `F`, and it is refused at the
-    /// vertex against the fact's side.
+    /// quadrant left of the line, which goes through `F`. Its line bends out of
+    /// `F`, so on a fact that says into it the pair is refused at the vertex, and
+    /// on the true one it is as with none, leaving `F` to the other side across
+    /// the line.
     #[test]
     fn a_curved_edges_fact_is_not_read_off_its_corners_axis() {
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
@@ -40615,7 +40617,7 @@ mod presentation_rows {
                     let refused = |o: &Outcome| {
                         matches!(o, Outcome::Refuse(EngineRefusal::TangentContact { .. }))
                     };
-                    let expected = if what == "a line" {
+                    let expected = if what == "a line" && side == Sign::Negative {
                         got.iter().all(refused)
                     } else {
                         format!("{got:?}") == format!("{bare:?}")
