@@ -19,7 +19,7 @@ use core::f64::consts::{PI, TAU};
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::test_support::{ball_poled, finished, revolved_about_y};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
-use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
+use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// A `z` rod: its axis `(x, y)`, its radius, and its span.
 struct Rod {
@@ -127,27 +127,8 @@ fn holds(
     mesh::validate::check_mesh(&mesh).unwrap();
 }
 
-/// The refusal of a corner whose dividing ray leaves along the hole's edge
-/// within the band
-/// (`work/splice/a-corners-divider-along-the-partners-edge-in-band-refuses-the-corner.md`),
-/// or, for the cylinder at the least ε, of a bound the partner's curvature
-/// charge does not clear.
-/// Red where the operation builds: hold it as the others are then.
-fn refuses_at_the_divider(r: Result<BooleanResult<f64>, BooleanError>) {
-    let at_the_divider = matches!(
-        &r,
-        Err(BooleanError::Escalated(asked)) if matches!(
-            asked.decision(),
-            BooleanDecision::Coincidence(Coincide::SectorSide, _) | BooleanDecision::PierceCurvature
-        )
-    );
-    assert!(at_the_divider, "{r:?}");
-}
-
 /// A ball of radius 1, by a rod through it: the cut's edges are two closed
-/// splines, one at each side of the ball. At the least ε the hole's edge leaves
-/// the rod's seam off its dividing ray by more than the zero band, and the
-/// corner refuses ([`refuses_at_the_divider`]).
+/// splines, one at each side of the ball.
 #[test]
 fn a_ball_cut_by_a_rod() {
     let tol = Tol::witness();
@@ -162,12 +143,6 @@ fn a_ball_cut_by_a_rod() {
         z: (-2.0, 2.0),
     };
     let gone = rod.shares(|x, y| 2.0 * (1.0 - x * x - y * y).sqrt());
-    if tol.eps() < 1e-10 {
-        let b = rod.body(tol);
-        let cut = built(topo::subtract(&ball, &b, tol));
-        refuses_at_the_divider(topo::subtract(&cut, &b, tol));
-        return;
-    }
     holds(
         &ball,
         &rod,
@@ -185,9 +160,7 @@ fn revolved(what: &str, side: &[(f64, f64, f64)], tol: Tol) -> AtRestBody<f64> {
     finished(what, body, tol)
 }
 
-/// A cylinder of radius 1 about `y`, by a thinner rod across it. At the
-/// least ε the hole's edge reads no bound on how it curves away at a corner
-/// of the rod's seam, and the rod refuses to be taken again.
+/// A cylinder of radius 1 about `y`, by a thinner rod across it.
 ///
 /// The rod is moved half the zero band and no more: at 0.99 of it the cut's
 /// edge, fitted, lies 1.04 zero bands off the moved wall, and refuses
@@ -208,20 +181,6 @@ fn a_cylinder_cut_by_a_rod() {
         z: (-2.0, 2.0),
     };
     let gone = rod.shares(|x, _| 2.0 * (1.0 - x * x).sqrt());
-    if tol.eps() < 1e-10 {
-        let b = rod.body(tol);
-        let cut = built(topo::subtract(&cylinder, &b, tol));
-        let (v, pad) = volume(&cut, tol);
-        assert!((v - (4.0 * PI - gone)).abs() <= pad + 1e-6, "{v} ± {pad:e}");
-        assert_eq!(counts(&cut), [6, 9, 5], "the cut");
-        let again = topo::subtract(&cut, &b, tol);
-        assert!(
-            matches!(&again, Err(BooleanError::Escalated(asked))
-                if asked.decision() == BooleanDecision::PierceCurvature),
-            "{again:?}"
-        );
-        return;
-    }
     holds(
         &cylinder,
         &rod,
@@ -281,13 +240,8 @@ fn a_torus_cut_by_a_rod() {
 /// half, and the far half less it is nothing, with the brick where it was
 /// and moved up to just under the zero band either way across the cut.
 ///
-/// The two halves refuse their union. At 1e-6 and 1e-9 it is at the result's
-/// own seam, the cut edge left between two faces of the one torus, which no
-/// reading carries as smooth over its whole span
-/// (`work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`).
-/// At the least ε it is at a corner before that, where two copies of the cut
-/// edge are read against each other
-/// (`work/splice/two-copies-of-one-cut-edge-are-measured-as-sector-bounds.md`).
+/// The two halves unite, in either order, into a body of the whole torus's
+/// volume.
 #[test]
 fn a_torus_cut_by_a_plane_answers_the_brick_again() {
     let tol = Tol::witness();
@@ -318,19 +272,11 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
         assert!(matches!(gone, Ok(BooleanResult::Empty)), "{k}: {gone:?}");
     }
     for (first, second) in [(&near, &far), (&far, &near)] {
-        let united = topo::union(first, second, tol);
-        let stops = if tol.eps() < 1e-10 {
-            matches!(
-                &united,
-                Err(BooleanError::Escalated(asked))
-                    if matches!(
-                        asked.decision(),
-                        topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _)
-                    )
-            )
-        } else {
-            matches!(united, Err(BooleanError::SeamUnspanned { .. }))
-        };
-        assert!(stops, "{united:?}");
+        let united = built(topo::union(first, second, tol));
+        let (u, pad_united) = volume(&united, tol);
+        assert!(
+            (u - 4.0 * PI * PI).abs() <= pad_united,
+            "{u} ± {pad_united:e}"
+        );
     }
 }
