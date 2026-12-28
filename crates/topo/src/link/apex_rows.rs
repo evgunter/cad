@@ -185,6 +185,86 @@ fn read<T: Decide>(p: Point3<T>, pieces: Vec<TangentPiece<T>>) -> TouchVerdict {
     rest::one_material_tangent(&Link::of_tangent(p, pieces).expect("a link"), band())
 }
 
+/// **A spline's slope at the apex does not say which half the face lies
+/// on.** A whole nappe whose seam leaves toward the other half, or halves of
+/// one with such a seam between them, on a whole plane. The seam of a spline
+/// is not asked: the void under the plane's own material is a needle and
+/// rests, and the solid there crosses, as with the seam along its ruling. Two
+/// corners between a spline and a line are not told apart, and make no nappe.
+/// An edge that is a ruling of the other half is no edge of this nappe. Red
+/// where the half or the nappe's ruling is read off the seam.
+fn a_splines_slope_at_the_apex_does_not_say_which_half<T: Decide>() {
+    use crate::offset_nappe::Nappe;
+    let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::NoTangentPlane));
+    let up = v::<T>(0.0, 1.0, 0.0);
+    for p in apexes::<T>() {
+        // The nappe is along `−y`; the seam leaves above the plane or in it.
+        for lean in [0.2, 1e-3, 0.0, -1e-3] {
+            let seam = Dir::row(v::<T>(1.0, lean, 0.0).normalize());
+            let nappe = |sense, along: bool| {
+                TangentPiece::Apex(ApexLobe {
+                    cone: cone(p, sense),
+                    carrier: carriers(1)[0],
+                    vertex: p,
+                    nappe: Nappe::Mirror,
+                    ends: [(seam, edges(1)[0]); 2],
+                    along: [along; 2],
+                    spur: true,
+                })
+            };
+            let got = read(
+                p,
+                vec![nappe(geom_brep::FaceSense::AGAINST, false), whole(p, up)],
+            );
+            assert!(
+                matches!(got, TouchVerdict::Rest(_)),
+                "a needle, its seam {lean} off, at {p:?}: {got:?}"
+            );
+            assert_eq!(
+                read(
+                    p,
+                    vec![nappe(geom_brep::FaceSense::ALONG, false), whole(p, up)]
+                ),
+                TouchVerdict::Crossing,
+                "a thorn in the material, its seam {lean} off, at {p:?}"
+            );
+            if lean == 0.2 {
+                assert_eq!(
+                    read(
+                        p,
+                        vec![nappe(geom_brep::FaceSense::AGAINST, true), whole(p, up)]
+                    ),
+                    unread,
+                    "a ruling of the other half at {p:?}"
+                );
+            }
+        }
+        let two = |along: [bool; 2], other: Nappe| {
+            let k = carriers(1)[0];
+            let mut two = halves(p, core::f64::consts::PI, [k, k], [false; 2])
+                .into_iter()
+                .collect::<Vec<_>>();
+            for (piece, along) in two.iter_mut().zip([along, [along[1], along[0]]]) {
+                let TangentPiece::Apex(lobe) = piece else {
+                    panic!("a half is a lobe")
+                };
+                lobe.along = along;
+            }
+            if let TangentPiece::Apex(lobe) = &mut two[1] {
+                lobe.nappe = other;
+            }
+            two.push(whole(p, up));
+            read(p, two)
+        };
+        let got = two([true; 2], Nappe::Mirror);
+        assert!(matches!(got, TouchVerdict::Rest(_)), "two halves: {got:?}");
+        for along in [[false, true], [true, false], [false; 2]] {
+            assert_eq!(two(along, Nappe::Mirror), unread, "{along:?} at {p:?}");
+        }
+        assert_eq!(two([true; 2], Nappe::Opening), unread, "one half on each");
+    }
+}
+
 /// **A nappe off every plane is the thorn or the needle it bounds.** A
 /// cone's apex on a whole plane, the nappe under it: a void cone in the
 /// plane's material (a needle, the tipped cone's `h ∖ c`), and a solid
@@ -1330,4 +1410,14 @@ fn a_nappe_near_flat_refuses_in_band_f64() {
 #[test]
 fn a_nappe_near_flat_refuses_in_band_interval() {
     a_nappe_near_flat_refuses_in_band::<Interval>();
+}
+
+#[test]
+fn a_splines_slope_at_the_apex_does_not_say_which_half_f64() {
+    a_splines_slope_at_the_apex_does_not_say_which_half::<f64>();
+}
+
+#[test]
+fn a_splines_slope_at_the_apex_does_not_say_which_half_interval() {
+    a_splines_slope_at_the_apex_does_not_say_which_half::<Interval>();
 }

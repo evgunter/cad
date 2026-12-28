@@ -309,6 +309,14 @@ scale that its corner reaches.
   or two that share both edges and make one full turn. Every ruling has
   to be decidedly on the one nappe. The census reads bodies that may be
   bad, so this is read and not assumed.
+- **Which nappe is where the face's corners stand**
+  (`offset_nappe::face_nappe_reading`), and never the way an edge leaves
+  the apex. A ruling edge says it as well. A spline's does not: its
+  certificate bounds where it lies, and it may leave toward the other half
+  and be back on its ruling within ε. So the axis is the cone's, turned to
+  that nappe, the ruling the readings below use is drawn off the cone, and
+  a spline is asked nothing about its direction. Corners in band of the
+  apex, or on both sides of it, refuse.
 - **The nappe bounds a convex solid cone `C`**. With axis `a`,
   half-angle `α` and `c = p + a·l·cos α`, its rulings at the arm are a
   circle of radius `ρ = l·sin α`. Their heights off a plane of normal
@@ -337,7 +345,9 @@ angle between the axes.
 The windings follow from the nesting. A nappe just inside a thorn has to
 be a needle, and the other way round.
 
-*Not read*, and refused: a nappe that is not whole, a horn beside a
+*Not read*, and refused: a nappe that is not whole, one in two corners
+with a spline between them (whether the two are apart would be read off its
+slope), a horn beside a
 nappe, and a plane that cuts a nappe where the sector itself may miss
 it.
 
