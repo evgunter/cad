@@ -43,7 +43,7 @@ use super::Content;
 
 std::thread_local! {
     /// The work of this thread that is not interval arithmetic, less what
-    /// was taken out of it for another account ([`set_aside`]). Modulo
+    /// was taken out of it for another account ([`tallied`]). Modulo
     /// 2^64, as [`done`] is.
     static REST: Cell<u64> = const { Cell::new(0) };
     /// How many searches are open in this thread's tally.
