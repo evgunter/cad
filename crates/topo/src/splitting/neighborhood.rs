@@ -430,11 +430,14 @@ fn corner_passes<T: Decide>(
     // A curved wall is its tangent plane to first order alone. Where the plane is not
     // told from that at an edge held in it, the wall's bend says which side it leaves
     // to, and no reading here does, however far the corner turns.
-    if sector.carrier != SectorCarrier::Plane {
-        match edges {
-            [EdgeSide::Held(_), EdgeSide::Off(_)] => _ = sweep(End::Back)?,
-            [EdgeSide::Off(_), EdgeSide::Held(_)] => _ = sweep(End::Out)?,
-            _ => {}
+    // Two such edges of a wall that the plane grazes are read by the graze.
+    let held = edges.map(|edge| matches!(edge, EdgeSide::Held(_)));
+    let grazed = held == [true, true] && !matches!(reading, WallReading::Clear { .. });
+    if sector.carrier != SectorCarrier::Plane && !grazed {
+        for (held, end) in held.into_iter().zip([End::Back, End::Out]) {
+            if held {
+                sweep(end)?;
+            }
         }
     }
     sides_passed(

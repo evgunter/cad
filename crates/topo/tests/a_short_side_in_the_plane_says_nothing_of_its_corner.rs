@@ -97,7 +97,7 @@ const POSES: [Pose; 4] = [
         "both sides are short, and the plane goes between them across the top",
         &[[0.0, 0.0], [0.1, 0.0], [20.0, 1.0], [1.0, 20.0], [0.0, 0.1]],
         [3.0, -3.0],
-        [false, false],
+        [false, true],
     ),
 ];
 
