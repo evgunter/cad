@@ -450,3 +450,9 @@ work bounds' marks); its protocol row is its last commit, cd4e1f29e0d. The four
 sweep rows at the least ε are hosted run 52265905636, still queued. Coaxial
 (PR 10369) is pushed at b96dd384357 with today's main; I have read it, and its
 author's last runs are out.
+
+10:40Z. PR 10456's gate (run 52272793279) found one red of ours: a chamfer of
+1.5e308 m is told undecided at 0. Its author measures where that starts and
+cures it if the cure is small. The other two reds are main's and filed under
+`work/green/`. The slow set passed. Hosted probes with `slow=true` wait for
+hours today (one of 07:46Z is queued still): run locally, or leave it to a gate.
