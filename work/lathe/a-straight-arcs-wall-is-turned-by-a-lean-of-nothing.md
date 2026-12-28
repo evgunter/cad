@@ -2,8 +2,10 @@
 id: a-straight-arcs-wall-is-turned-by-a-lean-of-nothing
 kind: issue
 title: A straight extrusion's arc walls are turned by a lean of nothing, which costs the symbolic tier theorems
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-28
+pr: 11884
 priority: P2
 cost: E
 ---
@@ -31,3 +33,10 @@ box's record parts from the nominal's and the leaf refuses. The fact has to
 come from the structure: the document knows an extrusion straight by
 construction (`crates/editor-core/src/eval/slots.rs`), and `Extrusion` has no
 way to say so.
+
+## Closed
+
+The course of an extrusion says whether it leans (`lean: Option<…>`,
+`crates/sweep/src/extrude.rs`), and a straight one's arcs are built with no turn.
+With PR 10976 merged onto main at 143a3f8b82d, ε 1e-9, the pad's leaf proves 1610
+theorems and the bracket's freezes 4 forms, as main's own do.
