@@ -93,6 +93,8 @@ mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 mod a_corner_divided_by_a_line_that_ends_at_it;
 #[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
 mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
+#[path = "a_cut_by_an_assembly_names_each_box_where_it_cut.rs"]
+mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
 #[path = "a_document_sweeps_along_a_screw.rs"]
@@ -153,6 +155,8 @@ mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 mod a_round_ellipses_circle_answers_for_its_zero;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_shell_certifies_over_a_box.rs"]
+mod a_shell_certifies_over_a_box;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
 mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_sweep_follows_a_path_whose_joints_are_checked.rs"]
