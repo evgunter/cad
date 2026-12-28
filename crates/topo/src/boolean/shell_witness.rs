@@ -7,7 +7,7 @@
 //! 2. for a whole shell of which no corner, edge middle or point inside a
 //!    flat face finds one, **a side** from the lines along which it can
 //!    leave the other boundary ([`beside_edges`]), and where no line does,
-//!    from a point inside a curved face;
+//!    from a point inside a spline face;
 //! 3. for one of which none does either ([`Against::NoSide`]),
 //!    **`On`** — the shell lies on a shell of
 //!    the other operand — from the coincidences the reduction settled
@@ -67,14 +67,15 @@
 //! From such a line the face runs into the other solid's material or out of
 //! it, and no point is chosen inside a face, so a box reads what its members
 //! do. That is why the lines go ahead of the ladder's fourth rung, a point
-//! chosen inside a curved face. **Two lines that read two sides refuse**, both named
+//! chosen inside a spline face. **Two lines that read two sides refuse**, both named
 //! ([`ShellOpen::Parted`]): with no crossing found between them, what tells
 //! them apart is below what a crossing is read at. No drawn body reaches it.
 //!
 //! No line reads a face that leaves the other boundary tangent to it, nor a
 //! spline face, whose normal no point of its edge gives. What sides those is
-//! a point of the inside: a flat face's, ahead of the lines, or a curved
-//! one's, after them.
+//! a point of the inside: a flat face's, ahead of the lines, or a spline
+//! one's, after them. *Not yet*: a face of another curved kind that leaves
+//! the boundary tangent to it.
 //!
 //! When no witness decides, the first face a witness could not be read
 //! against is the refusal, as a ray walk ranks the limit that blocked a
@@ -170,7 +171,7 @@ pub(super) enum Against {
     /// No witness found a side, and none was refused. Each point the
     /// complex offers lies on the boundary; a face of it may offer none of
     /// its inside, where no point tried is certified in it
-    /// ([`crate::stands`]). A point tried and left undecided, or a curved
+    /// ([`crate::stands`]). A point tried and left undecided, or a spline
     /// face's that was refused, is said beside the answer
     /// ([`complex_side`]). So it
     /// is no claim that the complex lies on the boundary: a caller that needs
@@ -203,7 +204,7 @@ impl From<LadderRefusal> for BooleanError {
 /// What the cell complex `faces` of `body` is to `other`'s boundary, read
 /// off its first decisive witness ([`crate::stands::ladder`]). Where none
 /// decides, a whole shell is asked beside the lines it can leave that
-/// boundary by ([`beside_edges`]), and then for a point inside a curved face
+/// boundary by ([`beside_edges`]), and then for a point inside a spline face
 /// ([`Asked`]).
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
@@ -260,7 +261,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         };
         let rungs = match asked {
             Asked::Region(rungs) => rungs,
-            Asked::Shell(..) => Rungs::BelowCurved,
+            Asked::Shell(..) => Rungs::BelowSpline,
         };
         let t = match climb(rungs)? {
             Reading::Side(side) => return Ok(Said(Some(side))),
@@ -279,7 +280,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         let beside = beside_edges(body, faces, (other, other_operand), settled, band);
         match beside.map_err(Unsided::Refused)? {
             Beside::Side(side) => Ok(Said(Some(side))),
-            nothing @ (Beside::Along | Beside::Undecided) => match climb(Rungs::CurvedAlone)? {
+            nothing @ (Beside::Along | Beside::Undecided) => match climb(Rungs::SplineAlone)? {
                 Reading::Side(side) => Ok(Said(Some(side))),
                 Reading::Undecided(_) if matches!(nothing, Beside::Along) => along(t),
                 Reading::Undecided(_) => Err(Unsided::Undecided(t)),
@@ -307,8 +308,8 @@ pub(super) enum Asked<'a, T: geom_core::Real> {
     /// A region of a face, on these rungs of the ladder alone: the caller
     /// has readings of its own between them.
     Region(Rungs),
-    /// A whole shell, by its key: the ladder's rungs below the curved one,
-    /// then the lines it can leave the boundary by, then the curved one.
+    /// A whole shell, by its key: the ladder's rungs below the spline one,
+    /// then the lines it can leave the boundary by, then the spline one.
     Shell(ShellKey, Settled<'a, T>),
 }
 

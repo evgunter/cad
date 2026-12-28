@@ -1,6 +1,6 @@
 //! **A shell whose every corner and edge lies on the other solid, and
 //! whose edges say nothing of its faces' normals, is told apart by a point
-//! inside a curved face** (`topo`'s witness ladder, its last rung). A notch
+//! inside a spline face** (`topo`'s witness ladder, its last rung). A notch
 //! cut out of a loft's wall leaves a piece whose four flat walls are flush
 //! with the notch's, and whose spline patch stands in the notch's mouth,
 //! with every corner and edge of it on the notched body.

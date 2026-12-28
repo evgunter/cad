@@ -226,27 +226,32 @@ of its own
 (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
 and a spline face, whose normal no point of its edge gives.
 
-## Closed 2026-12-28: a fourth rung reads a point inside a curved face
+## Closed 2026-12-28: a fourth rung reads a point inside a spline face
 
-`crates/topo/src/stands.rs` (`curved_offer`), asked last by both callers and
-taken only where `curved_face_containment` says `In`:
-- a spline face offers the first point of its chart's grid that its trim
-  holds. Mid-operation its new edges have no chart image yet, so the trim is
-  then read on a copy of the body with those images filled in;
-- any other curved face offers points stepped inward from its edges'
-  middles, moved onto its carrier.
+`crates/topo/src/stands.rs` (`spline_offer`), asked last by both callers: the
+first point of the face's chart grid that its trim holds. Mid-operation a
+face's new edges have no chart image yet, so the trim is then read on a copy
+of the body with those images filled in.
 
 A whole shell is asked after its lines (`beside_edges`), a section loop's
 regions after the seam (`seam_germ_side`). There the point is not taken where
 it puts both loops on one side: a point of a region's inside may lie past a
 section loop that the join left uncut.
 
-A refusal about such a point is left unread and is not one of the witnesses
+A trim or a probe that refuses is left unread and is not one of the witnesses
 the reading counts, so the rung can only add a side.
 
 What it answers that nothing did is a notched loft and its piece: their
 difference and meet, and the sides their union reads
-(`crates/sweep/tests/a_curved_face_shows_its_inside.rs`). It does not answer
-the grooved plate of
-`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`,
-whose face off the boundary is a flat one that lies on it in part.
+(`crates/sweep/tests/a_spline_face_shows_its_inside.rs`).
+
+**Splines only.** A prototype offered a point of every curved kind, stepped
+inward from the face's edges and moved onto its carrier. Over topo's library
+tests and sweep's, at ε 1e-9, no such point named a side: every one that was
+asked lay on the other body too (a cone, a cylinder or a sphere against its
+copy). Those kinds give a normal at a point of an edge, so the lines and the
+seam have read them by then. What that leaves is a face of such a kind that
+leaves the other boundary tangent to it. No drawn body is known to reach that:
+in the grooved plate of
+`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`
+the face off the boundary is a flat one that lies on it in part.

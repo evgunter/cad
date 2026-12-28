@@ -5480,7 +5480,7 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// at its seam instead ([`seam_germ_side`]), where a limit met nothing:
 /// a region face narrower than the band holds no point off it.
 ///
-/// **A point inside a curved region face is asked last**, where the seam
+/// **A point inside a spline region face is asked last**, where the seam
 /// read neither loop. The seam reads a region where the join cut it; a
 /// point of its inside may lie past a section loop that the join left
 /// uncut (the premise below), so it never goes ahead of the seam, and
@@ -5527,7 +5527,7 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
             tol,
         )
     };
-    let below = Rungs::BelowCurved;
+    let below = Rungs::BelowSpline;
     let (mut o, mut r) = (read(outer, below)?, read(ring, below)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
     // a limit or a cap either loop's witnesses met still refuses as its own.
@@ -5555,7 +5555,7 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     if undecided(&o) && undecided(&r) {
-        let inside = |l: LoopKey| match read(l, Rungs::CurvedAlone)? {
+        let inside = |l: LoopKey| match read(l, Rungs::SplineAlone)? {
             Against::Off(side) => Ok(Some(side)),
             Against::NoSide | Against::Undecided(_) => Ok::<_, BooleanError>(None),
         };

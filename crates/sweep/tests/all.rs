@@ -1991,8 +1991,6 @@ mod a_booleans_searches_name_what_stands;
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_corner_past_a_grooves_middle_keeps_its_side.rs"]
 mod a_corner_past_a_grooves_middle_keeps_its_side;
-#[path = "a_curved_face_shows_its_inside.rs"]
-mod a_curved_face_shows_its_inside;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
@@ -2029,6 +2027,8 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
+#[path = "a_spline_face_shows_its_inside.rs"]
+mod a_spline_face_shows_its_inside;
 #[path = "a_spline_on_a_leaned_wall_bounds_its_faces.rs"]
 mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]

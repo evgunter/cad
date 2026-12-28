@@ -309,7 +309,6 @@ FROM_PLACE_STEPS=(
   crates/topo/src/cover/cut_net.rs:cut_at
   crates/topo/src/pcurves_rings.rs:window_half
   crates/topo/src/spline_region.rs:grid_place
-  crates/topo/src/stands.rs:step_ahead
   crates/topo/src/spline_trim.rs:split
 )
 # The steps that enter a number found by iteration, read at and never

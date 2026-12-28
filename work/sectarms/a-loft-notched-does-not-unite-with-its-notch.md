@@ -88,9 +88,9 @@ other 16 united to the loft's volume, area, 6 faces, 12 edges and 8 vertices.
 
 - Stop 1 needed no reading of the ring's way round: the two halves stand
   either side of the rim's own edge, and either order plans the one same chord.
-- Stop 2 is a point inside the curved face
+- Stop 2 is a point inside the spline face
   (`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
   It also answers the notched loft less its piece, the piece less the notched
   loft, and their meet, which refused `CoincidentShell`.
 
-Rows: `crates/sweep/tests/a_curved_face_shows_its_inside.rs`.
+Rows: `crates/sweep/tests/a_spline_face_shows_its_inside.rs`.
