@@ -2,7 +2,7 @@
 id: a-records-open-questions-are-worked-out-in-many-places-that-differ
 kind: issue
 title: What a record leaves open, and whether a smaller box may settle it, is worked out in many places, and they differ on one record
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M

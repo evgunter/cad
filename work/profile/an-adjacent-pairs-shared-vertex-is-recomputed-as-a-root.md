@@ -152,7 +152,7 @@ Each builds at `f64` at the box's ends and middle and certifies in one leaf at
 | 0.3 | `(3+s, 2)`, `(2, 3)` | `Gate::LineSpan`, two |
 
 The arc typed by its centre waits on it too, once its radius is signed
-(`work/boxfinish/a-radius-typed-with-a-tolerance-refuses-its-arc-over-a-millimetre.md`):
+(`work/boxwidth/a-radius-typed-with-a-tolerance-refuses-its-arc-over-a-millimetre.md`):
 `Gate::ArcSpan`, ± 1.3e-5 m.
 
 ## Half of the rounded shapes that a person types to 0.01 mm wait on it (2026-12-27, ONEROUND)
