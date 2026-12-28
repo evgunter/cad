@@ -85,6 +85,25 @@ dropped face only where it runs inside an arc of it.
 - the check cuts its sectors at every ray of the link, and reads two of the
   pieces at a time (`rest::crosses`).
 
+## An edge that a plane holds (`corner_pass`)
+
+A side of a plane is read off the edges of a corner by the meeting table above. An
+edge that is in the plane to the band is so over its own length, and says
+nothing of how the face stands farther out.
+
+**What a vertex needs of such an edge**: both its ends are on the plane, so a
+section may go along it, and what lies past its far end is that end's own
+corner's to read. So a corner asks no distance from the edge to the plane's line
+in the face. That distance is the edge's own offset over the sine between plane
+and face, which a slanted plane carries into the band where the edge is on the
+plane.
+
+- *Under half a turn, beside an edge off the plane*, the corner passes nothing.
+- *At half a turn or more* the edge is taken along the plane's line.
+- *Under half a turn, between two such edges*, a quarter turn from either may lie
+  outside the corner, and there alone each edge's side is read at the reach at
+  which the corner is.
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to
