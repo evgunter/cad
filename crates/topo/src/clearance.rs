@@ -858,6 +858,7 @@ const FINE_SPLITS: usize = 2048;
 ///
 /// The pair taken down is the first cut past the budget after them, in the
 /// walk's order, which is that of the question's faces.
+// work-bound: construction — the rest are taken in another order, one pair down first
 const FINE_BY_LEVEL: usize = 128;
 
 /// **How deep a touching pair whose faces' outward normals read opposed
