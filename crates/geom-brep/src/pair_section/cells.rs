@@ -943,7 +943,7 @@ fn widened_apart(a: Box3, b: Box3, by: f64) -> bool {
 
 /// Whether every site both `a` and `b` hold, each widened by `by`, lies in
 /// `within`. A refused enclosure holds any site.
-fn meet_within(a: Box3, b: Box3, by: f64, within: Box3) -> bool {
+fn share_only_in(a: Box3, b: Box3, by: f64, within: Box3) -> bool {
     let held = |s: Interval, t: Interval, w: Interval| match (s.ends(), t.ends(), w.ends()) {
         (Some(s), Some(t), Some(w)) => {
             s.lo().max(t.lo()) - by >= w.lo() && s.hi().min(t.hi()) + by <= w.hi()
@@ -1149,7 +1149,7 @@ impl Scan {
                 let at_joint = |a: Box3, b: Box3| {
                     joints
                         .iter()
-                        .any(|joint| joint.arcs == (i, j) && meet_within(a, b, by, joint.at))
+                        .any(|joint| joint.arcs == (i, j) && share_only_in(a, b, by, joint.at))
                 };
                 // Only a cell within the reach of the other arc's cells'
                 // hull can stand within it of one of them.

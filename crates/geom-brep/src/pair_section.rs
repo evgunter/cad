@@ -5645,12 +5645,10 @@ impl<T: Decide> CarriedSection<T> {
                 continue;
             };
             let off = Margin::norm3(p - joint.point);
-            // A site in the band of a joint is read on its one arc, and
-            // refused below where it reads on both.
             // question-mark: which — the answer names the joint the site stands at.
-            if let Ok(Sign::Zero) =
-                geom_core::k_stats::decide(SectionSiteRead::SiteAtJoint, off, band)
-            {
+            let at = geom_core::k_stats::decide(SectionSiteRead::SiteAtJoint, off, band)
+                .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+            if at == Sign::Zero {
                 return Ok(SiteReading::AtJoint(ends));
             }
         }

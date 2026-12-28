@@ -3697,7 +3697,7 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     // and each read is needed: a ladder no read answers, where a refusal
     // of the whole query (`BooleanError::refusal`'s `Aborts`) stops it
     // and every other refusal is kept until every later read is taken.
-    let mut reads: Vec<HeldRead<T>> = Vec::new();
+    let mut reads: Vec<(HeldRead<T>, geom_core::MarginDiag)> = Vec::new();
     let mut kept = Evidence::default();
     for (nth, plan) in plans.iter().copied().enumerate() {
         let held = held_reads(
@@ -3709,15 +3709,15 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
             band,
         )?;
         let climbed = climb_evidence(Answering::First, held, |read| {
-            let read = match read {
+            let (read, on) = match read {
                 Ok(read) => read,
                 Err(e) => return Rung::refused(e, BooleanError::refusal, core::convert::identity),
             };
             // Two pierces of one face at one point would mint two ring
             // vertices there. No row reaches the pose, so no answer here
             // is checked: it refuses, before anything is written.
-            let earlier = reads.iter().filter(|r| r.face == read.face);
-            let rung = match climb_evidence(Answering::First, earlier, |earlier| {
+            let earlier = reads.iter().filter(|(r, _)| r.face == read.face);
+            let rung = match climb_evidence(Answering::First, earlier, |(earlier, _)| {
                 Rung::of_asked(super::one_vertex_at(
                     super::BooleanOpsRead::OneVertex,
                     earlier.point,
@@ -3740,7 +3740,7 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
                 }
                 Err(kept) => kept.into_rung().map_kept(BooleanError::from),
             };
-            reads.push(read);
+            reads.push((read, on));
             rung
         });
         match climbed {
@@ -3753,7 +3753,16 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     }
     reads
         .into_iter()
-        .map(|read| mint_held(piercing_body, read, tol))
+        .map(|(read, on)| {
+            let face = read.face;
+            let (strut, plan) = mint_held(piercing_body, read, tol)?;
+            Ok(HeldPierce {
+                face,
+                strut,
+                plan,
+                on,
+            })
+        })
         .collect()
 }
 
@@ -3777,7 +3786,6 @@ struct HeldRead<T: geom_core::Real> {
     ),
     /// The arcs the start germ and the end germ ride.
     branches: [SectionPick; 2],
-    on: geom_core::MarginDiag,
 }
 
 /// [`held_reads`]' search.
@@ -3788,7 +3796,8 @@ const HELD_PIERCES: SearchSite = SearchSite::new(
 
 /// [`faces_holding_pierce`]'s reading of `plan`'s point against every
 /// face of `piercing_body`, writing nothing: each face that holds the
-/// point, or that refuses. The outer error is the plan's own.
+/// point, with the reading that put it there, or that refuses. The outer
+/// error is the plan's own.
 fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     piercing_body: &Body<T>,
@@ -3796,7 +3805,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     box_holds: &dyn Fn(crate::entity::FaceKey, geom_core::Point3<T>) -> bool,
     (nth, plan): (usize, &RingPlan<T>),
     band: Band,
-) -> Result<Vec<Result<HeldRead<T>, BooleanError>>, BooleanError> {
+) -> Result<Vec<Result<(HeldRead<T>, geom_core::MarginDiag), BooleanError>>, BooleanError> {
     let (p, piercing, pierced) = (plan.point, plan.piercing, plan.contact.face);
     // The pierce's own neighbourhood meters each reading: the shortest
     // arm its runs were ordered at, on the value channel, where the
@@ -3827,7 +3836,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|he| piercing_body.face_of_linked(he))
         .collect();
-    let read_face = |face| -> Result<Option<HeldRead<T>>, BooleanError> {
+    let read_face = |face| -> Result<Option<(HeldRead<T>, geom_core::MarginDiag)>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
         let (held_normal, held_lever, on) = match face_plane(piercing_body, face) {
@@ -4037,7 +4046,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             (p, int),
             band,
         )?;
-        Ok(Some(HeldRead {
+        let read = HeldRead {
             face,
             piercing,
             pierced,
@@ -4047,8 +4056,8 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             arm,
             cells,
             branches: [branch; 2],
-            on,
-        }))
+        };
+        Ok(Some((read, on)))
     };
     mark_search(HELD_PIERCES);
     Ok(faces
@@ -4108,7 +4117,7 @@ pub(super) fn mint_joint<T: Decide + crate::props::AtRestPolicy>(
             });
         }
     };
-    let held = mint_held(
+    let (strut, plan) = mint_held(
         a,
         HeldRead {
             face: fa,
@@ -4123,13 +4132,11 @@ pub(super) fn mint_joint<T: Decide + crate::props::AtRestPolicy>(
                 (super::Locus::InFace(fa), super::Locus::InFace(fb)),
             ),
             branches,
-            // No plane's reading put the point in the face: its section did.
-            on: geom_core::MarginDiag::value(0.0),
         },
         tol,
     )?;
-    let ring = mint_ring(b, &[&held.plan], band, tol)?;
-    let mut edges = vec![held.strut];
+    let ring = mint_ring(b, &[&plan], band, tol)?;
+    let mut edges = vec![strut];
     edges.extend(ring.edges);
     Ok(NodeOut {
         edges,
@@ -4145,7 +4152,7 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
     piercing_body: &mut Body<T>,
     read: HeldRead<T>,
     tol: Tol,
-) -> Result<HeldPierce<T>, BooleanError> {
+) -> Result<(BoolNullEdgeRecord<T>, RingPlan<T>), BooleanError> {
     let HeldRead {
         face,
         piercing,
@@ -4156,7 +4163,6 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
         arm,
         cells,
         branches: [start, end],
-        on,
     } = read;
     let (w, ring_loop) = ring_vertex_in(piercing_body, face, point, tol)?;
     let germs: (Germ<T>, Germ<T>) = ((cells, line, start), (cells, line.reversed(), end));
@@ -4190,27 +4196,23 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
         dangling: true,
         germs: [half_germ(start_he, germs.0), half_germ(end_he, germs.1)],
     };
-    Ok(HeldPierce {
-        face,
-        strut: rec,
-        on,
-        plan: RingPlan {
-            contact: VfContact {
-                vertex: w,
-                face: pierced,
-            },
-            piercing,
-            point,
-            normal,
-            strut_side: NewVertexSide::Below,
-            runs: vec![PlannedRun {
-                edge: created.edge,
-                germs,
-                order: [(line, arm), (line.reversed(), arm)],
-                bends: [None, None],
-            }],
+    let plan = RingPlan {
+        contact: VfContact {
+            vertex: w,
+            face: pierced,
         },
-    })
+        piercing,
+        point,
+        normal,
+        strut_side: NewVertexSide::Below,
+        runs: vec![PlannedRun {
+            edge: created.edge,
+            germs,
+            order: [(line, arm), (line.reversed(), arm)],
+            bends: [None, None],
+        }],
+    };
+    Ok((rec, plan))
 }
 
 /// Whether every carrier of `kind` has one sheet at each of its points, so

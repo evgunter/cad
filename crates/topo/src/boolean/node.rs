@@ -691,7 +691,6 @@ pub(super) fn mint_joints<T: Decide + crate::props::AtRestPolicy>(
                     Err(why) => return refuse(super::NodeWhy::SeamUnjoined(*why)),
                 };
                 read = CandidateRead::Stands;
-                // question-mark: not-a-search — every joint of the pair is minted or passed over by its own reading.
                 out.push(super::vtxfac::mint_joint(
                     (&mut *a, &mut *b),
                     (fa, fb),

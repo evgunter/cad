@@ -1631,13 +1631,11 @@ fn joints(
         for (l, &partner) in low.iter().zip(&partner) {
             out.push(SectionJoint {
                 point: l.point,
-                joined: partner
-                    .ok_or(Unjoined::Partner)
-                    .and_then(|j| joined(pose, channel, (l, &high[j]), lever, band)),
+                joined: partner.and_then(|j| joined(pose, channel, (l, &high[j]), lever, band)),
             });
         }
         for (j, h) in high.iter().enumerate() {
-            if !partner.contains(&Some(j)) {
+            if !partner.contains(&Ok(j)) {
                 out.push(SectionJoint {
                     point: h.point,
                     joined: Err(Unjoined::Partner),
@@ -1650,29 +1648,28 @@ fn joints(
 
 /// **The one point of `high` that each of `low` is**, where there is one:
 /// decided one point with it, and every other pairing of either decided
-/// apart. A third arc that comes in at the seam leaves none.
+/// apart. A third arc that comes in at the seam leaves none, and so does a
+/// gap in the band.
 fn partners(
     low: &[geom_core::Point3<f64>],
     high: &[geom_core::Point3<f64>],
     band: Band,
-) -> Vec<Option<usize>> {
-    // Whether a pair is one point, or `None` where that is in the band.
+) -> Vec<Result<usize, Unjoined>> {
     let one = |l: usize, h: usize| {
         let gap = Margin::norm3(low[l] - high[h]);
-        match decide(NurbsSectionRead::SeamEnds, gap, band) {
-            Ok(sign) => Some(sign == Sign::Zero),
-            Err(_) => None,
-        }
+        let sign = decide(NurbsSectionRead::SeamEnds, gap, band).map_err(|_| Unjoined::Partner)?;
+        Ok(sign == Sign::Zero)
     };
-    let sole = |reads: Vec<Option<bool>>| {
-        let mut near = (0..reads.len()).filter(|&i| reads[i] != Some(false));
-        let first = near.next()?;
-        (near.next().is_none() && reads[first] == Some(true)).then_some(first)
+    let sole = |reads: Vec<Result<bool, Unjoined>>| {
+        let reads = reads.into_iter().collect::<Result<Vec<_>, _>>()?;
+        let mut near = (0..reads.len()).filter(|&i| reads[i]);
+        let first = near.next().ok_or(Unjoined::Partner)?;
+        near.next().map_or(Ok(first), |_| Err(Unjoined::Partner))
     };
     (0..low.len())
         .map(|l| {
             let h = sole((0..high.len()).map(|h| one(l, h)).collect())?;
-            (sole((0..low.len()).map(|l| one(l, h)).collect()) == Some(l)).then_some(h)
+            sole((0..low.len()).map(|l| one(l, h)).collect()).map(|_| h)
         })
         .collect()
 }
@@ -1721,10 +1718,8 @@ fn joined(
         }
     });
     let turn = Margin::levered((low_leaves + high_leaves).norm(), lever);
-    if !matches!(
-        decide(NurbsSectionRead::SeamBend, turn, band),
-        Ok(Sign::Zero)
-    ) {
+    let bends = decide(NurbsSectionRead::SeamBend, turn, band).map_err(|_| Unjoined::Bend)?;
+    if bends != Sign::Zero {
         return Err(Unjoined::Bend);
     }
     let seam = match channel {
@@ -1732,10 +1727,8 @@ fn joined(
         ChartAxis::V => jets[0].du,
     };
     let off = Margin::levered(low_leaves.cross(seam.normalize()).norm(), lever);
-    if !matches!(
-        decide(NurbsSectionRead::SeamAcross, off, band),
-        Ok(Sign::Positive)
-    ) {
+    let across = decide(NurbsSectionRead::SeamAcross, off, band).map_err(|_| Unjoined::Along)?;
+    if across != Sign::Positive {
         return Err(Unjoined::Along);
     }
     Ok(JoinedEnds {

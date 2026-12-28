@@ -3628,19 +3628,19 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             _ => Ok(false),
         }
     };
-    // The ends of an open component joined to an arc at `p`. A site's own
-    // reading decided whether it stands at a joint, so one in the band of
-    // it here is off it and is read by its foot.
-    let at_joint = |p: Point3<T>| {
-        ctx.joints.map(|joint| {
-            joint.is_some_and(|q| {
-                let off = Margin::norm3(p - q);
-                matches!(
-                    decide(ChordJoinRead::CarriedAtJoint, off, band),
-                    Ok(Sign::Zero)
-                )
-            })
-        })
+    // Which ends of an open component joined to an arc stand at `p`.
+    let at_joint = |p: Point3<T>| -> Result<[bool; 2], JoinError> {
+        let stands = |joint: Option<Point3<T>>| -> Result<bool, JoinError> {
+            let Some(q) = joint else {
+                return Ok(false);
+            };
+            let off = Margin::norm3(p - q);
+            Ok(decide(ChordJoinRead::CarriedAtJoint, off, band)
+                .map_err(|e| escalated(e.erased()))?
+                == Sign::Zero)
+        };
+        let [low, high] = ctx.joints;
+        Ok([stands(low)?, stands(high)?])
     };
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
@@ -3676,7 +3676,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // An arc both of whose ends are one joint is left there by its
     // direction, as a closed one is at its seat: the section runs on
     // through the joint, so its start's tangent is its end's.
-    let (seat1, from, at_end) = match at_joint(p1) {
+    let (seat1, from, at_end) = match at_joint(p1)? {
         [true, true] => (true, lo, None),
         [true, false] => (false, lo, Some(true)),
         [false, true] => (false, hi, Some(false)),
@@ -3727,7 +3727,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
     };
     // The end the chord arrives at, where a joint stands there.
-    let t2 = if at_joint(p2)[usize::from(up)] {
+    let t2 = if at_joint(p2)?[usize::from(up)] {
         stop
     } else {
         let arrived = place(p2, &arriving)?;
