@@ -2932,3 +2932,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 15:13Z **PR 10609 merged into the gate, tip 59d702505e2** (15:12Z).
 
 2026-12-28 15:15Z **PR 12034's first review is in and held** until its second is.
+
+2026-12-28 15:22Z **CENSUSREAD's 11070 and 11499 tried on today's main** (our branches `embedgate/11070-on-main` b7fcc6e9adb, `embedgate/11499-on-main` 3abc6d10006): 11070 topo fast green at 1e-9 and 1e-6, sweep fast green at 1e-9; the overlap body (the sagging pocket, P0) passes under 11070 alone and is refused with 11499, so the two land together. 11070 needs no code of PR 12006. Three kinds still keep a fitted slope with no error charged (one surface, tangent faces, a cone's apex): to be filed, the apex tried with a body first. Nothing done on CENSUSREAD's own branches; the question to Ev is open.
