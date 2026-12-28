@@ -32,7 +32,7 @@ bowl.
 | `z` | either cone | holed | `SectionInvariant { "no outer-loop point of a cylinder, sphere, cone, torus or spline face reads w…" }`, and so do the other five operations |
 | `z` | ball poled on either | holed | the same |
 
-Every other pose of the four poles builds. The cones were asked turned 1 rad about `y` too: aslant
+Every other pose that was asked builds. The cones were asked turned 1 rad about `y` too: aslant
 the answer is the same, and on `z` with the holes the turned bowl builds.
 
 The second and the third name a fault of the kernel. `Pocket` says that both ends of an edge lie on
