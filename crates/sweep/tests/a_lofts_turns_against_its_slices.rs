@@ -909,13 +909,18 @@ fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> Str
         [1.0, -1.0],
     ];
     let ends: [(usize, &[usize]); 2] = [(5, &[0, 1, 2, 3, 4]), (4, &[0, 0, 1, 2, 3])];
-    let out = loft_body::<f64>(
-        &[section(&foot), section(&head)],
-        &stacked_at(&[0.0, height]),
-        &sweep::test_support::vertex_struts(&[&ends]),
-        1,
-        Tol::witness(),
-    );
+    // The walls pass through each other below the strut's end, which the finish
+    // refuses; the row reads the seam alone
+    // (`work/embedgate/a-loft-whose-walls-pass-through-each-other-between-its-sections-ships.md`).
+    let out = topo::test_support::answered_unasked(|| {
+        loft_body::<f64>(
+            &[section(&foot), section(&head)],
+            &stacked_at(&[0.0, height]),
+            &sweep::test_support::vertex_struts(&[&ends]),
+            1,
+            Tol::witness(),
+        )
+    });
     match out {
         Ok(built) => {
             let mut seams = built.seam_edges.iter().flatten().flatten();

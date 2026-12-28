@@ -473,7 +473,9 @@ fn a_two_arc_horns_reflex_twin_or_untied_horn_is_refused_as_untied() {
 /// read exactly as with no tie: the lean is read by the depth it carries `O`
 /// across, and no cell reads curves bending alike ([`smaller_cell_reads`]). A
 /// lean within that is the angle the tie admits, and the horn is read on `E`
-/// under its tie alone, or left to a smaller cell. `O` an ellipse bending
+/// under its tie alone, or left to a smaller cell. At a slant to
+/// the chart's columns the depth is read down a column, up to twice what it is:
+/// that refuses more and never less. `O` an ellipse bending
 /// past `E` at `V` and recrossing it inside [`AT_V`] is `Local`: the
 /// bend over the stretch from `V` turns there, and [`AT_TIP`], which the
 /// crossing is past, reads it. Red

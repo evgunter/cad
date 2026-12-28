@@ -78,7 +78,18 @@ fn assert_one_record(what: &str, witness: &Recorded, boxed: &Recorded) {
         .iter()
         .zip(&boxed.verdicts)
         .position(|(a, b)| a != b);
-    assert_eq!(parts, None, "{what}: the records part at this verdict");
+    if let Some(at) = parts {
+        let near = |record: &Recorded| {
+            let from = at.saturating_sub(2);
+            let to = (at + 3).min(record.verdicts.len());
+            format!("{:#?}", &record.verdicts[from..to])
+        };
+        panic!(
+            "{what}: the records part at verdict {at}\nthe witness's: {}\nthe box's: {}",
+            near(witness),
+            near(boxed)
+        );
+    }
     assert_eq!(
         witness.verdicts.len(),
         boxed.verdicts.len(),
