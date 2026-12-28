@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point3, Tol, Vec3};
-use step_import::{ImportOptions, StepImport, import_step};
+use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 use crate::hand_written_solid::{
     Carrier, Curve, Knots, P, Solid, X, Y, Z, at_rest, minus, walked_out,
@@ -721,4 +721,353 @@ fn an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not() {
         matches!(errors.as_slice(), [EmbeddingUncertified { .. }]),
         "level: {errors:?}"
     );
+}
+
+/// **The blade over a floor that is cut away under it and comes back.** A pit
+/// opens at the origin between the floor's edge to `(2, −1)` and the wall in
+/// `x = 0`, so the blade's edge leaves along the floor's plane outside the
+/// floor's corner, and nothing of the floor is on its ray. Past the pit the
+/// floor runs under the blade again: from `x = 2`, or from a point of it that
+/// curls back to `(tip, 0)`.
+fn blade_over_a_pit(edge: &Edge, tip: Option<f64>) -> Solid<'static> {
+    const DEEP: f64 = -0.5;
+    let mut solid = blade(edge);
+    solid.points.retain(|(n, _)| *n != "e1");
+    solid.points.extend([
+        ("r1", (2.0, -1.0, 0.0)),
+        ("r2", (2.0, 2.0, 0.0)),
+        ("k", (0.0, 0.0, DEEP)),
+        ("u", (2.0, -1.0, DEEP)),
+        ("n", (2.0, 2.0, DEEP)),
+        ("m", (0.0, 2.0, DEEP)),
+    ]);
+    solid.faces.retain(|(lp, _)| !lp.contains(&"e1"));
+    let (mut floor, mut pit) = (vec!["o", "e0", "c0", "c1", "r2"], vec!["k", "u"]);
+    // The wall under the pit's side from `a` to `b`.
+    let wall = |a: P, b: P| {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let run = dx.hypot(dy);
+        Carrier::Plane((-dy / run, dx / run, 0.0))
+    };
+    let (r1, r2) = ((2.0, -1.0, 0.0), (2.0, 2.0, 0.0));
+    solid
+        .faces
+        .push((vec!["o", "r1", "u", "k"], wall((0.0, 0.0, 0.0), r1)));
+    if let Some(tip) = tip {
+        let t = (tip, 0.0, 0.0);
+        solid.points.extend([("t", t), ("w", (tip, 0.0, DEEP))]);
+        floor.push("t");
+        pit.push("w");
+        solid.faces.extend([
+            (vec!["r1", "t", "w", "u"], wall(r1, t)),
+            (vec!["t", "r2", "n", "w"], wall(t, r2)),
+        ]);
+    } else {
+        solid.faces.push((vec!["r1", "r2", "n", "u"], wall(r1, r2)));
+    }
+    floor.push("r1");
+    pit.extend(["n", "m"]);
+    solid.faces.extend([
+        (floor, Carrier::Plane(Z)),
+        (pit, Carrier::Plane(Z)),
+        (vec!["o", "k", "m", "g1"], Carrier::Plane(X)),
+        (
+            vec!["a1", "a2", "b2", "d1", "g1", "m", "n", "r2", "c1", "b1"],
+            Carrier::Plane(Y),
+        ),
+    ]);
+    solid
+}
+
+/// **An edge that leaves outside a floor's corner is parted from the floor
+/// wherever the floor comes back under it** ([`blade_over_a_pit`]): from 2 m
+/// on, or from 5 cm. With the dip at 30 ε and at 0.2 the blade builds. At
+/// 0.3 ε and 3 ε over the floor 3 m on, and where it hugs the floor within
+/// 0.3 ε for 3 m, it is refused. No end of the edge has a fact of tier 3's:
+/// planes part the pair near the origin, as they did before an edge on the
+/// far side of a piece went unasked. Red if the edge's way at the origin
+/// answers for what it does over the floor further on.
+#[test]
+fn a_blade_over_a_pit_builds_where_it_clears_the_floor_past_it() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    for tip in [None, Some(0.05)] {
+        for dip in [30.0 * eps, 0.2] {
+            let errors = at_rest(&blade_over_a_pit(&quartic(dip), tip), tol);
+            assert!(errors.is_empty(), "{tip:?}, a dip of {dip:e}: {errors:?}");
+        }
+        for (what, edge) in [
+            ("a dip of 0.3 ε", quartic(0.3 * eps)),
+            ("a dip of 3 ε", quartic(3.0 * eps)),
+            ("a hug of 0.3 ε", hugging(3.0, 0.3 * eps)),
+        ] {
+            let errors = at_rest(&blade_over_a_pit(&edge, tip), tol);
+            assert!(!errors.is_empty(), "{tip:?}, {what}");
+        }
+    }
+}
+
+/// **A block whose top steps down from a plane to a round floor.** The roof is
+/// the plane `z = -y/2` over `y < 0`, and its edge along the step is straight,
+/// in two edges that meet at the origin. The floor, over `y > 0`, is a cylinder
+/// of radius 40 under that line, tangent to it at the origin. To `x > 0` the
+/// floor's own arc leaves the origin beside the roof's edge, and the two are
+/// tied. To `x < 0` a pit opens in the floor, a metre deep and a metre across,
+/// and past it, at `x = -gap`, the floor stands under the roof's edge again.
+fn step_with_a_pit(gap: f64) -> Solid<'static> {
+    const FAR: f64 = 40.0;
+    let at = |x: f64| (FAR * FAR - x * x).sqrt() - FAR;
+    let (low, lip) = (at(4.0), at(gap));
+    let arc = |y: f64| Curve::Ellipse {
+        centre: (0.0, y, -FAR),
+        axis: Y,
+        major: Z,
+        radii: (FAR, FAR),
+    };
+    let root = 1.25_f64.sqrt();
+    Solid {
+        points: vec![
+            ("o", (0.0, 0.0, 0.0)),
+            ("pa", (-4.0, 0.0, 0.0)),
+            ("pb", (4.0, 0.0, 0.0)),
+            ("pc", (4.0, -2.0, 1.0)),
+            ("pd", (-4.0, -2.0, 1.0)),
+            ("fa", (-4.0, 0.0, low)),
+            ("fb", (4.0, 0.0, low)),
+            ("fc", (4.0, 2.0, low)),
+            ("fd", (-4.0, 2.0, low)),
+            ("o1", (0.0, 1.0, 0.0)),
+            ("k", (0.0, 0.0, -1.0)),
+            ("k1", (0.0, 1.0, -1.0)),
+            ("t", (-gap, 0.0, lip)),
+            ("t1", (-gap, 1.0, lip)),
+            ("m", (-gap, 0.0, -1.0)),
+            ("m1", (-gap, 1.0, -1.0)),
+            ("a0", (-4.0, -2.0, -3.0)),
+            ("a1", (-4.0, 2.0, -3.0)),
+            ("b0", (4.0, -2.0, -3.0)),
+            ("b1", (4.0, 2.0, -3.0)),
+        ],
+        curves: vec![
+            ("o", "fb", arc(0.0)),
+            ("fa", "t", arc(0.0)),
+            ("t1", "o1", arc(1.0)),
+            ("fd", "fc", arc(2.0)),
+        ],
+        faces: vec![
+            (
+                vec!["o", "pa", "pd", "pc", "pb"],
+                Carrier::Plane((0.0, 0.5 / root, 1.0 / root)),
+            ),
+            (vec!["o", "pb", "fb"], Carrier::Plane(Y)),
+            (vec!["o", "k", "m", "t", "fa", "pa"], Carrier::Plane(Y)),
+            (
+                vec!["o", "fb", "fc", "fd", "fa", "t", "t1", "o1"],
+                Carrier::Cylinder {
+                    at: (0.0, 0.0, -FAR),
+                    axis: Y,
+                    zero: Z,
+                    radius: FAR,
+                    outward: true,
+                },
+            ),
+            (vec!["k", "k1", "m1", "m"], Carrier::Plane(Z)),
+            (vec!["o", "o1", "k1", "k"], Carrier::Plane(minus(X))),
+            (vec!["t", "m", "m1", "t1"], Carrier::Plane(X)),
+            (vec!["o1", "t1", "m1", "k1"], Carrier::Plane(minus(Y))),
+            (vec!["b0", "b1", "fc", "fb", "pb", "pc"], Carrier::Plane(X)),
+            (
+                vec!["a0", "pd", "pa", "fa", "fd", "a1"],
+                Carrier::Plane(minus(X)),
+            ),
+            (vec!["a1", "fd", "fc", "b1"], Carrier::Plane(Y)),
+            (vec!["a0", "b0", "pc", "pd"], Carrier::Plane(minus(Y))),
+            (vec!["a0", "a1", "b1", "b0"], Carrier::Plane(minus(Z))),
+        ],
+    }
+}
+
+/// **A roof tied to a round floor at one end of its edge is parted from it at
+/// the other wherever the floor comes back** ([`step_with_a_pit`]): the block
+/// builds with the floor back at 2 m and where it stands 30 ε under the edge,
+/// and is refused where it stands 3 ε, 1.1 ε, 0.9 ε or 0.3 ε under it. The
+/// roof's own plane parts the pair at the origin. Red if the tie at one end
+/// answers for the other.
+#[test]
+fn a_step_over_a_pit_builds_where_its_edge_clears_the_floor_past_it() {
+    let tol = Tol::witness();
+    // Where the floor stands so many bands under the edge.
+    let gap = |bands: f64| (80.0 * bands * tol.eps()).sqrt();
+    for gap in [2.0, gap(30.0)] {
+        let errors = at_rest(&step_with_a_pit(gap), tol);
+        assert!(errors.is_empty(), "the floor back at {gap:e}: {errors:?}");
+    }
+    for bands in [3.0, 1.1, 0.9, 0.3] {
+        let errors = at_rest(&step_with_a_pit(gap(bands)), tol);
+        assert!(!errors.is_empty(), "the floor {bands} ε under the edge");
+    }
+}
+
+/// **A ledge over a round wall whose rim lies in the ledge's own plane.** The
+/// ledge is `z = 0` over `y < 0`, and its edge along `y = 0` is straight, in two
+/// edges that meet at the origin. The wall is a cylinder of radius 2, upright,
+/// tangent to that line at the origin. To `x > 0` its rim leaves the origin
+/// beside the ledge's edge, in the ledge's plane, under a block that stands on
+/// both, its underside a cone through the rim, and the two are tied. To
+/// `x < 0` the wall stops `drop` under the ledge: the ledge's edge leaves the
+/// origin outside the wall's corner, and the wall runs on under it. The
+/// ledge's plane holds the rim, so what parts the two faces at the origin is
+/// the wall's cylinder. The body ends in a plane through the wall's axis. At a
+/// `tilt` the wall is turned about the origin, its rim toward the ledge.
+fn ledge_over_a_round_wall(drop: f64, tilt: f64) -> Solid<'static> {
+    const FAR: f64 = 2.0;
+    /// How far round the axis from the origin the body ends.
+    const TURN: f64 = 0.5;
+    /// How fast the block's underside rises toward the axis.
+    const RISE: f64 = 0.5;
+    /// How fast the wall under the ledge's other end leans back from it.
+    const UNDER: f64 = 0.5;
+    // The axis, `tilt` round the origin from the ledge's normal in its plane.
+    let (lean, up) = tilt.sin_cos();
+    let axis = (FAR * lean, FAR * up);
+    let (sin, cos) = (TURN - tilt).sin_cos();
+    let on = |radius: f64, z: f64| (axis.0 + radius * sin, axis.1 - radius * cos, z);
+    let end = |y: f64, z: f64| (axis.0 + (axis.1 - y) * sin / cos, y, z);
+    let back = axis.1 - (FAR * FAR - (1.0 + axis.0).powi(2)).sqrt();
+    let toward = (-lean, -up, 0.0);
+    let arc = |radius: f64, z: f64| Curve::Ellipse {
+        centre: (axis.0, axis.1, z),
+        axis: Z,
+        major: toward,
+        radii: (radius, radius),
+    };
+    let round = |radius: f64| Carrier::Cylinder {
+        at: (axis.0, axis.1, 0.0),
+        axis: Z,
+        zero: toward,
+        radius,
+        outward: false,
+    };
+    Solid {
+        points: vec![
+            ("o", (0.0, 0.0, 0.0)),
+            ("k", (0.0, 0.0, -drop)),
+            ("a", (-1.0, 0.0, 0.0)),
+            ("b", end(0.0, 0.0)),
+            ("pc", end(-2.0, 0.0)),
+            ("pd", (-1.0, -2.0, 0.0)),
+            ("q0", (-1.0, -2.0, -1.0)),
+            ("q1", end(-2.0, -1.0)),
+            ("w0", (-1.0, back, -1.0)),
+            ("w1", on(FAR, -1.0)),
+            ("r", on(FAR, 0.0)),
+            ("s", (-1.0, back, -drop)),
+            ("d", (-1.0, -UNDER * drop, -drop)),
+            ("e", (0.0, -UNDER * drop, -drop)),
+            ("u", (0.0, 0.0, 1.0)),
+            ("v", end(0.0, 1.0)),
+            ("y1", (axis.0 - lean, axis.1 - up, RISE)),
+            ("y2", on(1.0, RISE)),
+            ("z1", (axis.0 - lean, axis.1 - up, 1.0)),
+            ("z2", on(1.0, 1.0)),
+        ],
+        curves: vec![
+            ("o", "r", arc(FAR, 0.0)),
+            ("s", "k", arc(FAR, -drop)),
+            ("w0", "w1", arc(FAR, -1.0)),
+            ("y1", "y2", arc(1.0, RISE)),
+            ("z1", "z2", arc(1.0, 1.0)),
+        ],
+        faces: vec![
+            (vec!["o", "a", "pd", "pc", "b"], Carrier::Plane(Z)),
+            (vec!["o", "b", "v", "u"], Carrier::Plane(minus(Y))),
+            (vec!["o", "u", "z1", "y1"], Carrier::Plane((-up, lean, 0.0))),
+            (
+                vec!["o", "y1", "y2", "r"],
+                Carrier::Cone {
+                    apex: (axis.0, axis.1, RISE * FAR),
+                    axis: minus(Z),
+                    zero: toward,
+                    half_angle: (1.0 / RISE).atan(),
+                    outward: false,
+                },
+            ),
+            (vec!["o", "r", "w1", "w0", "s", "k"], round(FAR)),
+            (
+                vec!["o", "e", "d", "a"],
+                Carrier::Plane((0.0, 1.0 / UNDER.hypot(1.0), -UNDER / UNDER.hypot(1.0))),
+            ),
+            (vec!["o", "k", "e"], Carrier::Plane(minus(X))),
+            (vec!["k", "s", "d", "e"], Carrier::Plane(Z)),
+            (
+                vec!["q1", "w1", "r", "y2", "z2", "v", "b", "pc"],
+                Carrier::Plane((cos, sin, 0.0)),
+            ),
+            (
+                vec!["q0", "pd", "a", "d", "s", "w0"],
+                Carrier::Plane(minus(X)),
+            ),
+            (vec!["q0", "q1", "pc", "pd"], Carrier::Plane(minus(Y))),
+            (vec!["q0", "w0", "w1", "q1"], Carrier::Plane(minus(Z))),
+            (vec!["y1", "z1", "z2", "y2"], round(1.0)),
+            (vec!["u", "v", "z2", "z1"], Carrier::Plane(Z)),
+        ],
+    }
+}
+
+/// Whether `errors` is the question's one refusal of a tangency at the origin
+/// of the ledge and the cone under the block with no fact of tier 3's: the
+/// import keys them 1 and 4.
+fn untied_at_the_origin(errors: &[topo::ValidationError]) -> bool {
+    let [
+        topo::ValidationError::EmbeddingUncertified {
+            refusal: topo::clearance::EngineRefusal::TangencyUnread { a, b, .. },
+            ..
+        },
+    ] = errors
+    else {
+        return false;
+    };
+    [a, b].map(|f| format!("{f:?}")) == ["FaceKey(1v1)", "FaceKey(4v1)"]
+}
+
+/// **A ledge whose plane holds the rim of the wall under it is embedded**
+/// ([`ledge_over_a_round_wall`]): no plane parts the ledge from the wall at
+/// the origin, and the wall's own cylinder does, held to the tie at the one
+/// end of the ledge's edge that has one. The other end leaves outside the
+/// wall's corner, with no fact, and is parted from it by a plane. The body
+/// builds with the wall half a metre, a centimetre and a millimetre under that
+/// end. Red if the end with no fact is asked for one, or if the cylinder has to
+/// part every piece of the ledge.
+///
+/// **With the rim turned toward the ledge it is refused**: tilted so that the
+/// rim dips past the ledge's line by 0.1 ε to 30 ε. The two leave the origin at
+/// a decided angle there, so tier 3 ties nothing, and the question refuses at
+/// once for the tangency it finds with no fact, of the ledge and the cone under
+/// the block, before it reads the wall. At ε 1e-12 the import does not place the
+/// origin's vertex. What holds the reading above to its facts is the unit rows'
+/// (`injective::presentation_rows`, `a_ledge_over_a_wall_hung_from_its_plane_…`
+/// and `no_ledge_is_parted_from_a_wall_that_comes_through_it`): no dip that
+/// goes with a kept tie is deeper than ε.
+#[test]
+fn a_ledge_in_the_plane_of_its_walls_rim_is_embedded_and_not_past_it() {
+    let tol = Tol::witness();
+    for drop in [0.5, 1e-2, 1e-3] {
+        let errors = at_rest(&ledge_over_a_round_wall(drop, 0.0), tol);
+        assert!(errors.is_empty(), "the wall {drop} m under: {errors:?}");
+    }
+    for dip in [0.1, 0.9, 1.1, 3.0, 30.0] {
+        // A tilt `t` dips the rim by `t²`, at `2t` along the line.
+        let tilt = (dip * tol.eps()).sqrt();
+        let step = ledge_over_a_round_wall(0.5, tilt).step(tol.eps());
+        match import_step(&step, &ImportOptions::default(), tol) {
+            Err(StepImportError::TierInvalid { errors, .. }) => {
+                assert!(untied_at_the_origin(&errors), "{dip} ε past: {errors:?}");
+            }
+            Err(other) => {
+                assert!(tol.eps() < 1e-11, "{dip} ε past the line: {other:?}");
+            }
+            Ok(_) => panic!("the rim {dip} ε past the ledge's line"),
+        }
+    }
 }
