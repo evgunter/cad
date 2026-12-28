@@ -254,9 +254,10 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 ///
 /// `A ∪ B` is valid at every tilt, apart from the question: `A`'s wall ends
 /// on the lower of the two cuts, so it lies nowhere over `B`'s, and `B`'s
-/// wall lies nowhere under it ([`walls_either_side_of_bs_cut`]). The two meet on that plane alone, where the
-/// rods' sections are tangent at the crossing, one inside the other. `A`'s
-/// wall has a corner there, of its section by `B`'s cut and of its own rim.
+/// wall lies nowhere under it ([`walls_either_side_of_bs_cut`]). The two meet
+/// on that plane alone, where the rods' sections are tangent at the crossing,
+/// one inside the other. `A`'s wall has a corner there, of its section by
+/// `B`'s cut and of its own rim.
 /// A rim cut flat is straight in the wall's chart, and the corner is read
 /// from the section, an ellipse (`topo::injective`'s `tied_rims`); where both
 /// are ellipses no reading takes it.

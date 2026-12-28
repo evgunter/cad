@@ -40,7 +40,7 @@ the header of the module that meets it.
 | C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; `src/chart_singularity.rs` |
 | O1 analytic offset mint | `src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
-| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs` |
+| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs` |
 | O4 shell | `crates/topo/src/shell.rs`, `voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
 | O5 validator posture | `crates/topo/src/validate.rs` (`OffsetFitLane::recertify`) |
 
@@ -255,9 +255,21 @@ accounting of the whole domain shows that none was missed.
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
   window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: every pair is read over one ball
-  for the whole operation
-  (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
+  reads the cover's ball. *Not yet*: plane × cone is the one pair read
+  over its own region; every other pair is still read over one ball for
+  the whole operation
+  (`work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`),
+  and the cone pairs decide their apex where no face holds it
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  inside the Boolean a held plane × cone pair is still read again at
+  other reaches: the plane wall lane's chord, the vertex fan at a cone's
+  apex and the pierce germ there, each through `chord_join` at the cone
+  face's own reach
+  (`work/sectcone/the-plane-wall-chord-reads-a-held-plane-cone-pair-at-its-own-reach.md`),
+  the sectors
+  (`work/sectcone/the-sectors-read-a-plane-cone-pair-at-their-own-window.md`)
+  and the interior-loop guard
+  (`work/sectcone/the-guard-reads-plane-cone-on-its-own-classifier.md`).
   *Not yet*: the box a caller hands to the search in space
   can still cut a branch
   (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
@@ -1020,8 +1032,8 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: it refuses
-`SpineUnsupported`
+not stored, since those determine it. *Not yet*: the verb refuses
+`SpineUnsupported`, though the band itself can be fitted (O3)
 (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
 what they are (C7).
@@ -1412,6 +1424,13 @@ stores the intent, which is the base and the distance, beside a fit
   the description (O5). Anything that asks for the *kind* gets a kind of
   its own, and the closed enum makes every such place answer.
 
+**The band of a blend along a general spine is described the same way**
+(`SurfaceDescription::Blend`, C8): by its two supports, the side of each,
+one length, whether a ball or a chamfer makes it, and a point of the
+spine that says which branch is meant. Its supports are surfaces of any
+kind, since the definition names none, and which kinds have a fit is the
+fit's to say (O3).
+
 **A screw's wall is stored the same way** (`crates/sweep/README.md`
 `[sweep.screw]`): it describes the screw and the curve that it moves.
 Its certificate bounds one span of the turn and shows the others
@@ -1423,10 +1442,6 @@ proved from its own control points, with nothing marched. A cylinder about
 the axis meets it in a column wherever the section's distance from the axis
 passes the radius, and the column is one point of the section moved by the
 screw (`src/screw_stand.rs`, `src/ssi/known_line.rs`).
-
-*Not yet*: any other description. The blend along a general spine would
-be the next, and what it describes is decided (C8;
-`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
@@ -1451,6 +1466,20 @@ true offset.
 
 *Not yet*: thinning the fit's knots afterwards
 (`work/encl/an-offset-fit-keeps-every-knot-it-refined-to.md`).
+
+**A blend's band is fitted and certified on the same terms**
+(`src/blend_fit.rs`). The fit goes through the band's own sections, and
+where the band closes it is made as a periodic spline, so it joins
+smoothly by construction. The certificate reads the supports and the
+stored fit alone. It finds the spine again, and proves that the fit is
+within ε of the band and the band of the fit, that each boundary row is
+within ε of the curve where the band meets its support, that the fit goes
+once along the band, and that it is the branch described. The argument is
+in `src/blend_fit/certificate.rs`. That the blend exists is asked before
+anything is fitted (C8), and is not part of this claim.
+
+*Not yet*: a support that is a cone, a torus or a spline
+(`work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`).
 
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness
