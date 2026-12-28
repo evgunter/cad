@@ -28,6 +28,22 @@ certifies. Two things to put right on the way: `in_columns`, which builds the
 region, takes nine arguments, and `On::surface` is a flag that changes what the
 list of edges beside it means.
 
+**What the reviews of PR 10438 left, with no row that holds it.** None can certify
+a pair that crosses.
+- The far column is sought at 16 places along the shared edge (`PLACES_ALONG`). One
+  past even the vertex's own column at none of them is refused at once, though a small
+  enough cell might read it.
+- A graze of the far column taken for a crossing (`across_at`'s upper end asked, not
+  its lower) passes every row. The two differ by one evaluated point's rounding.
+- The fine cell that decides whether a corner is split is 16 ε along each axis about
+  the vertex, and the walk's last is 16 ε in diameter, where the halving put it. A
+  corner with something else 8 to 16 ε off may be refused though the walk's would
+  read it. A reviewer tried next edges 3 to 100 bands long and did not reproduce it.
+- A gap of 1.2 ε between a corner's two edges, with nothing beside it, is split to the
+  floor, where a sum past ε is refused at once. That is main's.
+- The figures "0.214 ε at most, on 552 rows" and "128 of 200 rows lost" are of heads
+  before PR 11224 changed how sections are fitted.
+
 ## What to build
 
 One reader for the three. Drop the fold-back, `stays_behind` and the cell's
