@@ -440,7 +440,9 @@ fn a_disc_and_its_near_copy_are_read_over_a_box_as_at_its_members() {
         .0
     };
     let fixed = |x: f64| Sym::<Interval>::from_f64(x);
-    let (near, wide) = (0.3 * eps, 1e-6);
+    // A micron, or a thousand `ε` where that is less: over a wider box than that
+    // the disc itself does not certify.
+    let (near, wide) = (0.3 * eps, (1e3 * eps).min(1e-6));
     let moving = over(near, &|t| {
         disc_and_its_copy(fixed(0.0), fixed(0.5 * eps) + t)
     });
