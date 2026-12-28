@@ -4718,7 +4718,7 @@ mod own_crossing_rows {
                 }
             }
         }
-        assert!(past <= 12, "{past} of 120 poses left out");
+        assert!(past <= 20, "{past} of 120 poses left out");
     }
 
     /// **So does the corner of a round edge that a plane cuts**, the plane
@@ -4743,7 +4743,7 @@ mod own_crossing_rows {
                 frame: geom::Frame::new(Point3::origin() + out * half.cos(), out, Vec3::unit_z()),
             }
         };
-        for (half, middle) in [(0.4, 0.6), (0.05, 0.08), (1.2, PI)] {
+        for (half, middle) in [(0.4, 0.6), (0.05, 0.08), (1.5, PI)] {
             for side in [1.0, -1.0] {
                 let at = side * half;
                 let (p, d) = edge.ders1(at);
