@@ -638,8 +638,24 @@ pub fn assert_sound_and_meshed(
 pub fn every_op_both_orders(
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
+    volumes: (f64, f64, f64),
+    tol: Tol,
+) -> Vec<(&'static str, Result<BooleanResult<f64>, BooleanError>, f64)> {
+    every_op_both_orders_by(a, b, volumes, tol, |_, op| op())
+}
+
+/// [`every_op_both_orders`], each op called by `run`, which is handed its
+/// name: for a row that runs one of them another way.
+#[allow(clippy::type_complexity)] // (op, result, closed form) per run
+pub fn every_op_both_orders_by(
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
     (va, vb, vab): (f64, f64, f64),
     tol: Tol,
+    run: impl Fn(
+        &str,
+        &dyn Fn() -> Result<BooleanResult<f64>, BooleanError>,
+    ) -> Result<BooleanResult<f64>, BooleanError>,
 ) -> Vec<(&'static str, Result<BooleanResult<f64>, BooleanError>, f64)> {
     use topo::BooleanOp::{Intersect, Subtract, Union};
     let oracle = topo::test_support::VolumeOracle::new(a, b, tol);
@@ -653,11 +669,11 @@ pub fn every_op_both_orders(
     ]
     .into_iter()
     .map(|(name, op, x, y, want)| {
-        let r = match op {
+        let r = run(name, &|| match op {
             Union => topo::union(x, y, tol),
             Intersect => topo::intersect(x, y, tol),
             Subtract => topo::subtract(x, y, tol),
-        };
+        });
         if let Ok(built) = &r {
             oracle.assert(name, op, x, y, built.body().map(|bb| &*bb.body));
         }
