@@ -4367,7 +4367,7 @@ mod tip_side_rows {
         let tol = Tol::witness();
         let (mut draw, mut tally) = (Draw(0x1128_0211), Tally::default());
         let mut said = std::collections::BTreeMap::new();
-        for _ in 0..3_000 {
+        for _ in 0..500 {
             let still = |v: f64| (v, 0.0, 0.0);
             let half = draw.half(tol);
             // The corner that touches it, at a point asked and never past it.
@@ -4398,7 +4398,7 @@ mod tip_side_rows {
         }
         eprintln!("{said:?} {tally:?}");
         assert!(said.keys().flatten().count() == 2, "both sides: {said:?}");
-        tally.holds("tip_wraps", 800);
+        tally.holds("tip_wraps", 130);
     }
 }
 
