@@ -67,7 +67,7 @@
 //! *Not yet*: a search that misses none
 //! (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
 
-use core::cell::OnceCell;
+use geom_core::work::OnceHere;
 
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
@@ -1092,7 +1092,7 @@ pub(crate) struct EnclosedSum {
 /// that is asked for.
 struct Rung {
     pieces: usize,
-    read: OnceCell<Option<(Interval, Interval)>>,
+    read: OnceHere<Option<(Interval, Interval)>>,
 }
 
 impl EnclosedSum {
@@ -1134,7 +1134,7 @@ impl EnclosedSum {
                 .into_iter()
                 .map(|pieces| Rung {
                     pieces,
-                    read: OnceCell::new(),
+                    read: OnceHere::new(),
                 })
                 .collect(),
         };

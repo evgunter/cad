@@ -446,6 +446,79 @@ impl<V> Held<V> {
     }
 }
 
+/// The two cells of this module, over the standard library's one-thread and
+/// shared ones.
+macro_rules! once {
+    ($(#[$doc:meta])* $Once:ident, $Cell:ty) => {
+        $(#[$doc])*
+        #[derive(Clone, Debug)]
+        pub struct $Once<V>($Cell);
+
+        impl<V> Default for $Once<V> {
+            fn default() -> Self {
+                Self::new()
+            }
+        }
+
+        impl<V> $Once<V> {
+            /// Nothing read yet.
+            #[must_use]
+            pub const fn new() -> Self {
+                Self(<$Cell>::new())
+            }
+
+            /// What it holds, `read()` at the first ask, charged at each.
+            pub fn get_or_init(&self, read: impl FnOnce() -> V) -> &V {
+                self.0.get_or_init(|| Held::here(read)).read()
+            }
+
+            /// What it holds, charged, or `None` where nothing asked yet.
+            pub fn get(&self) -> Option<&V> {
+                self.0.get().map(Held::read)
+            }
+
+            /// [`Self::get_or_init`] of a reading that may refuse: a refusal
+            /// is handed back and not kept, and its work is the question's.
+            ///
+            /// # Errors
+            ///
+            /// `read`'s.
+            pub fn get_or_try_init<E>(
+                &self,
+                read: impl FnOnce() -> Result<V, E>,
+            ) -> Result<&V, E> {
+                if self.0.get().is_none() {
+                    let held = Held::here(read);
+                    held.cost.charge();
+                    let held = Held {
+                        value: held.value?,
+                        cost: held.cost,
+                    };
+                    // Another thread may have set the same reading meanwhile.
+                    let _ = self.0.set(held);
+                }
+                Ok(self
+                    .get()
+                    .unwrap_or_else(|| unreachable!("the cell was set above")))
+            }
+        }
+    };
+}
+
+once! {
+    /// **A reading taken at its first ask and kept**, for a cell that lives
+    /// and dies inside one operation ([`Held::here`]): each question that
+    /// asks is charged once for what taking it cost. It stands where a
+    /// [`core::cell::OnceCell`] would.
+    OnceHere, core::cell::OnceCell<Held<V>>
+}
+
+once! {
+    /// [`OnceHere`], where threads share it: which of them took the reading
+    /// is then on no question's count.
+    OnceShared, std::sync::OnceLock<Held<V>>
+}
+
 /// **What the jobs of a parallel map take from the thread that asks for
 /// them, and what it takes back** (`k_stats::Spawner`).
 #[derive(Clone, Copy, Debug)]

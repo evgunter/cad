@@ -1225,7 +1225,7 @@ pub(crate) fn clears_every_stop(
     use geom_brep::{NearRun, RunPart};
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
-    let ball = std::cell::OnceCell::new();
+    let ball = geom_core::work::OnceHere::new();
     let by = std::cell::Cell::new(ClearedBy::Held);
     let clear = |stop: &BoundaryStop| {
         let (target, error) = match stop {

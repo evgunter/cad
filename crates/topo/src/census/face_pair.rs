@@ -268,7 +268,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<bool> {
     use crate::separating::{Item, any_parts, apart, parted_by, planar_axis};
-    use core::cell::LazyCell;
+    use geom_core::work::OnceHere;
     use geom_core::k_stats::{Undecided, step, undecided_in};
     /// One proof that the pair is apart.
     enum Test {
@@ -307,17 +307,20 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     };
     let why = "a direction proposes, and the gap along it is the proof; one left undecided stands \
                beside the test that lacked it";
-    let normals = LazyCell::new(|| step(why, || undecided_in(proposals), |_| true));
+    let made = OnceHere::new();
+    let normals = || made.get_or_init(|| step(why, || undecided_in(proposals), |_| true));
     // Both faces are read once for their depths, which aim the offset
     // directions and bound the depth gap.
-    let aims = LazyCell::new(|| {
+    let read_once = OnceHere::new();
+    let read_aims = || {
         let read = || {
             let reads = depth_gap::face_read(x, fa, band).zip(depth_gap::face_read(y, fb, band));
             let aims = (reads.as_ref()).map(|(rx, ry)| depth_gap::proposed(rx, ry, band));
             (reads, aims.unwrap_or_default())
         };
         step(why, || undecided_in(read), |_| true)
-    });
+    };
+    let aims = || read_once.get_or_init(read_aims);
     let tests = [
         Test::Plain,
         Test::Aimed,
@@ -328,14 +331,14 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
     any_parts(tests, |test| {
         let (parts, lacked): (Option<bool>, Option<&Undecided>) = match test {
             Test::Plain => {
-                let (dirs, lacked) = &*normals;
+                let (dirs, lacked) = normals();
                 (Some(apart(xi, yi, dirs, pad, band)), lacked.as_ref())
             }
             Test::Aimed => {
-                let ((_, aims), lacked) = &*aims;
+                let ((_, aims), lacked) = aims();
                 let mut dirs = Vec::new();
                 if narrows(x, fa) || narrows(y, fb) {
-                    dirs.extend_from_slice(&normals.0);
+                    dirs.extend_from_slice(&normals().0);
                 }
                 dirs.extend_from_slice(aims);
                 // A face with no cover is the depth's to name.
@@ -343,7 +346,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
                 (Some(parts == Some(true)), lacked.as_ref())
             }
             Test::Depth => {
-                let ((reads, _), _) = &*aims;
+                let ((reads, _), _) = aims();
                 let parts = reads.as_ref().map(|(rx, ry)| {
                     depth_gap::apart_in_depth((x, fa, rx), (y, fb, ry), allowed, band)
                 });
@@ -351,7 +354,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
             }
             // A face with no cover is the depth's to name here too.
             Test::Wall => {
-                let ((reads, _), _) = &*aims;
+                let ((reads, _), _) = aims();
                 let surfaces = (x.proven_face(fa).surface(), y.proven_face(fb).surface());
                 let parts = match (reads, surfaces) {
                     (Some((rx, ry)), (Ok(sx), Ok(sy))) => {
@@ -362,7 +365,7 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
                 (Some(parts), None)
             }
             Test::Plane => {
-                let ((reads, aims), _) = &*aims;
+                let ((reads, aims), _) = aims();
                 let parts = if reads.is_some() && planar(x, fa) && planar(y, fb) {
                     in_plane::apart_in_plane((x, fa), (y, fb), aims, band)
                 } else {

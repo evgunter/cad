@@ -94,7 +94,7 @@
 //! that reaches far past its own face, nothing does
 //! (`work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`).
 
-use core::cell::OnceCell;
+use geom_core::work::OnceHere;
 use core::ops::Range;
 
 use geom::{Curve3, NurbsSurface};
@@ -266,14 +266,14 @@ pub(super) trait Chart<S: Decide<Value = S>> {
 /// asks.
 pub(super) struct Net<'a, S: Real> {
     chart: &'a NurbsSurface<S>,
-    cells: OnceCell<Option<Vec<Patch<S>>>>,
+    cells: OnceHere<Option<Vec<Patch<S>>>>,
 }
 
 impl<'a, S: Real> Net<'a, S> {
     pub(super) fn of(chart: &'a NurbsSurface<S>) -> Self {
         Self {
             chart,
-            cells: OnceCell::new(),
+            cells: OnceHere::new(),
         }
     }
 }

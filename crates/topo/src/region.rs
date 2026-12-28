@@ -35,7 +35,7 @@
 //! corner is built from the query's chart coordinates, never from a point
 //! off the surface.
 
-use std::sync::OnceLock;
+use geom_core::work::OnceShared;
 
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
@@ -1036,7 +1036,7 @@ pub(crate) struct RegionEdge<T: geom_core::Real> {
     /// region built by hand from edges marks its own.
     pub(crate) slit: bool,
     /// The region the edge can occupy, read once ([`RegionEdge::span_cover`]).
-    pub(crate) covered: OnceLock<Option<geom::cover::Cover<T::Value>>>,
+    pub(crate) covered: OnceShared<Option<geom::cover::Cover<T::Value>>>,
 }
 
 impl<T: Decide> RegionEdge<T> {
@@ -1160,7 +1160,7 @@ pub(crate) fn boundary<A: ReadAs<T, At: Decide>, T: Decide>(
                 turn: curve.turn().copied().map(A::turn),
                 forward: he == edge.record().he_plus,
                 slit: false,
-                covered: OnceLock::new(),
+                covered: OnceShared::new(),
             });
         }
     }
@@ -2548,7 +2548,7 @@ pub(crate) fn fixture_spline_of_arc(edge: &RegionEdge<f64>) -> RegionEdge<f64> {
         t0: 0.0,
         t1: 1.0,
         turn: None,
-        covered: OnceLock::new(),
+        covered: OnceShared::new(),
         ..edge.clone()
     }
 }

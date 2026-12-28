@@ -36,7 +36,7 @@
 //! A verdict is handed to a step only here, over member bodies the door
 //! holds, so no caller states a glue no record over those bodies states.
 
-use std::cell::OnceCell;
+use geom_core::work::OnceHere;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -1619,7 +1619,7 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
     }
     // A member is its solid carved out of the tool with its keys, holding
     // the tool's records within it.
-    let members: Vec<OnceCell<T::Finished>> = (0..n).map(|_| OnceCell::new()).collect();
+    let members: Vec<OnceHere<T::Finished>> = (0..n).map(|_| OnceHere::new()).collect();
     let member = |k: usize| -> Result<&T::Finished, BooleanError> {
         if let Some(held) = members[k].get() {
             return Ok(held);

@@ -1279,6 +1279,7 @@ struct Gated<T: AtRestPolicy> {
     door: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
     /// What the gate decided and what that left, kept for every reader of
     /// this value.
+    // kept: charged — by the record beside it, where a reader is served
     run: std::sync::OnceLock<GateRun<T>>,
 }
 

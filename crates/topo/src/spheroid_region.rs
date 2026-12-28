@@ -21,7 +21,7 @@
 //! the image reader places on the boundary, is refused in the band: it is on
 //! no edge of the body.
 
-use std::sync::OnceLock;
+use geom_core::work::OnceShared;
 
 use geom::Curve3;
 use geom_brep::curve_pair::on_surface::Charted;
@@ -65,7 +65,7 @@ fn conic_image<T: Decide>(onto: &geom::ToSphere<T>, carrier: &Curve3<T>) -> Opti
 fn edge_image<T: Decide>(onto: &geom::ToSphere<T>, edge: &RegionEdge<T>) -> Option<RegionEdge<T>> {
     Some(RegionEdge {
         carrier: conic_image(onto, &edge.carrier)?,
-        covered: OnceLock::new(),
+        covered: OnceShared::new(),
         ..edge.clone()
     })
 }
@@ -407,7 +407,7 @@ mod tests {
                 turn: region::fixture_turn(0.0, TAU),
                 forward,
                 slit: false,
-                covered: OnceLock::default(),
+                covered: OnceShared::default(),
             }
         }
 

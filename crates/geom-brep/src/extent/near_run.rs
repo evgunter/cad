@@ -5,7 +5,8 @@
 //! circle and off an ellipse ([`piece_below`]). Unlike the lever extent
 //! around it, the bracket orders its pairs by their enclosures' ends.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
+use geom_core::work::OnceShared;
 
 use super::*;
 
@@ -293,8 +294,8 @@ pub struct RunEdge<T: Real>(Arc<EdgeRead<T>>);
 struct EdgeRead<T: Real> {
     carrier: Curve3<T>,
     span: (T, T),
-    cover: OnceLock<Option<Cover<T>>>,
-    start: OnceLock<RunStart<T>>,
+    cover: OnceShared<Option<Cover<T>>>,
+    start: OnceShared<RunStart<T>>,
 }
 
 /// What a near run reads of an edge before it is read against anything.
@@ -322,8 +323,8 @@ impl<T: Real> RunEdge<T> {
         Self(Arc::new(EdgeRead {
             carrier,
             span,
-            cover: OnceLock::new(),
-            start: OnceLock::new(),
+            cover: OnceShared::new(),
+            start: OnceShared::new(),
         }))
     }
 

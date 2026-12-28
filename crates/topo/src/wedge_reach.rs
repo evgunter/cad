@@ -41,7 +41,8 @@
 //! the normals are read at
 //! (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
+use geom_core::work::OnceHere;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -621,7 +622,7 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     carrier: &'c Curve3<T>,
     interval: (T, T),
     below: geom_core::Lever<T>,
-    above: OnceCell<KeptBound<geom_core::Lever<T>>>,
+    above: OnceHere<KeptBound<geom_core::Lever<T>>>,
 }
 
 impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
@@ -645,7 +646,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             carrier,
             interval,
             below,
-            above: OnceCell::new(),
+            above: OnceHere::new(),
         }
     }
 

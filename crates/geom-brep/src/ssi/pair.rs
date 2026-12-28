@@ -87,7 +87,7 @@
 //! The selection's one unproven step, Newton's convergence to the
 //! component nearest the seed, is `super::handle`'s.
 
-use std::cell::OnceCell;
+use geom_core::work::OnceShared;
 
 use geom::{NurbsSurface, Surface};
 use geom_core::k_stats::proved;
@@ -131,7 +131,7 @@ struct PairLane<'a> {
 pub struct Section<'a> {
     lane: PairLane<'a>,
     /// The boundary pass, once a reading has run it.
-    pass: OnceCell<Pass>,
+    pass: OnceShared<Pass>,
     banked: Banked<Box4>,
     /// What was handed in as known.
     known: AdmittedPair,
@@ -458,7 +458,7 @@ impl<'a> Section<'a> {
                 band,
                 speeds,
             },
-            pass: OnceCell::new(),
+            pass: OnceShared::new(),
             banked: Banked::new(Self::tube_of),
             known: AdmittedPair::default(),
         })

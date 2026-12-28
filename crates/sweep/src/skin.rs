@@ -1443,7 +1443,7 @@ fn skin_with<T: SpanLocate>(
     let (knots_v, solved) = solve(&rows(&constant))?;
     // Every lane solved with its weights: how a constant lane moves where
     // one of its sections' weights does.
-    let weighted = std::cell::OnceCell::new();
+    let weighted = geom_core::work::OnceHere::new();
     // Into the surface's u-major layout, `idx = iu · nv + iv`. A lane
     // whose sections all hold one stored point (a pinned corner) is that
     // point in every row, passed through unsolved, so a corner the loft

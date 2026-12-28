@@ -326,7 +326,7 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         let (lo, hi) = carrier.domain();
         scale_over(mid(lo), mid(hi))
     };
-    let conic = core::cell::OnceCell::new();
+    let conic = geom_core::work::OnceHere::new();
     let far = |a: f64, b: f64| match carrier {
         crate::Curve3::Nurbs(n) => n.held_scale(whole),
         crate::Curve3::Periodic(p) => p.held_scale(whole),

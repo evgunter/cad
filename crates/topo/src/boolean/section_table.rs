@@ -56,7 +56,8 @@
 //! empty table (`Default`) is a reduction that read no section: a
 //! sweep-only door's.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
+use geom_core::work::OnceHere;
 use std::collections::BTreeMap;
 
 use geom_brep::{
@@ -98,7 +99,7 @@ struct Held<T: Real> {
     carried: Kept<Result<CarriedSection<T>, CarryError>>,
     /// Each carried component, seated on the first ask for it
     /// ([`SectionTable::seated`]).
-    seated: OnceCell<Vec<Kept<Seated<T>>>>,
+    seated: OnceHere<Vec<Kept<Seated<T>>>>,
 }
 
 impl<T: crate::props::AtRestPolicy> Held<T> {
@@ -114,7 +115,7 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
             read: Kept::new(),
             whole: Kept::new(),
             carried: Kept::new(),
-            seated: OnceCell::new(),
+            seated: OnceHere::new(),
         }
     }
 

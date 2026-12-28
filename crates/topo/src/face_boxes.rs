@@ -51,7 +51,7 @@ pub struct FaceBoxes {
     band: Band,
     /// Each face of more than [`WALKED_RINGS`] rings, ascending, with its
     /// rings' boxes once a point has asked for them.
-    ringed: Vec<(FaceKey, OnceLock<RingBoxes>)>,
+    ringed: Vec<(FaceKey, geom_core::work::OnceShared<RingBoxes>)>,
 }
 
 /// The most rings a planar face's region is read off without their
@@ -138,7 +138,7 @@ impl FaceBoxes {
             ringed: body
                 .faces()
                 .filter(|(_, f)| f.rings.len() > WALKED_RINGS)
-                .map(|(face, _)| (face, OnceLock::new()))
+                .map(|(face, _)| (face, geom_core::work::OnceShared::new()))
                 .collect(),
         }
     }
@@ -536,7 +536,7 @@ pub(crate) struct Finishing<'f, T: Real> {
     held: &'f HeldBoxes<T>,
     reads: BoxReads<T>,
     caller: geom_core::k_stats::Spawner,
-    made: OnceLock<(Arc<BodyBoxes<T>>, Option<geom_core::k_stats::Undecided>)>,
+    made: geom_core::work::OnceShared<(Arc<BodyBoxes<T>>, Option<geom_core::k_stats::Undecided>)>,
 }
 
 impl<T: Real> core::fmt::Debug for Finishing<'_, T> {
@@ -560,7 +560,7 @@ impl<'f, T: geom_brep::ScalarLanes + Bounds> Finishing<'f, T> {
             held,
             reads: BoxReads::held(),
             caller: geom_core::k_stats::Spawner::here(),
-            made: OnceLock::new(),
+            made: geom_core::work::OnceShared::new(),
         }
     }
 }
@@ -645,8 +645,8 @@ pub(crate) struct Indexed<'a, T: Real> {
     /// The side at infinity, where a finish has shown it.
     role: Option<crate::props::ShellRole>,
     reads: BoxReads<T>,
-    boxes: OnceLock<Arc<BodyBoxes<T>>>,
-    material: OnceLock<Result<BodyMaterial<'a, T>, PointInSolidError>>,
+    boxes: geom_core::work::OnceShared<Arc<BodyBoxes<T>>>,
+    material: geom_core::work::OnceShared<Result<BodyMaterial<'a, T>, PointInSolidError>>,
 }
 
 impl<T: Real> core::ops::Deref for Indexed<'_, T> {
@@ -689,8 +689,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Indexed<'a, T> {
             held,
             role,
             reads: BoxReads::held(),
-            boxes: OnceLock::new(),
-            material: OnceLock::new(),
+            boxes: geom_core::work::OnceShared::new(),
+            material: geom_core::work::OnceShared::new(),
         }
     }
 }

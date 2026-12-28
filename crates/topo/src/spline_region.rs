@@ -40,7 +40,8 @@
 //! its cut is well conditioned); this arm walks the cells and places each
 //! kept cell and foot through it.
 
-use core::cell::{OnceCell, RefCell};
+use core::cell::RefCell;
+use geom_core::work::OnceHere;
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
@@ -207,7 +208,7 @@ pub(super) struct OffTheTrim<'b, T: Decide> {
     face: FaceKey,
     chart: &'b NurbsSurface<T>,
     band: Band,
-    read: OnceCell<Option<CellsAndTrim<T::Value>>>,
+    read: OnceHere<Option<CellsAndTrim<T::Value>>>,
     /// The boxes read in band, which their halves replace.
     pending: RefCell<OpenRuns>,
 }
@@ -225,7 +226,7 @@ impl<'b, T: Decide> OffTheTrim<'b, T> {
             face,
             chart,
             band,
-            read: OnceCell::new(),
+            read: OnceHere::new(),
             pending: RefCell::default(),
         }
     }

@@ -3618,7 +3618,7 @@ pub(crate) struct CutWall<T: Real> {
     /// Measured before the join divides a face ([`wall_reach`]).
     reach: Result<SectionReach<T>, JoinError>,
     /// The choice, or its refusal, which names the face that asked first.
-    section: core::cell::OnceCell<Result<WallSection<T>, JoinError>>,
+    section: geom_core::work::OnceHere<Result<WallSection<T>, JoinError>>,
 }
 
 impl<T: geom_brep::ScalarLanes> CutWall<T> {
@@ -3636,7 +3636,7 @@ impl<T: geom_brep::ScalarLanes> CutWall<T> {
             plane,
             band,
             reach: wall_reach(body, surface, (faces, at), band),
-            section: core::cell::OnceCell::new(),
+            section: geom_core::work::OnceHere::new(),
         }
     }
 }

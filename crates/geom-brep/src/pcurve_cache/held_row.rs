@@ -66,9 +66,9 @@ impl core::fmt::Debug for HeldRow {
 
 #[derive(Default)]
 struct Piece {
-    whole: OnceLock<ChartWindow<Interval>>,
-    middle: OnceLock<ChartWindow<Interval>>,
-    rate: OnceLock<Option<ChartWindow<Interval>>>,
+    whole: geom_core::work::OnceShared<ChartWindow<Interval>>,
+    middle: geom_core::work::OnceShared<ChartWindow<Interval>>,
+    rate: geom_core::work::OnceShared<Option<ChartWindow<Interval>>>,
 }
 
 impl HeldRow {

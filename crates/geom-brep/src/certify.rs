@@ -5561,7 +5561,7 @@ fn held_near<T: Real>(
     (across, length): (geom_core::Vec3<T>, T),
 ) -> geom_core::UnitVec3<T> {
     let c = chord.get();
-    let near = core::cell::OnceCell::new();
+    let near = geom_core::work::OnceHere::new();
     chord.also_read(|of| {
         let (d, off) = *near.get_or_init(|| {
             let d = dir.turned_toward(across).get();

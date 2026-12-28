@@ -1491,7 +1491,7 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
     screw: Option<std::sync::Arc<geom::surfaces::screw_fit::ScrewNet>>,
     /// The scalar's reader of the arm ([`geom_brep::ValueLanes::chart_arm`]).
     arm_of: ChartArm<T>,
-    read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
+    read: geom_core::work::OnceShared<Result<f64, geom_brep::ChartArmRefusal>>,
 }
 
 /// [`geom_brep::ValueLanes::chart_arm`] at `T`.
@@ -1543,7 +1543,7 @@ impl<T: geom_brep::ScalarLanes, W> ChartLever<T, W> {
             reach,
             screw: surface.approx().and_then(|a| a.screw_net()),
             arm_of: T::chart_arm,
-            read: std::sync::OnceLock::new(),
+            read: geom_core::work::OnceShared::new(),
         })
     }
 }

@@ -262,7 +262,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     // Each edge's span, read once, where no vertex answers. Its readings are
     // left on no attempt: a span that reads rests on decided ones alone, and
     // one that does not is read again by the attempt that wants it.
-    let spans = std::cell::OnceCell::new();
+    let spans = geom_core::work::OnceHere::new();
     let spans = || -> &[Spans<T>; 2] {
         spans.get_or_init(|| {
             step(

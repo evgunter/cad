@@ -16799,9 +16799,9 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // against `outer`'s material.
     // One selection per container, shared by every pair it outers: its side
     // at infinity is read once, and recorded by each that asks.
-    let selections: std::collections::BTreeMap<SolidKey, std::sync::OnceLock<_>> = body
+    let selections: std::collections::BTreeMap<SolidKey, geom_core::work::OnceShared<_>> = body
         .solids()
-        .map(|(s, _)| (s, std::sync::OnceLock::new()))
+        .map(|(s, _)| (s, geom_core::work::OnceShared::new()))
         .collect();
     let probe = |outer: SolidKey, inner: SolidKey| -> Probe {
         let selected = match selections.get(&outer) {
@@ -19112,7 +19112,7 @@ pub fn record_at_rest<T: geom_brep::ScalarLanes>(
         for (pair, findings) in decided {
             overlaps.entry(pair).or_insert(findings);
         }
-        let reader = std::cell::OnceCell::new();
+        let reader = geom_core::work::OnceHere::new();
         // A touch recorded before its pair's overlap was found is held to
         // the same reading as one found beside it.
         let stands = |touch: &Minted| {
@@ -20497,7 +20497,7 @@ pub struct ContactPlaces<'b, T: Real> {
     body: &'b Body<T>,
     band: Band,
     /// The body's snapshot, taken for the first touch that needs it.
-    geo: core::cell::OnceCell<Geo<T>>,
+    geo: geom_core::work::OnceHere<Geo<T>>,
 }
 
 impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
@@ -20507,7 +20507,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
         Self {
             body,
             band,
-            geo: core::cell::OnceCell::new(),
+            geo: geom_core::work::OnceHere::new(),
         }
     }
 

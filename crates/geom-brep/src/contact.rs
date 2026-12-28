@@ -420,7 +420,7 @@ pub(crate) enum LazyArm<'r, T: Real> {
     Known(Lever<Held<T>>),
     /// The arm `read` returns, read into `cell` on first use.
     Deferred {
-        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
+        cell: &'r geom_core::work::OnceHere<Option<Lever<Held<T>>>>,
         read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
     },
 }
@@ -428,7 +428,7 @@ pub(crate) enum LazyArm<'r, T: Real> {
 impl<'r, T: Real> LazyArm<'r, T> {
     /// The arm `read` returns, read into `cell` on first use.
     pub(crate) fn new(
-        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
+        cell: &'r geom_core::work::OnceHere<Option<Lever<Held<T>>>>,
         read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
     ) -> Self {
         Self::Deferred { cell, read }
@@ -5302,7 +5302,7 @@ mod tests {
             } else {
                 one.held_read()
             };
-            let (cell, get) = (core::cell::OnceCell::new(), || Some(held));
+            let (cell, get) = (geom_core::work::OnceHere::new(), || Some(held));
             let factor = |ends: (f64, f64)| Factor {
                 form: Bern::line(ends.0, ends.1),
                 crossing: CrossingArm::Folded(LazyArm::new(&cell, &get), None),
@@ -5345,7 +5345,7 @@ mod tests {
         arm: Option<f64>,
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
         let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held_read());
-        let (cell, get) = (core::cell::OnceCell::new(), || arm);
+        let (cell, get) = (geom_core::work::OnceHere::new(), || arm);
         let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(
             [(faces[0], None), (faces[1], None)],

@@ -342,7 +342,8 @@ pub fn region_cover_by_area<T: Decide>(
         })
         .collect::<Result<_, PropsError>>()?;
     let cost = |round: usize| -> usize { read.iter().map(|m| m.area.cost(round)).sum() };
-    let closes = core::cell::LazyCell::new(rim_closes);
+    let closed = geom_core::work::OnceHere::new();
+    let closes = || *closed.get_or_init(rim_closes);
     let mut run = Run::enter(SIDE_ROUNDS, &cost);
     let mut round = run.first();
     loop {
@@ -363,7 +364,7 @@ pub fn region_cover_by_area<T: Decide>(
         let stop = run.stop(round, bounds, removable);
         // question-mark: not-a-search — a reading in band is open, and the next round's; what is
         // refused here is none that a narrower enclosure answers.
-        match told(&areas, whole, &|| *closes, band)? {
+        match told(&areas, whole, &closes, band)? {
             Told::Cover(cover) => return Ok(cover),
             Told::Open { refinable: true } if stop == LaneStop::Refinable => round += 1,
             Told::Open { .. } => return Ok(SeamCover::Unresolved),

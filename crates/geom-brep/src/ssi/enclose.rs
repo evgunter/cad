@@ -80,7 +80,8 @@
 //! is the value, so this lane's numbers are what they were, up to the
 //! ring's outward rounding of the pad itself.
 
-use core::cell::{OnceCell, RefCell};
+use core::cell::RefCell;
+use geom_core::work::OnceHere;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -1915,10 +1916,10 @@ struct Held {
     seconds: CellNets<CellSecondNet<Interval>>,
     /// The surface's knot values lifted to certification arithmetic,
     /// for [`NurbsBoxes::first_order_box`]'s midpoint, on the first read.
-    knots: OnceCell<(Knots<Interval>, Knots<Interval>)>,
+    knots: OnceHere<(Knots<Interval>, Knots<Interval>)>,
     /// The same knot values as `f64`s where every one is a point, for
     /// the midpoint's double-word reading ([`super::compensated`]).
-    point_knots: OnceCell<Option<(Vec<f64>, Vec<f64>)>>,
+    point_knots: OnceHere<Option<(Vec<f64>, Vec<f64>)>>,
 }
 
 impl Held {
@@ -1928,8 +1929,8 @@ impl Held {
             nets: CellNets::over(knots),
             points: CellNets::over(knots),
             seconds: CellNets::over(knots),
-            knots: OnceCell::new(),
-            point_knots: OnceCell::new(),
+            knots: OnceHere::new(),
+            point_knots: OnceHere::new(),
         }
     }
 }
@@ -2103,7 +2104,7 @@ impl Seat {
 #[derive(Debug)]
 struct CellNets<X> {
     nv: usize,
-    cells: Vec<OnceCell<Option<X>>>,
+    cells: Vec<OnceHere<Option<X>>>,
 }
 
 impl<X> CellNets<X> {
@@ -2111,7 +2112,7 @@ impl<X> CellNets<X> {
         let (nu, nv) = (ku.knots().len(), kv.knots().len());
         Self {
             nv,
-            cells: (0..nu * nv).map(|_| OnceCell::new()).collect(),
+            cells: (0..nu * nv).map(|_| OnceHere::new()).collect(),
         }
     }
 

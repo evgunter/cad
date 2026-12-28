@@ -2700,7 +2700,7 @@ enum Locus<T: Real> {
 struct PointsOn<T: Real> {
     carrier: Curve3<T>,
     span: (T, T),
-    points: std::cell::OnceCell<Vec<Point3<T>>>,
+    points: geom_core::work::OnceHere<Vec<Point3<T>>>,
 }
 
 impl<T: SpanLocate> PointsOn<T> {
@@ -2708,7 +2708,7 @@ impl<T: SpanLocate> PointsOn<T> {
         Self {
             carrier: carrier.clone(),
             span,
-            points: std::cell::OnceCell::new(),
+            points: geom_core::work::OnceHere::new(),
         }
     }
 

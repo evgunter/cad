@@ -1623,7 +1623,7 @@ pub(crate) fn escape_meter<T: Decide + Bounds>(
     chart: &NurbsSurface<T>,
 ) -> impl Fn((f64, f64)) -> f64 {
     let at = |x: f64| Interval::from_bounds(x, x);
-    let arms = core::cell::OnceCell::new();
+    let arms = geom_core::work::OnceHere::new();
     move |(over_u, over_v)| {
         if (over_u, over_v) == (0.0, 0.0) {
             return 0.0;
@@ -1716,14 +1716,17 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Option<f64> {
     let metered = escape_meter(chart);
-    let open = [crate::ChartAxis::U, crate::ChartAxis::V].map(|axis| {
-        core::cell::LazyCell::new(move || !crate::spline_net_closes(chart, axis, band))
-    });
+    let axes = [crate::ChartAxis::U, crate::ChartAxis::V]
+        .map(|axis| (axis, geom_core::work::OnceHere::new()));
+    let open = |channel: usize| {
+        let (axis, open) = &axes[channel];
+        *open.get_or_init(|| !crate::spline_net_closes(chart, *axis, band))
+    };
     let (over, _) = image_escape(
         image,
         image.0.domain(),
         rectangle(chart),
-        |channel| *open[channel],
+        open,
         // Only the bound is wanted and not where it is reached, so no piece
         // is cut whose last halving did not lower it.
         |_| true,

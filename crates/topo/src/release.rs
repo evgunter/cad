@@ -200,7 +200,7 @@
 //! That the body's boundary does not cross itself, which finishing a body
 //! does not ask of all of it (`docs/DESIGN.md` `[topology.tiers]`).
 
-use std::cell::OnceCell;
+use geom_core::work::OnceHere;
 use std::collections::BTreeMap;
 
 use bvh::{Aabb, Bvh};
@@ -849,18 +849,18 @@ type Ranges<T> = (Point3<T>, Vec<Range<T>>);
 struct Scene<'a, T: Real> {
     faces: &'a [Leaning<'a, T>],
     pull: UnitVec3<T>,
-    covers: Vec<OnceCell<Option<Cover<T>>>>,
-    inside: Vec<OnceCell<Option<Below<'a, T>>>>,
-    outlines: Vec<OnceCell<Outline<T>>>,
-    ranges: Vec<OnceCell<Option<Ranges<T>>>>,
+    covers: Vec<OnceHere<Option<Cover<T>>>>,
+    inside: Vec<OnceHere<Option<Below<'a, T>>>>,
+    outlines: Vec<OnceHere<Outline<T>>>,
+    ranges: Vec<OnceHere<Option<Ranges<T>>>>,
     /// Each plane face's boundary.
-    boundaries: Vec<OnceCell<Option<Cover<T>>>>,
+    boundaries: Vec<OnceHere<Option<Cover<T>>>>,
     /// The boxes of the chords of each face's edges, and their tree.
-    chords: Vec<OnceCell<(Vec<Aabb>, Bvh)>>,
+    chords: Vec<OnceHere<(Vec<Aabb>, Bvh)>>,
     /// The pull, and two directions square to it and to each other.
     axes: BoxAxes<T>,
     /// The faces' boxes in those axes, `x` along the pull.
-    boxes: OnceCell<(Vec<Aabb>, Bvh)>,
+    boxes: OnceHere<(Vec<Aabb>, Bvh)>,
     /// Whether the body has more solids than one.
     several: bool,
     band: Band,
@@ -908,14 +908,14 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
         Self {
             faces,
             pull,
-            covers: faces.iter().map(|_| OnceCell::new()).collect(),
-            inside: faces.iter().map(|_| OnceCell::new()).collect(),
-            outlines: faces.iter().map(|_| OnceCell::new()).collect(),
-            ranges: faces.iter().map(|_| OnceCell::new()).collect(),
-            boundaries: faces.iter().map(|_| OnceCell::new()).collect(),
-            chords: faces.iter().map(|_| OnceCell::new()).collect(),
+            covers: faces.iter().map(|_| OnceHere::new()).collect(),
+            inside: faces.iter().map(|_| OnceHere::new()).collect(),
+            outlines: faces.iter().map(|_| OnceHere::new()).collect(),
+            ranges: faces.iter().map(|_| OnceHere::new()).collect(),
+            boundaries: faces.iter().map(|_| OnceHere::new()).collect(),
+            chords: faces.iter().map(|_| OnceHere::new()).collect(),
             axes: BoxAxes::aimed(pull),
-            boxes: OnceCell::new(),
+            boxes: OnceHere::new(),
             several: faces.first().is_some_and(|at| at.body.solids().count() > 1),
             band,
             tol,

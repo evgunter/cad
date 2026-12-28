@@ -3211,7 +3211,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
         return surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &|| false);
     }
-    let asked = core::cell::OnceCell::new();
+    let asked = geom_core::work::OnceHere::new();
     let clears = || *asked.get_or_init(clears);
     let read = geom_core::k_stats::sealed(|| {
         surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &clears)
@@ -5834,7 +5834,7 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
         &mut pending,
         band,
     )?;
-    let joint = std::cell::OnceCell::new();
+    let joint = geom_core::work::OnceHere::new();
     let mut records = carry_rows(
         body,
         &tagged(&ledger.discovered),
@@ -5993,7 +5993,7 @@ fn carried<T: Decide + AtRestPolicy>(
 struct Clones<'b, T: Real> {
     bodies: [&'b Body<T>; 2],
     mints: &'b super::Mints,
-    joint: &'b std::cell::OnceCell<(Body<T>, GraftMap)>,
+    joint: &'b geom_core::work::OnceHere<(Body<T>, GraftMap)>,
 }
 
 impl<'b, T: geom_brep::ScalarLanes> Clones<'b, T> {
@@ -11893,7 +11893,7 @@ mod tests {
         desc.cells.push((Cell::Vertex(merged), side)).unwrap();
         let (discarded, none) = (BTreeSet::from([gone]), BTreeSet::new());
         let grafted = |vertex: Cell| {
-            let (joint, mints) = (std::cell::OnceCell::new(), crate::boolean::Mints::default());
+            let (joint, mints) = (geom_core::work::OnceHere::new(), crate::boolean::Mints::default());
             let clones = Clones {
                 bodies: [&body, &body],
                 mints: &mints,

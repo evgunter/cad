@@ -4,7 +4,7 @@
 //! how a direction collapses ([`Collapse`]), span-local de Boor, and the
 //! exact Newton–Cotes weights.
 
-use core::cell::OnceCell;
+use geom_core::work::OnceHere;
 
 use super::cells::cell_locator;
 use geom::ConstantAlong;
@@ -725,7 +725,7 @@ impl PatchGrid {
         GridSlice {
             grid: self,
             u: self.du.locate(u),
-            columns: core::array::from_fn(|_| vec![OnceCell::new(); nv]),
+            columns: core::array::from_fn(|_| vec![OnceHere::new(); nv]),
         }
     }
 
@@ -811,7 +811,7 @@ pub(super) fn refused_vec() -> RVec3 {
 pub(super) struct GridSlice<'g> {
     grid: &'g PatchGrid,
     u: Option<Located<'g>>,
-    columns: [Vec<OnceCell<Interval>>; 3],
+    columns: [Vec<OnceHere<Interval>>; 3],
 }
 
 impl GridSlice<'_> {

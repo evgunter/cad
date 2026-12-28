@@ -39,7 +39,7 @@
 //! band decision, so it reads the form itself; a distance in metres
 //! would carry its sign and no more.
 
-use std::cell::OnceCell;
+use geom_core::work::OnceShared;
 
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::{certified_hi, certified_lo};
@@ -180,7 +180,7 @@ const FORM_REFUSED: &str = "the partner's form over a cell of the NURBS wall doe
 pub struct ImplicitSection<'a> {
     lane: Lane<'a>,
     /// The boundary pass, once a reading has run it.
-    pass: OnceCell<BoundaryPass<[f64; 2]>>,
+    pass: OnceShared<BoundaryPass<[f64; 2]>>,
     banked: Banked<UvRect>,
 }
 
@@ -298,7 +298,7 @@ impl<'a> ImplicitSection<'a> {
                 node_at: Vec::new(),
                 claimed: Vec::new(),
             },
-            pass: OnceCell::new(),
+            pass: OnceShared::new(),
             banked: Banked::new(branch_chart_tubes),
         })
     }
@@ -312,6 +312,11 @@ impl<'a> ImplicitSection<'a> {
     /// The pass's refusal.
     pub(crate) fn pass(&self) -> Result<&BoundaryPass<[f64; 2]>, SsiError> {
         passed(&self.pass, || self.lane.wall.pass(&self.lane.form))
+    }
+
+    /// The cell that holds the pass, empty where nothing has asked it.
+    pub(crate) fn held_pass(&self) -> OnceShared<BoundaryPass<[f64; 2]>> {
+        self.pass.clone()
     }
 
     /// **The section of a plane read at a pivot**, `lift` its stored
@@ -378,9 +383,9 @@ impl<'a> ImplicitSection<'a> {
     }
 
     /// The section with its boundary pass already run
-    /// ([`ImplicitSection::pass`]'s answer carried from an earlier reading
-    /// of this pair), so no reading runs it again, where it was run over
-    /// this section's own partner, wall, domain and band.
+    /// ([`ImplicitSection::held_pass`] of an earlier reading of this pair,
+    /// with what it cost), so no reading runs it again, where it was run
+    /// over this section's own partner, wall, domain and band.
     ///
     /// # Errors
     ///
@@ -388,7 +393,7 @@ impl<'a> ImplicitSection<'a> {
     /// build, before any reading.
     pub(crate) fn with_pass(
         self,
-        (key, pass): (&PassKey, BoundaryPass<[f64; 2]>),
+        (key, pass): (&PassKey, OnceShared<BoundaryPass<[f64; 2]>>),
     ) -> Result<Self, SsiError> {
         if *key != self.pass_key() {
             return Err(SsiError::WrongLane {
@@ -396,10 +401,7 @@ impl<'a> ImplicitSection<'a> {
                            and band",
             });
         }
-        Ok(Self {
-            pass: OnceCell::from(pass),
-            ..self
-        })
+        Ok(Self { pass, ..self })
     }
 
     /// **The section with the classification's decided critical points
@@ -772,7 +774,8 @@ mod tests {
         let wall = net(&|i, _| [0.25, -0.25, 0.25][i]);
         let (low, high) = (level(0.1), level(0.2));
         let first = ImplicitSection::of(&low, &wall, domain(), band()).unwrap();
-        let (key, pass) = (first.pass_key(), first.pass().unwrap().clone());
+        first.pass().unwrap();
+        let (key, pass) = (first.pass_key(), first.held_pass());
         let same = ImplicitSection::of(&low, &wall, domain(), band())
             .unwrap()
             .with_pass((&key, pass.clone()))

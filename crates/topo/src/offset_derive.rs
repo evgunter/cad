@@ -20,7 +20,7 @@
 //! cylinder's radius change beside a cap across its axis. There the
 //! door transports, at every scalar; everywhere else it derives.
 
-use core::cell::OnceCell;
+use geom_core::work::OnceHere;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use std::collections::BTreeMap;
 
@@ -486,8 +486,8 @@ pub struct SectionLane<T: geom_core::Certifies> {
 /// builds none.
 #[derive(Debug, Default)]
 pub(crate) struct WallCharts<'s> {
-    moved: Vec<OnceCell<ChartedNurbs<'s, f64>>>,
-    held: BTreeMap<SurfaceKey, OnceCell<ChartedNurbs<'s, f64>>>,
+    moved: Vec<OnceHere<ChartedNurbs<'s, f64>>>,
+    held: BTreeMap<SurfaceKey, OnceHere<ChartedNurbs<'s, f64>>>,
 }
 
 impl<'s> WallCharts<'s> {
@@ -495,8 +495,8 @@ impl<'s> WallCharts<'s> {
     /// names.
     pub(crate) fn new(moved: usize, held: impl IntoIterator<Item = SurfaceKey>) -> Self {
         Self {
-            moved: (0..moved).map(|_| OnceCell::new()).collect(),
-            held: held.into_iter().map(|k| (k, OnceCell::new())).collect(),
+            moved: (0..moved).map(|_| OnceHere::new()).collect(),
+            held: held.into_iter().map(|k| (k, OnceHere::new())).collect(),
         }
     }
 
@@ -513,7 +513,7 @@ impl<'s> WallCharts<'s> {
 
 /// A wall's chart slot as a section is handed it: the operation's
 /// [`WallCharts`] entry, or `None` to mint the chart afresh.
-pub(crate) type WallSlot<'w, 's> = Option<&'w OnceCell<ChartedNurbs<'s, f64>>>;
+pub(crate) type WallSlot<'w, 's> = Option<&'w OnceHere<ChartedNurbs<'s, f64>>>;
 
 /// **A spline wall as a section reads it**: its net, and the operation's
 /// slot for its chart ([`WallCharts`]) where the operation holds one.
@@ -551,11 +551,7 @@ fn chart_of<'w, 's>(
     move |net| match slot {
         None => ChartedNurbs::mint(net),
         Some(cell) => {
-            if let Some(chart) = cell.get() {
-                return Ok(chart.clone());
-            }
-            let chart = ChartedNurbs::mint(net)?;
-            Ok(cell.get_or_init(|| chart).clone())
+            Ok(cell.get_or_try_init(|| ChartedNurbs::mint(net))?.clone())
         }
     }
 }
@@ -751,7 +747,7 @@ impl<T: Real> PairSections<T> {
             .map(|(key, balls)| {
                 let balls: Vec<_> = balls.into_iter().flatten().collect();
                 let over = geom_brep::ExtentBall::enclosing(&balls);
-                let marched = OnceCell::new();
+                let marched = OnceHere::new();
                 (key, PairSection { over, marched })
             })
             .collect();
@@ -770,7 +766,7 @@ pub(crate) struct PairSection<T: Real> {
     /// The ball holding every one of the pair's edges' balls, which its
     /// section is read over; `None` where it reads none.
     over: Option<geom_brep::ExtentBall<T>>,
-    marched: OnceCell<Marched<T>>,
+    marched: OnceHere<Marched<T>>,
 }
 
 #[cfg(test)]

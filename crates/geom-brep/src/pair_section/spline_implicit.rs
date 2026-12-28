@@ -215,6 +215,13 @@ pub use sweep::CellRead;
 pub use faces::{FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles};
 pub(super) use faces::{read as faces_read, read_implicit as implicit_faces_read};
 
+/// A boundary pass carried to the whole reading: what it was run over, and
+/// the cell that holds it, with what it cost.
+type CarriedPass = (
+    crate::ssi::PassKey,
+    geom_core::work::OnceShared<BoundaryPass<[f64; 2]>>,
+);
+
 /// **A spline wall and an implicit partner**, in the order the section
 /// was asked of.
 #[derive(Clone, Debug)]
@@ -227,7 +234,7 @@ pub struct SplineImplicitPose<T: Real> {
     partner_first: bool,
     /// The boundary pass the classification ran (stage 2), carried to
     /// the whole reading so it runs once.
-    pub(super) pass: Option<std::sync::Arc<(crate::ssi::PassKey, BoundaryPass<[f64; 2]>)>>,
+    pub(super) pass: Option<std::sync::Arc<CarriedPass>>,
     /// The anchor the pose is read about (`ssi::pose`): the world's own
     /// for a pose as the section was asked of, and the pair's own point
     /// for the pose a reading runs on ([`SplineImplicitPose::posed`]).
@@ -976,7 +983,7 @@ fn section_read(
             .fold(ChartReach::default(), ChartReach::or);
         (
             reach,
-            std::sync::Arc::new((reading.pass_key(), pass.clone())),
+            std::sync::Arc::new((reading.pass_key(), reading.held_pass())),
         )
     };
     let form = reading.form().clone();
@@ -1269,7 +1276,7 @@ fn whole_read(
     let (reading, _) = pivot.reading(pose, band)?;
     let reading = match &pose.pass {
         Some(carried) => reading
-            .with_pass((&carried.0, BoundaryPass::clone(&carried.1)))
+            .with_pass((&carried.0, carried.1.clone()))
             .map_err(super::whole_reading_refused)?,
         None => reading,
     };

@@ -882,7 +882,7 @@ pub(crate) struct Rim {
 /// copy of the rim, which keeps nothing. What is kept may be that there is
 /// no image: a derivation refused is not tried again.
 #[derive(Debug, Default)]
-pub(crate) struct PlaneImage(std::sync::OnceLock<Box<ImageOf>>);
+pub(crate) struct PlaneImage(geom_core::work::OnceShared<Box<ImageOf>>);
 
 /// A plane's image of an edge, and what it is an image of.
 #[derive(Debug)]
@@ -5933,8 +5933,8 @@ impl core::ops::Deref for Cache {
 
 #[derive(Default)]
 struct CacheCells {
-    jet: std::cell::OnceCell<RectJet>,
-    image: std::cell::OnceCell<Point3<Interval>>,
+    jet: geom_core::work::OnceHere<RectJet>,
+    image: geom_core::work::OnceHere<Point3<Interval>>,
     /// [`Presented::dotted`]'s last few readings, by direction,
     /// rectangle and order: a cell's readers ask the same few again.
     dotted: std::cell::RefCell<Vec<(DottedKey, Order, Partials<Interval>)>>,
@@ -9057,7 +9057,7 @@ fn beyond(
         Axis::V => (rect.0, gap),
     };
     let b = piece.boundary;
-    let ball = std::cell::OnceCell::new();
+    let ball = geom_core::work::OnceHere::new();
     let mut found = Vec::new();
     for (ei, e) in b.edges.iter().enumerate() {
         let Some(arc) = &e.arc else {
@@ -10615,7 +10615,7 @@ struct Posed<'f> {
 /// presentation in one of them is read ([`present`]).
 pub(crate) struct Poses<'f> {
     face: &'f FacePoses,
-    set: std::cell::OnceCell<PoseSet<'f>>,
+    set: geom_core::work::OnceHere<PoseSet<'f>>,
 }
 
 impl<'f> Poses<'f> {
@@ -10623,15 +10623,15 @@ impl<'f> Poses<'f> {
     pub(crate) fn of(face: &'f FacePoses) -> Self {
         Self {
             face,
-            set: std::cell::OnceCell::new(),
+            set: geom_core::work::OnceHere::new(),
         }
     }
 
     /// A store that offers no pose: its set is empty before any cell asks,
     /// so `face` is never read and [`present`] reads the stored chart only.
     pub(crate) fn none(face: &'f FacePoses) -> Self {
-        let set = std::cell::OnceCell::new();
-        let _ = set.set(PoseSet::default());
+        let set = geom_core::work::OnceHere::new();
+        set.get_or_init(PoseSet::default);
         Self { face, set }
     }
 }
@@ -10646,7 +10646,7 @@ impl<'f> Poses<'f> {
 /// ([`poses_of`]).
 #[derive(Default)]
 pub(crate) struct FacePoses {
-    of: std::cell::OnceCell<Vec<FacePose>>,
+    of: geom_core::work::OnceHere<Vec<FacePose>>,
     builds: std::cell::Cell<usize>,
 }
 

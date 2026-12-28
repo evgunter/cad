@@ -259,7 +259,7 @@ pub fn interior_iso_u<T: SpanLocate>(
     // the point `Σᵢ Nᵢ·wᵢⱼ·P_ij / W_j` with the weight `W_j`, over the
     // first column's `W` in the case constant along `v`, where the row's
     // is `1`.
-    let whole = std::cell::OnceCell::new();
+    let whole = geom_core::work::OnceHere::new();
     let (control, weights) = (exact.iter().zip(&weights).enumerate())
         .map(|(j, (&[x, y, z], &on))| {
             let [x, y, z, on] = T::moving_as([x, y, z, on], w, || {

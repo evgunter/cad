@@ -236,12 +236,12 @@ pub(crate) fn planar_axis<T: Decide>(
 /// it, and offer the direction. So they are no
 /// [`Kept`](crate::kept_reading::Kept), whose reading a pair does rest on,
 /// and which leaves it with the first asker that the record keeps.
-pub(crate) struct OperandAxes<T: Real>(std::cell::OnceCell<Vec<UnitVec3<T>>>);
+pub(crate) struct OperandAxes<T: Real>(geom_core::work::OnceHere<Vec<UnitVec3<T>>>);
 
 impl<T: Decide> OperandAxes<T> {
     /// Not yet read.
     pub(crate) fn new() -> Self {
-        Self(std::cell::OnceCell::new())
+        Self(geom_core::work::OnceHere::new())
     }
 
     /// The axes of the pair `a`, `b`: read now on the first call, and
@@ -364,7 +364,7 @@ pub(crate) fn parted<T: geom_brep::ScalarLanes>(
     pad: f64,
     band: Band,
 ) -> Option<bool> {
-    let held = (std::cell::OnceCell::new(), std::cell::OnceCell::new());
+    let held = (geom_core::work::OnceHere::new(), geom_core::work::OnceHere::new());
     let of_x = |_| held.0.get_or_init(|| cover(x.0, x.1, band)).clone();
     let of_y = |_| held.1.get_or_init(|| cover(y.0, y.1, band)).clone();
     parted_by(x, y, axes, pad, band, (&of_x, &of_y))

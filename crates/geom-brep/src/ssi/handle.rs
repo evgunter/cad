@@ -23,7 +23,7 @@
 //! edge's moved vertices (`VertexDisagreement`).
 
 use crate::ssi::march::MarchRead;
-use std::cell::OnceCell;
+use geom_core::work::OnceShared;
 
 use geom::NurbsSurface;
 use geom_core::{Band, Point3};
@@ -97,14 +97,10 @@ pub(crate) fn foot(
 ///
 /// `pass`'s.
 pub(crate) fn passed<P>(
-    cell: &OnceCell<P>,
+    cell: &OnceShared<P>,
     pass: impl FnOnce() -> Result<P, SsiError>,
 ) -> Result<&P, SsiError> {
-    if let Some(p) = cell.get() {
-        return Ok(p);
-    }
-    let p = pass()?;
-    Ok(cell.get_or_init(|| p))
+    cell.get_or_try_init(pass)
 }
 
 impl<const M: usize, const N: usize, S> Ends<'_, S, M, N>
