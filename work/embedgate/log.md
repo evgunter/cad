@@ -2725,3 +2725,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 10:30Z **Merge 6, stages 3 and 4 pushed** (to main df4f1caca74); topo's and geom-core's fast sets ran at 1e-9. Ruled (8): two faces of one plane that each dip across their shared line beside a vertex concede one depth between them, within ε with everything else there; the gate certified 1.8 ε since 489c12dc608. It finishes the README's rule, so it's local; bodies lost are to be listed. PR 10220 refuses slabs no thicker than 11 ε that the gate finished; one row pins it.
 
 2026-12-28 10:30Z **PR 10475 isn't covered by EMBEDCORNER's PR 11539**: on today's main with 11539 the four lengthwise spline pairs still refuse at three ε, and with 10475 they hold. Two of 11539's rows then need another expectation; the lane checks those two readings against the faces' points before it pushes.
+
+2026-12-28 10:33Z **PR 10402 merged into the gate**: topo's 1,313 embedding and clearance rows pass on the merge with the tip at 1e-9; topo, sweep and editor-core compile. Tip f6b33d0cd44.
